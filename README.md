@@ -24,10 +24,13 @@ pnpm test
 pnpm test:integration   # API against real MongoDB + Redis
 ```
 
-Full stack in Docker: `sh scripts/check-ports.sh && docker compose up -d --build`. Only the
-`gateway` service publishes ports (web, API, call signalling and one UDP media port); everything
-else stays on an internal network. If a port is already in use on your machine, change it in
-`.env` (see "Networks and ports" in [docs/deploy.md](docs/deploy.md)).
+Full stack in Docker: `sh scripts/init-env.sh`, `docker network create publicweb`, then
+`docker compose up -d --build` (production: `docker compose -f docker-compose.prod.yml up -d`,
+which pulls `registry.sampledge.com/samp-intel-ai/<service>:1.0.0`). No service publishes a port:
+every service has its own private network, the `samp-intel-ai` gateway joins your edge proxy's
+external `publicweb` network, and settings live in `environment/<service>.env`. Calls need their
+media ports forwarded to the gateway; see "Networks and ports" and "Call media" in
+[docs/deploy.md](docs/deploy.md).
 
 ## Documentation
 
