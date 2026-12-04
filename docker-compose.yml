@@ -1,116 +1,63 @@
-# Local development and single-server (VPS / LAN) deployment.
-#   docker compose -f docker-compose.dev.yml up -d   # dev: mongo + redis only, for pnpm dev
-#   docker compose up -d --build          # full stack
+# SampConnect: full stack for one server (VPS or on-premises). See docs/deploy.md.
+#   sh scripts/init-env.sh https://connect.example.com 203.0.113.10   # once: environment/*.env
+#   docker compose up -d --build        # build every image here, then start
+#   docker compose -f docker-compose.prod.yml up -d   # production: pull the built images only
 #
-# Networks (see docs/deploy.md, "Networks and ports"):
-#   internal   every service talks to every other here; nothing on it is published.
-#   publicweb  shared with your own reverse proxy (Nginx Proxy Manager, Traefik, Caddy, …).
-#              Only the gateway joins it. Point your domain at http://gateway:80; the proxy
-#              does TLS. /api/** goes to the API, /rtc to call signalling, the rest to web.
-# No web port is published on the host. The only published ports are call media (UDP/TCP),
-# which can't go through an HTTP proxy; every number is set in .env. To try SampConnect
-# without a proxy, add deploy/local/docker-compose.local.yml to COMPOSE_FILE (see .env.example).
+# Rules this file follows (docker-compose.prod.yml is the same file without `build:`):
+#   - No service publishes a port. Not even the gateway.
+#   - Every service has a private network named after it. A service joins the network of each
+#     service it talks to, so `mongo` is only reachable from the services on the `mongo`
+#     network, and so on. Nothing else can reach it.
+#   - `samp-intel-ai` (nginx) is the gateway: it publishes every route of the project. It also
+#     joins `publicweb`, an external network this file doesn't create or configure. Your edge
+#     proxy (Nginx Proxy Manager, Traefik, Caddy, ...) lives on `publicweb` and owns the host
+#     ports, the domain and TLS. Create it once outside this file: `docker network create publicweb`.
+#   - Settings live in environment/<service>.env (templates: environment/<service>.env.example).
+#   - Every image is registry.sampledge.com/samp-intel-ai/<service>:1.0.0.
+#
+# What the edge proxy sends to samp-intel-ai over publicweb:
+#   HTTP  your domain           -> samp-intel-ai:80    web, /api/** (API), /rtc (call signalling)
+#   HTTP  Jitsi's own host name -> samp-intel-ai:8000  only with the `jitsi` profile
+#
+# CALLS NEED ONE MORE STEP. Call media (UDP/TCP) can't go through an HTTP proxy, and a UDP
+# proxy (an Nginx Proxy Manager "stream", nginx `stream`) in front of LiveKit breaks the call
+# setup: it was tested and media never connects. LiveKit and the Jitsi bridge therefore run
+# inside samp-intel-ai's network (network_mode), and their ports must reach samp-intel-ai by
+# port forwarding that keeps the caller's address: TCP 7881, UDP 7882, UDP 3478,
+# UDP 30000-30100 (LiveKit) and UDP 10000 (Jitsi bridge, optional). With nothing published
+# here, sign-in, chat and everything else work, but calls can't connect. The opt-in file
+# deploy/media/docker-compose.media.yml publishes exactly those ports on samp-intel-ai; see
+# docs/deploy.md, "Call media", for it and the alternatives.
+
 services:
-  gateway:
-    image: nginx:1.29-alpine
+  # Gateway (nginx). Routes HTTP to web, api, livekit and jitsi-web. Config:
+  # deploy/samp-intel-ai/nginx.conf. LiveKit and the Jitsi bridge share its network, so it
+  # also joins the networks those two need (redis, jitsi-prosody) and answers for them as
+  # `livekit` and `jitsi-jvb`.
+  samp-intel-ai:
+    image: registry.sampledge.com/samp-intel-ai/samp-intel-ai:1.0.0
+    build: { context: deploy/samp-intel-ai }
     restart: unless-stopped
-    volumes: ['./deploy/gateway/nginx.conf:/etc/nginx/nginx.conf:ro']
+    env_file: [environment/samp-intel-ai.env]
+    networks:
+      samp-intel-ai: {}
+      publicweb: {}
+      web: {}
+      api: {}
+      livekit:
+        aliases: [livekit]
+      redis: {}
+      jitsi-web: {}
+      jitsi-jvb:
+        aliases: [jitsi-jvb]
+      jitsi-prosody: {}
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8099/healthz']
       interval: 10s
       retries: 5
-    networks:
-      internal:
-        # LiveKit (and the Jitsi bridge) run inside this container's network, so these
-        # names reach them.
-        aliases: [livekit, jitsi-jvb]
-      publicweb: {}
-    # Web, API and call signalling: port 80 inside, reached only over publicweb (no TLS here).
-    expose: ['80']
-    ports:
-      # Call media (LiveKit). Same number inside and out: LiveKit tells browsers and phones
-      # to connect to exactly these ports on LIVEKIT_NODE_IP. All media of every call is
-      # multiplexed on the one UDP port, so there is no port range to clash with.
-      - '${LIVEKIT_TCP_PORT:-7881}:${LIVEKIT_TCP_PORT:-7881}'
-      - '${LIVEKIT_UDP_PORT:-7882}:${LIVEKIT_UDP_PORT:-7882}/udp'
-      - '${LIVEKIT_TURN_PORT:-3478}:${LIVEKIT_TURN_PORT:-3478}/udp'
-      # TURN relay range, only used by callers behind strict NAT. Its default sits below
-      # 32768, the start of the ports Linux, macOS and Windows hand out to other programs,
-      # so it doesn't collide by chance. Change both ends in .env.
-      - '${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30100}:${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30100}/udp'
-
-  mongo:
-    image: mongo:7
-    restart: unless-stopped
-    networks: [internal]
-    volumes: [mongo-data:/data/db]
-    healthcheck:
-      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.runCommand({ ping: 1 })']
-      interval: 10s
-      retries: 10
-
-  redis:
-    image: redis:8-alpine
-    restart: unless-stopped
-    command:
-      [
-        'redis-server',
-        '--appendonly',
-        'yes',
-        '--maxmemory',
-        '512mb',
-        '--maxmemory-policy',
-        'volatile-lru',
-      ]
-    networks: [internal]
-    volumes: [redis-data:/data]
-    healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
-      interval: 10s
-
-  api:
-    build: { context: ., dockerfile: apps/api/Dockerfile }
-    restart: unless-stopped
-    depends_on:
-      mongo: { condition: service_healthy }
-      redis: { condition: service_healthy }
-    networks: [internal]
-    environment:
-      NODE_ENV: production
-      MONGO_URL: mongodb://mongo:27017
-      REDIS_URL: redis://redis:6379
-      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?set JWT_PRIVATE_KEY}
-      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?set JWT_PUBLIC_KEY}
-      # The address people open (your proxy's domain). The API is at PUBLIC_WEB_URL/api and
-      # call signalling at PUBLIC_WEB_URL/rtc, so those two need no settings of their own.
-      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:8080}
-      # Calls: the API signs SFU join tokens and receives LiveKit webhooks.
-      LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL:-}
-      LIVEKIT_API_URL: http://livekit:7880
-      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-sampledge}
-      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET (openssl rand -base64 48)}
-      # Call recording: egress writes finished files to the shared volume, the API moves them
-      # into tenant storage. Remove these two lines to turn call recording off.
-      RECORDINGS_SPOOL_DIR: /recordings
-      LIVEKIT_EGRESS_OUTPUT_DIR: /out
-      FILES_URL_SECRET: ${FILES_URL_SECRET:?set FILES_URL_SECRET (openssl rand -base64 48)}
-      # Encrypts integration secrets stored in the database (SMTP, Stripe, SSO, AI, …).
-      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:?set SETTINGS_ENCRYPTION_KEY (openssl rand -base64 32)}
-      # Prometheus scrape token for /api/health/metrics. Leave empty to turn the endpoint off.
-      METRICS_TOKEN: ${METRICS_TOKEN:-}
-      # Optional first-run default for email. After start, manage SMTP in Admin → Integrations
-      # (stored encrypted in the database); these values only seed the platform default.
-      # To try it locally: docker compose --profile mail-test up, then open http://localhost:8025.
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_SECURE: ${SMTP_SECURE:-false}
-      SMTP_REQUIRE_TLS: ${SMTP_REQUIRE_TLS:-false}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_FROM: ${SMTP_FROM:-}
-    volumes: [recordings-spool:/recordings]
 
   web:
+    image: registry.sampledge.com/samp-intel-ai/web:1.0.0
     build:
       context: .
       dockerfile: apps/web/Dockerfile
@@ -119,102 +66,142 @@ services:
         # any domain.
         NEXT_PUBLIC_API_URL: /api
     restart: unless-stopped
+    env_file: [environment/web.env]
     depends_on: [api]
-    networks: [internal]
+    networks: [web]
 
-  # Self-hosted SFU for voice/video calls and screen sharing (LiveKit, Apache-2.0).
-  # Media goes browser/phone <-> this server only; no third-party media or STUN service is used.
-  # On a VPS set LIVEKIT_NODE_IP to the server's public IP and open the gateway's call ports.
-  # It runs inside the gateway's network (reachable as livekit:7880 on the internal network,
-  # and at /rtc on the gateway's port 80 for signalling), so it publishes nothing itself. Every port is configurable in .env (LIVEKIT_*_PORT). If
-  # `docker compose up` fails with "address already in use", run scripts/check-ports.sh and
-  # move the clashing port (see docs/deploy.md, "Port already in use").
-  # Behind a strict firewall, enable TURN/TLS (see docs/calls.md).
-  livekit:
-    image: livekit/livekit-server:v1.13.11
+  api:
+    image: registry.sampledge.com/samp-intel-ai/api:1.0.0
+    build: { context: ., dockerfile: apps/api/Dockerfile }
     restart: unless-stopped
-    network_mode: service:gateway
-    depends_on: [gateway]
-    environment:
-      LIVEKIT_KEYS: '${LIVEKIT_API_KEY:-sampledge}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}'
-      LIVEKIT_CONFIG: |
-        port: 7880
-        rtc:
-          tcp_port: ${LIVEKIT_TCP_PORT:-7881}
-          # One UDP port carries the media of every call (ICE/UDP mux).
-          udp_port: ${LIVEKIT_UDP_PORT:-7882}
-          use_external_ip: false
-          # Set LIVEKIT_NODE_IP to the host's real LAN/public IP. 127.0.0.1 only works for a
-          # browser on this machine and breaks call recording (egress can't connect).
-          node_ip: ${LIVEKIT_NODE_IP:-127.0.0.1}
-        room:
-          auto_create: false
-          empty_timeout: 120
-        turn:
-          enabled: true
-          udp_port: ${LIVEKIT_TURN_PORT:-3478}
-          # Published by the gateway (see its ports).
-          relay_range_start: ${LIVEKIT_TURN_RELAY_START:-30000}
-          relay_range_end: ${LIVEKIT_TURN_RELAY_END:-30100}
-        redis:
-          address: redis:6379
-        webhook:
-          api_key: ${LIVEKIT_API_KEY:-sampledge}
-          urls: ['http://api:4000/api/v1/calls/livekit/webhook']
-        logging:
-          level: info
+    env_file: [environment/api.env]
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    # Its own network is the one with a route out (SMTP, Stripe, AI and push servers).
+    networks: [api, mongo, redis, livekit]
+    volumes: [recordings-spool:/recordings]
+
+  mongo:
+    image: registry.sampledge.com/samp-intel-ai/mongo:1.0.0
+    build: { context: deploy/mongo }
+    restart: unless-stopped
+    env_file: [environment/mongo.env]
+    networks: [mongo]
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.runCommand({ ping: 1 })']
+      interval: 10s
+      retries: 10
+
+  redis:
+    image: registry.sampledge.com/samp-intel-ai/redis:1.0.0
+    build: { context: deploy/redis }
+    restart: unless-stopped
+    env_file: [environment/redis.env]
+    networks: [redis]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+
+  # Self-hosted SFU for voice/video calls and screen sharing (LiveKit, Apache-2.0). No
+  # third-party media, STUN or TURN service. Runs in samp-intel-ai's network: other services
+  # reach it as livekit:7880 on the `livekit` network, browsers reach signalling at /rtc, and
+  # media arrives on samp-intel-ai's ports (see the top of this file). Set node_ip in
+  # environment/livekit.env to the server's public IP (LAN IP on-premises).
+  livekit:
+    image: registry.sampledge.com/samp-intel-ai/livekit:1.0.0
+    build: { context: deploy/livekit }
+    restart: unless-stopped
+    env_file: [environment/livekit.env]
+    depends_on:
+      samp-intel-ai: { condition: service_started }
+      redis: { condition: service_healthy }
+    network_mode: service:samp-intel-ai
 
   # Self-hosted call/meeting recording (LiveKit Egress, Apache-2.0). Joins a call as a hidden
-  # participant, renders the speaker layout (cameras + screen share) in its own headless Chrome
-  # and writes an MP4/M4A into the shared spool volume. Needs ~2 CPU cores per recording.
+  # participant and writes an MP4/M4A into the shared spool volume. ~2 CPU cores per recording.
   egress:
-    image: livekit/egress:v1.11.0
+    image: registry.sampledge.com/samp-intel-ai/egress:1.0.0
+    build: { context: deploy/egress }
     restart: unless-stopped
+    env_file: [environment/egress.env]
     depends_on: [livekit, redis, recordings-init]
-    networks: [internal]
+    networks: [egress, livekit, redis]
     cap_add: [SYS_ADMIN] # Chrome sandbox
     shm_size: 1g # Chrome needs more than Docker's default 64 MB /dev/shm
-    environment:
-      EGRESS_CONFIG_BODY: |
-        api_key: ${LIVEKIT_API_KEY:-sampledge}
-        api_secret: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}
-        ws_url: ws://livekit:7880
-        redis:
-          address: redis:6379
-        health_port: 9090
-        log_level: info
     volumes: [recordings-spool:/out]
 
-  # Lets egress (uid 1001) write and the API (user app) read and remove spool files.
+  # One-shot: lets egress (uid 1001) write and the API read and remove spool files. Talks to
+  # nothing, so it has no network at all.
   recordings-init:
-    image: alpine:3.22
-    command: ['sh', '-c', 'chmod 0777 /recordings']
+    image: registry.sampledge.com/samp-intel-ai/recordings-init:1.0.0
+    build: { context: deploy/recordings-init }
+    env_file: [environment/recordings-init.env]
     network_mode: none
     volumes: [recordings-spool:/recordings]
 
-  # Test mailbox for trying guest invites without a real mail server (only with
-  # `--profile mail-test`). Set SMTP_HOST=mailpit SMTP_PORT=1025
-  # SMTP_FROM="SampConnect <meetings@example.test>" and read mail at http://localhost:8025.
-  # Nothing leaves this machine. Don't run it in production; it is the one exception to "only
-  # the gateway publishes ports", on loopback only and never started without the profile.
-  mailpit:
-    image: axllent/mailpit:v1.27
-    profiles: [mail-test]
+  # Jitsi Meet: optional second call engine, branded as SampConnect (docs/jitsi.md). Off unless
+  # COMPOSE_PROFILES=jitsi is in .env. Its web side is samp-intel-ai:8000 (own host name on
+  # your edge proxy); the bridge's media is UDP 10000 through the gateway.
+  jitsi-web:
+    image: registry.sampledge.com/samp-intel-ai/jitsi-web:1.0.0
+    build: { context: deploy/jitsi, dockerfile: web.Dockerfile }
+    profiles: [jitsi]
     restart: unless-stopped
-    networks: [internal]
-    ports: ['127.0.0.1:${MAILPIT_PORT:-8025}:8025']
+    env_file: [environment/jitsi-web.env]
+    depends_on: [jitsi-prosody]
+    networks: [jitsi-web, jitsi-prosody, jitsi-jvb]
 
-  # Jitsi Meet (optional second call engine) lives in deploy/jitsi/docker-compose.jitsi.yml,
-  # so its secrets are only needed when you use it. See docs/jitsi.md.
+  jitsi-prosody:
+    image: registry.sampledge.com/samp-intel-ai/jitsi-prosody:1.0.0
+    build: { context: deploy/jitsi, dockerfile: prosody.Dockerfile }
+    profiles: [jitsi]
+    restart: unless-stopped
+    env_file: [environment/jitsi-prosody.env]
+    networks:
+      jitsi-prosody:
+        aliases: [xmpp.meet.jitsi]
+
+  jitsi-jicofo:
+    image: registry.sampledge.com/samp-intel-ai/jitsi-jicofo:1.0.0
+    build: { context: deploy/jitsi, dockerfile: jicofo.Dockerfile }
+    profiles: [jitsi]
+    restart: unless-stopped
+    env_file: [environment/jitsi-jicofo.env]
+    depends_on: [jitsi-prosody]
+    networks: [jitsi-jicofo, jitsi-prosody]
+
+  jitsi-jvb:
+    image: registry.sampledge.com/samp-intel-ai/jitsi-jvb:1.0.0
+    build: { context: deploy/jitsi, dockerfile: jvb.Dockerfile }
+    profiles: [jitsi]
+    restart: unless-stopped
+    env_file: [environment/jitsi-jvb.env]
+    depends_on: [samp-intel-ai, jitsi-prosody]
+    # Like LiveKit: media arrives on samp-intel-ai's UDP port, so it shares that network.
+    network_mode: service:samp-intel-ai
 
 networks:
-  internal: {}
-  # Your reverse proxy's network. Compose creates it when it doesn't exist yet. If your proxy
-  # already made one (`docker network create publicweb`), set PUBLIC_NETWORK_EXTERNAL=true so
-  # SampConnect joins it instead; PUBLIC_NETWORK picks another name.
+  # One private network per service, named after it. MongoDB's and Redis's are `internal`
+  # (no route out of Docker at all); the others need one for outgoing calls (the API to SMTP,
+  # Stripe, AI and push servers; call media back to people). `livekit` and `jitsi-jvb` are
+  # joined by samp-intel-ai on those two services' behalf (they share its network).
+  samp-intel-ai: {}
+  web: {}
+  api: {}
+  mongo: { internal: true }
+  redis: { internal: true }
+  livekit: {}
+  egress: {}
+  jitsi-web: {}
+  jitsi-prosody: {}
+  jitsi-jicofo: {}
+  jitsi-jvb: {}
+  # Owned by your edge proxy; this file only joins the gateway to it.
   publicweb:
-    name: ${PUBLIC_NETWORK:-publicweb}
-    external: ${PUBLIC_NETWORK_EXTERNAL:-false}
+    external: true
 
 volumes:
   mongo-data:
