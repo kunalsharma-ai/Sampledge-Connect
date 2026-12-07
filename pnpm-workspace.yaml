@@ -11,3 +11,8 @@ minimumReleaseAgeExclude:
   - '@nestjs/platform-socket.io@12.6.0'
   - '@nestjs/testing@12.6.0'
   - '@nestjs/websockets@12.6.0'
+# Security floors for transitive deps flagged by `pnpm audit` (CI build-test).
+overrides:
+  cross-spawn@>=7 <7.1.2: ^7.1.2
+  ws@>=8 <8.23.1: ^8.23.1
+  engine.io@<6.6.13: ^6.6.13
