@@ -52,23 +52,27 @@ recording needs the platform server, see `integrations.md`). Saving takes effect
 every API node. The env variables below still work as a fallback and are what the bundled
 LiveKit container reads.
 
-| Variable              | Where                            | Example                                                                                                                |
-| --------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `LIVEKIT_API_SECRET`  | compose `.env` (API and LiveKit) | `openssl rand -base64 48` (32+ chars)                                                                                  |
-| `LIVEKIT_API_KEY`     | compose `.env`                   | `sampledge` (default)                                                                                                  |
-| `LIVEKIT_PUBLIC_URL`  | API                              | Optional. Defaults to `PUBLIC_WEB_URL` as `wss://`; the gateway serves signalling at `/rtc` on the same domain         |
-| `LIVEKIT_NODE_IP`     | LiveKit                          | The server's public IP (VPS) or LAN IP (on-premises). Never `127.0.0.1`: egress fails with "Start signal not received" |
-| `NEXT_PUBLIC_RTC_URL` | web build                        | Only for a call server on another address; added to the page's Content-Security-Policy                                 |
+| Variable              | Where                                                               | Example                                                                                                                |
+| --------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `LIVEKIT_API_SECRET`  | `environment/api.env`, `livekit.env` (`LIVEKIT_KEYS`), `egress.env` | `openssl rand -base64 48` (32+ chars)                                                                                  |
+| `LIVEKIT_API_KEY`     | the same three files                                                | `sampledge` (default)                                                                                                  |
+| `LIVEKIT_PUBLIC_URL`  | API                                                                 | Optional. Defaults to `PUBLIC_WEB_URL` as `wss://`; the gateway serves signalling at `/rtc` on the same domain         |
+| `node_ip`             | `environment/livekit.env`                                           | The server's public IP (VPS) or LAN IP (on-premises). Never `127.0.0.1`: egress fails with "Start signal not received" |
+| `NEXT_PUBLIC_RTC_URL` | web build                                                           | Only for a call server on another address; added to the page's Content-Security-Policy                                 |
 
 Signalling needs no port of its own: it is `wss://<your domain>/rtc`, through your TLS proxy and the
-gateway like the rest of the site. Open these ports on the server for media:
+`samp-intel-ai` gateway like the rest of the site. Media needs these ports on the server:
 TCP 7881 (media over TCP), UDP 7882 (media), UDP 3478 (TURN) and UDP 30000–30100 (TURN relay, for
 callers behind strict NAT). All media of every call shares the one UDP port (ICE/UDP mux) instead of a
 port range, and the relay range sits below 32768, clear of the ports operating systems hand out to
-other programs. LiveKit runs inside the `gateway` container's network and the gateway publishes these
-ports; nothing else is published. Each one can be changed in `.env` (`LIVEKIT_HTTP_PORT`,
-`LIVEKIT_TCP_PORT`, `LIVEKIT_UDP_PORT`, `LIVEKIT_TURN_PORT`, `LIVEKIT_TURN_RELAY_START`/`END`) when another program already uses it.
-See "Networks and ports" in [deploy.md](deploy.md).
+other programs.
+
+**`docker-compose.yml` publishes no ports, so calls don't connect until these ports reach the
+`samp-intel-ai` container**, where LiveKit runs (it shares the gateway's network). They must arrive
+with the caller's own address: a UDP proxy such as an Nginx Proxy Manager stream breaks the
+connection (tested). Add `deploy/media/docker-compose.media.yml` to `COMPOSE_FILE`, which forwards
+exactly these ports, or see "Call media" in [deploy.md](deploy.md) for the alternatives and for
+changing a port (the number in `.env` and in `environment/livekit.env` must match).
 
 Browsers only allow camera and microphone on `https://` (or `localhost`), so production needs TLS on both
 the web app and the SFU URL. For networks that block UDP entirely, enable LiveKit's TURN/TLS on 443 with your
