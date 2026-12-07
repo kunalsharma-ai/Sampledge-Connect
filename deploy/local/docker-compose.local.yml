@@ -1,9 +1,27 @@
-# Try SampConnect on this machine without a reverse proxy. Add this file to COMPOSE_FILE in .env:
-#   COMPOSE_FILE=docker-compose.yml:deploy/local/docker-compose.local.yml
-# then open http://localhost:8080 (PUBLIC_WEB_URL defaults to that). It publishes the gateway's
-# port 80 on loopback only. Don't use it in production: there your proxy on the publicweb
-# network reaches http://gateway:80 and handles the domain and TLS (docs/deploy.md).
+# Try SampConnect on this machine without an edge proxy. NOT for production: it publishes the
+# gateway's HTTP ports, on loopback only. Add it to COMPOSE_FILE in .env:
+#   COMPOSE_FILE=docker-compose.yml:deploy/local/docker-compose.local.yml   (Windows: ; not :)
+# then open http://localhost:8080 (init-env.sh's default PUBLIC_WEB_URL). For calls, add
+# deploy/media/docker-compose.media.yml to COMPOSE_FILE as well. `docker network create
+# publicweb` is still needed once, because the gateway always joins it.
+#
+# Test mailbox for guest invites: COMPOSE_PROFILES=mail-test starts Mailpit. Set SMTP host
+# `mailpit`, port 1025 in Integrations and read mail at http://localhost:8025.
 services:
-  gateway:
+  samp-intel-ai:
     ports:
       - '127.0.0.1:${LOCAL_HTTP_PORT:-8080}:80'
+      - '127.0.0.1:${LOCAL_JITSI_PORT:-8000}:8000'
+
+  api:
+    networks: [mailpit]
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    profiles: [mail-test]
+    restart: unless-stopped
+    networks: [mailpit]
+    ports: ['127.0.0.1:${MAILPIT_PORT:-8025}:8025']
+
+networks:
+  mailpit: {}

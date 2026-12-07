@@ -57,7 +57,9 @@ with the API. The pieces that must line up:
 1. LiveKit and egress share Redis (`redis:` in both configs).
 2. The API has `RECORDINGS_SPOOL_DIR` (its path to the volume) and
    `LIVEKIT_EGRESS_OUTPUT_DIR` (egress's path to the same volume, `/out`).
-3. `LIVEKIT_NODE_IP` must be an address egress's Chrome can reach. Do not use `127.0.0.1`
+3. `node_ip` in `environment/livekit.env` must be an address egress's Chrome can reach, and the
+   call media ports must be published ("Call media" in [deploy.md](deploy.md)), since egress
+   connects to them like any caller. Do not use `127.0.0.1`
    when egress runs in another container: its WebRTC connection fails and the recording
    reports "Start signal not received". Use the server's LAN or public IP.
 4. Each concurrent recording needs about 2 CPU cores and 2 GB RAM. The egress container needs

@@ -13,3 +13,6 @@ test-results/
 .DS_Store
 test-results/
 playwright-report/
+
+# Per-service settings with secrets (templates are environment/*.env.example).
+environment/*.env

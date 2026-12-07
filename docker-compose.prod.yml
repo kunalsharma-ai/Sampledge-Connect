@@ -1,0 +1,169 @@
+# SampConnect, production: the same stack as docker-compose.yml without `build:`. It only pulls
+# the images from registry.sampledge.com/samp-intel-ai, so the server needs no source code,
+# just this file and environment/*.env. Keep the two files in step (CI checks it:
+# scripts/check-compose.sh).
+#   docker login registry.sampledge.com
+#   docker compose -f docker-compose.prod.yml pull
+#   docker compose -f docker-compose.prod.yml up -d
+# The comments in docker-compose.yml explain each service, network and setting.
+
+services:
+  # Gateway (nginx). Routes HTTP to web, api, livekit and jitsi-web. Config:
+  # deploy/samp-intel-ai/nginx.conf. LiveKit and the Jitsi bridge share its network, so it
+  # also joins the networks those two need (redis, jitsi-prosody) and answers for them as
+  # `livekit` and `jitsi-jvb`.
+  samp-intel-ai:
+    image: registry.sampledge.com/samp-intel-ai/samp-intel-ai:1.0.0
+    restart: unless-stopped
+    env_file: [environment/samp-intel-ai.env]
+    networks:
+      samp-intel-ai: {}
+      publicweb: {}
+      web: {}
+      api: {}
+      livekit:
+        aliases: [livekit]
+      redis: {}
+      jitsi-web: {}
+      jitsi-jvb:
+        aliases: [jitsi-jvb]
+      jitsi-prosody: {}
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8099/healthz']
+      interval: 10s
+      retries: 5
+
+  web:
+    image: registry.sampledge.com/samp-intel-ai/web:1.0.0
+    restart: unless-stopped
+    env_file: [environment/web.env]
+    depends_on: [api]
+    networks: [web]
+
+  api:
+    image: registry.sampledge.com/samp-intel-ai/api:1.0.0
+    restart: unless-stopped
+    env_file: [environment/api.env]
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    # Its own network is the one with a route out (SMTP, Stripe, AI and push servers).
+    networks: [api, mongo, redis, livekit]
+    volumes: [recordings-spool:/recordings]
+
+  mongo:
+    image: registry.sampledge.com/samp-intel-ai/mongo:1.0.0
+    restart: unless-stopped
+    env_file: [environment/mongo.env]
+    networks: [mongo]
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.runCommand({ ping: 1 })']
+      interval: 10s
+      retries: 10
+
+  redis:
+    image: registry.sampledge.com/samp-intel-ai/redis:1.0.0
+    restart: unless-stopped
+    env_file: [environment/redis.env]
+    networks: [redis]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+
+  # Self-hosted SFU for voice/video calls and screen sharing (LiveKit, Apache-2.0). No
+  # third-party media, STUN or TURN service. Runs in samp-intel-ai's network: other services
+  # reach it as livekit:7880 on the `livekit` network, browsers reach signalling at /rtc, and
+  # media arrives on samp-intel-ai's ports (see the top of this file). Set node_ip in
+  # environment/livekit.env to the server's public IP (LAN IP on-premises).
+  livekit:
+    image: registry.sampledge.com/samp-intel-ai/livekit:1.0.0
+    restart: unless-stopped
+    env_file: [environment/livekit.env]
+    depends_on:
+      samp-intel-ai: { condition: service_started }
+      redis: { condition: service_healthy }
+    network_mode: service:samp-intel-ai
+
+  # Self-hosted call/meeting recording (LiveKit Egress, Apache-2.0). Joins a call as a hidden
+  # participant and writes an MP4/M4A into the shared spool volume. ~2 CPU cores per recording.
+  egress:
+    image: registry.sampledge.com/samp-intel-ai/egress:1.0.0
+    restart: unless-stopped
+    env_file: [environment/egress.env]
+    depends_on: [livekit, redis, recordings-init]
+    networks: [egress, livekit, redis]
+    cap_add: [SYS_ADMIN] # Chrome sandbox
+    shm_size: 1g # Chrome needs more than Docker's default 64 MB /dev/shm
+    volumes: [recordings-spool:/out]
+
+  # One-shot: lets egress (uid 1001) write and the API read and remove spool files. Talks to
+  # nothing, so it has no network at all.
+  recordings-init:
+    image: registry.sampledge.com/samp-intel-ai/recordings-init:1.0.0
+    env_file: [environment/recordings-init.env]
+    network_mode: none
+    volumes: [recordings-spool:/recordings]
+
+  # Jitsi Meet: optional second call engine, branded as SampConnect (docs/jitsi.md). Off unless
+  # COMPOSE_PROFILES=jitsi is in .env. Its web side is samp-intel-ai:8000 (own host name on
+  # your edge proxy); the bridge's media is UDP 10000 through the gateway.
+  jitsi-web:
+    image: registry.sampledge.com/samp-intel-ai/jitsi-web:1.0.0
+    profiles: [jitsi]
+    restart: unless-stopped
+    env_file: [environment/jitsi-web.env]
+    depends_on: [jitsi-prosody]
+    networks: [jitsi-web, jitsi-prosody, jitsi-jvb]
+
+  jitsi-prosody:
+    image: registry.sampledge.com/samp-intel-ai/jitsi-prosody:1.0.0
+    profiles: [jitsi]
+    restart: unless-stopped
+    env_file: [environment/jitsi-prosody.env]
+    networks:
+      jitsi-prosody:
+        aliases: [xmpp.meet.jitsi]
+
+  jitsi-jicofo:
+    image: registry.sampledge.com/samp-intel-ai/jitsi-jicofo:1.0.0
+    profiles: [jitsi]
+    restart: unless-stopped
+    env_file: [environment/jitsi-jicofo.env]
+    depends_on: [jitsi-prosody]
+    networks: [jitsi-jicofo, jitsi-prosody]
+
+  jitsi-jvb:
+    image: registry.sampledge.com/samp-intel-ai/jitsi-jvb:1.0.0
+    profiles: [jitsi]
+    restart: unless-stopped
+    env_file: [environment/jitsi-jvb.env]
+    depends_on: [samp-intel-ai, jitsi-prosody]
+    # Like LiveKit: media arrives on samp-intel-ai's UDP port, so it shares that network.
+    network_mode: service:samp-intel-ai
+
+networks:
+  # One private network per service, named after it. MongoDB's and Redis's are `internal`
+  # (no route out of Docker at all); the others need one for outgoing calls (the API to SMTP,
+  # Stripe, AI and push servers; call media back to people). `livekit` and `jitsi-jvb` are
+  # joined by samp-intel-ai on those two services' behalf (they share its network).
+  samp-intel-ai: {}
+  web: {}
+  api: {}
+  mongo: { internal: true }
+  redis: { internal: true }
+  livekit: {}
+  egress: {}
+  jitsi-web: {}
+  jitsi-prosody: {}
+  jitsi-jicofo: {}
+  jitsi-jvb: {}
+  # Owned by your edge proxy; this file only joins the gateway to it.
+  publicweb:
+    external: true
+
+volumes:
+  mongo-data:
+  redis-data:
+  recordings-spool:

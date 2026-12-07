@@ -1,0 +1,25 @@
+# Call media ports: opt-in, and the only file that publishes ports in production.
+#
+# docker-compose.yml publishes nothing. LiveKit (and the Jitsi bridge) run inside the
+# samp-intel-ai container's network, and callers send media to LIVEKIT node_ip on the ports
+# below. Media has to arrive with the caller's own address, so it can't go through a UDP proxy
+# such as an Nginx Proxy Manager "stream" (tested: calls never connect). This file has Docker
+# forward the ports straight to samp-intel-ai. Turn it on in .env:
+#   COMPOSE_FILE=docker-compose.yml:deploy/media/docker-compose.media.yml
+#   (production: docker-compose.prod.yml:deploy/media/docker-compose.media.yml; Windows: ; not :)
+# Other ways to get media there without this file are in docs/deploy.md, "Call media".
+#
+# Same number inside and out: LiveKit and the bridge tell callers to use exactly these ports.
+# If you change one, change it in environment/livekit.env (rtc.tcp_port, rtc.udp_port,
+# turn.udp_port, turn.relay_range_*) or environment/jitsi-*.env (JVB_PORT) too.
+services:
+  samp-intel-ai:
+    ports:
+      - '${LIVEKIT_TCP_PORT:-7881}:${LIVEKIT_TCP_PORT:-7881}'
+      - '${LIVEKIT_UDP_PORT:-7882}:${LIVEKIT_UDP_PORT:-7882}/udp'
+      - '${LIVEKIT_TURN_PORT:-3478}:${LIVEKIT_TURN_PORT:-3478}/udp'
+      # TURN relay range, for callers behind strict NAT. Below 32768, so it stays clear of the
+      # ports Linux, macOS and Windows hand out to other programs.
+      - '${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30100}:${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30100}/udp'
+      # Jitsi video bridge (nothing answers here without the `jitsi` profile).
+      - '${JITSI_JVB_PORT:-10000}:${JITSI_JVB_PORT:-10000}/udp'

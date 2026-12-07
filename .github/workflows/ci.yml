@@ -10,6 +10,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # docker-compose.prod.yml must stay docker-compose.yml without build:, no service may publish
+  # a port, and the gateway's nginx config must load.
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/check-compose.sh
+      - run: docker compose build samp-intel-ai
+      - run: docker run --rm registry.sampledge.com/samp-intel-ai/samp-intel-ai:1.0.0 nginx -t
+
   build-test:
     runs-on: ubuntu-latest
     timeout-minutes: 25
