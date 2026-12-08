@@ -54,4 +54,11 @@ done
 
 echo
 echo "Back up environment/*.env somewhere safe: they hold the keys to your data."
-echo "Next: docker network create publicweb (once, if your edge proxy hasn't), then docker compose up -d."
+# publicweb: the network your edge proxy and the gateway share. Create it with room to spare
+# (a /24) or check the existing one isn't full; without Docker here, say what to run later.
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  sh scripts/publicweb.sh || echo "Fix publicweb before docker compose up (see above)."
+  echo "Next: docker compose up -d."
+else
+  echo "Next: sh scripts/publicweb.sh (creates or checks the publicweb network), then docker compose up -d."
+fi

@@ -11,7 +11,8 @@
 #   - `samp-intel-ai` (nginx) is the gateway: it publishes every route of the project. It also
 #     joins `publicweb`, an external network this file doesn't create or configure. Your edge
 #     proxy (Nginx Proxy Manager, Traefik, Caddy, ...) lives on `publicweb` and owns the host
-#     ports, the domain and TLS. Create it once outside this file: `docker network create publicweb`.
+#     ports, the domain and TLS. Create it once outside this file: `sh scripts/publicweb.sh` (a /24
+#     with room for 253 containers; a smaller one fills up and the gateway can't start).
 #   - Settings live in environment/<service>.env (templates: environment/<service>.env.example).
 #   - Every image is registry.sampledge.com/samp-intel-ai/<service>:1.0.0.
 #

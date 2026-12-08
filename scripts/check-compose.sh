@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 # Checks docker-compose.prod.yml is docker-compose.yml without `build:` (same services,
-# images, networks, env files, volumes, profiles), and that no service publishes a port.
+# images, networks, env files, volumes, profiles), that no service publishes a port, and
+# that every network_mode is valid (`service:<name>`, not a bare service name).
 # Needs Docker Compose and python3; environment/*.env need not exist.
 #   sh scripts/check-compose.sh
 set -eu
@@ -28,6 +29,11 @@ for f, cfg in (('docker-compose.yml', dev), ('docker-compose.prod.yml', prod)):
     for name, svc in cfg['services'].items():
         if svc.get('ports'):
             problems.append(f'{f}: {name} publishes ports {svc["ports"]}')
+        # `network_mode: samp-intel-ai` isn't a service reference: Docker reads it as a network
+        # name and the container doesn't start. Sharing a service's network needs `service:`.
+        mode = svc.get('network_mode')
+        if mode and mode not in ('none', 'host', 'bridge') and not mode.startswith(('service:', 'container:')):
+            problems.append(f'{f}: {name} has network_mode "{mode}"; did you mean "service:{mode}"?')
     pw = cfg.get('networks', {}).get('publicweb', {})
     if not pw.get('external'):
         problems.append(f'{f}: publicweb must be external')

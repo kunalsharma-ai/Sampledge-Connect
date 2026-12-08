@@ -2,6 +2,7 @@
 # the images from registry.sampledge.com/samp-intel-ai, so the server needs no source code,
 # just this file and environment/*.env. Keep the two files in step (CI checks it:
 # scripts/check-compose.sh).
+#   sh scripts/publicweb.sh            # once: creates (or checks) the external publicweb network
 #   docker login registry.sampledge.com
 #   docker compose -f docker-compose.prod.yml pull
 #   docker compose -f docker-compose.prod.yml up -d

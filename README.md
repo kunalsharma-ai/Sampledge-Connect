@@ -24,7 +24,7 @@ pnpm test
 pnpm test:integration   # API against real MongoDB + Redis
 ```
 
-Full stack in Docker: `sh scripts/init-env.sh`, `docker network create publicweb`, then
+Full stack in Docker: `sh scripts/init-env.sh` (also creates the `publicweb` network), then
 `docker compose up -d --build` (production: `docker compose -f docker-compose.prod.yml up -d`,
 which pulls `registry.sampledge.com/samp-intel-ai/<service>:1.0.0`). No service publishes a port:
 every service has its own private network, the `samp-intel-ai` gateway joins your edge proxy's

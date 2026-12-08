@@ -53,7 +53,8 @@ these figures are in [launch-readiness.md](launch-readiness.md).
   `meet.example.com`.
 - An edge proxy that owns that name and its TLS certificate (Nginx Proxy Manager, Traefik,
   Caddy, …), on a Docker network called `publicweb`. SampConnect doesn't create or configure
-  that network; if your proxy hasn't made it, run `docker network create publicweb` once.
+  that network's routes; `sh scripts/publicweb.sh` creates it as a /24 if it's missing, or checks
+  the existing one has room (see **The publicweb network**).
 - Firewall: 80/443 TCP for your proxy; for calls 7881 TCP, 7882 UDP, 3478 UDP and
   30000–30100 UDP (TURN relay), plus 10000 UDP with Jitsi.
 
@@ -156,6 +157,44 @@ machine holds that port.
    (`LIVEKIT_UDP_PORT=17882`) **and** in `environment/livekit.env` (`udp_port: 17882`).
 3. Open the new port in the firewall, run `sh scripts/check-ports.sh`, then `docker compose up -d`.
 
+### The publicweb network
+
+`publicweb` is the one network SampConnect doesn't create through Compose: your edge proxy and
+the gateway share it. `sh scripts/publicweb.sh` (also run by `init-env.sh`) creates it as a
+`/24`, room for 253 containers, using the first of `10.201.0.0/24` … `10.204.0.0/24` that
+neither Docker nor the host's routes use (`PUBLICWEB_SUBNET=a.b.c.0/24` picks your own). If it
+already exists, the script checks it still has free addresses.
+
+If `docker compose up` stops with
+
+```
+failed to set up container networking: no available IPv4 addresses on this network's address pools: publicweb
+```
+
+then every address in `publicweb` is taken: it was made with a tiny subnet (a `/29` or `/30`,
+by hand or by another tool), or other containers filled it. The gateway can't join it, and
+everything that waits on the gateway (LiveKit, then mongo, api and web by their health checks)
+stops with it. To fix it:
+
+1. See its size and who is on it:
+   `docker network inspect publicweb -f '{{json .IPAM.Config}} {{len .Containers}} containers'`
+   and `sh scripts/publicweb.sh`, which lists the containers when it's full.
+2. Rebuild it larger: `sh scripts/publicweb.sh --recreate`. It notes every container on it and
+   the names they answer to there, removes the network, creates a `/24`, and reconnects them
+   with the same names. Your edge proxy is unreachable for those few seconds.
+   - If your proxy's own compose file created `publicweb` (the script says so and stops), give
+     it the subnet there instead and recreate that project:
+     `networks: { publicweb: { name: publicweb, ipam: { config: [{ subnet: 10.201.0.0/24 }] } } }`.
+   - By hand, the same steps: `docker network disconnect -f publicweb <each container>`,
+     `docker network rm publicweb`, `docker network create --subnet 10.201.0.0/24 publicweb`,
+     `docker network connect publicweb <your proxy>`.
+3. Start SampConnect again: `docker compose up -d` (it attaches the gateway itself).
+
+Keep the gateway on its private networks as well; don't fold every service onto one network
+to work around this, it removes the isolation above. LiveKit and the Jitsi bridge need
+`network_mode: service:samp-intel-ai`; a bare `network_mode: samp-intel-ai` is read as a
+network name and they don't start (`scripts/check-compose.sh` rejects it).
+
 ## 2. Settings (`environment/<service>.env`)
 
 Each service reads its own `environment/<service>.env`. They are not in git; the templates are
@@ -191,7 +230,7 @@ read. Keep the same compose project (directory) so the `mongo-data` volume is re
 ## 3. Start
 
 ```bash
-docker network create publicweb                     # once, unless your proxy created it
+sh scripts/publicweb.sh                             # creates publicweb (a /24) or checks it has room
 docker login registry.sampledge.com
 docker compose -f docker-compose.prod.yml pull      # or, from source: docker compose build
 docker compose -f docker-compose.prod.yml up -d

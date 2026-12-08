@@ -2,8 +2,8 @@
 # gateway's HTTP ports, on loopback only. Add it to COMPOSE_FILE in .env:
 #   COMPOSE_FILE=docker-compose.yml:deploy/local/docker-compose.local.yml   (Windows: ; not :)
 # then open http://localhost:8080 (init-env.sh's default PUBLIC_WEB_URL). For calls, add
-# deploy/media/docker-compose.media.yml to COMPOSE_FILE as well. `docker network create
-# publicweb` is still needed once, because the gateway always joins it.
+# deploy/media/docker-compose.media.yml to COMPOSE_FILE as well. `sh scripts/publicweb.sh`
+# is still needed once (it creates the publicweb network), because the gateway always joins it.
 #
 # Test mailbox for guest invites: COMPOSE_PROFILES=mail-test starts Mailpit. Set SMTP host
 # `mailpit`, port 1025 in Integrations and read mail at http://localhost:8025.
