@@ -61,18 +61,17 @@ LiveKit container reads.
 | `NEXT_PUBLIC_RTC_URL` | web build                                                           | Only for a call server on another address; added to the page's Content-Security-Policy                                 |
 
 Signalling needs no port of its own: it is `wss://<your domain>/rtc`, through your TLS proxy and the
-`samp-intel-ai` gateway like the rest of the site. Media needs these ports on the server:
+`samp-connect` gateway like the rest of the site. Media needs these ports on the server:
 TCP 7881 (media over TCP), UDP 7882 (media), UDP 3478 (TURN) and UDP 30000–30100 (TURN relay, for
 callers behind strict NAT). All media of every call shares the one UDP port (ICE/UDP mux) instead of a
 port range, and the relay range sits below 32768, clear of the ports operating systems hand out to
 other programs.
 
-**`docker-compose.yml` publishes no ports, so calls don't connect until these ports reach the
-`samp-intel-ai` container**, where LiveKit runs (it shares the gateway's network). They must arrive
-with the caller's own address: a UDP proxy such as an Nginx Proxy Manager stream breaks the
-connection (tested). Add `deploy/media/docker-compose.media.yml` to `COMPOSE_FILE`, which forwards
-exactly these ports, or see "Call media" in [deploy.md](deploy.md) for the alternatives and for
-changing a port (the number in `.env` and in `environment/livekit.env` must match).
+`docker-compose.yml` and `docker-compose.prod.yml` publish these ports on the `samp-connect`
+container, where LiveKit runs (it shares the gateway's network), so open them in the server firewall
+and calls connect. They must arrive with the caller's own address: a UDP proxy such as an Nginx Proxy
+Manager stream breaks the connection (tested), so don't add one. To change a port, see "Call media"
+in [deploy.md](deploy.md) (the number in `.env` and in `environment/livekit.env` must match).
 
 Browsers only allow camera and microphone on `https://` (or `localhost`), so production needs TLS on both
 the web app and the SFU URL. For networks that block UDP entirely, enable LiveKit's TURN/TLS on 443 with your

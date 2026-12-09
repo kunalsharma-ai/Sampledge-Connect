@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Creates and checks `publicweb`, the external Docker network your edge proxy and the
-# samp-intel-ai gateway share (see docs/deploy.md, "The publicweb network").
+# samp-connect gateway share (see docs/deploy.md, "The publicweb network").
 #
 #   sh scripts/publicweb.sh                     # create it as a /24 if missing, else check it has room
 #   sh scripts/publicweb.sh --recreate [SUBNET] # rebuild it as a /24 and move every container back

@@ -41,6 +41,12 @@ EOF
 
 script=$(awk -F'|' '{ gsub(/\\/, "\\\\", $2); printf "s|%s|%s|g;", $1, $2 }' "$tmp/values")
 
+# The gateway was called samp-intel-ai before; keep its settings file under the new name.
+if [ -f environment/samp-intel-ai.env ] && [ ! -f environment/samp-connect.env ]; then
+  mv environment/samp-intel-ai.env environment/samp-connect.env
+  echo "renamed environment/samp-intel-ai.env -> environment/samp-connect.env"
+fi
+
 for example in environment/*.env.example; do
   target=${example%.example}
   if [ -f "$target" ]; then
@@ -54,6 +60,8 @@ done
 
 echo
 echo "Back up environment/*.env somewhere safe: they hold the keys to your data."
+echo "Calls: open TCP 7881 and UDP 7882, 3478, 30000-30100 and 10000 in the server firewall."
+echo "docker-compose.yml publishes them on samp-connect (docs/deploy.md, \"Call media\")."
 # publicweb: the network your edge proxy and the gateway share. Create it with room to spare
 # (a /24) or check the existing one isn't full; without Docker here, say what to run later.
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then

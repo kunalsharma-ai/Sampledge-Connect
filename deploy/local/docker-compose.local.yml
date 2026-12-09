@@ -1,14 +1,14 @@
 # Try SampConnect on this machine without an edge proxy. NOT for production: it publishes the
 # gateway's HTTP ports, on loopback only. Add it to COMPOSE_FILE in .env:
 #   COMPOSE_FILE=docker-compose.yml:deploy/local/docker-compose.local.yml   (Windows: ; not :)
-# then open http://localhost:8080 (init-env.sh's default PUBLIC_WEB_URL). For calls, add
-# deploy/media/docker-compose.media.yml to COMPOSE_FILE as well. `sh scripts/publicweb.sh`
+# then open http://localhost:8080 (init-env.sh's default PUBLIC_WEB_URL). Calls work too: the
+# media ports are published by docker-compose.yml itself. `sh scripts/publicweb.sh`
 # is still needed once (it creates the publicweb network), because the gateway always joins it.
 #
 # Test mailbox for guest invites: COMPOSE_PROFILES=mail-test starts Mailpit. Set SMTP host
 # `mailpit`, port 1025 in Integrations and read mail at http://localhost:8025.
 services:
-  samp-intel-ai:
+  samp-connect:
     ports:
       - '127.0.0.1:${LOCAL_HTTP_PORT:-8080}:80'
       - '127.0.0.1:${LOCAL_JITSI_PORT:-8000}:8000'

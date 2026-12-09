@@ -18,8 +18,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sh scripts/check-compose.sh
-      - run: docker compose build samp-intel-ai
-      - run: docker run --rm registry.sampledge.com/samp-intel-ai/samp-intel-ai:1.0.0 nginx -t
+      - run: docker compose build samp-connect
+      - run: docker run --rm registry.sampledge.com/samp-connect/samp-connect:1.0.0 nginx -t
 
   build-test:
     runs-on: ubuntu-latest

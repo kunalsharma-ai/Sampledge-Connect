@@ -1,5 +1,5 @@
 # SampConnect, production: the same stack as docker-compose.yml without `build:`. It only pulls
-# the images from registry.sampledge.com/samp-intel-ai, so the server needs no source code,
+# the images from registry.sampledge.com/samp-connect, so the server needs no source code,
 # just this file and environment/*.env. Keep the two files in step (CI checks it:
 # scripts/check-compose.sh).
 #   sh scripts/publicweb.sh            # once: creates (or checks) the external publicweb network
@@ -10,15 +10,31 @@
 
 services:
   # Gateway (nginx). Routes HTTP to web, api, livekit and jitsi-web. Config:
-  # deploy/samp-intel-ai/nginx.conf. LiveKit and the Jitsi bridge share its network, so it
+  # deploy/samp-connect/nginx.conf. LiveKit and the Jitsi bridge share its network, so it
   # also joins the networks those two need (redis, jitsi-prosody) and answers for them as
   # `livekit` and `jitsi-jvb`.
-  samp-intel-ai:
-    image: registry.sampledge.com/samp-intel-ai/samp-intel-ai:1.0.0
+  samp-connect:
+    image: registry.sampledge.com/samp-connect/samp-connect:1.0.0
     restart: unless-stopped
-    env_file: [environment/samp-intel-ai.env]
+    env_file: [environment/samp-connect.env]
+    # Call media, published straight on the host (the only published ports in this file).
+    # LiveKit and the Jitsi bridge share this container's network, and callers must reach them
+    # with their own address, so these can't go through the edge proxy or a UDP "stream".
+    # Same number inside and out: LiveKit and the bridge tell callers to use exactly these
+    # ports. To change one, set it in .env and in environment/livekit.env (rtc.tcp_port,
+    # rtc.udp_port, turn.udp_port, turn.relay_range_*) or environment/jitsi-*.env (JVB_PORT).
+    # Open them in the server firewall too; `sh scripts/check-ports.sh` checks they are free.
+    ports:
+      - '${LIVEKIT_TCP_PORT:-7881}:${LIVEKIT_TCP_PORT:-7881}'
+      - '${LIVEKIT_UDP_PORT:-7882}:${LIVEKIT_UDP_PORT:-7882}/udp'
+      - '${LIVEKIT_TURN_PORT:-3478}:${LIVEKIT_TURN_PORT:-3478}/udp'
+      # TURN relay range, for callers behind strict NAT. Below 32768, so it stays clear of the
+      # ports Linux, macOS and Windows hand out to other programs.
+      - '${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30100}:${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30100}/udp'
+      # Jitsi video bridge (nothing answers here without the `jitsi` profile).
+      - '${JITSI_JVB_PORT:-10000}:${JITSI_JVB_PORT:-10000}/udp'
     networks:
-      samp-intel-ai: {}
+      samp-connect: {}
       publicweb: {}
       web: {}
       api: {}
@@ -35,14 +51,14 @@ services:
       retries: 5
 
   web:
-    image: registry.sampledge.com/samp-intel-ai/web:1.0.0
+    image: registry.sampledge.com/samp-connect/web:1.0.0
     restart: unless-stopped
     env_file: [environment/web.env]
     depends_on: [api]
     networks: [web]
 
   api:
-    image: registry.sampledge.com/samp-intel-ai/api:1.0.0
+    image: registry.sampledge.com/samp-connect/api:1.0.0
     restart: unless-stopped
     env_file: [environment/api.env]
     depends_on:
@@ -53,7 +69,7 @@ services:
     volumes: [recordings-spool:/recordings]
 
   mongo:
-    image: registry.sampledge.com/samp-intel-ai/mongo:1.0.0
+    image: registry.sampledge.com/samp-connect/mongo:1.0.0
     restart: unless-stopped
     env_file: [environment/mongo.env]
     networks: [mongo]
@@ -64,7 +80,7 @@ services:
       retries: 10
 
   redis:
-    image: registry.sampledge.com/samp-intel-ai/redis:1.0.0
+    image: registry.sampledge.com/samp-connect/redis:1.0.0
     restart: unless-stopped
     env_file: [environment/redis.env]
     networks: [redis]
@@ -74,23 +90,23 @@ services:
       interval: 10s
 
   # Self-hosted SFU for voice/video calls and screen sharing (LiveKit, Apache-2.0). No
-  # third-party media, STUN or TURN service. Runs in samp-intel-ai's network: other services
+  # third-party media, STUN or TURN service. Runs in samp-connect's network: other services
   # reach it as livekit:7880 on the `livekit` network, browsers reach signalling at /rtc, and
-  # media arrives on samp-intel-ai's ports (see the top of this file). Set node_ip in
+  # media arrives on samp-connect's ports (see the top of this file). Set node_ip in
   # environment/livekit.env to the server's public IP (LAN IP on-premises).
   livekit:
-    image: registry.sampledge.com/samp-intel-ai/livekit:1.0.0
+    image: registry.sampledge.com/samp-connect/livekit:1.0.0
     restart: unless-stopped
     env_file: [environment/livekit.env]
     depends_on:
-      samp-intel-ai: { condition: service_started }
+      samp-connect: { condition: service_started }
       redis: { condition: service_healthy }
-    network_mode: service:samp-intel-ai
+    network_mode: service:samp-connect
 
   # Self-hosted call/meeting recording (LiveKit Egress, Apache-2.0). Joins a call as a hidden
   # participant and writes an MP4/M4A into the shared spool volume. ~2 CPU cores per recording.
   egress:
-    image: registry.sampledge.com/samp-intel-ai/egress:1.0.0
+    image: registry.sampledge.com/samp-connect/egress:1.0.0
     restart: unless-stopped
     env_file: [environment/egress.env]
     depends_on: [livekit, redis, recordings-init]
@@ -102,16 +118,16 @@ services:
   # One-shot: lets egress (uid 1001) write and the API read and remove spool files. Talks to
   # nothing, so it has no network at all.
   recordings-init:
-    image: registry.sampledge.com/samp-intel-ai/recordings-init:1.0.0
+    image: registry.sampledge.com/samp-connect/recordings-init:1.0.0
     env_file: [environment/recordings-init.env]
     network_mode: none
     volumes: [recordings-spool:/recordings]
 
   # Jitsi Meet: optional second call engine, branded as SampConnect (docs/jitsi.md). Off unless
-  # COMPOSE_PROFILES=jitsi is in .env. Its web side is samp-intel-ai:8000 (own host name on
+  # COMPOSE_PROFILES=jitsi is in .env. Its web side is samp-connect:8000 (own host name on
   # your edge proxy); the bridge's media is UDP 10000 through the gateway.
   jitsi-web:
-    image: registry.sampledge.com/samp-intel-ai/jitsi-web:1.0.0
+    image: registry.sampledge.com/samp-connect/jitsi-web:1.0.0
     profiles: [jitsi]
     restart: unless-stopped
     env_file: [environment/jitsi-web.env]
@@ -119,7 +135,7 @@ services:
     networks: [jitsi-web, jitsi-prosody, jitsi-jvb]
 
   jitsi-prosody:
-    image: registry.sampledge.com/samp-intel-ai/jitsi-prosody:1.0.0
+    image: registry.sampledge.com/samp-connect/jitsi-prosody:1.0.0
     profiles: [jitsi]
     restart: unless-stopped
     env_file: [environment/jitsi-prosody.env]
@@ -128,7 +144,7 @@ services:
         aliases: [xmpp.meet.jitsi]
 
   jitsi-jicofo:
-    image: registry.sampledge.com/samp-intel-ai/jitsi-jicofo:1.0.0
+    image: registry.sampledge.com/samp-connect/jitsi-jicofo:1.0.0
     profiles: [jitsi]
     restart: unless-stopped
     env_file: [environment/jitsi-jicofo.env]
@@ -136,20 +152,20 @@ services:
     networks: [jitsi-jicofo, jitsi-prosody]
 
   jitsi-jvb:
-    image: registry.sampledge.com/samp-intel-ai/jitsi-jvb:1.0.0
+    image: registry.sampledge.com/samp-connect/jitsi-jvb:1.0.0
     profiles: [jitsi]
     restart: unless-stopped
     env_file: [environment/jitsi-jvb.env]
-    depends_on: [samp-intel-ai, jitsi-prosody]
-    # Like LiveKit: media arrives on samp-intel-ai's UDP port, so it shares that network.
-    network_mode: service:samp-intel-ai
+    depends_on: [samp-connect, jitsi-prosody]
+    # Like LiveKit: media arrives on samp-connect's UDP port, so it shares that network.
+    network_mode: service:samp-connect
 
 networks:
   # One private network per service, named after it. MongoDB's and Redis's are `internal`
   # (no route out of Docker at all); the others need one for outgoing calls (the API to SMTP,
   # Stripe, AI and push servers; call media back to people). `livekit` and `jitsi-jvb` are
-  # joined by samp-intel-ai on those two services' behalf (they share its network).
-  samp-intel-ai: {}
+  # joined by samp-connect on those two services' behalf (they share its network).
+  samp-connect: {}
   web: {}
   api: {}
   mongo: { internal: true }

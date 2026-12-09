@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Checks the host ports SampConnect would publish are free before `docker compose up`.
-# docker-compose.yml and docker-compose.prod.yml publish nothing; only the opt-in files do:
-#   deploy/media/docker-compose.media.yml  call media on samp-intel-ai (docs/deploy.md, "Call media")
+# docker-compose.yml and docker-compose.prod.yml publish only the call media ports, on
+# samp-connect (docs/deploy.md, "Call media"). The opt-in local file adds one more:
 #   deploy/local/docker-compose.local.yml  http://localhost:8080 for trying it without a proxy
 # It reads COMPOSE_FILE and the port numbers from the environment, then .env.
 # Linux (ss) or macOS (lsof).
@@ -27,14 +27,15 @@ LOCAL_HTTP=$(val LOCAL_HTTP_PORT 8080)
 LOCAL_JITSI=$(val LOCAL_JITSI_PORT 8000)
 compose_file=$(val COMPOSE_FILE '')
 
-case "$compose_file" in *docker-compose.media.yml*) MEDIA=1 ;; *) MEDIA=0 ;; esac
 case "$compose_file" in *docker-compose.local.yml*) LOCAL=1 ;; *) LOCAL=0 ;; esac
 
-if [ "$MEDIA" -eq 0 ] && [ "$LOCAL" -eq 0 ]; then
-  echo "Nothing is published: COMPOSE_FILE has neither deploy/media nor deploy/local."
-  echo "Calls need their media ports to reach samp-intel-ai; see docs/deploy.md, \"Call media\"."
-  exit 0
-fi
+problems=0
+case "$compose_file" in *docker-compose.media.yml*)
+  echo "COMPOSE_FILE in .env still names deploy/media/docker-compose.media.yml. That file is gone:"
+  echo "the call media ports are in docker-compose.yml and docker-compose.prod.yml now. Remove it"
+  echo "from COMPOSE_FILE (or delete the COMPOSE_FILE line if nothing else is on it)."
+  problems=1 ;;
+esac
 
 if command -v ss >/dev/null 2>&1; then
   TCP_USED=$(ss -Htln | awk '{print $4}' | sed 's/.*://' | sort -un)
@@ -52,7 +53,6 @@ if docker compose ps --status running -q 2>/dev/null | grep -q .; then
   echo "SampConnect containers are running; run 'docker compose down' first for an accurate check." >&2
 fi
 
-problems=0
 check() { # check tcp|udp FROM TO NAME
   used=$TCP_USED
   [ "$1" = udp ] && used=$UDP_USED
@@ -69,33 +69,31 @@ if [ "$LOCAL" -eq 1 ]; then
   check tcp "$LOCAL_HTTP" "$LOCAL_HTTP" LOCAL_HTTP_PORT
   check tcp "$LOCAL_JITSI" "$LOCAL_JITSI" LOCAL_JITSI_PORT
 fi
-if [ "$MEDIA" -eq 1 ]; then
-  check tcp "$LK_TCP" "$LK_TCP" LIVEKIT_TCP_PORT
-  check udp "$LK_UDP" "$LK_UDP" LIVEKIT_UDP_PORT
-  check udp "$LK_TURN" "$LK_TURN" LIVEKIT_TURN_PORT
-  check udp "$RELAY_START" "$RELAY_END" LIVEKIT_TURN_RELAY_START-END
-  check udp "$JITSI_JVB" "$JITSI_JVB" JITSI_JVB_PORT
+# Call media, published by docker-compose.yml and docker-compose.prod.yml.
+check tcp "$LK_TCP" "$LK_TCP" LIVEKIT_TCP_PORT
+check udp "$LK_UDP" "$LK_UDP" LIVEKIT_UDP_PORT
+check udp "$LK_TURN" "$LK_TURN" LIVEKIT_TURN_PORT
+check udp "$RELAY_START" "$RELAY_END" LIVEKIT_TURN_RELAY_START-END
+check udp "$JITSI_JVB" "$JITSI_JVB" JITSI_JVB_PORT
 
-  in_relay() { [ "$1" -ge "$RELAY_START" ] && [ "$1" -le "$RELAY_END" ]; }
-  if in_relay "$LK_UDP" || in_relay "$LK_TURN" || in_relay "$JITSI_JVB"; then
-    echo "A UDP port sits inside the TURN relay range; move it or the range."
-    problems=1
-  fi
-  if [ "$LK_UDP" = "$LK_TURN" ] || [ "$JITSI_JVB" = "$LK_UDP" ] || [ "$JITSI_JVB" = "$LK_TURN" ]; then
-    echo "Two UDP settings use the same port; give each its own."
-    problems=1
-  fi
-  # LiveKit advertises its own numbers; they must match what is published.
-  if [ -f environment/livekit.env ]; then
-    for pair in "udp_port: $LK_UDP" "tcp_port: $LK_TCP" "relay_range_start: $RELAY_START" "relay_range_end: $RELAY_END"; do
-      grep -q "$pair\$" environment/livekit.env || {
-        echo "environment/livekit.env doesn't have '$pair'; the published port and LiveKit's must match."
-        problems=1
-      }
-    done
-  fi
+in_relay() { [ "$1" -ge "$RELAY_START" ] && [ "$1" -le "$RELAY_END" ]; }
+if in_relay "$LK_UDP" || in_relay "$LK_TURN" || in_relay "$JITSI_JVB"; then
+  echo "A UDP port sits inside the TURN relay range; move it or the range."
+  problems=1
 fi
-
+if [ "$LK_UDP" = "$LK_TURN" ] || [ "$JITSI_JVB" = "$LK_UDP" ] || [ "$JITSI_JVB" = "$LK_TURN" ]; then
+  echo "Two UDP settings use the same port; give each its own."
+  problems=1
+fi
+# LiveKit advertises its own numbers; they must match what is published.
+if [ -f environment/livekit.env ]; then
+  for pair in "udp_port: $LK_UDP" "tcp_port: $LK_TCP" "relay_range_start: $RELAY_START" "relay_range_end: $RELAY_END"; do
+    grep -q "$pair\$" environment/livekit.env || {
+      echo "environment/livekit.env doesn't have '$pair'; the published port and LiveKit's must match."
+      problems=1
+    }
+  done
+fi
 if [ -f .env ]; then
   for old in WEB_PORT API_PORT LIVEKIT_HTTP_PORT JITSI_HTTP_PORT HTTP_BIND_IP CORS_ORIGINS LIVEKIT_RTC_PORT_START LIVEKIT_RTC_PORT_END PUBLIC_NETWORK PUBLIC_NETWORK_EXTERNAL; do
     if grep -q "^[[:space:]]*$old=" .env; then
