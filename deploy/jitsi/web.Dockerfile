@@ -1,4 +1,4 @@
-# registry.sampledge.com/samp-intel-ai/jitsi-web:1.0.0 (see docker-compose.yml, docs/jitsi.md).
+# registry.sampledge.com/samp-connect/jitsi-web:1.0.0 (see docker-compose.yml, docs/jitsi.md).
 # Jitsi Meet's web side with SampConnect branding baked in: logo and name, no Jitsi watermark
 # or app promotion, no public STUN, gravatar or analytics.
 FROM jitsi/web:stable-10314

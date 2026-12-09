@@ -1,5 +1,5 @@
-// Local stand-in for the production gateway (the samp-intel-ai service,
-// deploy/samp-intel-ai/nginx.conf) when the apps run
+// Local stand-in for the production gateway (the samp-connect service,
+// deploy/samp-connect/nginx.conf) when the apps run
 // outside Docker (`pnpm dev`, CI): one origin where /api/** (REST and the Socket.IO
 // WebSocket) goes to the API and everything else to the web app. Open http://localhost:8080.
 //   node scripts/dev-gateway.mjs

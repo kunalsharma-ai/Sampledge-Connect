@@ -6,13 +6,13 @@ Connect. Larger setups use the same images behind a load balancer; see **Scaling
 ## What runs
 
 Every image is built from this repository and pushed to your own registry as
-`registry.sampledge.com/samp-intel-ai/<service>:1.0.0`. Third-party servers (nginx, MongoDB,
+`registry.sampledge.com/samp-connect/<service>:1.0.0`. Third-party servers (nginx, MongoDB,
 Redis, LiveKit, Jitsi) are wrapped in a one-line Dockerfile under `deploy/<service>/`, with
 their configuration baked in, so a production server needs no source code.
 
 | Service           | Built from                                    | Port (inside Docker) | Notes                                                         |
 | ----------------- | --------------------------------------------- | -------------------- | ------------------------------------------------------------- |
-| `samp-intel-ai`   | `deploy/samp-intel-ai` (nginx 1.29)           | 80, 8000             | The gateway: every route of the project. Joins `publicweb`    |
+| `samp-connect`    | `deploy/samp-connect` (nginx 1.29)            | 80, 8000             | The gateway: every route of the project. Joins `publicweb`    |
 | `web`             | `apps/web/Dockerfile`                         | 3000                 | Next.js server; serves everything but `/api`                  |
 | `api`             | `apps/api/Dockerfile`                         | 4000                 | REST + Socket.IO under `/api`; runs migrations                |
 | `mongo`           | `deploy/mongo` (mongo 7)                      | 27017                | Replica set recommended in production                         |
@@ -53,39 +53,40 @@ these figures are in [launch-readiness.md](launch-readiness.md).
   `meet.example.com`.
 - An edge proxy that owns that name and its TLS certificate (Nginx Proxy Manager, Traefik,
   Caddy, …), on a Docker network called `publicweb`. SampConnect doesn't create or configure
-  that network; if your proxy hasn't made it, run `docker network create publicweb` once.
+  that network's routes; `sh scripts/publicweb.sh` creates it as a /24 if it's missing, or checks
+  the existing one has room (see **The publicweb network**).
 - Firewall: 80/443 TCP for your proxy; for calls 7881 TCP, 7882 UDP, 3478 UDP and
   30000–30100 UDP (TURN relay), plus 10000 UDP with Jitsi.
 
 ### Networks and ports
 
-SampConnect publishes **no port at all**, not even from the gateway. The `samp-intel-ai`
-container serves one plain-HTTP site on port 80 inside Docker, and your edge proxy reaches it
-over the external `publicweb` network as `http://samp-intel-ai:80`.
+SampConnect publishes **no web port**, not even from the gateway. The `samp-connect` container
+serves one plain-HTTP site on port 80 inside Docker, and your edge proxy reaches it over the
+external `publicweb` network as `http://samp-connect:80`. The only published ports are the call
+media ports on `samp-connect` (see **Call media**).
 
 ```
- browsers/phones ──HTTPS──► edge proxy ──publicweb──► samp-intel-ai:80 (nginx, plain HTTP)
+ browsers/phones ──HTTPS──► edge proxy ──publicweb──► samp-connect:80 (nginx, plain HTTP)
                                                         /api/**  ──► api:4000 ──► mongo, redis
                                                         /rtc     ──► LiveKit :7880 (signalling)
                                                         /        ──► web:3000
- call media (UDP/TCP) ──► samp-intel-ai's ports ──► LiveKit, Jitsi bridge (same network namespace)
-                          (only when published; see "Call media")
+ call media (UDP/TCP) ──► samp-connect's published ports ──► LiveKit, Jitsi bridge (same network namespace)
 ```
 
 **One network per service, named after it.** A service joins the network of every service it
 talks to, and nothing else, so each server is reachable only by its clients:
 
-| Network         | Members besides its owner                         | Why                                 |
-| --------------- | ------------------------------------------------- | ----------------------------------- |
-| `samp-intel-ai` | –                                                 | Its own                             |
-| `web`           | samp-intel-ai                                     | Routes pages to the web app         |
-| `api`           | samp-intel-ai, livekit (via gateway)              | `/api/**`; LiveKit's webhooks       |
-| `mongo`         | api                                               | Internal: no route out of Docker    |
-| `redis`         | api, livekit (via gateway), egress                | Internal: no route out of Docker    |
-| `livekit`       | samp-intel-ai (answers as `livekit`), api, egress | Call control, recording             |
-| `egress`        | –                                                 | Its own                             |
-| `jitsi-*`       | each Jitsi part that talks to it                  | `jitsi` profile only                |
-| `publicweb`     | samp-intel-ai (external, yours)                   | Your edge proxy reaches the gateway |
+| Network        | Members besides its owner                        | Why                                 |
+| -------------- | ------------------------------------------------ | ----------------------------------- |
+| `samp-connect` | –                                                | Its own                             |
+| `web`          | samp-connect                                     | Routes pages to the web app         |
+| `api`          | samp-connect, livekit (via gateway)              | `/api/**`; LiveKit's webhooks       |
+| `mongo`        | api                                              | Internal: no route out of Docker    |
+| `redis`        | api, livekit (via gateway), egress               | Internal: no route out of Docker    |
+| `livekit`      | samp-connect (answers as `livekit`), api, egress | Call control, recording             |
+| `egress`       | –                                                | Its own                             |
+| `jitsi-*`      | each Jitsi part that talks to it                 | `jitsi` profile only                |
+| `publicweb`    | samp-connect (external, yours)                   | Your edge proxy reaches the gateway |
 
 LiveKit and the Jitsi bridge share the gateway's network namespace (see **Call media**), so the
 gateway joins `redis`, `api` and `jitsi-prosody` on their behalf and answers to the names
@@ -104,9 +105,10 @@ gateway joins `redis`, `api` and `jitsi-prosody` on their behalf and answers to 
   private address (your proxy) and passes a single hop on, which the API's `trust proxy 1`
   expects, so rate limits and the audit log keep seeing real client IPs.
 - **No proxy yet?** To try SampConnect on one machine, set
-  `COMPOSE_FILE=docker-compose.yml:deploy/local/docker-compose.local.yml:deploy/media/docker-compose.media.yml`
-  in `.env`. It publishes the gateway on `http://localhost:8080` (loopback only,
-  `LOCAL_HTTP_PORT`), the default `PUBLIC_WEB_URL` of `init-env.sh`, plus the call media ports.
+  `COMPOSE_FILE=docker-compose.yml:deploy/local/docker-compose.local.yml` in `.env`. It
+  publishes the gateway on `http://localhost:8080` (loopback only, `LOCAL_HTTP_PORT`), the
+  default `PUBLIC_WEB_URL` of `init-env.sh`. Calls work as well, since the main file publishes
+  the media ports.
   Don't use the local file in production.
 - For local development, `docker compose -f docker-compose.dev.yml up -d` starts MongoDB and
   Redis on `127.0.0.1` (ports `MONGO_PORT`, `REDIS_PORT`) without touching the full stack. With
@@ -119,27 +121,20 @@ gateway joins `redis`, `api` and `jitsi-prosody` on their behalf and answers to 
 Web pages, the API and call signalling are HTTP and go through your edge proxy. **Call media is
 not**: browsers and phones send audio and video straight to `node_ip` (in
 `environment/livekit.env`) on TCP 7881, UDP 7882, UDP 3478 and UDP 30000–30100, and to the
-Jitsi bridge on UDP 10000. Because no port is published by `docker-compose.yml`, **calls can't
-connect until those ports reach the `samp-intel-ai` container**. Everything else works.
+Jitsi bridge on UDP 10000. `docker-compose.yml` and `docker-compose.prod.yml` publish exactly
+these ports on the `samp-connect` container, so **all you do is open them in the server's
+firewall** (and the cloud provider's security group). No extra compose file or `COMPOSE_FILE`
+line is needed.
 
 They must arrive with the caller's own address. A UDP proxy in between (an Nginx Proxy Manager
 "stream", an nginx `stream` block, HAProxy) replaces it with the proxy's, and LiveKit then can't
 complete the connection: this was tested with nginx in front of LiveKit and media never
 connected, while the same client sending straight to the gateway container got video with 0%
 loss. That is why LiveKit and the bridge run inside the gateway's network namespace rather than
-behind it. Pick one way to deliver the ports:
+behind it, and why Docker forwards the ports straight to `samp-connect` (a plain port publish
+keeps the caller's address). Don't add Nginx Proxy Manager Streams for them.
 
-1. **Recommended: `deploy/media/docker-compose.media.yml`.** Add it to `COMPOSE_FILE` in `.env`:
-   `COMPOSE_FILE=docker-compose.prod.yml:deploy/media/docker-compose.media.yml`. Docker then
-   forwards exactly those ports to `samp-intel-ai`, keeping callers' addresses. It is the only
-   file that publishes ports in production, and only these.
-2. **Host firewall rules** (iptables/nftables DNAT) to the gateway's address on `publicweb`.
-   That address changes when the container is recreated unless your proxy's network gives it a
-   fixed one, so prefer option 1.
-3. **No calls on this server**: leave the ports alone and connect another call server, or turn
-   calls off, in **Admin → Integrations → Calls**.
-
-Every number is set twice and must match: in `.env` for the media file (`LIVEKIT_TCP_PORT`,
+Every number is set twice and must match: in `.env` for what compose publishes (`LIVEKIT_TCP_PORT`,
 `LIVEKIT_UDP_PORT`, `LIVEKIT_TURN_PORT`, `LIVEKIT_TURN_RELAY_START`/`END`, `JITSI_JVB_PORT`) and
 in what LiveKit and the bridge advertise (`rtc.tcp_port`, `rtc.udp_port`, `turn.udp_port`,
 `turn.relay_range_*` in `environment/livekit.env`, `JVB_PORT` in `environment/jitsi-*.env`).
@@ -147,7 +142,7 @@ in what LiveKit and the bridge advertise (`rtc.tcp_port`, `rtc.udp_port`, `turn.
 
 ### Port already in use
 
-Only the media and local files publish ports. If `docker compose up` stops with `failed to bind
+Only the call media ports (and the local file's) are published. If `docker compose up` stops with `failed to bind
 host port 0.0.0.0:7882/udp: address already in use` (or any other port), another program on the
 machine holds that port.
 
@@ -155,6 +150,44 @@ machine holds that port.
 2. Stop that program, or move SampConnect: set the new number in `.env`
    (`LIVEKIT_UDP_PORT=17882`) **and** in `environment/livekit.env` (`udp_port: 17882`).
 3. Open the new port in the firewall, run `sh scripts/check-ports.sh`, then `docker compose up -d`.
+
+### The publicweb network
+
+`publicweb` is the one network SampConnect doesn't create through Compose: your edge proxy and
+the gateway share it. `sh scripts/publicweb.sh` (also run by `init-env.sh`) creates it as a
+`/24`, room for 253 containers, using the first of `10.201.0.0/24` … `10.204.0.0/24` that
+neither Docker nor the host's routes use (`PUBLICWEB_SUBNET=a.b.c.0/24` picks your own). If it
+already exists, the script checks it still has free addresses.
+
+If `docker compose up` stops with
+
+```
+failed to set up container networking: no available IPv4 addresses on this network's address pools: publicweb
+```
+
+then every address in `publicweb` is taken: it was made with a tiny subnet (a `/29` or `/30`,
+by hand or by another tool), or other containers filled it. The gateway can't join it, and
+everything that waits on the gateway (LiveKit, then mongo, api and web by their health checks)
+stops with it. To fix it:
+
+1. See its size and who is on it:
+   `docker network inspect publicweb -f '{{json .IPAM.Config}} {{len .Containers}} containers'`
+   and `sh scripts/publicweb.sh`, which lists the containers when it's full.
+2. Rebuild it larger: `sh scripts/publicweb.sh --recreate`. It notes every container on it and
+   the names they answer to there, removes the network, creates a `/24`, and reconnects them
+   with the same names. Your edge proxy is unreachable for those few seconds.
+   - If your proxy's own compose file created `publicweb` (the script says so and stops), give
+     it the subnet there instead and recreate that project:
+     `networks: { publicweb: { name: publicweb, ipam: { config: [{ subnet: 10.201.0.0/24 }] } } }`.
+   - By hand, the same steps: `docker network disconnect -f publicweb <each container>`,
+     `docker network rm publicweb`, `docker network create --subnet 10.201.0.0/24 publicweb`,
+     `docker network connect publicweb <your proxy>`.
+3. Start SampConnect again: `docker compose up -d` (it attaches the gateway itself).
+
+Keep the gateway on its private networks as well; don't fold every service onto one network
+to work around this, it removes the isolation above. LiveKit and the Jitsi bridge need
+`network_mode: service:samp-connect`; a bare `network_mode: samp-connect` is read as a
+network name and they don't start (`scripts/check-compose.sh` rejects it).
 
 ## 2. Settings (`environment/<service>.env`)
 
@@ -172,8 +205,9 @@ Existing files are kept. Then set `PLATFORM_ADMIN_EMAILS` in `environment/api.en
 bootstrap values live in these files. Every integration (SMTP, Stripe, SSO, AI, storage, push,
 modules) is configured afterwards in **Admin → Integrations** and stored encrypted in MongoDB.
 
-The root `.env` now holds only compose switches: `COMPOSE_FILE` (the media and local files) and
-`COMPOSE_PROFILES` (`jitsi`, `mail-test`); see `.env.example`.
+The root `.env` holds only compose switches: `COMPOSE_PROFILES` (`jitsi`, `mail-test`), the
+call media port numbers if you change them, and `COMPOSE_FILE` only for the local try-out file;
+see `.env.example`.
 
 Back up `environment/*.env` somewhere safe. Losing `SETTINGS_ENCRYPTION_KEY` makes stored
 integration secrets unreadable (you would re-enter them); losing the JWT keys signs everyone out.
@@ -188,54 +222,61 @@ with your old ones, otherwise everyone is signed out and stored integration secr
 read. Keep the same compose project (directory) so the `mongo-data` volume is reused.
 `scripts/check-ports.sh` lists old lines left in `.env`.
 
+**Upgrading from the `samp-intel-ai` gateway name** (PR #135 layout): the gateway is
+`samp-connect` and images are `registry.sampledge.com/samp-connect/<service>:1.0.0`. Rename
+`environment/samp-intel-ai.env` to `environment/samp-connect.env` (`init-env.sh` does it), point
+your edge proxy at `samp-connect:80` (and `samp-connect:8000` for Jitsi), remove
+`deploy/media/docker-compose.media.yml` from `COMPOSE_FILE` in `.env`, then
+`docker compose up -d --remove-orphans` so the old `samp-intel-ai` container goes away.
+
 ## 3. Start
 
 ```bash
-docker network create publicweb                     # once, unless your proxy created it
+sh scripts/publicweb.sh                             # creates publicweb (a /24) or checks it has room
 docker login registry.sampledge.com
 docker compose -f docker-compose.prod.yml pull      # or, from source: docker compose build
 docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml logs -f api   # "listening on :4000"
-docker compose -f docker-compose.prod.yml exec samp-intel-ai wget -qO- http://127.0.0.1/api/health/ready
+docker compose -f docker-compose.prod.yml exec samp-connect wget -qO- http://127.0.0.1/api/health/ready
 # {"status":"ok","mongo":"ok","redis":"ok"}
 ```
 
-With `COMPOSE_FILE` in `.env` (for example the media file), plain `docker compose pull` and
-`docker compose up -d` use it, so the `-f` flags aren't needed. LiveKit and the Jitsi bridge
-share the gateway's network: after recreating `samp-intel-ai` on its own, run
+To drop the `-f` flags, put `COMPOSE_FILE=docker-compose.prod.yml` in `.env`; plain
+`docker compose pull` and `docker compose up -d` then use it. LiveKit and the Jitsi bridge
+share the gateway's network: after recreating `samp-connect` on its own, run
 `docker compose up -d` once more so they are recreated with it.
 
 ## 4. HTTPS reverse proxy
 
-Your edge proxy is on `publicweb` and sends the whole domain to `http://samp-intel-ai:80`. It
+Your edge proxy is on `publicweb` and sends the whole domain to `http://samp-connect:80`. It
 does TLS; the gateway does the routing (`/api/**` to the API, `/rtc` to calls, the rest to the
 web app). It must pass WebSocket upgrades (Socket.IO at `/api/socket.io`, call signalling at
 `/rtc`). Call media doesn't go through it (see **Call media**).
 
 - **Nginx Proxy Manager:** a Proxy Host for `connect.example.com`, scheme `http`, forward
-  hostname `samp-intel-ai`, port `80`, **Websockets Support** on, an SSL certificate of your
+  hostname `samp-connect`, port `80`, **Websockets Support** on, an SSL certificate of your
   choice. No custom locations are needed. Don't add Streams for the call ports.
 - **Caddy** in a container on `publicweb`:
 
   ```
   connect.example.com {
-    reverse_proxy samp-intel-ai:80
+    reverse_proxy samp-connect:80
   }
   ```
 
 - **Traefik:** a router with the rule ``Host(`connect.example.com`)`` and a service pointing at
-  `http://samp-intel-ai:80`.
+  `http://samp-connect:80`.
 
 With Jitsi, add a second host (for example `meet.example.com`) pointing at
-`http://samp-intel-ai:8000`.
+`http://samp-connect:8000`.
 
-**Upgrading from the `gateway` service name:** point your proxy at `samp-intel-ai` instead of
+**Upgrading from the `gateway` service name:** point your proxy at `samp-connect` instead of
 `gateway`.
 
 **Upgrading from separate web/API/RTC hosts:** remove `CORS_ORIGINS`, `PUBLIC_API_URL`,
 `LIVEKIT_PUBLIC_URL`, `NEXT_PUBLIC_RTC_URL`, `WEB_PORT`, `API_PORT`, `LIVEKIT_HTTP_PORT`,
 `JITSI_HTTP_PORT` and `HTTP_BIND_IP` (`scripts/check-ports.sh` lists the ones it finds in `.env`),
-set `PUBLIC_WEB_URL` to your one domain and point it at `samp-intel-ai:80`. Then:
+set `PUBLIC_WEB_URL` to your one domain and point it at `samp-connect:80`. Then:
 re-register the SSO redirect URI (`https://connect.example.com/api/v1/auth/sso/callback`,
 **Test connection** shows it), update webhook URLs you gave to outside services (client
 inbox channels, Stripe) to their new `/api/...` address shown in Integrations, and set the
@@ -245,8 +286,8 @@ The API trusts one proxy hop (`trust proxy 1`) for client IPs in rate limits and
 log. That hop is the gateway: it takes the client address your proxy put in
 `X-Forwarded-For` (from private addresses only) and passes it on as the single hop, so one
 proxy in front of the gateway keeps client IPs right. A proxy on a public address, or a chain
-of several, needs its address added to `set_real_ip_from` in `deploy/samp-intel-ai/nginx.conf`
-(then rebuild and push the `samp-intel-ai` image).
+of several, needs its address added to `set_real_ip_from` in `deploy/samp-connect/nginx.conf`
+(then rebuild and push the `samp-connect` image).
 
 ## 5. First sign-in
 

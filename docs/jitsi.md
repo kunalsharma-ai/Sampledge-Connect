@@ -38,15 +38,15 @@ already running keep the engine they started on.
 
 2. Turn it on: add `COMPOSE_PROFILES=jitsi` to `.env`, then run `docker compose up -d`. The four
    `jitsi-*` services are in `docker-compose.yml` (and `docker-compose.prod.yml`) under the `jitsi`
-   profile, with images `registry.sampledge.com/samp-intel-ai/jitsi-<part>:1.0.0` that have the
+   profile, with images `registry.sampledge.com/samp-connect/jitsi-<part>:1.0.0` that have the
    branding baked in. Like everything else they publish no ports; each has its own network, and
-   the bridge (`jitsi-jvb`) shares the `samp-intel-ai` gateway's network, like LiveKit.
+   the bridge (`jitsi-jvb`) shares the `samp-connect` gateway's network, like LiveKit.
 
 3. Give `PUBLIC_URL` its own host name on your TLS edge proxy and point it at
-   `http://samp-intel-ai:8000` on the `publicweb` network, with WebSocket upgrade for
-   `/xmpp-websocket` and `/colibri-ws/`. For media, **UDP 10000** must reach `samp-intel-ai`
-   with the caller's address: `deploy/media/docker-compose.media.yml` forwards it (see "Call
-   media" in [deploy.md](deploy.md)); a UDP proxy stream in between won't work. If you change it,
+   `http://samp-connect:8000` on the `publicweb` network, with WebSocket upgrade for
+   `/xmpp-websocket` and `/colibri-ws/`. For media, **UDP 10000** must reach `samp-connect`
+   with the caller's address: `docker-compose.yml` publishes it there, so open it in the firewall
+   (see "Call media" in [deploy.md](deploy.md)); a UDP proxy stream in between won't work. If you change it,
    set the same number as `JITSI_JVB_PORT` in `.env` and `JVB_PORT` in the four files.
 4. In SampConnect: **Integrations → Calls (Jitsi Meet)**: server URL, app ID, app secret, and
    **Use Jitsi Meet for** (every call, or only when LiveKit isn't set up). **Test connection**,
