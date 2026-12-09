@@ -26,7 +26,7 @@
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
-    "fake-indexeddb": "^6.2.8",
-    "vitest": "^5.1.1"
+    "fake-indexeddb": "^6.2.9",
+    "vitest": "^5.1.2"
   }
 }
