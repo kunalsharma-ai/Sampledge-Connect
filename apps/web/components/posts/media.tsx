@@ -11,7 +11,14 @@ import {
   Music2,
   Play,
 } from 'lucide-react';
-import { CELEBRATION_META, type Post, type PostMedia, compactCount } from '@sampledge/contracts';
+import {
+  CELEBRATION_META,
+  compactCount,
+  mediaLookMatrix,
+  type MediaLook,
+  type Post,
+  type PostMedia,
+} from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import { formatBytes } from '@/lib/uploads';
@@ -19,6 +26,78 @@ import { trackPostLinkClick, trackPostView, trackVideoWatch } from '@/lib/insigh
 
 const src = (m: PostMedia) => toApiUrl(m.url);
 const isVideo = (m: PostMedia) => m.mimeType.startsWith('video/');
+
+/**
+ * A media's colour edits (filter and adjustments) as a CSS filter: an inline SVG
+ * feColorMatrix built from the same matrix the phone app uses. The file itself is untouched.
+ */
+export function useLook(look: MediaLook | null | undefined): {
+  defs: React.ReactNode;
+  filter: string | undefined;
+} {
+  const id = `look-${React.useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const matrix = mediaLookMatrix(look);
+  if (!matrix) return { defs: null, filter: undefined };
+  return {
+    defs: (
+      <svg width="0" height="0" className="absolute" aria-hidden>
+        <filter id={id} colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values={matrix.join(' ')} />
+        </filter>
+      </svg>
+    ),
+    filter: `url(#${id})`,
+  };
+}
+
+/** A post photo with its colour edits. */
+export function MediaImg({
+  media,
+  className,
+  alt,
+  loading,
+}: {
+  media: PostMedia;
+  className?: string;
+  alt?: string;
+  loading?: 'lazy' | 'eager';
+}) {
+  const look = useLook(media.look);
+  return (
+    <>
+      {look.defs}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src(media)}
+        alt={alt ?? (media.alt || media.caption || 'Photo')}
+        loading={loading}
+        className={className}
+        style={look.filter ? { filter: look.filter } : undefined}
+      />
+    </>
+  );
+}
+
+/** Keeps a <video> inside its trim: starts at the trim start, stops (or loops) at its end. */
+export function trimHandlers(media: Pick<PostMedia, 'trim'>, loop?: boolean) {
+  const t = media.trim;
+  if (!t) return {};
+  const start = t.startMs / 1000;
+  const end = t.endMs / 1000;
+  return {
+    onLoadedMetadata: (e: React.SyntheticEvent<HTMLVideoElement>) => {
+      e.currentTarget.currentTime = start;
+    },
+    onTimeUpdate: (e: React.SyntheticEvent<HTMLVideoElement>) => {
+      const el = e.currentTarget;
+      if (el.currentTime < start - 0.3) el.currentTime = start;
+      else if (el.currentTime >= end) {
+        el.currentTime = start;
+        if (!loop) el.pause();
+      }
+    },
+  };
+}
 
 /** A video that reports how long it was watched (for the author's insights). */
 function TrackedVideo({
@@ -36,31 +115,38 @@ function TrackedVideo({
 }) {
   const started = React.useRef<number | null>(null);
   const viewed = React.useRef(false);
+  const look = useLook(media.look);
+  const trim = trimHandlers(media, vertical);
   const flush = (el: HTMLVideoElement) => {
     if (started.current === null) return;
     trackVideoWatch(postId, Math.max(0, el.currentTime - started.current));
     started.current = null;
   };
   return (
-    <video
-      src={src(media)}
-      poster={poster}
-      controls
-      playsInline
-      preload="metadata"
-      aria-label={media.alt || 'Video'}
-      loop={vertical}
-      className={cn('h-full w-full bg-black object-contain', className)}
-      onPlay={(e) => {
-        started.current = e.currentTarget.currentTime;
-        if (!viewed.current) {
-          viewed.current = true;
-          trackPostView(postId);
-        }
-      }}
-      onPause={(e) => flush(e.currentTarget)}
-      onEnded={(e) => flush(e.currentTarget)}
-    />
+    <>
+      {look.defs}
+      <video
+        src={src(media)}
+        poster={poster}
+        style={look.filter ? { filter: look.filter } : undefined}
+        {...trim}
+        controls
+        playsInline
+        preload="metadata"
+        aria-label={media.alt || 'Video'}
+        loop={vertical}
+        className={cn('h-full w-full bg-black object-contain', className)}
+        onPlay={(e) => {
+          started.current = e.currentTarget.currentTime;
+          if (!viewed.current) {
+            viewed.current = true;
+            trackPostView(postId);
+          }
+        }}
+        onPause={(e) => flush(e.currentTarget)}
+        onEnded={(e) => flush(e.currentTarget)}
+      />
+    </>
   );
 }
 
@@ -85,10 +171,8 @@ function PhotoGrid({ post, onOpen }: { post: Post; onOpen: (i: number) => void }
             shown.length === 3 && i === 0 && 'row-span-2 aspect-auto',
           )}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={src(x)}
-            alt={x.alt || x.caption || 'Photo'}
+          <MediaImg
+            media={x}
             loading="lazy"
             className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]"
           />
@@ -122,10 +206,9 @@ export function Carousel({
         {isVideo(m) ? (
           <TrackedVideo key={m.attachmentId} postId={post.postId} media={m} />
         ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <MediaImg
             key={m.attachmentId}
-            src={src(m)}
+            media={m}
             alt={m.alt || m.caption || `Slide ${i + 1}`}
             className="h-full w-full animate-[sc-fade-in_200ms_ease-out] object-contain"
           />
@@ -315,9 +398,8 @@ export function PostBody({
     case 'event':
     case 'text':
       body = m0 ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={src(m0)}
+        <MediaImg
+          media={m0}
           alt={m0.alt || ''}
           loading="lazy"
           className="max-h-[420px] w-full rounded-lg object-cover"
@@ -495,11 +577,15 @@ export function PostThumb({ post, className }: { post: Post; className?: string 
   return (
     <div className={cn('relative overflow-hidden bg-surface-raised', className)}>
       {m && m.mimeType.startsWith('image/') ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src(m)} alt={m.alt || ''} loading="lazy" className="h-full w-full object-cover" />
+        <MediaImg
+          media={m}
+          alt={m.alt || ''}
+          loading="lazy"
+          className="h-full w-full object-cover"
+        />
       ) : m && isVideo(m) ? (
         <video
-          src={`${src(m)}#t=0.5`}
+          src={`${src(m)}#t=${m.trim ? m.trim.startMs / 1000 + 0.5 : 0.5}`}
           muted
           preload="metadata"
           className="h-full w-full object-cover"

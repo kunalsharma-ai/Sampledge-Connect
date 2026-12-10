@@ -31,7 +31,9 @@ import {
   Users,
   UserCheck,
   Video,
+  Wand2,
   X,
+  CircleDashed,
 } from 'lucide-react';
 import {
   CELEBRATION_KINDS,
@@ -48,8 +50,10 @@ import {
   POST_FORMAT_LABEL,
   POST_MEDIA_COUNT,
   POST_MEDIA_TYPES,
+  STORY_FORMATS,
   cleanHashtag,
   hashtagsOf,
+  playedMs,
   type CelebrationKind,
   type EngageWho,
   type HashtagSet,
@@ -59,6 +63,8 @@ import {
   type PostControls,
   type PostFormat,
   type PostMedia,
+  type MediaLook,
+  type MediaTrim,
 } from '@sampledge/contracts';
 import {
   Avatar,
@@ -80,6 +86,7 @@ import { errorText } from '../network/ui';
 import { Switch } from '../network/profile';
 import { RichText } from './bits';
 import { PostBody } from './media';
+import { MediaEditor, type MediaEdit } from './media-editor';
 
 export const FORMAT_ICON: Record<PostFormat, React.ComponentType<{ className?: string }>> = {
   text: AlignLeft,
@@ -132,6 +139,8 @@ interface Item {
   error: string | null;
   alt: string;
   caption: string;
+  look: MediaLook | null;
+  trim: MediaTrim | null;
 }
 
 type Mode = 'now' | 'schedule' | 'draft';
@@ -143,6 +152,8 @@ export interface StudioSeed {
   edit?: Post;
   /** Quote this post. */
   quote?: Post;
+  /** Start a new post scheduled for this time (from the publishing calendar). */
+  at?: string;
 }
 
 const itemFromMedia = (m: PostMedia): Item => ({
@@ -157,6 +168,8 @@ const itemFromMedia = (m: PostMedia): Item => ({
   error: null,
   alt: m.alt,
   caption: m.caption,
+  look: m.look,
+  trim: m.trim,
 });
 
 const toLocalInput = (d: Date) => {
@@ -250,17 +263,25 @@ function Studio({
     edit?.controls ?? DEFAULT_POST_CONTROLS,
   );
   const [mode, setMode] = React.useState<Mode>(
-    edit?.status === 'scheduled' ? 'schedule' : edit?.status === 'draft' ? 'draft' : 'now',
+    edit?.status === 'scheduled' || seed?.at
+      ? 'schedule'
+      : edit?.status === 'draft'
+        ? 'draft'
+        : 'now',
   );
   const [when, setWhen] = React.useState(() =>
     toLocalInput(
       edit?.publishAt && edit.status === 'scheduled'
         ? new Date(edit.publishAt)
-        : new Date(Date.now() + 3600_000),
+        : seed?.at
+          ? new Date(seed.at)
+          : new Date(Date.now() + 3600_000),
     ),
   );
   const [zone] = React.useState(() => edit?.publishTimeZone ?? localZone());
   const [panel, setPanel] = React.useState<'content' | 'settings'>('content');
+  const [story, setStory] = React.useState(edit?.story ?? false);
+  const [editingKey, setEditingKey] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const aborts = React.useRef(new Map<string, AbortController>());
@@ -328,18 +349,30 @@ function Studio({
         error: null,
         alt: '',
         caption: '',
+        look: null,
+        trim: null,
       };
-      if (format === 'reel' && type.startsWith('video/')) {
+      let tooLong = false;
+      if (type.startsWith('video/')) {
         const { mediaDuration } = await import('@/lib/posts');
         const d = await mediaDuration(f);
-        if (d && d > (MAX_REEL_SECONDS + 1) * 1000) {
-          toast({ title: `Reels are up to ${MAX_REEL_SECONDS} seconds`, tone: 'danger' });
-          continue;
-        }
         it.durationMs = d ?? null;
+        if (format === 'reel' && d && d > (MAX_REEL_SECONDS + 1) * 1000) {
+          // Keep it, starting with the first 90 seconds; the editor opens to pick the part.
+          it.trim = { startMs: 0, endMs: MAX_REEL_SECONDS * 1000 };
+          tooLong = true;
+        }
       }
       setItems((xs) => [...xs, it]);
       upload(it, (fn) => setItems((xs) => xs.map((x) => (x.key === it.key ? fn(x) : x))));
+      if (tooLong) {
+        toast({
+          title: `Reels are up to ${MAX_REEL_SECONDS} seconds`,
+          description: 'Pick the part to keep.',
+          tone: 'info',
+        });
+        setEditingKey(it.key);
+      }
     }
   };
 
@@ -359,10 +392,41 @@ function Studio({
       error: null,
       alt: '',
       caption: '',
+      look: null,
+      trim: null,
     };
     setCover(it);
     upload(it, (fn) => setCover((x) => (x && x.key === it.key ? fn(x) : x)));
   };
+
+  const applyEdit = (key: string, e: MediaEdit) => {
+    setEditingKey(null);
+    if (e.cover) setCoverFile(e.cover);
+    const f = e.file;
+    if (!f) {
+      setItems((xs) => xs.map((x) => (x.key === key ? { ...x, look: e.look, trim: e.trim } : x)));
+      return;
+    }
+    // A new cropped picture: upload it in place of the old one.
+    aborts.current.get(key)?.abort();
+    const it: Item = {
+      ...items.find((x) => x.key === key)!,
+      key: crypto.randomUUID(),
+      file: f,
+      attachmentId: null,
+      url: URL.createObjectURL(f),
+      mimeType: f.type,
+      fileName: f.name,
+      sizeBytes: f.size,
+      progress: 0,
+      error: null,
+      look: e.look,
+      trim: null,
+    };
+    setItems((xs) => xs.map((x) => (x.key === key ? it : x)));
+    upload(it, (fn) => setItems((xs) => xs.map((x) => (x.key === it.key ? fn(x) : x))));
+  };
+  const editing = items.find((x) => x.key === editingKey) ?? null;
 
   const removeItem = (key: string) => {
     aborts.current.get(key)?.abort();
@@ -407,7 +471,10 @@ function Studio({
           attachmentId: i.attachmentId,
           alt: i.alt.trim(),
           caption: i.caption.trim(),
+          look: i.look,
+          trim: i.trim,
         }));
+      b.story = STORY_FORMATS.includes(format) && audience !== 'only_me' && !seed?.quote && story;
       b.coverId = cover?.attachmentId ?? null;
       b.poll =
         format === 'poll'
@@ -439,6 +506,11 @@ function Studio({
       if (format === 'celebration' && !celebration)
         errs.celebration = 'Choose what you’re celebrating';
       if (audience === 'selected' && !userIds.length) errs.audience = 'Choose who can see it';
+      if (
+        format === 'reel' &&
+        items.some((i) => (playedMs(i.durationMs, i.trim) ?? 0) > (MAX_REEL_SECONDS + 1) * 1000)
+      )
+        errs.media = `Reels are up to ${MAX_REEL_SECONDS} seconds. Trim it to fit.`;
       if (m === 'schedule' && new Date(when).getTime() < Date.now() + 60_000)
         errs.when = 'Pick a time at least a minute from now';
     }
@@ -499,6 +571,8 @@ function Studio({
           durationMs: i.durationMs,
           alt: i.alt,
           caption: i.caption,
+          look: i.look,
+          trim: i.trim,
           url: i.url,
           expiresAt: '',
         })),
@@ -513,6 +587,8 @@ function Studio({
               durationMs: null,
               alt: '',
               caption: '',
+              look: null,
+              trim: null,
               url: cover.url,
               expiresAt: '',
             }
@@ -579,6 +655,8 @@ function Studio({
         quote: seed?.quote ?? null,
         quoteUnavailable: false,
         mine: true,
+        story,
+        storyStatusId: null,
       }
     : null;
 
@@ -700,10 +778,29 @@ function Studio({
                 setItems={setItems}
                 onFiles={addFiles}
                 onRemove={removeItem}
+                onEdit={setEditingKey}
                 error={errors.media}
                 max={maxMedia}
               />
             ) : null}
+            <MediaEditor
+              format={format}
+              media={
+                editing
+                  ? {
+                      url: editing.url,
+                      mimeType: editing.mimeType,
+                      fileName: editing.fileName,
+                      durationMs: editing.durationMs,
+                      look: editing.look,
+                      trim: editing.trim,
+                      canReplace: !!editing.file || !locked,
+                    }
+                  : null
+              }
+              onClose={() => setEditingKey(null)}
+              onApply={(e) => editing && applyEdit(editing.key, e)}
+            />
             {locked && items.length ? (
               <p className="text-meta text-text-subtle">
                 {items.length} file{items.length === 1 ? '' : 's'} attached (they can’t change after
@@ -775,6 +872,39 @@ function Studio({
               </Labeled>
             ) : null}
             <HashtagEditor text={text} tags={tags} setTags={setTags} />
+            {STORY_FORMATS.includes(format) && !seed?.quote && !locked ? (
+              <div
+                className={cn(
+                  'flex items-center gap-3 rounded-lg border p-3 transition-colors',
+                  story ? 'border-accent bg-accent-soft' : 'border-border',
+                )}
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#f97316] via-[#ec4899] to-[#6366f1] p-[2px]">
+                  <span className="flex size-full items-center justify-center rounded-full bg-surface">
+                    <CircleDashed className="size-4 text-accent" />
+                  </span>
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-label text-text">Also share to your story</p>
+                  <p className="text-meta text-text-subtle">
+                    {audience === 'only_me'
+                      ? 'Posts only you can see stay off your story.'
+                      : `For 24 hours when it goes live, ${
+                          format === 'text'
+                            ? 'as a text story'
+                            : format === 'carousel'
+                              ? 'with the first slide'
+                              : 'with the same picture or video'
+                        }. Same audience as the post.`}
+                  </p>
+                </div>
+                <Switch
+                  checked={story && audience !== 'only_me'}
+                  onChange={setStory}
+                  label="Also share to your story"
+                />
+              </div>
+            ) : null}
             <details className="group rounded-lg border border-border">
               <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-label text-text-muted">
                 <MapPin className="size-4" /> Place and button
@@ -1046,6 +1176,7 @@ function MediaDrop({
   setItems,
   onFiles,
   onRemove,
+  onEdit,
   error,
   max,
 }: {
@@ -1054,6 +1185,7 @@ function MediaDrop({
   setItems: React.Dispatch<React.SetStateAction<Item[]>>;
   onFiles: (f: File[]) => void;
   onRemove: (key: string) => void;
+  onEdit: (key: string) => void;
   error?: string;
   max: number;
 }) {
@@ -1170,12 +1302,25 @@ function MediaDrop({
                 <X className="size-3" />
               </button>
               {it.mimeType.startsWith('image/') || it.mimeType.startsWith('video/') ? (
-                <button
-                  onClick={() => setEditing(it.key)}
-                  className="absolute bottom-1 right-1 rounded bg-black/60 px-1 text-[10px] text-white hover:bg-black/80"
-                >
-                  {it.alt || it.caption ? 'Edit' : 'Alt'}
-                </button>
+                <span className="absolute inset-x-1 bottom-1 flex justify-between gap-1">
+                  <button
+                    onClick={() => onEdit(it.key)}
+                    className="inline-flex items-center gap-0.5 rounded bg-black/60 px-1 text-[10px] text-white hover:bg-black/80"
+                  >
+                    <Wand2 className="size-2.5" /> Edit
+                  </button>
+                  <button
+                    onClick={() => setEditing(it.key)}
+                    className="rounded bg-black/60 px-1 text-[10px] text-white hover:bg-black/80"
+                  >
+                    {it.alt || it.caption ? 'Alt ✓' : 'Alt'}
+                  </button>
+                </span>
+              ) : null}
+              {it.look || it.trim ? (
+                <span className="absolute left-1 bottom-6 rounded bg-accent px-1 text-[9px] text-accent-fg">
+                  {it.trim ? 'Trimmed' : 'Edited'}
+                </span>
               ) : null}
               {!it.attachmentId && !it.error ? (
                 <div className="absolute inset-x-0 bottom-0 h-1 bg-black/30">

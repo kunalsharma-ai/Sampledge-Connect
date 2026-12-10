@@ -30,6 +30,7 @@ import { AchievementsTimeline } from '../celebrations/achievements';
 import { BirthdayPage } from '../celebrations/birthday-page';
 import { BirthdayBadge } from '../celebrations/effects';
 import { avatarUrl } from '@/components/workspace/helpers';
+import { ProfilePostsSection } from '@/components/posts/feed-screen';
 import { birthdayText } from '@/lib/profile';
 import { SocialIcon, socialTint } from './social-icon';
 
@@ -490,6 +491,11 @@ export function ProfilePage({
             </motion.section>
             <ProfileSectionsSide p={p} />
           </div>
+        </div>
+      ) : null}
+      {p.handle && !p.blockedByMe && !p.limited ? (
+        <div className={cn('mt-4', compact ? '' : 'mx-auto w-full max-w-4xl px-4 pb-6')}>
+          <ProfilePostsSection userId={p.userId} />
         </div>
       ) : null}
       {days === 0 && !p.isSelf ? (

@@ -6,6 +6,7 @@ import {
   ArchiveRestore,
   Bookmark,
   CalendarClock,
+  CalendarDays,
   CheckSquare,
   FileEdit,
   Heart,
@@ -33,7 +34,14 @@ import { Button, Dialog, DialogContent, Input, StateView, cn, useToast } from '@
 import { POSTS, usePostActions, usePostPages } from '@/lib/posts';
 import { errorText, ScreenHeader } from '../network/ui';
 import { FORMAT_ICON } from './composer';
-import { PostsGate, PostDialog, usePostsUi, type OpenPostProps } from './feed-screen';
+import { CalendarView } from './calendar-view';
+import {
+  PostByIdDialog,
+  PostsGate,
+  PostDialog,
+  usePostsUi,
+  type OpenPostProps,
+} from './feed-screen';
 import { PostThumb } from './media';
 import { PostCard } from './post-card';
 
@@ -74,7 +82,8 @@ function Content(openProps: OpenPostProps) {
   const [sort, setSort] = React.useState<'newest' | 'oldest' | 'top'>('newest');
   const [q, setQ] = React.useState('');
   const [query, setQuery] = React.useState('');
-  const [view, setView] = React.useState<'grid' | 'list'>('grid');
+  const [view, setView] = React.useState<'grid' | 'list' | 'calendar'>('grid');
+  const [calendarOpen, setCalendarOpen] = React.useState<string | null>(null);
   const [selecting, setSelecting] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [open, setOpen] = React.useState<Post | null>(null);
@@ -255,6 +264,16 @@ function Content(openProps: OpenPostProps) {
               >
                 <List className="size-4" />
               </button>
+              <button
+                aria-label="Calendar"
+                onClick={() => setView('calendar')}
+                className={cn(
+                  'rounded-sm p-1.5',
+                  view === 'calendar' ? 'bg-accent-soft text-text' : 'text-text-muted',
+                )}
+              >
+                <CalendarDays className="size-4" />
+              </button>
             </div>
             {own ? (
               <Button
@@ -269,7 +288,21 @@ function Content(openProps: OpenPostProps) {
             ) : null}
           </div>
 
-          {list.loading && !list.items.length ? (
+          {view === 'calendar' ? (
+            <>
+              <CalendarView
+                onOpen={setCalendarOpen}
+                onCreate={(at) => ui.setStudio({ at: at.toISOString() })}
+              />
+              {calendarOpen ? (
+                <PostByIdDialog
+                  postId={calendarOpen}
+                  onClose={() => setCalendarOpen(null)}
+                  handlers={ui.handlers}
+                />
+              ) : null}
+            </>
+          ) : list.loading && !list.items.length ? (
             <StateView state="loading" title="Loading your content" />
           ) : !list.items.length ? (
             <StateView

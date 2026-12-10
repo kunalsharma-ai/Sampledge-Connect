@@ -1,7 +1,18 @@
 'use client';
 import * as React from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, Hash, Newspaper, PenSquare, Plus, Sparkles, TrendingUp } from 'lucide-react';
+import {
+  ArrowLeft,
+  Clapperboard,
+  Grid3X3,
+  Hash,
+  Newspaper,
+  PenSquare,
+  Plus,
+  Rows3,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react';
 import {
   POST_FORMATS,
   POST_FORMAT_LABEL,
@@ -21,6 +32,8 @@ import { POSTS, feedItemsOf, usePostPages } from '@/lib/posts';
 import { ScreenHeader, Tabs } from '../network/ui';
 import { FORMAT_ICON, PostStudio, type StudioSeed } from './composer';
 import { PostThumb } from './media';
+import { ProfilePostsGrid } from './profile-posts';
+import { ReelsPlayer } from './reels';
 import { PostCard, type PostCardHandlers } from './post-card';
 
 /** Work space: posts belong to the linked SampConnect Network profile; offer to join first. */
@@ -181,7 +194,9 @@ function Feed(open: OpenPostProps) {
   const ui = usePostsUi(open);
   const [tab, setTab] = React.useState<'following' | 'discover'>('following');
   const [format, setFormat] = React.useState<PostFormat | 'all'>('all');
-  const q = format === 'all' ? '' : `?format=${format}`;
+  const [layout, setLayout] = React.useState<'list' | 'grid' | 'reels'>('list');
+  const [opened, setOpened] = React.useState<Post | null>(null);
+  const q = layout === 'reels' ? '?tab=videos' : format === 'all' ? '' : `?format=${format}`;
   const path = ui.tag
     ? `${POSTS}/tags/${encodeURIComponent(ui.tag)}${q}`
     : `${POSTS}/${tab === 'following' ? 'feed' : 'discover'}${q}`;
@@ -225,10 +240,37 @@ function Feed(open: OpenPostProps) {
                       { id: 'discover', label: 'Discover' },
                     ]}
                   />
+                  <div
+                    className="ml-auto flex rounded-md border border-border p-0.5"
+                    role="group"
+                    aria-label="Layout"
+                  >
+                    {(
+                      [
+                        { id: 'list', label: 'List', icon: Rows3 },
+                        { id: 'grid', label: 'Grid', icon: Grid3X3 },
+                        { id: 'reels', label: 'Reels', icon: Clapperboard },
+                      ] as const
+                    ).map((l) => (
+                      <button
+                        key={l.id}
+                        aria-pressed={layout === l.id}
+                        onClick={() => setLayout(l.id)}
+                        className={cn(
+                          'flex items-center gap-1 rounded-sm px-2 py-1 text-meta',
+                          layout === l.id
+                            ? 'bg-accent-soft text-text'
+                            : 'text-text-muted hover:text-text',
+                        )}
+                      >
+                        <l.icon className="size-3.5" /> {l.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </>
             )}
-            <div className="flex gap-1 overflow-x-auto pb-1">
+            <div className={cn('flex gap-1 overflow-x-auto pb-1', layout === 'reels' && 'hidden')}>
               {(['all', ...POST_FORMATS] as const).map((f) => (
                 <button
                   key={f}
@@ -267,6 +309,35 @@ function Feed(open: OpenPostProps) {
                   </Button>
                 }
               />
+            ) : layout === 'reels' ? (
+              <ReelsPlayer
+                items={list.items}
+                hasMore={list.hasMore}
+                onMore={() => void list.loadMore()}
+                onComments={setOpened}
+                onPerson={(id) => ui.handlers.onPerson?.(id)}
+              />
+            ) : layout === 'grid' ? (
+              <div className="grid grid-cols-3 gap-1">
+                {list.items.map((it, i) => (
+                  <motion.button
+                    key={it.key}
+                    initial={{ opacity: 0, scale: 0.97 }}
+                    animate={{
+                      opacity: 1,
+                      scale: 1,
+                      transition: { delay: Math.min(i, 9) * 0.025 },
+                    }}
+                    onClick={() => setOpened(it.post)}
+                    className="group relative overflow-hidden rounded-md"
+                  >
+                    <PostThumb post={it.post} className="aspect-square" />
+                    <span className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent p-1.5 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100">
+                      {it.post.author.displayName}
+                    </span>
+                  </motion.button>
+                ))}
+              </div>
             ) : (
               list.items.map((it, i) => (
                 <motion.div
@@ -278,7 +349,10 @@ function Feed(open: OpenPostProps) {
                 </motion.div>
               ))
             )}
-            {list.hasMore ? (
+            {opened ? (
+              <PostDialog post={opened} onClose={() => setOpened(null)} handlers={ui.handlers} />
+            ) : null}
+            {list.hasMore && layout !== 'reels' ? (
               <Button
                 variant="secondary"
                 disabled={list.loadingMore}
@@ -329,7 +403,7 @@ function Feed(open: OpenPostProps) {
   );
 }
 
-/** A person's posts, Instagram-style grid with format tabs (pinned first). */
+/** A person's posts, Instagram-style grid with tabs (pinned first). */
 export function PersonPostsDialog({
   userId,
   onClose,
@@ -339,101 +413,50 @@ export function PersonPostsDialog({
   onClose: () => void;
   handlers: PostCardHandlers;
 }) {
-  const [format, setFormat] = React.useState<PostFormat | 'all'>('all');
-  const path = `${POSTS}/by/${userId}${format === 'all' ? '' : `?format=${format}`}`;
-  const { data } = useNet<ProfilePostsPage>(path, ['posts', 'follows', 'connections', 'blocks']);
   const [open, setOpen] = React.useState<Post | null>(null);
-  const p = data?.person;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        title={p?.displayName ?? 'Posts'}
-        className="w-[min(860px,calc(100vw-1.5rem))]"
-      >
-        {!data ? (
-          <StateView state="loading" title="Loading posts" />
-        ) : (
-          <div className="flex flex-col gap-4">
+      <DialogContent title="Posts" className="w-[min(860px,calc(100vw-1.5rem))]">
+        <ProfilePostsGrid
+          userId={userId}
+          onOpen={setOpen}
+          header={(page) => (
             <div className="flex items-center gap-3">
               <Avatar
-                name={data.person.displayName}
-                src={data.person.avatarUrl ? toApiUrl(data.person.avatarUrl) : null}
+                name={page.person.displayName}
+                src={page.person.avatarUrl ? toApiUrl(page.person.avatarUrl) : null}
                 size="lg"
               />
               <div className="min-w-0">
-                <p className="text-label text-text">@{data.person.handle}</p>
-                <p className="text-meta text-text-subtle">{data.person.headline}</p>
+                <p className="text-h3 text-text">{page.person.displayName}</p>
+                <p className="text-label text-text-muted">@{page.person.handle}</p>
+                <p className="text-meta text-text-subtle">{page.person.headline}</p>
               </div>
               <div className="ml-auto text-center">
-                <p className="font-display text-h2 text-text">{compactCount(data.counts.all)}</p>
+                <p className="font-display text-h2 text-text">{compactCount(page.counts.all)}</p>
                 <p className="text-meta text-text-subtle">posts</p>
               </div>
             </div>
-            {!data.canSee ? (
-              <StateView
-                state="permission-denied"
-                title="This account is private"
-                description="Follow them and wait for them to accept to see their posts."
-              />
-            ) : (
-              <>
-                <div className="flex gap-1 overflow-x-auto">
-                  {(['all', ...POST_FORMATS.filter((f) => data.counts[f])] as const).map((f) => (
-                    <button
-                      key={f}
-                      onClick={() => setFormat(f)}
-                      className={cn(
-                        'shrink-0 rounded-full px-3 py-1 text-meta',
-                        format === f
-                          ? 'bg-accent text-accent-fg'
-                          : 'text-text-muted hover:bg-surface-raised',
-                      )}
-                    >
-                      {f === 'all'
-                        ? `All ${data.counts.all}`
-                        : `${POST_FORMAT_LABEL[f].many} ${data.counts[f]}`}
-                    </button>
-                  ))}
-                </div>
-                {data.items.length ? (
-                  <div className="grid grid-cols-3 gap-1">
-                    {data.items.map((post) => (
-                      <button
-                        key={post.postId}
-                        onClick={() => setOpen(post)}
-                        className="group relative"
-                      >
-                        <PostThumb
-                          post={post}
-                          className={cn(
-                            'aspect-square rounded-sm',
-                            post.format === 'reel' && 'aspect-[3/4]',
-                          )}
-                        />
-                        <span className="absolute inset-0 flex items-center justify-center gap-3 bg-black/50 text-label text-white opacity-0 transition-opacity group-hover:opacity-100">
-                          {post.counts.reactions !== null ? (
-                            <span>♥ {compactCount(post.counts.reactions)}</span>
-                          ) : null}
-                          <span>💬 {compactCount(post.counts.comments)}</span>
-                        </span>
-                        {post.pinned ? (
-                          <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white">
-                            Pinned
-                          </span>
-                        ) : null}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <StateView state="empty" title="No posts yet" />
-                )}
-              </>
-            )}
-          </div>
-        )}
+          )}
+        />
         {open ? <PostDialog post={open} onClose={() => setOpen(null)} handlers={handlers} /> : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A profile's Posts section (personal space profiles): the grid, with posts opening in place. */
+export function ProfilePostsSection({ userId }: { userId: string }) {
+  const ui = usePostsUi();
+  const [open, setOpen] = React.useState<Post | null>(null);
+  return (
+    <section className="flex flex-col gap-2">
+      <ProfilePostsGrid userId={userId} onOpen={setOpen} />
+      {open ? (
+        <PostDialog post={open} onClose={() => setOpen(null)} handlers={ui.handlers} />
+      ) : null}
+      {ui.dialogs}
+    </section>
   );
 }
 
@@ -468,7 +491,7 @@ export function PostDialog({
 }
 
 /** A post opened by id (from a notification): loads, or says it's gone. */
-function PostByIdDialog({
+export function PostByIdDialog({
   postId,
   onClose,
   handlers,
