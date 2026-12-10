@@ -24,6 +24,7 @@ import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Avatar } from './Avatar';
 import { Button } from './Button';
+import { ProfileBadges, ProfileSectionsView } from './ProfileSectionsView';
 import { Text } from './Text';
 
 export function SocialGlyph({ network, size = 18 }: { network: SocialNetwork; size?: number }) {
@@ -196,6 +197,7 @@ export function RichProfileView({
               {p.headline}
             </Text>
           ) : null}
+          <ProfileBadges p={p} />
           {p.limited ? (
             <View style={[styles.private, { backgroundColor: c.surfaceSunken }]}>
               <Ionicons name="lock-closed-outline" size={18} color={c.textMuted} />
@@ -220,6 +222,8 @@ export function RichProfileView({
                     : 'No bio yet.')}
             </Text>
           </Animated.View>
+
+          <ProfileSectionsView p={p} />
 
           {rows.length ? (
             <Animated.View

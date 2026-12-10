@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  sectionsProblem,
   BirthdaySchema,
   MoodSchema,
   UpdateRichProfileSchema,
@@ -113,5 +114,30 @@ describe('profile sections (part 2)', () => {
   it('dedupes skills and interests case-insensitively', () => {
     const r = UpdateRichProfileSchema.parse({ skills: ['Figma', 'figma', 'UX'] });
     expect(r.skills).toEqual(['figma', 'UX']);
+  });
+});
+
+describe('sectionsProblem', () => {
+  it('names the entry and the missing part', () => {
+    expect(sectionsProblem({ skills: ['TypeScript'] })).toBeNull();
+    const bad = sectionsProblem({
+      experience: [
+        {
+          id: 'a1',
+          title: 'Lead',
+          company: '',
+          employmentType: null,
+          location: null,
+          workplace: null,
+          start: { month: 1, year: 2020 },
+          end: null,
+          description: null,
+        },
+      ],
+    });
+    expect(bad).toBe('Experience 1: fill in the company.');
+    expect(sectionsProblem({ websites: [{ url: 'not a site', label: null }] })).toMatch(
+      /^Websites 1: /,
+    );
   });
 });

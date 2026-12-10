@@ -6,16 +6,32 @@ section, search, a one-tap light/dark toggle, the colour palette picker and the 
 
 ## Palettes and modes
 
-Six palettes, each with a dark and a light theme (`PALETTES` in `@sampledge/design-tokens`):
+22 palettes, each with a dark and a light theme (`PALETTES` in `@sampledge/design-tokens`):
 
-| Palette  | Dark               | Light               |
-| -------- | ------------------ | ------------------- |
-| Sapphire | Midnight Executive | Arctic Professional |
-| Royal    | Royal Graphite     | Royal Ivory         |
-| Emerald  | Emerald Enterprise | Emerald Mist        |
-| Rose     | Rose Noir          | Rose Blush          |
-| Amber    | Amber Ember        | Amber Sand          |
-| Ocean    | Ocean Abyss        | Ocean Breeze        |
+| Palette         | Dark               | Light               |
+| --------------- | ------------------ | ------------------- |
+| Sapphire        | Midnight Executive | Arctic Professional |
+| Royal           | Royal Graphite     | Royal Ivory         |
+| Emerald         | Emerald Enterprise | Emerald Mist        |
+| Rose            | Rose Noir          | Rose Blush          |
+| Amber           | Amber Ember        | Amber Sand          |
+| Ocean           | Ocean Abyss        | Ocean Breeze        |
+| Sunset          | Sunset Glow        | Sunset Peach        |
+| Neon Violet     | Violet Neon        | Violet Haze         |
+| Electric Lime   | Electric Lime      | Fresh Lime          |
+| Tropical        | Tropical Night     | Tropical Day        |
+| Royal Gold      | Gold Noir          | Gold Ivory          |
+| Aurora          | Aurora Night       | Aurora Dawn         |
+| Midnight Purple | Midnight Purple    | Lilac               |
+| Ruby            | Ruby Night         | Ruby Rose           |
+| Cherry Blossom  | Sakura Night       | Sakura Bloom        |
+| Coral Reef      | Coral Deep         | Coral Shore         |
+| Forest          | Forest Night       | Forest Moss         |
+| Cyberpunk       | Cyber Neon         | Cyber Pop           |
+| Lavender        | Lavender Dusk      | Lavender Mist       |
+| Mocha           | Dark Mocha         | Latte               |
+| Glacier         | Glacier Night      | Glacier Ice         |
+| Monochrome      | Carbon             | Paper               |
 
 Mode is light, dark or system (follows the device and switches live). The organization's brand
 theme shows as an extra "brand" palette; when an owner enforces it, the switcher is locked.

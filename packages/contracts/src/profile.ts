@@ -649,3 +649,54 @@ export const MOOD_SUGGESTIONS: { emoji: string; text: string }[] = [
   { emoji: '🤔', text: 'Thinking' },
   { emoji: '😢', text: 'Sad' },
 ];
+
+/** Only the sections that changed, cleaned up for the PATCH body. */
+export function sectionsPatch(
+  saved: ProfileSections,
+  draft: ProfileSections,
+): Partial<ProfileSections> {
+  const out: Partial<ProfileSections> = {};
+  const clean: { [K in keyof ProfileSections]?: (v: ProfileSections[K]) => ProfileSections[K] } = {
+    websites: (v) => v.filter((w) => w.url.trim()),
+    languages: (v) => v.filter((l) => l.name.trim()),
+    experience: (v) => v.filter((e) => e.title.trim() || e.company.trim()),
+    education: (v) => v.filter((e) => e.school.trim()),
+    certifications: (v) => v.filter((c) => c.name.trim()),
+    featured: (v) => v.filter((f) => f.title.trim() || f.url.trim()),
+    openToWork: (v) => (v && (v.enabled || v.roles.length) ? v : null),
+  };
+  for (const k of Object.keys(draft) as (keyof ProfileSections)[]) {
+    if (JSON.stringify(draft[k]) === JSON.stringify(saved[k])) continue;
+    const fn = clean[k] as ((v: unknown) => unknown) | undefined;
+    (out as Record<string, unknown>)[k] = fn ? fn(draft[k]) : draft[k];
+  }
+  return out;
+}
+
+const SECTION_NAMES: Record<string, string> = {
+  experience: 'Experience',
+  education: 'Education',
+  certifications: 'Certifications',
+  featured: 'Featured',
+  websites: 'Websites',
+  languages: 'Languages',
+  skills: 'Skills',
+  interests: 'Interests',
+  openToWork: 'Open to work',
+};
+
+/** Why a sections patch would be refused, in words, or null when it is fine. */
+export function sectionsProblem(patch: Partial<ProfileSections>): string | null {
+  const r = UpdateRichProfileSchema.safeParse(patch);
+  if (r.success) return null;
+  const issue = r.error.issues[0];
+  if (!issue) return null;
+  const [key, index, field] = issue.path;
+  const where = SECTION_NAMES[String(key)] ?? String(key);
+  const n = typeof index === 'number' ? ` ${index + 1}` : '';
+  const what = typeof field === 'string' ? field.replace(/([A-Z])/g, ' $1').toLowerCase() : null;
+  if (what && (issue.code === 'too_small' || issue.code === 'invalid_type'))
+    return `${where}${n}: fill in the ${what}.`;
+  if (what && issue.code === 'too_big') return `${where}${n}: the ${what} is out of range.`;
+  return `${where}${n}: ${issue.message}`;
+}

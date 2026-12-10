@@ -754,7 +754,7 @@ describe('tasks and approvals offline', () => {
     t.engine.setNetworkUp(true);
     t.setDown(true);
     await t.engine.resume();
-    expect(t.calls.filter((c) => !c.startsWith('list'))).toEqual([
+    expect(t.calls.filter((c) => !c.startsWith('list') && c !== 'getAppearance')).toEqual([
       'updateTask task-1 {"status":"done"}',
     ]);
     expect(await t.store.pendingCount()).toBe(2);

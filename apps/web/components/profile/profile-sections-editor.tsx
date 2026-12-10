@@ -862,25 +862,4 @@ export function MoreTab({ value, onChange }: { value: ProfileSections; onChange:
   );
 }
 
-/** Only the sections that changed, cleaned up for the PATCH body. */
-export function sectionsPatch(
-  saved: ProfileSections,
-  draft: ProfileSections,
-): Partial<ProfileSections> {
-  const out: Partial<ProfileSections> = {};
-  const clean: { [K in keyof ProfileSections]?: (v: ProfileSections[K]) => ProfileSections[K] } = {
-    websites: (v) => v.filter((w) => w.url.trim()),
-    languages: (v) => v.filter((l) => l.name.trim()),
-    experience: (v) => v.filter((e) => e.title.trim() || e.company.trim()),
-    education: (v) => v.filter((e) => e.school.trim()),
-    certifications: (v) => v.filter((c) => c.name.trim()),
-    featured: (v) => v.filter((f) => f.title.trim() || f.url.trim()),
-    openToWork: (v) => (v && (v.enabled || v.roles.length) ? v : null),
-  };
-  for (const k of Object.keys(draft) as (keyof ProfileSections)[]) {
-    if (JSON.stringify(draft[k]) === JSON.stringify(saved[k])) continue;
-    const fn = clean[k] as ((v: unknown) => unknown) | undefined;
-    (out as Record<string, unknown>)[k] = fn ? fn(draft[k]) : draft[k];
-  }
-  return out;
-}
+export { sectionsPatch } from '@sampledge/contracts';
