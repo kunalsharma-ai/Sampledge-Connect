@@ -167,7 +167,7 @@ export function RichProfileView({
               {p.mood ? <MoodBadge emoji={p.mood.emoji} /> : null}
             </View>
             <View style={{ flexDirection: 'row', gap: space.sm }}>
-              {onMessage ? (
+              {onMessage && !p.blockedByMe ? (
                 <Button
                   title="Message"
                   icon="chatbubble-ellipses-outline"
@@ -198,7 +198,18 @@ export function RichProfileView({
             </Text>
           ) : null}
           <ProfileBadges p={p} />
-          {p.limited ? (
+          {p.blockedByMe ? (
+            <View
+              style={[styles.private, { backgroundColor: alpha(c.danger, 0.12) }]}
+              testID="profile-blocked"
+            >
+              <Ionicons name="ban-outline" size={18} color={c.danger} />
+              <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+                You blocked {first}. They can’t see your profile, status or posts, message or call
+                you, or find you.
+              </Text>
+            </View>
+          ) : p.limited ? (
             <View style={[styles.private, { backgroundColor: c.surfaceSunken }]}>
               <Ionicons name="lock-closed-outline" size={18} color={c.textMuted} />
               <Text variant="meta" tone="muted" style={{ flex: 1 }}>

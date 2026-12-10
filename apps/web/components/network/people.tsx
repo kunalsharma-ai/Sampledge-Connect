@@ -424,12 +424,17 @@ export function ReportDialog({
   name,
   open,
   onOpenChange,
+  blockName,
+  onSent,
 }: {
   targetType: 'user' | 'status' | 'community' | 'message';
   targetId: string;
   name: string;
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  /** Offer "Also block <name>" (the person behind a profile, status or message). */
+  blockName?: string;
+  onSent?: (blocked: boolean) => void;
 }) {
   const net = useNetwork();
   const { toast } = useToast();
@@ -437,16 +442,22 @@ export function ReportDialog({
     'spam' | 'harassment' | 'impersonation' | 'inappropriate' | 'other'
   >('spam');
   const [details, setDetails] = React.useState('');
+  const [alsoBlock, setAlsoBlock] = React.useState(false);
+  const block = !!blockName && alsoBlock;
   const send = async () => {
     try {
       await net.act({
         method: 'POST',
         path: '/v1/network/reports',
-        body: { clientActionId: newActionId(), targetType, targetId, reason, details },
+        body: { clientActionId: newActionId(), targetType, targetId, reason, details, block },
         label: `Report ${name}`,
-        scopes: [],
+        scopes: block ? ['blocks', 'connections', 'statuses'] : [],
       });
-      toast({ title: 'Thanks, we’ve got your report', tone: 'success' });
+      toast({
+        title: block ? `Reported and blocked ${blockName}` : 'Thanks, we’ve got your report',
+        tone: 'success',
+      });
+      onSent?.(block);
       onOpenChange(false);
     } catch (e) {
       toast({ title: 'Couldn’t send the report', description: errorText(e), tone: 'danger' });
@@ -483,6 +494,18 @@ export function ReportDialog({
             onChange={(e) => setDetails(e.target.value)}
             placeholder="Anything else we should know (optional)"
           />
+          {blockName ? (
+            <label className="flex items-center gap-2 text-label text-text">
+              <input
+                type="checkbox"
+                className="size-4 accent-danger"
+                checked={alsoBlock}
+                onChange={(e) => setAlsoBlock(e.target.checked)}
+                data-testid="report-also-block"
+              />
+              Also block {blockName}
+            </label>
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel

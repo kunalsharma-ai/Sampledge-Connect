@@ -674,7 +674,15 @@ export class NetworkService {
     const p = await net.network_profiles.findOne({
       $or: [{ userId: idOrHandle }, { handle: idOrHandle.toLowerCase().replace(/^@/, '') }],
     });
-    if (!p || (await this.hiddenFor(ctx.userId)).has(p.userId)) throw notFound('Person');
+    if (!p || (await this.hiddenFor(ctx.userId)).has(p.userId)) {
+      // You can still open someone *you* blocked (to unblock them), like Instagram.
+      const mine =
+        p &&
+        !p.suspendedAt &&
+        (await net.network_blocks.findOne({ userId: ctx.userId, blockedUserId: p.userId })) &&
+        !(await net.network_blocks.findOne({ userId: p.userId, blockedUserId: ctx.userId }));
+      if (!mine) throw notFound('Person');
+    }
     const rel = await this.relationships(ctx.userId, [p]);
     return { profile: await this.toProfile(p), relationship: rel.get(p.userId)! };
   }

@@ -3,6 +3,7 @@ import { ProfileBadges, ProfileSectionsMain, ProfileSectionsSide } from './profi
 import * as React from 'react';
 import { motion } from 'motion/react';
 import {
+  Ban,
   Briefcase,
   Building2,
   Cake,
@@ -60,11 +61,16 @@ export function ProfilePage({
   profile,
   onEdit,
   onMessage,
+  actions,
+  onUnblock,
   compact,
 }: {
   profile: RichProfile | null;
   onEdit?: () => void;
   onMessage?: () => void;
+  /** Extra buttons beside Message (block and report in the personal space). */
+  actions?: React.ReactNode;
+  onUnblock?: () => void;
   /** Inside a dialog: no outer margin. */
   compact?: boolean;
 }) {
@@ -206,7 +212,7 @@ export function ProfilePage({
               ) : null}
             </div>
             <div className="flex gap-2 pb-1">
-              {onMessage && !p.isSelf ? (
+              {onMessage && !p.isSelf && !p.blockedByMe ? (
                 <Button onClick={onMessage}>
                   <MessageCircle /> Message
                 </Button>
@@ -216,6 +222,7 @@ export function ProfilePage({
                   <Pencil /> Edit profile
                 </Button>
               ) : null}
+              {actions}
             </div>
           </div>
 
@@ -248,7 +255,26 @@ export function ProfilePage({
             ) : null}
           </motion.div>
 
-          {p.limited ? (
+          {p.blockedByMe ? (
+            <div
+              className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-danger/40 bg-danger/10 p-4"
+              data-testid="profile-blocked"
+            >
+              <Ban className="size-5 text-danger" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="text-label text-text">You blocked {p.displayName}</p>
+                <p className="text-meta text-text-muted">
+                  They can’t see your profile, status or posts, message or call you, or find you in
+                  search.
+                </p>
+              </div>
+              {onUnblock ? (
+                <Button variant="secondary" size="sm" onClick={onUnblock}>
+                  Unblock
+                </Button>
+              ) : null}
+            </div>
+          ) : p.limited ? (
             <div className="mt-5 flex items-center gap-3 rounded-2xl border border-border bg-surface-sunken p-4">
               <Lock className="size-5 text-text-muted" aria-hidden />
               <div>

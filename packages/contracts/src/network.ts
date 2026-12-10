@@ -207,6 +207,8 @@ export const ReportSchema = z.object({
   targetId: ServerIdSchema,
   reason: z.enum(REPORT_REASONS),
   details: z.string().trim().max(1000).default(''),
+  /** Also block the person behind it (the author of a status or message). */
+  block: z.boolean().default(false),
 });
 
 export const CreateNetworkInviteSchema = z

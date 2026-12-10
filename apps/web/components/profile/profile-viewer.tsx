@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { useRichProfile } from '@/lib/profile';
 import { ProfileEditor } from './profile-editor';
 import { ProfilePage } from './profile-page';
+import { useProfileSafety } from './profile-safety';
 
 interface Viewer {
   /** Open anyone's profile (your own opens with an Edit button). */
@@ -81,7 +82,8 @@ function ProfileSheet({
   onMessage?: (userId: string) => void;
 }) {
   const { session } = useAuth();
-  const { data, error } = useRichProfile(userId);
+  const { data, error, reload } = useRichProfile(userId);
+  const safety = useProfileSafety(data, () => void reload());
   return (
     <DialogPrimitive.Root open={!!userId} onOpenChange={(o) => !o && onClose()}>
       <DialogPrimitive.Portal>
@@ -106,6 +108,8 @@ function ProfileSheet({
               profile={data}
               onEdit={userId === session!.user.userId ? onEdit : undefined}
               onMessage={onMessage && userId ? () => onMessage(userId) : undefined}
+              actions={safety.actions}
+              onUnblock={safety.onUnblock}
             />
           )}
         </DialogPrimitive.Content>

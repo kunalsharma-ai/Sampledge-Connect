@@ -113,6 +113,21 @@ Network, platform operators). `delivery` on the invite is `sent`, `failed` or `n
 when not sent, the app opens the phone's messages app with the link instead. Each phone number gets
 at most 3 invite texts a day, whoever sends them.
 
+## Block and report
+
+Block and Report sit on every profile (web: the flag and ban buttons beside Message; phone:
+**Block or report** under a profile), on every message (Report) and on statuses. A report can
+also block the person behind it (**Also block**, `block: true` on `POST /reports`).
+
+Blocking works both ways and everywhere in the personal space. Neither person finds the other in
+search, sees the other's statuses, follows the other or sends requests. Blocking ends the
+connection, and no one can message or call (the DM shows "You blocked …" with Unblock in place of
+the composer, and the call buttons are off). The person you blocked gets "This profile isn't
+available" (`GET /v1/profiles/:id` and `/people/:id` answer 404). You can still open their
+profile, which shows only the name and photo, marked **You blocked …** (`blockedByMe`), with
+Unblock. Unblocking doesn't reconnect you: either of you can send a new request. Blocks are not
+used inside an organization's workspace, where admins manage people.
+
 ## Moderation
 
 - **Reporting**: anyone can report a person, status, community or message they can see. The

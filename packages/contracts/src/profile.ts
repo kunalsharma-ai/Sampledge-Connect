@@ -532,6 +532,8 @@ export interface RichProfile {
   isSelf: boolean;
   /** The viewer is a connection (Network) or a full member of the same organization. */
   isConnection: boolean;
+  /** You blocked this person (SampConnect Network): only the name and photo show, with Unblock. */
+  blockedByMe?: boolean;
 }
 
 /** GET /v1/me/profile/full: your own profile with everything, plus its privacy settings. */

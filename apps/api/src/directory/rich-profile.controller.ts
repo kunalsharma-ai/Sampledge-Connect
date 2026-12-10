@@ -81,29 +81,37 @@ export class RichProfileController {
   /** Viewer → owner relation: connection in the Network, full member in a workspace. */
   private async relation(ctx: TenantContext, ownerId: string, network: boolean) {
     const self = ownerId === ctx.userId;
-    if (self) return { self, connection: true, blocked: false };
+    if (self) return { self, connection: true, blocked: false, blockedByMe: false };
     const t = this.db.for(ctx.tenantId);
     if (network) {
-      const [conn, block] = await Promise.all([
+      const [conn, blocks] = await Promise.all([
         t.network_connections.findOne({ userId: ownerId, otherUserId: ctx.userId }),
-        t.network_blocks.findOne({
-          $or: [
-            { userId: ownerId, blockedUserId: ctx.userId },
-            { userId: ctx.userId, blockedUserId: ownerId },
-          ],
-        }),
+        t.network_blocks
+          .find({
+            $or: [
+              { userId: ownerId, blockedUserId: ctx.userId },
+              { userId: ctx.userId, blockedUserId: ownerId },
+            ],
+          })
+          .toArray(),
       ]);
-      return { self, connection: !!conn, blocked: !!block };
+      return {
+        self,
+        connection: !!conn,
+        blocked: blocks.length > 0,
+        blockedByMe: blocks.some((b) => b.userId === ctx.userId),
+        blockedMe: blocks.some((b) => b.userId === ownerId),
+      };
     }
     const m = await t.memberships.findOne({ userId: ctx.userId }, { projection: { role: 1 } });
-    return { self, connection: !!m && m.role !== 'guest', blocked: false };
+    return { self, connection: !!m && m.role !== 'guest', blocked: false, blockedByMe: false };
   }
 
   private async build(
     ctx: TenantContext,
     user: UserDoc,
     net: NetworkProfileDoc | null,
-    rel: { self: boolean; connection: boolean; blocked: boolean },
+    rel: { self: boolean; connection: boolean; blocked: boolean; blockedByMe?: boolean },
   ): Promise<RichProfile> {
     const privacy = { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) };
     const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
@@ -115,7 +123,7 @@ export class RichProfileController {
     }
     const can = (f: ProfileField) => !limited && audienceAllows(privacy[f], rel);
     // A limited profile still shows the photo when its own audience allows (like a private account).
-    const canPhoto = !rel.blocked && audienceAllows(privacy.photo, rel);
+    const canPhoto = (!rel.blocked || !!rel.blockedByMe) && audienceAllows(privacy.photo, rel);
     const hidden = PROFILE_FIELDS.filter((f) => !(f === 'photo' ? canPhoto : can(f)));
     const tenant = net
       ? null
@@ -162,6 +170,7 @@ export class RichProfileController {
       hidden,
       isSelf: rel.self,
       isConnection: rel.connection,
+      blockedByMe: !!rel.blockedByMe,
     };
   }
 
@@ -198,7 +207,9 @@ export class RichProfileController {
     const { network, user, net } = await this.load(ctx, id);
     if (!network && id !== ctx.userId && !tenantCan(ctx, 'directory.read')) throw forbidden();
     const rel = await this.relation(ctx, id, network);
-    if (rel.blocked && !rel.self) throw notFound('Person');
+    // Blocked by them: the profile doesn't exist for you (like Instagram). Blocked by you: only
+    // the name and photo show, with Unblock, so you can undo it.
+    if ('blockedMe' in rel && rel.blockedMe) throw notFound('Person');
     return this.build(ctx, user, net, rel);
   }
 

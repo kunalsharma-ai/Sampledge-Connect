@@ -8,7 +8,8 @@ import {
 } from '@sampledge/contracts';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Chips } from '../../../components/Chips';
@@ -30,6 +31,7 @@ import { useNet, useNetPending } from '../../../state/useNetwork';
 import { useRichProfile } from '../../../state/hooks';
 import { RichProfileView } from '../../../components/RichProfileView';
 import { space } from '../../../theme/themes';
+import { useTheme } from '../../../theme/ThemeProvider';
 
 const REASON_LABEL: Record<(typeof REPORT_REASONS)[number], string> = {
   spam: 'Spam',
@@ -43,6 +45,7 @@ const REASON_LABEL: Record<(typeof REPORT_REASONS)[number], string> = {
 export default function NetworkPerson() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { engine } = useWorkspace();
+  const { theme } = useTheme();
   const { data, loading } = useNet<{ profile: NetworkProfile; relationship: Relationship }>(
     `/v1/network/people/${id}`,
   );
@@ -58,6 +61,7 @@ export default function NetworkPerson() {
   const [reason, setReason] = useState<(typeof REPORT_REASONS)[number]>('spam');
   const [details, setDetails] = useState('');
   const [reported, setReported] = useState(false);
+  const [alsoBlock, setAlsoBlock] = useState(false);
 
   const requestsById = useMemo(() => {
     const m = new Map<string, string>();
@@ -377,17 +381,43 @@ export default function NetworkPerson() {
               maxLength={1000}
               multiline
             />
+            {!r.blocked ? (
+              <Pressable
+                onPress={() => setAlsoBlock(!alsoBlock)}
+                accessibilityRole="checkbox"
+                aria-checked={alsoBlock}
+                accessibilityState={{ checked: alsoBlock }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}
+                testID="report-also-block"
+              >
+                <Ionicons
+                  name={alsoBlock ? 'checkbox' : 'square-outline'}
+                  size={20}
+                  color={theme.colors.danger}
+                />
+                <Text>Also block {p.displayName.split(' ')[0]}</Text>
+              </Pressable>
+            ) : null}
             <Button
-              title="Send report"
+              title={alsoBlock && !r.blocked ? 'Report and block' : 'Send report'}
               kind="danger"
               onPress={() => {
-                act('POST', '/v1/network/reports', `Report about ${p.displayName}`, [], {
-                  clientActionId: uuidv7(),
-                  targetType: 'user',
-                  targetId: p.userId,
-                  reason,
-                  details: details.trim(),
-                });
+                const block = alsoBlock && !r.blocked;
+                act(
+                  'POST',
+                  '/v1/network/reports',
+                  `Report about ${p.displayName}`,
+                  block ? ['blocks', 'connections'] : [],
+                  {
+                    clientActionId: uuidv7(),
+                    targetType: 'user',
+                    targetId: p.userId,
+                    reason,
+                    details: details.trim(),
+                    block,
+                  },
+                );
+                setAlsoBlock(false);
                 setPanel(null);
                 setDetails('');
                 setReported(true);
