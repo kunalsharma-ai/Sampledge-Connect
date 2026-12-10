@@ -210,6 +210,15 @@ export const PostUploadSchema = z.object({
     .int()
     .positive()
     .max(500 * 1024 * 1024),
+  width: z.number().int().positive().max(20000).optional(),
+  height: z.number().int().positive().max(20000).optional(),
+  /** Videos and audio: length, so reels over 90 seconds are refused before posting. */
+  durationMs: z
+    .number()
+    .int()
+    .positive()
+    .max(6 * 3600 * 1000)
+    .optional(),
 });
 export type PostUpload = z.input<typeof PostUploadSchema>;
 

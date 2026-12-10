@@ -2276,6 +2276,45 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Hashtags you used most, for suggestions in the composer. */
+  /** Your posting identity (the network profile, also from a work session). */
+  async whoami(ctx: TenantContext): Promise<NetworkPerson> {
+    return toPerson((await this.me(ctx)).profile);
+  }
+
+  /**
+   * People you can pick for "Close connections" audiences, comment lists and mentions:
+   * your connections, then the people who follow you (works from a work session too).
+   */
+  async pickable(ctx: TenantContext): Promise<(NetworkPerson & { connected: boolean })[]> {
+    const me = await this.me(ctx);
+    const [conns, followers, v] = await Promise.all([
+      me.net.network_connections
+        .find({ userId: me.userId }, { projection: { otherUserId: 1 }, limit: 2000 })
+        .toArray(),
+      me.net.network_follows
+        .find(
+          { targetType: 'user', targetId: me.userId },
+          { projection: { followerId: 1 }, limit: 2000 },
+        )
+        .toArray(),
+      this.viewer(me.userId),
+    ]);
+    const connected = new Set(conns.map((c) => c.otherUserId));
+    const ids = [...connected, ...followers.map((f) => f.followerId)].filter(
+      (id) => !v.hidden.has(id),
+    );
+    const people = await this.profiles(ids);
+    return [...new Set(ids)]
+      .flatMap((id) => {
+        const p = people.get(id);
+        return p && !p.suspendedAt ? [{ ...toPerson(p), connected: connected.has(id) }] : [];
+      })
+      .sort(
+        (a, b) =>
+          Number(b.connected) - Number(a.connected) || a.displayName.localeCompare(b.displayName),
+      );
+  }
+
   async myTopHashtags(ctx: TenantContext): Promise<string[]> {
     const me = await this.me(ctx);
     const rows = await me.net.posts

@@ -24,6 +24,8 @@ import {
   Crown,
   TrendingUp,
   LifeBuoy,
+  Newspaper,
+  LayoutGrid,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -53,6 +55,8 @@ export type ModuleId =
   | 'people'
   | 'communities'
   | 'insights'
+  | 'feed'
+  | 'content'
   | 'help';
 
 export interface ModuleDef {
@@ -72,6 +76,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'home', label: 'Home', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
   { id: 'network', label: 'SampConnect Network', icon: Globe, built: true },
+  { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
+  { id: 'content', label: 'My content', icon: LayoutGrid, built: true },
   { id: 'channels', label: 'Teams & Channels', icon: Hash, built: true },
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
   { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true },
@@ -98,6 +104,8 @@ export const MODULES: ModuleDef[] = [
 export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'network-home', label: 'Home', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
+  { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
+  { id: 'content', label: 'My content', icon: LayoutGrid, built: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'insights', label: 'Analytics & Insights', icon: TrendingUp, built: true },

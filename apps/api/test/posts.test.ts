@@ -460,4 +460,39 @@ describe('reports', () => {
   });
 });
 
+describe('composer helpers', () => {
+  it('returns the posting identity and people to pick, from a work session too', async () => {
+    const me = await get<{ userId: string; handle: string }>(mia, '/me');
+    expect(me.status).toBe(200);
+    expect(me.body.userId).toBe(miaNet.user.userId);
+    const people = await get<{ userId: string; connected: boolean }[]>(mia, '/people');
+    expect(people.status).toBe(200);
+    expect(people.body.find((p) => p.userId === ownerNet.user.userId)?.connected).toBe(true);
+  });
+
+  it('refuses a reel longer than 90 seconds', async () => {
+    const t = await api<UploadTicket>(h, 'POST', '/v1/network/posts/uploads', {
+      token: miaNet.accessToken,
+      body: {
+        fileName: 'long.mp4',
+        mimeType: 'video/mp4',
+        sizeBytes: PNG.length,
+        durationMs: 120_000,
+      },
+    });
+    expect(t.status).toBe(201);
+    await fetch(h.url + t.body.uploadUrl, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${miaNet.accessToken}`, 'content-type': 'video/mp4' },
+      body: PNG,
+    });
+    await api(h, 'POST', `/v1/network/posts/uploads/${t.body.uploadId}/complete`, {
+      token: miaNet.accessToken,
+    });
+    const r = await post(miaNet, { format: 'reel', media: [{ attachmentId: t.body.uploadId }] });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.body)).toContain('90 seconds');
+  });
+});
+
 void connect;

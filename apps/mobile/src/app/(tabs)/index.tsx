@@ -410,6 +410,16 @@ const VERB: Record<LocalNotification['kind'], string> = {
   connected: 'accepted your request',
   follow: 'followed you',
   message: 'messaged you',
+  post_new: 'shared a new post',
+  post_reaction: 'reacted to your post',
+  post_comment: 'commented on your post',
+  comment_reply: 'replied to your comment',
+  comment_reaction: 'liked your comment',
+  post_repost: 'reposted your post',
+  post_quote: 'quoted your post',
+  post_mention: 'mentioned you in a post',
+  post_published: 'Your scheduled post is live',
+  post_failed: 'Your scheduled post couldn’t be posted',
 };
 
 function Section({

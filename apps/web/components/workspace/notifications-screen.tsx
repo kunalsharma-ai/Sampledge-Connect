@@ -4,6 +4,13 @@ import { motion } from 'motion/react';
 import {
   AtSign,
   Bell,
+  CalendarCheck,
+  CircleAlert,
+  Heart,
+  MessageCircle,
+  Newspaper,
+  Quote,
+  Repeat2,
   CheckCheck,
   CheckSquare,
   CornerUpLeft,
@@ -34,6 +41,17 @@ const KIND: Record<Notification['kind'], { icon: typeof AtSign; verb: string }> 
   connected: { icon: UserCheck, verb: 'accepted your connection request' },
   follow: { icon: UserPlus, verb: 'started following you' },
   message: { icon: MessageSquare, verb: 'sent you a message in' },
+  // Posts (docs/posts.md): no conversation; they open the post.
+  post_new: { icon: Newspaper, verb: 'shared a new post' },
+  post_reaction: { icon: Heart, verb: 'reacted to your post' },
+  post_comment: { icon: MessageCircle, verb: 'commented on your post' },
+  comment_reply: { icon: CornerUpLeft, verb: 'replied to your comment' },
+  comment_reaction: { icon: Heart, verb: 'liked your comment' },
+  post_repost: { icon: Repeat2, verb: 'reposted your post' },
+  post_quote: { icon: Quote, verb: 'quoted your post' },
+  post_mention: { icon: AtSign, verb: 'mentioned you in a post' },
+  post_published: { icon: CalendarCheck, verb: 'Your scheduled post is live' },
+  post_failed: { icon: CircleAlert, verb: 'Your scheduled post couldn’t be posted' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */

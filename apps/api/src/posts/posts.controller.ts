@@ -69,6 +69,16 @@ export class PostsController {
     return this.posts.calendar(ctx, q);
   }
 
+  @Get('me')
+  whoami(@Ctx() ctx: TenantContext) {
+    return this.posts.whoami(ctx);
+  }
+
+  @Get('people')
+  people(@Ctx() ctx: TenantContext) {
+    return this.posts.pickable(ctx);
+  }
+
   // Hashtags
   @Get('hashtags/mine')
   myHashtags(@Ctx() ctx: TenantContext) {

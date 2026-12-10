@@ -36,6 +36,16 @@ const VERB: Record<LocalNotification['kind'], string> = {
   connected: 'accepted your connection request',
   follow: 'started following you',
   message: 'sent you a message',
+  post_new: 'shared a new post',
+  post_reaction: 'reacted to your post',
+  post_comment: 'commented on your post',
+  comment_reply: 'replied to your comment',
+  comment_reaction: 'liked your comment',
+  post_repost: 'reposted your post',
+  post_quote: 'quoted your post',
+  post_mention: 'mentioned you in a post',
+  post_published: 'Your scheduled post is live',
+  post_failed: 'Your scheduled post couldn’t be posted',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {

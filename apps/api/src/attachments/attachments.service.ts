@@ -362,7 +362,14 @@ export class AttachmentsService {
   /** Upload ticket for status media: not tied to a conversation (`status:<userId>`). */
   async createStatusUpload(
     ctx: TenantContext,
-    req: { fileName: string; mimeType: string; sizeBytes: number },
+    req: {
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      width?: number;
+      height?: number;
+      durationMs?: number;
+    },
   ): Promise<UploadTicket> {
     return this.createScopedUpload(ctx, `status:${ctx.userId}`, req);
   }
@@ -374,7 +381,14 @@ export class AttachmentsService {
   async createScopedUpload(
     ctx: TenantContext,
     scope: string,
-    req: { fileName: string; mimeType: string; sizeBytes: number },
+    req: {
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      width?: number;
+      height?: number;
+      durationMs?: number;
+    },
   ): Promise<UploadTicket> {
     await this.rateLimit.consume('upload', `${ctx.tenantId}:${ctx.userId}`);
     const doc = await this.db.for(ctx.tenantId).attachments.insertOne({
@@ -385,15 +399,15 @@ export class AttachmentsService {
       sizeBytes: req.sizeBytes,
       storedBytes: null,
       sha256: null,
-      width: null,
-      height: null,
+      width: req.width ?? null,
+      height: req.height ?? null,
       status: 'pending',
       storageKey: null,
       messageId: null,
       createdAt: new Date(),
       completedAt: null,
       recording: null,
-      durationMs: null,
+      durationMs: req.durationMs ?? null,
       callId: null,
       deletedAt: null,
       deletedBy: null,

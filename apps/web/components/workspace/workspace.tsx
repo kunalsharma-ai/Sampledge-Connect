@@ -117,6 +117,8 @@ import { FilesScreen } from './files-screen';
 import { AnalyticsScreen } from './analytics-screen';
 import { InsightsScreen } from '../insights/insights-screen';
 import { InsightsBeacon } from '@/lib/insights';
+import { FeedScreen } from '../posts/feed-screen';
+import { ContentScreen } from '../posts/content-screen';
 import { apiRequest } from '@/lib/api';
 import { ConversationWorkProvider } from './work-cards';
 import { CreateTaskDialog, RequestApprovalDialog, type WorkSource } from './work-dialogs';
@@ -189,6 +191,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const unread = useUnreadCounts(me);
   const [module, setModule] = React.useState<ModuleId>(network ? 'network-home' : 'home');
   const [requestCount, setRequestCount] = React.useState(0);
+  const [openPostId, setOpenPostId] = React.useState<string | null>(null);
   const platformRole = usePlatformRole(!network);
   const orgModules = React.useMemo(
     () => MODULES.filter((m) => !m.platformOnly || !!platformRole),
@@ -366,6 +369,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Network notifications without a conversation open the matching People tab (issue #143).
   const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
   const openNetworkNotification = (n: Notification) => {
+    if (n.postId) {
+      setOpenPostId(n.postId);
+      return setModule(n.kind === 'post_failed' ? 'content' : 'feed');
+    }
     setPeopleTab(
       n.kind === 'request' ? 'requests' : n.kind === 'follow' ? 'follows' : 'connections',
     );
@@ -400,6 +407,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const q = new URLSearchParams(window.location.search);
     // Back from the payment page: the Billing screen reads `billing` itself.
     if (q.get('billing')) return setModule('billing');
+    const post = q.get('post');
+    if (post && /^[a-f0-9]{24}$/.test(post)) {
+      setOpenPostId(post);
+      setModule('feed');
+      window.history.replaceState(null, '', window.location.pathname);
+      return;
+    }
     const c = q.get('c');
     if (!c) return;
     setModule('messages');
@@ -622,6 +636,32 @@ function WorkspaceInner({ network }: { network: boolean }) {
             />
           ) : module === 'communities' && network ? (
             <CommunitiesScreen onOpenConversation={openConversation} />
+          ) : module === 'feed' || module === 'content' ? (
+            network ? (
+              module === 'feed' ? (
+                <FeedScreen openPostId={openPostId} onPostOpened={() => setOpenPostId(null)} />
+              ) : (
+                <ContentScreen openPostId={openPostId} onPostOpened={() => setOpenPostId(null)} />
+              )
+            ) : (
+              // Work space: posts belong to the linked network profile (own cache, live refresh).
+              <NetworkProvider>
+                <InsightsBeacon />
+                {module === 'feed' ? (
+                  <FeedScreen
+                    workSpace
+                    openPostId={openPostId}
+                    onPostOpened={() => setOpenPostId(null)}
+                  />
+                ) : (
+                  <ContentScreen
+                    workSpace
+                    openPostId={openPostId}
+                    onPostOpened={() => setOpenPostId(null)}
+                  />
+                )}
+              </NetworkProvider>
+            )
           ) : module === 'insights' ? (
             network ? (
               <InsightsScreen />
