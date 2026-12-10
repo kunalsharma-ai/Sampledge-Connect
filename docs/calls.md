@@ -68,8 +68,8 @@ callers behind strict NAT). All media of every call shares the one UDP port (ICE
 port range, and the relay range sits below 32768, clear of the ports operating systems hand out to
 other programs.
 
-`docker-compose.yml` and `docker-compose.prod.yml` publish these ports on the `samp-connect`
-container, where LiveKit runs (it shares the gateway's network), so open them in the server firewall
+`docker-compose.yml` and `docker-compose.prod.yml` publish these ports on the `livekit`
+container, so open them in the server firewall
 and calls connect. They must arrive with the caller's own address: a UDP proxy such as an Nginx Proxy
 Manager stream breaks the connection (tested), so don't add one. To change a port, see "Call media"
 in [deploy.md](deploy.md) (the number in `.env` and in `environment/livekit.env` must match).
