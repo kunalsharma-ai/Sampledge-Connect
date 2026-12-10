@@ -57,6 +57,7 @@ const WHAT: Record<ActionKind, string> = {
   'callbg.imageRemove': 'Removing your call background',
   'callbg.appearance': 'Saving how you look on camera',
   'callsounds.set': 'Saving your ringtones',
+  'notifyprefs.set': 'Saving your notification settings',
   'minutes.update': 'Saving the minutes',
   'transcript.update': 'Correcting the transcript',
   'net.act': 'SampConnect Network change',

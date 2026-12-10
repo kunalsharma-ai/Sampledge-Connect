@@ -3,7 +3,7 @@
  * Message data is never cached here; it lives in IndexedDB and is managed by the offline engine.
  * API requests always go to the network (no stale auth or data responses from cache).
  */
-const VERSION = 'sc-shell-v1';
+const VERSION = 'sc-shell-v2';
 const SHELL = ['/app', '/login', '/register', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -64,44 +64,116 @@ self.addEventListener('fetch', (event) => {
 });
 
 /*
- * Browser notifications (Web Push). The payload is encrypted end to end and decrypted by the
- * browser; it is shown only while no Connect tab is focused (an open tab shows messages live).
+ * Notifications when SampConnect isn't in front (docs/notifications.md). Pushes come from the
+ * server through Web Push (VAPID) or Firebase Cloud Messaging; both carry the same payload
+ * (FCM wraps it in data.payload). Payloads are encrypted end to end and decrypted by the
+ * browser.
+ *
+ * Who shows what:
+ *  - A SampConnect tab in front shows its own banner and plays the tone: nothing here.
+ *  - A SampConnect tab in the background plays the tone (so it's SampConnect's own sound),
+ *    and the system notification here is silent.
+ *  - No tab open, or the tab can't play audio: the system notification makes the system's
+ *    notification sound. Browsers don't let a service worker pick its own sound.
  */
-self.addEventListener('push', (event) => {
+const ASK_TIMEOUT_MS = 1200;
+
+function readPayload(event) {
   let p = {};
   try {
     p = event.data ? event.data.json() : {};
   } catch {
     p = { title: 'SampConnect', body: event.data ? event.data.text() : '' };
   }
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((tabs) => {
-      if (tabs.some((t) => t.focused)) return undefined;
-      if (typeof p.badge === 'number' && self.navigator.setAppBadge)
-        self.navigator.setAppBadge(p.badge).catch(() => undefined);
-      return self.registration.showNotification(p.title || 'SampConnect', {
-        body: p.body || '',
-        icon: '/icon.svg',
-        badge: '/icon.svg',
-        tag: p.tag || undefined,
-        renotify: !!p.tag,
-        requireInteraction: p.data && p.data.type === 'call',
-        // Incoming calls: answer or decline from the notification, with a ringing vibration.
-        ...(p.data && p.data.type === 'call'
-          ? {
-              actions: [
-                { action: 'answer', title: 'Answer' },
-                { action: 'decline', title: 'Decline' },
-              ],
-              vibrate: [600, 250, 180, 200, 180, 1200, 600, 250, 180, 200, 180],
-              silent: false,
-            }
-          : {}),
-        data: { url: p.url || '/app', ...(p.data || {}) },
-      });
-    }),
-  );
+  // Firebase Cloud Messaging: { data: { payload: "<our JSON>" }, from, fcmMessageId, ... }
+  if (p && !p.title && p.data && typeof p.data.payload === 'string') {
+    try {
+      p = JSON.parse(p.data.payload);
+    } catch {
+      /* keep as is */
+    }
+  }
+  return p || {};
+}
+
+/** Asks one tab what it did with a push: 'shown' (banner + tone), 'sound' (tone only) or 'none'. */
+function ask(tab, payload) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      resolve(v);
+    };
+    try {
+      const ch = new MessageChannel();
+      ch.port1.onmessage = (e) => finish((e.data && e.data.handled) || 'none');
+      tab.postMessage({ type: 'push', payload }, [ch.port2]);
+    } catch {
+      finish(null);
+    }
+    // No answer (signed out, or a page from before this version): show it here.
+    setTimeout(() => finish(null), ASK_TIMEOUT_MS);
+  });
+}
+
+const CALL_VIBRATION = [600, 250, 180, 200, 180, 1200, 600, 250, 180, 200, 180];
+
+async function handlePush(p) {
+  const data = p.data || {};
+  const isCall = data.type === 'call';
+  // Every SampConnect tab is asked (a tab's url can be stale after in-app navigation); only
+  // a signed-in app answers.
+  const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const answers = await Promise.all(tabs.map((t) => ask(t, p)));
+  if (typeof p.badge === 'number' && self.navigator.setAppBadge)
+    self.navigator.setAppBadge(p.badge).catch(() => undefined);
+  if (answers.includes('shown')) return undefined;
+  const sounded = answers.includes('sound');
+  const vibrate = data.vibrate === false ? undefined : isCall ? CALL_VIBRATION : [200, 100, 200];
+  return self.registration.showNotification(p.title || 'SampConnect', {
+    body: p.body || '',
+    icon: p.icon || '/icon.svg',
+    badge: '/icon.svg',
+    tag: p.tag || undefined,
+    renotify: !!p.tag,
+    timestamp: Date.now(),
+    requireInteraction: isCall || p.priority === true,
+    // A background tab already played SampConnect's tone: don't add the system sound on top.
+    silent: sounded && !isCall,
+    ...(vibrate && !(sounded && !isCall) ? { vibrate } : {}),
+    // Incoming calls: answer or decline from the notification.
+    ...(isCall
+      ? {
+          actions: [
+            { action: 'answer', title: data.media === 'video' ? 'Answer video' : 'Answer' },
+            { action: 'decline', title: 'Decline' },
+          ],
+        }
+      : data.type === 'message' && data.conversationId
+        ? { actions: [{ action: 'open', title: 'Open chat' }] }
+        : {}),
+    data: { url: p.url || '/app', ...data },
+  });
+}
+
+self.addEventListener('push', (event) => {
+  event.waitUntil(handlePush(readPayload(event)));
 });
+
+/** Asks a tab to open a link in the app; resolves true if a signed-in app took it. */
+function openIn(tab, url) {
+  return new Promise((resolve) => {
+    try {
+      const ch = new MessageChannel();
+      ch.port1.onmessage = () => resolve(true);
+      tab.postMessage({ type: 'open', url }, [ch.port2]);
+    } catch {
+      resolve(false);
+    }
+    setTimeout(() => resolve(false), 1000);
+  });
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
@@ -113,13 +185,24 @@ self.addEventListener('notificationclick', (event) => {
   );
   if (event.action === 'answer' && target.searchParams.get('call'))
     target.searchParams.set('answer', '1');
+  const link = target.pathname + target.search;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (tabs) => {
-      const tab = tabs.find((t) => new URL(t.url).pathname.startsWith('/app'));
-      if (tab) {
-        await tab.focus();
-        tab.postMessage({ type: 'open', url: target.pathname + target.search });
-        return;
+      // Prefer the tab the person used last.
+      const sorted = tabs.sort((a, b) => Number(b.focused) - Number(a.focused));
+      for (const tab of sorted) {
+        if (await openIn(tab, link)) {
+          await tab.focus().catch(() => undefined);
+          return;
+        }
+      }
+      const tab = sorted[0];
+      if (tab && 'navigate' in tab) {
+        const moved = await tab.navigate(target.href).catch(() => null);
+        if (moved) {
+          await moved.focus().catch(() => undefined);
+          return;
+        }
       }
       await self.clients.openWindow(target.href);
     }),

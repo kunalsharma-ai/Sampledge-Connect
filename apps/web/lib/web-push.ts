@@ -6,11 +6,13 @@ import { useAuth } from './auth';
 
 export type WebPushState =
   | 'unsupported' // no service worker / Push API (or not a production build)
-  | 'org-off' // the organization hasn't turned browser notifications on
+  | 'insecure' // not https: browsers only allow push on secure sites
+  | 'org-off' // an admin turned browser notifications off
   | 'blocked' // the person denied permission in the browser
   | 'off'
   | 'on';
 
+/** Which key this browser's subscription was made with (`vapid:<key>` or `fcm:<key>`). */
 const KEY_LS = 'sampledge.webpush.key';
 
 function supported() {
@@ -28,15 +30,87 @@ function keyBytes(b64url: string) {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 
+function stored(): string | null {
+  try {
+    return localStorage.getItem(KEY_LS);
+  } catch {
+    return null;
+  }
+}
+function store(v: string) {
+  try {
+    localStorage.setItem(KEY_LS, v);
+  } catch {
+    /* ignore */
+  }
+}
+
 /**
- * Browser notifications for this device session. The subscription is stored on the
- * session, so signing out or revoking the device stops them.
+ * A token from Firebase Cloud Messaging for this browser, made on SampConnect's own service
+ * worker (public/sw.js shows the notifications). Null when Firebase isn't available here.
+ */
+async function fcmToken(
+  cfg: NonNullable<WebPushConfig['fcm']>,
+  reg: ServiceWorkerRegistration,
+): Promise<string | null> {
+  const [{ initializeApp, getApps }, messaging] = await Promise.all([
+    import('@firebase/app'),
+    import('@firebase/messaging'),
+  ]);
+  if (!(await messaging.isSupported())) return null;
+  const app =
+    getApps().find((a) => a.name === 'sampconnect') ??
+    initializeApp(
+      {
+        apiKey: cfg.apiKey,
+        projectId: cfg.projectId,
+        appId: cfg.appId,
+        messagingSenderId: cfg.messagingSenderId,
+      },
+      'sampconnect',
+    );
+  return messaging.getToken(messaging.getMessaging(app), {
+    vapidKey: cfg.vapidKey,
+    serviceWorkerRegistration: reg,
+  });
+}
+
+/**
+ * Browser notifications for this browser: one subscription (Firebase when an admin connected
+ * it, otherwise the built-in Web Push), registered with every account signed in here (work
+ * and personal), so both reach you when SampConnect is closed. Signing out or revoking the
+ * device stops them.
  */
 export function useWebPush() {
-  const { getAccessToken } = useAuth();
+  const { getAccessToken, tokenFor } = useAuth();
   const [state, setState] = React.useState<WebPushState | null>(null);
+  const [provider, setProvider] = React.useState<'webpush' | 'fcm' | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  /** Sends the subscription to every signed-in account; true if at least one took it. */
+  const share = React.useCallback(
+    async (body: { provider: 'webpush' | 'fcm'; token: string }) => {
+      let ok = false;
+      let lastError: Error | null = null;
+      for (const slot of ['current', 'network'] as const) {
+        const token = await tokenFor(slot).catch(() => null);
+        if (!token) continue;
+        try {
+          await apiRequest<PushStatus>('POST', '/v1/push/token', {
+            token,
+            body: { ...body, platform: 'web' },
+          });
+          ok = true;
+        } catch (e) {
+          lastError = e as Error;
+        }
+      }
+      if (!ok && lastError) throw lastError;
+      return ok;
+    },
+    [tokenFor],
+  );
 
   const register = React.useCallback(
     async (cfg: WebPushConfig, ask: boolean) => {
@@ -46,48 +120,62 @@ export function useWebPush() {
         if (p !== 'granted') return setState(p === 'denied' ? 'blocked' : 'off');
       }
       if (Notification.permission !== 'granted') return setState('off');
+      const want = cfg.fcm?.vapidKey ? `fcm:${cfg.fcm.vapidKey}` : `vapid:${cfg.publicKey}`;
       let sub = await reg.pushManager.getSubscription();
-      let stored: string | null = null;
-      try {
-        stored = localStorage.getItem(KEY_LS);
-      } catch {
-        /* storage unavailable */
-      }
-      // The organization rotated its key: the old subscription can no longer be used.
-      if (sub && stored && stored !== cfg.publicKey) {
+      const had = stored();
+      // The key changed (Firebase connected or removed, keys rotated): start over.
+      if (sub && had !== want && had !== cfg.publicKey) {
         await sub.unsubscribe().catch(() => undefined);
         sub = null;
       }
+      if (cfg.fcm?.vapidKey) {
+        try {
+          const token = await fcmToken(cfg.fcm, reg);
+          if (token) {
+            await share({ provider: 'fcm', token });
+            store(want);
+            setProvider('fcm');
+            return setState('on');
+          }
+        } catch {
+          // Firebase unreachable or blocked here: fall back to the built-in Web Push.
+        }
+        sub = await reg.pushManager.getSubscription();
+        if (sub) await sub.unsubscribe().catch(() => undefined);
+        sub = null;
+      }
+      if (!cfg.publicKey) return setState('org-off');
       sub ??= await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: keyBytes(cfg.publicKey!),
+        applicationServerKey: keyBytes(cfg.publicKey),
       });
-      await apiRequest<PushStatus>('POST', '/v1/push/token', {
-        token: await getAccessToken(),
-        body: { provider: 'webpush', token: JSON.stringify(sub.toJSON()), platform: 'web' },
-      });
-      try {
-        localStorage.setItem(KEY_LS, cfg.publicKey!);
-      } catch {
-        /* ignore */
-      }
+      await share({ provider: 'webpush', token: JSON.stringify(sub.toJSON()) });
+      store(`vapid:${cfg.publicKey}`);
+      setProvider('webpush');
       setState('on');
     },
-    [getAccessToken],
+    [share],
   );
 
   const refresh = React.useCallback(async () => {
+    if (typeof window !== 'undefined' && !window.isSecureContext) return setState('insecure');
     // The service worker is only registered in production builds.
     if (!supported() || process.env.NODE_ENV !== 'production') return setState('unsupported');
     try {
       const cfg = await apiRequest<WebPushConfig>('GET', '/v1/push/web', {
         token: await getAccessToken(),
       });
-      if (!cfg.enabled || !cfg.publicKey) return setState('org-off');
+      if (!cfg.enabled) return setState('org-off');
       if (Notification.permission === 'denied') return setState('blocked');
       if (Notification.permission === 'granted') {
         // Keep the server's copy current (subscriptions rotate; sessions change).
-        await register(cfg, false);
+        try {
+          await register(cfg, false);
+        } catch (e) {
+          // The browser's push service refused (private window, blocked network...).
+          setError(`This browser couldn’t subscribe: ${(e as Error).message}`);
+          setState('off');
+        }
         return;
       }
       setState(cfg.subscribed ? 'on' : 'off');
@@ -113,7 +201,7 @@ export function useWebPush() {
       const cfg = await apiRequest<WebPushConfig>('GET', '/v1/push/web', {
         token: await getAccessToken(),
       });
-      if (!cfg.enabled || !cfg.publicKey) return setState('org-off');
+      if (!cfg.enabled) return setState('org-off');
       await register(cfg, true);
     } catch (e) {
       setError((e as Error).message);
@@ -128,7 +216,16 @@ export function useWebPush() {
     try {
       const reg = await navigator.serviceWorker.ready;
       await (await reg.pushManager.getSubscription())?.unsubscribe();
-      await apiRequest('DELETE', '/v1/push/token', { token: await getAccessToken() });
+      for (const slot of ['current', 'network'] as const) {
+        const token = await tokenFor(slot).catch(() => null);
+        if (token) await apiRequest('DELETE', '/v1/push/token', { token }).catch(() => undefined);
+      }
+      try {
+        localStorage.removeItem(KEY_LS);
+      } catch {
+        /* ignore */
+      }
+      setProvider(null);
       setState('off');
     } catch (e) {
       setError((e as Error).message);
@@ -137,5 +234,17 @@ export function useWebPush() {
     }
   };
 
-  return { state, busy, error, enable, disable };
+  return { state, provider, busy, error, enable, disable, refresh };
+}
+
+/** "Send a test notification" for this browser (or all your devices). */
+export async function sendTestNotification(
+  token: string | null,
+  category: string,
+  allDevices = false,
+): Promise<{ sent: number; devices: number; error?: string }> {
+  return apiRequest('POST', '/v1/me/notification-prefs/test', {
+    token,
+    body: { category, allDevices },
+  });
 }

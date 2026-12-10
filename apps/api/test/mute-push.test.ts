@@ -208,7 +208,7 @@ describe('push delivery', () => {
     pushed = [];
     await send(owner, group, '@Mia Chen hello', { mentions: [mia.user.userId] });
     await settle();
-    expect(pushed).toHaveLength(1);
+    expect(pushed.filter((p) => p.to === 'ExponentPushToken[gone]')).toHaveLength(1);
     const s = await api<PushStatus>(h, 'GET', '/v1/push/status', { token: mia.accessToken });
     expect(s.body.tokenRegistered).toBe(false);
 

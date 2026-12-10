@@ -135,6 +135,8 @@ import {
   LiveCallBanner,
 } from './calls';
 import { ChatExportButton } from './chat-export';
+import { NotificationCenter, targetFromQuery, type PushTarget } from './notification-center';
+import { PushPrompt } from './push-prompt';
 import { ProjectsScreen } from './projects-screen';
 import { TasksScreen } from './tasks-screen';
 import { SearchScreen } from './search-screen';
@@ -152,6 +154,8 @@ import { FeatureGuideHost, openFeatureGuide } from '../feature-help';
 import { HelpCenter } from './help-center';
 
 const LS_RAIL = 'sampledge.rail';
+/** Something to open after switching accounts (a notification from the other account). */
+const PENDING_OPEN_KEY = 'sampconnect.pendingOpen';
 const LS_PANEL = 'sampledge.panel';
 
 function useStoredBool(key: string, initial: boolean) {
@@ -207,7 +211,7 @@ function NetworkRequestCount({ onCount }: { onCount: (n: number) => void }) {
 }
 
 function WorkspaceInner({ network }: { network: boolean }) {
-  const { session, getAccessToken, enterNetwork } = useAuth();
+  const { session, getAccessToken, enterNetwork, enterWork } = useAuth();
   const { engine, db, state, directory, signOut } = useEngine();
   const { toast } = useToast();
   const bookmarks = useBookmarks();
@@ -452,6 +456,81 @@ function WorkspaceInner({ network }: { network: boolean }) {
     );
     setModule('people');
   };
+  /**
+   * Open what a notification is about: a banner, a system notification click, or a link
+   * (docs/notifications.md). One from the other account signed in here switches to it first.
+   */
+  const openTarget = (t: PushTarget) => {
+    const str = (k: string) => (typeof t[k] === 'string' && t[k] ? (t[k] as string) : null);
+    const here = network ? 'network' : 'work';
+    if ((t.space === 'network' || t.space === 'work') && t.space !== here) {
+      try {
+        sessionStorage.setItem(PENDING_OPEN_KEY, JSON.stringify({ ...t, space: undefined }));
+      } catch {
+        /* ignore */
+      }
+      if (t.space === 'network') void enterNetwork().catch(() => undefined);
+      else enterWork();
+      return;
+    }
+    const notificationId = str('notificationId');
+    if (notificationId) void markNotificationsRead({ notificationIds: [notificationId] });
+    const callId = str('callId');
+    if (t.type === 'call' && callId) {
+      if (t.answer === '1') answerFromNotification(callId);
+      return;
+    }
+    if (t.type === 'call.missed') return setModule('calls');
+    const meetingId = str('meetingId');
+    if (meetingId) {
+      setModule('meetings');
+      void getAccessToken()
+        .then((token) => apiRequest<Meeting>('GET', `/v1/meetings/${meetingId}`, { token }))
+        .then((m) => setFocusMeeting({ meetingId: m.meetingId, startsAt: m.startsAt }))
+        .catch(() => undefined);
+      return;
+    }
+    const conversationId = str('conversationId');
+    const kind = str('kind');
+    if (!conversationId && kind && notificationId) {
+      return openNetworkNotification({
+        notificationId,
+        kind: kind as Notification['kind'],
+        conversationId: null,
+        messageId: str('messageId') ?? notificationId,
+        actorId: str('actorId') ?? me,
+        postId: str('postId'),
+        statusId: str('statusId'),
+        preview: '',
+        createdAt: new Date().toISOString(),
+        readAt: null,
+      });
+    }
+    const postId = str('postId');
+    if (postId) {
+      setOpenPostId(postId);
+      return setModule('feed');
+    }
+    if (conversationId) {
+      setModule('messages');
+      setActiveId(conversationId);
+      const m = str('messageId');
+      if (m && t.type === 'message') setTimeout(() => setHighlightId(m), 400);
+    }
+  };
+  const openTargetRef = React.useRef(openTarget);
+  openTargetRef.current = openTarget;
+  // Switched accounts to open something: open it now.
+  React.useEffect(() => {
+    let pending: string | null = null;
+    try {
+      pending = sessionStorage.getItem(PENDING_OPEN_KEY);
+      sessionStorage.removeItem(PENDING_OPEN_KEY);
+    } catch {
+      /* ignore */
+    }
+    if (pending) setTimeout(() => openTargetRef.current(JSON.parse(pending!) as PushTarget), 400);
+  }, []);
   // Opening a conversation clears its mention and reply notifications.
   React.useEffect(() => {
     if (activeId && module !== 'notifications' && unreadNotifIn.has(activeId))
@@ -462,6 +541,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const q = new URLSearchParams(window.location.search);
     // Back from the payment page: the Billing screen reads `billing` itself.
     if (q.get('billing')) return setModule('billing');
+    // Links from notifications (sw.js, push-provider.ts webUrl).
+    const target = targetFromQuery(q);
+    if (
+      target &&
+      (target.space || target.notificationId || target.statusId || target.type === 'call.missed')
+    ) {
+      window.history.replaceState(null, '', window.location.pathname);
+      setTimeout(() => openTargetRef.current(target), 300);
+      return;
+    }
     // Answer pressed on a call notification while no tab was open.
     const callId = q.get('call');
     if (callId && q.get('answer') === '1') answerFromNotification(callId);
@@ -508,15 +597,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (!('serviceWorker' in navigator)) return;
     const onMsg = (e: MessageEvent) => {
       if (e.data?.type !== 'open' || typeof e.data.url !== 'string') return;
-      const q = new URL(e.data.url, window.location.origin).searchParams;
-      const callId = q.get('call');
-      if (callId && q.get('answer') === '1') answerFromNotification(callId);
-      const c = q.get('c');
-      if (!c) return;
-      setModule('messages');
-      setActiveId(c);
-      const m = q.get('m');
-      if (m) setTimeout(() => setHighlightId(m), 300);
+      e.ports[0]?.postMessage({ ok: true });
+      const target = targetFromQuery(new URL(e.data.url, window.location.origin).searchParams);
+      if (target) openTargetRef.current(target);
     };
     navigator.serviceWorker.addEventListener('message', onMsg);
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
@@ -1533,6 +1616,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
 
             <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
             <IncomingCall conversations={conversations ?? []} me={me} directory={directory} />
+            <NotificationCenter
+              me={me}
+              activeConversationId={activeId}
+              messagesOpen={module === 'messages'}
+              conversations={conversations ?? []}
+              onOpen={(t) => openTargetRef.current(t)}
+            />
+            <PushPrompt />
             <CallStage
               conversations={conversations ?? []}
               me={me}

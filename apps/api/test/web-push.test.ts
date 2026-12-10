@@ -13,6 +13,8 @@ import {
   type WebPushPayload,
 } from '@sampledge/contracts';
 import { PushProviders } from '../src/push/push-provider.js';
+import type { Db } from 'mongodb';
+import { MONGO_DB } from '../src/database/database.module.js';
 import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
 
 let h: Harness;
@@ -83,36 +85,42 @@ afterAll(async () => {
 });
 
 describe('browser notifications (Web Push)', () => {
-  it('is off until an admin turns it on, and refuses subscriptions meanwhile', async () => {
-    expect((await webConfig(ravi)).body).toEqual({
-      enabled: false,
-      publicKey: null,
-      subscribed: false,
-    });
-    const r = await subscribe(ravi, browserSubscription());
-    expect(r.status).toBe(409);
+  it('is on by default: one platform key pair is generated on first use and stored encrypted', async () => {
+    const a = (await webConfig(ravi)).body;
+    expect(a).toMatchObject({ enabled: true, subscribed: false, fcm: null, provider: null });
+    expect(a.publicKey).toMatch(/^[A-Za-z0-9_-]{80,}$/);
+    expect((await webConfig(owner)).body.publicKey).toBe(a.publicKey);
+
+    // Stored once, for the platform (so work and personal accounts share one browser key).
+    const rows = await h.app
+      .get<Db>(MONGO_DB)
+      .collection('integration_settings')
+      .find({ providerId: 'push.web' })
+      .toArray();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.tenantId).toBeNull();
+    expect(rows[0]!.values.publicKey).toBe(a.publicKey);
+    expect(rows[0]!.values.privateKey).toBeUndefined();
+    expect(Object.keys(rows[0]!.secrets as object)).toContain('privateKey');
   });
 
-  it('generates a VAPID key pair once when turned on, stored encrypted', async () => {
+  it('an admin can turn browser notifications off for the organization, and on again', async () => {
+    const key = (await webConfig(ravi)).body.publicKey;
+    const off = await api<IntegrationView>(h, 'PUT', '/v1/admin/integrations/push.web', {
+      token: owner.accessToken,
+      body: { enabled: false, values: {} },
+    });
+    expect(off.status).toBe(200);
+    expect((await webConfig(ravi)).body).toMatchObject({ enabled: false, publicKey: null });
+    expect((await subscribe(ravi, browserSubscription())).status).toBe(409);
+
     const saved = await api<IntegrationView>(h, 'PUT', '/v1/admin/integrations/push.web', {
       token: owner.accessToken,
       body: { enabled: true, values: { subject: 'ops@acme.example' } },
     });
     expect(saved.status).toBe(200);
-    const a = (await webConfig(ravi)).body;
-    expect(a.enabled).toBe(true);
-    expect(a.publicKey).toMatch(/^[A-Za-z0-9_-]{80,}$/);
-    expect((await webConfig(owner)).body.publicKey).toBe(a.publicKey);
-
-    const view = (
-      await api<IntegrationView[]>(h, 'GET', '/v1/admin/integrations', {
-        token: owner.accessToken,
-      })
-    ).body.find((v) => v.provider.id === 'push.web')!;
-    expect(view.saved?.values.publicKey).toBe(a.publicKey);
-    // The private key is a secret: stored, never returned.
-    expect(view.saved?.secretsSet).toContain('privateKey');
-    expect(view.saved?.values.privateKey).toBeUndefined();
+    // Same key as before: browsers that subscribed stay subscribed.
+    expect((await webConfig(ravi)).body).toMatchObject({ enabled: true, publicKey: key });
 
     const test = await api<IntegrationTestResult>(
       h,

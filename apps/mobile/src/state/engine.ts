@@ -8,6 +8,10 @@ import {
   CallSoundPrefsSchema,
   DEFAULT_CALL_SOUND_PREFS,
   type CallSoundPrefs,
+  type NotificationPrefs,
+  type NotificationPrefsPatch,
+  mergeNotificationPrefs,
+  readNotificationPrefs,
   type UserStatus,
   type DndSchedule,
   type PresenceInfo,
@@ -248,6 +252,7 @@ const RECENT_KEY = 'search.recent';
 /** Settings key for the server's copy of your call background, the rules and the branding. */
 const CALL_BG_KEY = 'callBackground';
 const CALL_SOUNDS_KEY = 'callSounds';
+const NOTIFY_PREFS_KEY = 'notificationPrefs';
 /** Settings keys for minutes: the organization's options, and the minutes of each call. */
 const MINUTES_CONFIG_KEY = 'minutes.config';
 const TRANSCRIPTION_KEY = 'ai.transcription';
@@ -328,6 +333,8 @@ export class ConnectEngine {
     callBackground: CallBackgroundState;
     /** Your ringtones or call sound settings changed, here or on another device. */
     callSounds: CallSoundPrefs;
+    /** Your notification settings changed, here or on another device. */
+    notificationPrefs: NotificationPrefs;
     /** Minutes of a call changed here, on another device or by someone else. */
     minutes: { callId: string; conversationId: string };
     /** A recording transcript was corrected, checked or translated. */
@@ -502,6 +509,12 @@ export class ConnectEngine {
           () => void this.refreshChatTheme().catch(() => undefined),
         ),
         this.realtime.events.on('appearance', (e) => void this.receiveAppearance(e.appearance)),
+        this.realtime.events.on('notificationPrefs', (e) => {
+          void this.store
+            .setSetting(NOTIFY_PREFS_KEY, JSON.stringify(e.prefs))
+            .then(() => this.getNotificationPrefs())
+            .then((p) => this.events.emit('notificationPrefs', p));
+        }),
         this.realtime.events.on('language', (e) => void this.receiveLanguage(e.language, true)),
         this.realtime.events.on('meetingsChanged', (e) => {
           if (e.area === 'working_hours') void this.refreshWorkingHours().catch(() => undefined);
@@ -1897,6 +1910,12 @@ export class ConnectEngine {
           JSON.stringify(await this.api.setCallSounds(i.prefs)),
         );
         break;
+      case 'notifyprefs.set':
+        await this.store.setSetting(
+          NOTIFY_PREFS_KEY,
+          JSON.stringify((await this.api.setNotificationPrefs(i.prefs)).prefs),
+        );
+        break;
       case 'hours.set':
         await this.store.setSetting(
           HOURS_KEY,
@@ -2084,6 +2103,8 @@ export class ConnectEngine {
     if (i.kind.startsWith('callbg.')) void this.emitCallBackground();
     if (i.kind === 'callsounds.set')
       void this.getCallSounds().then((p) => this.events.emit('callSounds', p));
+    if (i.kind === 'notifyprefs.set')
+      void this.getNotificationPrefs().then((p) => this.events.emit('notificationPrefs', p));
     if (i.kind === 'transcript.update')
       // Saved or refused (someone corrected the same line): show the server's copy either way.
       void this.refreshTranscript(i.attachmentId).catch(() =>
@@ -2140,6 +2161,7 @@ export class ConnectEngine {
           this.refreshGreetingPolicy(),
           this.refreshCallBackground(),
           this.refreshCallSounds(),
+          this.refreshNotificationPrefs(),
           this.refreshInbox(null),
         ]);
         this.events.emit('work', { kind: 'task' });
@@ -3820,6 +3842,36 @@ export class ConnectEngine {
       await this.store.setSetting(CALL_SOUNDS_KEY, JSON.stringify(prefs));
     else await this.queue({ kind: 'callsounds.set', prefs });
     this.events.emit('callSounds', await this.getCallSounds());
+  }
+
+  // ------------------------------------------------------------ notification settings
+
+  /** My notification settings: the saved copy with changes not sent yet on top. */
+  async getNotificationPrefs(): Promise<NotificationPrefs> {
+    const pending = await this.store.work.pendingNotificationPrefs();
+    if (pending) return pending;
+    const raw = await this.store.getSetting(NOTIFY_PREFS_KEY);
+    return readNotificationPrefs(raw ? JSON.parse(raw) : null);
+  }
+
+  /** Changes my notification settings. Works offline and follows me to every device. */
+  async setNotificationPrefs(patch: NotificationPrefsPatch): Promise<void> {
+    const next = mergeNotificationPrefs(await this.getNotificationPrefs(), patch);
+    if (this.session.state === 'demo')
+      await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(next));
+    else await this.queue({ kind: 'notifyprefs.set', prefs: next });
+    this.events.emit('notificationPrefs', await this.getNotificationPrefs());
+  }
+
+  /** "Send a test notification" to this phone (needs a connection). */
+  testNotification(category: string) {
+    return this.api.testNotification(category);
+  }
+
+  private async refreshNotificationPrefs(): Promise<void> {
+    const r = await this.api.getNotificationPrefs();
+    await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(r.prefs));
+    this.events.emit('notificationPrefs', await this.getNotificationPrefs());
   }
 
   /** "Test calls": the server's checks of the call setup (needs a connection). */

@@ -28,6 +28,7 @@ import { useOrgBranding } from '@/lib/org-branding';
 import { useEngine } from '@/lib/engine';
 import { CallDiagnosticsCard, CallSoundsCard } from './call-settings';
 import { BrowserNotificationsCard } from './browser-notifications';
+import { NotificationSettingsCard } from './notification-settings';
 import { TwoStepCard } from './two-step-card';
 import { PasswordCard } from './password-card';
 import { avatarUrl, relativeShort } from './helpers';
@@ -457,6 +458,7 @@ export function SettingsDialog({
         <LanguageCard />
         <ChatThemesCard />
         <BrowserNotificationsCard />
+        <NotificationSettingsCard />
         <CallSoundsCard />
         <CallDiagnosticsCard autoRun={open && callTest} />
         <StatusCard />

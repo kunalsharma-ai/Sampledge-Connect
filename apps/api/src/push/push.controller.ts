@@ -39,6 +39,11 @@ export class PushController {
           'Browser notifications are not turned on for this organization',
         );
     }
+    if (req.provider === 'fcm' && !(await this.pushProviders.fcm(ctx.tenantId)))
+      throw new AppError(
+        'CONFLICT',
+        'Firebase Cloud Messaging is not set up for this organization',
+      );
     const t = this.db.for(ctx.tenantId);
     // A token identifies a physical install: move it off any other session that had it.
     await t.devices.updateMany(
@@ -64,12 +69,18 @@ export class PushController {
   /** Browser push: whether it is on, and the key a browser subscribes with. */
   @Get('web')
   async web(@Ctx() ctx: TenantContext): Promise<WebPushConfig> {
-    const v = await this.pushProviders.webVapid(ctx.tenantId);
+    const [v, fcm] = await Promise.all([
+      this.pushProviders.webVapid(ctx.tenantId),
+      this.pushProviders.fcm(ctx.tenantId),
+    ]);
     const d = await this.db.for(ctx.tenantId).devices.findOne({ _id: ctx.sessionId });
+    const web = d?.push?.platform === 'web' ? d.push.provider : null;
     return {
-      enabled: !!v,
+      enabled: !!v || !!fcm,
       publicKey: v?.publicKey ?? null,
-      subscribed: d?.push?.provider === 'webpush',
+      subscribed: web === 'webpush' || web === 'fcm',
+      fcm: fcm?.web ?? null,
+      provider: web === 'webpush' || web === 'fcm' ? web : null,
     };
   }
 
@@ -77,7 +88,8 @@ export class PushController {
   async status(@Ctx() ctx: TenantContext): Promise<PushStatus> {
     const d = await this.db.for(ctx.tenantId).devices.findOne({ _id: ctx.sessionId });
     const provider = await this.pushProviders.forTenant(ctx.tenantId);
-    const kind = d?.push?.provider === 'webpush' ? 'webpush' : 'expo';
+    const kind =
+      d?.push?.provider === 'webpush' || d?.push?.provider === 'fcm' ? d.push.provider : 'expo';
     const enabled = provider.accepts(kind);
     return {
       enabled,

@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
+import { NOTIFICATION_TONES, pushChannelFor } from '@sampledge/contracts';
 
 export type PushPermission = 'granted' | 'denied' | 'undetermined' | 'unsupported';
 
@@ -62,6 +63,35 @@ export async function setupCallNotifications(): Promise<void> {
 }
 
 /**
+ * One Android channel per notification tone (the server picks the channel from your
+ * notification settings: notification-prefs.ts pushChannelFor), plus a silent one. Android
+ * fixes a channel's sound when it is created, hence one per tone. iOS plays the `sound` file
+ * named in the push; both use the WAVs bundled by the expo-notifications plugin (app.json).
+ */
+export async function setupToneChannels(): Promise<void> {
+  try {
+    for (const t of NOTIFICATION_TONES)
+      await Notifications.setNotificationChannelAsync(pushChannelFor(t.id), {
+        name: `${t.name} notifications`,
+        description: `SampConnect notifications that play “${t.name}”`,
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: `${t.id}.wav`,
+        vibrationPattern: [0, 200, 100, 200],
+        enableVibrate: true,
+      });
+    await Notifications.setNotificationChannelAsync(pushChannelFor(null), {
+      name: 'Silent notifications',
+      description: 'SampConnect notifications set to no sound',
+      importance: Notifications.AndroidImportance.DEFAULT,
+      sound: null,
+      enableVibrate: false,
+    });
+  } catch {
+    // Older Android without channels: the default sound plays.
+  }
+}
+
+/**
  * Pushes that arrive while the app is open are not shown by the OS (the in-app banner covers
  * them). Calls back with the push data when the person taps a notification, and which button
  * they pressed (`answer` / `decline` on call notifications), if any.
@@ -78,6 +108,7 @@ export function onPushOpened(
     }),
   });
   void setupCallNotifications();
+  void setupToneChannels();
   const act = (id: string) => (id === Notifications.DEFAULT_ACTION_IDENTIFIER ? undefined : id);
   const last = Notifications.getLastNotificationResponse();
   if (last) cb(last.notification.request.content.data ?? {}, act(last.actionIdentifier));

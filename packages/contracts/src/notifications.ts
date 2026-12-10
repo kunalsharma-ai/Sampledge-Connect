@@ -135,7 +135,7 @@ export type RegisterPushTokenRequest = z.infer<typeof RegisterPushTokenRequestSc
 /** GET /v1/push/status. `enabled` is false until the server has a push provider configured. */
 export const PushStatusSchema = z.object({
   enabled: z.boolean(),
-  provider: z.enum(['expo', 'webpush']).nullable(),
+  provider: z.enum(['expo', 'webpush', 'fcm']).nullable(),
   tokenRegistered: z.boolean(),
 });
 export type PushStatus = z.infer<typeof PushStatusSchema>;
@@ -146,6 +146,23 @@ export const WebPushConfigSchema = z.object({
   publicKey: z.string().nullable(),
   /** Whether this browser session already has a subscription stored. */
   subscribed: z.boolean(),
+  /**
+   * Firebase Cloud Messaging web settings, when an admin connected Firebase (Integrations →
+   * Firebase Cloud Messaging). Browsers then subscribe through Firebase; otherwise through the
+   * built-in Web Push keys above. These values are public by design (Firebase web config).
+   */
+  fcm: z
+    .object({
+      apiKey: z.string(),
+      projectId: z.string(),
+      appId: z.string(),
+      messagingSenderId: z.string(),
+      vapidKey: z.string(),
+    })
+    .nullable()
+    .optional(),
+  /** Which transport this session's subscription uses, when subscribed. */
+  provider: z.enum(['webpush', 'fcm']).nullable().optional(),
 });
 export type WebPushConfig = z.infer<typeof WebPushConfigSchema>;
 
@@ -153,6 +170,15 @@ export type WebPushConfig = z.infer<typeof WebPushConfigSchema>;
 export interface WebPushPayload {
   title: string;
   body: string;
+  /** Settings category (notification-prefs.ts) and the tone the app should play, if any. */
+  category?: string;
+  sound?: string | null;
+  /** Which account it is for: work (organization) or network (personal). */
+  space?: 'work' | 'network';
+  /** Photo of who did it (absolute or app-relative URL). */
+  icon?: string | null;
+  /** A notification that skips do not disturb (priority person or call). */
+  priority?: boolean;
   /** Path inside the app to open on click, e.g. `/app?c=<conversationId>`. */
   url: string;
   tag: string;

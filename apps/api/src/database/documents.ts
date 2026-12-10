@@ -158,6 +158,8 @@ export interface UserDoc extends TenantOwned {
   appearance?: ({ palette: string; mode: string } & Record<string, unknown>) | null;
   /** App language from the header language picker (null: follow the device). */
   language?: string | null;
+  /** Notification settings (GET/PUT /v1/me/notification-prefs, docs/notifications.md). */
+  notificationPrefs?: Record<string, unknown> | null;
   /** Profile sections (work, education, skills, websites…): docs/profiles.md. */
   profileSections?: Record<string, unknown>;
   /**

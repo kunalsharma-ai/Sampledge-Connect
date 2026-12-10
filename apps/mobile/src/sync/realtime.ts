@@ -5,6 +5,7 @@ import {
   socketTarget,
   type Appearance,
   type LanguageCode,
+  type NotificationPrefs,
   type SupportChangedEvent,
 } from '@sampledge/contracts';
 import type {
@@ -90,6 +91,7 @@ type RealtimeEvents = {
   chatSpaces: { area: 'prefs' | 'reminders' };
   /** You picked an app palette or light/dark mode on one of your devices. */
   appearance: { appearance: Appearance | null };
+  notificationPrefs: { prefs: NotificationPrefs };
   /** Scan Profile: your card, the cards you scanned or your card's insights changed. */
   scanProfile: { area: 'card' | 'scanned' | 'insights' };
   /** You picked an app language on one of your devices (null: follow each device). */
@@ -213,6 +215,7 @@ export class RealtimeClient {
     socket.on('chat-prefs:changed', () => this.events.emit('chatSpaces', { area: 'prefs' }));
     socket.on('reminder:updated', () => this.events.emit('chatSpaces', { area: 'reminders' }));
     socket.on('appearance:changed', (e) => this.events.emit('appearance', e));
+    socket.on('notification-prefs:changed', (e) => this.events.emit('notificationPrefs', e));
     socket.on('scan-profile:changed', (e) => this.events.emit('scanProfile', e));
     socket.on('language:changed', (e) => this.events.emit('language', e));
     socket.on('meetings:changed', (e) => this.events.emit('meetingsChanged', e));
