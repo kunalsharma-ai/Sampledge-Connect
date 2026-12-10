@@ -1,5 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { Community, ConnectionRequest, MyNetworkProfile } from '@sampledge/contracts';
+import type {
+  Community,
+  ConnectionRequest,
+  MyNetworkProfile,
+  StatusFeed,
+} from '@sampledge/contracts';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { isUnjoinedChannel } from '../lib/access';
@@ -18,6 +23,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { ConnectivityBanner } from './Connectivity';
 import { ConversationRow } from './ConversationRow';
 import { FeatureHelp } from './FeatureHelp';
+import { HomeHero, StatTile } from './home/Dashboard';
 import { Glass } from './Glass';
 import {
   CommunityAvatar,
@@ -51,25 +57,72 @@ export function NetworkHome() {
   const incoming = req.data ? withPendingRequests(req.data, pending).incoming : [];
   const recent = conversations.filter((x) => !isUnjoinedChannel(x)).slice(0, 5);
   const work = sessions.isPersonal ? null : sessions.primary;
+  const feed = useNet<StatusFeed>('/v1/network/statuses');
+  const newStatuses = feed.data ? feed.data.people.reduce((n, p) => n + p.unseen, 0) : 0;
+  const unread = conversations
+    .filter((x) => !isUnjoinedChannel(x))
+    .reduce((n, x) => n + x.unread, 0);
 
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 120 }}>
-        <View style={{ gap: 4 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Text variant="overline" tone="accent">
-              SampConnect Network
-            </Text>
-            <FeatureHelp id="network" size={18} />
-          </View>
-          <Text variant="display">
-            {profile ? `Hi, ${profile.displayName.split(' ')[0]}` : 'Your network'}
-          </Text>
-          <Text tone="muted">
-            {profile
-              ? `@${profile.handle} · ${count(profile.counts.connections, 'connection')}`
-              : 'Your connections across every organization'}
-          </Text>
+        <HomeHero
+          name={profile?.displayName ?? 'there'}
+          userId={selfId}
+          context={`${new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}${profile ? ` · @${profile.handle}` : ''}`}
+          statusLine={profile?.headline || null}
+          summary={[
+            unread ? `${unread} unread message${unread === 1 ? '' : 's'}` : null,
+            newStatuses ? `${newStatuses} new status update${newStatuses === 1 ? '' : 's'}` : null,
+            incoming.length
+              ? `${incoming.length} connection request${incoming.length === 1 ? '' : 's'}`
+              : null,
+          ].filter((x): x is string => !!x)}
+          right={<FeatureHelp id="network" size={22} />}
+          style={{ marginHorizontal: 0, marginTop: 0 }}
+        />
+        <View style={styles.stats}>
+          <StatTile
+            index={0}
+            section="messages"
+            icon="chatbubble-ellipses"
+            label="Unread"
+            value={unread}
+            sub={unread ? 'from your connections' : 'All read'}
+            onPress={() => router.push('/messages')}
+          />
+          <StatTile
+            index={1}
+            section="statuses"
+            icon="aperture"
+            label="New statuses"
+            value={feed.data ? newStatuses : null}
+            sub={feed.data ? `${feed.data.people.length} people sharing` : 'Loading'}
+          />
+        </View>
+        <View style={styles.stats}>
+          <StatTile
+            index={2}
+            section="network"
+            icon="person-add"
+            label="Requests"
+            value={req.data ? incoming.length : null}
+            sub={incoming.length ? 'waiting for you' : 'None waiting'}
+            onPress={() => router.push({ pathname: '/people', params: { tab: 'requests' } })}
+          />
+          <StatTile
+            index={3}
+            section="communities"
+            icon="people"
+            label="Connections"
+            value={profile ? profile.counts.connections : null}
+            sub={
+              profile
+                ? `${count(profile.counts.followers, 'follower')} · ${profile.counts.following} following`
+                : ''
+            }
+            onPress={() => router.push({ pathname: '/people', params: { tab: 'connections' } })}
+          />
         </View>
         <ConnectivityBanner />
         <StatusStrip me={profile} />
@@ -226,6 +279,7 @@ export function NetworkHome() {
 const styles = StyleSheet.create({
   space: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
   quick: { gap: space.sm },
+  stats: { flexDirection: 'row', gap: space.md },
   q: {
     flexDirection: 'row',
     alignItems: 'center',

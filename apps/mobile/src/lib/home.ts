@@ -23,19 +23,21 @@ export function waitingOnMe<T extends Approval>(approvals: readonly T[], selfId:
   return approvals.filter((a) => isMyTurn(a, selfId));
 }
 
-/** "You have 3 unread, 1 new for you and 2 meetings today." or the all-caught-up line. */
-export function homeSummary(n: {
-  unread: number;
-  forYou: number;
-  meetingsToday: number;
-  approvals: number;
-}): string {
-  const parts = [
+type SummaryCounts = { unread: number; forYou: number; meetingsToday: number; approvals: number };
+
+/** The non-zero parts of the summary: ["3 unread", "2 meetings today"]. */
+export function homeSummaryParts(n: SummaryCounts): string[] {
+  return [
     n.unread ? `${n.unread} unread` : null,
     n.forYou ? `${n.forYou} new for you` : null,
     n.meetingsToday ? `${n.meetingsToday} meeting${n.meetingsToday === 1 ? '' : 's'} today` : null,
     n.approvals ? `${n.approvals} approval${n.approvals === 1 ? '' : 's'} waiting` : null,
   ].filter((x): x is string => !!x);
+}
+
+/** "You have 3 unread, 1 new for you and 2 meetings today." or the all-caught-up line. */
+export function homeSummary(n: SummaryCounts): string {
+  const parts = homeSummaryParts(n);
   if (!parts.length) return 'You’re all caught up. Nothing needs you right now.';
   const list =
     parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
