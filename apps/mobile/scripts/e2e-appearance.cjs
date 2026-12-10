@@ -46,6 +46,9 @@ const login = async (email) =>
   await api('PUT', '/v1/me/chat-theme', { themeId: null }, sam);
   await api('DELETE', '/v1/me/chat-theme/chats', undefined, sam);
   const theme = () => api('GET', '/v1/me/chat-theme', undefined, sam);
+  // Start from no saved themes, so reruns don't pile them up.
+  for (const t of (await theme()).mine ?? [])
+    await api('DELETE', `/v1/me/chat-themes/${t.id}`, undefined, sam);
   const convs = await api('GET', '/v1/conversations', undefined, sam);
   const list = Array.isArray(convs) ? convs : (convs.items ?? convs.conversations);
   const conv = list.find((c) => c.kind === 'channel') ?? list[0];

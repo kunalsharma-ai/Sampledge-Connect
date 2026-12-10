@@ -173,7 +173,7 @@ export const APPEARANCE_PRESETS = [
   },
   {
     id: 'midnight-black',
-    name: 'Midnight Black',
+    name: 'Premium Dark Graphite',
     description: 'True dark with quiet greys.',
     palette: 'mono',
     mode: 'dark',
@@ -197,7 +197,7 @@ export const APPEARANCE_PRESETS = [
   },
   {
     id: 'sunset-orange',
-    name: 'Sunset Orange',
+    name: 'Sunset Orange & Pink',
     description: 'Warm coral and amber light.',
     palette: 'sunset',
     mode: 'light',
@@ -283,6 +283,38 @@ export const APPEARANCE_PRESETS = [
     mode: 'dark',
     bubbleStyle: 'classic',
   },
+  {
+    id: 'royal-blue-white',
+    name: 'Royal Blue & White',
+    description: 'Clean white with confident royal blue.',
+    palette: 'sapphire',
+    mode: 'light',
+    bubbleStyle: 'rounded',
+  },
+  {
+    id: 'midnight-electric',
+    name: 'Midnight Black & Electric Blue',
+    description: 'Near-black night with electric blue light.',
+    palette: 'glacier',
+    mode: 'dark',
+    bubbleStyle: 'classic',
+  },
+  {
+    id: 'purple-violet',
+    name: 'Purple & Violet',
+    description: 'Deep purple with glowing violet.',
+    palette: 'violet',
+    mode: 'dark',
+    bubbleStyle: 'soft',
+  },
+  {
+    id: 'teal-aqua',
+    name: 'Teal & Aqua',
+    description: 'Bright aqua and calm teal.',
+    palette: 'tropical',
+    mode: 'light',
+    bubbleStyle: 'rounded',
+  },
 ] as const satisfies readonly {
   id: string;
   name: string;
@@ -292,3 +324,20 @@ export const APPEARANCE_PRESETS = [
   bubbleStyle: AppearanceBubbleStyle;
 }[];
 export type AppearancePreset = (typeof APPEARANCE_PRESETS)[number];
+
+/** The colour themes offered on the sign-in screens (Kunal's list), in order. */
+export const SIGN_IN_PRESET_IDS = [
+  'royal-blue-white',
+  'midnight-electric',
+  'purple-violet',
+  'teal-aqua',
+  'sunset-orange',
+  'emerald-green',
+  'midnight-black',
+] as const satisfies readonly AppearancePreset['id'][];
+
+/**
+ * Set on a device when someone picks a look before signing in; the app sends that look to the
+ * account at the next sign-in (and clears the flag), so the choice is kept everywhere.
+ */
+export const APPEARANCE_UNSYNCED_KEY = 'sampconnect.appearance.unsynced';
