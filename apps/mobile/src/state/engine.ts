@@ -138,6 +138,7 @@ import {
   type MessageHit,
   type PersonalFilter,
   type Reminder,
+  type SetSharedChatTheme,
 } from '@sampledge/contracts';
 import { isNetworkTenant } from '../auth/session';
 import { NETWORK_SCOPES, pathInScopes, type NetworkScope } from '../lib/networkSpace';
@@ -4094,6 +4095,14 @@ export class ConnectEngine {
   async deleteChat(conversationId: string) {
     const c = await this.api.deleteChat!(conversationId);
     await this.store.upsertConversations([c]);
+    return c;
+  }
+
+  /** "Apply for both": a chat theme everyone in the chat sees (null removes it). Online only. */
+  async setSharedTheme(conversationId: string, theme: SetSharedChatTheme['theme']) {
+    const c = await this.serverAction(() => this.api.setSharedTheme!(conversationId, theme));
+    await this.store.upsertConversations([c]);
+    void this.runSync();
     return c;
   }
 

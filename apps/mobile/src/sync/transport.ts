@@ -144,6 +144,7 @@ import {
   type RecentlyDeletedAction,
   type RecentlyDeletedActionResult,
   type RecentlyDeletedList,
+  type SetSharedChatTheme,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -295,6 +296,7 @@ export interface ApiTransport {
   purgeDeleted?(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult>;
   deleteChat?(conversationId: string): Promise<Conversation>;
   setDisappearing?(conversationId: string, seconds: number | null): Promise<Conversation>;
+  setSharedTheme?(conversationId: string, theme: SetSharedChatTheme['theme']): Promise<Conversation>;
   updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile>;
   /** A cropped, compressed cover photo as a data URL (PUT /v1/me/banner). */
   setBanner(image: string): Promise<MyRichProfile>;
@@ -739,6 +741,12 @@ export class HttpTransport implements ApiTransport {
       `/v1/conversations/${encodeURIComponent(conversationId)}/delete-for-me`,
       undefined,
     );
+  }
+
+  setSharedTheme(conversationId: string, theme: SetSharedChatTheme['theme']): Promise<Conversation> {
+    return this.request('PUT', `/v1/conversations/${encodeURIComponent(conversationId)}/theme`, {
+      theme,
+    });
   }
 
   setDisappearing(conversationId: string, seconds: number | null): Promise<Conversation> {

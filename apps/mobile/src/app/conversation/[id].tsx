@@ -42,7 +42,7 @@ import { useInNetwork, useNet } from '../../state/useNetwork';
 import { useChatImageSlot } from '../../lib/chatImageStore';
 import { pickChatImage } from '../../lib/chatImage';
 import { useSharedChatImage } from '../../lib/sharedChatImage';
-import { customImagesAllowed } from '@sampledge/contracts';
+import { customImagesAllowed, isSharedChatThemeChoice } from '@sampledge/contracts';
 import { Button } from '../../components/Button';
 import { canPostIn, isUnjoinedChannel } from '../../lib/access';
 import { formatSendAt } from '../../lib/schedule';
@@ -75,19 +75,22 @@ import { useTheme } from '../../theme/ThemeProvider';
 export default function ConversationScreen() {
   const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>();
   const { theme } = useTheme();
-  const chat = useChatTheme(id);
   const editRules = useMessageEditing();
   const deviceChatImage = useChatImageSlot(id);
   const deviceAllImage = useChatImageSlot(null);
   const { store, engine, selfId } = useWorkspace();
   const [conv, setConv] = useState<LocalConversation | undefined>();
+  const chat = useChatTheme(id, conv?.sharedTheme);
   const signedUrl = useCallback((a: string) => engine.attachmentUrl(a), [engine]);
   // The chat's shared picture (everyone in it sees it) wins over pictures kept on this phone.
   const sharedImage = useSharedChatImage(conv, signedUrl);
   // The organization can turn own pictures off; they stay saved but aren't shown.
   // Your own theme for this chat wins (personal), then the shared picture, then a picture kept
   // on this phone for this chat, then your synced all-chats theme, then an older phone picture.
-  const ownForChat = !!chat.state?.perChat?.[id] && chat.look?.id === chat.state.perChat[id];
+  // A theme someone shared with this chat counts like your own here: its look is what shows.
+  const ownForChat =
+    (!!chat.state?.perChat?.[id] && chat.look?.id === chat.state.perChat[id]) ||
+    isSharedChatThemeChoice(chat.look?.id);
   const storedImage =
     deviceChatImage ?? (chat.state?.themeId ? null : pickChatImage(deviceAllImage, null));
   const chatImage =

@@ -5,6 +5,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -325,6 +326,47 @@ export default function ConversationInfo() {
               </View>
               <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
             </Pressable>
+            {conv.kind !== 'personal' ? (
+              <View
+                testID="shared-chat-theme"
+                style={[
+                  styles.row,
+                  { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+                ]}
+              >
+                <Ionicons name="people-outline" size={20} color={c.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text variant="bodyStrong">
+                    {conv.kind === 'dm' ? 'Theme for both' : 'Theme for everyone'}
+                  </Text>
+                  <Text variant="meta" tone="muted">
+                    {conv.sharedTheme
+                      ? `“${conv.sharedTheme.name}”, set by ${
+                          conv.sharedTheme.setBy === selfId ? 'you' : nameOf(conv.sharedTheme.setBy)
+                        }`
+                      : 'None. Share one from My chat theme → Apply for both.'}
+                  </Text>
+                </View>
+                {conv.sharedTheme &&
+                (conv.kind === 'dm' || conv.myRole === 'owner' || conv.myRole === 'moderator') ? (
+                  <Pressable
+                    testID="reset-shared-theme"
+                    accessibilityRole="button"
+                    accessibilityLabel="Reset shared theme"
+                    hitSlop={8}
+                    onPress={() =>
+                      void engine
+                        .setSharedTheme(id, null)
+                        .catch((e: Error) => Alert.alert('Couldn’t reset the theme', e.message))
+                    }
+                  >
+                    <Text variant="meta" style={{ color: c.accent }}>
+                      Reset
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
             <Pressable
               onPress={() =>
                 router.push({ pathname: '/chat-background', params: { conversationId: id, title } })

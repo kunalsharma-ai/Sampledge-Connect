@@ -21,6 +21,8 @@ import {
   type RecordingKind,
   type Receipt,
   shouldDropLocally,
+  SharedChatThemeSchema,
+  type SharedChatTheme,
 } from '@sampledge/contracts';
 import { Emitter } from '../lib/emitter';
 import { systemText } from '../lib/systemMessages';
@@ -259,6 +261,8 @@ export interface LocalConversation {
   myDeleted?: boolean;
   /** Disappearing messages timer in seconds, or null when off. */
   disappearingSeconds?: number | null;
+  /** A theme someone applied for everyone in this chat. */
+  sharedTheme?: SharedChatTheme | null;
   /** Who created it ("groups you created" count). */
   createdBy?: string | null;
 }
@@ -1330,8 +1334,8 @@ export class LocalStore {
           ]);
         }
         await tx.run(
-          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only, my_archived_at, my_favourite_at, created_by, my_cleared_through, my_deleted_at, disappearing_seconds)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only, my_archived_at, my_favourite_at, created_by, my_cleared_through, my_deleted_at, disappearing_seconds, shared_theme)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(conversation_id) DO UPDATE SET
              kind = excluded.kind, name = excluded.name, topic = excluded.topic, member_ids = excluded.member_ids,
              archived_at = excluded.archived_at, my_role = excluded.my_role, notify_level = excluded.notify_level,
@@ -1340,6 +1344,7 @@ export class LocalStore {
              my_archived_at = excluded.my_archived_at, my_favourite_at = excluded.my_favourite_at,
              created_by = excluded.created_by, my_cleared_through = excluded.my_cleared_through,
              my_deleted_at = excluded.my_deleted_at, disappearing_seconds = excluded.disappearing_seconds,
+             shared_theme = excluded.shared_theme,
              last_change_seq = MAX(conversations.last_change_seq, excluded.last_change_seq),
              last_message_at = COALESCE(MAX(conversations.last_message_at, excluded.last_message_at), excluded.last_message_at, conversations.last_message_at)`,
           [
@@ -1363,6 +1368,7 @@ export class LocalStore {
             c.myClearedThrough ?? 0,
             c.myDeletedAt ?? null,
             c.disappearingSeconds ?? null,
+            c.sharedTheme ? JSON.stringify(c.sharedTheme) : null,
           ],
         );
       }
@@ -1556,6 +1562,7 @@ export class LocalStore {
       created_by: string | null;
       my_deleted_at: string | null;
       disappearing_seconds: number | null;
+      shared_theme: string | null;
     }>(
       `SELECT c.*,
          CASE WHEN c.kind = 'channel_public' AND c.my_role IS NULL THEN 0 ELSE
@@ -1591,6 +1598,7 @@ export class LocalStore {
       createdBy: r.created_by,
       myDeleted: !!r.my_deleted_at,
       disappearingSeconds: r.disappearing_seconds ?? null,
+      sharedTheme: parseSharedTheme(r.shared_theme),
     }));
   }
 
@@ -2350,6 +2358,16 @@ function parseBackground(json: string | null): ConversationBackground | null {
   if (!json) return null;
   try {
     return JSON.parse(json) as ConversationBackground;
+  } catch {
+    return null;
+  }
+}
+
+function parseSharedTheme(raw: string | null | undefined): SharedChatTheme | null {
+  if (!raw) return null;
+  try {
+    const r = SharedChatThemeSchema.safeParse(JSON.parse(raw));
+    return r.success ? r.data : null;
   } catch {
     return null;
   }
