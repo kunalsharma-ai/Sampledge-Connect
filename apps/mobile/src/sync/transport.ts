@@ -726,7 +726,11 @@ export class HttpTransport implements ApiTransport {
     if (q.before) params.set('before', q.before);
     if (q.limit) params.set('limit', String(q.limit));
     const qs = params.toString();
-    return this.request('GET', `/v1/notifications${qs ? `?${qs}` : ''}`, undefined);
+    return this.request<ListNotificationsResponse>(
+      'GET',
+      `/v1/notifications${qs ? `?${qs}` : ''}`,
+      undefined,
+    ).then((r) => withAbsoluteMedia(r, this.base));
   }
 
   /** Idempotent; returns your unread count after the change. */
@@ -1780,7 +1784,8 @@ export class NoServerTransport implements ApiTransport {
 
 /**
  * Status media come back with a signed path that is relative when the server has no public API
- * URL set; the phone needs it absolute to show the photo or video.
+ * URL set; the phone needs it absolute to show the photo or video. Profile photos of network
+ * people (`avatarUrl`, `actorAvatarUrl`) are always paths on the API (issue #143).
  */
 export function withAbsoluteMedia<T>(value: T, baseUrl: string): T {
   const walk = (v: unknown): unknown => {
@@ -1796,7 +1801,9 @@ export function withAbsoluteMedia<T>(value: T, baseUrl: string): T {
       ) {
         const m = x as { url: string };
         out[k] = { ...m, url: m.url.startsWith('/') ? apiUrl(baseUrl, m.url) : m.url };
-      } else out[k] = walk(x);
+      } else if ((k === 'avatarUrl' || k === 'actorAvatarUrl') && typeof x === 'string')
+        out[k] = x.startsWith('/') ? apiUrl(baseUrl, x) : x;
+      else out[k] = walk(x);
     }
     return out;
   };

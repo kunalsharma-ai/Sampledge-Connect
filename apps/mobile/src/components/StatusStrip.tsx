@@ -14,9 +14,14 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
   const c = theme.colors;
   const { feed } = useStatusFeed();
   const mine = feed?.mine ?? [];
-  const ring = (on: boolean) => [
+  const mineUnseen = mine.some((s) => !s.viewedByMe);
+  // Green until you've opened them, grey once you have, your own included (issue #141).
+  const ring = (state: 'unseen' | 'seen' | 'none') => [
     styles.ring,
-    { borderColor: on ? c.accent : c.border, borderWidth: on ? 2.5 : 1.5 },
+    {
+      borderColor: state === 'unseen' ? c.success : state === 'seen' ? c.textSubtle : c.border,
+      borderWidth: state === 'none' ? 1.5 : 2.5,
+    },
   ];
   return (
     <View style={{ gap: space.sm }}>
@@ -35,11 +40,15 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
               : router.push('/network/status/new')
           }
           accessibilityRole="button"
-          accessibilityLabel={mine.length ? `Your status, ${mine.length}` : 'Add a status'}
+          accessibilityLabel={
+            mine.length
+              ? `Your status, ${mine.length}, ${mineUnseen ? 'not viewed yet' : 'viewed'}`
+              : 'Add a status'
+          }
           style={styles.item}
         >
-          <View style={ring(mine.length > 0)}>
-            <Avatar name={me?.displayName ?? 'Me'} size={56} />
+          <View style={ring(mine.length ? (mineUnseen ? 'unseen' : 'seen') : 'none')}>
+            <Avatar name={me?.displayName ?? 'Me'} uri={me?.avatarUrl} size={56} />
           </View>
           <Pressable
             onPress={() => router.push('/network/status/new')}
@@ -66,8 +75,8 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
             accessibilityLabel={`${g.person.displayName}’s status${g.unseen ? `, ${g.unseen} new` : ''}`}
             style={styles.item}
           >
-            <View style={ring(g.unseen > 0)}>
-              <Avatar name={g.person.displayName} size={56} />
+            <View style={ring(g.unseen > 0 ? 'unseen' : 'seen')}>
+              <Avatar name={g.person.displayName} uri={g.person.avatarUrl} size={56} />
             </View>
             <Text
               variant="meta"
@@ -92,7 +101,7 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
 const styles = StyleSheet.create({
   row: { gap: space.md, paddingHorizontal: space.xs, alignItems: 'flex-start' },
   item: { width: 70, alignItems: 'center', gap: 4 },
-  ring: { borderRadius: 40, padding: 3 },
+  ring: { borderRadius: 40, padding: 3, alignItems: 'center', justifyContent: 'center' },
   plus: {
     position: 'absolute',
     top: 44,

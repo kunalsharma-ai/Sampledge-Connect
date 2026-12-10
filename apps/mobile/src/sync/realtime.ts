@@ -1,3 +1,4 @@
+import { withAbsoluteMedia } from './transport';
 import { io, type Socket } from 'socket.io-client';
 import { apiBaseFor, socketTarget, type SupportChangedEvent } from '@sampledge/contracts';
 import type {
@@ -148,7 +149,9 @@ export class RealtimeClient {
       ({ conversationId }) => void this.store.purgeConversations([conversationId]),
     );
     socket.on('typing:update', (t) => this.events.emit('typing', t));
-    socket.on('notification:new', (n) => this.events.emit('notification', n));
+    socket.on('notification:new', (n) =>
+      this.events.emit('notification', withAbsoluteMedia(n, apiBaseFor(this.url))),
+    );
     socket.on('notification:read', (r) => this.events.emit('notificationsRead', r));
     socket.on('call:ringing', (e) => this.events.emit('callRinging', e));
     socket.on('call:updated', (c) => this.events.emit('callUpdated', c));
