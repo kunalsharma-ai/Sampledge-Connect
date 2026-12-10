@@ -504,7 +504,9 @@ export interface NetworkChangedEvent {
     | 'communities'
     | 'invites'
     /** Reports waiting in a community you moderate (`id` is the community). */
-    | 'reports';
+    | 'reports'
+    /** Your Analytics & Insights have new data (throttled to one event every few seconds). */
+    | 'insights';
   id?: string;
 }
 

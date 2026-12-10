@@ -26,6 +26,9 @@ import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkGate } from './network-gate.js';
 import { ModerationService } from './moderation.service.js';
 import { PlatformAdmins } from '../common/platform-admins.js';
+import { InsightsService } from '../insights/insights.service.js';
+import * as insight from '../insights/insight-events.js';
+import { anonVisitorKey } from '../insights/anon.js';
 
 const kind = (k: string) => {
   if (k !== 'user' && k !== 'community') throw notFound('Follow target');
@@ -362,6 +365,7 @@ export class NetworkPublicController {
     private readonly statuses: StatusService,
     private readonly communities: CommunitiesService,
     private readonly rateLimit: RateLimitService,
+    private readonly insights: InsightsService,
   ) {}
 
   private async limit(req: Request) {
@@ -381,6 +385,10 @@ export class NetworkPublicController {
       handle: handle.toLowerCase().replace(/^@/, ''),
     });
     if (!p || p.privacy.profileVisibility !== 'public' || p.suspendedAt) throw notFound('Profile');
+    // A visit from the public page: the visitor is anonymous, never stored (only a salted hash).
+    void this.insights.record(
+      insight.profileVisit(p.userId, null, anonVisitorKey(req.ip, req.get('user-agent'))),
+    );
     return { profile: await this.network.toProfile(p), statuses: await this.statuses.publicOf(p) };
   }
 

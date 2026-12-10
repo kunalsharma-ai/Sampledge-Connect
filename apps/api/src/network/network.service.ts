@@ -40,6 +40,8 @@ import { ARGON2_OPTIONS, toUserSummary, type RequestMeta } from '../auth/auth.se
 import { SessionService } from '../auth/session.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { InsightsService } from '../insights/insights.service.js';
+import * as insight from '../insights/insight-events.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { sendSms } from '../integration-settings/sms.js';
 import { NetworkTenant } from './network-tenant.js';
@@ -85,6 +87,7 @@ export class NetworkService {
     private readonly realtime: RealtimePublisher,
     private readonly settings: IntegrationSettingsService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly insights: InsightsService,
   ) {}
 
   // ─── helpers ────────────────────────────────────────────────────────────────
@@ -589,6 +592,7 @@ export class NetworkService {
         Number(b.handle === term) - Number(a.handle === term) ||
         a.displayName.localeCompare(b.displayName),
     );
+    void this.insights.record(rows.map((r) => insight.searchAppearance(r.userId, ctx.userId)));
     return this.withRelationships(ctx.userId, rows);
   }
 
@@ -601,6 +605,8 @@ export class NetworkService {
       $or: [{ userId: idOrHandle }, { handle: idOrHandle.toLowerCase().replace(/^@/, '') }],
     });
     if (!p || (await this.hiddenFor(ctx.userId)).has(p.userId)) throw notFound('Person');
+    if (p.userId !== ctx.userId)
+      void this.insights.record(insight.profileVisit(p.userId, ctx.userId));
     const rel = await this.relationships(ctx.userId, [p]);
     return { profile: await this.toProfile(p), relationship: rel.get(p.userId)! };
   }
@@ -665,6 +671,7 @@ export class NetworkService {
         if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
         doc = (await net.network_requests.findOne({ pairKey: key, status: 'pending' }))!;
       }
+      void this.insights.record(insight.requestReceived(doc));
       await this.auditBoth(me, 'network.request_sent', { type: 'user', id: other.userId });
       await this.changed([ctx.userId, other.userId], { scope: 'requests', id: doc._id });
       return (await this.toRequest(ctx.userId, doc))!;
@@ -714,11 +721,13 @@ export class NetworkService {
       [a, b, aCircle],
       [b, a, bCircle],
     ] as const) {
-      await net.network_connections.updateOne(
+      const res = await net.network_connections.updateOne(
         { userId, otherUserId },
         { $setOnInsert: { userId, otherUserId, circle, connectedAt: at } as never },
         { upsert: true },
       );
+      if (res.upsertedCount)
+        void this.insights.record(insight.connectionGained(userId, otherUserId, at));
     }
   }
 
@@ -823,13 +832,16 @@ export class NetworkService {
 
   async removeConnection(ctx: TenantContext, userId: string): Promise<void> {
     const net = await this.assertNetwork(ctx);
-    const res = await net.network_connections.deleteMany({
+    const pair = {
       $or: [
         { userId: ctx.userId, otherUserId: userId },
         { userId, otherUserId: ctx.userId },
       ],
-    });
+    };
+    const gone = await net.network_connections.find(pair).toArray();
+    const res = await net.network_connections.deleteMany(pair);
     if (res.deletedCount) {
+      void this.insights.record(gone.map(insight.connectionLost));
       await this.auditBoth(await this.requireProfile(ctx.userId), 'network.connection_removed', {
         type: 'user',
         id: userId,
@@ -864,6 +876,7 @@ export class NetworkService {
       if (m?.status === 'banned' || (c.visibility !== 'public' && m?.status !== 'active'))
         throw notFound('Community');
     }
+    const createdAt = new Date();
     const res = await net.network_follows.updateOne(
       { followerId: ctx.userId, targetType, targetId },
       {
@@ -871,11 +884,15 @@ export class NetworkService {
           followerId: ctx.userId,
           targetType,
           targetId,
-          createdAt: new Date(),
+          createdAt,
         } as never,
       },
       { upsert: true },
     );
+    if (res.upsertedCount && targetType === 'user')
+      void this.insights.record(
+        insight.followerGained({ followerId: ctx.userId, targetId, createdAt }),
+      );
     if (res.upsertedCount)
       await this.changed(targetType === 'user' ? [ctx.userId, targetId] : [ctx.userId], {
         scope: 'follows',
@@ -888,11 +905,10 @@ export class NetworkService {
     targetId: string,
   ): Promise<void> {
     const net = await this.assertNetwork(ctx);
-    const res = await net.network_follows.deleteMany({
-      followerId: ctx.userId,
-      targetType,
-      targetId,
-    });
+    const filter = { followerId: ctx.userId, targetType, targetId };
+    const gone = targetType === 'user' ? await net.network_follows.find(filter).toArray() : [];
+    const res = await net.network_follows.deleteMany(filter);
+    if (res.deletedCount) void this.insights.record(gone.map(insight.followerLost));
     if (res.deletedCount)
       await this.changed(targetType === 'user' ? [ctx.userId, targetId] : [ctx.userId], {
         scope: 'follows',
@@ -939,6 +955,25 @@ export class NetworkService {
       { upsert: true },
     );
     // Blocking ends everything between the two: connection, follows both ways, pending requests.
+    const [goneConns, goneFollows] = await Promise.all([
+      net.network_connections
+        .find({
+          $or: [
+            { userId: ctx.userId, otherUserId: userId },
+            { userId, otherUserId: ctx.userId },
+          ],
+        })
+        .toArray(),
+      net.network_follows
+        .find({
+          targetType: 'user',
+          $or: [
+            { followerId: ctx.userId, targetId: userId },
+            { followerId: userId, targetId: ctx.userId },
+          ],
+        })
+        .toArray(),
+    ]);
     await Promise.all([
       net.network_connections.deleteMany({
         $or: [
@@ -957,6 +992,10 @@ export class NetworkService {
         { pairKey: pairKey(ctx.userId, userId), status: 'pending' },
         { $set: { status: 'cancelled', respondedAt: new Date() } },
       ),
+    ]);
+    void this.insights.record([
+      ...goneConns.map(insight.connectionLost),
+      ...goneFollows.map(insight.followerLost),
     ]);
     await this.auditBoth(await this.requireProfile(ctx.userId), 'network.blocked', {
       type: 'user',
