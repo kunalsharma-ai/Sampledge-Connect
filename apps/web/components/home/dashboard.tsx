@@ -157,11 +157,13 @@ export function HomeHero({
               <button
                 type="button"
                 onClick={onAvatarClick}
-                aria-label="View your profile"
                 data-testid="home-avatar"
                 className="block rounded-full bg-surface p-[2px] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <Avatar name={name} src={avatarSrc} size="lg" />
+                <span aria-hidden>
+                  <Avatar name={name} src={avatarSrc} size="lg" />
+                </span>
+                <span className="sr-only">View your profile</span>
               </button>
             ) : (
               <span className="block rounded-full bg-surface p-[2px]">
