@@ -13,6 +13,7 @@ import {
   Menu,
   MessageSquarePlus,
   Paintbrush,
+  Search,
   Palette,
   PanelRightClose,
   PanelRightOpen,
@@ -37,6 +38,8 @@ import {
 import { isNetworkSession, useAuth } from '@/lib/auth';
 import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
+import { ChatPersonAvatar } from './chat-person-avatar';
+import { ChatSearchBar } from './chat-search';
 import { ScanProfileScreen } from '../scan-profile/scan-profile-screen';
 import { NetworkHome } from '../network/home';
 import { openStatus } from '../network/status';
@@ -558,11 +561,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
   }, []);
 
   /** Opens your DM with someone, creating it if needed (the server keeps one DM per pair). */
-  const messagePerson = async (userId: string) => {
+  /** Your chat with this person (created when there isn't one yet), or null offline. */
+  const dmWith = async (userId: string): Promise<string | null> => {
     const existing = conversations?.find(
       (c) => c.kind === 'dm' && c.memberIds.includes(userId) && c.memberIds.includes(me),
     );
-    if (existing) return openConversation(existing.conversationId);
+    if (existing) return existing.conversationId;
     try {
       const conv = await apiRequest<Conversation>('POST', '/v1/conversations', {
         token: await getAccessToken(),
@@ -570,10 +574,28 @@ function WorkspaceInner({ network }: { network: boolean }) {
       });
       await db.conversations.put(conv);
       void engine.syncNow();
-      openConversation(conv.conversationId);
+      return conv.conversationId;
     } catch {
       toast({ title: 'Starting a chat needs a connection', tone: 'danger' });
+      return null;
     }
+  };
+  const messagePerson = async (userId: string) => {
+    const id = await dmWith(userId);
+    if (id) openConversation(id);
+  };
+  /** Voice or video call from a profile: opens your chat with them and starts the call there. */
+  const callPerson = async (userId: string, media: 'audio' | 'video') => {
+    const id = await dmWith(userId);
+    if (!id) return;
+    openConversation(id);
+    if (!callsApi.config?.enabled)
+      return toast({
+        title: 'Calls aren’t set up on this server yet',
+        description: 'An admin needs to configure the media server.',
+        tone: 'danger',
+      });
+    void callsApi.start(id, media);
   };
 
   const openNetwork = async () => {
@@ -618,6 +640,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
       blockedDm ||
       !!active.myReadOnly
     : false;
+  const [chatSearch, setChatSearch] = React.useState(false);
+  React.useEffect(() => setChatSearch(false), [activeId]);
+  const jumpToMessage = React.useCallback((id: string) => setHighlightId(id), []);
+  const previewFromHeader = (id: string) =>
+    window.dispatchEvent(new CustomEvent('sc:preview-profile', { detail: id }));
   const messageActions = (m: LocalMessage) => {
     const own = m.senderId === me;
     const editable =
@@ -700,7 +727,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }));
 
   return (
-    <ProfileViewerProvider onMessage={(id) => void messagePerson(id)}>
+    <ProfileViewerProvider
+      onMessage={(id) => void messagePerson(id)}
+      onCall={(id, media) => void callPerson(id, media)}
+    >
       <AiContext.Provider value={ai}>
         <AiTaskContext.Provider value={aiTasks}>
           <div className="flex h-dvh overflow-hidden">
@@ -1025,13 +1055,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               <PersonalSpaceIcon me={me} directory={directory} />
                             ) : active.kind === 'dm' ? (
                               <ProfileButton userId={active.memberIds.find((id) => id !== me)}>
-                                <Avatar
+                                <ChatPersonAvatar
                                   name={conversationTitle(active, me, directory)}
                                   src={avatarOf(
                                     active.memberIds.find((id) => id !== me),
                                     directory,
                                   )}
-                                  size="sm"
                                   userId={active.memberIds.find((id) => id !== me)}
                                 />
                               </ProfileButton>
@@ -1046,7 +1075,29 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 )}
                               </span>
                             )}
-                            <div className="min-w-0 flex-1">
+                            <div
+                              className={cn(
+                                'min-w-0 flex-1',
+                                dmOther && 'cursor-pointer rounded-md transition hover:opacity-85',
+                              )}
+                              role={dmOther ? 'button' : undefined}
+                              tabIndex={dmOther ? 0 : undefined}
+                              aria-label={
+                                dmOther ? `${nameOf(dmOther, directory)}, open profile` : undefined
+                              }
+                              data-testid="chat-header-person"
+                              onClick={dmOther ? () => previewFromHeader(dmOther) : undefined}
+                              onKeyDown={
+                                dmOther
+                                  ? (e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        previewFromHeader(dmOther);
+                                      }
+                                    }
+                                  : undefined
+                              }
+                            >
                               <h1 className="truncate font-display text-h3 text-text">
                                 {active.kind === 'personal' ? (
                                   <PersonalSpaceTitle />
@@ -1073,6 +1124,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 )}
                               </div>
                             </div>
+                            <Tooltip content="Search in this chat" side="bottom">
+                              <button
+                                type="button"
+                                aria-label="Search in this chat"
+                                aria-pressed={chatSearch}
+                                data-testid="chat-search-button"
+                                onClick={() => setChatSearch(!chatSearch)}
+                                className={cn(
+                                  'rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
+                                  chatSearch && 'bg-accent-soft text-accent',
+                                )}
+                              >
+                                <Search className="size-4" />
+                              </button>
+                            </Tooltip>
                             <button onClick={() => setDialog('sync')} aria-label="Open Sync Center">
                               <ConnectivityIndicator
                                 state={state.connectivity}
@@ -1174,6 +1240,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               </button>
                             </Tooltip>
                           </header>
+                          {chatSearch ? (
+                            <ChatSearchBar
+                              key={active.conversationId}
+                              messages={messages ?? []}
+                              directory={directory}
+                              me={me}
+                              onJump={jumpToMessage}
+                              onClose={() => setChatSearch(false)}
+                            />
+                          ) : null}
                           <LiveCallBanner
                             conversation={active}
                             directory={directory}

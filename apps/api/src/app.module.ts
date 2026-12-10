@@ -75,6 +75,8 @@ import {
   TenantIntegrationsController,
 } from './integration-settings/integration-settings.controller.js';
 import { BookmarksController } from './bookmarks/bookmarks.controller.js';
+import { LinkPreviewsController } from './link-previews/link-previews.controller.js';
+import { LinkPreviewsService } from './link-previews/link-previews.service.js';
 import { BookmarksService } from './bookmarks/bookmarks.service.js';
 import { SupportController } from './support/support.controller.js';
 import { SupportService } from './support/support.service.js';
@@ -224,6 +226,7 @@ export class AppModule {
         NotificationsController,
         PushController,
         BookmarksController,
+        LinkPreviewsController,
         SupportController,
         SearchController,
         FilesController,
@@ -294,6 +297,7 @@ export class AppModule {
         AttachmentsService,
         NotificationsService,
         BookmarksService,
+        LinkPreviewsService,
         SupportService,
         SearchService,
         FilesService,

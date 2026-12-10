@@ -409,7 +409,7 @@ export function CirclePicker({
   );
 }
 
-function ConnectDialog({
+export function ConnectDialog({
   person,
   open,
   onOpenChange,

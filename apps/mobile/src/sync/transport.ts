@@ -18,6 +18,7 @@ import {
   type UpdateProfileRequest,
   type MyRichProfile,
   type RichProfile,
+  type LinkPreview,
   type UpdateRichProfile,
   type BrandingInput,
   type BrandingView,
@@ -282,6 +283,8 @@ export interface ApiTransport {
   removeAvatar(): Promise<DirectoryUser>;
   /** Rich profile: someone's (GET /v1/profiles/:id) or yours with privacy ('me'). */
   richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile>;
+  /** The preview card for a link in a message (GET /v1/link-preview); null when none. */
+  linkPreview?(url: string): Promise<LinkPreview | null>;
   updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile>;
   /** A cropped, compressed cover photo as a data URL (PUT /v1/me/banner). */
   setBanner(image: string): Promise<MyRichProfile>;
@@ -826,6 +829,18 @@ export class HttpTransport implements ApiTransport {
       avatarUrl: p.avatarUrl ? apiUrl(this.base, p.avatarUrl) : null,
       bannerUrl: p.bannerUrl ? apiUrl(this.base, p.bannerUrl) : null,
     };
+  }
+
+  linkPreview(url: string): Promise<LinkPreview | null> {
+    return this.request<{ preview: LinkPreview | null }>(
+      'GET',
+      `/v1/link-preview?url=${encodeURIComponent(url)}`,
+      undefined,
+    ).then((r) =>
+      r.preview && r.preview.imageUrl?.startsWith('/')
+        ? { ...r.preview, imageUrl: apiUrl(this.base, r.preview.imageUrl) }
+        : r.preview,
+    );
   }
 
   richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile> {

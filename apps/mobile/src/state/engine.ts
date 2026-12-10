@@ -87,6 +87,7 @@ import {
   type UpdateProfileRequest,
   type MyRichProfile,
   type RichProfile,
+  type LinkPreview,
   type UpdateRichProfile,
   type CardInsights,
   type InsightRange,
@@ -1337,6 +1338,33 @@ export class ConnectEngine {
    * Someone's rich profile ('me' or your own id: yours, with privacy settings and the edits this
    * phone has not sent yet). Cached per person so it opens offline; refreshed when online.
    */
+  /**
+   * A link's preview card: kept on this device for a day (so chats open offline), one request
+   * per link at a time.
+   */
+  async linkPreview(url: string): Promise<LinkPreview | null> {
+    const key = `linkpv:${url}`;
+    const raw = await this.store.getSetting(key);
+    if (raw) {
+      const v = JSON.parse(raw) as { at: number; p: LinkPreview | null };
+      if (Date.now() - v.at < 24 * 3600 * 1000) return v.p;
+    }
+    if (!this.api.linkPreview) return null;
+    let job = this.linkPreviewJobs.get(url);
+    if (!job) {
+      job = this.api
+        .linkPreview(url)
+        .then(async (p) => {
+          await this.store.setSetting(key, JSON.stringify({ at: Date.now(), p }));
+          return p;
+        })
+        .finally(() => this.linkPreviewJobs.delete(url));
+      this.linkPreviewJobs.set(url, job);
+    }
+    return job;
+  }
+  private readonly linkPreviewJobs = new Map<string, Promise<LinkPreview | null>>();
+
   async richProfile(
     userId: string,
     opts: { cachedOnly?: boolean } = {},

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { HeaderAvatar, useProfilePreview } from '../../components/ProfilePreviewSheet';
 import { TYPING_TTL_MS, uuidv7 } from '@sampledge/contracts';
 import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { canForwardMessage } from '../../lib/forward';
@@ -85,6 +86,7 @@ export default function ConversationScreen() {
       ? null
       : (sharedImage ?? storedImage);
   const nameOf = usePeople();
+  const { preview } = useProfilePreview();
   const { messages } = useMessages(id);
   const [typers, setTypers] = useState<Record<string, number>>({});
   const firstRender = useRef(true);
@@ -382,13 +384,24 @@ export default function ConversationScreen() {
             title,
             headerTitle: () => (
               <Pressable
-                onPress={openInfo}
+                onPress={dmOther ? () => preview(dmOther) : openInfo}
                 accessibilityRole="button"
-                accessibilityLabel={`${title}, details`}
+                accessibilityLabel={dmOther ? `${title}, open profile` : `${title}, details`}
                 style={{ alignItems: 'center', maxWidth: personal ? 210 : undefined }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
                   {personal ? <PersonalSpaceAvatar size={26} /> : null}
+                  {dmOther ? (
+                    <Pressable
+                      onPress={() => preview(dmOther)}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${title}, open profile`}
+                      testID="header-avatar"
+                    >
+                      <HeaderAvatar userId={dmOther} name={title} />
+                    </Pressable>
+                  ) : null}
                   <Text variant="heading" numberOfLines={1}>
                     {title}
                   </Text>
@@ -644,6 +657,7 @@ export default function ConversationScreen() {
                     onPressReply={jumpTo}
                     onToggleReaction={react}
                     nameOf={nameOf}
+                    onPressSender={preview}
                   />
                 );
               }}

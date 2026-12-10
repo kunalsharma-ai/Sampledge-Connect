@@ -30,6 +30,7 @@ import {
   type Conversation,
   type SearchResponse,
 } from '@sampledge/contracts';
+import { useProfileViewer } from '../profile/profile-viewer';
 import { Avatar, Button, Kbd, Skeleton, Tooltip, UnreadCounter, cn, useToast } from '@sampledge/ui';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useAuth } from '@/lib/auth';
@@ -516,6 +517,7 @@ function Row({
   }, [menu]);
   const title = conversationTitle(c, me, directory);
   const other = c.kind === 'dm' ? c.memberIds.find((id) => id !== me) : undefined;
+  const { previewProfile } = useProfileViewer();
   const canArchive = c.myRole !== null;
   return (
     <li ref={ref} className="group relative">
@@ -555,7 +557,20 @@ function Row({
         ) : null}
         <span className="relative">
           {c.kind === 'dm' ? (
-            <Avatar name={title} src={avatarOf(other, directory)} size="sm" userId={other} />
+            <span
+              role="button"
+              tabIndex={-1}
+              aria-label={`${title}, open profile`}
+              data-testid="row-avatar"
+              className="block rounded-full transition hover:scale-105 hover:ring-2 hover:ring-accent/60"
+              onClick={(e) => {
+                if (selecting || !other) return;
+                e.stopPropagation();
+                previewProfile(other);
+              }}
+            >
+              <Avatar name={title} src={avatarOf(other, directory)} size="sm" userId={other} />
+            </span>
           ) : (
             <span className="flex size-8 items-center justify-center rounded-md border border-border bg-surface-sunken text-text-muted">
               {c.kind === 'channel_private' ? (

@@ -3,6 +3,7 @@ import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Ban, Languages, MessagesSquare, Pin, RotateCcw, Trash2 } from 'lucide-react';
 import {
+  findLinks,
   forwardedOf,
   greetingOf,
   type Conversation,
@@ -19,6 +20,7 @@ import { Avatar, MessageStatusIcon, Skeleton, StateView, cn } from '@sampledge/u
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
 import { useProfileViewer } from '../profile/profile-viewer';
+import { LinkPreviewCard } from './link-preview';
 import { GreetingCardView } from './greetings';
 import { MessageAttachments } from './attachments';
 import { ForwardedCard } from './forward';
@@ -99,7 +101,7 @@ export function Timeline({
   /** Jump to the original of a forwarded message. */
   onOpenForwarded?: (s: ForwardedSnapshot) => void;
 }) {
-  const { openProfile } = useProfileViewer();
+  const { previewProfile: openProfile } = useProfileViewer();
   const reduce = useReducedMotion();
   const look = useChatLook(conversation.conversationId);
   const chatThemeId = look.choice;
@@ -468,6 +470,9 @@ export function Timeline({
                               }
                             />
                           </div>
+                        ) : null}
+                        {!m.deletedAt && m.messageId && findLinks(m.content.text)[0] ? (
+                          <LinkPreviewCard url={findLinks(m.content.text)[0]!} own={own} />
                         ) : null}
                         {m.messageId && translations.has(m.messageId) && !m.deletedAt ? (
                           <TranslationNote t={translations.get(m.messageId)!} own={own} />
