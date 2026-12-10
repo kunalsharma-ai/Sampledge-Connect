@@ -26,6 +26,9 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/notifications' },
   { prefix: '/v1/push' },
   { prefix: '/v1/bookmarks' },
+  // Birthdays and achievements work in both accounts (docs/celebrations.md). Organization
+  // rules and moderation are refused inside the service (no network member has the permission).
+  { prefix: '/v1/celebrations' },
 ];
 
 const TTL_MS = 15_000;

@@ -1,3 +1,4 @@
+import type { CelebrationChangedEvent } from './celebrations.js';
 import type { InboxChangedEvent } from './client-inbox.js';
 import type { ChatThemeId } from './chat-themes.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
@@ -123,6 +124,8 @@ export interface ServerToClientEvents {
   'directory:updated': (e: { userId: string }) => void;
   /** An organization-wide setting changed; refetch that area. */
   'tenant:updated': (e: { area: TenantArea }) => void;
+  /** Birthdays, wishes, achievements or your celebration settings changed; refetch that part. */
+  'celebration:changed': (e: CelebrationChangedEvent) => void;
   /**
    * Your working hours or one of your booking pages changed (sent to all of your devices, and
    * to every host of a booking page). Refetch that area.
@@ -166,6 +169,8 @@ export const TENANT_AREAS = [
   'messages',
   /** Greeting card rules (on/off, hidden categories). */
   'greetings',
+  /** Birthday and achievement rules (Administration → Celebrations). */
+  'celebrations',
 ] as const;
 export type TenantArea = (typeof TENANT_AREAS)[number];
 

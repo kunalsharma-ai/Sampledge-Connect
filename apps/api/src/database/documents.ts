@@ -32,6 +32,8 @@ export interface TenantDoc {
   plan: 'trial' | 'starter' | 'professional' | 'business' | 'enterprise';
   /** White-label settings (see BrandingInputSchema); older tenants may have none. */
   branding: Record<string, unknown> | null;
+  /** Birthdays and achievements (CelebrationPolicySchema): Administration → Celebrations. */
+  celebrationPolicy?: Record<string, unknown>;
   /** Greeting cards (see GreetingPolicySchema): Administration → Greeting cards. Missing = on. */
   greetingPolicy?: { enabled: boolean; hiddenCategories: string[] };
   /** Chat theme default and allowed list (see ChatThemePolicySchema); absent = all allowed. */
@@ -153,6 +155,10 @@ export interface UserDoc extends TenantOwned {
   bannerKey?: string | null;
   profilePrivacy?: import('@sampledge/contracts').ProfilePrivacy;
   profileVisibility?: import('@sampledge/contracts').ProfileVisibility;
+  /** Birthday and reminder settings (docs/celebrations.md); absent = defaults. */
+  celebrationPrefs?: Partial<import('@sampledge/contracts').CelebrationPrefs>;
+  /** The device time zone apps last reported, used for birthdays when `timeZone` is empty. */
+  detectedTimeZone?: string | null;
 }
 
 export interface UserMfaDoc {
@@ -986,7 +992,73 @@ export interface BookingPageDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+/**
+ * One reminder about one birthday for one person (docs/celebrations.md). The unique key
+ * (recipient, birthday person, year, kind) is what keeps reminders from ever repeating.
+ * kind 'later:<n>' rows are "Remind me later" requests; they carry `remindAt`.
+ */
+export interface BirthdayNoticeDoc extends TenantOwned {
+  recipientId: string;
+  birthdayUserId: string;
+  year: number;
+  kind: string;
+  remindAt: Date | null;
+  sentAt: Date | null;
+  createdAt: Date;
+}
+
+export interface BirthdayWishDoc extends TenantOwned {
+  /** Whose birthday. */
+  userId: string;
+  year: number;
+  authorId: string;
+  clientId: string;
+  kind: 'message' | 'card' | 'celebration' | 'video';
+  text: string;
+  card: import('@sampledge/contracts').BirthdayCard | null;
+  private: boolean;
+  /** emoji → user ids. */
+  reactions: Record<string, string[]>;
+  hidden: boolean;
+  removedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface WishReportDoc extends TenantOwned {
+  wishId: string;
+  reporterId: string;
+  reason: string;
+  details: string;
+  status: 'open' | 'removed' | 'dismissed';
+  createdAt: Date;
+  resolvedBy: string | null;
+  resolvedAt: Date | null;
+}
+
+export interface AchievementDoc extends TenantOwned {
+  userId: string;
+  kind: 'user' | 'milestone' | 'birthday';
+  /** Milestones: the rule; birthdays: `birthday:<year>`. Unique per person. */
+  ruleId: string | null;
+  clientId: string | null;
+  title: string;
+  description: string;
+  date: string;
+  category: string;
+  imageUrl: string | null;
+  emoji: string;
+  visibility: 'public' | 'connections' | 'private';
+  createdAt: Date;
+  updatedAt: Date;
+  /** A removed milestone or birthday stays (hidden) so it is never awarded again. */
+  deletedAt?: Date;
+}
+
 export interface TenantCollections {
+  birthday_notices: BirthdayNoticeDoc;
+  birthday_wishes: BirthdayWishDoc;
+  wish_reports: WishReportDoc;
+  achievements: AchievementDoc;
   users: UserDoc;
   message_edits: MessageEditDoc;
   memberships: MembershipDoc;
