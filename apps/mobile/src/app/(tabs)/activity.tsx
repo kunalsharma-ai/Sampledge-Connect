@@ -36,6 +36,9 @@ const VERB: Record<LocalNotification['kind'], string> = {
   connected: 'accepted your connection request',
   follow: 'started following you',
   message: 'sent you a message',
+  status: 'posted a new status',
+  status_like: 'reacted to your status',
+  status_comment: 'commented on a status',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
@@ -45,6 +48,9 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   connected: 'people',
   follow: 'heart',
   message: 'chatbubble',
+  status: 'aperture',
+  status_like: 'heart',
+  status_comment: 'chatbubble-ellipses',
   task: 'checkbox',
   approval: 'shield-checkmark',
 };
@@ -68,6 +74,12 @@ export default function Activity() {
 
   const open = (n: LocalNotification) => {
     if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
+    // Status notifications open the status: theirs for a new one, yours for likes and comments.
+    if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
+      return router.push({
+        pathname: '/network/status/[userId]',
+        params: { userId: n.kind === 'status' ? n.actorId : 'me' },
+      });
     // Network requests, accepts and follows have no conversation: open People instead.
     if (!n.conversationId)
       return router.push({

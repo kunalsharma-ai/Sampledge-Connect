@@ -410,6 +410,9 @@ const VERB: Record<LocalNotification['kind'], string> = {
   connected: 'accepted your request',
   follow: 'followed you',
   message: 'messaged you',
+  status: 'posted a new status',
+  status_like: 'reacted to your status',
+  status_comment: 'commented on a status',
 };
 
 function Section({
