@@ -76,17 +76,17 @@ media ports on `livekit` and `jitsi-jvb` (see **Call media**).
 **One network per service, named after it.** A service joins the network of every service it
 talks to, and nothing else, so each server is reachable only by its clients:
 
-| Network        | Members besides its owner                        | Why                                 |
-| -------------- | ------------------------------------------------ | ----------------------------------- |
-| `samp-connect` | –                                                | Its own                             |
-| `web`          | samp-connect                                     | Routes pages to the web app         |
-| `api`          | samp-connect, livekit                            | `/api/**`; LiveKit's webhooks       |
-| `mongo`        | api                                              | Internal: no route out of Docker    |
-| `redis`        | api, livekit, egress                             | Internal: no route out of Docker    |
-| `livekit`      | samp-connect (`/rtc`), api, egress               | Call control, recording             |
-| `egress`       | –                                                | Its own                             |
-| `jitsi-*`      | each Jitsi part that talks to it                 | `jitsi` profile only                |
-| `publicweb`    | samp-connect (external, yours)                   | Your edge proxy reaches the gateway |
+| Network        | Members besides its owner          | Why                                 |
+| -------------- | ---------------------------------- | ----------------------------------- |
+| `samp-connect` | –                                  | Its own                             |
+| `web`          | samp-connect                       | Routes pages to the web app         |
+| `api`          | samp-connect, livekit              | `/api/**`; LiveKit's webhooks       |
+| `mongo`        | api                                | Internal: no route out of Docker    |
+| `redis`        | api, livekit, egress               | Internal: no route out of Docker    |
+| `livekit`      | samp-connect (`/rtc`), api, egress | Call control, recording             |
+| `egress`       | –                                  | Its own                             |
+| `jitsi-*`      | each Jitsi part that talks to it   | `jitsi` profile only                |
+| `publicweb`    | samp-connect (external, yours)     | Your edge proxy reaches the gateway |
 
 LiveKit and the Jitsi bridge are containers of their own: the gateway reaches LiveKit as
 `livekit:7880` (looked up through Docker's DNS on every request, never `127.0.0.1`), and each
