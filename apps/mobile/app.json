@@ -41,6 +41,12 @@
         }
       ],
       "expo-secure-store",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "SampConnect checks the numbers in your contacts to show which friends are on SampConnect, only when you turn it on. Your contacts are not stored."
+        }
+      ],
       "expo-font",
       [
         "expo-splash-screen",

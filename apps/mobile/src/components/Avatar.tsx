@@ -95,13 +95,17 @@ export function PersonAvatar({
   name,
   size = 44,
   presence = true,
+  uri: given,
 }: {
   userId: string | null | undefined;
   name: string;
   size?: number;
   presence?: boolean;
+  /** A photo link you already have (Network people aren't in the workspace directory). */
+  uri?: string | null;
 }) {
-  const uri = useAvatarUri(userId);
+  const mapped = useAvatarUri(userId);
+  const uri = given ?? mapped;
   const view = usePresence(presence ? userId : null);
   const badge = Math.max(10, Math.round(size * 0.3));
   return (

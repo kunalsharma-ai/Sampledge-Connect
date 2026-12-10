@@ -202,26 +202,22 @@ export function ContactsScreen({
                   network={!!c.network}
                   online={c.online}
                   onAudience={(a) =>
-                    void c
-                      .setPhoneAudience(a)
-                      .catch((e: Error) =>
-                        toast({
-                          title: 'Couldn’t change that',
-                          description: e.message,
-                          tone: 'danger',
-                        }),
-                      )
+                    void c.setPhoneAudience(a).catch((e: Error) =>
+                      toast({
+                        title: 'Couldn’t change that',
+                        description: e.message,
+                        tone: 'danger',
+                      }),
+                    )
                   }
                   onFindable={(v) =>
-                    void c
-                      .setFindableByPhone(v)
-                      .catch((e: Error) =>
-                        toast({
-                          title: 'Couldn’t change that',
-                          description: e.message,
-                          tone: 'danger',
-                        }),
-                      )
+                    void c.setFindableByPhone(v).catch((e: Error) =>
+                      toast({
+                        title: 'Couldn’t change that',
+                        description: e.message,
+                        tone: 'danger',
+                      }),
+                    )
                   }
                 />
               ) : null}

@@ -1,4 +1,5 @@
 import { uuidv7, type Circle, type NetworkInvite } from '@sampledge/contracts';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
@@ -21,12 +22,14 @@ type Channel = 'link' | 'email' | 'sms';
  */
 export default function Invite() {
   const { engine } = useWorkspace();
+  // From Contacts: "Invite +91 …" opens this with the number ready as a text.
+  const params = useLocalSearchParams<{ phone?: string }>();
   const { data } = useNet<NetworkInvite[]>('/v1/network/invites');
   const pending = useNetPending().filter((p) => p.path === '/v1/network/invites');
-  const [channel, setChannel] = useState<Channel>('link');
+  const [channel, setChannel] = useState<Channel>(params.phone ? 'sms' : 'link');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(params.phone ?? '');
   const [circle, setCircle] = useState<Circle>('business');
   const [copied, setCopied] = useState<string | null>(null);
 
