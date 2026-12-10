@@ -1,5 +1,7 @@
 'use client';
 import * as React from 'react';
+import { DEFAULT_COVER_FRAMING, LEGACY_COVER_SIZE } from '@sampledge/contracts';
+import { FramedImage } from '../profile/profile-cover';
 import { motion } from 'motion/react';
 import { AtSign, Building2, Mail, MapPin, Phone } from 'lucide-react';
 import {
@@ -69,12 +71,15 @@ export function CardProfile({
       className="overflow-hidden rounded-[28px] border border-border bg-surface shadow-xl"
     >
       <div
-        className={cn('relative', compact ? 'h-24' : 'h-36 sm:h-44')}
+        className={cn('relative overflow-hidden', banner ? 'aspect-[3/1]' : compact ? 'h-24' : 'h-36 sm:h-44')}
         style={{ background: fillCss(card.design.canvas) }}
       >
         {banner ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={banner} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          <FramedImage
+            src={banner}
+            framing={card.bannerFraming ?? { ...DEFAULT_COVER_FRAMING, ...LEGACY_COVER_SIZE }}
+            size={card.bannerFraming ?? LEGACY_COVER_SIZE}
+          />
         ) : (
           <div className="absolute inset-0 bg-[radial-gradient(60%_80%_at_85%_10%,rgba(255,255,255,0.35),transparent_60%)]" />
         )}
