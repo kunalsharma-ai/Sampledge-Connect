@@ -16,6 +16,7 @@ import {
   SAMPFORCE_PROVIDER_ID,
   SAMPFORCE_WEBHOOK_RETRY_SECONDS,
   SampforceBlockPutSchema,
+  SampforceAvailabilityQuerySchema,
   SampforceBusyQuerySchema,
   SampforceEventPutSchema,
   calendarCategories,
@@ -25,6 +26,7 @@ import {
   type CalendarPrefs,
   type CalendarSyncSummary,
   type IntegrationValues,
+  type SampforceAvailability,
   type SampforceBusyItem,
   type SampforceWebhookEvent,
 } from '@sampledge/contracts';
@@ -320,6 +322,69 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
   }
 
   /** Every busy time in the range: meetings, blocks, holidays. */
+  /**
+   * Free times for one calendar (section 5 E): the same rules as the person's booking link,
+   * so SampForce's calendar views offer exactly what SampConnect offers. Busy times carry no
+   * details at all.
+   */
+  async availability(tenantId: string, query: unknown): Promise<SampforceAvailability> {
+    const q = parse(SampforceAvailabilityQuerySchema, query);
+    const from = new Date(q.from);
+    const to = new Date(q.to);
+    if (to <= from || to.getTime() - from.getTime() > 62 * 86_400_000)
+      throw new AppError('VALIDATION_FAILED', 'to must be after from (at most 62 days)');
+    const cfg = await this.config(tenantId);
+    const t = this.db.for(tenantId);
+    const wanted = (q.calendar ?? '').trim().toLowerCase();
+    const person =
+      !wanted || wanted === 'company'
+        ? await this.owner(tenantId, cfg)
+        : await t.users.findOne({ email: wanted, status: 'active' });
+    if (!person) throw notFound('Calendar');
+    const settings = await t.user_settings.findOne({ userId: person._id });
+    const prefs = (settings?.calendar as CalendarPrefs | undefined) ?? null;
+    const duration = q.duration ?? prefs?.defaultDurationMinutes ?? 30;
+    const { slots, busy } = await this.meetings.freeSlots(tenantId, [person._id], {
+      durationMinutes: duration,
+      from,
+      to,
+      stepMinutes: q.step ?? (duration <= 15 ? 15 : 30),
+      limit: 3000,
+      mode: 'all',
+    });
+    // Busy times merged and clipped to the range: no titles, ids or people.
+    const merged: { s: number; e: number }[] = [];
+    for (const b of [...(busy.get(person._id) ?? [])].sort((x, y) => x.s - y.s)) {
+      const s = Math.max(b.s, from.getTime());
+      const e = Math.min(b.e, to.getTime());
+      if (e <= s) continue;
+      const last = merged[merged.length - 1];
+      if (last && s <= last.e) last.e = Math.max(last.e, e);
+      else merged.push({ s, e });
+    }
+    const profile = await t.booking_profiles.findOne({ userId: person._id, enabled: true });
+    const base = (this.cfg.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+    await this.writeLog(
+      tenantId,
+      'in',
+      'GET availability',
+      true,
+      200,
+      `${slots.length} free times`,
+    );
+    return {
+      calendar: person.email,
+      timeZone: settings?.workingHours.timeZone ?? 'UTC',
+      durationMinutes: duration,
+      slots: slots.map((x) => ({ start: x.startsAt, end: x.endsAt })),
+      busy: merged.map((b) => ({
+        start: new Date(b.s).toISOString(),
+        end: new Date(b.e).toISOString(),
+      })),
+      bookingUrl: profile ? `${base}/book/${profile.handle}` : null,
+    };
+  }
+
   async busy(tenantId: string, query: unknown): Promise<{ busy: SampforceBusyItem[] }> {
     const q = parse(SampforceBusyQuerySchema, query);
     const from = new Date(q.from);

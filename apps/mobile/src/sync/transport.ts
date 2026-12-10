@@ -684,7 +684,11 @@ export class HttpTransport implements ApiTransport {
 
   /** Help center queries (`/v1/support/...`). */
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!path.startsWith('/v1/schedule/') && !path.startsWith('/v1/booking-pages/'))
+    if (
+      !path.startsWith('/v1/schedule/') &&
+      !path.startsWith('/v1/booking-pages/') &&
+      path !== '/v1/booking-profile'
+    )
       throw new Error(`Not a calendar path: ${path}`);
     return this.request<T>(method, path, body);
   }

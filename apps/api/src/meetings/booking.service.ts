@@ -3,7 +3,15 @@ import type { Db } from 'mongodb';
 import type { Redis } from 'ioredis';
 import { randomBytes } from 'node:crypto';
 import {
+  BOOKING_FILE_MAX_BYTES,
+  BOOKING_FILE_TYPES,
   BOOKING_LINK_TAIL_LENGTH,
+  MAX_BOOKING_FILES,
+  UpdateBookingProfileSchema,
+  type BookingFileInfo,
+  type BookingFileTicket,
+  type BookingFormat,
+  type BookingProfile,
   BookingSlotsQuerySchema,
   CancelBookingSchema,
   CreateBookingPageSchema,
@@ -20,11 +28,19 @@ import {
   type PublicBookingPage,
 } from '@sampledge/contracts';
 import { BrandingService } from '../branding/branding.service.js';
-import { dateKey } from '../calendar/availability.js';
+import { dateKey, weekKey } from '../calendar/availability.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
-import type { BookingPageDoc } from '../database/documents.js';
+import type {
+  BookingFileDoc,
+  BookingPageDoc,
+  BookingProfileDoc,
+  MeetingDoc,
+} from '../database/documents.js';
+import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
+import { Readable } from 'node:stream';
+import { Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { MONGO_DB } from '../database/database.module.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS } from '../redis/redis.module.js';
@@ -34,6 +50,7 @@ import { MeetingsService } from './meetings.service.js';
 import { localParts } from './time.js';
 
 const DAY = 86_400_000;
+/** What links made before the fuller form ask (new links use DEFAULT_BOOKING_QUESTIONS). */
 const DEFAULT_QUESTIONS: NonNullable<BookingPageDoc['questions']> = [
   { key: 'company', required: false },
   { key: 'phone', required: false },
@@ -65,7 +82,10 @@ export function slugify(s: string) {
  * time on every other page and in "find a time".
  */
 @Injectable()
-export class BookingService {
+export class BookingService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger(BookingService.name);
+  private sweep: NodeJS.Timeout | null = null;
+
   constructor(
     private readonly db: TenantDb,
     @Inject(MONGO_DB) private readonly rawDb: Db,
@@ -74,7 +94,19 @@ export class BookingService {
     private readonly meetings: MeetingsService,
     private readonly guests: GuestsService,
     private readonly realtime: RealtimePublisher,
+    @Inject(FILE_STORAGE) private readonly storage: FileStorage,
   ) {}
+
+  onModuleInit() {
+    if (this.cfg.NODE_ENV === 'test') return;
+    // Files attached on a booking form that was never sent are removed after a day.
+    this.sweep = setInterval(() => void this.sweepFiles().catch(() => undefined), 3_600_000);
+    this.sweep.unref?.();
+  }
+
+  onModuleDestroy() {
+    if (this.sweep) clearInterval(this.sweep);
+  }
 
   /**
    * Every host (old and new, on all of their devices) sees the change live: web refetches on
@@ -115,6 +147,10 @@ export class BookingService {
       location: p.location ?? '',
       color: p.color ?? '#6366F1',
       requireConfirmation: !!p.requireConfirmation,
+      format: this.formatOf(p),
+      externalUrl: p.externalUrl ?? '',
+      maxPerWeek: p.maxPerWeek ?? 0,
+      instructions: p.instructions ?? '',
       createdBy: p.createdBy,
       url: this.url(p.slug),
       createdAt: p.createdAt.toISOString(),
@@ -151,8 +187,35 @@ export class BookingService {
     return [...new Set([p.durationMinutes, ...(p.durationOptions ?? [])])].sort((a, b) => a - b);
   }
 
+  private formatOf(p: Pick<BookingPageDoc, 'format' | 'media'>): BookingFormat {
+    return p.format ?? p.media;
+  }
+
+  /** Room type for a format: audio calls are audio rooms, everything else video. */
+  private mediaOf(format: BookingFormat): 'audio' | 'video' {
+    return format === 'audio' ? 'audio' : 'video';
+  }
+
+  /** Personal handles and link slugs share `/book/<…>`: neither may take the other's. */
+  private async handleTaken(slug: string, exceptUserId?: string) {
+    const p = await this.rawDb
+      .collection<BookingProfileDoc>('booking_profiles')
+      .findOne({ handle: slug }, { projection: { userId: 1 } });
+    return !!p && p.userId !== exceptUserId;
+  }
+
+  private checkFormat(format: BookingFormat, location: string, externalUrl: string) {
+    if (format === 'in_person' && !location.trim())
+      throw new AppError('VALIDATION_FAILED', 'Add the address for in-person meetings');
+    if (format === 'external' && !externalUrl.trim())
+      throw new AppError('VALIDATION_FAILED', 'Add the meeting link for external meetings');
+  }
+
   async create(ctx: TenantContext, input: unknown): Promise<BookingPage> {
-    const { secureTail, slug: wanted, ...req } = parse(CreateBookingPageSchema, input);
+    const { secureTail, slug: wanted, format: f, ...rest } = parse(CreateBookingPageSchema, input);
+    const format = f ?? rest.media;
+    this.checkFormat(format, rest.location, rest.externalUrl);
+    const req = { ...rest, format, media: this.mediaOf(format) };
     const hostIds = [...new Set([ctx.userId, ...req.hostIds])];
     await this.checkHosts(ctx.tenantId, hostIds);
     const now = new Date();
@@ -161,6 +224,10 @@ export class BookingService {
     let doc: BookingPageDoc | null = null;
     for (let i = 0; i < 5 && !doc; i++) {
       const slug = secureTail || !wanted ? `${base.slice(0, 52)}-${linkTail()}` : base;
+      if (await this.handleTaken(slug)) {
+        if (secureTail || !wanted) continue;
+        throw new AppError('CONFLICT', 'That link is already taken. Try another.');
+      }
       doc = await this.db
         .for(ctx.tenantId)
         .booking_pages.insertOne({
@@ -193,6 +260,16 @@ export class BookingService {
     const req = parse(UpdateBookingPageSchema, input);
     const before = await this.mine(ctx, id);
     if (req.hostIds) await this.checkHosts(ctx.tenantId, [...new Set(req.hostIds)]);
+    if (req.slug && req.slug !== before.slug && (await this.handleTaken(req.slug)))
+      throw new AppError('CONFLICT', 'That link is already taken. Try another.');
+    const format = req.format ?? (req.media && !before.format ? req.media : undefined);
+    if (format || req.location !== undefined || req.externalUrl !== undefined)
+      this.checkFormat(
+        format ?? this.formatOf(before),
+        req.location ?? before.location ?? '',
+        req.externalUrl ?? before.externalUrl ?? '',
+      );
+    if (format) Object.assign(req, { format, media: this.mediaOf(format) });
     const updated = await this.db
       .for(ctx.tenantId)
       .booking_pages.findOneAndUpdate(
@@ -240,18 +317,48 @@ export class BookingService {
   async remove(ctx: TenantContext, id: string): Promise<{ deleted: true }> {
     const before = await this.mine(ctx, id);
     await this.db.for(ctx.tenantId).booking_pages.deleteMany({ _id: id });
+    await this.db
+      .for(ctx.tenantId)
+      .booking_profiles.updateMany({ pageIds: id }, { $pull: { pageIds: id } });
     this.announce(ctx.tenantId, id, null, before.hostIds);
     return { deleted: true };
   }
 
   // ---------- public ----------
 
+  /** A link slug, or a personal handle (its first meeting type). */
   private async page(slug: string): Promise<BookingPageDoc> {
-    const p = await this.rawDb
+    return (await this.resolve(slug)).page;
+  }
+
+  private async resolve(
+    slug: string,
+  ): Promise<{ page: BookingPageDoc; profile: BookingProfileDoc | null; types: BookingPageDoc[] }> {
+    const key = String(slug ?? '').toLowerCase();
+    const pages = this.rawDb.collection<BookingPageDoc>('booking_pages');
+    const p = await pages.findOne({ slug: key, enabled: true });
+    if (p) return { page: p, profile: null, types: [] };
+    const profile = await this.rawDb
+      .collection<BookingProfileDoc>('booking_profiles')
+      .findOne({ handle: key, enabled: true });
+    if (!profile) throw notFound('Booking page');
+    const types = await this.typesOf(profile);
+    if (!types.length) throw notFound('Booking page');
+    return { page: types[0]!, profile, types };
+  }
+
+  /** The meeting types on a personal link: chosen links in order, else all the person hosts. */
+  private async typesOf(profile: BookingProfileDoc) {
+    const all = await this.rawDb
       .collection<BookingPageDoc>('booking_pages')
-      .findOne({ slug: String(slug ?? '').toLowerCase(), enabled: true });
-    if (!p) throw notFound('Booking page');
-    return p;
+      .find(
+        { tenantId: profile.tenantId, hostIds: profile.userId, enabled: true },
+        { sort: { createdAt: 1 }, limit: 50 },
+      )
+      .toArray();
+    if (!profile.pageIds?.length) return all;
+    const byId = new Map(all.map((p) => [p._id, p]));
+    return profile.pageIds.map((id) => byId.get(id)).filter((p): p is BookingPageDoc => !!p);
   }
 
   private window(p: BookingPageDoc, now = Date.now()) {
@@ -266,7 +373,7 @@ export class BookingService {
   }
 
   async view(slug: string): Promise<PublicBookingPage> {
-    const p = await this.page(slug);
+    const { page: p, profile, types } = await this.resolve(slug);
     const t = this.db.for(p.tenantId);
     const [users, tenant, organizerSettings] = await Promise.all([
       t.users
@@ -309,9 +416,43 @@ export class BookingService {
       categoryLabel: categories.find((c) => c.id === (p.category ?? 'discovery'))?.label,
       hostTimeZone: organizerSettings?.workingHours.timeZone ?? 'UTC',
       requireConfirmation: !!p.requireConfirmation,
+      format: this.formatOf(p),
+      instructions: p.instructions ?? '',
+      nextAvailable: await this.next(p),
+      ...(profile
+        ? {
+            personal: {
+              handle: profile.handle,
+              intro:
+                profile.intro ||
+                (await t.users.findOne({ _id: profile.userId }, { projection: { bio: 1 } }))?.bio ||
+                '',
+              types: types.map((x) => ({
+                slug: x.slug,
+                title: x.title,
+                description: x.description,
+                durationMinutes: x.durationMinutes,
+                durationOptions: this.durations(x),
+                format: this.formatOf(x),
+                color: x.color ?? '#7C3AED',
+              })),
+            },
+          }
+        : {}),
       opensAt: w.opens.toISOString(),
       closesAt: w.closes.toISOString(),
     };
+  }
+
+  /** The first free time in the booking window, two weeks at a time (null: none). */
+  private async next(p: BookingPageDoc): Promise<string | null> {
+    const w = this.window(p);
+    for (let from = w.opens.getTime(); from < w.closes.getTime(); from += 14 * DAY) {
+      const to = Math.min(from + 14 * DAY, w.closes.getTime() + p.durationMinutes * 60_000);
+      const slots = await this.free(p, new Date(from), new Date(to), p.durationMinutes);
+      if (slots[0]) return slots[0].startsAt;
+    }
+    return null;
   }
 
   private duration(p: BookingPageDoc, wanted?: number) {
@@ -341,7 +482,8 @@ export class BookingService {
       ignoreMeetingId,
     });
     const max = p.maxPerDay ?? 0;
-    if (!max || !slots.length) return slots;
+    const week = p.maxPerWeek ?? 0;
+    if ((!max && !week) || !slots.length) return slots;
     const t = this.db.for(p.tenantId);
     const tzOf = new Map<string, string>();
     for (const s of await t.user_settings.find({ userId: { $in: p.hostIds } }).toArray())
@@ -350,19 +492,28 @@ export class BookingService {
       .find({
         status: 'scheduled',
         'cal.bookingPageId': p._id,
-        startsAt: { $gte: new Date(from.getTime() - DAY), $lt: new Date(to.getTime() + DAY) },
+        startsAt: {
+          $gte: new Date(from.getTime() - (week ? 8 : 1) * DAY),
+          $lt: new Date(to.getTime() + (week ? 8 : 1) * DAY),
+        },
         ...(ignoreMeetingId ? { _id: { $ne: ignoreMeetingId } } : {}),
       })
       .toArray();
     const count = new Map<string, number>();
+    const add = (k: string) => count.set(k, (count.get(k) ?? 0) + 1);
     for (const m of booked)
       for (const a of m.attendees)
         if (p.hostIds.includes(a.userId)) {
-          const k = `${a.userId}|${dateKey(m.startsAt.getTime(), tzOf.get(a.userId) ?? 'UTC')}`;
-          count.set(k, (count.get(k) ?? 0) + 1);
+          const tz = tzOf.get(a.userId) ?? 'UTC';
+          add(`d|${a.userId}|${dateKey(m.startsAt.getTime(), tz)}`);
+          add(`w|${a.userId}|${weekKey(m.startsAt.getTime(), tz)}`);
         }
-    const under = (h: string, at: number) =>
-      (count.get(`${h}|${dateKey(at, tzOf.get(h) ?? 'UTC')}`) ?? 0) < max;
+    const under = (h: string, at: number) => {
+      const tz = tzOf.get(h) ?? 'UTC';
+      if (max && (count.get(`d|${h}|${dateKey(at, tz)}`) ?? 0) >= max) return false;
+      if (week && (count.get(`w|${h}|${weekKey(at, tz)}`) ?? 0) >= week) return false;
+      return true;
+    };
     return slots
       .map((s) => ({ ...s, free: s.free.filter((h) => under(h, Date.parse(s.startsAt))) }))
       .filter((s) => (p.mode === 'all' ? s.free.length === p.hostIds.length : s.free.length > 0));
@@ -380,19 +531,61 @@ export class BookingService {
     return { slots: slots.map((s) => ({ startsAt: s.startsAt, endsAt: s.endsAt })) };
   }
 
-  /** Books a slot: checks it is still free (under a lock), then schedules the meeting. */
+  /**
+   * Holds every host's booking lock (one per host, any start time), so two bookings that
+   * overlap without sharing a start time still can't both go through. Waits up to ~3 s.
+   */
+  private async lockHosts<T>(
+    tenantId: string,
+    hostIds: string[],
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const locks = [...new Set(hostIds)].sort().map((h) => `lock:booking:${tenantId}:${h}`);
+    const taken: string[] = [];
+    try {
+      for (const lock of locks) {
+        let ok = false;
+        for (let i = 0; i < 30 && !ok; i++) {
+          ok = (await this.redis.set(lock, '1', 'PX', 20_000, 'NX')) === 'OK';
+          if (!ok) await new Promise((r) => setTimeout(r, 100));
+        }
+        if (!ok)
+          throw new AppError('CONFLICT', 'Someone is booking this time right now. Pick another.');
+        taken.push(lock);
+      }
+      return await fn();
+    } finally {
+      for (const lock of taken) await this.redis.del(lock).catch(() => undefined);
+    }
+  }
+
+  /** Books a slot: checks it is still free (under the hosts' locks), then schedules the meeting. */
   async book(slug: string, input: unknown): Promise<BookingConfirmation> {
     const req = parse(CreateBookingSchema, input);
     // Anti-spam: the hidden "website" field is only ever filled in by bots.
     if (req.website)
       throw new AppError('VALIDATION_FAILED', 'That time is not available. Pick another.');
     const p = await this.page(slug);
-    for (const q of p.questions ?? DEFAULT_QUESTIONS)
-      if (q.required && !req[q.key])
-        throw new AppError(
-          'VALIDATION_FAILED',
-          `Please fill in your ${q.key === 'purpose' ? 'meeting purpose' : q.key}`,
-        );
+    const labels: Record<string, string> = {
+      title: 'a meeting title',
+      agenda: 'the meeting agenda',
+      description: 'a meeting description',
+      company: 'your company name',
+      phone: 'your phone number',
+      purpose: 'the meeting objectives',
+      participants: 'at least one colleague',
+      attachments: 'a document',
+    };
+    for (const q of p.questions ?? DEFAULT_QUESTIONS) {
+      const v =
+        q.key === 'participants'
+          ? req.participants.length
+          : q.key === 'attachments'
+            ? req.fileIds.length
+            : req[q.key];
+      if (q.required && !v) throw new AppError('VALIDATION_FAILED', `Please add ${labels[q.key]}`);
+    }
+    const asked = new Set((p.questions ?? DEFAULT_QUESTIONS).map((q) => q.key));
     const duration = this.duration(p, req.durationMinutes);
     const start = new Date(req.startsAt);
     const end = new Date(start.getTime() + duration * 60_000);
@@ -403,16 +596,28 @@ export class BookingService {
       start.getTime() % (this.step(duration) * 60_000) !== 0
     )
       throw new AppError('VALIDATION_FAILED', 'That time is not available. Pick another.');
+    const t = this.db.for(p.tenantId);
+    const files =
+      asked.has('attachments') && req.fileIds.length
+        ? await t.booking_files
+            .find({ _id: { $in: req.fileIds }, bookingPageId: p._id, meetingId: null })
+            .toArray()
+        : [];
+    // Colleagues: people in this organization join as attendees, everyone else as guests.
+    const extra = asked.has('participants')
+      ? req.participants.filter((x) => x.email !== req.email)
+      : [];
+    const members = extra.length
+      ? await t.users
+          .find(
+            { email: { $in: extra.map((x) => x.email) }, status: 'active' },
+            { projection: { email: 1 } },
+          )
+          .toArray()
+      : [];
+    const memberEmails = new Set(members.map((u) => u.email.toLowerCase()));
 
-    // One lock per host and minute, so two links sharing a host can't book the same time.
-    const locks = p.hostIds.map((h) => `lock:booking:${p.tenantId}:${h}:${start.getTime()}`);
-    const taken: string[] = [];
-    try {
-      for (const lock of locks) {
-        if ((await this.redis.set(lock, '1', 'PX', 20_000, 'NX')) !== 'OK')
-          throw new AppError('CONFLICT', 'Someone is booking this time right now. Pick another.');
-        taken.push(lock);
-      }
+    return this.lockHosts(p.tenantId, p.hostIds, async () => {
       const slot = (await this.free(p, start, end, duration, true))[0];
       if (!slot || slot.startsAt !== start.toISOString())
         throw new AppError('CONFLICT', 'That time was just taken. Pick another.');
@@ -420,27 +625,40 @@ export class BookingService {
       const hosts = p.mode === 'all' ? p.hostIds : [await this.leastBusy(p, slot.free, start)];
       const organizerId = p.mode === 'all' && hosts.includes(p.createdBy) ? p.createdBy : hosts[0]!;
       const ctx = await this.contextFor(p.tenantId, organizerId);
-      const settings = await this.db.for(p.tenantId).user_settings.findOne({ userId: organizerId });
+      const settings = await t.user_settings.findOne({ userId: organizerId });
       const tz = settings?.workingHours.timeZone ?? 'UTC';
       const prefs = (settings?.calendar as CalendarPrefs | undefined) ?? null;
+      const format = this.formatOf(p);
+      const guestList = [
+        { name: req.name, email: req.email },
+        ...extra.filter((x) => !memberEmails.has(x.email)),
+      ];
+      const section = (label: string, v: string) => (v ? `${label}:\n${v}` : '');
       const details = [
+        section('Agenda', req.agenda),
+        section('Description', req.description),
+        section('Objectives', req.purpose),
         req.company && `Company: ${req.company}`,
         req.phone && `Phone: ${req.phone}`,
-        req.purpose && `Purpose: ${req.purpose}`,
-        req.notes,
-        `Booked through ${this.url(p.slug)}`,
+        extra.length && `Colleagues: ${extra.map((x) => `${x.name} <${x.email}>`).join(', ')}`,
+        files.length && `Documents: ${files.map((f) => f.fileName).join(', ')}`,
+        section('Comments', req.notes),
+        `Booked by ${req.name} <${req.email}> through ${this.url(p.slug)}`,
       ];
       const meeting = await this.meetings.create(
         ctx,
         {
-          title: `${p.title}: ${req.name}`.slice(0, 120),
+          title: (req.title || `${p.title}: ${req.name}`).slice(0, 120),
           agenda: details.filter(Boolean).join('\n\n').slice(0, 4000),
           startsAt: start.toISOString(),
           endsAt: end.toISOString(),
           timeZone: tz,
           media: p.media,
-          attendeeIds: hosts.filter((h) => h !== organizerId),
-          guests: [{ email: req.email, name: req.name }],
+          attendeeIds: [
+            ...hosts.filter((h) => h !== organizerId),
+            ...members.map((u) => u._id).filter((id) => !hosts.includes(id)),
+          ],
+          guests: guestList,
           remindMinutes: prefs?.reminders.length ? prefs.reminders : [60, 15],
           calendar: {
             category: p.category ?? 'discovery',
@@ -453,28 +671,226 @@ export class BookingService {
           source: 'booking',
           bookingPageId: p._id,
           state: p.requireConfirmation ? 'tentative' : 'confirmed',
+          format,
+          externalUrl: format === 'external' ? (p.externalUrl ?? '') : '',
         },
       );
+      if (files.length)
+        await t.booking_files.updateMany(
+          { _id: { $in: files.map((f) => f._id) } },
+          { $set: { meetingId: meeting.meetingId } },
+        );
       await this.meetings.notifyBooked(p.tenantId, meeting.meetingId, organizerId);
-      const guest = meeting.guests?.[0];
+      const doc = await t.meetings.findOne({ _id: meeting.meetingId });
+      if (doc) this.guests.emailHost(p.tenantId, doc, 'booked');
+      const guest = meeting.guests?.find((g) => g.email === req.email) ?? meeting.guests?.[0];
       const { url } = await this.meetings.guestLink(ctx, meeting.meetingId, guest!.guestId);
-      const names = await this.db
-        .for(p.tenantId)
-        .users.find({ _id: { $in: hosts } }, { projection: { displayName: 1 } })
+      const names = await t.users
+        .find({ _id: { $in: hosts } }, { projection: { displayName: 1 } })
         .toArray();
       return {
         startsAt: meeting.startsAt,
         endsAt: meeting.endsAt,
-        title: p.title,
+        title: req.title || p.title,
         hostNames: names.map((u) => u.displayName),
         joinUrl: url,
         emailed: await this.guests.emailEnabled(p.tenantId),
         manageUrl: this.manageUrl(url),
         pending: !!p.requireConfirmation,
       };
-    } finally {
-      for (const lock of taken) await this.redis.del(lock).catch(() => undefined);
+    });
+  }
+
+  // ---------- files on the booking form ----------
+
+  /** A file for the booking form, before the client books (kept a day if never used). */
+  async uploadFile(
+    slug: string,
+    body: Buffer,
+    fileName: string,
+    mimeType: string,
+  ): Promise<BookingFileTicket> {
+    const p = await this.page(slug);
+    if (!(p.questions ?? DEFAULT_QUESTIONS).some((q) => q.key === 'attachments'))
+      throw new AppError('VALIDATION_FAILED', 'This booking link does not take documents');
+    const mime = mimeType.split(';')[0]!.trim().toLowerCase();
+    if (!BOOKING_FILE_TYPES[mime])
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'Attach a PDF, Word, Excel, PowerPoint, text or image file',
+      );
+    if (!body.length || body.length > BOOKING_FILE_MAX_BYTES)
+      throw new AppError('VALIDATION_FAILED', 'Each document must be 10 MB or smaller');
+    const name =
+      fileName
+        .replace(/[\u0000-\u001f\\/:*?"<>|]+/g, ' ')
+        .trim()
+        .slice(0, 200) || `document.${BOOKING_FILE_TYPES[mime]}`;
+    const t = this.db.for(p.tenantId);
+    const doc = await t.booking_files.insertOne({
+      bookingPageId: p._id,
+      meetingId: null,
+      fileName: name,
+      mimeType: mime,
+      sizeBytes: body.length,
+      storageKey: null,
+      createdAt: new Date(),
+    });
+    const key = `${p.tenantId}/booking/${doc._id}`;
+    await this.storage.put(key, Readable.from(body), { tenantId: p.tenantId, contentType: mime });
+    await t.booking_files.updateOne({ _id: doc._id }, { $set: { storageKey: key } });
+    return { fileId: doc._id, fileName: name, sizeBytes: body.length };
+  }
+
+  /** Files on a meeting, for its attendees. */
+  async meetingFiles(ctx: TenantContext, meetingId: string): Promise<BookingFileInfo[]> {
+    await this.attendeeOf(ctx, meetingId);
+    const files = await this.db
+      .for(ctx.tenantId)
+      .booking_files.find({ meetingId }, { sort: { createdAt: 1 } })
+      .toArray();
+    return files.map((f) => ({
+      fileId: f._id,
+      fileName: f.fileName,
+      mimeType: f.mimeType,
+      sizeBytes: f.sizeBytes,
+      url: `/v1/schedule/files/${f._id}`,
+    }));
+  }
+
+  async download(ctx: TenantContext, fileId: string) {
+    const f = await this.db.for(ctx.tenantId).booking_files.findOne({ _id: fileId });
+    if (!f?.meetingId || !f.storageKey) throw notFound('File');
+    await this.attendeeOf(ctx, f.meetingId);
+    return { file: f, stream: this.storage.get(f.storageKey) };
+  }
+
+  private async attendeeOf(ctx: TenantContext, meetingId: string): Promise<MeetingDoc> {
+    const m = await this.db.for(ctx.tenantId).meetings.findOne({ _id: meetingId });
+    if (!m || !m.attendees.some((a) => a.userId === ctx.userId)) throw notFound('Meeting');
+    return m;
+  }
+
+  async sweepFiles(now = Date.now()) {
+    const ok = await this.redis.set('lock:booking:files', '1', 'PX', 600_000, 'NX');
+    if (ok !== 'OK') return 0;
+    const col = this.rawDb.collection<BookingFileDoc>('booking_files');
+    const old = await col
+      .find({ meetingId: null, createdAt: { $lt: new Date(now - DAY) } })
+      .limit(500)
+      .toArray();
+    for (const f of old) {
+      if (f.storageKey) await this.storage.delete(f.storageKey).catch(() => undefined);
+      await col.deleteOne({ _id: f._id });
     }
+    if (old.length) this.log.log(`Removed ${old.length} unused booking files`);
+    return old.length;
+  }
+
+  // ---------- personal booking link ----------
+
+  private profileDto(p: BookingProfileDoc): BookingProfile {
+    return {
+      handle: p.handle,
+      enabled: p.enabled,
+      intro: p.intro ?? '',
+      pageIds: p.pageIds ?? [],
+      url: this.url(p.handle),
+      updatedAt: p.updatedAt.toISOString(),
+    };
+  }
+
+  /**
+   * My personal link. Made on first use: the handle comes from my name (with a short tail when
+   * taken), and when I host no booking link yet, a "Meeting with <me>" link is made for it.
+   */
+  async profile(ctx: TenantContext): Promise<BookingProfile> {
+    const t = this.db.for(ctx.tenantId);
+    const existing = await t.booking_profiles.findOne({ userId: ctx.userId });
+    if (existing) return this.profileDto(existing);
+    const me = await t.users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    const name = me?.displayName ?? 'me';
+    if (!(await t.booking_pages.countDocuments({ hostIds: ctx.userId })))
+      await this.create(ctx, {
+        title: `Meeting with ${name.split(' ')[0]}`.slice(0, 120),
+        durationMinutes: 30,
+        durationOptions: [15, 30, 45, 60],
+        category: 'general',
+        color: '#7C3AED',
+      });
+    const base = slugify(name).slice(0, 33).replace(/-+$/, '') || 'meet';
+    const now = new Date();
+    for (let i = 0; i < 6; i++) {
+      const handle = (i === 0 && base.length >= 3 ? base : `${base}-${linkTail()}`).slice(0, 40);
+      if (await this.rawDb.collection('booking_pages').findOne({ slug: handle })) continue;
+      const doc = await t.booking_profiles
+        .insertOne({
+          userId: ctx.userId,
+          handle,
+          enabled: true,
+          intro: '',
+          pageIds: [],
+          createdAt: now,
+          updatedAt: now,
+        })
+        .catch((e) => {
+          if ((e as { code?: number }).code === 11000) return null;
+          throw e;
+        });
+      if (doc) {
+        this.announceProfile(ctx, doc);
+        return this.profileDto(doc);
+      }
+      const mine = await t.booking_profiles.findOne({ userId: ctx.userId });
+      if (mine) return this.profileDto(mine); // made on another device meanwhile
+    }
+    throw new AppError('CONFLICT', 'Could not make a unique link. Try again.');
+  }
+
+  async updateProfile(ctx: TenantContext, input: unknown): Promise<BookingProfile> {
+    const req = parse(UpdateBookingProfileSchema, input);
+    await this.profile(ctx);
+    const t = this.db.for(ctx.tenantId);
+    if (req.handle) {
+      const page = await this.rawDb.collection('booking_pages').findOne({ slug: req.handle });
+      if (page || (await this.handleTaken(req.handle, ctx.userId)))
+        throw new AppError('CONFLICT', 'That link is already taken. Try another.');
+    }
+    if (req.pageIds?.length) {
+      const n = await t.booking_pages.countDocuments({
+        _id: { $in: req.pageIds },
+        hostIds: ctx.userId,
+      });
+      if (n !== new Set(req.pageIds).size)
+        throw new AppError('VALIDATION_FAILED', 'Pick booking links you host');
+    }
+    const updated = await t.booking_profiles
+      .findOneAndUpdate(
+        { userId: ctx.userId },
+        {
+          $set: {
+            ...req,
+            ...(req.pageIds ? { pageIds: [...new Set(req.pageIds)] } : {}),
+            updatedAt: new Date(),
+          },
+        },
+        { returnDocument: 'after' },
+      )
+      .catch((e) => this.slugTaken(e));
+    this.announceProfile(ctx, updated!);
+    return this.profileDto(updated!);
+  }
+
+  /** The person's personal link, when on (SampForce shows it beside the availability). */
+  async profileUrl(tenantId: string, userId: string): Promise<string | null> {
+    const p = await this.db.for(tenantId).booking_profiles.findOne({ userId, enabled: true });
+    return p ? this.url(p.handle) : null;
+  }
+
+  private announceProfile(ctx: TenantContext, p: BookingProfileDoc) {
+    const profile = this.profileDto(p);
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'meetings:changed', { area: 'booking_profile' });
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'booking:profile', { profile });
   }
 
   // ---------- the client manages their booking ----------
@@ -541,6 +957,7 @@ export class BookingService {
       });
     await this.meetings.cancel(ctx, m._id);
     await this.meetings.notifyHost(m.tenantId, m._id, 'cancelled');
+    this.guests.emailHost(m.tenantId, { ...m, status: 'cancelled' }, 'cancelled');
     return this.manage(token);
   }
 
@@ -556,36 +973,33 @@ export class BookingService {
     const w = this.window(page!);
     if (start < w.opens || start > w.closes)
       throw new AppError('VALIDATION_FAILED', 'That time is not available. Pick another.');
-    const locks = page!.hostIds.map((h) => `lock:booking:${m.tenantId}:${h}:${start.getTime()}`);
-    const taken: string[] = [];
-    try {
-      for (const lock of locks) {
-        if ((await this.redis.set(lock, '1', 'PX', 20_000, 'NX')) !== 'OK')
-          throw new AppError('CONFLICT', 'Someone is booking this time right now. Pick another.');
-        taken.push(lock);
-      }
-      const people = m.attendees.map((a) => a.userId);
-      const { slots } = await this.meetings.freeSlots(m.tenantId, people, {
-        durationMinutes: Math.round(duration / 60_000),
-        from: start,
-        to: end,
-        stepMinutes: 1,
-        limit: 1,
-        mode: 'all',
-        bufferMinutes: page!.bufferMinutes,
-        ignoreMeetingId: m._id,
-      });
-      if (slots[0]?.startsAt !== start.toISOString())
-        throw new AppError('CONFLICT', 'That time was just taken. Pick another.');
-      const ctx = await this.contextFor(m.tenantId, m.organizerId);
-      await this.meetings.update(ctx, m._id, {
-        startsAt: start.toISOString(),
-        endsAt: end.toISOString(),
-      });
-      await this.meetings.notifyHost(m.tenantId, m._id, 'updated');
-    } finally {
-      for (const lock of taken) await this.redis.del(lock).catch(() => undefined);
-    }
+    await this.lockHosts(
+      m.tenantId,
+      m.attendees.map((a) => a.userId),
+      async () => {
+        const people = m.attendees.map((a) => a.userId);
+        const { slots } = await this.meetings.freeSlots(m.tenantId, people, {
+          durationMinutes: Math.round(duration / 60_000),
+          from: start,
+          to: end,
+          stepMinutes: 1,
+          limit: 1,
+          mode: 'all',
+          bufferMinutes: page!.bufferMinutes,
+          ignoreMeetingId: m._id,
+        });
+        if (slots[0]?.startsAt !== start.toISOString())
+          throw new AppError('CONFLICT', 'That time was just taken. Pick another.');
+        const ctx = await this.contextFor(m.tenantId, m.organizerId);
+        await this.meetings.update(ctx, m._id, {
+          startsAt: start.toISOString(),
+          endsAt: end.toISOString(),
+        });
+        await this.meetings.notifyHost(m.tenantId, m._id, 'updated');
+        const moved = await this.db.for(m.tenantId).meetings.findOne({ _id: m._id });
+        if (moved) this.guests.emailHost(m.tenantId, moved, 'moved');
+      },
+    );
     return this.manage(token);
   }
 

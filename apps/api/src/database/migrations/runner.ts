@@ -48,6 +48,7 @@ import { contactsMigration } from './074-contacts.js';
 import { discoveryMigration } from './077-discovery.js';
 import { entitlementsMigration } from './090-entitlements.js';
 import { consoleMigration } from './091-console.js';
+import { liveCalendarMigration } from './095-live-calendar.js';
 
 export interface Migration {
   id: string;
@@ -107,6 +108,7 @@ export const MIGRATIONS: Migration[] = [
   discoveryMigration,
   entitlementsMigration,
   consoleMigration,
+  liveCalendarMigration,
 ];
 
 /**

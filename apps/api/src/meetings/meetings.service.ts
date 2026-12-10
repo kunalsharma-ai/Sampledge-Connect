@@ -41,7 +41,12 @@ import { GuestsService } from './guests.service.js';
 import { expand, validateRule, type SeriesAnchor } from './recurrence.js';
 import { localParts, zonedToUtc } from './time.js';
 import { CalendarBus, type MeetingChangeKind } from '../calendar/calendar-bus.js';
-import { availabilityFor, dateKey, type PersonAvailability } from '../calendar/availability.js';
+import {
+  availabilityFor,
+  dateKey,
+  weekKey,
+  type PersonAvailability,
+} from '../calendar/availability.js';
 import type { CalendarFieldsInput, CalendarPrefs, MeetingCalendarInfo } from '@sampledge/contracts';
 import type { MeetingCalDoc } from '../database/documents.js';
 
@@ -117,6 +122,7 @@ export const toCalendarInfo = (
   bookingPageId: c.bookingPageId ?? null,
   followUpOf: c.followUpOf ?? null,
   joinUrl,
+  ...(c.format ? { format: c.format, externalUrl: c.externalUrl ?? '' } : {}),
 });
 
 /** Options for meetings made by the system (a booking link, SampForce), not a person's request. */
@@ -134,6 +140,9 @@ export interface CreateMeetingOptions {
   emailGuests?: boolean;
   /** Who made the change, for the calendar sync (no echo back to SampForce). */
   changedBy?: 'sampconnect' | 'sampforce';
+  /** Booking links: how the meeting happens. */
+  format?: MeetingCalDoc['format'];
+  externalUrl?: string;
 }
 
 /** Calendar fields for a new meeting. The first guest is the client unless one is given. */
@@ -171,6 +180,7 @@ export function newCalDoc(
     sync: { state: 'off', at: null, error: null },
     bookingPageId: o.bookingPageId ?? null,
     followUpOf: input?.followUpOf ?? null,
+    ...(o.format ? { format: o.format, externalUrl: o.externalUrl ?? '' } : {}),
   };
 }
 
@@ -314,6 +324,12 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
       media: req.media,
       remindMinutes: [...new Set(req.remindMinutes)].sort((a, b) => b - a),
       remindersSent: [],
+      ...(guests.length
+        ? {
+            guestRemindMinutes: await this.guestReminders(ctx.tenantId, ctx.userId),
+            guestRemindersSent: [],
+          }
+        : {}),
       status: 'scheduled',
       messageId: null,
       guests,
@@ -453,7 +469,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
           remindMinutes: req.remindMinutes
             ? [...new Set(req.remindMinutes)].sort((a, b) => b - a)
             : m.remindMinutes,
-          ...(moved ? { remindersSent: [] } : {}),
+          ...(moved ? { remindersSent: [], guestRemindersSent: [] } : {}),
           attendees,
           guests,
           sequence,
@@ -661,6 +677,8 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
       );
     // Free times on booking pages change too, so every device refetches.
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'meetings:changed', { area: 'working_hours' });
+    // …and SampForce re-reads free times (both of its calendar views).
+    this.bus.busyChanged(ctx.tenantId, [ctx.userId]);
     return wh;
   }
 
@@ -736,14 +754,16 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
     );
     const maxPad = Math.max(0, ...padOf.values());
 
-    // A day either side, so "most meetings per day" counts whole local days.
+    // A day either side, so "most meetings per day" counts whole local days (a week either
+    // side when someone has a weekly limit).
+    const around = people.some((p) => avail.get(p)!.prefs?.maxPerWeek) ? 8 * DAY_MS : DAY_MS;
     const [meetings, blocks] = await Promise.all([
       t.meetings
         .find({
           status: 'scheduled',
           'attendees.userId': { $in: people },
-          startsAt: { $lt: new Date(to + maxPad + DAY_MS) },
-          endsAt: { $gt: new Date(from - maxPad - DAY_MS) },
+          startsAt: { $lt: new Date(to + maxPad + around) },
+          endsAt: { $gt: new Date(from - maxPad - around) },
           ...(o.ignoreMeetingId ? { _id: { $ne: o.ignoreMeetingId } } : {}),
         })
         .toArray(),
@@ -757,13 +777,18 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
     ]);
     const busy = new Map<string, Interval[]>(people.map((p) => [p, []]));
     const perDay = new Map<string, Map<string, number>>(people.map((p) => [p, new Map()]));
+    const perWeek = new Map<string, Map<string, number>>(people.map((p) => [p, new Map()]));
     for (const m of meetings)
       for (const a of m.attendees)
         if (busy.has(a.userId) && a.response !== 'declined') {
           busy.get(a.userId)!.push({ s: m.startsAt.getTime(), e: m.endsAt.getTime() });
-          const key = dateKey(m.startsAt.getTime(), avail.get(a.userId)!.hours.timeZone);
+          const tz = avail.get(a.userId)!.hours.timeZone;
+          const key = dateKey(m.startsAt.getTime(), tz);
           const days = perDay.get(a.userId)!;
           days.set(key, (days.get(key) ?? 0) + 1);
+          const wk = weekKey(m.startsAt.getTime(), tz);
+          const weeks = perWeek.get(a.userId)!;
+          weeks.set(wk, (weeks.get(wk) ?? 0) + 1);
         }
     for (const b of blocks)
       for (const p of b.userId ? [b.userId] : people)
@@ -771,9 +796,12 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
 
     const inHours = new Map(people.map((p) => [p, availabilityFor(avail.get(p)!)]));
     const underLimit = (p: string, s: number) => {
-      const max = avail.get(p)!.prefs?.maxPerDay ?? 0;
-      if (!max) return true;
-      return (perDay.get(p)!.get(dateKey(s, avail.get(p)!.hours.timeZone)) ?? 0) < max;
+      const a = avail.get(p)!;
+      const max = a.prefs?.maxPerDay ?? 0;
+      if (max && (perDay.get(p)!.get(dateKey(s, a.hours.timeZone)) ?? 0) >= max) return false;
+      const week = a.prefs?.maxPerWeek ?? 0;
+      if (week && (perWeek.get(p)!.get(weekKey(s, a.hours.timeZone)) ?? 0) >= week) return false;
+      return true;
     };
     const freeAt = (p: string, s: number, e: number) => {
       const pad = padOf.get(p)!;
@@ -929,7 +957,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
       ...(m.cal?.stateSetBy === 'person' && !patch.state ? {} : { 'cal.state': patch.state }),
       ...(patch.location !== undefined ? { 'cal.location': patch.location } : {}),
       ...(patch.client !== undefined && patch.client ? { 'cal.client': patch.client } : {}),
-      ...(moved ? { 'cal.rescheduled': true, remindersSent: [] } : {}),
+      ...(moved ? { 'cal.rescheduled': true, remindersSent: [], guestRemindersSent: [] } : {}),
     };
     if (!m.cal) {
       for (const k of Object.keys(set)) if (k.startsWith('cal.')) delete set[k];
@@ -1003,6 +1031,13 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
 
   // ---------- reminders ----------
 
+  /** The organizer's guest reminder emails (Calendar → Availability), default 24 h and 1 h. */
+  private async guestReminders(tenantId: string, userId: string): Promise<number[]> {
+    const s = await this.db.for(tenantId).user_settings.findOne({ userId });
+    const list = (s?.calendar as CalendarPrefs | undefined)?.guestReminders ?? [1440, 60];
+    return [...new Set(list)].sort((a, b) => b - a);
+  }
+
   /** Sends reminders that have come due. Runs every 30 s; one replica at a time. */
   async sendDueReminders(now = new Date()): Promise<number> {
     if (this.cfg.NODE_ENV !== 'test') {
@@ -1021,13 +1056,31 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
         status: 'scheduled',
         startsAt: {
           $gt: new Date(now.getTime() - 60_000),
-          $lte: new Date(now.getTime() + 1440 * 60_000),
+          $lte: new Date(now.getTime() + 2880 * 60_000),
         },
       })
       .limit(1000)
       .toArray();
     let sent = 0;
     for (const m of due) {
+      // Outside guests get emails; a reminder already past its moment by over 10 minutes
+      // (the meeting was booked late) is skipped rather than sent late.
+      for (const minutes of m.guestRemindMinutes ?? []) {
+        if (!m.guests?.length || (m.guestRemindersSent ?? []).includes(minutes)) continue;
+        const at = m.startsAt.getTime() - minutes * 60_000;
+        if (at > now.getTime()) continue;
+        const claimed = await col.updateOne(
+          {
+            _id: m._id,
+            tenantId: m.tenantId,
+            guestRemindersSent: { $ne: minutes },
+            startsAt: m.startsAt,
+          },
+          { $addToSet: { guestRemindersSent: minutes } },
+        );
+        if (!claimed.modifiedCount || now.getTime() - at > 10 * 60_000) continue;
+        this.guests.sendReminder(m.tenantId, m, minutes);
+      }
       for (const minutes of m.remindMinutes) {
         if (m.remindersSent.includes(minutes)) continue;
         if (m.startsAt.getTime() - minutes * 60_000 > now.getTime()) continue;

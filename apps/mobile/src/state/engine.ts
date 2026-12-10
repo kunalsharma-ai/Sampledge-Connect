@@ -3,6 +3,10 @@ import type {
   PresenceActivity,
   PresenceSettings,
   TeamStatusResponse,
+  BookingProfile,
+  PresenceActivity,
+  PresenceSettings,
+  UpdateBookingProfileRequest,
 } from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
@@ -334,6 +338,8 @@ export class ConnectEngine {
     project: { projectId: string };
     /** A booking page you host changed here, on another device or by a co-host. */
     booking: { bookingPageId: string } | null;
+    /** Your personal booking link (handle, intro, meeting types, on/off) changed anywhere. */
+    bookingProfile: BookingProfile;
     /** Your own profile changed on this phone, or a change of it reached the server. */
     profile: null;
     /** Scan Profile: your card, scanned cards or insights changed (null: re-read everything). */
@@ -536,6 +542,10 @@ export class ConnectEngine {
         this.realtime.events.on('tenant', (e) => void this.receiveTenant(e.area)),
         this.realtime.events.on('project', (e) => this.events.emit('project', e)),
         this.realtime.events.on('booking', (e) => void this.receiveBooking(e)),
+        this.realtime.events.on(
+          'bookingProfile',
+          (e) => void this.receiveBookingProfile(e.profile),
+        ),
         this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e.recent)),
         this.realtime.events.on('scanProfile', (e) => this.events.emit('scanProfile', e)),
         this.realtime.events.on(
@@ -2566,6 +2576,31 @@ export class ConnectEngine {
     this.events.emit('calendar', { area: 'meetings' });
     void this.refreshMeetings().catch(() => undefined);
     return r;
+  }
+
+  // ------------------------------------------------------------ Personal booking link
+
+  /** Your personal booking link: the cached copy at once, refreshed from the server online. */
+  async bookingProfile(): Promise<BookingProfile | undefined> {
+    return this.scheduleLoad<BookingProfile>('/v1/booking-profile');
+  }
+
+  /** The cached copy of your personal booking link (shown at once, and offline). */
+  bookingProfileCached(): Promise<BookingProfile | undefined> {
+    return this.scheduleCached<BookingProfile>('/v1/booking-profile');
+  }
+
+  /** Changes your personal booking link. Needs a connection; other devices follow live. */
+  async updateBookingProfile(req: UpdateBookingProfileRequest): Promise<BookingProfile> {
+    if (!this.online) throw new Error('You’re offline. Changing your link needs a connection.');
+    const p = await this.api.schedule<BookingProfile>('PUT', '/v1/booking-profile', req);
+    await this.receiveBookingProfile(p);
+    return p;
+  }
+
+  private async receiveBookingProfile(p: BookingProfile) {
+    await this.store.setSetting('schedule:/v1/booking-profile', JSON.stringify(p));
+    this.events.emit('bookingProfile', p);
   }
 
   // ------------------------------------------------------------ Help center questions

@@ -1,6 +1,8 @@
 'use client';
 import * as React from 'react';
 import type {
+  BookingProfile,
+  UpdateBookingProfileRequest,
   BookingPage,
   CreateBookingPageRequest,
   UpdateBookingPageRequest,
@@ -73,6 +75,9 @@ export function useMeetingsApi() {
         req<BookingPage>('PATCH', `/v1/booking-pages/${id}`, body),
       regenerateBookingPage: (id: string, slug?: string) =>
         req<BookingPage>('POST', `/v1/booking-pages/${id}/regenerate`, slug ? { slug } : {}),
+      bookingProfile: () => req<BookingProfile>('GET', '/v1/booking-profile'),
+      updateBookingProfile: (body: UpdateBookingProfileRequest) =>
+        req<BookingProfile>('PUT', '/v1/booking-profile', body),
       removeBookingPage: (id: string) =>
         req<{ deleted: true }>('DELETE', `/v1/booking-pages/${id}`),
       setWorkingHours: (wh: WorkingHours) => req<WorkingHours>('PUT', '/v1/me/working-hours', wh),

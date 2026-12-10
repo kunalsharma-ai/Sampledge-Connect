@@ -1,4 +1,4 @@
-import type { BookingPage } from '@sampledge/contracts';
+import { BOOKING_FORMAT_LABELS, BOOKING_FORMATS, type BookingPage } from '@sampledge/contracts';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -46,6 +46,11 @@ type Form = Pick<
   | 'horizonDays'
   | 'media'
   | 'enabled'
+  | 'format'
+  | 'location'
+  | 'externalUrl'
+  | 'maxPerWeek'
+  | 'instructions'
 >;
 
 const fromPage = (p: Form): Form => ({
@@ -60,7 +65,14 @@ const fromPage = (p: Form): Form => ({
   horizonDays: p.horizonDays,
   media: p.media,
   enabled: p.enabled,
+  format: p.format ?? (p.media === 'audio' ? 'audio' : 'video'),
+  location: p.location ?? '',
+  externalUrl: p.externalUrl ?? '',
+  maxPerWeek: p.maxPerWeek ?? 0,
+  instructions: p.instructions ?? '',
 });
+
+const WEEKLY = [0, 3, 5, 10, 15, 20];
 
 /** New or existing booking page: what people book, with whom, and when. Works offline. */
 export default function BookingPageEditor() {
@@ -86,6 +98,11 @@ export default function BookingPageEditor() {
     horizonDays: 30,
     media: 'video',
     enabled: true,
+    format: 'video',
+    location: '',
+    externalUrl: '',
+    maxPerWeek: 0,
+    instructions: '',
   };
   const [form, setForm] = useState<Form | null>(isNew ? blank : null);
   const [slugTouched, setSlugTouched] = useState(!isNew);
@@ -128,11 +145,18 @@ export default function BookingPageEditor() {
     const slug = slugify(form.slug || title);
     const problem = slugProblem(slug);
     if (problem) return setError(problem);
+    if (form.format === 'in_person' && !form.location.trim())
+      return setError('Add the address for in-person meetings.');
+    if (form.format === 'external' && !/^https:\/\//.test(form.externalUrl.trim()))
+      return setError('Add the meeting link (it starts with https://).');
     const next: Form = {
       ...form,
       title,
       slug,
       description: form.description.trim(),
+      location: form.location.trim(),
+      externalUrl: form.externalUrl.trim(),
+      instructions: form.instructions.trim(),
       hostIds: [...new Set([selfId, ...form.hostIds])],
     };
     setBusy(true);
@@ -272,15 +296,64 @@ export default function BookingPageEditor() {
               />
             </Field>
           ) : null}
-          <Field label="Call">
+          <Field label="Meeting format">
             <Chips
-              label="Call"
-              options={[
-                { key: 'video', label: 'Video' },
-                { key: 'audio', label: 'Audio only' },
-              ]}
-              selected={[form.media]}
-              onToggle={(k) => set('media', k as Form['media'])}
+              label="Meeting format"
+              options={BOOKING_FORMATS.map((k) => ({ key: k, label: BOOKING_FORMAT_LABELS[k] }))}
+              selected={[form.format]}
+              onToggle={(k) => {
+                const f = k as Form['format'];
+                set('format', f);
+                set('media', f === 'audio' ? 'audio' : 'video');
+              }}
+            />
+          </Field>
+          {form.format === 'in_person' ? (
+            <Field label="Address">
+              <TextInput
+                value={form.location}
+                onChangeText={(t) => set('location', t)}
+                placeholder="Office address"
+                placeholderTextColor={c.textSubtle}
+                maxLength={300}
+                accessibilityLabel="Address"
+                style={input}
+              />
+            </Field>
+          ) : null}
+          {form.format === 'external' ? (
+            <Field label="Meeting link">
+              <TextInput
+                value={form.externalUrl}
+                onChangeText={(t) => set('externalUrl', t)}
+                placeholder="https://..."
+                placeholderTextColor={c.textSubtle}
+                autoCapitalize="none"
+                keyboardType="url"
+                maxLength={500}
+                accessibilityLabel="Meeting link"
+                style={input}
+              />
+            </Field>
+          ) : null}
+          <Field label="Bookings per week">
+            <Chips
+              label="Bookings per week"
+              options={WEEKLY.map((n) => ({ key: String(n), label: n ? String(n) : 'No limit' }))}
+              selected={[String(form.maxPerWeek)]}
+              onToggle={(k) => set('maxPerWeek', Number(k))}
+            />
+          </Field>
+          <Field label="Booking instructions (optional)">
+            <TextInput
+              value={form.instructions}
+              onChangeText={(t) => set('instructions', t)}
+              placeholder="e.g. Please share the project brief before the call."
+              placeholderTextColor={c.textSubtle}
+              multiline
+              maxLength={1000}
+              accessibilityLabel="Booking instructions"
+              style={[input, { minHeight: 72, textAlignVertical: 'top' }]}
             />
           </Field>
           <Field label="Gap before and after">

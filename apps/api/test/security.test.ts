@@ -70,6 +70,7 @@ const PUBLIC = new Set([
   'GET /v1/book/:slug', // public booking page (rate limited)
   'GET /v1/book/:slug/slots',
   'POST /v1/book/:slug',
+  'POST /v1/book/:slug/files', // documents for the booking form (rate limited, 10 MB, type list)
   'GET /v1/book/manage/:token', // the client's own booking (guest link token)
   'POST /v1/book/manage/:token/cancel',
   'POST /v1/book/manage/:token/reschedule',

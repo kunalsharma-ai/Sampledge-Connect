@@ -128,7 +128,12 @@ import {
   MeetingGuestLinkController,
 } from './meetings/guest-links.controller.js';
 import { GuestLinksService } from './meetings/guest-links.service.js';
-import { BookingPagesController, PublicBookingController } from './meetings/booking.controller.js';
+import {
+  BookingPagesController,
+  PublicBookingController,
+  BookingProfileController,
+  BookingFilesController,
+} from './meetings/booking.controller.js';
 import {
   CalendarAdminController,
   CalendarKeyGuard,
@@ -136,6 +141,7 @@ import {
   ScheduleController,
 } from './calendar/calendar.controller.js';
 import { CalendarBus } from './calendar/calendar-bus.js';
+import { CalendarFeedsService } from './calendar/calendar-feeds.service.js';
 import { CalendarService } from './calendar/calendar.service.js';
 import { SampforceSyncService } from './calendar/sampforce-sync.service.js';
 import { BookingService } from './meetings/booking.service.js';
@@ -293,6 +299,8 @@ export class AppModule {
         InboxController,
         BookingPagesController,
         PublicBookingController,
+        BookingProfileController,
+        BookingFilesController,
         SampforceCalendarController,
         ScheduleController,
         CalendarAdminController,
@@ -373,6 +381,7 @@ export class AppModule {
         BookingService,
         CalendarBus,
         CalendarService,
+        CalendarFeedsService,
         SampforceSyncService,
         CalendarKeyGuard,
         CaptionsService,

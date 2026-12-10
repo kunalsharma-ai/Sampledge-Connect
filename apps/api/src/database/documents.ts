@@ -1,5 +1,7 @@
 import type { SupportRoute, SupportSide, SupportStatus, SupportTopic } from '@sampledge/contracts';
 import type {
+  BookingFormat,
+  BookingQuestionKey,
   ConnectorProvider,
   ConversationKind,
   ConversationRole,
@@ -671,6 +673,9 @@ export interface MeetingDoc extends TenantOwned {
   remindMinutes: number[];
   /** Reminder offsets already delivered for the current start time. */
   remindersSent: number[];
+  /** Reminder emails to outside guests (minutes before) and those already sent. */
+  guestRemindMinutes?: number[];
+  guestRemindersSent?: number[];
   status: 'scheduled' | 'cancelled';
   /** The meeting card posted in the meeting chat. */
   messageId: string | null;
@@ -724,6 +729,9 @@ export interface MeetingCalDoc {
   };
   bookingPageId: string | null;
   followUpOf: string | null;
+  /** How a booked meeting happens (booking links); absent = in the SampConnect room. */
+  format?: 'video' | 'audio' | 'in_person' | 'external';
+  externalUrl?: string;
 }
 
 export interface CalendarBlockDoc extends TenantOwned {
@@ -732,8 +740,10 @@ export interface CalendarBlockDoc extends TenantOwned {
   endsAt: Date;
   allDay: boolean;
   title: string;
-  source: 'manual' | 'sampforce';
+  source: 'manual' | 'sampforce' | 'feed';
   sampforceBlockId: string | null;
+  /** Outside calendar this busy time came from (source `feed`). */
+  feedId?: string | null;
   createdBy: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -1305,7 +1315,12 @@ export interface BookingPageDoc extends TenantOwned {
   category?: string;
   durationOptions?: number[];
   maxPerDay?: number;
-  questions?: { key: 'phone' | 'company' | 'purpose'; required: boolean }[];
+  questions?: { key: BookingQuestionKey; required: boolean }[];
+  /** Absent on older links: follows `media`. */
+  format?: BookingFormat;
+  externalUrl?: string;
+  maxPerWeek?: number;
+  instructions?: string;
   cancelNoticeMinutes?: number;
   rescheduleNoticeMinutes?: number;
   location?: string;
@@ -1314,6 +1329,44 @@ export interface BookingPageDoc extends TenantOwned {
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** A person's personal booking link (`/book/<handle>`), unique across all organizations. */
+export interface BookingProfileDoc extends TenantOwned {
+  userId: string;
+  handle: string;
+  enabled: boolean;
+  intro: string;
+  pageIds: string[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A file a client attached on a booking form; `meetingId` is set once the booking is made. */
+export interface BookingFileDoc extends TenantOwned {
+  bookingPageId: string;
+  meetingId: string | null;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string | null;
+  createdAt: Date;
+}
+
+/** An outside calendar read through its private iCal address (busy times only). */
+export interface CalendarFeedDoc extends TenantOwned {
+  userId: string;
+  provider: 'google' | 'outlook' | 'apple' | 'other';
+  name: string;
+  /** Sealed with the settings cipher. */
+  url: string;
+  addressHint: string;
+  status: 'ok' | 'error' | 'pending';
+  error: string | null;
+  lastSyncAt: Date | null;
+  nextSyncAt: Date | null;
+  busyCount: number;
+  createdAt: Date;
 }
 
 /**
@@ -1404,6 +1457,9 @@ export interface TenantCollections {
   meetings: MeetingDoc;
   meeting_series: MeetingSeriesDoc;
   booking_pages: BookingPageDoc;
+  booking_profiles: BookingProfileDoc;
+  booking_files: BookingFileDoc;
+  calendar_feeds: CalendarFeedDoc;
   calendar_blocks: CalendarBlockDoc;
   calendar_keys: CalendarKeyDoc;
   calendar_webhooks: CalendarWebhookDoc;

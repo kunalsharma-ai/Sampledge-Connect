@@ -13,6 +13,7 @@ import {
   Link2,
   Mail,
   MapPin,
+  Paperclip,
   MessagesSquare,
   Pencil,
   Phone,
@@ -26,6 +27,7 @@ import {
   CALENDAR_SOURCE_LABELS,
   SYNC_STATE_LABELS,
   type CalendarCategory,
+  type BookingFileInfo,
   type CalendarHistoryItem,
   type CalendarState,
   type Conversation,
@@ -93,6 +95,11 @@ export function EventPanel({
   const [err, setErr] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
   const [history, setHistory] = React.useState<CalendarHistoryItem[] | null>(null);
+  const [files, setFiles] = React.useState<BookingFileInfo[]>([]);
+  React.useEffect(() => {
+    if (m.calendar?.source !== 'booking') return setFiles([]);
+    void api.files(m.meetingId).then(setFiles, () => setFiles([]));
+  }, [api, m.meetingId, m.calendar?.source]);
   const c = m.calendar;
   const organizer = m.organizerId === me;
   const status = calendarStatus(m);
@@ -308,9 +315,32 @@ export function EventPanel({
               ) : null}
               {c.location ? (
                 <p className="flex items-center gap-2 text-text-muted">
-                  <MapPin className="size-3.5" /> {c.location}
+                  <MapPin className="size-3.5" />{' '}
+                  {c.format === 'in_person' ? `In person: ${c.location}` : c.location}
                 </p>
               ) : null}
+              {c.format === 'external' && c.externalUrl ? (
+                <a
+                  href={c.externalUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-2 break-all text-text-muted hover:text-accent"
+                >
+                  <Link2 className="size-3.5 shrink-0" /> {c.externalUrl}
+                </a>
+              ) : null}
+              {files.map((f) => (
+                <button
+                  key={f.fileId}
+                  onClick={() =>
+                    void api.downloadFile(f).catch((e) => setErr((e as Error).message))
+                  }
+                  className="flex w-full items-center gap-2 text-left text-text-muted hover:text-accent"
+                >
+                  <Paperclip className="size-3.5 shrink-0" />
+                  <span className="truncate">{f.fileName}</span>
+                </button>
+              ))}
             </div>
           </section>
         ) : null}

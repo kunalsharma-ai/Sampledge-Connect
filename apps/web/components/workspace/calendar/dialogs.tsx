@@ -1,11 +1,15 @@
 'use client';
 import * as React from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, RefreshCw, Trash2 } from 'lucide-react';
 import {
+  CALENDAR_FEED_LABELS,
+  CALENDAR_FEED_PROVIDERS,
   CALENDAR_REMINDER_CHOICES,
   DEFAULT_CALENDAR_CATEGORIES,
   MAX_MEETING_REMINDERS,
+  type CalendarFeedProvider,
   type CalendarPrefs,
+  type ConnectedCalendar,
   type WorkingHours,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, Field, Input, cn } from '@sampledge/ui';
@@ -42,9 +46,9 @@ export function AvailabilityDialog({
 }) {
   const api = useCalendarApi();
   const meetingsApi = useMeetingsApi();
-  const [tab, setTab] = React.useState<'hours' | 'breaks' | 'days' | 'rules' | 'categories'>(
-    'hours',
-  );
+  const [tab, setTab] = React.useState<
+    'hours' | 'breaks' | 'days' | 'rules' | 'calendars' | 'categories'
+  >('hours');
   const [rows, setRows] = React.useState<DayRow[]>([]);
   const [tz, setTz] = React.useState(LOCAL_TZ);
   const [p, setP] = React.useState<CalendarPrefs>(initial);
@@ -96,6 +100,7 @@ export function AvailabilityDialog({
     ['breaks', 'Breaks'],
     ['days', 'Days off & changes'],
     ['rules', 'Limits & reminders'],
+    ['calendars', 'Other calendars'],
     ['categories', 'Categories'],
   ] as const;
 
@@ -422,6 +427,20 @@ export function AvailabilityDialog({
                 onChange={(e) => setP({ ...p, maxPerDay: Number(e.target.value) || 0 })}
               />
             </Field>
+            <Field
+              label="Most meetings a week"
+              htmlFor="av-week"
+              hint="Monday to Sunday, 0 = no limit"
+            >
+              <Input
+                id="av-week"
+                type="number"
+                min={0}
+                max={200}
+                value={p.maxPerWeek}
+                onChange={(e) => setP({ ...p, maxPerWeek: Number(e.target.value) || 0 })}
+              />
+            </Field>
             <Field label="Buffer between meetings (min)" htmlFor="av-buf">
               <select
                 id="av-buf"
@@ -485,6 +504,48 @@ export function AvailabilityDialog({
             </div>
           </div>
         ) : null}
+
+        {tab === 'rules' ? (
+          <div className="mt-4">
+            <p className="mb-1 text-label text-text">Reminder emails to clients and guests</p>
+            <p className="mb-2 text-meta text-text-subtle">
+              Sent before every meeting with outside guests (booking links included).
+            </p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Guest reminders">
+              {[1440, 60, 15].map((m) => {
+                const on = p.guestReminders.includes(m);
+                return (
+                  <button
+                    key={m}
+                    aria-pressed={on}
+                    onClick={() =>
+                      setP({
+                        ...p,
+                        guestReminders: on
+                          ? p.guestReminders.filter((x) => x !== m)
+                          : [...p.guestReminders, m].sort((a, b) => b - a),
+                      })
+                    }
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-meta',
+                      on
+                        ? 'border-accent bg-accent text-accent-fg'
+                        : 'border-border text-text-muted hover:border-accent',
+                    )}
+                  >
+                    {m === 1440
+                      ? '24 hours before'
+                      : m === 60
+                        ? '1 hour before'
+                        : '15 minutes before'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {tab === 'calendars' ? <ConnectedCalendars /> : null}
 
         {tab === 'categories' ? (
           <div className="space-y-3">
@@ -709,5 +770,144 @@ export function BlockTimeDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const FEED_HELP: Record<CalendarFeedProvider, string> = {
+  google:
+    'Google Calendar → Settings → your calendar → “Integrate calendar” → copy “Secret address in iCal format”.',
+  outlook:
+    'Outlook on the web → Settings → Calendar → Shared calendars → “Publish a calendar” → copy the ICS link.',
+  apple: 'iCloud Calendar → share the calendar as a Public Calendar → copy the webcal:// link.',
+  other: 'Any calendar that gives an iCal (.ics) address.',
+};
+
+/**
+ * Google, Outlook or Apple calendars read through their private iCal address: their busy
+ * times close slots on booking links and in SampForce. Read-only, refreshed every 15 minutes.
+ */
+function ConnectedCalendars() {
+  const api = useCalendarApi();
+  const [list, setList] = React.useState<ConnectedCalendar[] | null>(null);
+  const [provider, setProvider] = React.useState<CalendarFeedProvider>('google');
+  const [url, setUrl] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const load = React.useCallback(
+    () => api.calendars().then(setList, (e) => setError(errText(e))),
+    [api],
+  );
+  React.useEffect(() => void load(), [load]);
+  const act = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      await load();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-3" data-testid="connected-calendars">
+      <p className="text-meta text-text-subtle">
+        Busy times from your other calendars block those times on your booking links and in
+        SampForce. Only “busy” is used, never titles or details.
+      </p>
+      {list?.length ? (
+        <ul className="space-y-2">
+          {list.map((c) => (
+            <li
+              key={c.feedId}
+              className="flex items-center gap-3 rounded-lg border border-border px-3 py-2"
+            >
+              <span
+                className={cn(
+                  'size-2.5 rounded-full',
+                  c.status === 'ok'
+                    ? 'bg-success'
+                    : c.status === 'error'
+                      ? 'bg-danger'
+                      : 'bg-warning',
+                )}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-label text-text">{c.name}</p>
+                <p className="truncate text-meta text-text-subtle">
+                  {c.status === 'error'
+                    ? `Sync failed: ${c.error}`
+                    : `${c.busyCount} busy times · ${c.lastSyncAt ? `synced ${new Date(c.lastSyncAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'syncing'} · ${c.addressHint}`}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Sync ${c.name} now`}
+                disabled={busy}
+                onClick={() => void act(() => api.refreshCalendar(c.feedId))}
+              >
+                <RefreshCw />
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Disconnect ${c.name}`}
+                disabled={busy}
+                onClick={() => void act(() => api.removeCalendar(c.feedId))}
+              >
+                <Trash2 />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : list ? (
+        <p className="text-meta text-text-subtle">No other calendars connected yet.</p>
+      ) : null}
+      <div className="rounded-lg border border-border p-3">
+        <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
+          <Field label="Calendar" htmlFor="cc-provider">
+            <select
+              id="cc-provider"
+              className={selectCls}
+              value={provider}
+              onChange={(e) => setProvider(e.target.value as CalendarFeedProvider)}
+            >
+              {CALENDAR_FEED_PROVIDERS.map((p) => (
+                <option key={p} value={p}>
+                  {CALENDAR_FEED_LABELS[p]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Private iCal address" htmlFor="cc-url">
+            <Input
+              id="cc-url"
+              value={url}
+              placeholder="https://… or webcal://…"
+              onChange={(e) => setUrl(e.target.value)}
+            />
+          </Field>
+        </div>
+        <p className="mt-2 text-meta text-text-subtle">{FEED_HELP[provider]}</p>
+        <div className="mt-2 flex justify-end">
+          <Button
+            size="sm"
+            loading={busy}
+            disabled={!/^(https|webcal):\/\/\S+$/i.test(url.trim())}
+            onClick={() =>
+              void act(async () => {
+                await api.connectCalendar({ provider, url: url.trim() });
+                setUrl('');
+              })
+            }
+          >
+            <Plus /> Connect
+          </Button>
+        </div>
+      </div>
+      {error ? <p className="text-meta text-danger">{error}</p> : null}
+    </div>
   );
 }

@@ -5,6 +5,7 @@ import {
   DEFAULT_CALENDAR_PREFS,
   calendarCategories,
   calendarStatus,
+  type BookingFileInfo,
   type CalendarAdminOverview,
   type CalendarApiKeyIssued,
   type CalendarBlock,
@@ -16,6 +17,8 @@ import {
   type CalendarPrefsInput,
   type CalendarStats,
   type CalendarSyncSummary,
+  type ConnectCalendarRequest,
+  type ConnectedCalendar,
   type CreateCalendarBlockRequest,
   type Meeting,
 } from '@sampledge/contracts';
@@ -91,6 +94,29 @@ export function useCalendarApi() {
         req<CalendarBlock>('POST', '/v1/schedule/blocks', b),
       deleteBlock: (id: string) => req<{ deleted: true }>('DELETE', `/v1/schedule/blocks/${id}`),
       sync: () => req<CalendarSyncSummary>('GET', '/v1/schedule/sync'),
+      /** Outside calendars read by their private iCal address. */
+      calendars: () => req<ConnectedCalendar[]>('GET', '/v1/schedule/calendars'),
+      connectCalendar: (b: ConnectCalendarRequest) =>
+        req<ConnectedCalendar>('POST', '/v1/schedule/calendars', b),
+      refreshCalendar: (id: string) =>
+        req<ConnectedCalendar>('POST', `/v1/schedule/calendars/${id}/refresh`),
+      removeCalendar: (id: string) =>
+        req<{ deleted: true }>('DELETE', `/v1/schedule/calendars/${id}`),
+      /** Documents a client attached when booking. */
+      files: (meetingId: string) =>
+        req<BookingFileInfo[]>('GET', `/v1/schedule/events/${meetingId}/files`),
+      downloadFile: async (f: BookingFileInfo) => {
+        const res = await fetch(`${API_URL}${f.url}`, {
+          headers: { authorization: `Bearer ${await getAccessToken()}` },
+        });
+        if (!res.ok) throw new Error(`Download failed (${res.status})`);
+        const url = URL.createObjectURL(await res.blob());
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = f.fileName;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      },
       retrySync: (id: string) => req<{ queued: number }>('POST', `/v1/schedule/sync/retry/${id}`),
       /** Downloads the ICS or CSV export (with the session token). */
       download: async (kind: 'ics' | 'csv', from: Date, to: Date) => {

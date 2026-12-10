@@ -176,7 +176,7 @@ function RootStack() {
                 options={{ title: 'Schedule a meeting', presentation: 'modal' }}
               />
               <Stack.Screen name="meeting/[id]" options={{ title: 'Meeting' }} />
-              <Stack.Screen name="booking-pages/index" options={{ title: 'Booking pages' }} />
+              <Stack.Screen name="booking-pages/index" options={{ title: 'Share my calendar' }} />
               <Stack.Screen name="booking-pages/[id]" options={{ title: 'Booking page' }} />
               <Stack.Screen name="settings/working-hours" options={{ title: 'Working hours' }} />
               <Stack.Screen name="settings/status" options={{ title: 'Status' }} />
