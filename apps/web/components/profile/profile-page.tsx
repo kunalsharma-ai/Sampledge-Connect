@@ -576,7 +576,7 @@ function ProfileBody({
         ) : null}
       </motion.div>
 
-      {p.isSelf && onEdit ? <StrengthCard p={p} onEdit={onEdit} /> : null}
+      {p.isSelf && onEdit && tab !== 'qr' ? <StrengthCard p={p} onEdit={onEdit} /> : null}
 
       {!p.limited ? (
         <AnimatePresence mode="wait">
