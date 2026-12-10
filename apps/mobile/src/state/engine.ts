@@ -22,6 +22,7 @@ import {
   type ChatThemeId,
   type ChatThemePolicy,
   type ChatThemeState,
+  type Appearance,
   DEFAULT_MESSAGE_EDITING_STATE,
   type EditPollRequest,
   type UpdateApprovalRequest,
@@ -197,6 +198,8 @@ export interface EngineState {
 const HOURS_KEY = 'workingHours';
 /** Settings key for the server's copy of your chat theme and the organization's rules. */
 const THEME_KEY = 'chatTheme';
+/** Settings key for the server's copy of your app palette and light/dark mode. */
+const APPEARANCE_KEY = 'appearance';
 /** Settings key for the organization's message editing rules (docs/editing.md). */
 const EDITING_KEY = 'messageEditing';
 const GREETING_KEY = 'greetingPolicy';
@@ -262,6 +265,8 @@ export class ConnectEngine {
     workingHours: WorkingHours;
     /** Your chat theme or the organization's rules changed, here or elsewhere. */
     chatTheme: ChatThemeState;
+    /** Your app palette or light/dark mode changed here or on another device. */
+    appearance: Appearance | null;
     /** The organization's message editing rules, or what your role may do, changed. */
     messageEditing: MessageEditingState;
     /** The organization's greeting card rules changed. */
@@ -398,6 +403,7 @@ export class ConnectEngine {
           'chatTheme',
           () => void this.refreshChatTheme().catch(() => undefined),
         ),
+        this.realtime.events.on('appearance', (e) => void this.receiveAppearance(e.appearance)),
         this.realtime.events.on('meetingsChanged', (e) => {
           if (e.area === 'working_hours') void this.refreshWorkingHours().catch(() => undefined);
           if (e.area === 'call_background')
@@ -1524,6 +1530,12 @@ export class ConnectEngine {
       case 'dnd.set':
         await this.receivePresence(await this.api.setDndSchedule(i.schedule));
         break;
+      case 'appearance.set':
+        await this.store.setSetting(
+          APPEARANCE_KEY,
+          JSON.stringify((await this.api.setAppearance(i.appearance)).appearance),
+        );
+        break;
       case 'theme.set':
         await this.store.setSetting(
           THEME_KEY,
@@ -1709,6 +1721,7 @@ export class ConnectEngine {
     if (i.kind.startsWith('booking.')) this.events.emit('booking', null);
     if (i.kind === 'search.recent') void this.emitRecent();
     if (i.kind === 'theme.set') void this.emitChatTheme();
+    if (i.kind === 'appearance.set') void this.emitAppearance();
     if (i.kind.startsWith('callbg.')) void this.emitCallBackground();
     if (i.kind === 'transcript.update')
       // Saved or refused (someone corrected the same line): show the server's copy either way.
@@ -1739,6 +1752,7 @@ export class ConnectEngine {
    */
   refreshWork(): Promise<void> {
     if (!this.online) return Promise.resolve();
+    void this.refreshAppearance().catch(() => undefined);
     if (this.inNetwork)
       // Only saved messages exist in the network; the rest is organization-only.
       return this.listBookmarks().then(
@@ -2627,6 +2641,40 @@ export class ConnectEngine {
     const r = await this.api.getGreetingPolicy();
     await this.store.setSetting(GREETING_KEY, JSON.stringify(r.policy));
     this.events.emit('greetingPolicy', r.policy);
+  }
+
+  /** Your app palette and mode: what you picked here and haven't sent yet wins. */
+  async getAppearance(): Promise<Appearance | null> {
+    const pending = await this.store.work.pendingAppearance();
+    if (pending) return pending;
+    const raw = await this.store.getSetting(APPEARANCE_KEY);
+    try {
+      return raw ? (JSON.parse(raw) as Appearance | null) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Picks a palette and light/dark mode. Works offline; follows you to every device. */
+  async setAppearance(appearance: Appearance): Promise<void> {
+    if (this.session.state === 'demo')
+      await this.store.setSetting(APPEARANCE_KEY, JSON.stringify(appearance));
+    else await this.queue({ kind: 'appearance.set', appearance });
+    await this.emitAppearance();
+  }
+
+  private async refreshAppearance(): Promise<void> {
+    const r = await this.api.getAppearance();
+    await this.receiveAppearance(r.appearance);
+  }
+
+  private async receiveAppearance(appearance: Appearance | null): Promise<void> {
+    await this.store.setSetting(APPEARANCE_KEY, JSON.stringify(appearance));
+    await this.emitAppearance();
+  }
+
+  private async emitAppearance(): Promise<void> {
+    this.events.emit('appearance', await this.getAppearance());
   }
 
   private async refreshChatTheme(): Promise<void> {

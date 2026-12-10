@@ -15,7 +15,10 @@ import {
   type ProfileField,
   type SocialNetwork,
   type UpdateRichProfile,
+  EMPTY_PROFILE_SECTIONS,
+  type ProfileSections,
 } from '@sampledge/contracts';
+import { EducationTab, MoreTab, WorkTab, sectionsPatch } from './profile-sections-editor';
 import {
   Avatar,
   Button,
@@ -34,12 +37,15 @@ import { useMyProfile } from '@/lib/profile';
 import { bannerGradient } from './profile-page';
 import { SocialIcon, socialTint } from './social-icon';
 
-type Tab = 'basics' | 'photos' | 'contact' | 'social' | 'privacy';
+type Tab = 'basics' | 'photos' | 'contact' | 'social' | 'work' | 'education' | 'more' | 'privacy';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'basics', label: 'Basics' },
   { id: 'photos', label: 'Photos' },
   { id: 'contact', label: 'Contact & details' },
   { id: 'social', label: 'Social accounts' },
+  { id: 'work', label: 'Work' },
+  { id: 'education', label: 'Education' },
+  { id: 'more', label: 'More about you' },
   { id: 'privacy', label: 'Privacy' },
 ];
 
@@ -71,6 +77,7 @@ interface Draft {
   bYear: string;
   showYear: boolean;
   socials: Record<SocialNetwork, string>;
+  sections: ProfileSections;
 }
 
 function toDraft(p: MyRichProfile): Draft {
@@ -93,6 +100,7 @@ function toDraft(p: MyRichProfile): Draft {
     bYear: p.birthday?.year ? String(p.birthday.year) : '',
     showYear: p.birthday?.showYear ?? false,
     socials,
+    sections: { ...EMPTY_PROFILE_SECTIONS, ...(p.sections ?? {}) },
   };
 }
 
@@ -124,6 +132,7 @@ function diff(p: MyRichProfile, d: Draft): UpdateRichProfile {
       network: n,
       value: d.socials[n].trim(),
     }));
+  Object.assign(body, sectionsPatch(s.sections, d.sections));
   return body;
 }
 
@@ -446,6 +455,23 @@ export function ProfileEditor({
                 ))}
               </div>
             ) : null}
+
+            {tab === 'work' || tab === 'education' || tab === 'more'
+              ? (() => {
+                  const Section =
+                    tab === 'work' ? WorkTab : tab === 'education' ? EducationTab : MoreTab;
+                  return (
+                    <div className="max-h-[52dvh] overflow-y-auto pr-1">
+                      <Section
+                        value={draft.sections}
+                        onChange={(patch) =>
+                          setDraft((d) => (d ? { ...d, sections: { ...d.sections, ...patch } } : d))
+                        }
+                      />
+                    </div>
+                  );
+                })()
+              : null}
 
             {tab === 'privacy' ? <PrivacyTab me={me} online={online} /> : null}
 

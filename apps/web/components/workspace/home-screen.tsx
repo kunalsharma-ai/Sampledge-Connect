@@ -494,6 +494,8 @@ const VERB: Record<string, string> = {
   request: 'wants to connect',
   connected: 'accepted your request',
   follow: 'followed you',
+  follow_request: 'asked to follow you',
+  follow_accepted: 'accepted your follow request',
   message: 'messaged you',
   birthday_today: 'has a birthday today 🎂',
   birthday_tomorrow: 'has a birthday tomorrow',

@@ -3,7 +3,18 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { useColorScheme } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { themeSource, type OrgBranding } from '../lib/branding';
-import { customTheme, motion, THEMES, type CustomBrand, type Theme, type ThemeId } from './themes';
+import type { Appearance } from '@sampledge/contracts';
+import {
+  customTheme,
+  motion,
+  paletteOfTheme,
+  paletteThemeId,
+  THEMES,
+  type CustomBrand,
+  type PaletteId,
+  type Theme,
+  type ThemeId,
+} from './themes';
 
 /**
  * 'system' follows the OS: Midnight Executive in dark mode, Arctic Professional in light mode.
@@ -15,6 +26,10 @@ interface ThemeContextValue {
   theme: Theme;
   preference: ThemePreference;
   setPreference: (p: ThemePreference) => void;
+  /** Palette and light/dark/system mode, as the header switcher shows them. */
+  appearance: Appearance;
+  /** Applies a palette and mode on this device (callers sync it to the account). */
+  setAppearance: (a: Appearance) => void;
   brand: CustomBrand;
   setBrand: (b: CustomBrand) => void;
   /** The organization's branding from the server, or null when it has none (or signed out). */
@@ -30,6 +45,7 @@ interface ThemeContextValue {
 const PREF_KEY = 'theme.preference';
 const BRAND_KEY = 'theme.brand';
 const ORG_KEY = 'theme.org';
+const SYSTEM_PALETTE_KEY = 'theme.systemPalette';
 const DEFAULT_BRAND: CustomBrand = { primary: '#5B8CFF', secondary: '#8B5CF6', dark: true };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -51,6 +67,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     readJson<ThemePreference>(PREF_KEY, 'system'),
   );
   const [brand, setBrandState] = useState<CustomBrand>(() => readJson(BRAND_KEY, DEFAULT_BRAND));
+  // The palette 'Match device' uses (Sapphire is Midnight Executive / Arctic Professional).
+  const [systemPalette, setSystemPalette] = useState<PaletteId>(() =>
+    readJson<PaletteId>(SYSTEM_PALETTE_KEY, 'sapphire'),
+  );
   const [org, setOrgState] = useState<OrgBranding | null>(() =>
     readJson<OrgBranding | null>(ORG_KEY, null),
   );
@@ -67,6 +87,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setChosen(true);
     Storage.setItemSync(PREF_KEY, JSON.stringify(p));
   }, []);
+  const setAppearance = useCallback(
+    (a: Appearance) => {
+      if (a.palette === 'brand') return setPreference('org');
+      if (a.mode === 'system') {
+        setSystemPalette(a.palette);
+        Storage.setItemSync(SYSTEM_PALETTE_KEY, JSON.stringify(a.palette));
+        return setPreference('system');
+      }
+      setPreference(paletteThemeId(a.palette, a.mode));
+    },
+    [setPreference],
+  );
   const setOrg = useCallback((b: OrgBranding | null) => {
     setOrgState(b);
     if (b) Storage.setItemSync(ORG_KEY, JSON.stringify(b));
@@ -90,18 +122,27 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         : preference === 'custom'
           ? customTheme(brand)
           : preference === 'system'
-            ? scheme === 'light'
-              ? THEMES.arctic
-              : THEMES.midnight
+            ? THEMES[paletteThemeId(systemPalette, scheme === 'light' ? 'light' : 'dark')]
             : preference === 'org'
               ? scheme === 'light'
                 ? THEMES.arctic
                 : THEMES.midnight
               : THEMES[preference];
+    const own = paletteOfTheme(preference as ThemeId);
+    const appearance: Appearance =
+      source === 'org' || preference === 'org' || preference === 'custom'
+        ? { palette: 'brand', mode: theme.dark ? 'dark' : 'light' }
+        : preference === 'system'
+          ? { palette: systemPalette, mode: 'system' }
+          : own
+            ? { palette: own.palette, mode: own.mode }
+            : { palette: 'sapphire', mode: 'dark' };
     return {
       theme,
       preference,
       setPreference,
+      appearance,
+      setAppearance,
       brand,
       setBrand,
       org,
@@ -110,7 +151,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       reducedMotion,
       motion: reducedMotion ? { fast: 0, base: 0, slow: 0 } : motion,
     };
-  }, [preference, brand, org, chosen, scheme, reducedMotion, setPreference, setBrand, setOrg]);
+  }, [
+    preference,
+    brand,
+    org,
+    chosen,
+    scheme,
+    reducedMotion,
+    systemPalette,
+    setPreference,
+    setAppearance,
+    setBrand,
+    setOrg,
+  ]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

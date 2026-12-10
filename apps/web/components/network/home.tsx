@@ -53,7 +53,7 @@ export function NetworkHome({
           <BirthdayTakeover />
           {onOpenBirthday ? <BirthdaysTodayCard onOpen={onOpenBirthday} className="mb-4" /> : null}
         </div>
-        <div className="mx-auto grid max-w-5xl gap-4 lg:grid-cols-[1fr_320px]">
+        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
           <div className="flex min-w-0 flex-col gap-4">
             <section className="rounded-xl border border-border bg-surface-glass p-4 shadow-md backdrop-blur-xl">
               <div className="mb-3 flex items-center">

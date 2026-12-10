@@ -239,6 +239,7 @@ function RequestLists({ data, loading }: { data: Requests | undefined; loading: 
   };
   return (
     <View style={{ gap: space.lg }}>
+      <FollowRequests />
       <Section title={`Waiting for you (${lists.incoming.length})`}>
         {lists.incoming.length ? (
           lists.incoming.map((r, i) => {
@@ -475,3 +476,48 @@ const styles = StyleSheet.create({
   note: { paddingHorizontal: space.lg, marginTop: -4 },
   respond: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.sm },
 });
+
+/** People asking to follow your private account. */
+function FollowRequests() {
+  const { engine } = useWorkspace();
+  const { data, reload } = useNet<{ incoming: PersonWithRelationship[] }>(
+    '/v1/network/follow-requests',
+  );
+  if (!data?.incoming.length) return null;
+  const answer = (userId: string, name: string, accept: boolean) =>
+    void engine
+      .netAct({
+        method: accept ? 'POST' : 'DELETE',
+        path: `/v1/network/follow-requests/${userId}${accept ? '/accept' : ''}`,
+        label: `${accept ? 'Approving' : 'Declining'} ${name}`,
+        scopes: ['follows'],
+      })
+      .then(() => reload());
+  return (
+    <Section title={`Follow requests (${data.incoming.length})`}>
+      {data.incoming.map(({ person }, i) => (
+        <View key={person.userId} testID="follow-request">
+          <PersonRow
+            person={person}
+            divider={i > 0}
+            tags={<Tag accent text="Wants to follow you" />}
+          />
+          <View style={[styles.respond, { flexDirection: 'row', gap: space.sm }]}>
+            <SmallButton
+              kind="primary"
+              icon="checkmark"
+              title="Approve"
+              accessibilityLabel={`Approve ${person.displayName}`}
+              onPress={() => answer(person.userId, person.displayName, true)}
+            />
+            <SmallButton
+              title="Decline"
+              accessibilityLabel={`Decline ${person.displayName}`}
+              onPress={() => answer(person.userId, person.displayName, false)}
+            />
+          </View>
+        </View>
+      ))}
+    </Section>
+  );
+}

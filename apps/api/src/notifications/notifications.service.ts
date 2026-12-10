@@ -447,7 +447,7 @@ export class NotificationsService {
   async notifyNetwork(
     tenantId: string,
     userId: string,
-    kind: 'request' | 'connected' | 'follow',
+    kind: 'request' | 'connected' | 'follow' | 'follow_request' | 'follow_accepted',
     actor: { userId: string; displayName: string; avatarUrl?: string | null },
     targetId: string,
     preview: string,

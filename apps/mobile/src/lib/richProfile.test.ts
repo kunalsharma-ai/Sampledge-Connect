@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EMPTY_PROFILE_SECTIONS,
   DEFAULT_PROFILE_PRIVACY,
   DEFAULT_PROFILE_VISIBILITY,
   type MyRichProfile,
@@ -22,6 +23,7 @@ const base: MyRichProfile = {
   email: 'ava@example.com',
   phone: null,
   socials: [{ network: 'github', value: 'ava' }],
+  sections: EMPTY_PROFILE_SECTIONS,
   title: null,
   department: null,
   organizationName: null,
@@ -76,6 +78,42 @@ describe('rich profile edits', () => {
     expect(p.privacy.socials).toBe('nobody');
     expect(p.privacy.photo).toBe('everyone');
   });
+  it('sends work, skills and languages, and explains what is missing', () => {
+    const d = draftOf(base);
+    d.sections = {
+      ...d.sections,
+      skills: ['Research', 'research', 'SQL'],
+      languages: [
+        { name: 'Hindi', proficiency: 'native' },
+        { name: '', proficiency: 'elementary' },
+      ],
+      experience: [
+        {
+          id: 'x1',
+          title: 'Lead',
+          company: 'Acme',
+          employmentType: 'full_time',
+          location: null,
+          workplace: 'remote',
+          start: { month: 3, year: 2021 },
+          end: null,
+          description: null,
+        },
+      ],
+    };
+    const body = richChanges(base, d);
+    expect(body).toEqual({
+      skills: ['Research', 'research', 'SQL'],
+      languages: [{ name: 'Hindi', proficiency: 'native' }],
+      experience: d.sections.experience,
+    });
+    d.sections.experience = [{ ...d.sections.experience[0]!, company: '' }];
+    expect(richChanges(base, d)).toBe('Experience 1: fill in the company.');
+    const shown = applyRichPatch(base, body as object);
+    expect(shown.sections.skills).toEqual(['Research', 'research', 'SQL']);
+    expect(shown.sections.experience[0]?.title).toBe('Lead');
+  });
+
   it('crops a cover photo to 3:1 from the middle', () => {
     expect(bannerCrop(3000, 3000)).toEqual({
       originX: 0,

@@ -26,7 +26,10 @@ import { FeatureHelp } from '../feature-help';
 
 type Filter = 'all' | 'unread';
 
-const KIND: Record<Notification['kind'], { icon: typeof AtSign; verb: string }> = {
+export const NOTIFICATION_KIND: Record<
+  Notification['kind'],
+  { icon: typeof AtSign; verb: string }
+> = {
   mention: { icon: AtSign, verb: 'mentioned you in' },
   reply: { icon: CornerUpLeft, verb: 'replied to you in' },
   task: { icon: CheckSquare, verb: 'gave you a task in' },
@@ -36,6 +39,8 @@ const KIND: Record<Notification['kind'], { icon: typeof AtSign; verb: string }> 
   request: { icon: UserRoundPlus, verb: 'wants to connect with you' },
   connected: { icon: UserCheck, verb: 'accepted your connection request' },
   follow: { icon: UserPlus, verb: 'started following you' },
+  follow_request: { icon: UserRoundPlus, verb: 'asked to follow you' },
+  follow_accepted: { icon: UserCheck, verb: 'accepted your follow request' },
   message: { icon: MessageSquare, verb: 'sent you a message in' },
   // Celebrations (docs/celebrations.md): no conversation; open the birthday page.
   birthday_today: { icon: CakeSlice, verb: 'has a birthday today 🎉' },
@@ -161,7 +166,7 @@ export function NotificationsScreen({
                     const who = actorOf(n, directory);
                     const self = n.actorId === me;
                     const actor = self ? 'You' : who.name;
-                    const base = KIND[n.kind] ?? KIND.alert;
+                    const base = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
                     // Your own birthday and milestones read "You …".
                     const k =
                       self && n.kind === 'birthday_today'

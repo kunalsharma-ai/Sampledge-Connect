@@ -27,6 +27,10 @@ export const NOTIFICATION_KINDS = [
   'connected',
   'follow',
   'message',
+  /** Someone asked to follow your private account (`messageId` is the request). */
+  'follow_request',
+  /** Your request to follow a private account was approved. */
+  'follow_accepted',
   // Celebrations (docs/celebrations.md). No conversation: `actorId` is the birthday person
   // (birthday_today/tomorrow), the person who wished you (birthday_wish) or you (achievement);
   // `messageId` is the reminder, wish or achievement.
