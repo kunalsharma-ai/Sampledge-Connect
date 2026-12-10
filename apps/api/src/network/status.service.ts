@@ -49,6 +49,8 @@ interface Viewer {
   connected: Set<string>;
   following: Set<string>;
   hidden: Set<string>;
+  /** Authors with a private account: their public statuses reach only approved followers and connections. */
+  privateAuthors?: Set<string>;
 }
 
 /** Per-status numbers and the viewer's own like/reaction, loaded in one go for a list. */
@@ -104,10 +106,11 @@ export class StatusService {
     insights.registerSubject('status', {
       load: async (ids, viewerId) => {
         const net = await this.network.net();
-        const [rows, v] = await Promise.all([
-          net.network_statuses.find({ _id: { $in: ids } }).toArray(),
-          this.viewer(viewerId),
-        ]);
+        const rows = await net.network_statuses.find({ _id: { $in: ids } }).toArray();
+        const v = await this.viewer(
+          viewerId,
+          rows.map((r) => r.authorId),
+        );
         return new Map(
           rows.map((r) => [
             r._id,
@@ -130,6 +133,9 @@ export class StatusService {
     if (v.hidden.has(s.authorId)) return false;
     switch (s.audience) {
       case 'public':
+        // A private account's "public" means its approved followers (and connections).
+        if (v.privateAuthors?.has(s.authorId))
+          return v.connected.has(s.authorId) || v.following.has(s.authorId);
         return true;
       case 'followers':
         return v.connected.has(s.authorId) || v.following.has(s.authorId);
@@ -147,21 +153,35 @@ export class StatusService {
     }
   }
 
-  private async viewer(userId: string): Promise<Viewer> {
+  private async viewer(userId: string, authorIds: string[] = []): Promise<Viewer> {
     const net = await this.network.net();
-    const [conns, follows, hidden] = await Promise.all([
+    const [conns, follows, hidden, privateAuthors] = await Promise.all([
       net.network_connections.find({ userId }, { projection: { otherUserId: 1 } }).toArray(),
       net.network_follows
         .find({ followerId: userId, targetType: 'user' }, { projection: { targetId: 1 } })
         .toArray(),
       this.network.hiddenFor(userId),
+      this.privateOf(authorIds),
     ]);
     return {
       userId,
       connected: new Set(conns.map((c) => c.otherUserId)),
       following: new Set(follows.map((f) => f.targetId)),
       hidden,
+      privateAuthors,
     };
+  }
+
+  /** Which of these people have a private account. */
+  private async privateOf(ids: string[]): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const net = await this.network.net();
+    const rows = await net.network_profiles
+      .find({ userId: { $in: [...new Set(ids)] }, 'privacy.privateAccount': true } as never, {
+        projection: { userId: 1 },
+      })
+      .toArray();
+    return new Set(rows.map((r) => r.userId));
   }
 
   private async extras(list: NetworkStatusDoc[], viewerId: string | null): Promise<Extras> {
@@ -451,6 +471,7 @@ export class StatusService {
         )
         .toArray(),
     ]);
+    v.privateAuthors = await this.privateOf(theirs.map((s) => s.authorId));
     const visible = theirs.filter((s) => StatusService.canView(s, v));
     const [x, profiles] = await Promise.all([
       this.extras([...mine, ...visible], ctx.userId),
@@ -487,6 +508,7 @@ export class StatusService {
 
   /** Public statuses of a person, for their public page (no account needed). */
   async publicOf(profile: NetworkProfileDoc): Promise<NetworkStatus[]> {
+    if (profile.privacy?.privateAccount) return [];
     const net = await this.network.net();
     const rows = await net.network_statuses
       .find(
@@ -501,7 +523,8 @@ export class StatusService {
   private async loadVisible(ctx: TenantContext, statusId: string) {
     const net = await this.network.assertNetwork(ctx);
     const s = await net.network_statuses.findOne({ _id: statusId, expiresAt: { $gt: new Date() } });
-    if (!s || !StatusService.canView(s, await this.viewer(ctx.userId))) throw notFound('Status');
+    if (!s || !StatusService.canView(s, await this.viewer(ctx.userId, [s.authorId])))
+      throw notFound('Status');
     return s;
   }
 
@@ -791,7 +814,10 @@ export class StatusService {
       const sent: string[] = [];
       const skipped: string[] = [];
       for (const userId of [...new Set(req.userIds)]) {
-        if (userId === ctx.userId || !StatusService.canView(s, await this.viewer(userId))) {
+        if (
+          userId === ctx.userId ||
+          !StatusService.canView(s, await this.viewer(userId, [s.authorId]))
+        ) {
           skipped.push(userId);
           continue;
         }
@@ -867,7 +893,7 @@ export class StatusService {
   async visibleTo(userId: string, statusId: string): Promise<NetworkStatusDoc | null> {
     const net = await this.network.net();
     const s = await net.network_statuses.findOne({ _id: statusId, expiresAt: { $gt: new Date() } });
-    return s && StatusService.canView(s, await this.viewer(userId)) ? s : null;
+    return s && StatusService.canView(s, await this.viewer(userId, [s.authorId])) ? s : null;
   }
 
   private async erase(s: NetworkStatusDoc, byUserId: string) {

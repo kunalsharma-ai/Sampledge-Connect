@@ -96,6 +96,18 @@ describe('private accounts', () => {
     expect(after.body.limited).toBe(false);
   });
 
+  it("shows a private account's public statuses only to approved followers", async () => {
+    const st = await api<{ statusId: string }>(h, 'POST', '/v1/network/statuses', {
+      token: maya.accessToken,
+      body: { clientStatusId: uuidv7(), kind: 'text', text: 'Studio day', audience: 'public' },
+    });
+    expect(st.status).toBeLessThan(300);
+    const see = (s: Session) =>
+      api(h, 'GET', `/v1/network/statuses/${st.body.statusId}`, { token: s.accessToken });
+    expect((await see(leo)).status).toBe(200);
+    expect((await see(zoe)).status).toBe(404);
+  });
+
   it('declines quietly, cancels, and going public approves everyone waiting', async () => {
     await follow(zoe, maya);
     await api(h, 'DELETE', `/v1/network/follow-requests/${zoe.user.userId}`, {
