@@ -1,5 +1,13 @@
-import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, {
   Defs,
   FeColorMatrix,
@@ -8,6 +16,7 @@ import Svg, {
   Image as SvgImage,
   SvgXml,
 } from 'react-native-svg';
+import type { ChatBackgroundAdjust } from '@sampledge/contracts';
 import { colorMatrix, coverRect, type ChatImage } from '../lib/chatImage';
 import type { ChatLook } from '../lib/chatTheme';
 import { alpha } from '../theme/themes';
@@ -23,6 +32,10 @@ export function ChatBackdrop({ look, image }: { look: ChatLook | null; image: Ch
   const w = Math.min(width, 1440);
   if (image) return <PhotoBackdrop image={image} base={look?.base ?? theme.colors.background} />;
   if (!look) return null;
+  if (look.picture)
+    return (
+      <RemotePhotoBackdrop url={look.picture.url} adjust={look.picture.adjust} base={look.base} />
+    );
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} testID={`chat-backdrop-${look.id}`}>
       {look.fillXml ? <SvgXml xml={look.fillXml} width="100%" height="100%" /> : null}
@@ -32,6 +45,43 @@ export function ChatBackdrop({ look, image }: { look: ChatLook | null; image: Ch
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** A picture from one of your own themes (saved to your account), once its size is known. */
+export function RemotePhotoBackdrop({
+  url,
+  adjust,
+  base,
+  testID = 'chat-backdrop-mine',
+}: {
+  url: string;
+  adjust: ChatBackgroundAdjust;
+  base: string;
+  testID?: string;
+}) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    let live = true;
+    Image.getSize(
+      url,
+      (w, h) => live && setSize({ w, h }),
+      () => live && setSize({ w: 1080, h: 1920 }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  if (!size)
+    return (
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: base }]} />
+    );
+  return (
+    <PhotoBackdrop
+      image={{ uri: url, width: size.w, height: size.h, ...adjust }}
+      base={base}
+      testID={testID}
+    />
   );
 }
 
@@ -119,6 +169,7 @@ export function ChatThemeScope({
             bubbleOwn: look.bubbleOwn,
             bubbleOwnText: look.bubbleOwnFg,
             bubbleOther: look.bubbleOther,
+            bubbleOtherText: look.bubbleOtherFg,
             glow: ['transparent', 'transparent'] as [string, string],
           }
         : null,

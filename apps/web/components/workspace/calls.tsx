@@ -9,6 +9,12 @@ import {
   Hand,
   Maximize2,
   MessageSquare,
+  PictureInPicture2,
+  Expand,
+  Shrink,
+  Signal,
+  SignalLow,
+  SignalMedium,
   Mic,
   MicOff,
   Minimize2,
@@ -24,7 +30,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { Track, type Participant } from 'livekit-client';
+import { ConnectionQuality, Track, type Participant } from 'livekit-client';
 import {
   formatCallDuration,
   isJitsiLeftEvent,
@@ -44,6 +50,7 @@ import { CaptionsButton, CaptionsOverlay } from './call-captions';
 import { useLiveCaptions } from '@/lib/captions';
 import { MinutesButton } from './minutes';
 import { useMemberCallBackground } from '@/lib/call-backgrounds';
+import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
 
 const iconBtn =
   'rounded-sm p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:pointer-events-none disabled:opacity-40';
@@ -133,6 +140,7 @@ export function LiveCallBanner({
             src={avatarOf(p.userId, directory)}
             size="xs"
             className="ring-2 ring-bg rounded-full"
+            userId={p.userId}
           />
         ))}
       </div>
@@ -155,121 +163,7 @@ export function LiveCallBanner({
   );
 }
 
-/** A small, repeating two-tone ring made with Web Audio (no audio files to ship or license). */
-function useRingtone(active: boolean) {
-  React.useEffect(() => {
-    if (!active) return;
-    let ctx: AudioContext | null = null;
-    try {
-      ctx = new AudioContext();
-    } catch {
-      return;
-    }
-    const ring = () => {
-      if (!ctx || ctx.state === 'closed') return;
-      const t = ctx.currentTime;
-      for (const [i, f] of [440, 554].entries()) {
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.frequency.value = f;
-        g.gain.setValueAtTime(0, t + i * 0.18);
-        g.gain.linearRampToValueAtTime(0.06, t + i * 0.18 + 0.02);
-        g.gain.linearRampToValueAtTime(0, t + i * 0.18 + 0.32);
-        o.connect(g).connect(ctx.destination);
-        o.start(t + i * 0.18);
-        o.stop(t + i * 0.18 + 0.35);
-      }
-    };
-    ring();
-    const id = setInterval(ring, 2200);
-    return () => {
-      clearInterval(id);
-      void ctx?.close();
-    };
-  }, [active]);
-}
-
-/** Incoming call card (top right). Answer with video, answer audio-only, or decline. */
-export function IncomingCall({
-  conversations,
-  me,
-  directory,
-}: {
-  conversations: Conversation[];
-  me: string;
-  directory: Map<string, DirectoryEntry>;
-}) {
-  const calls = useCalls();
-  const reduce = useReducedMotion();
-  const ring = calls.incoming;
-  useRingtone(!!ring);
-  const conv = ring ? conversations.find((c) => c.conversationId === ring.conversationId) : null;
-  const caller = ring ? nameOf(ring.callerId, directory) : '';
-  return (
-    <AnimatePresence>
-      {ring ? (
-        <motion.div
-          key={ring.call.callId}
-          role="alertdialog"
-          aria-label={`Incoming ${ring.media} call from ${caller}`}
-          initial={reduce ? { opacity: 0 } : { opacity: 0, y: -16, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={reduce ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.97 }}
-          transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-          className="fixed right-4 top-4 z-[80] w-[min(360px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border-strong bg-surface-glass shadow-2xl backdrop-blur-2xl"
-        >
-          <div className="flex items-center gap-3 p-4">
-            <span className="relative">
-              <span className="absolute -inset-1 animate-ping rounded-full bg-success/30 motion-reduce:animate-none" />
-              <Avatar name={caller} src={avatarOf(ring?.callerId, directory)} size="lg" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-1.5 text-meta text-success">
-                <PhoneIncoming className="size-3.5" /> Incoming{' '}
-                {ring.media === 'video' ? 'video' : 'voice'} call
-              </p>
-              <p className="truncate font-display text-h3 text-text">{caller}</p>
-              {conv && conv.kind !== 'dm' ? (
-                <p className="truncate text-meta text-text-muted">
-                  in {conversationTitle(conv, me, directory)}
-                </p>
-              ) : null}
-            </div>
-          </div>
-          <div className="flex gap-2 border-t border-border bg-surface/50 p-3">
-            <Button
-              variant="danger"
-              size="sm"
-              className="flex-1"
-              onClick={() => void calls.decline(ring.call.callId)}
-            >
-              <PhoneOff /> Decline
-            </Button>
-            {ring.media === 'video' ? (
-              <Tooltip content="Answer without your camera">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  aria-label="Answer with audio only"
-                  onClick={() => void calls.join(ring.call.callId, { video: false })}
-                >
-                  <Phone />
-                </Button>
-              </Tooltip>
-            ) : null}
-            <Button
-              size="sm"
-              className="flex-1 bg-success text-bg hover:bg-success/90"
-              onClick={() => void calls.join(ring.call.callId)}
-            >
-              {ring.media === 'video' ? <Video /> : <Phone />} Answer
-            </Button>
-          </div>
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
-  );
-}
+export { IncomingCall } from './incoming-call';
 
 export function TrackVideo({
   track,
@@ -363,6 +257,7 @@ export function Tile({
             name={p.name || nameOf(p.identity, directory)}
             src={avatarOf(p.identity, directory)}
             size="lg"
+            userId={p.identity}
           />
           {!compact ? <span className="text-meta text-text-subtle">Camera off</span> : null}
         </div>
@@ -470,6 +365,8 @@ export function CallStage({
     myName: nameOf(me, directory),
     transcribe: calls.transcribeCaption,
   });
+  useCallCues(cur);
+  const fullscreen = useFullscreen();
   if (!cur) return null;
   const { room, call } = cur;
   const conv = conversations.find((c) => c.conversationId === call.conversationId);
@@ -586,9 +483,32 @@ export function CallStage({
           </p>
         </div>
         <RecordingBadge call={call} me={me} directory={directory} />
-        <span className="hidden rounded-full border border-white/15 px-2.5 py-1 text-meta text-white/70 sm:inline">
+        <QualityBadge quality={lp.connectionQuality} phase={cur.phase} />
+        <span className="hidden rounded-full border border-white/15 px-2.5 py-1 text-meta text-white/70 lg:inline">
           Self-hosted media
         </span>
+        {remotes.some((r) => cameraTrackOf(r) || screenTrackOf(r)) &&
+        typeof document !== 'undefined' &&
+        'pictureInPictureEnabled' in document ? (
+          <Tooltip content="Picture in picture">
+            <button
+              onClick={() => void openPictureInPicture(remotes)}
+              aria-label="Picture in picture"
+              className="rounded-md p-2 text-white/80 hover:bg-white/10"
+            >
+              <PictureInPicture2 className="size-4" />
+            </button>
+          </Tooltip>
+        ) : null}
+        <Tooltip content={fullscreen.on ? 'Exit full screen' : 'Full screen'}>
+          <button
+            onClick={fullscreen.toggle}
+            aria-label={fullscreen.on ? 'Exit full screen' : 'Full screen'}
+            className="rounded-md p-2 text-white/80 hover:bg-white/10"
+          >
+            {fullscreen.on ? <Shrink className="size-4" /> : <Expand className="size-4" />}
+          </button>
+        </Tooltip>
         <Tooltip content="Back to chat (keep the call going)">
           <button
             onClick={() => {
@@ -651,6 +571,16 @@ export function CallStage({
             ))}
           </div>
         )}
+        {remotes.length === 0 && !share ? (
+          <CallingOverlay
+            call={call}
+            me={me}
+            directory={directory}
+            phase={cur.phase}
+            ringing={ringingCount}
+            reduce={!!reduce}
+          />
+        ) : null}
         <CaptionsOverlay state={captions} saved={!!calls.config?.captionsSaved} />
         {chatOpen ? (
           <div className="absolute inset-3 z-10 flex sm:static sm:inset-auto">
@@ -1168,11 +1098,180 @@ export function CallCard({
 }
 
 /** Start/join failures (blocked camera, media server down, call already ended). */
+/**
+ * Sounds around a call: the soft "calling" tone while the other side rings, a chime when the
+ * first person joins, and a closing tone when the call ends for me.
+ */
+function useCallCues(cur: ReturnType<typeof useCalls>['current']) {
+  const { prefs } = useCallSounds();
+  const remotes = cur ? cur.room.remoteParticipants.size : 0;
+  const ringing = cur ? cur.call.participants.some((p) => p.state === 'ringing') : false;
+  const waiting = !!cur && cur.phase === 'connected' && remotes === 0 && ringing && prefs.ringback;
+  useLoopingSound(waiting ? 'ringback' : null, { volume: Math.round(prefs.volume * 0.6) });
+  const callId = cur?.call.callId ?? null;
+  const prev = React.useRef<{ callId: string | null; remotes: number }>({
+    callId: null,
+    remotes: 0,
+  });
+  React.useEffect(() => {
+    const p = prev.current;
+    if (callId && p.callId === callId && p.remotes === 0 && remotes > 0)
+      playOnce('connected', prefs.volume);
+    if (!callId && p.callId) playOnce('ended', prefs.volume);
+    prev.current = { callId, remotes };
+  }, [callId, remotes, prefs.volume]);
+}
+
+function useFullscreen() {
+  const [on, setOn] = React.useState(false);
+  React.useEffect(() => {
+    const f = () => setOn(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', f);
+    return () => document.removeEventListener('fullscreenchange', f);
+  }, []);
+  return {
+    on,
+    toggle: () => {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+    },
+  };
+}
+
+/** Floats the presenter's screen (or the first camera) in a system picture-in-picture window. */
+async function openPictureInPicture(remotes: Participant[]) {
+  const track =
+    remotes.map((r) => screenTrackOf(r)).find(Boolean) ??
+    remotes.map((r) => cameraTrackOf(r)).find(Boolean);
+  if (!track) return;
+  if (document.pictureInPictureElement) {
+    await document.exitPictureInPicture().catch(() => undefined);
+    return;
+  }
+  const el = track.attach() as HTMLVideoElement;
+  el.muted = true;
+  el.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none';
+  document.body.appendChild(el);
+  el.addEventListener('leavepictureinpicture', () => {
+    track.detach(el);
+    el.remove();
+  });
+  try {
+    await el.play();
+    await el.requestPictureInPicture();
+  } catch {
+    track.detach(el);
+    el.remove();
+  }
+}
+
+function QualityBadge({
+  quality,
+  phase,
+}: {
+  quality: ConnectionQuality;
+  phase: 'connecting' | 'connected' | 'reconnecting';
+}) {
+  if (phase !== 'connected') return null;
+  const [Icon, label, tone] =
+    quality === ConnectionQuality.Excellent
+      ? [Signal, 'Excellent connection', 'text-success']
+      : quality === ConnectionQuality.Good
+        ? [SignalMedium, 'Good connection', 'text-success']
+        : quality === ConnectionQuality.Poor
+          ? [SignalLow, 'Weak connection', 'text-warning']
+          : quality === ConnectionQuality.Lost
+            ? [WifiOff, 'Connection lost', 'text-danger']
+            : [Signal, 'Checking connection', 'text-white/60'];
+  return (
+    <Tooltip content={label}>
+      <span
+        className={cn(
+          'inline-flex items-center gap-1 rounded-full border border-white/15 px-2 py-1 text-meta',
+          tone,
+        )}
+        data-testid="call-quality"
+        aria-label={label}
+      >
+        <Icon className="size-3.5" />
+        <span className="hidden text-white/75 md:inline">{label.split(' ')[0]}</span>
+      </span>
+    </Tooltip>
+  );
+}
+
+/** While nobody else is in yet: who you're calling, with a pulse, and the call's state. */
+function CallingOverlay({
+  call,
+  me,
+  directory,
+  phase,
+  ringing,
+  reduce,
+}: {
+  call: Call;
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+  phase: 'connecting' | 'connected' | 'reconnecting';
+  ringing: number;
+  reduce: boolean;
+}) {
+  const others = call.participants.filter((p) => p.userId !== me);
+  const first = others[0];
+  const declined = others.length > 0 && others.every((p) => p.state === 'declined');
+  const missed =
+    others.length > 0 && others.every((p) => p.state === 'missed' || p.state === 'declined');
+  const label =
+    phase === 'connecting'
+      ? 'Connecting…'
+      : phase === 'reconnecting'
+        ? 'Reconnecting…'
+        : declined
+          ? 'Call declined'
+          : missed
+            ? 'No answer'
+            : ringing
+              ? 'Ringing…'
+              : 'Calling…';
+  if (!first) return null;
+  const name =
+    others.length === 1
+      ? nameOf(first.userId, directory)
+      : `${nameOf(first.userId, directory)} and ${others.length - 1} more`;
+  return (
+    <div className="pointer-events-none absolute inset-0 z-[1] flex flex-col items-center justify-center gap-4 bg-[#070b14]/70 backdrop-blur-sm">
+      <div className="relative grid place-items-center">
+        {!reduce && !declined
+          ? [0, 1].map((i) => (
+              <motion.span
+                key={i}
+                className="absolute size-28 rounded-full border-2 border-accent/60"
+                initial={{ scale: 1, opacity: 0.7 }}
+                animate={{ scale: 1.9, opacity: 0 }}
+                transition={{ duration: 2, repeat: Infinity, delay: i, ease: 'easeOut' }}
+              />
+            ))
+          : null}
+        <Avatar
+          name={name}
+          src={avatarOf(first.userId, directory)}
+          size="lg"
+          className="scale-[2]"
+        />
+      </div>
+      <p className="mt-8 font-display text-h2">{name}</p>
+      <p className="text-label text-white/70" data-testid="calling-status">
+        {label}
+      </p>
+    </div>
+  );
+}
+
 export function CallErrorToast() {
   const calls = useCalls();
   React.useEffect(() => {
     if (!calls.error) return;
-    const t = setTimeout(() => calls.clearError(), 6000);
+    const t = setTimeout(() => calls.clearError(), 20000);
     return () => clearTimeout(t);
   }, [calls]);
   return (
@@ -1185,7 +1284,22 @@ export function CallErrorToast() {
           role="alert"
           className="fixed bottom-20 left-1/2 z-[90] w-[min(440px,calc(100vw-2rem))] -translate-x-1/2 rounded-lg border border-danger/40 bg-surface px-4 py-3 text-label font-normal text-text shadow-xl md:bottom-6"
         >
-          {calls.error}
+          <p>{calls.error}</p>
+          <div className="mt-2 flex justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={() => calls.clearError()}>
+              Dismiss
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                calls.clearError();
+                window.dispatchEvent(new CustomEvent('sampconnect:open-call-test'));
+              }}
+            >
+              Test calls
+            </Button>
+          </div>
         </motion.div>
       ) : null}
     </AnimatePresence>

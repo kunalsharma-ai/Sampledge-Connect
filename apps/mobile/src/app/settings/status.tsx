@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
-  AVAILABILITIES,
   DEFAULT_DND_SCHEDULE,
+  PRESENCE_AUDIENCES,
+  PRESENCE_AUDIENCE_LABEL,
+  type PresenceStatus,
   effectiveStatus,
   inDndSchedule,
   type Availability,
@@ -12,6 +14,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
+import { PresenceBadge } from '../../components/PresenceBadge';
+import { StatusLine } from '../../components/StatusLine';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import {
@@ -27,24 +31,37 @@ import {
 } from '../../lib/status';
 import { deviceTimeZone } from '../../lib/time';
 import { useWorkspace } from '../../state/AppProvider';
-import { useProfile } from '../../state/hooks';
+import { usePresenceSettings, useProfile } from '../../state/hooks';
 import { alpha, fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
 const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
-const AVAIL_ICON: Record<Availability, keyof typeof Ionicons.glyphMap> = {
-  auto: 'radio-button-on-outline',
-  busy: 'remove-circle-outline',
-  away: 'moon-outline',
-  dnd: 'notifications-off-outline',
+/** Teams order: automatic first, then each state you can pick. */
+const ORDER: Availability[] = ['auto', 'available', 'busy', 'dnd', 'brb', 'away', 'offline'];
+const AVAIL_BADGE: Record<Exclude<Availability, 'auto'>, PresenceStatus> = {
+  available: 'available',
+  busy: 'busy',
+  dnd: 'dnd',
+  brb: 'brb',
+  away: 'away',
+  offline: 'offline',
 };
 const AVAIL_HINT: Record<Availability, string> = {
-  auto: 'Shows when you are active',
-  busy: 'Others see you are busy',
-  away: 'Others see you are away',
+  auto: 'Available while you use SampConnect, Away after a few idle minutes, Busy in calls',
+  available: 'Shown as available even when you step away',
+  busy: 'Others see you are busy. Notifications still arrive',
   dnd: 'No push notifications. Messages still arrive in the app.',
+  brb: 'Others see you will be right back',
+  away: 'Others see you are away',
+  offline: 'Others see you as offline; your last seen stays put',
 };
+const AUDIENCE_ROWS = [
+  { key: 'showOnline', label: 'Who can see my online status' },
+  { key: 'showLastSeen', label: 'Who can see my last seen' },
+  { key: 'showActive', label: 'Who can see when I was last active' },
+] as const;
+const AWAY_CHOICES = [1, 2, 5, 10, 15, 30, 60];
 
 /**
  * Your availability, a status message that can clear itself, and recurring quiet hours. Every
@@ -55,6 +72,7 @@ export default function StatusScreen() {
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
   const me = useProfile(selfId);
+  const presence = usePresenceSettings();
   const now = new Date();
   const current = effectiveStatus(me?.userStatus, now);
   const savedSchedule: DndSchedule = me?.dndSchedule ?? {
@@ -171,14 +189,15 @@ export default function StatusScreen() {
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: 'Status' }} />
+      <Stack.Screen options={{ title: 'Status and presence' }} />
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 120 }}>
         <View style={{ gap: space.sm }}>
           <Text variant="overline" tone="subtle">
             Availability
           </Text>
+          <StatusLine userId={selfId} status={null} schedule={null} />
           <Glass>
-            {AVAILABILITIES.map((a, i) => {
+            {ORDER.map((a, i) => {
               const on = availability === a;
               return (
                 <Pressable
@@ -193,7 +212,11 @@ export default function StatusScreen() {
                     i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
                   ]}
                 >
-                  <Ionicons name={AVAIL_ICON[a]} size={20} color={c.accent} />
+                  {a === 'auto' ? (
+                    <Ionicons name="sparkles-outline" size={20} color={c.accent} />
+                  ) : (
+                    <PresenceBadge status={AVAIL_BADGE[a]} size={18} ring={false} />
+                  )}
                   <View style={{ flex: 1 }}>
                     <Text variant="bodyStrong">{AVAILABILITY_LABEL[a]}</Text>
                     <Text variant="meta" tone="muted">
@@ -291,6 +314,72 @@ export default function StatusScreen() {
                 </Text>
               </View>
             ) : null}
+          </Glass>
+        </View>
+
+        <View style={{ gap: space.sm }} testID="presence-privacy">
+          <Text variant="overline" tone="subtle">
+            Privacy & presence
+          </Text>
+          <Glass style={{ padding: space.md, gap: space.md }}>
+            <Text variant="meta" tone="muted">
+              Connections are your colleagues (not guests) or your SampConnect Network connections;
+              contacts are people you have a direct chat with. Changes apply at once.
+            </Text>
+            {AUDIENCE_ROWS.map((r) => (
+              <View key={r.key} style={{ gap: space.xs }}>
+                <Text variant="label">{r.label}</Text>
+                <View
+                  style={styles.wrap}
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel={r.label}
+                >
+                  {PRESENCE_AUDIENCES.map((a) => {
+                    const on = presence[r.key] === a;
+                    return (
+                      <Pressable
+                        key={a}
+                        onPress={() => void engine.setPresenceSettings({ ...presence, [r.key]: a })}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: on }}
+                        aria-checked={on}
+                        accessibilityLabel={`${r.label}: ${PRESENCE_AUDIENCE_LABEL[a]}`}
+                        style={chip(on)}
+                      >
+                        <Text variant="label" tone={on ? 'onAccent' : 'default'}>
+                          {PRESENCE_AUDIENCE_LABEL[a]}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+            <View style={{ gap: space.xs }}>
+              <Text variant="label">Show me as Away after</Text>
+              <View style={styles.wrap} accessibilityRole="radiogroup">
+                {AWAY_CHOICES.map((m) => {
+                  const on = presence.awayAfterMinutes === m;
+                  return (
+                    <Pressable
+                      key={m}
+                      onPress={() =>
+                        void engine.setPresenceSettings({ ...presence, awayAfterMinutes: m })
+                      }
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: on }}
+                      aria-checked={on}
+                      accessibilityLabel={`Away after ${m} minutes`}
+                      style={chip(on)}
+                    >
+                      <Text variant="label" tone={on ? 'onAccent' : 'default'}>
+                        {m < 60 ? `${m} min` : '1 hour'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
           </Glass>
         </View>
 

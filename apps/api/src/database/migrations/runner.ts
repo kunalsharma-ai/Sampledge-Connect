@@ -31,6 +31,16 @@ import { supportMigration } from './054-support.js';
 import { networkNotificationsMigration } from './062-network-notifications.js';
 import { followRequestsMigration } from './066-follow-requests.js';
 import { scanProfileMigration } from './070-scan-profile.js';
+import { privateProjectsMigration } from './061-private-projects.js';
+import { normalizeEmailsMigration } from './063-normalize-emails.js';
+import { statusOverhaulMigration } from './064-status-overhaul.js';
+import { callLogMigration } from './065-call-log.js';
+import { chatSpacesMigration } from './067-chat-spaces.js';
+import { insightsMigration } from './070-insights.js';
+import { calendarMigration } from './070-calendar.js';
+import { chatThemeImagesMigration } from './070-chat-theme-images.js';
+import { postsMigration } from './071-posts.js';
+import { celebrationsMigration } from './072-celebrations.js';
 
 export interface Migration {
   id: string;
@@ -71,6 +81,18 @@ export const MIGRATIONS: Migration[] = [
   networkNotificationsMigration,
   followRequestsMigration,
   scanProfileMigration,
+  // Added together in the December 2026 release, in number order. 071 and 072 leave the
+  // notification kind open (the contract validates it), so they run after 064's kind list.
+  privateProjectsMigration,
+  normalizeEmailsMigration,
+  statusOverhaulMigration,
+  callLogMigration,
+  chatSpacesMigration,
+  insightsMigration,
+  calendarMigration,
+  chatThemeImagesMigration,
+  postsMigration,
+  celebrationsMigration,
 ];
 
 /**

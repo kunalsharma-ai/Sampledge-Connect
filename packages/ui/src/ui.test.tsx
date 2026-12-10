@@ -89,7 +89,8 @@ describe('components', () => {
   });
   it('avatar initials', () => {
     expect(initials('Priya Raman Shah')).toBe('PS');
-    render(<Avatar name="Ravi Kumar" presence="online" />);
+    render(<Avatar name="Ravi Kumar" presence="dnd" />);
     expect(screen.getByText('Ravi Kumar')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Do not disturb' })).toBeInTheDocument();
   });
 });

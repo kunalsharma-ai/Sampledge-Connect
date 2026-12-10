@@ -7,6 +7,7 @@ import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import type { LocalNotification } from '../../db/store';
+import { openCelebrationNotification } from '../../lib/celebrations';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import {
   conversationTitle,
@@ -31,6 +32,7 @@ const VERB: Record<LocalNotification['kind'], string> = {
   task: 'gave you a task',
   approval: 'needs your approval',
   alert: 'posted an update',
+  reminder: 'set a reminder in',
   // SampConnect Network (issue #143)
   request: 'wants to connect with you',
   connected: 'accepted your connection request',
@@ -38,6 +40,24 @@ const VERB: Record<LocalNotification['kind'], string> = {
   follow_request: 'asked to follow you',
   follow_accepted: 'accepted your follow request',
   message: 'sent you a message',
+  status: 'posted a new status',
+  status_like: 'reacted to your status',
+  status_comment: 'commented on a status',
+  // Celebrations (docs/celebrations.md)
+  birthday_today: 'has a birthday today 🎉',
+  birthday_tomorrow: 'has a birthday coming up tomorrow',
+  birthday_wish: 'sent you birthday wishes',
+  achievement: 'unlocked an achievement',
+  post_new: 'shared a new post',
+  post_reaction: 'reacted to your post',
+  post_comment: 'commented on your post',
+  comment_reply: 'replied to your comment',
+  comment_reaction: 'liked your comment',
+  post_repost: 'reposted your post',
+  post_quote: 'quoted your post',
+  post_mention: 'mentioned you in a post',
+  post_published: 'Your scheduled post is live',
+  post_failed: 'Your scheduled post couldn’t be posted',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
@@ -49,8 +69,16 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   follow_request: 'lock-closed',
   follow_accepted: 'heart',
   message: 'chatbubble',
+  status: 'aperture',
+  status_like: 'heart',
+  status_comment: 'chatbubble-ellipses',
   task: 'checkbox',
   approval: 'shield-checkmark',
+  birthday_today: 'gift',
+  birthday_tomorrow: 'gift-outline',
+  birthday_wish: 'balloon',
+  achievement: 'trophy',
+  reminder: 'alarm',
 };
 
 /** Activity: mentions of you and replies to your messages, from the server feed cached on this device. */
@@ -72,6 +100,18 @@ export default function Activity() {
 
   const open = (n: LocalNotification) => {
     if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
+    // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
+    if (n.postId)
+      return n.kind === 'post_failed'
+        ? router.push('/content')
+        : router.push({ pathname: '/posts/[id]', params: { id: n.postId } });
+    // Status notifications open the status: theirs for a new one, yours for likes and comments.
+    if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
+      return router.push({
+        pathname: '/network/status/[userId]',
+        params: { userId: n.kind === 'status' ? n.actorId : 'me' },
+      });
+    if (openCelebrationNotification(n, selfId)) return;
     // Network requests, accepts and follows have no conversation: open People instead.
     if (!n.conversationId)
       return router.push({
@@ -95,7 +135,7 @@ export default function Activity() {
       <View style={styles.header}>
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Text variant="title">Activity</Text>
+            <Text variant="title">Notifications</Text>
             <FeatureHelp id="notifications" />
           </View>
           <Text tone="muted">

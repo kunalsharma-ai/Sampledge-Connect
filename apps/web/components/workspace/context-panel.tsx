@@ -1,21 +1,36 @@
 'use client';
 import type * as React from 'react';
 import { motion } from 'motion/react';
-import { Bot, FileText, Forward, Hash, Lock, Megaphone, Pencil, Users, X } from 'lucide-react';
+import {
+  Bot,
+  FileText,
+  Forward,
+  Hash,
+  Lock,
+  Megaphone,
+  Paintbrush,
+  Pencil,
+  Users,
+  X,
+} from 'lucide-react';
 import type { Conversation } from '@sampledge/contracts';
 import { Avatar, Badge, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, conversationTitle, nameOf } from './helpers';
 import { WorkContextSection } from './work-context';
 import { ChatBackgroundControl } from './chat-background';
-import { presenceOf } from '@/lib/status';
+import { openAppearanceStudio } from './appearance-studio';
+import { MyChatThemeCard } from './appearance/my-chat-theme-card';
+import { PersonalSpaceIcon } from './chat-spaces';
 import { ProfileButton } from '../profile/profile-viewer';
+import { usePresence, usePresenceLine } from '@/lib/presence';
 
 const KIND_LABEL: Record<Conversation['kind'], string> = {
   dm: 'Direct message',
   group: 'Group',
   channel_public: 'Public channel',
   channel_private: 'Private channel',
+  personal: 'Personal Chat',
 };
 
 /** Planned context cards: shown honestly as not yet connected. */
@@ -32,7 +47,6 @@ export function ContextPanel({
   conversation,
   me,
   directory,
-  presence,
   onClose,
   className,
   canManage = false,
@@ -51,7 +65,6 @@ export function ContextPanel({
   conversation: Conversation;
   me: string;
   directory: Map<string, DirectoryEntry>;
-  presence: Map<string, string>;
   onClose: () => void;
   className?: string;
   /** Channel owner/moderator or tenant admin, while online. */
@@ -65,11 +78,14 @@ export function ContextPanel({
   const forwardable = conversation.kind === 'channel_private' || conversation.kind === 'group';
   const forwarding = conversation.allowForwarding !== false;
   const title = conversationTitle(conversation, me, directory);
-  const members = [...conversation.memberIds].sort((a, b) => {
-    const pa = presence.get(a) === 'online' || a === me ? 0 : 1;
-    const pb = presence.get(b) === 'online' || b === me ? 0 : 1;
-    return pa - pb || nameOf(a, directory).localeCompare(nameOf(b, directory));
-  });
+  // You first, then people who are online, then the rest, each by name.
+  const online = (id: string) => {
+    const s = directory.get(id)?.presence?.status;
+    return id === me ? 0 : s && s !== 'offline' ? 1 : 2;
+  };
+  const members = [...conversation.memberIds].sort(
+    (a, b) => online(a) - online(b) || nameOf(a, directory).localeCompare(nameOf(b, directory)),
+  );
   const Icon =
     conversation.kind === 'channel_private' ? Lock : conversation.kind === 'group' ? Users : Hash;
 
@@ -98,7 +114,9 @@ export function ContextPanel({
       <div className="flex-1 space-y-6 overflow-y-auto px-5 pb-6">
         <div className="rounded-xl border border-border bg-surface-raised p-4 shadow-sm">
           <div className="flex items-center gap-3">
-            {conversation.kind === 'dm' ? (
+            {conversation.kind === 'personal' ? (
+              <PersonalSpaceIcon me={me} directory={directory} size="md" />
+            ) : conversation.kind === 'dm' ? (
               <ProfileButton userId={conversation.memberIds.find((id) => id !== me)}>
                 <Avatar
                   name={title}
@@ -198,10 +216,23 @@ export function ContextPanel({
             </div>
           </section>
         ) : null}
+        <MyChatThemeCard
+          conversationId={conversation.conversationId}
+          onOpen={() =>
+            openAppearanceStudio({ section: 'chat', conversationId: conversation.conversationId })
+          }
+          Icon={Paintbrush}
+        />
         <ChatBackgroundControl
           slot={{ conversationId: conversation.conversationId }}
-          heading="Background for this chat"
-          hint="A picture from this device, for this chat only."
+          conversation={conversation}
+          canChange={conversation.kind === 'dm' || canManage}
+          heading="Set a picture for everyone"
+          hint={
+            conversation.kind === 'dm'
+              ? 'Optional: a shared picture you both see, unless one of you picks a personal theme.'
+              : 'Optional: a shared picture for everyone here, unless they pick a personal theme.'
+          }
         />
 
         {aiCard}
@@ -209,36 +240,9 @@ export function ContextPanel({
         <section>
           <p className="mb-2 text-overline uppercase text-text-subtle">Members</p>
           <ul className="space-y-1">
-            {members.slice(0, 24).map((id) => {
-              const u = directory.get(id);
-              const online = id === me || presence.get(id) === 'online';
-              const p = presenceOf(u, online, new Date());
-              return (
-                <li key={id} className="flex items-center gap-3 rounded-md px-2 py-1.5">
-                  <ProfileButton userId={id}>
-                    <Avatar
-                      name={nameOf(id, directory)}
-                      src={avatarOf(id, directory)}
-                      size="sm"
-                      presence={p.dot}
-                    />
-                  </ProfileButton>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-label text-text">
-                      {nameOf(id, directory)}
-                      {id === me ? <span className="text-text-subtle"> (you)</span> : null}
-                    </span>
-                    <span className="block truncate text-meta text-text-subtle">
-                      {p.status.text
-                        ? `${p.status.emoji ?? ''} ${p.status.text}`.trim()
-                        : online && p.dot !== 'online'
-                          ? p.label
-                          : (u?.title ?? u?.role ?? '')}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
+            {members.slice(0, 24).map((id) => (
+              <MemberRow key={id} id={id} me={me} directory={directory} />
+            ))}
             {members.length > 24 ? (
               <li className="px-2 text-meta text-text-subtle">+{members.length - 24} more</li>
             ) : null}
@@ -298,5 +302,43 @@ function Switch({
         )}
       />
     </button>
+  );
+}
+
+/** A member with their live badge and one line: custom status, else presence, else title. */
+function MemberRow({
+  id,
+  me,
+  directory,
+}: {
+  id: string;
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+}) {
+  const u = directory.get(id);
+  const view = usePresence(id);
+  const line = usePresenceLine(id);
+  const custom = u?.userStatus?.text
+    ? `${u.userStatus.emoji ?? ''} ${u.userStatus.text}`.trim()
+    : null;
+  return (
+    <li className="flex items-center gap-3 rounded-md px-2 py-1.5">
+      <ProfileButton userId={id}>
+        <Avatar name={nameOf(id, directory)} src={avatarOf(id, directory)} size="sm" userId={id} />
+      </ProfileButton>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-label text-text">
+          {nameOf(id, directory)}
+          {id === me ? <span className="text-text-subtle"> (you)</span> : null}
+        </span>
+        <span className="block truncate text-meta text-text-subtle">
+          {custom ??
+            (view?.status && view.status !== 'available' ? line : null) ??
+            u?.title ??
+            u?.role ??
+            ''}
+        </span>
+      </span>
+    </li>
   );
 }

@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { NetworkPerson } from '@sampledge/contracts';
+import { STATUS_RING_KINDS, STATUS_RING_LABEL, type NetworkPerson } from '@sampledge/contracts';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useStatusFeed } from '../state/useNetwork';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Avatar } from './Avatar';
+import { RingChip, StatusRing } from './StatusRing';
 import { Text } from './Text';
 
 /** Status updates at the top of network Home: yours first, then people with new ones. */
@@ -15,14 +16,6 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
   const { feed } = useStatusFeed();
   const mine = feed?.mine ?? [];
   const mineUnseen = mine.some((s) => !s.viewedByMe);
-  // Green until you've opened them, grey once you have, your own included (issue #141).
-  const ring = (state: 'unseen' | 'seen' | 'none') => [
-    styles.ring,
-    {
-      borderColor: state === 'unseen' ? c.success : state === 'seen' ? c.textSubtle : c.border,
-      borderWidth: state === 'none' ? 1.5 : 2.5,
-    },
-  ];
   return (
     <View style={{ gap: space.sm }}>
       <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
@@ -47,9 +40,15 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
           }
           style={styles.item}
         >
-          <View style={ring(mine.length ? (mineUnseen ? 'unseen' : 'seen') : 'none')}>
-            <Avatar name={me?.displayName ?? 'Me'} uri={me?.avatarUrl} size={56} />
-          </View>
+          {mine.length ? (
+            <StatusRing statuses={mine} size={56}>
+              <Avatar name={me?.displayName ?? 'Me'} uri={me?.avatarUrl} size={56} />
+            </StatusRing>
+          ) : (
+            <View style={[styles.empty0, { borderColor: c.border }]}>
+              <Avatar name={me?.displayName ?? 'Me'} uri={me?.avatarUrl} size={56} />
+            </View>
+          )}
           <Pressable
             onPress={() => router.push('/network/status/new')}
             accessibilityRole="button"
@@ -72,12 +71,12 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
               })
             }
             accessibilityRole="button"
-            accessibilityLabel={`${g.person.displayName}’s status${g.unseen ? `, ${g.unseen} new` : ''}`}
+            accessibilityLabel={`${g.person.displayName}, ${g.unseen ? `${g.unseen} new` : 'viewed'}, ${STATUS_RING_LABEL[g.ring]}`}
             style={styles.item}
           >
-            <View style={ring(g.unseen > 0 ? 'unseen' : 'seen')}>
+            <StatusRing statuses={g.statuses} size={56}>
               <Avatar name={g.person.displayName} uri={g.person.avatarUrl} size={56} />
-            </View>
+            </StatusRing>
             <Text
               variant="meta"
               numberOfLines={1}
@@ -94,18 +93,28 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
           </Text>
         ) : null}
       </ScrollView>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.legend}
+      >
+        {STATUS_RING_KINDS.map((t) => (
+          <RingChip key={t} tone={t} />
+        ))}
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   row: { gap: space.md, paddingHorizontal: space.xs, alignItems: 'flex-start' },
-  item: { width: 70, alignItems: 'center', gap: 4 },
-  ring: { borderRadius: 40, padding: 3, alignItems: 'center', justifyContent: 'center' },
+  item: { width: 72, alignItems: 'center', gap: 4 },
+  empty0: { borderRadius: 40, padding: 3, borderWidth: 1.5, borderStyle: 'dashed' },
+  legend: { gap: 6, paddingHorizontal: space.xs },
   plus: {
     position: 'absolute',
-    top: 44,
-    right: 2,
+    top: 46,
+    right: 0,
     width: 24,
     height: 24,
     borderRadius: 12,
@@ -113,6 +122,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  name: { maxWidth: 70, textAlign: 'center' },
+  name: { maxWidth: 72, textAlign: 'center' },
   empty: { alignSelf: 'center', maxWidth: 200 },
 });

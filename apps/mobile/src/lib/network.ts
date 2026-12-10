@@ -12,6 +12,8 @@ import type {
   Relationship,
   StatusFeed,
 } from '@sampledge/contracts';
+import { isPrivateAudience, sortStatusPeople, statusRingKind } from '@sampledge/contracts';
+import { STATUS_BACKGROUND_GRADIENTS } from '@sampledge/design-tokens';
 import type { ActionInput } from '../db/work';
 
 /** A SampConnect Network change waiting on this device (see ConnectEngine.netAct). */
@@ -192,6 +194,7 @@ export function withPendingFeed(
     if (p.path === '/v1/network/statuses' && p.method === 'POST' && me) {
       const b = (p.body ?? {}) as Record<string, unknown>;
       const hours = Number(b.expiresInHours ?? 24);
+      const audience = (b.audience as NetworkStatus['audience']) ?? 'connections';
       posted.push({
         statusId: `${LOCAL_STATUS}${String(b.clientStatusId)}`,
         clientStatusId: String(b.clientStatusId),
@@ -199,20 +202,35 @@ export function withPendingFeed(
         kind: (b.kind as NetworkStatus['kind']) ?? 'text',
         text: String(b.text ?? ''),
         background: (b.background as NetworkStatus['background']) ?? 'ocean',
+        font: (b.font as NetworkStatus['font']) ?? 'sans',
         media: p.media
           ? {
               attachmentId: '',
               mimeType: p.media.mimeType,
               url: p.media.localUri,
               expiresAt: new Date(now + hours * 3_600_000).toISOString(),
+              durationMs: typeof b.durationMs === 'number' ? b.durationMs : null,
             }
           : null,
-        audience: (b.audience as NetworkStatus['audience']) ?? 'connections',
+        audience,
+        private: isPrivateAudience(audience),
+        audienceDetail: {
+          listNames: [],
+          userCount: Array.isArray(b.userIds) ? b.userIds.length : 0,
+          exceptCount: Array.isArray(b.exceptUserIds) ? b.exceptUserIds.length : 0,
+        },
         allowReplies: b.allowReplies !== false,
+        allowComments: b.allowComments !== false,
+        allowSharing: b.allowSharing !== false,
         createdAt: new Date(now).toISOString(),
         expiresAt: new Date(now + hours * 3_600_000).toISOString(),
         viewedByMe: true,
         viewCount: 0,
+        likeCount: 0,
+        reactions: [],
+        commentCount: 0,
+        likedByMe: false,
+        myReaction: null,
       });
     }
   }
@@ -225,11 +243,15 @@ export function withPendingFeed(
     const statuses = g.statuses.map((s) =>
       viewed.has(s.statusId) ? { ...s, viewedByMe: true } : s,
     );
-    return { ...g, statuses, unseen: statuses.filter((s) => !s.viewedByMe).length };
+    return {
+      ...g,
+      statuses,
+      unseen: statuses.filter((s) => !s.viewedByMe).length,
+      ring: statusRingKind(statuses) ?? g.ring,
+    };
   });
-  // Unseen first, as the server orders them.
-  people.sort((a, b) => Number(b.unseen > 0) - Number(a.unseen > 0));
-  return { mine, people };
+  // Unseen first, newest first, as the server orders them: seen people move back.
+  return { mine, people: sortStatusPeople(people) };
 }
 
 /** "3h left", "45m left" */
@@ -242,20 +264,35 @@ export function timeLeft(expiresAt: string, now = Date.now()): string {
   return `${Math.max(1, Math.round(ms / 60_000))}m left`;
 }
 
-export const STATUS_GRADIENT: Record<NetworkStatus['background'], [string, string]> = {
-  ocean: ['#1e3a8a', '#5B8CFF'],
-  violet: ['#4c1d95', '#8B5CF6'],
-  sunset: ['#9a3412', '#f59e0b'],
-  emerald: ['#064e3b', '#34D399'],
-  graphite: ['#111827', '#4b5563'],
-};
+/** Text and voice status backgrounds (shared with the web through design tokens). */
+export const STATUS_GRADIENT = STATUS_BACKGROUND_GRADIENTS as unknown as Record<
+  NetworkStatus['background'],
+  [string, string, ...string[]]
+>;
 
 export const AUDIENCE_LABEL: Record<NetworkStatus['audience'], string> = {
+  public: 'Everyone',
   connections: 'Connections',
   followers: 'Connections and followers',
-  public: 'Everyone',
   selected: 'Only people I pick',
+  lists: 'My groups',
+  except: 'Connections except…',
 };
+
+/** What the audience line says: for your own, who you chose; for others, what it means for you. */
+export function audienceWords(s: NetworkStatus): string {
+  const d = s.audienceDetail;
+  if (!d)
+    return s.private
+      ? 'Shared with you privately'
+      : s.audience === 'public'
+        ? 'Public'
+        : 'Connections';
+  if (s.audience === 'lists' && d.listNames.length) return d.listNames.join(', ');
+  if (s.audience === 'selected') return `${d.userCount} ${d.userCount === 1 ? 'person' : 'people'}`;
+  if (s.audience === 'except') return `Connections except ${d.exceptCount}`;
+  return AUDIENCE_LABEL[s.audience];
+}
 
 // ─── Communities ─────────────────────────────────────────────────────────────
 

@@ -16,6 +16,8 @@ import { CallVideo } from '../../calls/CallVideo';
 import { CameraEffects } from '../../calls/CameraEffects';
 import { JitsiCallView } from '../../calls/JitsiCallView';
 import { useCallMedia, type CallTile } from '../../calls/useCallMedia';
+import { playOnce, startLoop, stopLoop } from '../../lib/ringtone';
+import { useCallSounds } from '../../state/useCallSounds';
 import { useLiveCaptions } from '../../calls/useLiveCaptions';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Text } from '../../components/Text';
@@ -137,6 +139,11 @@ export default function CallScreen() {
     return [...inRoom, ...ringing];
   }, [media.tiles, media.micOn, media.handUp, call, selfId]);
 
+  useCallCues(
+    media.status === 'connected',
+    !!call?.call.participants.some((p) => p.userId !== selfId && p.state === 'joined'),
+    !!call?.call.participants.some((p) => p.state === 'ringing'),
+  );
   if (!call) return null;
   /** Members by name; guests as "Name (guest)" so nobody mistakes them for colleagues. */
   const who = (id: string) => {
@@ -354,10 +361,28 @@ export default function CallScreen() {
           </View>
         ))}
         {media.error ? (
-          <Text variant="meta" style={{ color: '#FCA5A5', textAlign: 'center', width: '100%' }}>
-            {media.error}
-            {Platform.OS === 'web' ? ' (the web preview needs a camera and microphone)' : ''}
-          </Text>
+          <View style={{ width: '100%', alignItems: 'center', gap: space.sm }}>
+            <Text variant="meta" style={{ color: '#FCA5A5', textAlign: 'center', width: '100%' }}>
+              {media.error}
+              {Platform.OS === 'web' ? ' (the web preview needs a camera and microphone)' : ''}
+            </Text>
+            {media.status === 'failed' ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/settings/call-test')}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 999,
+                  backgroundColor: 'rgba(255,255,255,0.15)',
+                }}
+              >
+                <Text variant="label" style={{ color: '#FFFFFF' }}>
+                  Test calls
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : null}
       </ScrollView>
       {lobbyView}
@@ -642,3 +667,25 @@ const styles = StyleSheet.create({
   },
   ctl: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
 });
+
+/**
+ * The soft "calling" tone while the other side rings, a chime when someone answers and a
+ * closing tone when you leave (each follows Ringtones and calls settings).
+ */
+function useCallCues(connected: boolean, othersJoined: boolean, ringing: boolean) {
+  const [prefs] = useCallSounds();
+  const waiting = connected && !othersJoined && ringing && prefs.ringback;
+  useEffect(() => {
+    if (!waiting) return;
+    startLoop('ringback', Math.round(prefs.volume * 0.6), false);
+    return () => stopLoop();
+  }, [waiting, prefs.volume]);
+  const was = useRef(false);
+  useEffect(() => {
+    if (othersJoined && !was.current && connected) playOnce('connected', prefs.volume);
+    was.current = othersJoined;
+  }, [othersJoined, connected, prefs.volume]);
+  const volume = useRef(prefs.volume);
+  volume.current = prefs.volume;
+  useEffect(() => () => void playOnce('ended', volume.current), []);
+}

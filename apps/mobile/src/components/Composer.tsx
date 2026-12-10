@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text as RNText, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import {
   BLOCKED_EXTENSIONS,
@@ -11,6 +11,7 @@ import {
   MAX_CLIP_DURATION_MS,
   MAX_MESSAGE_LENGTH,
   offeredOccasions,
+  toggleFormatting,
   type GreetingPolicy,
 } from '@sampledge/contracts';
 import * as DocumentPicker from 'expo-document-picker';
@@ -66,6 +67,17 @@ export function Composer({
   const [files, setFiles] = useState<PendingFileInput[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  // Bold / italic wrap the selection; the caret is put back once, then left to the person.
+  const sel = useRef({ start: 0, end: 0 });
+  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+  const format = (marker: '**' | '_') => {
+    const r = toggleFormatting(text, sel.current.start, sel.current.end, marker);
+    setText(r.text);
+    setSelection({ start: r.start, end: r.end });
+    sel.current = { start: r.start, end: r.end };
+    setAttachOpen(false);
+    input.current?.focus();
+  };
   // Greeting cards follow the organization's switch, live.
   const [greetingsOn, setGreetingsOn] = useState(true);
   useEffect(() => {
@@ -479,6 +491,36 @@ export function Composer({
           entering={motion.fast ? FadeIn.duration(motion.fast) : undefined}
           style={[styles.attachMenu, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
         >
+          <View style={[styles.attachRow, { gap: space.sm }]}>
+            {(
+              [
+                ['**', 'Bold', 'B'],
+                ['_', 'Italic', 'I'],
+              ] as const
+            ).map(([marker, label, glyph]) => (
+              <Pressable
+                key={label}
+                onPress={() => format(marker)}
+                accessibilityRole="button"
+                accessibilityLabel={`${label}: select words first, or type between the marks`}
+                style={[styles.formatChip, { borderColor: c.border }]}
+              >
+                <RNText
+                  style={{
+                    color: c.text,
+                    fontSize: 16,
+                    fontWeight: marker === '**' ? '700' : '400',
+                    fontStyle: marker === '_' ? 'italic' : 'normal',
+                  }}
+                >
+                  {glyph}
+                </RNText>
+                <Text variant="meta" tone="muted">
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
           <Pressable
             onPress={() => void pickPhotos()}
             accessibilityRole="button"
@@ -609,6 +651,11 @@ export function Composer({
               setText(t);
               if (voice.error) voice.clearError();
             }}
+            selection={selection ?? undefined}
+            onSelectionChange={(e) => {
+              sel.current = e.nativeEvent.selection;
+              if (selection) setSelection(null);
+            }}
             placeholder={placeholder}
             placeholderTextColor={c.textSubtle}
             multiline
@@ -723,6 +770,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  formatChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
   },
   attachMenu: {

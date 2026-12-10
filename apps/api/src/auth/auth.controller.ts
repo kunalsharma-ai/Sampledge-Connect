@@ -1,16 +1,20 @@
-import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Put, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import {
   MfaCodeRequestSchema,
   MfaDisableRequestSchema,
   RefreshRequestSchema,
+  SessionPolicySchema,
+  tenantCan,
+  type SessionPolicy,
 } from '@sampledge/contracts';
-import { parse } from '../common/errors.js';
+import { forbidden, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AuthGuard, Ctx } from './auth.guard.js';
 import { AuthService, type RequestMeta } from './auth.service.js';
 import { MfaService } from './mfa.service.js';
+import { PasswordResetService } from './password-reset.service.js';
 import { SessionService } from './session.service.js';
 
 export const meta = (req: Request): RequestMeta => ({
@@ -25,6 +29,7 @@ export class AuthController {
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
     private readonly mfa: MfaService,
+    private readonly passwordReset: PasswordResetService,
   ) {}
 
   /** Organization onboarding: creates tenant, owner, default workspace and #general. */
@@ -83,6 +88,20 @@ export class AuthController {
     return this.mfa.regenerateRecoveryCodes(ctx, parse(MfaCodeRequestSchema, body).code);
   }
 
+  /** Forgot password: emails a one-time reset link. Same answer whether or not the account exists. */
+  @Post('password/forgot')
+  @HttpCode(202)
+  forgotPassword(@Body() body: unknown, @Req() req: Request) {
+    return this.passwordReset.forgot(body, meta(req));
+  }
+
+  /** Completes a reset from the emailed link; every device is signed out. */
+  @Post('password/reset')
+  @HttpCode(200)
+  resetPassword(@Body() body: unknown, @Req() req: Request) {
+    return this.passwordReset.reset(body, meta(req));
+  }
+
   /** Change your own password; your other devices are signed out. */
   @Post('password')
   @HttpCode(200)
@@ -95,6 +114,36 @@ export class AuthController {
   @HttpCode(200)
   refresh(@Body() body: unknown) {
     return this.auth.refresh(parse(RefreshRequestSchema, body).refreshToken);
+  }
+
+  /** How long devices stay signed in (Administration › Devices). Owners and admins. */
+  @Get('session-policy')
+  @UseGuards(AuthGuard)
+  async sessionPolicy(@Ctx() ctx: TenantContext): Promise<SessionPolicy> {
+    if (!tenantCan(ctx, 'tenant.manage') && !tenantCan(ctx, 'audit.read')) throw forbidden();
+    return this.sessions.sessionPolicy(ctx.tenantId);
+  }
+
+  @Put('session-policy')
+  @UseGuards(AuthGuard)
+  async setSessionPolicy(
+    @Ctx() ctx: TenantContext,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ): Promise<SessionPolicy> {
+    if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
+    const policy = parse(SessionPolicySchema, body);
+    const before = await this.sessions.sessionPolicy(ctx.tenantId);
+    const after = await this.sessions.setPolicy(ctx.tenantId, ctx.userId, policy);
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'auth.session_policy_updated',
+      target: { type: 'tenant', id: ctx.tenantId },
+      metadata: { before, after },
+      ...meta(req),
+    });
+    return after;
   }
 
   @Post('logout')

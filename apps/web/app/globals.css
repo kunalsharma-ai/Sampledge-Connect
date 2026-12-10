@@ -35,8 +35,8 @@ body {
    on any picture. Bubbles have their own background, so they don't need it. */
 [data-chat-picture] [role='log'] {
   text-shadow:
-    0 0 2px var(--sc-chat-base),
-    0 0 8px var(--sc-chat-base);
+    0 0 2px var(--sc-chat-halo, var(--sc-chat-base)),
+    0 0 8px var(--sc-chat-halo, var(--sc-chat-base));
 }
 [data-chat-picture] [role='log'] .bg-bubble-own,
 [data-chat-picture] [role='log'] .bg-bubble-other {
@@ -68,5 +68,722 @@ body {
   .animate-\[scanline_2\.2s_ease-in-out_infinite\],
   .animate-\[qrglow_6s_ease-in-out_infinite\] {
     animation: none;
+  }
+}
+
+/* ---------- SampConnect brand motion (animated logo, auth backdrop, validation) ----------
+   Transform/opacity only, so it runs on the compositor; everything stops under reduced motion. */
+.sc-gradient-text,
+.sc-brand-text {
+  background: linear-gradient(100deg, #0ea371, #22c55e 50%, #f5b83d);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.sc-brand-text {
+  background-size: 200% 100%;
+  animation: sc-brand-shift 6s ease-in-out infinite alternate;
+}
+@keyframes sc-brand-shift {
+  to {
+    background-position: 100% 0;
+  }
+}
+.sc-logo__tile,
+.sc-logo__bubble-wrap,
+.sc-logo__dot,
+.sc-logo__ripple,
+.sc-logo__halo {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.sc-logo__bubble-wrap {
+  /* grows out of the bubble's tail */
+  transform-origin: 18% 90%;
+}
+.sc-logo__halo {
+  opacity: 0.25;
+  filter: blur(12px);
+  animation: sc-logo-halo 2.4s ease-in-out infinite;
+}
+.sc-logo__tile rect:first-child {
+  filter: drop-shadow(0 6px 14px rgb(6 40 29 / 0.25));
+}
+.sc-logo__sheen {
+  animation: sc-logo-sheen 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.sc-logo__ripple {
+  opacity: 0;
+  animation: sc-logo-ripple 1.8s ease-out infinite;
+}
+.sc-logo__dot {
+  animation: sc-logo-dot 1.8s ease-in-out infinite;
+}
+/* loading: a light runs along the S, the bubble breathes */
+.sc-logo--loading .sc-logo__s {
+  stroke-dasharray: 34 66;
+  animation: sc-logo-run 1.3s linear infinite;
+}
+.sc-logo--loading .sc-logo__bubble-wrap {
+  animation: sc-logo-breathe 2.4s ease-in-out infinite;
+}
+/* intro and celebrate: pop, grow, write the S, drop the dot */
+.sc-logo--intro .sc-logo__tile,
+.sc-logo--celebrate .sc-logo__tile {
+  animation: sc-logo-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.sc-logo--intro .sc-logo__bubble-wrap,
+.sc-logo--celebrate .sc-logo__bubble-wrap {
+  animation: sc-logo-grow 0.55s 0.15s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.sc-logo--intro .sc-logo__s,
+.sc-logo--celebrate .sc-logo__s {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: sc-logo-draw 0.7s 0.45s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.sc-logo--intro .sc-logo__dot,
+.sc-logo--celebrate .sc-logo__dot {
+  animation:
+    sc-logo-drop 0.6s 0.95s cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    sc-logo-dot 1.8s 1.6s ease-in-out infinite;
+}
+.sc-logo--intro .sc-logo__ripple,
+.sc-logo--celebrate .sc-logo__ripple {
+  animation-delay: 1.4s;
+}
+.sc-logo--intro .sc-logo__sheen {
+  animation-delay: 1.3s;
+  animation-duration: 4.5s;
+}
+.sc-logo--celebrate .sc-logo__tile {
+  animation:
+    sc-logo-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    sc-logo-hop 1.6s 1.6s ease-in-out infinite;
+}
+@keyframes sc-logo-halo {
+  50% {
+    opacity: 0.45;
+    transform: scale(1.1);
+  }
+}
+@keyframes sc-logo-sheen {
+  0% {
+    transform: translateX(0);
+  }
+  60%,
+  100% {
+    transform: translateX(220px);
+  }
+}
+@keyframes sc-logo-ripple {
+  0% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+@keyframes sc-logo-dot {
+  50% {
+    transform: scale(1.2);
+  }
+}
+@keyframes sc-logo-run {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@keyframes sc-logo-breathe {
+  50% {
+    transform: scale(0.94);
+  }
+}
+@keyframes sc-logo-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes sc-logo-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-10deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+@keyframes sc-logo-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes sc-logo-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-40px) scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes sc-logo-hop {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  30% {
+    transform: translateY(-6%) rotate(-3deg);
+  }
+  60% {
+    transform: translateY(0) rotate(2deg);
+  }
+}
+.sc-icon-anim {
+  background-size: 220% 220%;
+  animation: sc-tile-shift 7s ease-in-out infinite alternate;
+}
+.group:hover .sc-icon-anim__glyph,
+button:hover > .sc-icon-anim .sc-icon-anim__glyph,
+.sc-icon-anim:hover .sc-icon-anim__glyph {
+  animation: sc-wiggle 0.6s ease-in-out;
+}
+@keyframes sc-tile-shift {
+  to {
+    background-position: 100% 100%;
+  }
+}
+@keyframes sc-wiggle {
+  25% {
+    transform: rotate(-12deg) scale(1.12);
+  }
+  60% {
+    transform: rotate(8deg) scale(1.06);
+  }
+}
+.sc-confetti {
+  opacity: 0;
+  animation: sc-confetti 1.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes sc-confetti {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0) scale(0.4);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), calc(var(--y) + 70px)) rotate(var(--r)) scale(0.9);
+  }
+}
+.sc-org-aurora {
+  animation: sc-spin 40s linear infinite;
+}
+.sc-org-floor {
+  animation: sc-floor 6s linear infinite;
+}
+@keyframes sc-floor {
+  to {
+    background-position: 0 64px;
+  }
+}
+.sc-personal-mesh {
+  animation: sc-spin 24s linear infinite;
+}
+@keyframes sc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sc-react-rise {
+  opacity: 0;
+  animation: sc-react-rise 9s ease-in infinite;
+}
+@keyframes sc-react-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6) rotate(0);
+  }
+  10% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate(18px, -50vh) scale(1) rotate(8deg);
+  }
+  85% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-12px, -105vh) scale(1.1) rotate(-6deg);
+  }
+}
+.sc-orbit {
+  animation: sc-spin 36s linear infinite;
+}
+.sc-orbit-counter {
+  animation: sc-spin 36s linear infinite reverse;
+}
+.sc-heart-beat {
+  animation: sc-heart 1.4s ease-in-out infinite;
+}
+@keyframes sc-heart {
+  0%,
+  60%,
+  100% {
+    transform: scale(1);
+  }
+  20% {
+    transform: scale(1.3);
+  }
+  40% {
+    transform: scale(0.95);
+  }
+}
+.sc-personal-text {
+  background: linear-gradient(100deg, #ec4899, #f97316 40%, #facc15 60%, #8b5cf6);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sc-brand-shift 5s ease-in-out infinite alternate;
+}
+.sc-personal-border {
+  background: conic-gradient(
+    from var(--sc-angle, 0deg),
+    #ec4899,
+    #f97316,
+    #facc15,
+    #22d3ee,
+    #8b5cf6,
+    #ec4899
+  );
+  animation: sc-border-turn 6s linear infinite;
+}
+@property --sc-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes sc-border-turn {
+  to {
+    --sc-angle: 360deg;
+  }
+}
+main[data-identity='personal'] .sc-submit:not(:disabled) {
+  background: linear-gradient(110deg, #ec4899, #f97316 55%, #facc15);
+  background-size: 160% 100%;
+  border-radius: 999px;
+  box-shadow: 0 12px 30px -10px rgb(236 72 153 / 0.7);
+  animation: sc-brand-shift 4s ease-in-out infinite alternate;
+}
+main[data-identity='personal'] .sc-submit:disabled {
+  border-radius: 999px;
+}
+main[data-identity='organization'] .sc-submit:not(:disabled) {
+  background: linear-gradient(110deg, #0b2236, #0f6b4f 60%, #12825c);
+  box-shadow:
+    0 12px 30px -12px rgb(15 107 79 / 0.8),
+    inset 0 0 0 1px rgb(245 184 61 / 0.35);
+}
+.sc-progress-indeterminate {
+  animation: sc-progress 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes sc-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+
+/* Auth backdrop: drifting colour orbs and floating cards */
+.sc-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  opacity: 0.55;
+  will-change: transform;
+  animation: sc-orb-drift 18s ease-in-out infinite alternate;
+}
+@keyframes sc-orb-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(8%, -6%, 0) scale(1.12);
+  }
+  100% {
+    transform: translate3d(-6%, 8%, 0) scale(0.94);
+  }
+}
+.sc-float {
+  animation: sc-float 7s ease-in-out infinite;
+}
+@keyframes sc-float {
+  50% {
+    transform: translateY(-12px);
+  }
+}
+.sc-grid-bg {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--sc-color-text) 6%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--sc-color-text) 6%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+}
+.sc-ring-spin {
+  animation: sc-spin 9s linear infinite;
+}
+@keyframes sc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Validation tick: the circle and check draw in */
+.sc-tick circle {
+  stroke-dasharray: 63;
+  stroke-dashoffset: 63;
+  animation: sc-logo-draw 0.35s ease-out forwards;
+}
+.sc-tick path {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  animation: sc-logo-draw 0.25s 0.25s ease-out forwards;
+}
+.sc-shake {
+  animation: sc-shake 0.32s ease-in-out;
+}
+@keyframes sc-shake {
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-logo *,
+  .sc-orb,
+  .sc-float,
+  .sc-ring-spin,
+  .sc-shake,
+  .sc-progress-indeterminate,
+  .sc-tick *,
+  .sc-brand-text,
+  .sc-icon-anim,
+  .sc-icon-anim *,
+  .sc-confetti,
+  .sc-org-aurora,
+  .sc-org-floor,
+  .sc-personal-mesh,
+  .sc-react-rise,
+  .sc-orbit,
+  .sc-orbit-counter,
+  .sc-heart-beat,
+  .sc-personal-text,
+  .sc-personal-border {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+  .sc-logo__s {
+    stroke-dasharray: none !important;
+  }
+  .sc-logo__ripple {
+    opacity: 0;
+  }
+}
+
+/* Analytics & Insights: lines draw in, earned badges shine (off with reduced motion). */
+.sc-insight-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: sc-insight-draw 900ms ease-out forwards;
+}
+@keyframes sc-insight-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.sc-badge-shine {
+  position: relative;
+  overflow: hidden;
+}
+.sc-badge-shine::after {
+  content: '';
+  position: absolute;
+  inset: -50%;
+  background: linear-gradient(
+    115deg,
+    transparent 40%,
+    rgb(255 255 255 / 0.45) 50%,
+    transparent 60%
+  );
+  transform: translateX(-100%);
+  animation: sc-badge-shine 3.2s ease-in-out infinite;
+}
+@keyframes sc-badge-shine {
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-insight-draw {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .sc-badge-shine::after {
+    animation: none;
+    display: none;
+  }
+}
+
+/* ---- Appearance & Personalisation (Settings → Appearance), set on <html> by the theme ---- */
+
+/* Animated chat themes (Dynamic Colour, Aurora Flow); still under reduced motion. */
+@keyframes sc-chat-shift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+@keyframes sc-chat-drift {
+  0% {
+    background-position:
+      center bottom,
+      0 0;
+  }
+  50% {
+    background-position:
+      48% 96%,
+      0 0;
+  }
+  100% {
+    background-position:
+      center bottom,
+      0 0;
+  }
+}
+[data-chat-animated='shift'] {
+  animation: sc-chat-shift 24s ease-in-out infinite;
+}
+[data-chat-animated='drift'] {
+  animation: sc-chat-drift 18s ease-in-out infinite;
+  background-size:
+    115% auto,
+    auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) [data-chat-animated] {
+    animation: none;
+  }
+}
+html[data-motion='reduced'] [data-chat-animated] {
+  animation: none;
+}
+
+/* Density: compact tightens spacing everywhere (Tailwind spacing reads --spacing). */
+html[data-density='compact'] {
+  --spacing: 0.205rem;
+}
+
+/* Corners. */
+html[data-corners='sharp'] {
+  --sc-radius-xs: 2px;
+  --sc-radius-sm: 3px;
+  --sc-radius-md: 4px;
+  --sc-radius-lg: 6px;
+  --sc-radius-xl: 8px;
+  --sc-radius-2xl: 10px;
+}
+html[data-corners='round'] {
+  --sc-radius-xs: 6px;
+  --sc-radius-sm: 10px;
+  --sc-radius-md: 16px;
+  --sc-radius-lg: 20px;
+  --sc-radius-xl: 26px;
+  --sc-radius-2xl: 32px;
+}
+
+/* Message bubbles. */
+html[data-bubblestyle='rounded'] .sc-bubble {
+  border-radius: 1.25rem;
+}
+html[data-bubblestyle='soft'] .sc-bubble {
+  border-radius: 0.9rem;
+  border-color: transparent;
+  box-shadow: 0 6px 18px -10px rgb(0 0 0 / 0.35);
+}
+html[data-bubblestyle='square'] .sc-bubble {
+  border-radius: 0.25rem;
+}
+
+/* Reduced motion: off unless asked for, even when the device allows it. */
+html[data-motion='reduced'] *,
+html[data-motion='reduced'] *::before,
+html[data-motion='reduced'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Background effects (the soft glows behind the app). */
+html[data-effects='off'] body {
+  background: var(--sc-color-bg);
+}
+html[data-effects='off'] .sc-noise::before {
+  display: none;
+}
+
+/* Sidebar style. */
+html[data-sidebar='solid'] [data-app-sidebar] {
+  background: var(--sc-color-surface) !important;
+  backdrop-filter: none !important;
+}
+html[data-sidebar='tinted'] [data-app-sidebar] {
+  background:
+    linear-gradient(180deg, var(--sc-color-accent-soft), transparent 70%), var(--sc-color-surface) !important;
+}
+
+/* Celebrations (docs/celebrations.md): birthday balloons, sparkles and the glowing frame.
+   Transforms only (no `translate` utilities on these elements), and off for reduced motion. */
+@keyframes sc-balloon-rise {
+  0% {
+    transform: translateY(0) rotate(-3deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(-55vh) rotate(4deg);
+  }
+  100% {
+    transform: translateY(-115vh) rotate(-4deg);
+    opacity: 0.9;
+  }
+}
+@keyframes sc-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes sc-twinkle {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(0.7);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+@keyframes sc-spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes sc-shine {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+@keyframes sc-pop-in {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes sc-flicker {
+  0%,
+  100% {
+    transform: scaleY(1) rotate(-2deg);
+  }
+  50% {
+    transform: scaleY(1.15) rotate(3deg);
+  }
+}
+.sc-balloon {
+  animation: sc-balloon-rise var(--dur, 14s) linear var(--delay, 0s) infinite;
+}
+.sc-float {
+  animation: sc-float 4s ease-in-out infinite;
+}
+.sc-twinkle {
+  animation: sc-twinkle 2.4s ease-in-out infinite;
+}
+.sc-spin-slow {
+  animation: sc-spin-slow 9s linear infinite;
+}
+.sc-pop-in {
+  animation: sc-pop-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+.sc-flicker {
+  animation: sc-flicker 0.5s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+.sc-shine-text {
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sc-shine 6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-balloon,
+  .sc-float,
+  .sc-twinkle,
+  .sc-spin-slow,
+  .sc-flicker,
+  .sc-shine-text {
+    animation: none;
+  }
+  .sc-balloon {
+    display: none;
   }
 }

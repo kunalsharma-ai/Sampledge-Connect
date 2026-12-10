@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Checks docker-compose.prod.yml is docker-compose.yml without `build:` (same services,
-# images, networks, env files, volumes, profiles), that only samp-connect publishes ports
-# and only the call media ones (never its HTTP 80/8000), and that every network_mode is valid (`service:<name>`, not a bare service name).
+# images, networks, env files, volumes, profiles), that only livekit and jitsi-jvb publish
+# ports (call media; never HTTP 80/8000), and that every network_mode is valid (`service:<name>`, not a bare service name).
 # Needs Docker Compose and python3; environment/*.env need not exist.
 #   sh scripts/check-compose.sh
 set -eu
@@ -28,8 +28,8 @@ for name, svc in prod['services'].items():
 for f, cfg in (('docker-compose.yml', dev), ('docker-compose.prod.yml', prod)):
     for name, svc in cfg['services'].items():
         ports = svc.get('ports') or []
-        if ports and name != 'samp-connect':
-            problems.append(f'{f}: {name} publishes ports {ports}; only samp-connect may (call media)')
+        if ports and name not in ('livekit', 'jitsi-jvb'):
+            problems.append(f'{f}: {name} publishes ports {ports}; only livekit and jitsi-jvb may (call media)')
         for p in ports:
             # Web traffic goes through the edge proxy on publicweb, never a published port.
             target = str(p.get('target', '') if isinstance(p, dict) else p).split(':')[-1].split('/')[0]

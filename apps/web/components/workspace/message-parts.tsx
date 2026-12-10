@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import {
+  AlarmClock,
   Bookmark,
   BookmarkCheck,
   CheckSquare,
@@ -14,16 +15,17 @@ import {
   PinOff,
   SmilePlus,
   Stamp,
+  Tag,
   Trash2,
 } from 'lucide-react';
-import type { Reaction } from '@sampledge/contracts';
+import { parseFormatting, type Reaction } from '@sampledge/contracts';
 import { Tooltip, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { nameOf, senderNameOf } from './helpers';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
 
-/** Renders message text with @mentions of known members highlighted. */
+/** Renders message text: **bold** and _italic_ formatting, and @mentions of known members. */
 export function MessageText({
   text,
   mentions,
@@ -41,34 +43,61 @@ export function MessageText({
     .map((id) => ({ id, name: directory.get(id)?.displayName }))
     .filter((x): x is { id: string; name: string } => !!x.name)
     .sort((a, b) => b.name.length - a.name.length);
-  if (names.length === 0) return <>{text}</>;
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`@(${names.map((n) => escape(n.name)).join('|')})`, 'g');
-  const parts: React.ReactNode[] = [];
-  let last = 0;
-  for (const match of text.matchAll(re)) {
-    const i = match.index ?? 0;
-    if (i > last) parts.push(text.slice(last, i));
-    const who = names.find((n) => n.name === match[1]);
-    parts.push(
-      <span
-        key={i}
-        className={cn(
-          'rounded-sm px-0.5 font-semibold',
-          who?.id === me
-            ? 'bg-warning/25 text-text'
-            : own
-              ? 'bg-white/20'
-              : 'bg-accent-soft text-accent',
-        )}
-      >
-        {match[0]}
-      </span>,
-    );
-    last = i + match[0].length;
-  }
-  if (last < text.length) parts.push(text.slice(last));
-  return <>{parts}</>;
+  const re = names.length
+    ? new RegExp(`@(${names.map((n) => escape(n.name)).join('|')})`, 'g')
+    : null;
+  const withMentions = (chunk: string, key: string): React.ReactNode[] => {
+    if (!re) return [chunk];
+    const parts: React.ReactNode[] = [];
+    let last = 0;
+    for (const match of chunk.matchAll(re)) {
+      const i = match.index ?? 0;
+      if (i > last) parts.push(chunk.slice(last, i));
+      const who = names.find((n) => n.name === match[1]);
+      parts.push(
+        <span
+          key={`${key}-${i}`}
+          className={cn(
+            'rounded-sm px-0.5 font-semibold',
+            who?.id === me
+              ? 'bg-warning/25 text-text'
+              : own
+                ? 'bg-white/20'
+                : 'bg-accent-soft text-accent',
+          )}
+        >
+          {match[0]}
+        </span>,
+      );
+      last = i + match[0].length;
+    }
+    if (last < chunk.length) parts.push(chunk.slice(last));
+    return parts;
+  };
+  const spans = parseFormatting(text);
+  if (spans.length === 1 && !spans[0]!.bold && !spans[0]!.italic && !re) return <>{text}</>;
+  return (
+    <>
+      {spans.map((s, i) => {
+        const inner = withMentions(s.text, String(i));
+        if (s.bold && s.italic)
+          return (
+            <strong key={i} className="font-semibold">
+              <em>{inner}</em>
+            </strong>
+          );
+        if (s.bold)
+          return (
+            <strong key={i} className="font-semibold">
+              {inner}
+            </strong>
+          );
+        if (s.italic) return <em key={i}>{inner}</em>;
+        return <React.Fragment key={i}>{inner}</React.Fragment>;
+      })}
+    </>
+  );
 }
 
 export function ReplyQuote({
@@ -170,6 +199,11 @@ export interface ExtraActions {
   onForward?: () => void;
   /** SampConnect Network: report someone else's message to moderators. */
   onReport?: () => void;
+  /** "Remind me" about this message (docs/chat-spaces.md); `reminderSet` when one is waiting. */
+  onRemind?: () => void;
+  reminderSet?: boolean;
+  /** My Personal Space: organise the message with labels. */
+  onLabels?: () => void;
 }
 
 const ACTION_BTN =
@@ -188,6 +222,9 @@ export function MessageActions({
   onDelete,
   onForward,
   onReport,
+  onRemind,
+  reminderSet,
+  onLabels,
   onCreateTask,
   onRequestApproval,
   onTranslate,
@@ -271,6 +308,25 @@ export function MessageActions({
             >
               {saved ? <BookmarkCheck className="size-4" /> : <Bookmark className="size-4" />}
             </button>
+          ) : null}
+          {onRemind ? (
+            <Tooltip content={reminderSet ? 'Reminder set' : 'Remind me'} side="top">
+              <button
+                onClick={onRemind}
+                aria-label={reminderSet ? 'Reminder set' : 'Remind me'}
+                aria-pressed={!!reminderSet}
+                className={cn(ACTION_BTN, reminderSet && 'text-accent')}
+              >
+                <AlarmClock className="size-4" />
+              </button>
+            </Tooltip>
+          ) : null}
+          {onLabels ? (
+            <Tooltip content="Labels" side="top">
+              <button onClick={onLabels} aria-label="Labels" className={ACTION_BTN}>
+                <Tag className="size-4" />
+              </button>
+            </Tooltip>
           ) : null}
           {onEdit ? (
             <button onClick={onEdit} aria-label="Edit message" className={ACTION_BTN}>

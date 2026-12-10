@@ -18,6 +18,10 @@ import {
   type GreetingCard,
 } from '@sampledge/contracts';
 import type { NetworkChangedEvent } from '@sampledge/contracts';
+import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
+
+export type PresenceEvent =
+  { type: 'view'; view: PresenceView } | { type: 'settings'; settings: PresenceSettings };
 import type {
   ConnectDb,
   LocalMessage,
@@ -120,7 +124,10 @@ export class SyncEngine {
   private reconnectAttempt = 0;
   private stopped = false;
   readonly typing = new Map<string, Map<string, number>>();
-  readonly presence = new Map<string, string>();
+  /** Live presence as pushed by the server (already filtered by each person's privacy). */
+  readonly presence = new Map<string, PresenceView>();
+  private presenceListeners = new Set<(e: PresenceEvent) => void>();
+  private activity: PresenceActivity = 'active';
 
   constructor(private readonly opts: EngineOptions) {
     this.db = opts.db;
@@ -179,6 +186,25 @@ export class SyncEngine {
    * Saved messages, people, organization settings, projects, queued action results, and
    * `reconnected` (refetch what you show: live events may have been missed while away).
    */
+  /** Someone's presence changed, or your own presence settings changed on another device. */
+  onPresence(fn: (e: PresenceEvent) => void): () => void {
+    this.presenceListeners.add(fn);
+    return () => this.presenceListeners.delete(fn);
+  }
+  private emitPresence(e: PresenceEvent) {
+    if (e.type === 'view') this.presence.set(e.view.userId, e.view);
+    for (const l of this.presenceListeners) l(e);
+  }
+  /**
+   * Whether this app is being used right now. Sent on change only, and again after every
+   * reconnect (the server assumes a fresh connection is in use).
+   */
+  setActivity(state: PresenceActivity) {
+    if (state === this.activity) return;
+    this.activity = state;
+    this.transport.setActivity?.(state);
+  }
+
   onChange(fn: (e: ChangeEvent) => void): () => void {
     this.changeListeners.add(fn);
     return () => this.changeListeners.delete(fn);
@@ -268,6 +294,7 @@ export class SyncEngine {
     if (connected) {
       this.reconnectAttempt = 0;
       this.patch({ connectivity: 'online' });
+      if (this.activity !== 'active') this.transport.setActivity?.(this.activity);
       void this.syncNow();
       void this.flush();
       // The first connection loads screens normally; later ones may follow missed events.
@@ -292,7 +319,8 @@ export class SyncEngine {
       onMessage: (m) => void this.applyRealtimeMessage(m),
       onReceipt: (r) => void this.db.receipts.put(r),
       onTyping: (e) => this.applyTyping(e),
-      onPresence: (e) => this.presence.set(e.userId, e.status),
+      onPresence: (view) => this.emitPresence({ type: 'view', view }),
+      onPresenceSettings: (settings) => this.emitPresence({ type: 'settings', settings }),
       onConversation: (c) => void this.db.conversations.put(c).then(() => this.scheduleSync(0)),
       onRevoked: (id) => void this.purgeConversation(id),
       onConnectionChange: (c) => this.onSocketChange(c),

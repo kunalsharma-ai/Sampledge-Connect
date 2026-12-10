@@ -1,6 +1,8 @@
+'use client';
 import * as React from 'react';
 import type { PresenceStatus } from '@sampledge/contracts';
 import { cn } from '../cn.js';
+import { PresenceBadge, presenceLabelOf, usePresence } from './presence.js';
 
 const sizes = {
   xs: 'size-6 text-[10px]',
@@ -21,23 +23,35 @@ export function initials(name: string): string {
   return ((parts[0]![0] ?? '') + (parts.length > 1 ? (parts.at(-1)![0] ?? '') : '')).toUpperCase();
 }
 
-const presenceColor: Record<PresenceStatus, string> = {
-  online: 'bg-success',
-  away: 'bg-warning',
-  dnd: 'bg-danger',
-  offline: 'bg-text-subtle',
-};
-
 export interface AvatarProps {
   name: string;
   src?: string | null;
   size?: keyof typeof sizes;
-  presence?: PresenceStatus;
+  /**
+   * Show this person's live presence badge (read from the app's PresenceProvider). Ignored when
+   * `presence` is given. Leave out for things that aren't people (channels, communities).
+   */
+  userId?: string | null;
+  /** Explicit badge (null = none), e.g. your own avatar or a design sample. */
+  presence?: PresenceStatus | null;
+  /** Tooltip / spoken label for the badge (defaults to the status name). */
+  presenceLabel?: string | null;
   className?: string;
 }
 
-export function Avatar({ name, src, size = 'md', presence, className }: AvatarProps) {
+export function Avatar({
+  name,
+  src,
+  size = 'md',
+  userId,
+  presence,
+  presenceLabel,
+  className,
+}: AvatarProps) {
   const hue = hashHue(name);
+  const live = usePresence(presence === undefined ? userId : null);
+  const status = presence === undefined ? (live?.status ?? null) : presence;
+  const label = presenceLabel ?? (presence === undefined && live ? presenceLabelOf(live) : null);
   return (
     <span className={cn('relative inline-flex shrink-0', className)}>
       <span
@@ -60,14 +74,12 @@ export function Avatar({ name, src, size = 'md', presence, className }: AvatarPr
         )}
         <span className="sr-only">{name}</span>
       </span>
-      {presence ? (
-        <span
-          className={cn(
-            'absolute -bottom-0.5 -right-0.5 size-3 rounded-full ring-2 ring-surface',
-            presenceColor[presence],
-          )}
-          role="img"
-          aria-label={presence}
+      {status ? (
+        <PresenceBadge
+          status={status}
+          label={label}
+          size={size === 'lg' ? 'lg' : size === 'md' ? 'md' : size === 'xs' ? 'xs' : 'sm'}
+          className="absolute -bottom-0.5 -right-0.5 ring-2 ring-surface"
         />
       ) : null}
     </span>

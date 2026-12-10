@@ -90,6 +90,7 @@ export function ThreadPanel({
               src={avatarOf(id, directory)}
               size="xs"
               className="ring-2 ring-bg"
+              userId={id}
             />
           ))}
         </div>
@@ -119,6 +120,7 @@ export function ThreadPanel({
         offline={offline}
         conversationId={conversation.conversationId}
         members={members}
+        mentions={conversation.kind !== 'dm'}
         replyTo={
           replyTo
             ? {
@@ -221,6 +223,7 @@ export function PinsMenu({
                       name={nameOf(m.senderId, directory)}
                       src={avatarOf(m.senderId, directory)}
                       size="sm"
+                      userId={m.senderId}
                     />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-2">
@@ -323,6 +326,7 @@ export function SavedScreen({
                         name={nameOf(m.senderId, directory)}
                         src={avatarOf(m.senderId, directory)}
                         size="sm"
+                        userId={m.senderId}
                       />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">

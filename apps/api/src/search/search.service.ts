@@ -23,6 +23,7 @@ import { ConversationsService } from '../conversations/conversations.service.js'
 import { WorkStore } from '../integrations/collections.js';
 import type { TaskDoc } from '../integrations/docs.js';
 import { TasksService } from '../work/tasks.service.js';
+import { PresenceService } from '../presence/presence.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -52,6 +53,7 @@ export class SearchService {
     private readonly store: WorkStore,
     private readonly tasks: TasksService,
     private readonly realtime: RealtimePublisher,
+    private readonly presence: PresenceService,
   ) {}
 
   async search(ctx: TenantContext, input: unknown): Promise<SearchResponse> {
@@ -60,7 +62,9 @@ export class SearchService {
     const terms = searchTerms(q.q);
     const types = new Set<SearchType>(q.types ?? SEARCH_TYPES);
     const readable = await this.conversations.listReadable(ctx);
-    const scope = q.in ? readable.filter((c) => c.conversationId === q.in) : readable;
+    const archivedOnly = q.scope === 'archived';
+    const inScope = archivedOnly ? readable.filter((c) => !!c.myArchivedAt) : readable;
+    const scope = q.in ? inScope.filter((c) => c.conversationId === q.in) : inScope;
     const ids = scope.map((c) => c.conversationId);
     const created: { $gte?: Date; $lt?: Date } = {};
     if (q.after) created.$gte = new Date(q.after);
@@ -75,16 +79,16 @@ export class SearchService {
     const [messages, files, people, convs, tasks, meetings] = await Promise.all([
       types.has('messages') ? this.messages(ctx, ids, terms, q, dated, page) : empty,
       types.has('files') ? this.files(ctx, ids, terms, q.from, dated, page) : empty,
-      types.has('people') && terms.length && !messageFiltersOnly && !q.in
+      types.has('people') && terms.length && !messageFiltersOnly && !q.in && !archivedOnly
         ? this.people(ctx, readable, terms, page)
         : empty,
       types.has('conversations') && terms.length && !messageFiltersOnly && !q.in
-        ? this.convs(ctx, readable, terms, page)
+        ? this.convs(ctx, inScope, terms, page)
         : empty,
-      types.has('tasks') && terms.length && !messageFiltersOnly
+      types.has('tasks') && terms.length && !messageFiltersOnly && !archivedOnly
         ? this.taskHits(ctx, terms, q.in ?? null, page)
         : empty,
-      types.has('meetings') && terms.length && !messageFiltersOnly
+      types.has('meetings') && terms.length && !messageFiltersOnly && !archivedOnly
         ? this.meetingHits(ctx, ids, terms, q.in ?? null, dated, page)
         : empty,
     ]);
@@ -241,12 +245,23 @@ export class SearchService {
         m.role,
       ]),
     );
+    const views = await this.presence.viewsFor(
+      ctx,
+      kept.map((u) => u._id),
+    );
     return {
       more,
-      items: kept.map((u) => ({
-        ...toUserSummary(u, roles.get(u._id) ?? 'member'),
-        matches: matchRanges(u.displayName, terms),
-      })),
+      items: kept.map((u) => {
+        const presence = views.get(u._id) ?? null;
+        return {
+          ...toUserSummary(u, roles.get(u._id) ?? 'member', {
+            self: u._id === ctx.userId,
+            showAvailability: !!presence?.status,
+          }),
+          presence,
+          matches: matchRanges(u.displayName, terms),
+        };
+      }),
     };
   }
 
@@ -273,12 +288,14 @@ export class SearchService {
       ).map((u) => [u._id, u.displayName]),
     );
     const label = (c: Conversation) =>
-      c.kind === 'dm'
-        ? c.memberIds
-            .filter((id) => id !== ctx.userId)
-            .map((id) => names.get(id) ?? '')
-            .join(' ')
-        : `${c.name ?? ''} ${c.topic ?? ''}`;
+      c.kind === 'personal'
+        ? 'my personal space notes saved messages yourself'
+        : c.kind === 'dm'
+          ? c.memberIds
+              .filter((id) => id !== ctx.userId)
+              .map((id) => names.get(id) ?? '')
+              .join(' ')
+          : `${c.name ?? ''} ${c.topic ?? ''}`;
     const hits = readable
       .filter((c) => {
         const s = label(c).toLowerCase();

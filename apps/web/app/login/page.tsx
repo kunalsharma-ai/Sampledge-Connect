@@ -2,14 +2,32 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { KeyRound } from 'lucide-react';
+import { motion } from 'motion/react';
+import { Building2, KeyRound, LockKeyhole, Mail, ShieldCheck, User } from 'lucide-react';
 import { Button, Field, Input } from '@sampledge/ui';
 import { AuthShell } from '@/components/auth-shell';
+import {
+  AuthField,
+  CheckRow,
+  EyeToggle,
+  FormError,
+  SubmitButton,
+  isEmail,
+  type FieldState,
+} from '@/components/auth/fields';
+import {
+  rememberChoice,
+  rememberedEmail,
+  requestGreeting,
+  setRememberChoice,
+} from '@/lib/remember-me';
 import { ApiFailure } from '@/lib/api';
 import { apiRequest } from '@/lib/api';
 import { ssoStartUrl, useAuth } from '@/lib/auth';
+import { signInErrorText, workspaceChoices } from '@/lib/login-errors';
 import {
   NETWORK_TENANT_SLUG,
+  type LoginWorkspaceChoice,
   type MfaChallenge,
   type PublicBranding,
   type SsoInfo,
@@ -18,6 +36,7 @@ import {
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 const LAST_SLUG = 'sampledge.lastWorkspace';
+const CONNECT_ID = /^@?[a-z0-9][a-z0-9._-]{2,}$/i;
 
 export default function LoginPage() {
   const auth = useAuth();
@@ -36,6 +55,42 @@ export default function LoginPage() {
   const [redirecting, setRedirecting] = React.useState(false);
   // Personal SampConnect Network account (no organization): signs in to the network space.
   const [personal, setPersonal] = React.useState(false);
+  const [email, setEmail] = React.useState('');
+  const [emailTouched, setEmailTouched] = React.useState(false);
+  const [password, setPassword] = React.useState('');
+  const [revealPassword, setRevealPassword] = React.useState(false);
+  const [remember, setRemember] = React.useState(true);
+  const [tried, setTried] = React.useState(false);
+  const [done, setDone] = React.useState(false);
+
+  React.useEffect(() => {
+    setRemember(rememberChoice());
+    setEmail((e) => e || rememberedEmail());
+  }, []);
+
+  // Personal accounts can also sign in with their Connect ID (@handle).
+  const idOk = isEmail(email) || (personal && CONNECT_ID.test(email.trim()));
+  const emailState: FieldState = idOk
+    ? 'valid'
+    : (emailTouched || tried) && email.trim()
+      ? 'invalid'
+      : tried
+        ? 'invalid'
+        : 'idle';
+  // The workspace is optional: left empty, the server finds the account's workspace.
+  const slugState: FieldState = !slug.trim()
+    ? 'idle'
+    : slug.trim().length >= 3 && SLUG.test(slug.trim().toLowerCase())
+      ? 'valid'
+      : tried || slug.trim().length >= 3
+        ? 'invalid'
+        : 'idle';
+  const signedIn = () => {
+    setRememberChoice(remember, email.trim());
+    requestGreeting('login');
+    setDone(true);
+    router.replace('/app');
+  };
 
   React.useEffect(() => {
     if (auth.status === 'signed-in' && !auth.expired) router.replace('/app');
@@ -60,9 +115,12 @@ export default function LoginPage() {
     setPending(true);
     auth
       .completeSso(code!)
-      .then(() => router.replace('/app'))
+      .then(() => {
+        requestGreeting('login');
+        router.replace('/app');
+      })
       .catch((err: unknown) => {
-        setError(err instanceof ApiFailure ? err.error.message : 'Something went wrong');
+        setError(signInErrorText(err));
         setPending(false);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -100,39 +158,87 @@ export default function LoginPage() {
   };
   const ssoOnly = !personal && !!sso && !sso.passwordLogin && !showPassword;
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
+  /** Several workspaces fit this email and password: the person picks one. */
+  const [choices, setChoices] = React.useState<LoginWorkspaceChoice[] | null>(null);
+  const submitting = React.useRef(false);
+  const lastForm = React.useRef<{ email: string; password: string; newPassword?: string } | null>(
+    null,
+  );
+
+  async function signIn(form: {
+    workspace: string;
+    email: string;
+    password: string;
+    newPassword?: string;
+  }) {
+    // One sign-in at a time, however often the button is pressed.
+    if (submitting.current) return;
+    submitting.current = true;
     setPending(true);
     setError(null);
-    if (!personal) rememberSlug();
-    const newPassword = mustChange ? String(f.get('newPassword') ?? '') : undefined;
-    if (mustChange && newPassword !== String(f.get('newPasswordAgain') ?? '')) {
-      setPending(false);
-      return setError('The two new passwords don’t match.');
-    }
     try {
       const ch = await auth.login({
-        tenantSlug: personal ? NETWORK_TENANT_SLUG : String(f.get('workspace')),
-        email: String(f.get('email')),
-        password: String(f.get('password')),
-        ...(newPassword ? { newPassword } : {}),
+        tenantSlug: personal ? NETWORK_TENANT_SLUG : form.workspace.trim().toLowerCase(),
+        email: form.email.trim(),
+        password: form.password,
+        ...(form.newPassword ? { newPassword: form.newPassword } : {}),
       });
       if (ch) {
         setChallenge(ch);
         return;
       }
-      router.replace('/app');
+      signedIn();
     } catch (err) {
       if (
         err instanceof ApiFailure &&
         (err.error.details as { reason?: string } | undefined)?.reason === PASSWORD_CHANGE_REQUIRED
       )
         setMustChange(true);
-      setError(err instanceof ApiFailure ? err.error.message : 'Something went wrong');
+      const list = workspaceChoices(err);
+      setChoices(list);
+      setError(signInErrorText(err));
     } finally {
+      submitting.current = false;
       setPending(false);
     }
+  }
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setTried(true);
+    if (!idOk || slugState === 'invalid' || !password) {
+      setChoices(null);
+      return setError(
+        slugState === 'invalid'
+          ? 'Check the workspace: lowercase letters, numbers and dashes. Or leave it empty.'
+          : !idOk
+            ? personal
+              ? 'Enter your email address or Connect ID.'
+              : 'Enter a valid email address.'
+            : 'Enter your password.',
+      );
+    }
+    if (!personal && slug.trim()) rememberSlug();
+    const newPassword = mustChange ? String(f.get('newPassword') ?? '') : undefined;
+    if (mustChange && newPassword !== String(f.get('newPasswordAgain') ?? '')) {
+      return setError('The two new passwords don’t match.');
+    }
+    lastForm.current = {
+      email: String(f.get('email') ?? ''),
+      password: String(f.get('password') ?? ''),
+      newPassword,
+    };
+    await signIn({ workspace: String(f.get('workspace') ?? ''), ...lastForm.current });
+  }
+
+  /** Signs in to the workspace picked from the list. */
+  function chooseWorkspace(w: LoginWorkspaceChoice) {
+    if (!lastForm.current) return;
+    setChoices(null);
+    setPersonal(w.personal);
+    if (!w.personal) setSlug(w.slug);
+    void signIn({ workspace: w.slug, ...lastForm.current });
   }
 
   async function onVerify(e: React.FormEvent<HTMLFormElement>) {
@@ -143,9 +249,10 @@ export default function LoginPage() {
     setError(null);
     try {
       await auth.verifyMfa(challenge.challengeId, code);
-      router.replace('/app');
+      signedIn();
     } catch (err) {
-      const msg = err instanceof ApiFailure ? err.error.message : 'Something went wrong';
+      const msg =
+        err instanceof ApiFailure && !err.transient ? err.error.message : signInErrorText(err);
       setError(msg);
       // The challenge is gone (expired or too many tries): back to the password step.
       if (/password again/.test(msg)) setChallenge(null);
@@ -158,6 +265,7 @@ export default function LoginPage() {
     return (
       <AuthShell
         brand={brand}
+        identity={personal ? 'personal' : 'organization'}
         title="Two-step verification"
         subtitle={
           useRecovery
@@ -178,6 +286,9 @@ export default function LoginPage() {
         }
       >
         <form onSubmit={onVerify} className="flex flex-col gap-4" noValidate>
+          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#12825C,#0F6B4F)] text-white shadow-lg">
+            <ShieldCheck className="size-7" aria-hidden />
+          </div>
           <Field label={useRecovery ? 'Recovery code' : 'Code'} htmlFor="code">
             <Input
               key={useRecovery ? 'r' : 't'}
@@ -190,20 +301,13 @@ export default function LoginPage() {
               pattern={useRecovery ? undefined : '[0-9]*'}
               maxLength={useRecovery ? 12 : 6}
               placeholder={useRecovery ? 'xxxx-xxxx' : '123456'}
-              className="text-center font-mono text-[1.25rem] tracking-[0.3em]"
+              className="h-14 rounded-xl text-center font-mono text-[1.5rem] tracking-[0.4em]"
             />
           </Field>
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-label font-normal text-danger"
-            >
-              {error}
-            </p>
-          ) : null}
-          <Button type="submit" size="lg" loading={pending} className="mt-2">
+          <FormError message={error} />
+          <SubmitButton pending={pending} done={done}>
             Verify and sign in
-          </Button>
+          </SubmitButton>
           <button
             type="button"
             className="text-label text-text-muted hover:text-text"
@@ -223,10 +327,13 @@ export default function LoginPage() {
   return (
     <AuthShell
       brand={brand}
-      title="Welcome back"
+      identity={personal ? 'personal' : 'organization'}
+      title={
+        brand ? `Welcome to ${brand.displayName}` : personal ? 'Hey, welcome back!' : 'Welcome back'
+      }
       subtitle={
         personal
-          ? 'Sign in to your personal SampConnect Network account.'
+          ? 'Sign in to your personal SampConnect account.'
           : brand
             ? `Sign in to ${brand.organizationName}.`
             : 'Sign in to your organization’s workspace.'
@@ -250,10 +357,14 @@ export default function LoginPage() {
       }
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-        <div className="flex rounded-md border border-border bg-surface p-0.5" role="tablist">
+        <div
+          className="relative grid grid-cols-2 rounded-2xl border border-border bg-surface-sunken/70 p-1"
+          role="tablist"
+          aria-label="Account type"
+        >
           {[
-            { on: !personal, label: 'Organization', set: false },
-            { on: personal, label: 'Personal account', set: true },
+            { on: !personal, label: 'Organization', icon: Building2, set: false },
+            { on: personal, label: 'Personal account', icon: User, set: true },
           ].map((t) => (
             <button
               key={t.label}
@@ -263,36 +374,49 @@ export default function LoginPage() {
               onClick={() => {
                 setPersonal(t.set);
                 setError(null);
+                setTried(false);
               }}
               className={
-                'flex-1 rounded-sm px-3 py-1.5 text-label transition-colors ' +
-                (t.on ? 'bg-accent-soft text-text shadow-sm' : 'text-text-muted hover:text-text')
+                'relative flex h-10 items-center justify-center gap-2 rounded-xl text-label transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ' +
+                (t.on ? 'text-white' : 'text-text-muted hover:text-text')
               }
             >
-              {t.label}
+              {t.on ? (
+                <motion.span
+                  layoutId="login-tab"
+                  className={
+                    'absolute inset-0 rounded-xl shadow-md ' +
+                    (t.set
+                      ? 'bg-[linear-gradient(110deg,#EC4899,#F97316)]'
+                      : 'bg-[linear-gradient(110deg,#0B2236,#0F6B4F)] ring-1 ring-[#F5B83D]/40')
+                  }
+                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                />
+              ) : null}
+              <t.icon className="relative size-4" aria-hidden />
+              <span className="relative">{t.label}</span>
             </button>
           ))}
         </div>
         {personal ? null : (
-          <Field
+          <AuthField
+            id="workspace"
+            name="workspace"
             label="Workspace"
-            htmlFor="workspace"
-            hint="The workspace URL your admin shared, e.g. acme-research"
-          >
-            <Input
-              id="workspace"
-              name="workspace"
-              autoComplete="organization"
-              required
-              placeholder="acme-research"
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
-            />
-          </Field>
+            icon={Building2}
+            autoComplete="organization"
+            placeholder="acme-research"
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            state={slugState}
+            hint="Optional. Leave it empty and we’ll find your workspace."
+            error="Use lowercase letters, numbers and dashes (at least 3)."
+            success={brand ? `${brand.organizationName}` : null}
+          />
         )}
         {brand?.loginMessage ? (
           <p
-            className="rounded-md border border-border bg-surface-raised px-3 py-2 text-label font-normal text-text"
+            className="rounded-xl border border-border bg-surface-raised px-3.5 py-2.5 text-label font-normal text-text"
             data-testid="login-message"
           >
             {brand.loginMessage}
@@ -305,6 +429,7 @@ export default function LoginPage() {
               size="lg"
               variant={ssoOnly ? 'primary' : 'secondary'}
               loading={redirecting}
+              className="rounded-xl"
               onClick={() => {
                 rememberSlug();
                 setRedirecting(true);
@@ -332,25 +457,54 @@ export default function LoginPage() {
         ) : null}
         {ssoOnly ? null : (
           <>
-            <Field label={personal ? 'Email' : 'Work email'} htmlFor="email">
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                placeholder="you@company.com"
-              />
-            </Field>
-            <Field label="Password" htmlFor="password">
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </Field>
+            <AuthField
+              id="email"
+              name="email"
+              label={personal ? 'Email or Connect ID' : 'Work email'}
+              icon={Mail}
+              type={personal ? 'text' : 'email'}
+              autoComplete="email"
+              required
+              placeholder={personal ? 'you@example.com or @your.id' : 'you@company.com'}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onBlur={() => setEmailTouched(true)}
+              state={emailState}
+              error={
+                email.trim()
+                  ? 'That doesn’t look like an email address.'
+                  : 'Enter your email address.'
+              }
+              success="Looks good"
+            />
+            <AuthField
+              id="password"
+              name="password"
+              label="Password"
+              icon={LockKeyhole}
+              type={revealPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              state={tried && !password ? 'invalid' : 'idle'}
+              error="Enter your password."
+              trailing={
+                <EyeToggle shown={revealPassword} onToggle={() => setRevealPassword((v) => !v)} />
+              }
+              labelExtra={
+                <Link
+                  href={
+                    personal
+                      ? `/forgot-password?email=${encodeURIComponent(email.trim())}`
+                      : `/forgot-password?w=${encodeURIComponent(slug.trim().toLowerCase())}&email=${encodeURIComponent(email.trim())}`
+                  }
+                  className="text-label font-semibold text-accent hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              }
+            />
             {mustChange ? (
               <>
                 <Field label="New password" htmlFor="newPassword" hint="At least 12 characters.">
@@ -375,19 +529,40 @@ export default function LoginPage() {
                 </Field>
               </>
             ) : null}
-            <Button type="submit" size="lg" loading={pending} className="mt-2">
+            <CheckRow id="remember" checked={remember} onChange={setRemember}>
+              Remember me on this device
+            </CheckRow>
+            <FormError message={error} testId="login-error" notice={!!choices?.length} />
+            {choices?.length ? (
+              <ul className="grid gap-2" data-testid="workspace-choices">
+                {choices.map((w) => (
+                  <li key={w.slug}>
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => chooseWorkspace(w)}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 text-left transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="flex size-9 items-center justify-center rounded-lg bg-[linear-gradient(135deg,#12825C,#0F6B4F)] text-label font-semibold text-white">
+                          {w.name.slice(0, 1).toUpperCase()}
+                        </span>
+                        <span className="text-label text-text">{w.name}</span>
+                      </span>
+                      <span className="text-meta text-text-subtle">
+                        {w.personal ? 'Personal account' : w.slug}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <SubmitButton pending={pending} done={done}>
               {mustChange ? 'Set new password and sign in' : 'Sign in'}
-            </Button>
+            </SubmitButton>
           </>
         )}
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-label font-normal text-danger"
-          >
-            {error}
-          </p>
-        ) : null}
+        {ssoOnly ? <FormError message={error} testId="login-error" /> : null}
       </form>
     </AuthShell>
   );

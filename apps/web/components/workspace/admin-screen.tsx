@@ -41,10 +41,20 @@ import { MessageEditingAdmin } from './message-editing-admin';
 import type { ModuleId } from './modules';
 import { NetworkPolicyTab } from '../network/admin-policy';
 import { GreetingsAdmin } from './greetings';
+import { SessionPolicyAdmin } from './session-policy-admin';
+import { CelebrationsAdmin } from '../celebrations/celebrations-admin';
 import { FeatureHelp } from '../feature-help';
 
 type Tab =
-  'overview' | 'members' | 'devices' | 'messages' | 'calls' | 'audit' | 'network' | 'greetings';
+  | 'overview'
+  | 'members'
+  | 'devices'
+  | 'messages'
+  | 'calls'
+  | 'audit'
+  | 'network'
+  | 'greetings'
+  | 'celebrations';
 interface Device {
   sessionId: string;
   userId: string;
@@ -114,12 +124,13 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
   const tabs: { id: Tab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'members', label: 'Members' },
-    { id: 'devices', label: 'Devices' },
+    { id: 'devices', label: 'Devices & sessions' },
     { id: 'messages', label: 'Messages' },
     { id: 'calls', label: 'Calls' },
     { id: 'audit', label: 'Audit log' },
     { id: 'network', label: 'SampConnect Network' },
     { id: 'greetings', label: 'Greeting cards' },
+    { id: 'celebrations', label: 'Celebrations' },
   ];
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="admin-screen">
@@ -168,6 +179,8 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
             <NetworkPolicyTab />
           ) : tab === 'greetings' ? (
             <GreetingsAdmin />
+          ) : tab === 'celebrations' ? (
+            <CelebrationsAdmin />
           ) : (
             <AuditTab actorId={auditActor} onClearActor={() => setAuditActor(null)} />
           )}
@@ -483,7 +496,12 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
                 u.status !== 'active' && 'opacity-60',
               )}
             >
-              <Avatar name={u.displayName} src={avatarUrl(u.avatarUrl)} size="sm" />
+              <Avatar
+                name={u.displayName}
+                src={avatarUrl(u.avatarUrl)}
+                size="sm"
+                userId={u.userId}
+              />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-label text-text">
                   {u.displayName} {me ? <span className="text-text-subtle">(you)</span> : null}
@@ -583,6 +601,7 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
 
 function DevicesTab() {
   const api = useAdminApi();
+  const role = useAuth().session?.user.role;
   const [devices, setDevices] = React.useState<Device[] | null>(null);
   const [names, setNames] = React.useState<Map<string, string>>(new Map());
   const [error, setError] = React.useState<string | null>(null);
@@ -607,6 +626,7 @@ function DevicesTab() {
   const active = devices.filter((d) => !d.revokedAt);
   return (
     <div className="grid gap-3">
+      <SessionPolicyAdmin canEdit={role === 'owner' || role === 'admin'} />
       <p className="text-meta text-text-muted">
         {active.length} signed-in device{active.length === 1 ? '' : 's'}. Signing a device out ends
         its session at once; messages already on it stay there until the app next opens.

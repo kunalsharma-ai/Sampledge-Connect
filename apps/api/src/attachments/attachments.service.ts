@@ -362,26 +362,53 @@ export class AttachmentsService {
   /** Upload ticket for status media: not tied to a conversation (`status:<userId>`). */
   async createStatusUpload(
     ctx: TenantContext,
-    req: { fileName: string; mimeType: string; sizeBytes: number },
+    req: {
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      width?: number;
+      height?: number;
+      durationMs?: number;
+    },
+  ): Promise<UploadTicket> {
+    return this.createScopedUpload(ctx, `status:${ctx.userId}`, req);
+  }
+
+  /**
+   * Upload ticket for media that belongs to no conversation, tagged with a scope such as
+   * `status:<userId>` or `post:<userId>` that the owning feature checks before using it.
+   */
+  async createScopedUpload(
+    ctx: TenantContext,
+    scope: string,
+    req: {
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      width?: number;
+      height?: number;
+      durationMs?: number;
+    },
   ): Promise<UploadTicket> {
     await this.rateLimit.consume('upload', `${ctx.tenantId}:${ctx.userId}`);
     const doc = await this.db.for(ctx.tenantId).attachments.insertOne({
-      conversationId: `status:${ctx.userId}`,
+      conversationId: scope,
       uploaderId: ctx.userId,
       fileName: req.fileName,
-      mimeType: req.mimeType.toLowerCase(),
+      // "audio/webm;codecs=opus" from a recorder is stored as "audio/webm", so it plays inline.
+      mimeType: req.mimeType.toLowerCase().split(';')[0]!.trim(),
       sizeBytes: req.sizeBytes,
       storedBytes: null,
       sha256: null,
-      width: null,
-      height: null,
+      width: req.width ?? null,
+      height: req.height ?? null,
       status: 'pending',
       storageKey: null,
       messageId: null,
       createdAt: new Date(),
       completedAt: null,
       recording: null,
-      durationMs: null,
+      durationMs: req.durationMs ?? null,
       callId: null,
       deletedAt: null,
       deletedBy: null,
@@ -406,6 +433,17 @@ export class AttachmentsService {
     }
     const a = await this.db.for(tenantId).attachments.findOne({ _id: id });
     if (!a || a.status !== 'ready' || !a.storageKey || a.deletedAt) throw notFound('Attachment');
+    // Status media: the link only works while its status is still up. Links are handed out
+    // only to people allowed to see the status, and last minutes, not the status's lifetime.
+    if (a.conversationId.startsWith('status:')) {
+      const live = await this.db
+        .for(tenantId)
+        .network_statuses.findOne(
+          { attachmentId: a._id, expiresAt: { $gt: new Date() } },
+          { projection: { _id: 1 } },
+        );
+      if (!live) throw notFound('Attachment');
+    }
     const key = a.storageKey;
     return {
       /** Opens the bytes, optionally an inclusive byte range. */

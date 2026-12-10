@@ -187,6 +187,10 @@ export function RichProfileView({
             {[
               p.handle ? `@${p.handle}` : null,
               p.pronouns,
+              p.degree ? ({ 1: '1st', 2: '2nd', 3: '3rd' } as const)[p.degree] : null,
+              p.degree === 2 && p.mutualConnections
+                ? `${p.mutualConnections} mutual connection${p.mutualConnections === 1 ? '' : 's'}`
+                : null,
               p.mood?.text ? `${p.mood.emoji} ${p.mood.text}` : null,
             ]
               .filter(Boolean)

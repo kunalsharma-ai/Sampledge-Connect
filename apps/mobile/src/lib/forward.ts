@@ -18,9 +18,9 @@ export function forwardSnapshot(m: LocalMessage, from: string | null): Forwarded
   );
 }
 
-/** Forward shows on sent, readable messages that are not polls or call events. */
+/** Forward shows on sent, readable messages (polls go as a fresh copy), not call events. */
 export function canForwardMessage(m: LocalMessage): boolean {
-  return !!m.messageId && !m.deletedAt && !m.poll && m.messageType !== 'system';
+  return !!m.messageId && !m.deletedAt && m.messageType !== 'system';
 }
 
 /**
@@ -31,12 +31,14 @@ export function forwardTargets(
   source: Pick<LocalConversation, 'conversationId' | 'allowForwarding'>,
   all: readonly LocalConversation[],
 ): LocalConversation[] {
-  return all.filter(
+  const ok = all.filter(
     (c) =>
       !c.archivedAt &&
       c.myRole !== null &&
       (source.allowForwarding || c.conversationId === source.conversationId),
   );
+  // My Personal Space first: "save this for later" is the most common forward.
+  return [...ok.filter((c) => c.kind === 'personal'), ...ok.filter((c) => c.kind !== 'personal')];
 }
 
 /** Private channels and groups can turn forwarding off; public channels and DMs always allow it. */

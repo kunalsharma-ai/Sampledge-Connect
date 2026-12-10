@@ -5,7 +5,7 @@
 #
 # Rules this file follows (docker-compose.prod.yml is the same file without `build:`):
 #   - Web traffic is never published: the gateway is reached through the edge proxy. The only
-#     published ports are the call media ports on the gateway (below).
+#     published ports are call media, on livekit and jitsi-jvb (below).
 #   - Every service has a private network named after it. A service joins the network of each
 #     service it talks to, so `mongo` is only reachable from the services on the `mongo`
 #     network, and so on. Nothing else can reach it.
@@ -23,49 +23,23 @@
 #
 # Call media (UDP/TCP) can't go through an HTTP proxy, and a UDP proxy (an Nginx Proxy Manager
 # "stream", nginx `stream`) in front of LiveKit breaks the call setup: it was tested and media
-# never connects. So LiveKit and the Jitsi bridge run inside samp-connect's network
-# (network_mode), and samp-connect publishes their ports directly on the host: TCP 7881,
-# UDP 7882, UDP 3478, UDP 30000-30100 (LiveKit) and UDP 10000 (Jitsi bridge). Open those in
-# the server firewall; nothing else is needed for calls. See docs/deploy.md, "Call media".
+# never connects. So livekit and jitsi-jvb publish their ports directly on the host (a plain
+# port publish keeps the caller's address): TCP 7881, UDP 7882, UDP 3478, UDP 30000-30100
+# (LiveKit) and UDP 10000 (Jitsi bridge). Open those in the server firewall; nothing else is
+# needed for calls. Signalling goes through the gateway: /rtc -> livekit:7880. See
+# docs/deploy.md, "Call media".
 
 services:
-  # Gateway (nginx). Routes HTTP to web, api, livekit and jitsi-web. Config:
-  # deploy/samp-connect/nginx.conf. LiveKit and the Jitsi bridge share its network, so it
-  # also joins the networks those two need (redis, jitsi-prosody) and answers for them as
-  # `livekit` and `jitsi-jvb`.
+  # Gateway (nginx). Routes HTTP to web, api, livekit (/rtc -> livekit:7880) and jitsi-web.
+  # Config: deploy/samp-connect/nginx.conf.
   samp-connect:
     image: registry.sampledge.com/samp-connect/samp-connect:1.0.0
     build: { context: deploy/samp-connect }
     restart: unless-stopped
     env_file: [environment/samp-connect.env]
-    # Call media, published straight on the host (the only published ports in this file).
-    # LiveKit and the Jitsi bridge share this container's network, and callers must reach them
-    # with their own address, so these can't go through the edge proxy or a UDP "stream".
-    # Same number inside and out: LiveKit and the bridge tell callers to use exactly these
-    # ports. To change one, set it in .env and in environment/livekit.env (rtc.tcp_port,
-    # rtc.udp_port, turn.udp_port, turn.relay_range_*) or environment/jitsi-*.env (JVB_PORT).
-    # Open them in the server firewall too; `sh scripts/check-ports.sh` checks they are free.
-    ports:
-      - '${LIVEKIT_TCP_PORT:-7881}:${LIVEKIT_TCP_PORT:-7881}'
-      - '${LIVEKIT_UDP_PORT:-7882}:${LIVEKIT_UDP_PORT:-7882}/udp'
-      - '${LIVEKIT_TURN_PORT:-3478}:${LIVEKIT_TURN_PORT:-3478}/udp'
-      # TURN relay range, for callers behind strict NAT. Below 32768, so it stays clear of the
-      # ports Linux, macOS and Windows hand out to other programs.
-      - '${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30100}:${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30100}/udp'
-      # Jitsi video bridge (nothing answers here without the `jitsi` profile).
-      - '${JITSI_JVB_PORT:-10000}:${JITSI_JVB_PORT:-10000}/udp'
-    networks:
-      samp-connect: {}
-      publicweb: {}
-      web: {}
-      api: {}
-      livekit:
-        aliases: [livekit]
-      redis: {}
-      jitsi-web: {}
-      jitsi-jvb:
-        aliases: [jitsi-jvb]
-      jitsi-prosody: {}
+    # Publishes no port: web traffic arrives over publicweb, call media goes straight to
+    # livekit and jitsi-jvb, which publish their own ports.
+    networks: [samp-connect, publicweb, web, api, livekit, jitsi-web]
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8099/healthz']
       interval: 10s
@@ -121,9 +95,9 @@ services:
       interval: 10s
 
   # Self-hosted SFU for voice/video calls and screen sharing (LiveKit, Apache-2.0). No
-  # third-party media, STUN or TURN service. Runs in samp-connect's network: other services
-  # reach it as livekit:7880 on the `livekit` network, browsers reach signalling at /rtc, and
-  # media arrives on samp-connect's ports (see the top of this file). Set node_ip in
+  # third-party media, STUN or TURN service. Its own container: other services reach it as
+  # livekit:7880 on the `livekit` network, browsers reach signalling at /rtc through the
+  # gateway, and media arrives on the ports it publishes below. Set node_ip in
   # environment/livekit.env to the server's public IP (LAN IP on-premises).
   livekit:
     image: registry.sampledge.com/samp-connect/livekit:1.0.0
@@ -131,9 +105,23 @@ services:
     restart: unless-stopped
     env_file: [environment/livekit.env]
     depends_on:
-      samp-connect: { condition: service_started }
       redis: { condition: service_healthy }
-    network_mode: service:samp-connect
+    # Call media, published straight on the host. Callers must reach LiveKit with their own
+    # address, so these can't go through the edge proxy or a UDP "stream" (tested: media never
+    # connects); a plain port publish keeps it. Same number inside and out: LiveKit tells
+    # callers to use exactly these ports. To change one, set it in .env and in
+    # environment/livekit.env (rtc.tcp_port, rtc.udp_port, turn.udp_port, turn.relay_range_*).
+    # Open them in the server firewall too; `sh scripts/check-ports.sh` checks they are free.
+    ports:
+      - '${LIVEKIT_TCP_PORT:-7881}:${LIVEKIT_TCP_PORT:-7881}'
+      - '${LIVEKIT_UDP_PORT:-7882}:${LIVEKIT_UDP_PORT:-7882}/udp'
+      - '${LIVEKIT_TURN_PORT:-3478}:${LIVEKIT_TURN_PORT:-3478}/udp'
+      # TURN relay range, for callers behind strict NAT. Below 32768, so it stays clear of the
+      # ports Linux, macOS and Windows hand out to other programs.
+      - '${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30100}:${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30100}/udp'
+    # `livekit` network: the gateway (/rtc), api and egress reach it as livekit:7880.
+    # `api`: its webhooks go to api:4000. `redis`: room state.
+    networks: [livekit, api, redis]
 
   # Self-hosted call/meeting recording (LiveKit Egress, Apache-2.0). Joins a call as a hidden
   # participant and writes an MP4/M4A into the shared spool volume. ~2 CPU cores per recording.
@@ -159,7 +147,7 @@ services:
 
   # Jitsi Meet: optional second call engine, branded as SampConnect (docs/jitsi.md). Off unless
   # COMPOSE_PROFILES=jitsi is in .env. Its web side is samp-connect:8000 (own host name on
-  # your edge proxy); the bridge's media is UDP 10000 through the gateway.
+  # your edge proxy); the bridge publishes UDP 10000 for media.
   jitsi-web:
     image: registry.sampledge.com/samp-connect/jitsi-web:1.0.0
     build: { context: deploy/jitsi, dockerfile: web.Dockerfile }
@@ -194,15 +182,18 @@ services:
     profiles: [jitsi]
     restart: unless-stopped
     env_file: [environment/jitsi-jvb.env]
-    depends_on: [samp-connect, jitsi-prosody]
-    # Like LiveKit: media arrives on samp-connect's UDP port, so it shares that network.
-    network_mode: service:samp-connect
+    depends_on: [jitsi-prosody]
+    # Like LiveKit: call media straight on the host, same number inside and out (JVB_PORT in
+    # environment/jitsi-*.env must match JITSI_JVB_PORT in .env). Open it in the firewall.
+    ports:
+      - '${JITSI_JVB_PORT:-10000}:${JITSI_JVB_PORT:-10000}/udp'
+    # jitsi-web reaches the bridge's WebSocket as jitsi-jvb; it signs in to jitsi-prosody.
+    networks: [jitsi-jvb, jitsi-prosody]
 
 networks:
   # One private network per service, named after it. MongoDB's and Redis's are `internal`
   # (no route out of Docker at all); the others need one for outgoing calls (the API to SMTP,
-  # Stripe, AI and push servers; call media back to people). `livekit` and `jitsi-jvb` are
-  # joined by samp-connect on those two services' behalf (they share its network).
+  # Stripe, AI and push servers; call media back to people).
   samp-connect: {}
   web: {}
   api: {}

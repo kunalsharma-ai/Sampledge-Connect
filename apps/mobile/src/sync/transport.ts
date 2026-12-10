@@ -1,9 +1,14 @@
 import {
+  type CallLogFilter,
+  type CallLogPage,
+  type CallLogSummary,
   apiBaseFor,
   apiUrl,
   ERROR_CODES,
   type Appearance,
   type AppearanceState,
+  type LanguageCode,
+  type LanguageState,
   type NetworkSignupRequest,
   type AdminOverview,
   type AuditPage,
@@ -57,6 +62,9 @@ import {
   type ChatThemeId,
   type ChatThemePolicy,
   type ChatThemeState,
+  type ChatThemeChange,
+  type ChatThemeImageUpload,
+  chatThemeChangeRequest,
   type MessageEditHistory,
   type EditPollRequest,
   type UpdateApprovalRequest,
@@ -92,6 +100,8 @@ import {
   type UserStatus,
   type DndSchedule,
   type PresenceInfo,
+  type PresenceSettings,
+  type PresenceView,
   type ListFilesQuery,
   type Conversation,
   type CreateConversationRequest,
@@ -126,6 +136,10 @@ import {
   type SyncResponse,
   type GreetingPolicy,
   type GreetingPolicyState,
+  type ChatBackgroundAdjust,
+  type CallSoundPrefs,
+  type CallServerDiagnostics,
+  type CallDiagnosticSession,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -137,6 +151,10 @@ import type {
 } from './notificationTypes';
 
 import { networkAllows } from '../lib/networkSpace';
+/** Paths the chat spaces calls may use (docs/chat-spaces.md). */
+const CHAT_SPACES_PATH =
+  /^\/v1\/(conversations\/my-|personal-space|reminders|me\/chat-prefs|messages\/[^/]+\/labels)/;
+
 /** Why a request failed, in terms the offline queue can act on. */
 export interface TaskQuery {
   scope: 'mine' | 'created' | 'conversation' | 'all';
@@ -199,6 +217,11 @@ export interface StatusMediaMeta {
   mimeType: string;
   sizeBytes: number;
 }
+export interface PostMediaMeta extends StatusMediaMeta {
+  durationMs?: number;
+  width?: number;
+  height?: number;
+}
 export type NetworkMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface DeviceRegistration {
   deviceId: string;
@@ -228,8 +251,19 @@ export interface ApiTransport {
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Someone's card as a vCard (text), for Save contact. */
   scanVcard(code: string): Promise<string>;
+  /** Calendar & Meetings (`/v1/schedule/...`, `/v1/booking-pages/...`). */
+  schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
+  celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /**
+   * Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md): /v1/conversations/my-*,
+   * /v1/personal-space, /v1/reminders, /v1/me/chat-prefs, /v1/messages/:id/labels.
+   */
+  chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
   uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string>;
+  /** Uploads a post's photo, video, audio or document (works from a work session too). */
+  uploadPostMedia(meta: PostMediaMeta, localUri: string): Promise<string>;
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck>;
   sync(req: SyncRequest): Promise<SyncResponse>;
   ackReceipt(req: AckReceiptRequest): Promise<Receipt>;
@@ -262,9 +296,18 @@ export interface ApiTransport {
   /** Your chat theme, the organization's rules and the theme in effect. */
   getChatTheme(): Promise<ChatThemeState>;
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState>;
+  /** One change to your chat themes (all chats, one chat, My themes, favourites). */
+  changeChatTheme(change: ChatThemeChange): Promise<ChatThemeState>;
+  /** Uploads a prepared JPEG for one of your own themes. */
+  uploadChatThemeImage(localUri: string): Promise<ChatThemeImageUpload>;
+  /** An absolute address for an API path (pictures in your own themes). */
+  mediaUrl(path: string): string;
   /** Your app palette and light/dark mode, synced across devices (null until chosen). */
   getAppearance(): Promise<AppearanceState>;
   setAppearance(a: Appearance): Promise<AppearanceState>;
+  /** Your app language, synced across devices (null: follow each device). */
+  getLanguage(): Promise<LanguageState>;
+  setLanguage(language: LanguageCode | null): Promise<LanguageState>;
   /** Owners and admins: the default theme and which themes people may choose. */
   setChatThemePolicy(policy: ChatThemePolicy): Promise<ChatThemeState>;
   /** The organization's message editing rules and what they mean for you. */
@@ -287,6 +330,12 @@ export interface ApiTransport {
   uploadCallBackground(localUri: string, name?: string): Promise<CallBackgroundState>;
   removeCallBackgroundImage(imageId?: string): Promise<CallBackgroundState>;
   setCallAppearance(appearance: CallAppearance): Promise<CallBackgroundState>;
+  /** My ringtones and call sound settings (same on every device). */
+  getCallSounds(): Promise<CallSoundPrefs>;
+  setCallSounds(prefs: CallSoundPrefs): Promise<CallSoundPrefs>;
+  /** "Test calls": the server's checks, and a private test room on the call server. */
+  callDiagnostics(): Promise<CallServerDiagnostics>;
+  callDiagnosticSession(): Promise<CallDiagnosticSession>;
   addOrganizationCallBackground(localUri: string, name?: string): Promise<CallBackgroundState>;
   removeOrganizationCallBackground(imageId: string): Promise<CallBackgroundState>;
   /** Owners and admins: the organization default and whether the company background is required. */
@@ -303,6 +352,8 @@ export interface ApiTransport {
   chatExportAccess(conversationId: string): Promise<ChatExportAccess>;
   /** Saves the conversation as PDF, Word or text on this device; returns where. */
   exportChat(conversationId: string, req: ChatExportRequest, fileName: string): Promise<string>;
+  /** Analytics & Insights report (PDF, Excel or CSV) for a query string; returns the file. */
+  insightsReport(query: string, fileName: string): Promise<string>;
   activeCalls(): Promise<Call[]>;
   getCall(callId: string): Promise<Call>;
   startCall(conversationId: string, media: CallMedia): Promise<CallJoinResponse>;
@@ -340,12 +391,26 @@ export interface ApiTransport {
   setWorkingHours(hours: WorkingHours): Promise<WorkingHours>;
   /** Recordings library, newest first; page with `before` = the previous page's nextBefore. */
   listRecordings(q: RecordingsQuery): Promise<RecordingList>;
+  /** GET /v1/calls/history: your call log (both call engines), newest first. */
+  callLog(q: { filter: CallLogFilter; before?: string; limit?: number }): Promise<CallLogPage>;
+  /** GET /v1/calls/history/summary: missed calls since Calls was last opened. */
+  callLogSummary(): Promise<CallLogSummary>;
+  /** POST /v1/calls/history/seen: clears the missed-calls badge on every device. */
+  callLogSeen(): Promise<CallLogSummary>;
+  /** POST /v1/calls/history/remove: takes calls off your own log. */
+  callLogRemove(callIds: string[]): Promise<CallLogSummary>;
+  /** POST /v1/calls/history/clear: empties your call log. */
+  callLogClear(): Promise<CallLogSummary>;
   /** GET /v1/files: every file in conversations you can read, newest first. */
   listFiles(q: ListFilesQuery): Promise<FileList>;
   /** PUT /v1/me/status: replaces your availability and custom status. */
   setStatus(status: UserStatus): Promise<PresenceInfo>;
   /** PUT /v1/me/dnd-schedule: replaces your quiet hours. */
   setDndSchedule(schedule: DndSchedule): Promise<PresenceInfo>;
+  /** Presence of these people as you may see it (docs/presence.md). */
+  lookupPresence(userIds: string[]): Promise<PresenceView[]>;
+  getPresenceSettings(): Promise<PresenceSettings>;
+  setPresenceSettings(s: PresenceSettings): Promise<PresenceSettings>;
   /** Pins or unpins for everyone in the conversation; returns the updated message. */
   pinMessage(messageId: string, pinned: boolean): Promise<Message>;
   /** Messages you saved for later, newest first. */
@@ -368,6 +433,11 @@ export interface ApiTransport {
   setPostingPolicy(conversationId: string, policy: PostingPolicy): Promise<Conversation>;
   /** PUT /v1/conversations/:id/forwarding (private channels and groups). */
   setForwarding(conversationId: string, allowed: boolean): Promise<Conversation>;
+  /** PUT (or with null, DELETE) /v1/conversations/:id/background: the shared chat picture. */
+  setConversationBackground(
+    conversationId: string,
+    body: { attachmentId: string; adjust: ChatBackgroundAdjust } | null,
+  ): Promise<Conversation>;
   listTasks(q: TaskQuery): Promise<Task[]>;
   getTask(taskId: string): Promise<Task>;
   createTask(req: CreateTaskRequest): Promise<Task>;
@@ -484,7 +554,8 @@ export interface DirectoryUser {
   role: string;
   title: string | null;
   status: string;
-  presence?: string;
+  /** Live presence as you may see it (null = hidden from you). */
+  presence?: PresenceView | null;
   /** Profile photo as a full URL (resolved against the server address), or null for initials. */
   avatarUrl?: string | null;
   department?: string | null;
@@ -556,6 +627,12 @@ export class HttpTransport implements ApiTransport {
   }
 
   /** Help center queries (`/v1/support/...`). */
+  schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!path.startsWith('/v1/schedule/') && !path.startsWith('/v1/booking-pages/'))
+      throw new Error(`Not a calendar path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!path.startsWith('/v1/support/')) throw new Error(`Not a support path: ${path}`);
     return this.request<T>(method, path, body);
@@ -577,6 +654,30 @@ export class HttpTransport implements ApiTransport {
     });
     if (!res.ok) throw new TransportError(`HTTP ${res.status}`, 'api', 'NOT_FOUND');
     return res.text();
+  }
+
+  /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
+  celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!path.startsWith('/v1/celebrations/')) throw new Error(`Not a celebrations path: ${path}`);
+    // Photos (people, cards, certificates) come as API paths; the phone needs them absolute.
+    const abs = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(abs);
+      if (!v || typeof v !== 'object') return v;
+      const o: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v as Record<string, unknown>))
+        o[k] =
+          typeof x === 'string' && /(avatarUrl|imageUrl|photoUrl)$/i.test(k) && x.startsWith('/')
+            ? apiUrl(this.base, x)
+            : abs(x);
+      return o;
+    };
+    return this.request<T>(method, path, body).then((r) => abs(r) as T);
+  }
+
+  /** Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md). */
+  chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!CHAT_SPACES_PATH.test(path)) throw new Error(`Not a chat spaces path: ${path}`);
+    return this.request<T>(method, path, body);
   }
 
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck> {
@@ -617,6 +718,17 @@ export class HttpTransport implements ApiTransport {
     await this.request(
       'POST',
       `/v1/uploads/${encodeURIComponent(ticket.uploadId)}/complete`,
+      undefined,
+    );
+    return ticket.uploadId;
+  }
+
+  async uploadPostMedia(meta: PostMediaMeta, localUri: string): Promise<string> {
+    const ticket = await this.request<UploadTicket>('POST', '/v1/network/posts/uploads', meta);
+    await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
+    await this.request(
+      'POST',
+      `/v1/network/posts/uploads/${encodeURIComponent(ticket.uploadId)}/complete`,
       undefined,
     );
     return ticket.uploadId;
@@ -793,8 +905,30 @@ export class HttpTransport implements ApiTransport {
     return this.request('PUT', '/v1/me/appearance', a);
   }
 
+  getLanguage(): Promise<LanguageState> {
+    return this.request('GET', '/v1/me/language', undefined);
+  }
+
+  setLanguage(language: LanguageCode | null): Promise<LanguageState> {
+    return this.request('PUT', '/v1/me/language', { language });
+  }
+
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState> {
     return this.request('PUT', '/v1/me/chat-theme', { themeId });
+  }
+
+  changeChatTheme(change: ChatThemeChange): Promise<ChatThemeState> {
+    const r = chatThemeChangeRequest(change);
+    return this.request(r.method, r.path, r.body);
+  }
+
+  async uploadChatThemeImage(localUri: string): Promise<ChatThemeImageUpload> {
+    const body = await this.putRaw('/v1/me/chat-theme-images', localUri, 'image/jpeg', 'POST');
+    return JSON.parse(body) as ChatThemeImageUpload;
+  }
+
+  mediaUrl(path: string): string {
+    return apiUrl(this.base, path);
   }
 
   setChatThemePolicy(policy: ChatThemePolicy): Promise<ChatThemeState> {
@@ -862,6 +996,22 @@ export class HttpTransport implements ApiTransport {
         : '/v1/me/call-background/image',
       undefined,
     ).then((s) => this.withBackgroundUrl(s));
+  }
+
+  getCallSounds(): Promise<CallSoundPrefs> {
+    return this.request('GET', '/v1/me/call-sounds', undefined);
+  }
+
+  setCallSounds(prefs: CallSoundPrefs): Promise<CallSoundPrefs> {
+    return this.request('PUT', '/v1/me/call-sounds', prefs);
+  }
+
+  callDiagnostics(): Promise<CallServerDiagnostics> {
+    return this.request('GET', '/v1/me/call-diagnostics', undefined);
+  }
+
+  callDiagnosticSession(): Promise<CallDiagnosticSession> {
+    return this.request('POST', '/v1/me/call-diagnostics/session', undefined);
   }
 
   setCallAppearance(appearance: CallAppearance): Promise<CallBackgroundState> {
@@ -956,6 +1106,10 @@ export class HttpTransport implements ApiTransport {
       `/v1/conversations/${encodeURIComponent(conversationId)}/export`,
       undefined,
     );
+  }
+
+  insightsReport(query: string, fileName: string): Promise<string> {
+    return this.document(`/v1/network/insights/report?${query}`, 'GET', undefined, fileName);
   }
 
   exportChat(conversationId: string, req: ChatExportRequest, fileName: string): Promise<string> {
@@ -1139,12 +1293,51 @@ export class HttpTransport implements ApiTransport {
     return this.request('GET', `/v1/recordings?${p.toString()}`, undefined);
   }
 
+  callLog(q: { filter: CallLogFilter; before?: string; limit?: number }): Promise<CallLogPage> {
+    const p = new URLSearchParams({ filter: q.filter, limit: String(q.limit ?? 40) });
+    if (q.before) p.set('before', q.before);
+    return this.request('GET', `/v1/calls/history?${p.toString()}`, undefined);
+  }
+
+  callLogSummary(): Promise<CallLogSummary> {
+    return this.request('GET', '/v1/calls/history/summary', undefined);
+  }
+
+  callLogSeen(): Promise<CallLogSummary> {
+    return this.request('POST', '/v1/calls/history/seen', {});
+  }
+
+  callLogRemove(callIds: string[]): Promise<CallLogSummary> {
+    return this.request('POST', '/v1/calls/history/remove', { callIds });
+  }
+
+  callLogClear(): Promise<CallLogSummary> {
+    return this.request('POST', '/v1/calls/history/clear', {});
+  }
+
   setStatus(status: UserStatus): Promise<PresenceInfo> {
     return this.request('PUT', '/v1/me/status', status);
   }
 
   setDndSchedule(schedule: DndSchedule): Promise<PresenceInfo> {
     return this.request('PUT', '/v1/me/dnd-schedule', schedule);
+  }
+
+  lookupPresence(userIds: string[]): Promise<PresenceView[]> {
+    const q = userIds.map(encodeURIComponent).join(',');
+    return this.request<{ items: PresenceView[] }>(
+      'GET',
+      `/v1/presence?userIds=${q}`,
+      undefined,
+    ).then((r) => r.items);
+  }
+
+  getPresenceSettings(): Promise<PresenceSettings> {
+    return this.request('GET', '/v1/me/presence-settings', undefined);
+  }
+
+  setPresenceSettings(s: PresenceSettings): Promise<PresenceSettings> {
+    return this.request('PUT', '/v1/me/presence-settings', s);
   }
 
   listFiles(q: ListFilesQuery): Promise<FileList> {
@@ -1428,6 +1621,17 @@ export class HttpTransport implements ApiTransport {
     );
   }
 
+  setConversationBackground(
+    conversationId: string,
+    body: { attachmentId: string; adjust: ChatBackgroundAdjust } | null,
+  ): Promise<Conversation> {
+    return this.request(
+      body ? 'PUT' : 'DELETE',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/background`,
+      body ?? undefined,
+    );
+  }
+
   setForwarding(conversationId: string, allowed: boolean): Promise<Conversation> {
     return this.request(
       'PUT',
@@ -1665,7 +1869,11 @@ export class NoServerTransport implements ApiTransport {
   support = async <T>(): Promise<T> => this.fail();
   scan = async <T>(): Promise<T> => this.fail();
   scanVcard = async (): Promise<string> => this.fail();
+  schedule = async <T>(): Promise<T> => this.fail();
+  celebrations = async <T>(): Promise<T> => this.fail();
+  chatSpaces = async <T>(): Promise<T> => this.fail();
   uploadStatusMedia = async (): Promise<string> => this.fail();
+  uploadPostMedia = async (): Promise<string> => this.fail();
   sendMessage = async (): Promise<SendMessageAck> => this.fail();
   sync = async (): Promise<SyncResponse> => this.fail();
   ackReceipt = async (): Promise<Receipt> => this.fail();
@@ -1713,9 +1921,17 @@ export class NoServerTransport implements ApiTransport {
   getWorkingHours = async (): Promise<WorkingHours> => this.fail();
   setWorkingHours = async (): Promise<WorkingHours> => this.fail();
   listRecordings = async (): Promise<RecordingList> => this.fail();
+  callLog = async (): Promise<CallLogPage> => this.fail();
+  callLogSummary = async (): Promise<CallLogSummary> => this.fail();
+  callLogSeen = async (): Promise<CallLogSummary> => this.fail();
+  callLogRemove = async (): Promise<CallLogSummary> => this.fail();
+  callLogClear = async (): Promise<CallLogSummary> => this.fail();
   listFiles = async (): Promise<FileList> => this.fail();
   setStatus = async (): Promise<PresenceInfo> => this.fail();
   setDndSchedule = async (): Promise<PresenceInfo> => this.fail();
+  lookupPresence = async (): Promise<PresenceView[]> => this.fail();
+  getPresenceSettings = async (): Promise<PresenceSettings> => this.fail();
+  setPresenceSettings = async (): Promise<PresenceSettings> => this.fail();
   deleteRecording = async (): Promise<void> => this.fail();
   pinMessage = async (): Promise<Message> => this.fail();
   listBookmarks = async (): Promise<Bookmark[]> => this.fail();
@@ -1731,6 +1947,7 @@ export class NoServerTransport implements ApiTransport {
   sendScheduledNow = async (): Promise<ScheduledMessage> => this.fail();
   setPostingPolicy = async (): Promise<Conversation> => this.fail();
   setForwarding = async (): Promise<Conversation> => this.fail();
+  setConversationBackground = async (): Promise<Conversation> => this.fail();
   listTasks = async (): Promise<Task[]> => this.fail();
   getTask = async (): Promise<Task> => this.fail();
   createTask = async (): Promise<Task> => this.fail();
@@ -1778,8 +1995,13 @@ export class NoServerTransport implements ApiTransport {
   getChatTheme = async (): Promise<ChatThemeState> => this.fail();
   getAppearance = async (): Promise<AppearanceState> => this.fail();
   setAppearance = async (): Promise<AppearanceState> => this.fail();
+  getLanguage = async (): Promise<LanguageState> => this.fail();
+  setLanguage = async (): Promise<LanguageState> => this.fail();
   setChatTheme = async (): Promise<ChatThemeState> => this.fail();
   setChatThemePolicy = async (): Promise<ChatThemeState> => this.fail();
+  changeChatTheme = async (): Promise<ChatThemeState> => this.fail();
+  uploadChatThemeImage = async (): Promise<ChatThemeImageUpload> => this.fail();
+  mediaUrl = (path: string): string => path;
   getMessageEditing = async (): Promise<MessageEditingState> => this.fail();
   setMessageEditing = async (): Promise<MessageEditingState> => this.fail();
   messageHistory = async (): Promise<MessageEditHistory> => this.fail();
@@ -1793,6 +2015,10 @@ export class NoServerTransport implements ApiTransport {
   uploadCallBackground = async (): Promise<CallBackgroundState> => this.fail();
   removeCallBackgroundImage = async (): Promise<CallBackgroundState> => this.fail();
   setCallAppearance = async (): Promise<CallBackgroundState> => this.fail();
+  getCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
+  setCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
+  callDiagnostics = async (): Promise<CallServerDiagnostics> => this.fail();
+  callDiagnosticSession = async (): Promise<CallDiagnosticSession> => this.fail();
   addOrganizationCallBackground = async (): Promise<CallBackgroundState> => this.fail();
   removeOrganizationCallBackground = async (): Promise<CallBackgroundState> => this.fail();
   setCallBackgroundPolicy = async (): Promise<CallBackgroundState> => this.fail();
@@ -1806,6 +2032,7 @@ export class NoServerTransport implements ApiTransport {
   downloadMinutes = async (): Promise<string> => this.fail();
   chatExportAccess = async (): Promise<ChatExportAccess> => this.fail();
   exportChat = async (): Promise<string> => this.fail();
+  insightsReport = async (): Promise<string> => this.fail();
   lobbyDecision = async (): Promise<Call> => this.fail();
   guestLink = async (): Promise<{ url: string }> => this.fail();
   resendGuestInvite = async (): Promise<void> => this.fail();
@@ -1858,6 +2085,9 @@ export function withAbsoluteMedia<T>(value: T, baseUrl: string): T {
         out[k] = { ...m, url: m.url.startsWith('/') ? apiUrl(baseUrl, m.url) : m.url };
       } else if ((k === 'avatarUrl' || k === 'actorAvatarUrl') && typeof x === 'string')
         out[k] = x.startsWith('/') ? apiUrl(baseUrl, x) : x;
+      // Post files (media[], cover, download links): signed API paths.
+      else if (k === 'url' && typeof x === 'string' && x.startsWith('/v1/'))
+        out[k] = apiUrl(baseUrl, x);
       else out[k] = walk(x);
     }
     return out;

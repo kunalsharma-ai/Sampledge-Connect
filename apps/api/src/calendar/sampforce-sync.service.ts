@@ -1,0 +1,1210 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationShutdown,
+  type OnModuleInit,
+} from '@nestjs/common';
+import type { Db } from 'mongodb';
+import type { Redis } from 'ioredis';
+import {
+  CreateCalendarApiKeySchema,
+  DEFAULT_WORKING_HOURS,
+  SAMPFORCE_MAX_BUSY,
+  SAMPFORCE_PROVIDER,
+  SAMPFORCE_PROVIDER_ID,
+  SAMPFORCE_WEBHOOK_RETRY_SECONDS,
+  SampforceBlockPutSchema,
+  SampforceBusyQuerySchema,
+  SampforceEventPutSchema,
+  calendarCategories,
+  type CalendarAdminOverview,
+  type CalendarApiKey,
+  type CalendarApiKeyIssued,
+  type CalendarPrefs,
+  type CalendarSyncSummary,
+  type IntegrationValues,
+  type SampforceBusyItem,
+  type SampforceWebhookEvent,
+} from '@sampledge/contracts';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { AppError, notFound, parse } from '../common/errors.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import type {
+  CalendarKeyDoc,
+  CalendarWebhookDoc,
+  MeetingCalDoc,
+  MeetingDoc,
+  UserDoc,
+} from '../database/documents.js';
+import { MONGO_DB } from '../database/database.module.js';
+import { TenantDb, newId } from '../database/tenant-db.js';
+import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
+import { GuestsService } from '../meetings/guests.service.js';
+import { MeetingsService } from '../meetings/meetings.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { REDIS, RateLimitService } from '../redis/redis.module.js';
+import { signPayload } from '../integrations/signing.js';
+import { CalendarBus, type MeetingChange } from './calendar-bus.js';
+import { holidayInstants } from './availability.js';
+
+const WORKER_MS = 5_000;
+const SEND_TIMEOUT_MS = 8_000;
+const MAX_ATTEMPTS = SAMPFORCE_WEBHOOK_RETRY_SECONDS.length;
+const KEY_RE = /^sck_([0-9a-f]{24})_([A-Za-z0-9_-]{43})$/;
+
+export interface SampforceConfig {
+  enabled: boolean;
+  webhookUrl: string;
+  secret: string;
+  calendarOwner: string | null;
+  invitations: 'sampforce' | 'sampconnect';
+  syncScope: 'clients' | 'all';
+  shareBusyTitles: boolean;
+}
+
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+
+/** Category for a SampForce meeting type ("Demo", "Follow up"...). */
+function categoryFor(type: string | null | undefined): string {
+  const t = (type ?? '').toLowerCase();
+  if (!t) return 'sales';
+  if (t.includes('demo')) return 'demo';
+  if (t.includes('discover') || t.includes('intro')) return 'discovery';
+  if (t.includes('follow')) return 'follow_up';
+  if (t.includes('vendor')) return 'vendor';
+  if (t.includes('interview')) return 'interview';
+  if (t.includes('internal') || t.includes('team')) return 'internal';
+  if (t.includes('business')) return 'business';
+  return 'sales';
+}
+
+const validZone = (tz: string | null | undefined) => {
+  if (!tz) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Two-way calendar sync with SampForce (SampForce contract version 2).
+ *
+ * In: SampForce calls /v1/calendar/* with a Bearer API key issued here (one or more per
+ * organization, stored hashed). PUT/DELETE events and blocks are applied as the organizer
+ * would make them, and are never sent back (no loops).
+ *
+ * Out: changes people make in SampConnect go to SampForce's webhook address through an
+ * outbox (`calendar_webhooks`): signed with X-Sampforce-Signature, a unique delivery id, a
+ * growing revision per event, retried 8 times over about 13 hours, then "Retry" by hand.
+ * Every call both ways is written to `calendar_sync_log` (kept 90 days).
+ */
+@Injectable()
+export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown {
+  private readonly log = new Logger('SampforceSync');
+  private timer: NodeJS.Timeout | null = null;
+  private delivering = false;
+  private again = false;
+  /** Deliveries in flight (tests await them with flush()). */
+  private readonly pending = new Set<Promise<unknown>>();
+
+  constructor(
+    private readonly db: TenantDb,
+    @Inject(MONGO_DB) private readonly rawDb: Db,
+    @Inject(REDIS) private readonly redis: Redis,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly settings: IntegrationSettingsService,
+    private readonly meetings: MeetingsService,
+    private readonly guests: GuestsService,
+    private readonly bus: CalendarBus,
+    private readonly realtime: RealtimePublisher,
+    private readonly notifications: NotificationsService,
+    private readonly rateLimit: RateLimitService,
+  ) {}
+
+  onModuleInit() {
+    this.settings.register(SAMPFORCE_PROVIDER, {
+      // A signed `ping` to the webhook address, exactly as real deliveries are sent.
+      test: async (v) => {
+        const url = String(v.webhookUrl ?? '');
+        const secret = String(v.signingSecret ?? '');
+        if (!url || !secret)
+          return { ok: false, message: 'Fill in the webhook address and secret' };
+        const body = JSON.stringify({
+          id: `scd_${newId()}`,
+          event: 'ping',
+          createdAt: new Date().toISOString(),
+          data: {},
+        });
+        const r = await this.post(url, secret, body);
+        return r.ok
+          ? { ok: true, message: `SampForce answered ${r.status} to a signed ping` }
+          : { ok: false, message: r.error ?? `SampForce answered ${r.status}` };
+      },
+    });
+    this.bus.onMeeting((c) => this.onMeeting(c));
+    this.bus.onBusy((tenantId) => void this.busyChanged(tenantId));
+    if (this.cfg.NODE_ENV === 'test') return;
+    this.timer = setInterval(() => void this.deliverDue(), WORKER_MS);
+    this.timer.unref();
+  }
+
+  onApplicationShutdown() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /** Waits for deliveries started in the background (tests). */
+  async flush() {
+    while (this.pending.size) await Promise.allSettled([...this.pending]);
+  }
+
+  private track<T>(p: Promise<T>) {
+    this.pending.add(p);
+    void p.finally(() => this.pending.delete(p));
+    return p;
+  }
+
+  // ---------- configuration ----------
+
+  async config(tenantId: string): Promise<SampforceConfig | null> {
+    const r = await this.settings.get(tenantId, SAMPFORCE_PROVIDER_ID);
+    if (!r) return null;
+    const v: IntegrationValues = r.values;
+    return {
+      enabled: r.enabled && !!v.webhookUrl && !!v.signingSecret,
+      webhookUrl: String(v.webhookUrl ?? ''),
+      secret: String(v.signingSecret ?? ''),
+      calendarOwner: v.calendarOwner ? String(v.calendarOwner).toLowerCase() : null,
+      invitations: v.invitations === 'sampconnect' ? 'sampconnect' : 'sampforce',
+      syncScope: v.syncScope === 'all' ? 'all' : 'clients',
+      shareBusyTitles: v.shareBusyTitles === true,
+    };
+  }
+
+  /** Whose calendar is the company calendar: the configured person, else the owner. */
+  async owner(tenantId: string, cfg?: SampforceConfig | null): Promise<UserDoc> {
+    const t = this.db.for(tenantId);
+    const c = cfg === undefined ? await this.config(tenantId) : cfg;
+    if (c?.calendarOwner) {
+      const u = await t.users.findOne({ email: c.calendarOwner, status: 'active' });
+      if (u) return u;
+    }
+    const m = await t.memberships.findOne({ role: 'owner' }, { sort: { _id: 1 } });
+    const u = m ? await t.users.findOne({ _id: m.userId, status: 'active' }) : null;
+    if (u) return u;
+    const any = await t.users.findOne({ status: 'active' }, { sort: { _id: 1 } });
+    if (!any) throw new AppError('UNAVAILABLE', 'This organization has no active people');
+    return any;
+  }
+
+  private async hoursOf(tenantId: string, userId: string) {
+    const s = await this.db.for(tenantId).user_settings.findOne({ userId });
+    return {
+      hours: s?.workingHours ?? DEFAULT_WORKING_HOURS,
+      prefs: (s?.calendar as CalendarPrefs | undefined) ?? null,
+    };
+  }
+
+  private webBase() {
+    return (this.cfg.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+  }
+
+  /** The room link: the client's personal join link, else the in-app meeting link. */
+  joinUrl(tenantId: string, m: MeetingDoc): string {
+    const g = m.guests?.[0];
+    if (g) return this.guests.joinUrl(tenantId, m, g);
+    return `${this.webBase()}/app?meeting=${m._id}`;
+  }
+
+  // ---------- API keys ----------
+
+  private keyDto(k: CalendarKeyDoc): CalendarApiKey {
+    return {
+      keyId: k._id,
+      name: k.name,
+      prefix: k.prefix,
+      createdAt: k.createdAt.toISOString(),
+      createdBy: k.createdBy,
+      lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
+      revokedAt: k.revokedAt?.toISOString() ?? null,
+    };
+  }
+
+  async issueKey(ctx: TenantContext, input: unknown): Promise<CalendarApiKeyIssued> {
+    const { name } = parse(CreateCalendarApiKeySchema, input ?? {});
+    const id = newId();
+    const key = `sck_${id}_${randomBytes(32).toString('base64url')}`;
+    const doc = await this.db.for(ctx.tenantId).calendar_keys.insertOne({
+      _id: id,
+      name,
+      prefix: key.slice(0, 14),
+      hash: sha(key),
+      createdBy: ctx.userId,
+      createdAt: new Date(),
+      lastUsedAt: null,
+      revokedAt: null,
+    });
+    await this.writeLog(
+      ctx.tenantId,
+      'in',
+      'API key created',
+      true,
+      null,
+      `Key ${doc.prefix}… (${name})`,
+    );
+    return { ...this.keyDto(doc), key };
+  }
+
+  async listKeys(tenantId: string): Promise<CalendarApiKey[]> {
+    const docs = await this.db
+      .for(tenantId)
+      .calendar_keys.find({}, { sort: { createdAt: -1 }, limit: 50 })
+      .toArray();
+    return docs.map((k) => this.keyDto(k));
+  }
+
+  async revokeKey(ctx: TenantContext, keyId: string) {
+    const r = await this.db
+      .for(ctx.tenantId)
+      .calendar_keys.updateOne(
+        { _id: keyId, revokedAt: null },
+        { $set: { revokedAt: new Date() } },
+      );
+    if (!r.matchedCount) throw notFound('API key');
+    await this.writeLog(ctx.tenantId, 'in', 'API key revoked', true, null, `Key ${keyId}`);
+    return { revoked: true };
+  }
+
+  /** `Authorization: Bearer sck_<id>_<secret>` → the organization. */
+  async authenticate(header: string | undefined): Promise<{ tenantId: string; keyId: string }> {
+    const m = /^Bearer\s+(\S+)$/i.exec(header ?? '');
+    const parts = m ? KEY_RE.exec(m[1]!) : null;
+    if (!m || !parts) throw new AppError('UNAUTHENTICATED', 'Missing or malformed API key');
+    const key = m[1]!;
+    const doc = await this.rawDb
+      .collection<CalendarKeyDoc>('calendar_keys')
+      .findOne({ _id: parts[1]! });
+    const want = Buffer.from(doc?.hash ?? '0'.repeat(64), 'hex');
+    const got = Buffer.from(sha(key), 'hex');
+    if (!doc || !timingSafeEqual(want, got))
+      throw new AppError('UNAUTHENTICATED', 'Unknown API key');
+    if (doc.revokedAt) throw new AppError('FORBIDDEN', 'This API key was revoked');
+    await this.rateLimit.consume('calendar_api', doc._id);
+    if (!doc.lastUsedAt || Date.now() - doc.lastUsedAt.getTime() > 60_000)
+      void this.rawDb
+        .collection<CalendarKeyDoc>('calendar_keys')
+        .updateOne({ _id: doc._id }, { $set: { lastUsedAt: new Date() } })
+        .catch(() => undefined);
+    return { tenantId: doc.tenantId, keyId: doc._id };
+  }
+
+  // ---------- SampForce calls us ----------
+
+  async health(tenantId: string) {
+    const cfg = await this.config(tenantId);
+    const owner = await this.owner(tenantId, cfg);
+    const tenant = await this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1 } });
+    const { hours } = await this.hoursOf(tenantId, owner._id);
+    await this.writeLog(tenantId, 'in', 'GET health', true, 200, 'Connection check');
+    return {
+      calendar: {
+        id: owner.email,
+        name: `${tenant?.name ?? 'SampConnect'} · ${owner.displayName}`,
+        timeZone: hours.timeZone,
+      },
+    };
+  }
+
+  /** Every busy time in the range: meetings, blocks, holidays. */
+  async busy(tenantId: string, query: unknown): Promise<{ busy: SampforceBusyItem[] }> {
+    const q = parse(SampforceBusyQuerySchema, query);
+    const from = new Date(q.from);
+    const to = new Date(q.to);
+    if (to <= from || to.getTime() - from.getTime() > 400 * 86_400_000)
+      throw new AppError('VALIDATION_FAILED', 'to must be after from (at most 400 days)');
+    const cfg = await this.config(tenantId);
+    const t = this.db.for(tenantId);
+    const wanted = (q.calendar ?? '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const company = wanted.length === 0 || wanted.every((w) => w === 'company');
+    const people: UserDoc[] = company
+      ? [await this.owner(tenantId, cfg)]
+      : await t.users.find({ email: { $in: wanted }, status: 'active' }).toArray();
+    const ids = people.map((p) => p._id);
+    const emailOf = new Map(people.map((p) => [p._id, p.email]));
+    const [meetings, blocks] = await Promise.all([
+      t.meetings
+        .find(
+          {
+            status: 'scheduled',
+            'attendees.userId': { $in: ids },
+            startsAt: { $lt: to },
+            endsAt: { $gt: from },
+          },
+          { sort: { startsAt: 1 }, limit: SAMPFORCE_MAX_BUSY },
+        )
+        .toArray(),
+      t.calendar_blocks
+        .find(
+          {
+            $or: [{ userId: { $in: ids } }, { userId: null }],
+            startsAt: { $lt: to },
+            endsAt: { $gt: from },
+          },
+          { sort: { startsAt: 1 }, limit: SAMPFORCE_MAX_BUSY },
+        )
+        .toArray(),
+    ]);
+    const out: SampforceBusyItem[] = [];
+    const person = (id: string | null) => (company ? {} : { person: id ? emailOf.get(id) : '' });
+    for (const m of meetings)
+      for (const a of m.attendees)
+        if (emailOf.has(a.userId) && a.response !== 'declined')
+          out.push({
+            id: m._id,
+            start: m.startsAt.toISOString(),
+            end: m.endsAt.toISOString(),
+            ...(cfg?.shareBusyTitles || m.cal?.sampforce?.id ? { title: m.title } : {}),
+            ...(m.cal?.sampforce?.id ? { sampforceId: m.cal.sampforce.id } : {}),
+            ...person(a.userId),
+          });
+    for (const b of blocks)
+      out.push({
+        id: b._id,
+        start: b.startsAt.toISOString(),
+        end: b.endsAt.toISOString(),
+        ...(b.allDay ? { allDay: true } : {}),
+        ...(cfg?.shareBusyTitles || b.sampforceBlockId ? { title: b.title } : {}),
+        ...(b.sampforceBlockId ? { sampforceBlockId: b.sampforceBlockId } : {}),
+        ...(company ? {} : { person: b.userId ? (emailOf.get(b.userId) ?? '') : '' }),
+      });
+    for (const p of people) {
+      const a = await this.hoursOf(tenantId, p._id);
+      for (const h of holidayInstants(a, from.getTime(), to.getTime()))
+        out.push({
+          id: `holiday:${p._id}:${h.date}`,
+          start: h.startsAt.toISOString(),
+          end: h.endsAt.toISOString(),
+          allDay: true,
+          ...(cfg?.shareBusyTitles ? { title: h.label } : {}),
+          ...person(p._id),
+        });
+    }
+    out.sort((x, y) => x.start.localeCompare(y.start));
+    return { busy: out.slice(0, SAMPFORCE_MAX_BUSY) };
+  }
+
+  private async withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    for (let i = 0; i < 40; i++) {
+      if ((await this.redis.set(key, '1', 'PX', 15_000, 'NX')) === 'OK') {
+        try {
+          return await fn();
+        } finally {
+          await this.redis.del(key).catch(() => undefined);
+        }
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new AppError('CONFLICT', 'The same event is being changed right now. Retry.');
+  }
+
+  /** PUT /v1/calendar/events/{sampforceId}: create, or update when it exists (safe to repeat). */
+  async putEvent(tenantId: string, sampforceId: string, input: unknown) {
+    const sfId = String(sampforceId ?? '').slice(0, 120);
+    try {
+      const r = await this.withLock(`lock:sf:event:${tenantId}:${sfId}`, () =>
+        this.applyEvent(tenantId, sfId, input),
+      );
+      await this.writeLog(tenantId, 'in', 'PUT event', true, 200, r.message, r.id, sfId);
+      return { id: r.id, joinUrl: r.joinUrl };
+    } catch (e) {
+      await this.writeLog(
+        tenantId,
+        'in',
+        'PUT event',
+        false,
+        statusOf(e),
+        messageOf(e),
+        null,
+        sfId,
+      );
+      throw e;
+    }
+  }
+
+  private async applyEvent(tenantId: string, sfId: string, input: unknown) {
+    const req = parse(SampforceEventPutSchema, input);
+    const start = new Date(req.start);
+    const end = new Date(req.end);
+    if (end <= start || end.getTime() - start.getTime() > 12 * 3_600_000)
+      throw new AppError('VALIDATION_FAILED', 'end must be after start (at most 12 hours)');
+    const cfg = await this.config(tenantId);
+    const t = this.db.for(tenantId);
+    const col = t.meetings;
+
+    let existing: MeetingDoc | null = null;
+    if (req.eventId) existing = await col.findOne({ _id: req.eventId });
+    if (!existing) existing = await col.findOne({ 'cal.sampforce.id': sfId });
+
+    // A PUT with status "cancelled" (or "declined") cancels, the same as DELETE.
+    if (req.status === 'cancelled' || req.status === 'declined') {
+      if (!existing) throw notFound('Event');
+      if (existing.status !== 'cancelled')
+        await this.meetings.cancelExternal(tenantId, existing, cfg?.invitations === 'sampconnect');
+      return {
+        id: existing._id,
+        joinUrl: this.joinUrl(tenantId, existing),
+        message: `Cancelled “${existing.title}” (status ${req.status})`,
+      };
+    }
+
+    // Attendees: people with a SampConnect login join as attendees, the rest are guests.
+    const emails = [...new Set((req.attendees ?? []).map((a) => a.email.trim().toLowerCase()))];
+    const users = emails.length
+      ? await t.users.find({ email: { $in: emails }, status: 'active' }).toArray()
+      : [];
+    const byEmail = new Map(users.map((u) => [u.email.toLowerCase(), u]));
+    const calendarPerson = req.calendar
+      ? (byEmail.get(req.calendar.toLowerCase()) ??
+        (await t.users.findOne({ email: req.calendar.toLowerCase(), status: 'active' })))
+      : null;
+    const organizerAttendee = (req.attendees ?? []).find(
+      (a) => a.role === 'organizer' && byEmail.has(a.email.trim().toLowerCase()),
+    );
+    const organizer =
+      calendarPerson ??
+      (organizerAttendee ? byEmail.get(organizerAttendee.email.trim().toLowerCase())! : null) ??
+      (await this.owner(tenantId, cfg));
+    const team = users.map((u) => u._id).filter((id) => id !== organizer._id);
+    const clients = (req.attendees ?? [])
+      .filter((a) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email.trim()))
+      .filter((a) => !byEmail.has(a.email.trim().toLowerCase()))
+      .map((a) => ({
+        email: a.email.trim().toLowerCase(),
+        name: (a.name ?? '').trim().slice(0, 80),
+      }))
+      .filter((a, i, all) => all.findIndex((x) => x.email === a.email) === i)
+      .slice(0, 100);
+    const first = clients[0];
+    const client: MeetingCalDoc['client'] = first
+      ? {
+          name: first.name || first.email.split('@')[0]!,
+          email: first.email,
+          phone: '',
+          company: req.company?.name ?? '',
+        }
+      : req.company?.name
+        ? { name: '', email: '', phone: '', company: req.company.name }
+        : null;
+    const sampforce = {
+      id: sfId,
+      url: req.link ?? req.url ?? null,
+      mtgRef: req.mtgRef ?? null,
+      revision: req.revision ?? null,
+    };
+    const state = req.status === 'tentative' ? ('tentative' as const) : ('confirmed' as const);
+    const description = (req.description ?? req.agenda ?? '').slice(0, 4000);
+    const emailGuests = cfg?.invitations === 'sampconnect';
+
+    if (existing) {
+      const known = existing.cal?.sampforce?.revision;
+      if (
+        req.revision !== null &&
+        req.revision !== undefined &&
+        known !== null &&
+        known !== undefined &&
+        req.revision <= known
+      ) {
+        // An older (or the same) change arriving late: keep what we have, but remember the id.
+        if (existing.cal?.sampforce?.id !== sfId)
+          await col.updateOne({ _id: existing._id }, { $set: { 'cal.sampforce.id': sfId } });
+        return {
+          id: existing._id,
+          joinUrl: this.joinUrl(tenantId, existing),
+          message: `Revision ${req.revision} ignored (have ${known})`,
+        };
+      }
+      const tz = validZone(req.timeZone) ? req.timeZone! : existing.timeZone;
+      const doc = await this.meetings.applyExternal(
+        tenantId,
+        existing,
+        {
+          title: req.title,
+          agenda: description,
+          startsAt: start,
+          endsAt: end,
+          timeZone: tz,
+          state,
+          addAttendeeIds: [
+            ...team,
+            ...(organizer._id !== existing.organizerId ? [organizer._id] : []),
+          ],
+          addGuests: clients,
+          sampforce,
+          ...(req.location !== undefined && req.location !== null
+            ? { location: req.location }
+            : {}),
+          ...(client && !existing.cal?.client ? { client } : {}),
+        },
+        emailGuests,
+      );
+      return {
+        id: doc._id,
+        joinUrl: this.joinUrl(tenantId, doc),
+        message: `Updated “${doc.title}”`,
+      };
+    }
+
+    const ctx = await this.meetings.systemContext(tenantId, organizer._id);
+    const { hours, prefs } = await this.hoursOf(tenantId, organizer._id);
+    const categories = calendarCategories(prefs);
+    const wantedCategory = categoryFor(req.type);
+    const meeting = await this.meetings.create(
+      ctx,
+      {
+        title: req.title.slice(0, 120),
+        agenda: description,
+        startsAt: start.toISOString(),
+        endsAt: end.toISOString(),
+        timeZone: validZone(req.timeZone) ? req.timeZone! : hours.timeZone,
+        media: req.media ?? 'video',
+        attendeeIds: team,
+        guests: clients,
+        remindMinutes: prefs?.reminders.length ? prefs.reminders : [60, 15],
+        calendar: {
+          category: categories.some((c) => c.id === wantedCategory) ? wantedCategory : 'sales',
+          client,
+          location: req.location ?? '',
+          state,
+        },
+      },
+      {
+        source: 'sampforce',
+        sampforce,
+        state,
+        allowSolo: true,
+        allowPast: true,
+        emailGuests,
+        changedBy: 'sampforce',
+      },
+    );
+    const doc = await col.findOneAndUpdate(
+      { _id: meeting.meetingId },
+      { $set: { 'cal.sync': { state: 'synced', at: new Date(), error: null } } },
+      { returnDocument: 'after' },
+    );
+    this.meetings.rebroadcast(tenantId, doc!);
+    return {
+      id: doc!._id,
+      joinUrl: this.joinUrl(tenantId, doc!),
+      message: `Created “${doc!.title}”`,
+    };
+  }
+
+  /** DELETE /v1/calendar/events/{sampforceId}?eventId= : cancelled or declined in SampForce. */
+  async deleteEvent(tenantId: string, sampforceId: string, eventId?: string) {
+    const sfId = String(sampforceId ?? '').slice(0, 120);
+    const col = this.db.for(tenantId).meetings;
+    let m: MeetingDoc | null = null;
+    if (eventId && /^[0-9a-f]{24}$/.test(eventId)) m = await col.findOne({ _id: eventId });
+    if (!m) m = await col.findOne({ 'cal.sampforce.id': sfId });
+    if (!m) {
+      await this.writeLog(
+        tenantId,
+        'in',
+        'DELETE event',
+        true,
+        404,
+        'Not found (nothing to do)',
+        null,
+        sfId,
+      );
+      throw notFound('Event');
+    }
+    const cfg = await this.config(tenantId);
+    await this.meetings.cancelExternal(tenantId, m, cfg?.invitations === 'sampconnect');
+    await this.writeLog(
+      tenantId,
+      'in',
+      'DELETE event',
+      true,
+      204,
+      `Cancelled “${m.title}”`,
+      m._id,
+      sfId,
+    );
+  }
+
+  /** PUT /v1/calendar/blocks/{sampforceBlockId}: busy time blocked in SampForce. */
+  async putBlock(tenantId: string, blockId: string, input: unknown) {
+    const sfBlock = String(blockId ?? '').slice(0, 120);
+    try {
+      const req = parse(SampforceBlockPutSchema, input);
+      const start = new Date(req.start);
+      const end = new Date(req.end);
+      if (end <= start || end.getTime() - start.getTime() > 62 * 86_400_000)
+        throw new AppError('VALIDATION_FAILED', 'end must be after start (at most 62 days)');
+      const t = this.db.for(tenantId);
+      let userId: string | null = null;
+      let note = '';
+      if (req.person) {
+        const u = await t.users.findOne({
+          email: req.person.trim().toLowerCase(),
+          status: 'active',
+        });
+        if (u) userId = u._id;
+        else note = ` (${req.person} has no SampConnect login, so it blocks the company)`;
+      }
+      const before = await t.calendar_blocks.findOne({ sampforceBlockId: sfBlock });
+      const now = new Date();
+      const doc = await t.calendar_blocks.findOneAndUpdate(
+        { sampforceBlockId: sfBlock },
+        {
+          $set: {
+            userId,
+            startsAt: start,
+            endsAt: end,
+            allDay: !!req.allDay,
+            title: (req.title ?? 'Blocked in SampForce').slice(0, 300) || 'Blocked in SampForce',
+            source: 'sampforce',
+            updatedAt: now,
+          },
+          $setOnInsert: {
+            _id: newId(),
+            sampforceBlockId: sfBlock,
+            createdBy: null,
+            createdAt: now,
+          },
+        },
+        { upsert: true, returnDocument: 'after' },
+      );
+      this.announceBlocks(tenantId, [before?.userId ?? null, userId]);
+      await this.writeLog(
+        tenantId,
+        'in',
+        'PUT block',
+        true,
+        200,
+        `Busy ${start.toISOString()} – ${end.toISOString()}${note}`,
+        null,
+        sfBlock,
+      );
+      return { id: doc!._id };
+    } catch (e) {
+      await this.writeLog(
+        tenantId,
+        'in',
+        'PUT block',
+        false,
+        statusOf(e),
+        messageOf(e),
+        null,
+        sfBlock,
+      );
+      throw e;
+    }
+  }
+
+  async deleteBlock(tenantId: string, blockId: string) {
+    const sfBlock = String(blockId ?? '').slice(0, 120);
+    const t = this.db.for(tenantId);
+    const b = await t.calendar_blocks.findOne({ sampforceBlockId: sfBlock });
+    if (!b) {
+      await this.writeLog(
+        tenantId,
+        'in',
+        'DELETE block',
+        true,
+        404,
+        'Not found (nothing to do)',
+        null,
+        sfBlock,
+      );
+      throw notFound('Block');
+    }
+    await t.calendar_blocks.deleteMany({ _id: b._id });
+    this.announceBlocks(tenantId, [b.userId]);
+    await this.writeLog(tenantId, 'in', 'DELETE block', true, 204, 'Block removed', null, sfBlock);
+  }
+
+  private announceBlocks(tenantId: string, userIds: (string | null)[]) {
+    if (userIds.includes(null))
+      this.realtime.toTenant(tenantId, 'calendar:changed', { area: 'blocks' });
+    else
+      for (const id of new Set(userIds))
+        if (id) this.realtime.toUser(tenantId, id, 'calendar:changed', { area: 'blocks' });
+  }
+
+  // ---------- we tell SampForce (webhooks) ----------
+
+  private relevant(m: MeetingDoc, cfg: SampforceConfig) {
+    if (m.series) return false;
+    if (m.cal?.sampforce?.id) return true;
+    if (cfg.syncScope === 'all') return true;
+    return (m.guests?.length ?? 0) > 0 || !!m.cal?.client?.email || !!m.cal?.client?.company;
+  }
+
+  private async attendeesOf(tenantId: string, m: MeetingDoc) {
+    const users = await this.db
+      .for(tenantId)
+      .users.find(
+        { _id: { $in: m.attendees.map((a) => a.userId) } },
+        { projection: { email: 1, displayName: 1 } },
+      )
+      .toArray();
+    const byId = new Map(users.map((u) => [u._id, u]));
+    return [
+      ...m.attendees
+        .filter((a) => byId.has(a.userId))
+        .map((a) => ({
+          name: byId.get(a.userId)!.displayName,
+          email: byId.get(a.userId)!.email,
+          role: a.userId === m.organizerId ? 'organizer' : 'team',
+        })),
+      ...(m.guests ?? []).map((g) => ({ name: g.name, email: g.email, role: 'client' })),
+    ];
+  }
+
+  private eventStatus(m: MeetingDoc) {
+    if (m.status === 'cancelled') return 'cancelled';
+    return m.cal?.state === 'tentative' ? 'tentative' : 'confirmed';
+  }
+
+  private async onMeeting(c: MeetingChange) {
+    if (c.changedBy === 'sampforce') return; // SampForce made it: never send it back.
+    const cfg = await this.config(c.tenantId);
+    if (!cfg?.enabled) return;
+    const m = c.meeting;
+    await this.busyChanged(c.tenantId, m.startsAt, m.endsAt);
+    if (!this.relevant(m, cfg)) return;
+    const sent = !!m.cal?.sampforce?.id || (m.cal?.sync?.state ?? 'off') !== 'off';
+    const base = {
+      eventId: m._id,
+      ...(m.cal?.sampforce?.id ? { sampforceId: m.cal.sampforce.id } : {}),
+      revision: m.cal?.revision ?? 1,
+      changedBy: 'sampconnect',
+    };
+    if (c.kind === 'cancelled') {
+      if (!sent) return;
+      await this.enqueue(c.tenantId, 'calendar.event.deleted', { ...base, status: 'cancelled' }, m);
+      return;
+    }
+    const domain = (m.guests?.[0]?.email ?? m.cal?.client?.email ?? '').split('@')[1] ?? null;
+    const full = {
+      ...base,
+      title: m.title,
+      start: m.startsAt.toISOString(),
+      end: m.endsAt.toISOString(),
+      timeZone: m.timeZone,
+      status: this.eventStatus(m),
+      joinUrl: this.joinUrl(c.tenantId, m),
+      attendees: await this.attendeesOf(c.tenantId, m),
+      description: m.agenda,
+      ...(m.cal?.client?.company || domain
+        ? { company: { name: m.cal?.client?.company || null, domain } }
+        : {}),
+      ...(m.cal?.location ? { location: m.cal.location } : {}),
+      category: m.cal?.category ?? 'general',
+      media: m.media,
+    };
+    await this.enqueue(
+      c.tenantId,
+      sent ? 'calendar.event.updated' : 'calendar.event.created',
+      full,
+      m,
+    );
+  }
+
+  /**
+   * Tells SampForce to re-read busy times. Collapsed: while one such delivery is still
+   * waiting for its first try, no second one is queued.
+   */
+  async busyChanged(tenantId: string, from?: Date, to?: Date) {
+    const cfg = await this.config(tenantId);
+    if (!cfg?.enabled) return;
+    const waiting = await this.db.for(tenantId).calendar_webhooks.findOne({
+      event: 'calendar.busy.changed',
+      status: 'pending',
+      attempts: 0,
+    });
+    if (waiting) return;
+    await this.enqueue(
+      tenantId,
+      'calendar.busy.changed',
+      {
+        changedBy: 'sampconnect',
+        ...(from && to ? { from: from.toISOString(), to: to.toISOString() } : {}),
+      },
+      null,
+    );
+  }
+
+  private async enqueue(
+    tenantId: string,
+    event: SampforceWebhookEvent,
+    data: Record<string, unknown>,
+    m: MeetingDoc | null,
+  ) {
+    const id = `scd_${newId()}`;
+    const body = JSON.stringify({ id, event, createdAt: new Date().toISOString(), data });
+    await this.db.for(tenantId).calendar_webhooks.insertOne({
+      _id: id,
+      event,
+      body,
+      status: 'pending',
+      attempts: 0,
+      nextAttemptAt: new Date(),
+      lastError: null,
+      lastStatus: null,
+      meetingId: m?._id ?? null,
+      createdAt: new Date(),
+      deliveredAt: null,
+    });
+    if (m) await this.setSync(tenantId, m._id, { state: 'pending', at: null, error: null });
+    this.kick();
+  }
+
+  private kick() {
+    if (this.delivering) {
+      this.again = true;
+      return;
+    }
+    void this.track(this.deliverDue());
+  }
+
+  private async setSync(tenantId: string, meetingId: string, sync: MeetingCalDoc['sync']) {
+    const doc = await this.db
+      .for(tenantId)
+      .meetings.findOneAndUpdate(
+        { _id: meetingId, cal: { $exists: true } },
+        { $set: { 'cal.sync': sync } },
+        { returnDocument: 'after' },
+      );
+    if (doc) this.meetings.rebroadcast(tenantId, doc);
+  }
+
+  /** Sends every delivery that is due (one worker at a time across replicas). */
+  async deliverDue(): Promise<number> {
+    if (this.delivering) return 0;
+    this.delivering = true;
+    let sent = 0;
+    try {
+      do {
+        this.again = false;
+        const lock = await this.redis.set('lock:calendar:webhooks', '1', 'PX', 60_000, 'NX');
+        if (lock !== 'OK') return sent;
+        try {
+          const col = this.rawDb.collection<CalendarWebhookDoc>('calendar_webhooks');
+          const due = await col
+            .find({ status: 'pending', nextAttemptAt: { $lte: new Date() } })
+            .sort({ createdAt: 1 })
+            .limit(50)
+            .toArray();
+          for (const d of due) {
+            await this.deliver(d);
+            sent++;
+          }
+        } finally {
+          await this.redis.del('lock:calendar:webhooks').catch(() => undefined);
+        }
+      } while (this.again);
+    } finally {
+      this.delivering = false;
+    }
+    return sent;
+  }
+
+  private async post(url: string, secret: string, body: string) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), SEND_TIMEOUT_MS);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'SampConnect-Calendar/1.0',
+          'X-Sampforce-Signature': signPayload(secret, body),
+        },
+        body,
+        signal: ctl.signal,
+        redirect: 'error',
+      });
+      const text = await res.text().catch(() => '');
+      return {
+        ok: res.ok,
+        status: res.status,
+        error: res.ok
+          ? null
+          : `SampForce answered ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}`,
+      };
+    } catch (e) {
+      const err = e as Error & { cause?: { code?: string } };
+      return {
+        ok: false,
+        status: null,
+        error:
+          err.name === 'AbortError'
+            ? `No answer within ${SEND_TIMEOUT_MS / 1000} seconds`
+            : `Could not reach SampForce (${err.cause?.code ?? err.message})`,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async deliver(d: CalendarWebhookDoc) {
+    const col = this.rawDb.collection<CalendarWebhookDoc>('calendar_webhooks');
+    const cfg = await this.config(d.tenantId);
+    const attempts = d.attempts + 1;
+    const r = cfg?.enabled
+      ? await this.post(cfg.webhookUrl, cfg.secret, d.body)
+      : { ok: false, status: null, error: 'SampForce calendar sync is switched off' };
+    const now = new Date();
+    if (r.ok) {
+      await col.updateOne(
+        { _id: d._id },
+        {
+          $set: {
+            status: 'delivered',
+            attempts,
+            deliveredAt: now,
+            nextAttemptAt: null,
+            lastStatus: r.status,
+            lastError: null,
+          },
+        },
+      );
+      if (d.meetingId)
+        await this.setSync(d.tenantId, d.meetingId, { state: 'synced', at: now, error: null });
+      await this.writeLog(
+        d.tenantId,
+        'out',
+        d.event,
+        true,
+        r.status,
+        `Delivered (try ${attempts})`,
+        d.meetingId,
+        null,
+        d._id,
+      );
+      if (d.meetingId) this.realtime.toTenant(d.tenantId, 'calendar:changed', { area: 'sync' });
+      return;
+    }
+    // 400: SampForce can't read it, so retrying won't help.
+    const final = attempts >= MAX_ATTEMPTS || r.status === 400 || !cfg?.enabled;
+    await col.updateOne(
+      { _id: d._id },
+      {
+        $set: {
+          status: final ? 'failed' : 'pending',
+          attempts,
+          nextAttemptAt: final
+            ? null
+            : new Date(now.getTime() + SAMPFORCE_WEBHOOK_RETRY_SECONDS[attempts]! * 1000),
+          lastStatus: r.status,
+          lastError: r.error,
+        },
+      },
+    );
+    await this.writeLog(
+      d.tenantId,
+      'out',
+      d.event,
+      false,
+      r.status,
+      `${r.error ?? 'Failed'}${final ? ' · gave up, use Retry' : ` · retry ${attempts + 1} of ${MAX_ATTEMPTS} later`}`,
+      d.meetingId,
+      null,
+      d._id,
+    );
+    if (!d.meetingId) return;
+    const needsAdmin = r.status === 401 || r.status === 403 || r.status === 404 || r.status === 503;
+    await this.setSync(d.tenantId, d.meetingId, {
+      state: final ? (needsAdmin ? 'action_required' : 'failed') : 'pending',
+      at: null,
+      error: r.error,
+    });
+    if (final) {
+      const m = await this.db.for(d.tenantId).meetings.findOne({ _id: d.meetingId });
+      if (m)
+        void this.notifications
+          .pushToUsers(d.tenantId, [m.organizerId], 'SampForce sync failed', m.title, {
+            type: 'meeting',
+            event: 'updated',
+            meetingId: m._id,
+            conversationId: m.conversationId,
+            startsAt: m.startsAt.toISOString(),
+          })
+          .catch(() => undefined);
+      this.realtime.toTenant(d.tenantId, 'calendar:changed', { area: 'sync' });
+    }
+  }
+
+  /** Retries failed deliveries (all, or one meeting's), from the start of the schedule. */
+  async retry(tenantId: string, meetingId?: string): Promise<{ queued: number }> {
+    const col = this.db.for(tenantId).calendar_webhooks;
+    const filter = { status: 'failed' as const, ...(meetingId ? { meetingId } : {}) };
+    const r = await col.updateMany(filter, {
+      $set: { status: 'pending', attempts: 0, nextAttemptAt: new Date(), lastError: null },
+    });
+    let queued = r.modifiedCount;
+    if (meetingId) {
+      const m = await this.db.for(tenantId).meetings.findOne({ _id: meetingId });
+      if (
+        m &&
+        !queued &&
+        ['failed', 'action_required', 'pending'].includes(m.cal?.sync?.state ?? '')
+      ) {
+        // Nothing waiting (or it was never queued): send the meeting as it is now.
+        await this.onMeeting({
+          tenantId,
+          kind: m.status === 'cancelled' ? 'cancelled' : 'updated',
+          meeting: m,
+          changedBy: 'sampconnect',
+        });
+        queued = 1;
+      } else if (m && queued)
+        await this.setSync(tenantId, m._id, { state: 'pending', at: null, error: null });
+    } else {
+      const rows = await col
+        .find({ status: 'pending', attempts: 0, meetingId: { $ne: null } })
+        .toArray();
+      for (const id of new Set(rows.map((x) => x.meetingId!)))
+        await this.setSync(tenantId, id, { state: 'pending', at: null, error: null });
+    }
+    this.kick();
+    return { queued };
+  }
+
+  /** A signed ping through the outbox (the admin's "Send ping"). */
+  async ping(tenantId: string) {
+    const cfg = await this.config(tenantId);
+    if (!cfg?.enabled)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'Turn on SampForce calendar with its webhook address and secret first',
+      );
+    await this.enqueue(tenantId, 'ping', {}, null);
+    await this.flush();
+    const last = await this.db
+      .for(tenantId)
+      .calendar_webhooks.findOne({ event: 'ping' }, { sort: { createdAt: -1 } });
+    return {
+      ok: last?.status === 'delivered',
+      message:
+        last?.status === 'delivered'
+          ? 'SampForce accepted the ping'
+          : (last?.lastError ?? 'Ping queued'),
+    };
+  }
+
+  // ---------- status, log ----------
+
+  async summary(tenantId: string): Promise<CalendarSyncSummary> {
+    const cfg = await this.config(tenantId);
+    const t = this.db.for(tenantId);
+    const [lastOut, lastIn, pending, failed] = await Promise.all([
+      t.calendar_webhooks.findOne({ status: 'delivered' }, { sort: { deliveredAt: -1 } }),
+      t.calendar_sync_log.findOne({ direction: 'in', ok: true }, { sort: { at: -1 } }),
+      t.calendar_webhooks.countDocuments({ status: 'pending' }),
+      t.calendar_webhooks.countDocuments({ status: 'failed' }),
+    ]);
+    const times = [lastOut?.deliveredAt, lastIn?.at].filter((d): d is Date => !!d);
+    return {
+      connected: !!cfg?.enabled || !!(await t.calendar_keys.findOne({ revokedAt: null })),
+      lastSuccessAt: times.length
+        ? new Date(Math.max(...times.map((d) => d.getTime()))).toISOString()
+        : null,
+      pending,
+      failed,
+    };
+  }
+
+  async overview(tenantId: string): Promise<CalendarAdminOverview> {
+    const t = this.db.for(tenantId);
+    const [keys, sync, deliveries, log, cfg] = await Promise.all([
+      this.listKeys(tenantId),
+      this.summary(tenantId),
+      t.calendar_webhooks.find({}, { sort: { createdAt: -1 }, limit: 50 }).toArray(),
+      t.calendar_sync_log.find({}, { sort: { at: -1 }, limit: 100 }).toArray(),
+      this.config(tenantId),
+    ]);
+    return {
+      apiBaseUrl: `${this.webBase()}/api`,
+      connected: !!cfg?.enabled,
+      keys,
+      sync,
+      deliveries: deliveries.map((d) => ({
+        id: d._id,
+        event: d.event,
+        status: d.status,
+        attempts: d.attempts,
+        nextAttemptAt: d.nextAttemptAt?.toISOString() ?? null,
+        lastError: d.lastError,
+        lastStatus: d.lastStatus,
+        meetingId: d.meetingId,
+        createdAt: d.createdAt.toISOString(),
+        deliveredAt: d.deliveredAt?.toISOString() ?? null,
+      })),
+      log: log.map((l) => ({
+        id: l._id,
+        at: l.at.toISOString(),
+        direction: l.direction,
+        action: l.action,
+        ok: l.ok,
+        status: l.status,
+        message: l.message,
+        meetingId: l.meetingId,
+        sampforceId: l.sampforceId,
+        deliveryId: l.deliveryId,
+      })),
+    };
+  }
+
+  private async writeLog(
+    tenantId: string,
+    direction: 'in' | 'out',
+    action: string,
+    ok: boolean,
+    status: number | null,
+    message: string,
+    meetingId: string | null = null,
+    sampforceId: string | null = null,
+    deliveryId: string | null = null,
+  ) {
+    await this.db
+      .for(tenantId)
+      .calendar_sync_log.insertOne({
+        at: new Date(),
+        direction,
+        action,
+        ok,
+        status,
+        message: message.slice(0, 500),
+        meetingId,
+        sampforceId,
+        deliveryId,
+      })
+      .catch((e) => this.log.warn(`sync log write failed: ${String(e)}`));
+  }
+}
+
+function statusOf(e: unknown): number | null {
+  const code = (e as { code?: string }).code;
+  const map: Record<string, number> = {
+    VALIDATION_FAILED: 400,
+    NOT_FOUND: 404,
+    CONFLICT: 409,
+    UNAUTHENTICATED: 401,
+    FORBIDDEN: 403,
+    UNAVAILABLE: 503,
+  };
+  return code && map[code] ? map[code] : 500;
+}
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);

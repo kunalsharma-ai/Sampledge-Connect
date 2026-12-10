@@ -17,7 +17,7 @@ their configuration baked in, so a production server needs no source code.
 | `api`             | `apps/api/Dockerfile`                         | 4000                 | REST + Socket.IO under `/api`; runs migrations                |
 | `mongo`           | `deploy/mongo` (mongo 7)                      | 27017                | Replica set recommended in production                         |
 | `redis`           | `deploy/redis` (redis 8)                      | 6379                 | Sessions cache, rate limits, presence, fan-out                |
-| `livekit`         | `deploy/livekit` (livekit-server)             | 7880, 7881, UDP 7882 | Calls; runs in the gateway's network (see **Call media**)     |
+| `livekit`         | `deploy/livekit` (livekit-server)             | 7880, 7881, UDP 7882 | Calls; publishes its media ports (see **Call media**)         |
 | `egress`          | `deploy/egress` (livekit/egress)              | –                    | Call recording; ~2 CPU / 2 GB per recording                   |
 | `recordings-init` | `deploy/recordings-init` (alpine)             | –                    | One-shot permission fix for the recordings volume; no network |
 | `jitsi-*`         | `deploy/jitsi/*.Dockerfile` (`jitsi` profile) | 80, 10000/udp        | Optional second call engine ([jitsi.md](jitsi.md))            |
@@ -63,34 +63,34 @@ these figures are in [launch-readiness.md](launch-readiness.md).
 SampConnect publishes **no web port**, not even from the gateway. The `samp-connect` container
 serves one plain-HTTP site on port 80 inside Docker, and your edge proxy reaches it over the
 external `publicweb` network as `http://samp-connect:80`. The only published ports are the call
-media ports on `samp-connect` (see **Call media**).
+media ports on `livekit` and `jitsi-jvb` (see **Call media**).
 
 ```
  browsers/phones ──HTTPS──► edge proxy ──publicweb──► samp-connect:80 (nginx, plain HTTP)
                                                         /api/**  ──► api:4000 ──► mongo, redis
-                                                        /rtc     ──► LiveKit :7880 (signalling)
+                                                        /rtc     ──► livekit:7880 (signalling)
                                                         /        ──► web:3000
- call media (UDP/TCP) ──► samp-connect's published ports ──► LiveKit, Jitsi bridge (same network namespace)
+ call media (UDP/TCP) ──► ports published by livekit and jitsi-jvb (straight to those containers)
 ```
 
 **One network per service, named after it.** A service joins the network of every service it
 talks to, and nothing else, so each server is reachable only by its clients:
 
-| Network        | Members besides its owner                        | Why                                 |
-| -------------- | ------------------------------------------------ | ----------------------------------- |
-| `samp-connect` | –                                                | Its own                             |
-| `web`          | samp-connect                                     | Routes pages to the web app         |
-| `api`          | samp-connect, livekit (via gateway)              | `/api/**`; LiveKit's webhooks       |
-| `mongo`        | api                                              | Internal: no route out of Docker    |
-| `redis`        | api, livekit (via gateway), egress               | Internal: no route out of Docker    |
-| `livekit`      | samp-connect (answers as `livekit`), api, egress | Call control, recording             |
-| `egress`       | –                                                | Its own                             |
-| `jitsi-*`      | each Jitsi part that talks to it                 | `jitsi` profile only                |
-| `publicweb`    | samp-connect (external, yours)                   | Your edge proxy reaches the gateway |
+| Network        | Members besides its owner          | Why                                 |
+| -------------- | ---------------------------------- | ----------------------------------- |
+| `samp-connect` | –                                  | Its own                             |
+| `web`          | samp-connect                       | Routes pages to the web app         |
+| `api`          | samp-connect, livekit              | `/api/**`; LiveKit's webhooks       |
+| `mongo`        | api                                | Internal: no route out of Docker    |
+| `redis`        | api, livekit, egress               | Internal: no route out of Docker    |
+| `livekit`      | samp-connect (`/rtc`), api, egress | Call control, recording             |
+| `egress`       | –                                  | Its own                             |
+| `jitsi-*`      | each Jitsi part that talks to it   | `jitsi` profile only                |
+| `publicweb`    | samp-connect (external, yours)     | Your edge proxy reaches the gateway |
 
-LiveKit and the Jitsi bridge share the gateway's network namespace (see **Call media**), so the
-gateway joins `redis`, `api` and `jitsi-prosody` on their behalf and answers to the names
-`livekit` and `jitsi-jvb`. Settings for every service are in `environment/<service>.env`.
+LiveKit and the Jitsi bridge are containers of their own: the gateway reaches LiveKit as
+`livekit:7880` (looked up through Docker's DNS on every request, never `127.0.0.1`), and each
+publishes its own media ports (see **Call media**). Settings for every service are in `environment/<service>.env`.
 
 - **One address, one origin.** `/api/**` goes to the API (every API route is mounted under
   `/api`, Socket.IO at `/api/socket.io`), `/rtc` to LiveKit's signalling WebSocket, everything
@@ -122,7 +122,7 @@ Web pages, the API and call signalling are HTTP and go through your edge proxy. 
 not**: browsers and phones send audio and video straight to `node_ip` (in
 `environment/livekit.env`) on TCP 7881, UDP 7882, UDP 3478 and UDP 30000–30100, and to the
 Jitsi bridge on UDP 10000. `docker-compose.yml` and `docker-compose.prod.yml` publish exactly
-these ports on the `samp-connect` container, so **all you do is open them in the server's
+these ports on the `livekit` and `jitsi-jvb` containers, so **all you do is open them in the server's
 firewall** (and the cloud provider's security group). No extra compose file or `COMPOSE_FILE`
 line is needed.
 
@@ -130,9 +130,8 @@ They must arrive with the caller's own address. A UDP proxy in between (an Nginx
 "stream", an nginx `stream` block, HAProxy) replaces it with the proxy's, and LiveKit then can't
 complete the connection: this was tested with nginx in front of LiveKit and media never
 connected, while the same client sending straight to the gateway container got video with 0%
-loss. That is why LiveKit and the bridge run inside the gateway's network namespace rather than
-behind it, and why Docker forwards the ports straight to `samp-connect` (a plain port publish
-keeps the caller's address). Don't add Nginx Proxy Manager Streams for them.
+loss. That is why Docker forwards the ports straight to `livekit` and `jitsi-jvb` (a plain port
+publish keeps the caller's address) rather than through a proxy. Don't add Nginx Proxy Manager Streams for them.
 
 Every number is set twice and must match: in `.env` for what compose publishes (`LIVEKIT_TCP_PORT`,
 `LIVEKIT_UDP_PORT`, `LIVEKIT_TURN_PORT`, `LIVEKIT_TURN_RELAY_START`/`END`, `JITSI_JVB_PORT`) and
@@ -185,9 +184,7 @@ stops with it. To fix it:
 3. Start SampConnect again: `docker compose up -d` (it attaches the gateway itself).
 
 Keep the gateway on its private networks as well; don't fold every service onto one network
-to work around this, it removes the isolation above. LiveKit and the Jitsi bridge need
-`network_mode: service:samp-connect`; a bare `network_mode: samp-connect` is read as a
-network name and they don't start (`scripts/check-compose.sh` rejects it).
+to work around this, it removes the isolation above.
 
 ## 2. Settings (`environment/<service>.env`)
 
@@ -242,9 +239,7 @@ docker compose -f docker-compose.prod.yml exec samp-connect wget -qO- http://127
 ```
 
 To drop the `-f` flags, put `COMPOSE_FILE=docker-compose.prod.yml` in `.env`; plain
-`docker compose pull` and `docker compose up -d` then use it. LiveKit and the Jitsi bridge
-share the gateway's network: after recreating `samp-connect` on its own, run
-`docker compose up -d` once more so they are recreated with it.
+`docker compose pull` and `docker compose up -d` then use it.
 
 ## 4. HTTPS reverse proxy
 
@@ -309,6 +304,37 @@ Migrations are forward-only and idempotent, and a lock document stops two API re
 running them at once. Images are pinned to a version tag (`:1.0.0`); to move to the next one, change the tag in both
 compose files, push the new images, and read the release notes first. To roll back, start the previous tag: migrations only add
 collections, fields and indexes, so older API versions keep working against a newer database.
+
+## Troubleshooting calls
+
+**`/rtc` answers 502 with `"error":"livekit_unreachable"`** (calls never connect,
+`https://<your domain>/rtc/v1/validate` fails). The gateway proxies `/rtc` to `livekit:7880`
+and can't reach it. Check that LiveKit is running and on the `livekit` network:
+
+```bash
+docker compose ps livekit
+docker compose logs --since 10m livekit
+docker compose up -d livekit
+docker compose exec samp-connect wget -qO- http://livekit:7880/
+# "OK" means the gateway reaches LiveKit
+```
+
+**Calls connect, then drop again and again.** Signalling works but media doesn't reach LiveKit:
+
+1. `node_ip` in `environment/livekit.env` must be this server's public IP:
+   `grep node_ip environment/livekit.env` and `curl -4 -s ifconfig.me` must print the same
+   address. After changing it: `docker compose up -d --force-recreate livekit`.
+2. The media ports must be published on `livekit`:
+   `docker compose ps --format '{{.Service}}  {{.Ports}}'` shows 7881/tcp, 7882/udp, 3478/udp
+   and 30000-30100/udp on `livekit` (UDP 10000 on `jitsi-jvb` with Jitsi).
+3. Those ports must be open in the server firewall (`ufw`, `firewalld`) and the cloud
+   provider's firewall, with no Nginx Proxy Manager stream in front of them.
+4. `docker compose logs --since 15m livekit | grep -iE "ice|fail|disconnect"` shows why
+   LiveKit drops people.
+
+**Upgrading from a compose file where LiveKit used `network_mode: service:samp-connect`:** take
+the new compose file, then `docker compose up -d --force-recreate samp-connect livekit` (add
+`jitsi-jvb` with Jitsi). The media ports move from `samp-connect` to `livekit` and `jitsi-jvb`.
 
 ## Backups
 

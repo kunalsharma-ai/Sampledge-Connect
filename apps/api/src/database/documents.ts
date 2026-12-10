@@ -11,6 +11,7 @@ import type {
   MinutesSettings,
   MinutesSources,
   RecordingKind,
+  CalendarPrefs,
   Recurrence,
   TenantRole,
 } from '@sampledge/contracts';
@@ -32,6 +33,8 @@ export interface TenantDoc {
   plan: 'trial' | 'starter' | 'professional' | 'business' | 'enterprise';
   /** White-label settings (see BrandingInputSchema); older tenants may have none. */
   branding: Record<string, unknown> | null;
+  /** Birthdays and achievements (CelebrationPolicySchema): Administration → Celebrations. */
+  celebrationPolicy?: Record<string, unknown>;
   /** Greeting cards (see GreetingPolicySchema): Administration → Greeting cards. Missing = on. */
   greetingPolicy?: { enabled: boolean; hiddenCategories: string[] };
   /** Chat theme default and allowed list (see ChatThemePolicySchema); absent = all allowed. */
@@ -113,7 +116,10 @@ export interface UserDoc extends TenantOwned {
   createdAt: Date;
   /** Profile (edited by the person on PATCH /v1/me/profile). */
   department?: string | null;
+  /** E.164 since sign-up asks with the country picker; older profiles may hold free text. */
   phone?: string | null;
+  /** ISO 3166-1 alpha-2 country, e.g. "IN". */
+  country?: string | null;
   bio?: string | null;
   timeZone?: string | null;
   /** Key of the current row in `user_avatars`; a new key per photo. */
@@ -125,7 +131,7 @@ export interface UserDoc extends TenantOwned {
   linkedAvatarUrl?: string | null;
   /** Availability and custom status (PUT /v1/me/status). */
   userStatus?: {
-    availability: 'auto' | 'busy' | 'away' | 'dnd';
+    availability: 'auto' | 'available' | 'busy' | 'dnd' | 'away' | 'brb' | 'offline';
     emoji: string | null;
     text: string | null;
     expiresAt: Date | null;
@@ -140,10 +146,32 @@ export interface UserDoc extends TenantOwned {
   } | null;
   /** Chosen chat theme (PUT /v1/me/chat-theme); absent = organization default. */
   chatTheme?: string | null;
-  /** App appearance from the header switcher, synced across devices. */
-  appearance?: { palette: string; mode: string } | null;
+  /** Personal per-chat themes, My themes and favourites (docs/chat-themes.md). */
+  chatThemes?: {
+    perChat?: Record<string, string>;
+    mine?: Record<string, unknown>[];
+    favourites?: string[];
+  } | null;
+  /** App appearance (header switcher and Settings → Appearance), synced across devices. */
+  appearance?: ({ palette: string; mode: string } & Record<string, unknown>) | null;
+  /** App language from the header language picker (null: follow the device). */
+  language?: string | null;
   /** Profile sections (work, education, skills, websites…): docs/profiles.md. */
   profileSections?: Record<string, unknown>;
+  /**
+   * Presence (docs/presence.md). Written only when the person's last device goes offline (after
+   * a short grace period, so a network blip doesn't move it), never on every activity.
+   */
+  lastSeenAt?: Date | null;
+  /** Who sees your presence badge, last seen and activity; your Away delay. Absent = defaults. */
+  presenceSettings?: {
+    showOnline: 'everyone' | 'connections' | 'contacts' | 'nobody';
+    showLastSeen: 'everyone' | 'connections' | 'contacts' | 'nobody';
+    showActive: 'everyone' | 'connections' | 'contacts' | 'nobody';
+    awayAfterMinutes: number;
+  } | null;
+  /** Archived Chats setting (PUT /v1/me/chat-prefs); absent = keep chats archived. */
+  chatPrefs?: { keepArchived: boolean } | null;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
   /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */
@@ -157,6 +185,10 @@ export interface UserDoc extends TenantOwned {
   bannerKey?: string | null;
   profilePrivacy?: import('@sampledge/contracts').ProfilePrivacy;
   profileVisibility?: import('@sampledge/contracts').ProfileVisibility;
+  /** Birthday and reminder settings (docs/celebrations.md); absent = defaults. */
+  celebrationPrefs?: Partial<import('@sampledge/contracts').CelebrationPrefs>;
+  /** The device time zone apps last reported, used for birthdays when `timeZone` is empty. */
+  detectedTimeZone?: string | null;
 }
 
 export interface UserMfaDoc {
@@ -205,6 +237,13 @@ export interface ConversationDoc extends TenantOwned {
   communityRole?: 'announcements' | 'group';
   /** Private channels and groups; absent = members may forward messages out. */
   allowForwarding?: boolean;
+  /** The chat picture everyone in the conversation sees (an image attachment of it). */
+  background?: {
+    attachmentId: string;
+    adjust: Record<string, unknown>;
+    setBy: string;
+    updatedAt: Date;
+  } | null;
 }
 
 export interface ConversationMemberDoc extends TenantOwned {
@@ -212,8 +251,14 @@ export interface ConversationMemberDoc extends TenantOwned {
   userId: string;
   role: ConversationRole;
   joinedAt: Date;
+  /** Can read but not post (a project guest, issue #144). */
+  readOnly?: boolean;
   /** Absent means 'all'. */
   notifyLevel?: 'all' | 'mentions' | 'none';
+  /** Archived Chats: this person hid the conversation from their own list (private to them). */
+  archivedAt?: Date | null;
+  /** Favourites filter: this person starred the conversation (private to them). */
+  favouriteAt?: Date | null;
 }
 
 export interface AttachmentSnapshot {
@@ -294,8 +339,15 @@ export interface DeviceDoc extends TenantOwned {
   name: string;
   platform: string;
   refreshTokenHash: string;
-  /** Hash of the token this one replaced; presenting it again means theft. */
+  /** Hash of the token this one replaced; presenting it again after its grace means theft. */
   previousRefreshTokenHash: string | null;
+  /**
+   * Tokens replaced in the last few seconds, still accepted once more: another tab, or a
+   * refresh whose answer was lost on a bad connection, may present one (docs/auth.md).
+   */
+  graceRefreshTokens?: { hash: string; until: Date; next?: string }[];
+  /** Recently retired token hashes; presenting one means the token was copied. */
+  retiredRefreshTokenHashes?: string[];
   refreshExpiresAt: Date;
   createdAt: Date;
   lastSeenAt: Date;
@@ -373,6 +425,10 @@ export interface NotificationDoc extends TenantOwned {
   /** Network events: the actor's name and photo when it was sent. */
   actorName?: string | null;
   actorAvatarUrl?: string | null;
+  /** Status notifications: the status to open. */
+  statusId?: string | null;
+  /** Post notifications: the post the reaction, comment or repost is on. */
+  postId?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
@@ -411,6 +467,18 @@ export interface CallDoc extends TenantOwned {
   lobby?: CallLobbyDoc[];
   /** External guests admitted to (or denied from) this call. */
   guests?: CallGuestDoc[];
+  /** People who removed this call from their own call history. */
+  hiddenFor?: string[];
+}
+
+/** Call history bookkeeping per person (docs/call-history.md). */
+export interface CallLogStateDoc extends TenantOwned {
+  userId: string;
+  /** Last time they opened Calls; missed calls after it count toward the badge. */
+  seenAt: Date | null;
+  /** "Clear call log": calls started before this are hidden for them. */
+  clearedAt: Date | null;
+  updatedAt: Date;
 }
 
 export interface CallLobbyDoc {
@@ -451,6 +519,8 @@ export interface TenantSettingsDoc extends TenantOwned {
   callRecordingEnabled: boolean;
   /** Private AI assistant on/off for the organization. Absent means on. */
   aiEnabled?: boolean;
+  /** How long devices stay signed in (Administration › Devices). Absent: defaults. */
+  sessionPolicy?: import('@sampledge/contracts').SessionPolicy;
   /** SampConnect Network policy for this organization's members (absent = defaults). */
   networkPolicy?: import('@sampledge/contracts').NetworkPolicy;
   /** Minutes and chat export (Administration › Minutes and export). Absent: defaults. */
@@ -499,8 +569,88 @@ export interface MeetingDoc extends TenantOwned {
     recurrence: Recurrence;
     summary: string;
   } | null;
+  /** Calendar details (calendar.ts in contracts). Absent on meetings made before 070. */
+  cal?: MeetingCalDoc;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface MeetingCalDoc {
+  category: string;
+  state: 'confirmed' | 'tentative' | 'completed' | 'missed' | null;
+  /** The state was set by a person (the outcome sweep leaves it alone). */
+  stateSetBy: 'person' | 'system' | null;
+  rescheduled: boolean;
+  client: { name: string; email: string; phone: string; company: string } | null;
+  location: string;
+  notes: string;
+  outcome: string;
+  source: 'sampconnect' | 'booking' | 'sampforce';
+  sampforce: {
+    id: string | null;
+    url: string | null;
+    mtgRef: string | null;
+    /** Last revision SampForce sent (older ones are ignored). */
+    revision: number | null;
+  } | null;
+  /** Grows with every change reported to SampForce. */
+  revision: number;
+  sync: {
+    state: 'synced' | 'pending' | 'failed' | 'action_required' | 'off';
+    at: Date | null;
+    error: string | null;
+  };
+  bookingPageId: string | null;
+  followUpOf: string | null;
+}
+
+export interface CalendarBlockDoc extends TenantOwned {
+  userId: string | null;
+  startsAt: Date;
+  endsAt: Date;
+  allDay: boolean;
+  title: string;
+  source: 'manual' | 'sampforce';
+  sampforceBlockId: string | null;
+  createdBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CalendarKeyDoc extends TenantOwned {
+  name: string;
+  prefix: string;
+  hash: string;
+  createdBy: string | null;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+  revokedAt: Date | null;
+}
+
+export interface CalendarWebhookDoc extends TenantOwned {
+  event: string;
+  /** The exact JSON sent (signed as is on every try). */
+  body: string;
+  status: 'pending' | 'delivered' | 'failed';
+  attempts: number;
+  nextAttemptAt: Date | null;
+  lastError: string | null;
+  lastStatus: number | null;
+  meetingId: string | null;
+  createdAt: Date;
+  deliveredAt: Date | null;
+}
+
+export interface CalendarSyncLogDoc extends TenantOwned {
+  at: Date;
+  direction: 'in' | 'out';
+  action: string;
+  ok: boolean;
+  status: number | null;
+  message: string;
+  meetingId: string | null;
+  sampforceId: string | null;
+  deliveryId: string | null;
 }
 
 /**
@@ -544,7 +694,7 @@ export interface MeetingGuestDoc {
   /** Part of the link signature. Rotating it revokes the link. */
   linkNonce: string;
   invite: {
-    status: 'sending' | 'sent' | 'failed' | 'not_configured';
+    status: 'sending' | 'sent' | 'failed' | 'not_configured' | 'external';
     at: Date | null;
     error: string | null;
   };
@@ -555,6 +705,8 @@ export interface MeetingGuestDoc {
 export interface UserSettingsDoc extends TenantOwned {
   userId: string;
   workingHours: { timeZone: string; days: { day: number; start: string; end: string }[] };
+  /** Breaks, holidays, overrides, limits, reminders, own categories (CalendarPrefs). */
+  calendar?: CalendarPrefs;
   updatedAt: Date;
 }
 
@@ -759,6 +911,8 @@ export interface CallBackgroundPrefDoc extends TenantOwned {
   imageKey?: string | null;
   /** How they look on camera (CallAppearance); absent = as the camera sees it. */
   appearance?: Record<string, unknown> | null;
+  /** Ringtones, volume, vibration and mute for incoming calls (CallSoundPrefs). */
+  sounds?: Record<string, unknown> | null;
   updatedAt: Date;
 }
 
@@ -769,6 +923,15 @@ export interface CallBackgroundImageDoc extends TenantOwned {
   /** 'user': only theirs; 'org': in the organization library for everyone. Absent = 'user'. */
   scope?: 'user' | 'org' | null;
   name?: string;
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+  data: Buffer;
+  size: number;
+  createdAt: Date;
+}
+
+/** A picture imported as a chat background (My themes). Served by its unguessable key. */
+export interface ChatThemeImageDoc extends TenantOwned {
+  userId: string;
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
   data: Buffer;
   size: number;
@@ -819,6 +982,24 @@ export interface ScheduledMessageDoc extends TenantOwned {
   messageId: string | null;
   error: string | null;
   attempts: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** "Remind me" on a message (docs/chat-spaces.md). Private to `userId`. */
+export interface ReminderDoc extends TenantOwned {
+  userId: string;
+  clientReminderId: string;
+  messageId: string;
+  conversationId: string;
+  remindAt: Date;
+  note: string | null;
+  preview: string;
+  /** 'firing' is a short-lived claim held by the sweeper. */
+  status: 'scheduled' | 'firing' | 'fired' | 'cancelled';
+  claimedAt: Date | null;
+  firedAt: Date | null;
+  cardMessageId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -985,12 +1166,87 @@ export interface BookingPageDoc extends TenantOwned {
   horizonDays: number;
   media: 'audio' | 'video';
   enabled: boolean;
+  category?: string;
+  durationOptions?: number[];
+  maxPerDay?: number;
+  questions?: { key: 'phone' | 'company' | 'purpose'; required: boolean }[];
+  cancelNoticeMinutes?: number;
+  rescheduleNoticeMinutes?: number;
+  location?: string;
+  color?: string;
+  requireConfirmation?: boolean;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
 }
 
+/**
+ * One reminder about one birthday for one person (docs/celebrations.md). The unique key
+ * (recipient, birthday person, year, kind) is what keeps reminders from ever repeating.
+ * kind 'later:<n>' rows are "Remind me later" requests; they carry `remindAt`.
+ */
+export interface BirthdayNoticeDoc extends TenantOwned {
+  recipientId: string;
+  birthdayUserId: string;
+  year: number;
+  kind: string;
+  remindAt: Date | null;
+  sentAt: Date | null;
+  createdAt: Date;
+}
+
+export interface BirthdayWishDoc extends TenantOwned {
+  /** Whose birthday. */
+  userId: string;
+  year: number;
+  authorId: string;
+  clientId: string;
+  kind: 'message' | 'card' | 'celebration' | 'video';
+  text: string;
+  card: import('@sampledge/contracts').BirthdayCard | null;
+  private: boolean;
+  /** emoji → user ids. */
+  reactions: Record<string, string[]>;
+  hidden: boolean;
+  removedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface WishReportDoc extends TenantOwned {
+  wishId: string;
+  reporterId: string;
+  reason: string;
+  details: string;
+  status: 'open' | 'removed' | 'dismissed';
+  createdAt: Date;
+  resolvedBy: string | null;
+  resolvedAt: Date | null;
+}
+
+export interface AchievementDoc extends TenantOwned {
+  userId: string;
+  kind: 'user' | 'milestone' | 'birthday';
+  /** Milestones: the rule; birthdays: `birthday:<year>`. Unique per person. */
+  ruleId: string | null;
+  clientId: string | null;
+  title: string;
+  description: string;
+  date: string;
+  category: string;
+  imageUrl: string | null;
+  emoji: string;
+  visibility: 'public' | 'connections' | 'private';
+  createdAt: Date;
+  updatedAt: Date;
+  /** A removed milestone or birthday stays (hidden) so it is never awarded again. */
+  deletedAt?: Date;
+}
+
 export interface TenantCollections {
+  birthday_notices: BirthdayNoticeDoc;
+  birthday_wishes: BirthdayWishDoc;
+  wish_reports: WishReportDoc;
+  achievements: AchievementDoc;
   users: UserDoc;
   scan_cards: ScanCardDoc;
   scan_events: ScanEventDoc;
@@ -1008,9 +1264,14 @@ export interface TenantCollections {
   attachments: AttachmentDoc;
   notifications: NotificationDoc;
   calls: CallDoc;
+  call_log_state: CallLogStateDoc;
   meetings: MeetingDoc;
   meeting_series: MeetingSeriesDoc;
   booking_pages: BookingPageDoc;
+  calendar_blocks: CalendarBlockDoc;
+  calendar_keys: CalendarKeyDoc;
+  calendar_webhooks: CalendarWebhookDoc;
+  calendar_sync_log: CalendarSyncLogDoc;
   user_settings: UserSettingsDoc;
   tenant_settings: TenantSettingsDoc;
   connectors: ConnectorDoc;
@@ -1028,7 +1289,9 @@ export interface TenantCollections {
   user_avatars: UserAvatarDoc;
   call_background_prefs: CallBackgroundPrefDoc;
   call_background_images: CallBackgroundImageDoc;
+  chat_theme_images: ChatThemeImageDoc;
   scheduled_messages: ScheduledMessageDoc;
+  reminders: ReminderDoc;
   ai_embeddings: AiEmbeddingDoc;
   ai_index_state: AiIndexStateDoc;
   ai_summaries: AiSummaryCacheDoc;
@@ -1049,10 +1312,22 @@ export interface TenantCollections {
   network_invites: NetworkInviteDoc;
   network_statuses: NetworkStatusDoc;
   network_status_views: NetworkStatusViewDoc;
+  network_status_comments: NetworkStatusCommentDoc;
+  network_status_lists: NetworkStatusListDoc;
   network_actions: NetworkActionDoc;
   communities: CommunityDoc;
   community_members: CommunityMemberDoc;
   community_links: CommunityLinkDoc;
+  insight_events: InsightEventDoc;
+  insight_subjects: InsightSubjectDoc;
+  posts: PostDoc;
+  post_reactions: PostReactionDoc;
+  post_comments: PostCommentDoc;
+  post_comment_likes: PostCommentLikeDoc;
+  post_reposts: PostRepostDoc;
+  post_saves: PostSaveDoc;
+  post_poll_votes: PostPollVoteDoc;
+  post_hashtag_sets: PostHashtagSetDoc;
 }
 
 // ─── SampConnect Network (only ever stored in the network tenant) ──────────────
@@ -1126,7 +1401,7 @@ export interface NetworkBlockDoc extends TenantOwned {
 
 export interface NetworkReportDoc extends TenantOwned {
   reporterId: string;
-  targetType: 'user' | 'status' | 'community' | 'message';
+  targetType: 'user' | 'status' | 'community' | 'message' | 'post' | 'comment';
   targetId: string;
   reason: string;
   details: string;
@@ -1164,13 +1439,27 @@ export interface NetworkInviteDoc extends TenantOwned {
 export interface NetworkStatusDoc extends TenantOwned {
   authorId: string;
   clientStatusId: string;
-  kind: 'text' | 'image' | 'video';
+  kind: import('@sampledge/contracts').StatusKind;
   text: string;
   background: string;
+  /** Typeface of a text status ('sans' on statuses posted before fonts existed). */
+  font?: string;
   attachmentId: string | null;
-  audience: 'connections' | 'followers' | 'public' | 'selected';
+  /** Voice or video length reported by the device. */
+  durationMs?: number | null;
+  audience: import('@sampledge/contracts').StatusAudience;
+  /**
+   * Who may see it: the chosen people (selected), or every member of the chosen groups when
+   * it was posted (lists). Empty for the other audiences.
+   */
   userIds: string[];
+  /** The custom groups it went to (lists), for the author's "Shared with" line. */
+  listIds?: string[];
+  /** Left out (except). */
+  exceptUserIds?: string[];
   allowReplies: boolean;
+  allowComments?: boolean;
+  allowSharing?: boolean;
   createdAt: Date;
   /** The author changed the words, background or replies after posting. */
   editedAt?: Date | null;
@@ -1183,11 +1472,38 @@ export interface NetworkStatusDoc extends TenantOwned {
   authorViewedAt?: Date | null;
 }
 
+/** One per viewer per status: the view, and that viewer's like and emoji reaction. */
 export interface NetworkStatusViewDoc extends TenantOwned {
   statusId: string;
   authorId: string;
   viewerId: string;
   viewedAt: Date;
+  liked?: boolean;
+  reaction?: string | null;
+  reactedAt?: Date | null;
+}
+
+export interface NetworkStatusCommentDoc extends TenantOwned {
+  statusId: string;
+  /** The status author (for "comments on my statuses"). */
+  authorId: string;
+  userId: string;
+  clientCommentId: string;
+  text: string;
+  createdAt: Date;
+  /** Same as the status: a TTL index removes it then. */
+  expiresAt: Date;
+}
+
+/** A custom audience group, e.g. "Close friends". */
+export interface NetworkStatusListDoc extends TenantOwned {
+  ownerId: string;
+  clientListId: string;
+  name: string;
+  emoji: string;
+  userIds: string[];
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 /** Idempotency record for network mutations (offline replays). Expires after 7 days. */
@@ -1336,4 +1652,147 @@ export interface ScanSavedDoc extends TenantOwned {
   saved: boolean;
   scannedAt: Date;
   count: number;
+}
+
+// ─── Analytics & Insights (network tenant; docs/insights.md) ─────────────────
+
+/** One recorded activity on someone's profile or content. Never deleted: history for insights. */
+export interface InsightEventDoc extends TenantOwned {
+  /** Whose profile or content it is. */
+  ownerId: string;
+  kind: import('@sampledge/contracts').InsightEventKind;
+  subjectType: import('@sampledge/contracts').InsightSubjectType;
+  subjectId: string;
+  /** Who did it; null for anonymous visitors of public pages. Never shown to the owner. */
+  actorId: string | null;
+  /** 1 normally, -1 to undo (an unlike), seconds for video watch time. */
+  value: number;
+  meta: { reaction?: string; link?: string; network?: string; format?: string } | null;
+  at: Date;
+  /** Dedupe key: unique per tenant, so a repeated event is stored once. */
+  key: string;
+  source: 'live' | 'client' | 'backfill';
+}
+
+/** A post or status as insights remember it, so its numbers outlive expiry or deletion. */
+export interface InsightSubjectDoc extends TenantOwned {
+  subjectType: 'post' | 'status';
+  subjectId: string;
+  ownerId: string;
+  format: string;
+  /** First 140 characters; blanked when the owner deletes it. */
+  text: string;
+  createdAt: Date;
+  deletedAt: Date | null;
+}
+
+// ─── Posts (docs/posts.md) — all in the network tenant ──────────────────────
+
+export interface PostDoc extends TenantOwned {
+  authorId: string;
+  clientPostId: string;
+  format: import('@sampledge/contracts').PostFormat;
+  status: import('@sampledge/contracts').PostStatus;
+  title: string;
+  text: string;
+  media: { attachmentId: string; alt: string; caption: string }[];
+  coverId: string | null;
+  link: string | null;
+  cta: { label: string; url: string } | null;
+  location: string;
+  /** From the caption plus the ones added separately, lower-cased. */
+  hashtags: string[];
+  /** Hashtags the author added outside the caption (kept for editing). */
+  extraHashtags: string[];
+  /** Network user ids @mentioned (resolved from Connect IDs at write time). */
+  mentionIds: string[];
+  poll: {
+    options: string[];
+    votes: number[];
+    voters: number;
+    multiple: boolean;
+    closesAt: Date | null;
+    durationHours: number;
+  } | null;
+  event: { startsAt: Date; endsAt: Date | null; where: string; url: string | null } | null;
+  celebration: import('@sampledge/contracts').CelebrationKind | null;
+  audience: import('@sampledge/contracts').PostAudience;
+  userIds: string[];
+  controls: import('@sampledge/contracts').PostControls;
+  quoteOf: string | null;
+  pinnedAt: Date | null;
+  archivedAt: Date | null;
+  pinnedCommentId: string | null;
+  /** When it goes or went live (scheduled and published posts). */
+  publishAt: Date | null;
+  publishTimeZone: string | null;
+  failure: string | null;
+  /**
+   * Feed order: a time-ordered id given when the post goes live, so a scheduled post shows
+   * at its publication time, not when it was written. Null until published.
+   */
+  feedKey: string | null;
+  counts: { reactions: number; comments: number; reposts: number; quotes: number; saves: number };
+  /** Count per reaction kind. */
+  reactionCounts: Record<string, number>;
+  createdAt: Date;
+  updatedAt: Date;
+  editedAt: Date | null;
+}
+
+export interface PostPollVoteDoc extends TenantOwned {
+  postId: string;
+  userId: string;
+  options: number[];
+  createdAt: Date;
+}
+
+export interface PostHashtagSetDoc extends TenantOwned {
+  userId: string;
+  name: string;
+  category: string;
+  tags: string[];
+  updatedAt: Date;
+}
+
+export interface PostReactionDoc extends TenantOwned {
+  postId: string;
+  userId: string;
+  authorId: string;
+  reaction: import('@sampledge/contracts').PostReaction;
+  createdAt: Date;
+}
+
+export interface PostCommentDoc extends TenantOwned {
+  postId: string;
+  postAuthorId: string;
+  clientCommentId: string;
+  parentId: string | null;
+  authorId: string;
+  text: string;
+  mentionIds: string[];
+  likeCount: number;
+  replyCount: number;
+  createdAt: Date;
+  editedAt: Date | null;
+}
+
+export interface PostCommentLikeDoc extends TenantOwned {
+  commentId: string;
+  postId: string;
+  userId: string;
+  createdAt: Date;
+}
+
+export interface PostRepostDoc extends TenantOwned {
+  postId: string;
+  postAuthorId: string;
+  userId: string;
+  createdAt: Date;
+}
+
+export interface PostSaveDoc extends TenantOwned {
+  postId: string;
+  userId: string;
+  createdAt: Date;
 }

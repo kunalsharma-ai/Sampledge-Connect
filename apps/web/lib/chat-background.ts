@@ -5,10 +5,15 @@ import {
   ChatBackgroundAdjustSchema,
   DEFAULT_CHAT_BACKGROUND_ADJUST,
   customImagesAllowed,
+  newMyChatThemeId,
   type ChatBackgroundAdjust,
+  type Conversation,
 } from '@sampledge/contracts';
 import { useEngine } from './engine';
-import { useChatTheme } from './chat-theme';
+import { useChatLook, useChatTheme } from './chat-theme';
+import { useAuth } from './auth';
+import { apiRequest } from './api';
+import { attachmentUrl, uploadFile } from './uploads';
 
 /**
  * Personal chat background pictures. They never leave this device: the picture and its edits
@@ -103,15 +108,111 @@ export function useChatBackgroundSlot(slot: ChatBackgroundSlot | null) {
 }
 
 /**
- * The picture to show behind a conversation: its own, else the one for all chats. None when
- * the organization has switched personal pictures off (the pictures stay on the device).
+ * A conversation's shared picture (issue #142): set from the chat's details, uploaded to the
+ * conversation, and shown to everyone in it on every device. The picture's bytes are kept in
+ * this browser's offline database once downloaded, so it still shows offline.
  */
-export function useChatBackground(conversationId: string | null) {
-  const { policy } = useChatTheme();
+const sharedKey = (attachmentId: string) => `chatBackground:shared:${attachmentId}`;
+
+export function useSharedChatBackground(conversation: Conversation | null) {
+  const { db } = useEngine();
+  const { getAccessToken } = useAuth();
+  useSubscribe();
+  const conversationId = conversation?.conversationId ?? null;
+  const bg = conversation?.background ?? null;
+  const key = bg ? sharedKey(bg.attachmentId) : null;
+
+  React.useEffect(() => {
+    if (!bg || !key || cache.has(key) || loading.has(key)) return;
+    const p = (async () => {
+      const row = await db.meta.get(key).catch(() => undefined);
+      const stored = parseStored(row?.value);
+      if (stored) return put(key, stored);
+      const url = await attachmentUrl(bg.attachmentId, getAccessToken);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const v: StoredChatBackground = {
+        image: await res.blob(),
+        adjust: DEFAULT_CHAT_BACKGROUND_ADJUST,
+        updatedAt: Date.now(),
+      };
+      await db.meta.put({ key, value: v }).catch(() => undefined);
+      put(key, v);
+    })()
+      .catch(() => undefined)
+      .finally(() => loading.delete(key));
+    loading.set(key, p);
+  }, [db, key, bg, getAccessToken]);
+
+  const save = React.useCallback(
+    async (image: Blob, adjust: ChatBackgroundAdjust) => {
+      if (!conversationId) return;
+      const current = key ? cache.get(key) : null;
+      let attachmentId = bg?.attachmentId;
+      // A new picture is uploaded; only edits to the same picture just update the settings.
+      if (!attachmentId || current?.image !== image) {
+        const file = new File([image], 'chat-background.jpg', { type: 'image/jpeg' });
+        const a = await uploadFile(
+          file,
+          conversationId,
+          getAccessToken,
+          () => undefined,
+          new AbortController().signal,
+        );
+        attachmentId = a.attachmentId;
+        const v: StoredChatBackground = { image, adjust, updatedAt: Date.now() };
+        await db.meta.put({ key: sharedKey(attachmentId), value: v }).catch(() => undefined);
+        put(sharedKey(attachmentId), v);
+      }
+      await apiRequest<Conversation>('PUT', `/v1/conversations/${conversationId}/background`, {
+        token: await getAccessToken(),
+        body: { attachmentId, adjust },
+      });
+    },
+    [conversationId, bg, key, db, getAccessToken],
+  );
+  const remove = React.useCallback(async () => {
+    if (!conversationId) return;
+    await apiRequest<Conversation>('DELETE', `/v1/conversations/${conversationId}/background`, {
+      token: await getAccessToken(),
+    });
+  }, [conversationId, getAccessToken]);
+
+  const loaded = key ? cache.get(key) : null;
+  return {
+    background: bg && loaded ? { ...loaded, adjust: bg.adjust } : null,
+    /** Who set it, for "Set by …". */
+    setBy: bg?.setBy ?? null,
+    loaded: key ? cache.has(key) : true,
+    save,
+    remove,
+  };
+}
+
+/**
+ * The picture to show behind a conversation, from your choices first:
+ * 1. a theme of your own you set for this chat (a picture, or none when it isn't one),
+ * 2. the chat's shared picture someone set for everyone,
+ * 3. a picture kept on this device for this chat (before pictures synced),
+ * 4. your theme for all chats when it is a picture,
+ * 5. a picture kept on this device for all chats.
+ * None when the organization has switched pictures off (they stay saved).
+ */
+export function useChatBackground(conversation: Conversation | null) {
+  const themes = useChatTheme();
+  const look = useChatLook(conversation?.conversationId ?? null);
   const all = useChatBackgroundSlot('all');
-  const own = useChatBackgroundSlot(conversationId ? { conversationId } : null);
-  if (!customImagesAllowed(policy)) return null;
-  return own.background ?? all.background;
+  const local = useChatBackgroundSlot(
+    conversation ? { conversationId: conversation.conversationId } : null,
+  );
+  const shared = useSharedChatBackground(conversation);
+  if (!customImagesAllowed(themes.policy)) return null;
+  const own = conversation ? themes.perChat[conversation.conversationId] : undefined;
+  if (own && look.choice === own) return look.picture;
+  if (shared.background) return shared.background;
+  if (local.background) return local.background;
+  if (look.picture) return look.picture;
+  return all.background;
 }
 
 /**
@@ -151,4 +252,53 @@ export async function prepareChatBackground(
       0.88,
     ),
   );
+}
+
+/**
+ * Pictures people chose before chat pictures synced lived only on one device. Once online,
+ * each one is uploaded once as a theme in My themes and chosen where it was used (all chats or
+ * that chat), so it follows the person to every device; then the device copy is removed.
+ */
+export function useMoveDevicePicturesToAccount() {
+  const { db, state } = useEngine();
+  const themes = useChatTheme();
+  const online = state.connectivity === 'online';
+  const running = React.useRef(false);
+  React.useEffect(() => {
+    if (!online || running.current || !customImagesAllowed(themes.policy)) return;
+    running.current = true;
+    void (async () => {
+      try {
+        const rows = (await db.meta.toArray()).filter(
+          (r) => r.key === 'chatBackground:all' || r.key.startsWith('chatBackground:c:'),
+        );
+        for (const row of rows) {
+          const stored = parseStored(row.value);
+          if (!stored) continue;
+          const { imageId } = await themes.uploadImage(stored.image);
+          const id = newMyChatThemeId();
+          const now = new Date().toISOString();
+          const forChat = row.key.startsWith('chatBackground:c:')
+            ? row.key.slice('chatBackground:c:'.length)
+            : null;
+          await themes.saveMine({
+            id,
+            name: forChat ? 'Chat picture' : 'My picture',
+            background: { kind: 'image', imageId, adjust: stored.adjust },
+            bubbles: {},
+            createdAt: now,
+            updatedAt: now,
+          });
+          if (forChat) await themes.chooseForChat(forChat, `my:${id}`);
+          else await themes.choose(`my:${id}`);
+          await db.meta.delete(row.key);
+          put(row.key, null);
+        }
+      } catch {
+        // Try again next time the app is online.
+        running.current = false;
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online, themes.policy]);
 }

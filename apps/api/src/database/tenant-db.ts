@@ -1,6 +1,7 @@
 import {
   ObjectId,
   type AggregateOptions,
+  type BulkWriteOptions,
   type Collection,
   type CountDocumentsOptions,
   type Db,
@@ -57,12 +58,12 @@ export class TenantCollection<T extends Owned> {
     await this.col.insertOne(full as never);
     return full;
   }
-  async insertMany(docs: Insert<T>[]): Promise<T[]> {
+  async insertMany(docs: Insert<T>[], options?: BulkWriteOptions): Promise<T[]> {
     if (docs.length === 0) return [];
     const full = docs.map(
       (d) => ({ ...d, _id: d._id ?? newId(), tenantId: this.tenantId }) as unknown as T,
     );
-    await this.col.insertMany(full as never[]);
+    await this.col.insertMany(full as never[], options);
     return full;
   }
   updateOne(filter: Filter<T>, update: UpdateFilter<T>, options?: UpdateOptions) {
@@ -191,6 +192,7 @@ export class TenantDb {
       scan_cards: c('scan_cards'),
       scan_events: c('scan_events'),
       scan_saved: c('scan_saved'),
+      call_log_state: c('call_log_state'),
       message_receipts: c('message_receipts'),
       devices: c('devices'),
       sync_checkpoints: c('sync_checkpoints'),
@@ -201,6 +203,10 @@ export class TenantDb {
       meetings: c('meetings'),
       meeting_series: c('meeting_series'),
       booking_pages: c('booking_pages'),
+      calendar_blocks: c('calendar_blocks'),
+      calendar_keys: c('calendar_keys'),
+      calendar_webhooks: c('calendar_webhooks'),
+      calendar_sync_log: c('calendar_sync_log'),
       user_settings: c('user_settings'),
       tenant_settings: c('tenant_settings'),
       connectors: c('connectors'),
@@ -218,7 +224,9 @@ export class TenantDb {
       user_avatars: c('user_avatars'),
       call_background_prefs: c('call_background_prefs'),
       call_background_images: c('call_background_images'),
+      chat_theme_images: c('chat_theme_images'),
       scheduled_messages: c('scheduled_messages'),
+      reminders: c('reminders'),
       ai_embeddings: c('ai_embeddings'),
       ai_index_state: c('ai_index_state'),
       ai_summaries: c('ai_summaries'),
@@ -239,10 +247,26 @@ export class TenantDb {
       network_invites: c('network_invites'),
       network_statuses: c('network_statuses'),
       network_status_views: c('network_status_views'),
+      network_status_comments: c('network_status_comments'),
+      network_status_lists: c('network_status_lists'),
       network_actions: c('network_actions'),
       communities: c('communities'),
       community_members: c('community_members'),
       community_links: c('community_links'),
+      insight_events: c('insight_events'),
+      insight_subjects: c('insight_subjects'),
+      birthday_notices: c('birthday_notices'),
+      birthday_wishes: c('birthday_wishes'),
+      wish_reports: c('wish_reports'),
+      achievements: c('achievements'),
+      posts: c('posts'),
+      post_reactions: c('post_reactions'),
+      post_comments: c('post_comments'),
+      post_comment_likes: c('post_comment_likes'),
+      post_reposts: c('post_reposts'),
+      post_saves: c('post_saves'),
+      post_poll_votes: c('post_poll_votes'),
+      post_hashtag_sets: c('post_hashtag_sets'),
     };
   }
 }

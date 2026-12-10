@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { GuestInputSchema, MAX_MEETING_GUESTS, MeetingGuestSchema } from './guests.js';
 import { ServerIdSchema } from './ids.js';
 import { MeetingSeriesInfoSchema, RecurrenceSchema, SeriesScopeSchema } from './recurrence.js';
+import { CalendarFieldsInputSchema, MeetingCalendarInfoSchema } from './calendar.js';
 
 /**
  * Scheduled meetings. Every meeting lives in a conversation (its "meeting chat"): either one
@@ -41,6 +42,8 @@ export const MeetingSchema = z.object({
   guests: z.array(MeetingGuestSchema).optional(),
   /** Set on every occurrence of a recurring meeting (see recurrence.ts). */
   series: MeetingSeriesInfoSchema.nullable().optional(),
+  /** Calendar details: category, client, notes, outcome, source, SampForce sync (calendar.ts). */
+  calendar: MeetingCalendarInfoSchema.nullable().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
@@ -49,7 +52,7 @@ export type Meeting = z.infer<typeof MeetingSchema>;
 export const MAX_MEETING_ATTENDEES = 300;
 export const MAX_MEETING_MINUTES = 12 * 60;
 
-const IanaZone = z
+export const IanaZoneSchema = z
   .string()
   .min(1)
   .max(64)
@@ -67,9 +70,9 @@ const MeetingFields = {
   agenda: z.string().trim().max(4000).default(''),
   startsAt: z.string().datetime(),
   endsAt: z.string().datetime(),
-  timeZone: IanaZone.default('UTC'),
+  timeZone: IanaZoneSchema.default('UTC'),
   media: z.enum(['audio', 'video']).default('video'),
-  remindMinutes: z.array(z.number().int().min(0).max(1440)).max(3).default([10]),
+  remindMinutes: z.array(z.number().int().min(0).max(1440)).max(5).default([10]),
 };
 
 const validRange = (r: { startsAt?: string; endsAt?: string }) =>
@@ -91,6 +94,8 @@ export const CreateMeetingRequestSchema = z
     guests: z.array(GuestInputSchema).max(MAX_MEETING_GUESTS).default([]),
     /** Repeat the meeting. `startsAt`/`endsAt` are the first meeting's. */
     recurrence: RecurrenceSchema.optional(),
+    /** Calendar details (category, client, location, notes...). */
+    calendar: CalendarFieldsInputSchema.optional(),
   })
   .refine(validRange, {
     message: 'endsAt must be after startsAt (max 12 hours)',
@@ -114,13 +119,14 @@ export const UpdateMeetingRequestSchema = z
     agenda: z.string().trim().max(4000).optional(),
     startsAt: MeetingFields.startsAt.optional(),
     endsAt: MeetingFields.endsAt.optional(),
-    timeZone: IanaZone.optional(),
+    timeZone: IanaZoneSchema.optional(),
     media: z.enum(['audio', 'video']).optional(),
     remindMinutes: MeetingFields.remindMinutes.optional(),
     addAttendeeIds: z.array(ServerIdSchema).max(MAX_MEETING_ATTENDEES).default([]),
     addGuests: z.array(GuestInputSchema).max(MAX_MEETING_GUESTS).default([]),
     /** Removed guests get a cancellation and their link stops working. */
     removeGuestIds: z.array(ServerIdSchema).max(MAX_MEETING_GUESTS).default([]),
+    calendar: CalendarFieldsInputSchema.optional(),
   })
   .refine(validRange, {
     message: 'endsAt must be after startsAt (max 12 hours)',
@@ -162,7 +168,7 @@ const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'use HH:MM');
 
 /** Weekly working hours. day: 0 = Sunday ... 6 = Saturday, times in `timeZone`. */
 export const WorkingHoursSchema = z.object({
-  timeZone: IanaZone,
+  timeZone: IanaZoneSchema,
   days: z
     .array(z.object({ day: z.number().int().min(0).max(6), start: HHMM, end: HHMM }))
     .max(14)

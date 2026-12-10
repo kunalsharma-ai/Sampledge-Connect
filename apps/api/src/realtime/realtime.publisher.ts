@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Server } from 'socket.io';
-import type { ServerToClientEvents } from '@sampledge/contracts';
+import type { Call, ServerToClientEvents } from '@sampledge/contracts';
 import { conversationRoom, moderatorsRoom, platformRoom, tenantRoom, userRoom } from './rooms.js';
 
 type Events = ServerToClientEvents;
@@ -14,6 +14,13 @@ type Events = ServerToClientEvents;
 export class RealtimePublisher {
   private readonly logger = new Logger('RealtimePublisher');
   private server: Server<Record<string, never>, Events> | null = null;
+  private readonly callListeners = new Set<(tenantId: string, call: Call) => void>();
+
+  /** Hear about every call change sent to clients (presence shows "In a call" from it). */
+  onCallChange(fn: (tenantId: string, call: Call) => void): () => void {
+    this.callListeners.add(fn);
+    return () => this.callListeners.delete(fn);
+  }
 
   attach(server: Server) {
     this.server = server as unknown as Server<Record<string, never>, Events>;
@@ -28,6 +35,8 @@ export class RealtimePublisher {
     this.safe(() =>
       this.server?.to(conversationRoom(tenantId, conversationId)).emit(event, ...args),
     );
+    if (event === 'call:updated' || event === 'call:ended')
+      for (const fn of this.callListeners) this.safe(() => fn(tenantId, args[0] as Call));
   }
 
   toUser<E extends keyof Events>(
@@ -37,6 +46,19 @@ export class RealtimePublisher {
     ...args: Parameters<Events[E]>
   ) {
     this.safe(() => this.server?.to(userRoom(tenantId, userId)).emit(event, ...args));
+  }
+
+  /** Several people's devices at once (one emit, deduplicated by socket.io). */
+  toUsers<E extends keyof Events>(
+    tenantId: string,
+    userIds: string[],
+    event: E,
+    ...args: Parameters<Events[E]>
+  ) {
+    if (userIds.length === 0) return;
+    this.safe(() =>
+      this.server?.to(userIds.map((id) => userRoom(tenantId, id))).emit(event, ...args),
+    );
   }
 
   /** Everyone signed in to the organization (all users, all devices). */

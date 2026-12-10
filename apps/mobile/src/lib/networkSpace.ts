@@ -11,6 +11,7 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/me' },
   { prefix: '/v1/users', methods: ['GET'] },
   { prefix: '/v1/profiles', methods: ['GET'] },
+  { prefix: '/v1/presence', methods: ['GET'] },
   { prefix: '/v1/devices' },
   { prefix: '/v1/conversations' },
   { prefix: '/v1/messages' },
@@ -23,6 +24,10 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/bookmarks' },
   // Scan Profile: open a scanned card (your own card lives under /v1/me).
   { prefix: '/v1/scan' },
+  { prefix: '/v1/celebrations' },
+  // Archived Chats and My Personal Space work in both accounts (docs/chat-spaces.md).
+  { prefix: '/v1/personal-space' },
+  { prefix: '/v1/reminders' },
 ];
 
 export function networkAllows(method: string, path: string): boolean {
@@ -42,9 +47,12 @@ export const NETWORK_SCOPES: NetworkScope[] = [
   'follows',
   'blocks',
   'statuses',
+  'statusLists',
   'communities',
   'invites',
   'reports',
+  'insights',
+  'posts',
 ];
 
 /** Which cached network lists belong to a scope (refetched when the server says it changed). */
@@ -55,10 +63,15 @@ const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
   follows: /^\/v1\/network\/(follows|search|people|statuses)/,
   blocks: /^\/v1\/network\/(blocks|search|people|connections|follows)/,
   statuses: /^\/v1\/network\/statuses/,
+  statusLists: /^\/v1\/network\/status-lists/,
   communities: /^\/v1\/network\/communit/,
   invites: /^\/v1\/network\/invites/,
   /** A community's report queue (moderators). */
   reports: /^\/v1\/network\/communities\/[^/]+\/reports/,
+  /** Your Analytics & Insights. */
+  insights: /^\/v1\/network\/insights/,
+  /** Posts, the feed and My content (docs/posts.md). */
+  posts: /^\/v1\/network\/posts/,
 };
 
 export const pathInScopes = (path: string, scopes: readonly NetworkScope[]): boolean =>

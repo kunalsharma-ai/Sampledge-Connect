@@ -14,6 +14,7 @@ import {
 import {
   INTEGRATION_CATEGORIES,
   INTEGRATION_CATEGORY_LABELS,
+  SAMPFORCE_PROVIDER_ID,
   type IntegrationFieldDef,
   type IntegrationTestResult,
   type IntegrationView,
@@ -22,6 +23,7 @@ import { Badge, Button, Field, Input, StateView, cn, useToast } from '@sampledge
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { SampledgeModulePanel } from './sampledge-module-panel';
+import { SampforcePanel } from './calendar/sampforce-panel';
 import { useTenantChange } from '@/lib/engine';
 import { FeatureHelp } from '../feature-help';
 
@@ -338,6 +340,19 @@ export function IntegrationDetail({
           <ArrowLeft />
         </Button>
         <div className="min-w-0 flex-1">
+          {p.id === SAMPFORCE_PROVIDER_ID ? (
+            <span className="mb-3 inline-flex rounded-lg bg-slate-950 px-3 py-2 ring-1 ring-white/10">
+              {/* Official SampForce logo (the "dark" variant, made for dark backgrounds). */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/integrations/sampforce-logo-dark.png"
+                alt="SampForce by Sampledge"
+                width={237}
+                height={64}
+                className="h-10 w-auto"
+              />
+            </span>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display text-h2 text-text">{p.label}</h2>
             <StatusBadge view={view} />
@@ -475,6 +490,7 @@ export function IntegrationDetail({
           {p.category === 'sampledge' ? (
             <SampledgeModulePanel providerId={p.id} online={online} onSettingsChanged={onReload} />
           ) : null}
+          {p.id === SAMPFORCE_PROVIDER_ID ? <SampforcePanel online={online} /> : null}
         </>
       )}
     </div>

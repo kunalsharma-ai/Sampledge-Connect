@@ -2,11 +2,16 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Button, Field, Input } from '@sampledge/ui';
+import { Building2, Link2 } from 'lucide-react';
 import { AuthShell } from '@/components/auth-shell';
+import { AuthField, FormError, SubmitButton, type FieldState } from '@/components/auth/fields';
+import { phoneE164 } from '@/components/auth/country';
+import { PersonFields, personProblem, usePersonDraft } from '@/components/auth/signup-parts';
 import { ApiFailure } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { requestGreeting, setRememberChoice } from '@/lib/remember-me';
 
+const SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 const slugify = (s: string) =>
   s
     .toLowerCase()
@@ -21,118 +26,134 @@ export default function RegisterPage() {
   const [org, setOrg] = React.useState('');
   const [slug, setSlug] = React.useState('');
   const [slugTouched, setSlugTouched] = React.useState(false);
+  const [d, set] = usePersonDraft();
+  const [tried, setTried] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string[]>>({});
   const [pending, setPending] = React.useState(false);
+  const [done, setDone] = React.useState(false);
+
+  const fe = (k: string) => fieldErrors[k]?.[0];
+  const orgState: FieldState = fe('organizationName')
+    ? 'invalid'
+    : org.trim().length >= 2
+      ? 'valid'
+      : tried
+        ? 'invalid'
+        : 'idle';
+  const slugOk = slug.length >= 3 && SLUG.test(slug);
+  const slugState: FieldState = fe('tenantSlug')
+    ? 'invalid'
+    : slugOk
+      ? 'valid'
+      : tried || slug.length > 0
+        ? 'invalid'
+        : 'idle';
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    setTried(true);
+    const problem =
+      org.trim().length < 2
+        ? 'Enter your organization’s name.'
+        : !slugOk
+          ? 'Choose a workspace URL of at least 3 characters.'
+          : personProblem(d);
+    if (problem) return setError(problem);
     setPending(true);
     setError(null);
     setFieldErrors({});
     try {
       await auth.register({
-        organizationName: org,
+        organizationName: org.trim(),
         tenantSlug: slug,
-        ownerName: String(f.get('name')),
-        ownerEmail: String(f.get('email')),
-        password: String(f.get('password')),
+        ownerName: d.name.trim(),
+        ownerEmail: d.email.trim(),
+        password: d.password,
+        ownerPhone: phoneE164(d.phone)!,
+        ownerCountry: d.country,
       });
+      setDone(true);
+      setRememberChoice(true, d.email.trim());
+      try {
+        localStorage.setItem('sampledge.lastWorkspace', slug);
+      } catch {
+        /* storage blocked */
+      }
+      requestGreeting('signup');
       router.replace('/app');
     } catch (err) {
       if (err instanceof ApiFailure) {
         setError(err.error.message);
         const details = err.error.details as { fieldErrors?: Record<string, string[]> } | undefined;
         if (details?.fieldErrors) setFieldErrors(details.fieldErrors);
-      } else setError('Something went wrong');
-    } finally {
+      } else setError('Couldn’t reach SampConnect. Check your connection and try again.');
       setPending(false);
     }
   }
 
-  const fe = (k: string) => fieldErrors[k]?.[0];
-
   return (
     <AuthShell
+      wide
       title="Create your organization"
-      subtitle="Set up a private, isolated workspace for your team. Free trial, no card required."
+      subtitle="A private, isolated workspace for your team. Free trial, no card required."
       footer={
         <>
           Already have a workspace?{' '}
           <Link href="/login" className="font-semibold text-accent hover:underline">
             Sign in
           </Link>
+          <span className="mx-2 text-text-subtle">·</span>
+          Just for you?{' '}
+          <Link href="/signup" className="font-semibold text-accent hover:underline">
+            Free personal account
+          </Link>
         </>
       }
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-        <Field label="Organization name" htmlFor="org" error={fe('organizationName')}>
-          <Input
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AuthField
             id="org"
+            label="Organization name"
+            icon={Building2}
             value={org}
             onChange={(e) => {
               setOrg(e.target.value);
               if (!slugTouched) setSlug(slugify(e.target.value));
             }}
-            required
             placeholder="Acme Research"
+            autoComplete="organization"
+            state={orgState}
+            error={fe('organizationName') ?? 'Enter your organization’s name.'}
           />
-        </Field>
-        <Field
-          label="Workspace URL"
-          htmlFor="slug"
-          hint="Teammates use this to sign in"
-          error={fe('tenantSlug')}
-        >
-          <div className="flex items-center overflow-hidden rounded-md border border-border bg-surface-sunken focus-within:border-accent focus-within:ring-2 focus-within:ring-ring">
-            <span className="pl-3 text-body text-text-subtle">connect/</span>
-            <input
-              id="slug"
-              value={slug}
-              onChange={(e) => {
-                setSlugTouched(true);
-                setSlug(slugify(e.target.value));
-              }}
-              required
-              className="h-10 flex-1 bg-transparent pr-3 text-body text-text outline-none"
-            />
-          </div>
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Your name" htmlFor="name" error={fe('ownerName')}>
-            <Input id="name" name="name" autoComplete="name" required />
-          </Field>
-          <Field label="Work email" htmlFor="email" error={fe('ownerEmail')}>
-            <Input id="email" name="email" type="email" autoComplete="email" required />
-          </Field>
+          <AuthField
+            id="slug"
+            label="Workspace URL"
+            icon={Link2}
+            value={slug}
+            onChange={(e) => {
+              setSlugTouched(true);
+              setSlug(slugify(e.target.value));
+            }}
+            placeholder="acme-research"
+            state={slugState}
+            hint="Teammates use this to sign in"
+            error={fe('tenantSlug') ?? 'At least 3 letters, numbers or dashes.'}
+            success={`connect/${slug}`}
+          />
         </div>
-        <Field
-          label="Password"
-          htmlFor="password"
-          hint="At least 12 characters"
-          error={fe('password')}
-        >
-          <Input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={12}
-          />
-        </Field>
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-label font-normal text-danger"
-          >
-            {error}
-          </p>
-        ) : null}
-        <Button type="submit" size="lg" loading={pending} className="mt-2">
+        <PersonFields
+          d={d}
+          set={set}
+          tried={tried}
+          emailLabel="Work email"
+          emailError={fe('ownerEmail')}
+        />
+        <FormError message={error} />
+        <SubmitButton pending={pending} done={done}>
           Create organization
-        </Button>
+        </SubmitButton>
       </form>
     </AuthShell>
   );

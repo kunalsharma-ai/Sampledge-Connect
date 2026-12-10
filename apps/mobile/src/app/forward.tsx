@@ -18,6 +18,7 @@ const KIND_ICON: Record<LocalConversation['kind'], keyof typeof Ionicons.glyphMa
   group: 'people-outline',
   channel_public: 'chatbubbles-outline',
   channel_private: 'lock-closed-outline',
+  personal: 'bookmark-outline',
 };
 
 /**
@@ -85,7 +86,8 @@ export default function Forward() {
             {from ? ` · ${titleOf(from)}` : ''}
           </Text>
           <Text variant="meta" numberOfLines={3}>
-            {quote.text ||
+            {(source?.poll ? `📊 ${source.poll.question} (sent as a new poll)` : '') ||
+              quote.text ||
               (source?.attachments.length
                 ? source.attachments.map((a) => a.fileName).join(', ')
                 : '')}

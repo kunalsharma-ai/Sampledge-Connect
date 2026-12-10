@@ -12,7 +12,13 @@ const EnvSchema = z.object({
   JWT_PUBLIC_KEY: z.string().optional(),
   JWT_ISSUER: z.string().default('sampledge-connect'),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
-  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  /**
+   * Unused since sign-in session length became an organization setting stored in the database
+   * (Administration › Devices, docs/auth.md). Kept so existing .env files still parse.
+   */
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  /** Seconds a just-rotated refresh token is still accepted (other tabs, lost answers). */
+  REFRESH_REUSE_GRACE_SECONDS: z.coerce.number().int().min(0).max(600).default(120),
   /** Disable rate limits (integration tests only). */
   RATE_LIMIT_DISABLED: z
     .enum(['true', 'false'])

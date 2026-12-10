@@ -1,4 +1,4 @@
-import { CHAT_THEMES } from '@sampledge/contracts';
+import { CHAT_THEMES, DEFAULT_CHAT_BACKGROUND_ADJUST } from '@sampledge/contracts';
 import { contrastRatio } from '@sampledge/design-tokens';
 import { describe, expect, it } from 'vitest';
 import { THEMES } from '../theme/themes';
@@ -13,19 +13,58 @@ describe('chat themes on the phone', () => {
       }
   });
 
-  it('patterns and scenes are drawn as SVG the phone can render', () => {
+  it('every theme (library, solids, emoji, scenes) is drawn as SVG the phone can render', () => {
+    for (const dark of [true, false]) {
+      const app = dark ? THEMES.midnight : THEMES.arctic;
+      for (const t of CHAT_THEMES) {
+        const l = chatLook(t.id, app.colors, dark);
+        const xml = `${l.fillXml ?? ''}${l.scene?.xml ?? ''}`;
+        // CSS4 rgb(r g b / a%) and CSS-only syntax are web-only; the phone gets plain SVG.
+        expect(xml, t.id).not.toMatch(/rgb\(\d+ |var\(|linear-gradient/);
+        expect(contrastRatio(l.bubbleOtherFg, l.bubbleOther), t.id).toBeGreaterThanOrEqual(4.5);
+      }
+    }
     const app = THEMES.midnight;
-    const blueprint = chatLook('blueprint', app.colors, true);
-    expect(blueprint.fillXml).toMatch(/<pattern id="p-blueprint" width="48" height="48"/);
-    expect(blueprint.scene).toBeNull();
-    const skyline = chatLook('skyline-office', app.colors, true);
-    expect(skyline.scene?.aspect).toBeCloseTo(1440 / 420);
-    const aurora = chatLook('aurora', app.colors, true);
-    expect(aurora.fillXml).toMatch(/radialGradient/);
-    // CSS4 rgb(r g b / a%) is web-only; the phone gets rgba().
-    for (const l of [blueprint, skyline, aurora])
-      expect(`${l.fillXml ?? ''}${l.scene?.xml ?? ''}`).not.toMatch(/rgb\(\d+ /);
-    expect(chatLook('graphite', app.colors, true).fillXml).toBeNull();
+    expect(chatLook('blueprint', app.colors, true).fillXml).toMatch(/<pattern /);
+    expect(chatLook('skyline-office', app.colors, true).scene?.aspect).toBeCloseTo(1440 / 420);
+    expect(chatLook('aurora', app.colors, true).fillXml).toMatch(/radialGradient/);
+    expect(chatLook('emoji-hearts', app.colors, true).fillXml).toMatch(/<pattern /);
+    expect(chatLook('grad-sunset', app.colors, true).fillXml).toMatch(/linearGradient/);
+  });
+
+  it('your own themes: colours, gradients, emoji and pictures by address', () => {
+    const app = THEMES.midnight;
+    const now = '2026-12-10T00:00:00.000Z';
+    const mine = [
+      {
+        id: 'abcdefgh1',
+        name: 'Red',
+        background: { kind: 'solid' as const, color: '#FF0000' },
+        bubbles: { own: '#FFFF00' },
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'abcdefgh2',
+        name: 'Pic',
+        background: {
+          kind: 'image' as const,
+          imageId: 'a'.repeat(32),
+          adjust: DEFAULT_CHAT_BACKGROUND_ADJUST,
+        },
+        bubbles: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+    const ctx = { mine, imageUrl: (id: string) => `https://x.test/img/${id}` };
+    const red = chatLook('my:abcdefgh1', app.colors, true, ctx);
+    expect(red.bubbleOwn).toBe('#FFFF00');
+    expect(contrastRatio(red.bubbleOwnFg, red.bubbleOwn)).toBeGreaterThanOrEqual(4.5);
+    const pic = chatLook('my:abcdefgh2', app.colors, true, ctx);
+    expect(pic.picture?.url).toBe(`https://x.test/img/${'a'.repeat(32)}`);
+    expect(pic.rich).toBe(true);
+    expect(pic.fillXml).toBeNull();
   });
 
   it('rgba conversion', () => {

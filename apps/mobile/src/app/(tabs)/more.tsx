@@ -11,7 +11,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { Avatar } from '../../components/Avatar';
+import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { StatusLine } from '../../components/StatusLine';
@@ -24,10 +24,12 @@ import { MODULES } from '../../state/modules';
 import { usePlatformMe } from '../../components/PlatformBits';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { useT } from '@sampledge/i18n/react';
 
 /** Context drawer for everything that does not fit in the bottom bar. */
 export default function More() {
   const { theme } = useTheme();
+  const t = useT();
   const { session, sessionState, engineState, signOut, sessions } = useApp();
   const { selfId } = useWorkspace();
   const me = useProfile(selfId);
@@ -83,6 +85,7 @@ export default function More() {
         {
           title: 'Collaborate',
           keys: [
+            'inbox',
             'channels',
             'projects',
             'meetings',
@@ -93,7 +96,7 @@ export default function More() {
             'tasks',
           ],
         },
-        { title: 'Discover', keys: ['search', 'ai', 'analytics'] },
+        { title: 'Discover', keys: ['search', 'ai', 'insights', 'analytics'] },
         { title: 'Workspace', keys: ['integrations', 'admin', ...(platform ? ['platform'] : [])] },
       ];
 
@@ -106,13 +109,13 @@ export default function More() {
           accessibilityLabel={`${name}. View and edit your profile`}
         >
           <Glass style={styles.profile}>
-            <Avatar name={name} size={52} uri={me?.avatarUrl} />
+            <PersonAvatar userId={selfId} name={name} size={52} />
             <View style={{ flex: 1 }}>
               <Text variant="heading">{name}</Text>
               <Text variant="meta" tone="muted" numberOfLines={1}>
                 {me?.title && !network ? `${me.title} · ${session?.tenant.name ?? ''}` : sub}
               </Text>
-              <StatusLine status={me?.userStatus} schedule={me?.dndSchedule} />
+              <StatusLine userId={selfId} status={me?.userStatus} schedule={me?.dndSchedule} />
             </View>
             <Ionicons name="chevron-forward" size={18} color={theme.colors.textSubtle} />
           </Glass>
@@ -185,6 +188,27 @@ export default function More() {
           </View>
         ) : null}
 
+        <View style={{ gap: space.sm }}>
+          <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
+            Posts
+          </Text>
+          <Glass>
+            <Row icon="newspaper-outline" title="Feed" onPress={() => router.push('/posts')} />
+            <Row
+              icon="grid-outline"
+              title="My content"
+              onPress={() => router.push('/content')}
+              divider
+            />
+            <Row
+              icon="add-circle-outline"
+              title="Create a post"
+              onPress={() => router.push('/posts/new')}
+              divider
+            />
+          </Glass>
+        </View>
+
         {network ? (
           <View style={{ gap: space.sm }}>
             <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
@@ -192,6 +216,12 @@ export default function More() {
             </Text>
             <Glass>
               <Row icon="people-outline" title="People" onPress={() => router.push('/people')} />
+              <Row
+                icon="trending-up-outline"
+                title="Analytics & Insights"
+                onPress={() => router.push('/insights')}
+                divider
+              />
               <Row
                 icon="person-add-outline"
                 title="Invite someone"
@@ -262,6 +292,11 @@ export default function More() {
               title="Edit profile: cover, mood, birthday, socials, privacy"
               onPress={() => router.push('/profile/edit')}
             />
+            <Row
+              icon="balloon-outline"
+              title="Celebrations: birthdays, wishes and achievements"
+              onPress={() => router.push('/celebrations')}
+            />
             {network ? (
               <Row
                 icon="at-outline"
@@ -287,14 +322,26 @@ export default function More() {
             )}
             <Row
               icon="color-palette-outline"
-              title="Appearance"
+              title="Appearance & Personalisation"
               onPress={() => router.push('/settings/appearance')}
+              divider
+            />
+            <Row
+              icon="language-outline"
+              title={t('Language')}
+              onPress={() => router.push('/settings/language')}
               divider={!network}
             />
             <Row
               icon="chatbubbles-outline"
-              title="Chat theme"
+              title="Chat themes"
               onPress={() => router.push('/settings/chat-theme')}
+              divider
+            />
+            <Row
+              icon="apps-outline"
+              title="App icon"
+              onPress={() => router.push('/settings/app-icon')}
               divider
             />
             {network ? null : (
@@ -305,6 +352,12 @@ export default function More() {
                 divider
               />
             )}
+            <Row
+              icon="musical-notes-outline"
+              title="Ringtones and calls"
+              onPress={() => router.push('/settings/call-sounds')}
+              divider
+            />
             <Row
               icon="notifications-outline"
               title="Notifications"

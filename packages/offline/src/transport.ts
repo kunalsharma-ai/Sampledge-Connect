@@ -27,8 +27,14 @@ import {
   type MeetingsArea,
   type TenantArea,
   type AiProposal,
+  type Reminder,
 } from '@sampledge/contracts';
-import type { NetworkChangedEvent, PlatformChangedEvent } from '@sampledge/contracts';
+import type {
+  CelebrationChangedEvent,
+  NetworkChangedEvent,
+  PlatformChangedEvent,
+} from '@sampledge/contracts';
+import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
 
 /** Raised for transport-level failures (no response). Always retryable. */
 export class NetworkError extends Error {
@@ -46,7 +52,9 @@ export interface RealtimeHandlers {
   onMessage(m: Message): void;
   onReceipt(r: Receipt): void;
   onTyping(e: { conversationId: string; userId: string; typing: boolean }): void;
-  onPresence(e: { userId: string; status: string }): void;
+  onPresence(e: PresenceView): void;
+  /** You changed your presence privacy or Away delay on another device (optional). */
+  onPresenceSettings?(s: PresenceSettings): void;
   onConversation(c: Conversation): void;
   onRevoked(conversationId: string): void;
   onConnectionChange(connected: boolean): void;
@@ -78,10 +86,19 @@ export type ChangeEvent =
   | { type: 'pollVote'; messageId: string; optionIds: string[] }
   /** Your recent searches changed on one of your devices. */
   | { type: 'searchRecent'; recent: string[] }
-  | { type: 'chatTheme'; themeId: string | null }
-  | { type: 'appearance'; appearance: { palette: string; mode: string } | null }
-  /** Scan Profile: your card, the cards you scanned, or your card's insights changed. */
+  | { type: 'chatTheme'; themeId: string | null; refetch?: boolean }
+  | {
+      type: 'appearance';
+      appearance: ({ palette: string; mode: string } & Record<string, unknown>) | null;
+    }
+  /** Scan Profile: your card, the cards you scanned, or your card insights changed. */
   | { type: 'scanProfile'; area: 'card' | 'scanned' | 'insights' }
+  /** Your app language changed on one of your devices (null: follow each device). */
+  | { type: 'language'; language: string | null }
+  /** Archived Chats setting changed on one of your devices. */
+  | { type: 'chatPrefs'; keepArchived: boolean }
+  /** One of your "Remind me" reminders was set, moved, cancelled or fired. */
+  | { type: 'reminder'; reminder: Reminder }
   | { type: 'directory'; userId: string }
   | { type: 'tenant'; area: TenantArea }
   | { type: 'project'; projectId: string }
@@ -90,7 +107,15 @@ export type ChangeEvent =
   /** I dismissed or restored a suggested task (on any of my devices). */
   | { type: 'aiSuggestion'; suggestionId: string; dismissed: boolean }
   | { type: 'meetings'; area: MeetingsArea }
+  | { type: 'calendar'; area: 'blocks' | 'prefs' | 'sync' }
   | { type: 'recording'; recordingId: string; conversationId: string; deleted: boolean }
+  /** Your call history changed (a call you're in, or Calls opened/removed/cleared on a device). */
+  | {
+      type: 'callLog';
+      reason: 'call' | 'seen' | 'removed' | 'cleared';
+      callIds: string[];
+      missedUnseen?: number;
+    }
   /** Minutes of a call in this conversation were made, edited, shared or deleted. */
   | {
       type: 'minutes';
@@ -115,6 +140,8 @@ export type ChangeEvent =
   | { type: 'platform'; area: PlatformChangedEvent['area']; tenantId?: string }
   /** A Help center query you asked or handle changed (any device, admins, support). */
   | { type: 'support'; queryId: string }
+  /** Birthdays, wishes, achievements or celebration settings changed (docs/celebrations.md). */
+  | { type: 'celebration'; scope: CelebrationChangedEvent['scope']; userId?: string }
   | { type: 'reconnected' }
   | { type: 'action'; key: string; ok: boolean; result?: unknown; error?: ApiError };
 
@@ -138,6 +165,8 @@ export interface Transport {
   ackReceipt(req: AckReceiptRequest): Promise<Receipt>;
   react?(req: SetReactionRequest): Promise<Message>;
   setTyping?(conversationId: string, typing: boolean): void;
+  /** Tell the server whether this app is being used (presence; docs/presence.md). */
+  setActivity?(state: PresenceActivity): void;
   /** Any authenticated REST call (used by the action queue). */
   request?<T>(method: string, path: string, body?: unknown): Promise<T>;
   connect?(handlers: RealtimeHandlers): void;
@@ -194,7 +223,13 @@ export class HttpSocketTransport implements Transport {
       clearTimeout(timer);
     }
     const text = await res.text().catch(() => '');
-    const json = text ? (JSON.parse(text) as unknown) : undefined;
+    let json: unknown;
+    try {
+      json = text ? (JSON.parse(text) as unknown) : undefined;
+    } catch {
+      // A proxy or gateway page (HTML) instead of the API's JSON.
+      json = undefined;
+    }
     if (!res.ok) {
       const err = (json as { error?: ApiError } | undefined)?.error;
       if (err && err.code in ERROR_CODES) throw new ServerError(err);
@@ -254,6 +289,10 @@ export class HttpSocketTransport implements Transport {
     this.socket?.emit('typing:set', { conversationId, typing });
   }
 
+  setActivity(state: PresenceActivity) {
+    if (this.socket?.connected) this.socket.emit('presence:activity', { state });
+  }
+
   connect(handlers: RealtimeHandlers) {
     this.handlers = handlers;
     if (this.socket) {
@@ -287,6 +326,7 @@ export class HttpSocketTransport implements Transport {
     s.on('receipt:updated', (r) => this.handlers?.onReceipt(r));
     s.on('typing:update', (e) => this.handlers?.onTyping(e));
     s.on('presence:update', (e) => this.handlers?.onPresence(e));
+    s.on('presence:settings', (e) => this.handlers?.onPresenceSettings?.(e));
     s.on('conversation:upsert', (c) => this.handlers?.onConversation(c));
     s.on('conversation:revoked', (e) => this.handlers?.onRevoked(e.conversationId));
     s.on('session:expired', () => this.handlers?.onSessionExpired());
@@ -314,18 +354,26 @@ export class HttpSocketTransport implements Transport {
     s.on('bookmark:updated', (e) => this.handlers?.onChange?.({ type: 'bookmark', ...e }));
     s.on('search:recent', (e) => this.handlers?.onChange?.({ type: 'searchRecent', ...e }));
     s.on('chat-theme:changed', (e) => this.handlers?.onChange?.({ type: 'chatTheme', ...e }));
+    s.on('chat-prefs:changed', (e) => this.handlers?.onChange?.({ type: 'chatPrefs', ...e }));
+    s.on('reminder:updated', (reminder) =>
+      this.handlers?.onChange?.({ type: 'reminder', reminder }),
+    );
     s.on('appearance:changed', (e) => this.handlers?.onChange?.({ type: 'appearance', ...e }));
     s.on('scan-profile:changed', (e) =>
       this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),
     );
+    s.on('language:changed', (e) => this.handlers?.onChange?.({ type: 'language', ...e }));
     s.on('poll:myVote', (e) => this.handlers?.onChange?.({ type: 'pollVote', ...e }));
     s.on('directory:updated', (e) => this.handlers?.onChange?.({ type: 'directory', ...e }));
     s.on('tenant:updated', (e) => this.handlers?.onChange?.({ type: 'tenant', ...e }));
+    s.on('celebration:changed', (e) => this.handlers?.onChange?.({ type: 'celebration', ...e }));
     s.on('project:changed', (e) => this.handlers?.onChange?.({ type: 'project', ...e }));
     s.on('ai:proposal', (proposal) => this.handlers?.onChange?.({ type: 'aiProposal', proposal }));
     s.on('ai:suggestion', (e) => this.handlers?.onChange?.({ type: 'aiSuggestion', ...e }));
     s.on('meetings:changed', (e) => this.handlers?.onChange?.({ type: 'meetings', ...e }));
+    s.on('calendar:changed', (e) => this.handlers?.onChange?.({ type: 'calendar', ...e }));
     s.on('recording:changed', (e) => this.handlers?.onChange?.({ type: 'recording', ...e }));
+    s.on('calllog:changed', (e) => this.handlers?.onChange?.({ type: 'callLog', ...e }));
     s.on('record:changed', (e) => this.handlers?.onChange?.({ type: 'records', ...e }));
     s.on('minutes:changed', (e) => this.handlers?.onChange?.({ type: 'minutes', ...e }));
     s.on('transcript:changed', (e) => this.handlers?.onChange?.({ type: 'transcript', ...e }));

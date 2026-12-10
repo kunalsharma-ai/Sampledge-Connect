@@ -2,12 +2,24 @@
 import * as React from 'react';
 import { motion } from 'motion/react';
 import {
+  AlarmClock,
   AtSign,
   Bell,
+  CakeSlice,
+  CalendarCheck,
   CheckCheck,
   CheckSquare,
+  CircleAlert,
+  CircleDashed,
   CornerUpLeft,
+  Heart,
+  Medal,
+  MessageCircle,
   MessageSquare,
+  Newspaper,
+  PartyPopper,
+  Quote,
+  Repeat2,
   Stamp,
   UserCheck,
   UserPlus,
@@ -32,6 +44,7 @@ export const NOTIFICATION_KIND: Record<
   task: { icon: CheckSquare, verb: 'gave you a task in' },
   approval: { icon: Stamp, verb: 'needs your approval in' },
   alert: { icon: Bell, verb: 'posted an update in' },
+  reminder: { icon: AlarmClock, verb: 'set a reminder in' },
   // SampConnect Network (issue #143). These three have no conversation.
   request: { icon: UserRoundPlus, verb: 'wants to connect with you' },
   connected: { icon: UserCheck, verb: 'accepted your connection request' },
@@ -39,6 +52,26 @@ export const NOTIFICATION_KIND: Record<
   follow_request: { icon: UserRoundPlus, verb: 'asked to follow you' },
   follow_accepted: { icon: UserCheck, verb: 'accepted your follow request' },
   message: { icon: MessageSquare, verb: 'sent you a message in' },
+  // Status updates: these open the status viewer.
+  status: { icon: CircleDashed, verb: 'posted a new status' },
+  status_like: { icon: Heart, verb: 'reacted to your status' },
+  status_comment: { icon: MessageCircle, verb: 'commented on a status' },
+  // Celebrations (docs/celebrations.md): no conversation; open the birthday page.
+  birthday_today: { icon: CakeSlice, verb: 'has a birthday today 🎉' },
+  birthday_tomorrow: { icon: CakeSlice, verb: 'has a birthday coming up tomorrow' },
+  birthday_wish: { icon: PartyPopper, verb: 'sent you birthday wishes' },
+  achievement: { icon: Medal, verb: 'unlocked an achievement' },
+  // Posts (docs/posts.md): no conversation; they open the post.
+  post_new: { icon: Newspaper, verb: 'shared a new post' },
+  post_reaction: { icon: Heart, verb: 'reacted to your post' },
+  post_comment: { icon: MessageCircle, verb: 'commented on your post' },
+  comment_reply: { icon: CornerUpLeft, verb: 'replied to your comment' },
+  comment_reaction: { icon: Heart, verb: 'liked your comment' },
+  post_repost: { icon: Repeat2, verb: 'reposted your post' },
+  post_quote: { icon: Quote, verb: 'quoted your post' },
+  post_mention: { icon: AtSign, verb: 'mentioned you in a post' },
+  post_published: { icon: CalendarCheck, verb: 'Your scheduled post is live' },
+  post_failed: { icon: CircleAlert, verb: 'Your scheduled post couldn’t be posted' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */
@@ -156,8 +189,16 @@ export function NotificationsScreen({
                 <ul className="flex flex-col gap-0.5">
                   {g.items.map((n) => {
                     const who = actorOf(n, directory);
-                    const actor = who.name;
-                    const k = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
+                    const self = n.actorId === me;
+                    const actor = self ? 'You' : who.name;
+                    const base = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
+                    // Your own birthday and milestones read "You …".
+                    const k =
+                      self && n.kind === 'birthday_today'
+                        ? { ...base, verb: 'have a birthday today 🎂' }
+                        : self && n.kind === 'achievement'
+                          ? { ...base, verb: 'unlocked an achievement' }
+                          : base;
                     const Icon = k.icon;
                     return (
                       <motion.li
@@ -176,7 +217,7 @@ export function NotificationsScreen({
                           )}
                         >
                           <span className="relative shrink-0">
-                            <Avatar name={actor} src={who.avatar} size="md" />
+                            <Avatar name={actor} src={who.avatar} size="md" userId={n.actorId} />
                             <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-bg bg-accent text-accent-fg">
                               <Icon className="size-3" />
                             </span>

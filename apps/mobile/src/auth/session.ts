@@ -306,7 +306,9 @@ export class SessionManager {
       if (this._state === 'expired') this.setState('active');
       return next.accessToken;
     } catch (err) {
-      if (err instanceof TransportError && err.kind === 'network') return s.accessToken;
+      // Only the server turning the session down ends it. No connection, a timeout, rate
+      // limiting or a server/gateway error keep it: requests fail as retryable and try again.
+      if (!(err instanceof TransportError) || !err.isAuth) return s.accessToken;
       if (slot === 'network') {
         // The link was revoked (the organization turned the network off, or you left it):
         // forget it and go back to work, which still signs in.

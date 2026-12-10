@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { PersonalSpaceIcon } from './chat-spaces';
 import { Check, Forward, Hash, Lock, Search, Users } from 'lucide-react';
 import {
   MAX_FORWARD_TARGETS,
@@ -56,7 +57,9 @@ export function ForwardDialog({
     )
     .map((c) => ({ c, title: conversationTitle(c, me, directory) }))
     .filter(({ title }) => title.toLowerCase().includes(q.trim().toLowerCase()))
-    .sort((a, b) => (b.c.lastMessageAt ?? '').localeCompare(a.c.lastMessageAt ?? ''));
+    .sort((a, b) => (b.c.lastMessageAt ?? '').localeCompare(a.c.lastMessageAt ?? ''))
+    // Your Personal Space first: saving something for yourself is the most common forward.
+    .sort((a, b) => Number(b.c.kind === 'personal') - Number(a.c.kind === 'personal'));
   const full = picked.length >= MAX_FORWARD_TARGETS;
   const toggle = (id: string) =>
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : full ? p : [...p, id]));
@@ -66,8 +69,12 @@ export function ForwardDialog({
   return (
     <Dialog open={!!message} onOpenChange={onOpenChange}>
       <DialogContent
-        title="Forward message"
-        description={`Pick up to ${MAX_FORWARD_TARGETS} conversations. Files go with it.`}
+        title={message?.poll ? 'Forward poll' : 'Forward message'}
+        description={
+          message?.poll
+            ? `Pick up to ${MAX_FORWARD_TARGETS} conversations. Each gets a fresh copy of the poll, with no votes yet.`
+            : `Pick up to ${MAX_FORWARD_TARGETS} conversations. Files go with it.`
+        }
       >
         <form
           className="flex flex-col gap-4"
@@ -118,11 +125,14 @@ export function ForwardDialog({
                         on && 'bg-accent-soft/50',
                       )}
                     >
-                      {other ? (
+                      {c.kind === 'personal' ? (
+                        <PersonalSpaceIcon me={me} directory={directory} />
+                      ) : other ? (
                         <Avatar
                           name={nameOf(other, directory)}
                           src={avatarOf(other, directory)}
                           size="sm"
+                          userId={other}
                         />
                       ) : (
                         <span className="flex size-8 items-center justify-center rounded-full bg-surface-raised text-text-muted">
@@ -193,7 +203,7 @@ export function forwardPreview(
     messageId: m.messageId!,
     conversationId: m.conversationId,
     senderId: m.senderId,
-    text: m.content.text,
+    text: m.poll ? `📊 ${m.poll.question}` : m.content.text,
     createdAt: m.createdAt,
     from: source ? forwardSource(source, me, directory) : null,
   };

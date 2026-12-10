@@ -17,6 +17,10 @@ export async function expoPushToken(): Promise<string | null> {
   return null;
 }
 
-export function onPushOpened(_cb: (data: Record<string, unknown>) => void): () => void {
+export async function setupCallNotifications(): Promise<void> {}
+
+export function onPushOpened(
+  _cb: (data: Record<string, unknown>, action?: string) => void,
+): () => void {
   return () => undefined;
 }

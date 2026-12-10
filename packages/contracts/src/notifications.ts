@@ -16,6 +16,12 @@ import { ServerIdSchema } from './ids.js';
  * request was accepted), follow (someone followed you) and message (a new direct message).
  * request/connected/follow have no conversation: `conversationId` is null and `messageId` is
  * the request or follow; open the person (`actorId`) instead.
+ *
+ * Status updates add: status (someone you can see posted a status), status_like (someone liked
+ * or reacted to yours; the preview names the emoji) and status_comment. These have no
+ * conversation either; `statusId` says which status to open.
+ *
+ * reminder: a "Remind me" you set on a message came due (docs/chat-spaces.md).
  */
 export const NOTIFICATION_KINDS = [
   'mention',
@@ -27,10 +33,32 @@ export const NOTIFICATION_KINDS = [
   'connected',
   'follow',
   'message',
+  // Posts (docs/posts.md): `messageId` is the reaction, comment or repost, `postId` the post.
+  'post_new',
+  'post_reaction',
+  'post_comment',
+  'comment_reply',
+  'comment_reaction',
+  'post_repost',
+  'post_quote',
+  'post_mention',
+  'post_published',
+  'post_failed',
   /** Someone asked to follow your private account (`messageId` is the request). */
   'follow_request',
   /** Your request to follow a private account was approved. */
   'follow_accepted',
+  'status',
+  'status_like',
+  'status_comment',
+  // Celebrations (docs/celebrations.md). No conversation: `actorId` is the birthday person
+  // (birthday_today/tomorrow), the person who wished you (birthday_wish) or you (achievement);
+  // `messageId` is the reminder, wish or achievement.
+  'birthday_today',
+  'birthday_tomorrow',
+  'birthday_wish',
+  'achievement',
+  'reminder',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -49,6 +77,10 @@ export const NotificationSchema = z.object({
   actorName: z.string().nullable().optional(),
   /** Their photo (a path on the API) for network events, when they have one. */
   actorAvatarUrl: z.string().nullable().optional(),
+  /** The status a status notification is about. */
+  statusId: ServerIdSchema.nullable().optional(),
+  /** Post notifications: the post to open. */
+  postId: ServerIdSchema.nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
   createdAt: z.string().datetime(),
@@ -136,6 +168,9 @@ export interface CallPushData {
   media: 'audio' | 'video';
   callerId: string;
   expiresAt: string;
+  /** 'business' | 'personal' and '1' for group calls: phones pick the ringtone from these. */
+  kind?: 'business' | 'personal';
+  group?: '1' | '0';
 }
 
 /** The `data` payload of a push. `unreadCount` is the in-app notification unread count (for badges). */

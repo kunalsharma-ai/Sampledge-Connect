@@ -24,6 +24,8 @@ export type MessageAction =
   | 'createTask'
   | 'requestApproval'
   | 'translate'
+  | 'remind'
+  | 'labels'
   | 'report';
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
@@ -41,6 +43,8 @@ export function MessageActions({
   canReport = false,
   canEdit,
   canSeeHistory = false,
+  reminderSet = false,
+  canLabel = false,
   onAction,
   onReact,
   onClose,
@@ -65,6 +69,10 @@ export function MessageActions({
   canEdit?: boolean;
   /** An edited message whose earlier versions you may open. */
   canSeeHistory?: boolean;
+  /** You already have a reminder for this message (docs/chat-spaces.md). */
+  reminderSet?: boolean;
+  /** A message in your Personal Space, which you can label. */
+  canLabel?: boolean;
   onAction: (action: MessageAction, message: LocalMessage) => void;
   onReact: (message: LocalMessage, emoji: string) => void;
   onClose: () => void;
@@ -117,6 +125,12 @@ export function MessageActions({
         ? { key: 'unsave', label: 'Remove from saved', icon: 'bookmark' }
         : { key: 'save', label: 'Save for later', icon: 'bookmark-outline' },
     );
+    rows.push({
+      key: 'remind',
+      label: reminderSet ? 'Reminder set · change' : 'Remind me',
+      icon: reminderSet ? 'alarm' : 'alarm-outline',
+    });
+    if (canLabel) rows.push({ key: 'labels', label: 'Labels', icon: 'pricetag-outline' });
     if (canReport && !own)
       rows.push({ key: 'report', label: 'Report message', icon: 'flag-outline', danger: true });
     if (canSeeHistory && message.editedAt)

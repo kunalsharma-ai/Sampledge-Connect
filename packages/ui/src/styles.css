@@ -95,6 +95,42 @@
   }
 }
 
+/* Status rings: unseen rings breathe softly; a floating reaction rises and fades. */
+@keyframes sc-ring-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+@keyframes sc-float-up {
+  0% {
+    opacity: 0;
+    scale: 0.6;
+    translate: 0 0;
+  }
+  15% {
+    opacity: 1;
+    scale: 1.25;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+    translate: 0 -220px;
+  }
+}
+@keyframes sc-wave {
+  0%,
+  100% {
+    scale: 1 0.35;
+  }
+  50% {
+    scale: 1 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

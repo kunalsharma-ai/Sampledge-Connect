@@ -1,3 +1,6 @@
 # Background blur runtime, copied from node_modules at build time (scripts/copy-vision-assets.mjs)
 public/vision/*.wasm
 public/vision/*.js
+
+# Country flags, copied from node_modules at build time (scripts/copy-flags.mjs)
+public/flags/

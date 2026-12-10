@@ -1,5 +1,13 @@
+import type { PresenceActivity, PresenceSettings } from '@sampledge/contracts';
+import { PresenceStore } from './presence';
 import {
+  type CallLogEntry,
+  type CallLogFilter,
+  type CallLogPage,
   effectiveStatus,
+  CallSoundPrefsSchema,
+  DEFAULT_CALL_SOUND_PREFS,
+  type CallSoundPrefs,
   type UserStatus,
   type DndSchedule,
   type PresenceInfo,
@@ -18,11 +26,17 @@ import {
   type SearchResponse,
   type UpdateMeetingRequest,
   type WorkingHours,
-  effectiveChatTheme,
+  applyChatThemeChange,
+  chatThemeImagePath,
+  resolveChatThemeChoice,
+  type ChatThemeChange,
+  type ChatThemeChoice,
+  type ChatThemeImageUpload,
   type ChatThemeId,
   type ChatThemePolicy,
   type ChatThemeState,
   type Appearance,
+  type LanguageCode,
   DEFAULT_MESSAGE_EDITING_STATE,
   type EditPollRequest,
   type UpdateApprovalRequest,
@@ -115,10 +129,19 @@ import {
   GreetingPolicySchema,
   type GreetingCard,
   type GreetingPolicy,
+  type ChatBackgroundAdjust,
+  DEFAULT_CHAT_PREFS,
+  MAX_ARCHIVE_BATCH,
+  normalizeLabels,
+  type ChatPrefs,
+  type MessageHit,
+  type PersonalFilter,
+  type Reminder,
 } from '@sampledge/contracts';
 import { isNetworkTenant } from '../auth/session';
 import { NETWORK_SCOPES, pathInScopes, type NetworkScope } from '../lib/networkSpace';
 import type { PendingInbox } from '../lib/inbox';
+import { withLinkTail } from '../lib/booking';
 import type { SessionManager } from '../auth/session';
 import type {
   LocalMessage,
@@ -207,12 +230,24 @@ const HOURS_KEY = 'workingHours';
 const THEME_KEY = 'chatTheme';
 /** Settings key for the server's copy of your app palette and light/dark mode. */
 const APPEARANCE_KEY = 'appearance';
+const LANGUAGE_KEY = 'language';
+const CHAT_PREFS_KEY = 'chat.prefs';
+const REMINDERS_KEY = 'chat.reminders';
+
+/** GET /v1/personal-space/items (docs/chat-spaces.md). */
+export interface PersonalItemsPage {
+  conversationId: string;
+  items: Message[];
+  nextCursor: number | null;
+  labels: { label: string; count: number }[];
+}
 /** Settings key for the organization's message editing rules (docs/editing.md). */
 const EDITING_KEY = 'messageEditing';
 const GREETING_KEY = 'greetingPolicy';
 const RECENT_KEY = 'search.recent';
 /** Settings key for the server's copy of your call background, the rules and the branding. */
 const CALL_BG_KEY = 'callBackground';
+const CALL_SOUNDS_KEY = 'callSounds';
 /** Settings keys for minutes: the organization's options, and the minutes of each call. */
 const MINUTES_CONFIG_KEY = 'minutes.config';
 const TRANSCRIPTION_KEY = 'ai.transcription';
@@ -221,6 +256,8 @@ const NET_PREFIX = 'net:';
 /** Settings keys for Help center questions, by their API path. */
 const SUPPORT_PREFIX = 'support:';
 const supportKey = (path: string) => `${SUPPORT_PREFIX}${path}`;
+const CELEBR_PREFIX = 'celebr:';
+const celebrKey = (path: string) => `${CELEBR_PREFIX}${path}`;
 const netKey = (path: string) => `${NET_PREFIX}${path}`;
 const minutesKey = (callId: string) => `minutes.call.${callId}`;
 const minutesListKey = (conversationId: string) => `minutes.list.${conversationId}`;
@@ -228,6 +265,10 @@ const minutesListKey = (conversationId: string) => `minutes.list.${conversationI
 const INBOX_PREFIX = 'inbox:';
 const inboxKey = (path: string) => `${INBOX_PREFIX}${path}`;
 const inboxDetailPath = (id: string) => `/v1/inbox/conversations/${encodeURIComponent(id)}`;
+
+const CALL_LOG_CACHE = 'calllog.all';
+const CALL_LOG_MISSED = 'calllog.missed';
+const CALL_LOG_SEEN_PENDING = 'calllog.seenPending';
 
 export class ConnectEngine {
   readonly events = new Emitter<{
@@ -274,12 +315,19 @@ export class ConnectEngine {
     chatTheme: ChatThemeState;
     /** Your app palette or light/dark mode changed here or on another device. */
     appearance: Appearance | null;
+    /**
+     * The account's app language: `live` when picked on another device just now (null there
+     * means "follow each device"); otherwise the saved copy read at sign-in or reconnect.
+     */
+    language: { language: LanguageCode | null; live: boolean };
     /** The organization's message editing rules, or what your role may do, changed. */
     messageEditing: MessageEditingState;
     /** The organization's greeting card rules changed. */
     greetingPolicy: GreetingPolicy;
     /** Your call background, the organization's rules or the branding changed, here or elsewhere. */
     callBackground: CallBackgroundState;
+    /** Your ringtones or call sound settings changed, here or on another device. */
+    callSounds: CallSoundPrefs;
     /** Minutes of a call changed here, on another device or by someone else. */
     minutes: { callId: string; conversationId: string };
     /** A recording transcript was corrected, checked or translated. */
@@ -291,6 +339,20 @@ export class ConnectEngine {
     inbox: { conversationId: string | null };
     /** Help center questions changed (here, on another device, or by an admin or support). */
     support: { queryId: string | null };
+    /**
+     * Call history changed (a call you're in, or Calls opened, removed or cleared on any of
+     * your devices). `missedUnseen` is the badge.
+     */
+    callLog: { missedUnseen: number };
+    /**
+     * The calendar changed (blocks, preferences, sync, or any meeting): here, on another device,
+     * from SampForce or after a reconnect. Calendar screens re-read.
+     */
+    calendar: { area: 'blocks' | 'prefs' | 'sync' | 'meetings' };
+    /** Birthdays, wishes or achievements changed (here, on another device or by someone else). */
+    celebration: { scope: string | null; userId: string | null };
+    /** Archived Chats setting, your reminders or saved items changed (docs/chat-spaces.md). */
+    chatSpaces: { area: 'prefs' | 'reminders' | 'items' };
   }>();
   private readonly outbox: OutboxProcessor;
   /** Call signalling (live calls, ringing, the call you are in). */
@@ -312,9 +374,12 @@ export class ConnectEngine {
   private notificationsRun: Promise<void> | null = null;
   private notificationsAgain = false;
   private levelsRun: Promise<void> | null = null;
+  private flagsRun: Promise<void> | null = null;
   private rsvpRun: Promise<void> | null = null;
   private meetingsRun: Promise<void> | null = null;
   private workRun: Promise<void> | null = null;
+  /** Live presence badges and last seen (docs/presence.md). */
+  readonly presence: PresenceStore;
 
   constructor(
     readonly store: LocalStore,
@@ -323,6 +388,19 @@ export class ConnectEngine {
     private readonly realtime: RealtimeClient | null,
   ) {
     this.sync = new SyncEngine(store, api, { overlay: (users) => this.overlayProfile(users) });
+    this.presence = new PresenceStore((ids) => this.api.lookupPresence(ids));
+    // The directory carries everyone's presence when it was fetched.
+    const seed = () =>
+      void store.getSetting('directory').then((raw) => {
+        if (!raw) return;
+        this.presence.setMany(
+          (JSON.parse(raw) as DirectoryUser[]).map((u) =>
+            u.presence && typeof u.presence === 'object' ? u.presence : null,
+          ),
+        );
+      });
+    seed();
+    store.events.on('settings', ({ key }) => key === 'directory' && seed());
     this.calls = new CallController(api, store.selfUserId);
     this.outbox = new OutboxProcessor({
       store,
@@ -382,6 +460,16 @@ export class ConnectEngine {
       this.calls.attach(this.realtime);
       this.unsubs.push(
         this.realtime.events.on('state', (socket) => this.patch({ socket })),
+        this.realtime.events.on('presence', (v) => this.presence.set(v)),
+        this.realtime.events.on('presenceSettings', (v) => {
+          this.presence.setSettings(v);
+          void this.store.setSetting('presence.settings', JSON.stringify(v));
+        }),
+        this.realtime.events.on('state', (s) => {
+          if (s !== 'connected') return;
+          this.presence.refetchKnown();
+          void this.loadPresenceSettings();
+        }),
         this.realtime.events.on('needsSync', () => void this.resume()),
         this.realtime.events.on('state', (s) => s === 'connected' && void this.calls.refresh()),
         this.realtime.events.on('notification', (n) => void this.receiveNotification(n)),
@@ -414,11 +502,20 @@ export class ConnectEngine {
           () => void this.refreshChatTheme().catch(() => undefined),
         ),
         this.realtime.events.on('appearance', (e) => void this.receiveAppearance(e.appearance)),
+        this.realtime.events.on('language', (e) => void this.receiveLanguage(e.language, true)),
         this.realtime.events.on('meetingsChanged', (e) => {
           if (e.area === 'working_hours') void this.refreshWorkingHours().catch(() => undefined);
           if (e.area === 'call_background')
             void this.refreshCallBackground().catch(() => undefined);
+          if (e.area === 'call_sounds') void this.refreshCallSounds().catch(() => undefined);
         }),
+        this.realtime.events.on('chatSpaces', (e) =>
+          e.area === 'prefs'
+            ? void this.refreshChatPrefs()
+            : void this.refreshReminders().then(() =>
+                this.events.emit('chatSpaces', { area: 'items' }),
+              ),
+        ),
         this.realtime.events.on('minutes', (e) => void this.receiveMinutes(e)),
         this.realtime.events.on('transcript', (e) => void this.receiveTranscript(e.attachmentId)),
         this.realtime.events.on('network', (e) => void this.refreshNetwork([e.scope], e.scope)),
@@ -429,6 +526,31 @@ export class ConnectEngine {
         ),
         this.realtime.events.on('platform', (e) => this.events.emit('platform', e)),
         this.realtime.events.on('support', (e) => void this.refreshSupport(e.queryId)),
+        this.realtime.events.on('callLog', (e) => {
+          if (typeof e.missedUnseen === 'number') void this.setMissedCalls(e.missedUnseen);
+          else void this.refreshMissedCalls();
+        }),
+        this.realtime.events.on('state', (s) => {
+          if (s !== 'connected') return;
+          // Calls opened while offline: clear the badge everywhere now; then re-read it.
+          void this.store
+            .getSetting(CALL_LOG_SEEN_PENDING)
+            .then((pending) =>
+              pending === '1' ? this.markCallsSeen() : this.refreshMissedCalls(),
+            );
+        }),
+        this.realtime.events.on('calendar', (e) => this.events.emit('calendar', e)),
+        this.realtime.events.on('meetingUpsert', () =>
+          this.events.emit('calendar', { area: 'meetings' }),
+        ),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('calendar', { area: 'meetings' }),
+        ),
+        this.realtime.events.on(
+          'celebration',
+          (e) => void this.refreshCelebrations(e.scope, e.userId ?? null),
+        ),
         this.realtime.events.on(
           'state',
           (s) => s === 'connected' && this.events.emit('platform', { area: null }),
@@ -465,6 +587,8 @@ export class ConnectEngine {
     this.outbox.stop();
     this.realtime?.disconnect();
     if (this.syncTimer) clearTimeout(this.syncTimer);
+    if (this.authTimer) clearTimeout(this.authTimer);
+    this.authTimer = null;
   }
 
   /** Feed from NetInfo. */
@@ -496,21 +620,38 @@ export class ConnectEngine {
         this.outbox
           .kick()
           .then(() =>
-            Promise.all([this.refreshWork(), this.refreshNetwork(), this.refreshSupport()]),
+            Promise.all([
+              this.refreshWork(),
+              this.refreshNetwork(),
+              this.refreshSupport(),
+              this.refreshCelebrations(null, null),
+            ]),
           ),
         this.runSync(),
         this.refreshNotifications(),
         this.flushNotifyLevels(),
+        this.flushFlags(),
+        this.refreshChatSpaces(),
         this.calls.refresh(),
       ]);
       return;
     }
     await Promise.all([
       // Queued changes go first, then the lists are re-read so they reflect them.
-      this.outbox.kick().then(() => Promise.all([this.refreshWork(), this.refreshSupport()])),
+      this.outbox
+        .kick()
+        .then(() =>
+          Promise.all([
+            this.refreshWork(),
+            this.refreshSupport(),
+            this.refreshCelebrations(null, null),
+          ]),
+        ),
       this.runSync(),
       this.refreshNotifications(),
       this.flushNotifyLevels(),
+      this.flushFlags(),
+      this.refreshChatSpaces(),
       this.calls.refresh(),
       this.flushRsvps().then(() => this.refreshMeetings()),
     ]);
@@ -763,7 +904,8 @@ export class ConnectEngine {
         mentions: r.sendNow.content.mentions ?? [],
         replyTo: r.sendNow.replyToMessageId ?? null,
       });
-    if ('conversationId' in input) this.store.notifyMessages(input.conversationId);
+    if ('conversationId' in input && input.conversationId)
+      this.store.notifyMessages(input.conversationId);
     void this.outbox.kick();
   }
 
@@ -1083,7 +1225,12 @@ export class ConnectEngine {
   /** Creates a booking page (you are always a host). Works offline. */
   async createBookingPage(req: CreateBookingPageRequest): Promise<LocalBookingPage> {
     const localId = `${LOCAL_PREFIX}${uuidv7()}`;
-    await this.queue({ kind: 'booking.create', localId, request: req });
+    // The random tail is added here so the link stays the same across offline retries.
+    const request: CreateBookingPageRequest =
+      req.secureTail === false
+        ? req
+        : { ...req, slug: withLinkTail(req.slug ?? ''), secureTail: false };
+    await this.queue({ kind: 'booking.create', localId, request });
     this.events.emit('booking', { bookingPageId: localId });
     return (await this.store.work.getBookingPage(localId))!;
   }
@@ -1142,6 +1289,32 @@ export class ConnectEngine {
     await this.queue({ kind: 'status.set', status });
     await this.sync.rederiveDirectory();
     this.events.emit('profile', null);
+  }
+
+  /** Whether this phone is being used right now (foreground and touched recently). */
+  setActivity(state: PresenceActivity): void {
+    this.realtime?.setActivity(state);
+  }
+
+  /** Your presence privacy and Away delay: cached here, refreshed from the server. */
+  async loadPresenceSettings(): Promise<PresenceSettings> {
+    const raw = await this.store.getSetting('presence.settings');
+    if (raw) this.presence.setSettings(JSON.parse(raw) as PresenceSettings);
+    try {
+      const s = await this.api.getPresenceSettings();
+      this.presence.setSettings(s);
+      await this.store.setSetting('presence.settings', JSON.stringify(s));
+    } catch {
+      /* offline: keep the cached copy */
+    }
+    return this.presence.settings;
+  }
+
+  /** Who sees your badge, last seen and activity. Shows at once; queued while offline. */
+  async setPresenceSettings(settings: PresenceSettings): Promise<void> {
+    this.presence.setSettings(settings);
+    await this.store.setSetting('presence.settings', JSON.stringify(settings));
+    await this.queue({ kind: 'presence.settings', settings });
   }
 
   /** Recurring quiet hours (no push notifications). Works offline like {@link setStatus}. */
@@ -1583,7 +1756,7 @@ export class ConnectEngine {
         } catch (err) {
           // The link is the page's identity: if the first try reached the server but its answer
           // was lost, the retry finds our own page under that link.
-          const slug = i.request.slug.trim().toLowerCase();
+          const slug = (i.request.slug ?? '').trim().toLowerCase();
           const own =
             err instanceof TransportError && err.code === 'CONFLICT'
               ? (await this.api.listBookingPages()).find(
@@ -1665,10 +1838,28 @@ export class ConnectEngine {
           JSON.stringify((await this.api.setAppearance(i.appearance)).appearance),
         );
         break;
+      case 'presence.settings': {
+        const saved = await this.api.setPresenceSettings(i.settings);
+        this.presence.setSettings(saved);
+        await this.store.setSetting('presence.settings', JSON.stringify(saved));
+        break;
+      }
+      case 'language.set':
+        await this.store.setSetting(
+          LANGUAGE_KEY,
+          JSON.stringify((await this.api.setLanguage(i.language)).language),
+        );
+        break;
       case 'theme.set':
         await this.store.setSetting(
           THEME_KEY,
-          JSON.stringify(await this.api.setChatTheme(i.themeId)),
+          JSON.stringify(await this.api.setChatTheme(i.themeId as ChatThemeId | null)),
+        );
+        break;
+      case 'chatTheme.change':
+        await this.store.setSetting(
+          THEME_KEY,
+          JSON.stringify(await this.api.changeChatTheme(i.change)),
         );
         break;
       case 'transcript.update':
@@ -1699,6 +1890,12 @@ export class ConnectEngine {
         break;
       case 'callbg.appearance':
         await this.saveCallBackground(await this.api.setCallAppearance(i.appearance));
+        break;
+      case 'callsounds.set':
+        await this.store.setSetting(
+          CALL_SOUNDS_KEY,
+          JSON.stringify(await this.api.setCallSounds(i.prefs)),
+        );
         break;
       case 'hours.set':
         await this.store.setSetting(
@@ -1741,6 +1938,12 @@ export class ConnectEngine {
       case 'support.act':
         await this.api.support(i.method, i.path, i.body);
         break;
+      case 'celebrations.act':
+        await this.api.celebrations(i.method, i.path, i.body);
+        break;
+      case 'chat.act':
+        await this.runChatAct(i);
+        break;
       case 'net.act': {
         let body = i.body;
         if (i.media) {
@@ -1748,8 +1951,28 @@ export class ConnectEngine {
           const attachmentId = await this.api.uploadStatusMedia(meta, localUri);
           body = { ...(body as object), attachmentId };
         }
+        if (i.postMedia?.length || i.postCover) {
+          const b = { ...(body as { media?: unknown[] }) };
+          const uploaded = [];
+          for (const m of i.postMedia ?? []) {
+            const { localUri, alt, caption, ...meta } = m;
+            uploaded.push({
+              attachmentId: await this.api.uploadPostMedia(meta, localUri),
+              alt: alt ?? '',
+              caption: caption ?? '',
+            });
+          }
+          b.media = [...(b.media ?? []), ...uploaded];
+          if (i.postCover) {
+            const { localUri, alt: _a, caption: _c, ...meta } = i.postCover;
+            (b as { coverId?: string }).coverId = await this.api.uploadPostMedia(meta, localUri);
+          }
+          body = b;
+        }
         await this.api.network(i.method, i.path, body);
         if (i.media) deleteLocalFile(i.media.localUri);
+        for (const m of [...(i.postMedia ?? []), ...(i.postCover ? [i.postCover] : [])])
+          deleteLocalFile(m.localUri);
         break;
       }
       case 'search.recent':
@@ -1784,6 +2007,20 @@ export class ConnectEngine {
       // A question is kept (Retry or Discard) so nothing written is lost; a status change drops.
       if (i.method === 'POST') await this.store.work.fail(a, reason);
       else await this.store.work.complete(a);
+      this.afterAction(a);
+      this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
+      return;
+    }
+    if (i.kind === 'celebrations.act') {
+      // The server's copy shows again (wishes closed, too many wishes, removed...).
+      await this.store.work.complete(a);
+      this.afterAction(a);
+      this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
+      return;
+    }
+    if (i.kind === 'chat.act') {
+      // The server's copy shows again (the message was deleted, the time has passed...).
+      await this.store.work.complete(a);
       this.afterAction(a);
       this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
       return;
@@ -1824,9 +2061,11 @@ export class ConnectEngine {
 
   private afterAction(a: QueuedAction): void {
     const i = a.input;
-    if ('conversationId' in i) this.store.notifyMessages(i.conversationId);
+    if ('conversationId' in i && i.conversationId) this.store.notifyMessages(i.conversationId);
     if (i.kind === 'bookmark') void this.emitSaved();
     if (i.kind === 'support.act') void this.refreshSupport();
+    if (i.kind === 'celebrations.act') void this.refreshCelebrations(null, null);
+    if (i.kind === 'chat.act') void this.refreshChatSpaces();
     if (i.kind === 'net.act') {
       this.events.emit('network', { scope: null });
       void this.refreshNetwork(i.scopes);
@@ -1838,9 +2077,11 @@ export class ConnectEngine {
     if (i.kind.startsWith('approval.')) this.events.emit('work', { kind: 'approval' });
     if (i.kind.startsWith('booking.')) this.events.emit('booking', null);
     if (i.kind === 'search.recent') void this.emitRecent();
-    if (i.kind === 'theme.set') void this.emitChatTheme();
+    if (i.kind === 'theme.set' || i.kind === 'chatTheme.change') void this.emitChatTheme();
     if (i.kind === 'appearance.set') void this.emitAppearance();
     if (i.kind.startsWith('callbg.')) void this.emitCallBackground();
+    if (i.kind === 'callsounds.set')
+      void this.getCallSounds().then((p) => this.events.emit('callSounds', p));
     if (i.kind === 'transcript.update')
       // Saved or refused (someone corrected the same line): show the server's copy either way.
       void this.refreshTranscript(i.attachmentId).catch(() =>
@@ -1873,6 +2114,7 @@ export class ConnectEngine {
   refreshWork(): Promise<void> {
     if (!this.online) return Promise.resolve();
     void this.refreshAppearance().catch(() => undefined);
+    void this.refreshLanguage().catch(() => undefined);
     if (this.inNetwork)
       // Only saved messages exist in the network; the rest is organization-only.
       return this.listBookmarks().then(
@@ -1895,6 +2137,7 @@ export class ConnectEngine {
           this.refreshMessageEditing(),
           this.refreshGreetingPolicy(),
           this.refreshCallBackground(),
+          this.refreshCallSounds(),
           this.refreshInbox(null),
         ]);
         this.events.emit('work', { kind: 'task' });
@@ -2079,6 +2322,36 @@ export class ConnectEngine {
 
   // ------------------------------------------------------------------ SampConnect Network
 
+  // ------------------------------------------------------------ Calendar & Meetings
+
+  /** The cached copy of a calendar read (shown at once, and offline). */
+  async scheduleCached<T>(path: string): Promise<T | undefined> {
+    const raw = await this.store.getSetting(`schedule:${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** Reads a calendar path and caches it; offline it keeps the cached copy. */
+  async scheduleLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      const value = await this.api.schedule<T>('GET', path);
+      await this.store.setSetting(`schedule:${path}`, JSON.stringify(value));
+      return value;
+    }
+    return this.scheduleCached<T>(path);
+  }
+
+  /**
+   * A calendar change (status, notes, blocks, preferences). These need a connection: the screen
+   * shows "needs connection" offline. Other devices hear about it through socket events.
+   */
+  async scheduleAct<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
+    if (!this.online) throw new Error('You’re offline. Calendar changes need a connection.');
+    const r = await this.api.schedule<T>(method, path, body);
+    this.events.emit('calendar', { area: 'meetings' });
+    void this.refreshMeetings().catch(() => undefined);
+    return r;
+  }
+
   // ------------------------------------------------------------ Help center questions
 
   /** The cached copy of a Help center list or question (shown at once, and offline). */
@@ -2116,6 +2389,57 @@ export class ConnectEngine {
     const keys = await this.store.settingKeys(SUPPORT_PREFIX);
     await Promise.allSettled(keys.map((k) => this.supportLoad(k.slice(SUPPORT_PREFIX.length))));
     this.events.emit('support', { queryId });
+  }
+
+  // ------------------------------------------------------------ birthdays and achievements
+
+  /** The cached copy of a celebrations path (shown at once, and offline). */
+  async celebrCached<T>(path: string): Promise<T | undefined> {
+    const raw = await this.store.getSetting(celebrKey(path));
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** Reads a celebrations path from the server and caches it; offline it keeps the cached copy. */
+  async celebrLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      try {
+        const value = await this.api.celebrations<T>('GET', path);
+        await this.store.setSetting(celebrKey(path), JSON.stringify(value));
+      } catch (err) {
+        if (err instanceof TransportError && (err.code === 'NOT_FOUND' || err.code === 'FORBIDDEN'))
+          await this.store.deleteSetting(celebrKey(path));
+      }
+    }
+    return this.celebrCached<T>(path);
+  }
+
+  /** Queues a wish, reaction, reminder or achievement change; it sends in order when possible. */
+  async celebrAct(input: Omit<Extract<ActionInput, { kind: 'celebrations.act' }>, 'kind'>) {
+    await this.queue({ kind: 'celebrations.act', ...input });
+    this.events.emit('celebration', { scope: null, userId: null });
+  }
+
+  celebrPending(): Promise<Extract<ActionInput, { kind: 'celebrations.act' }>[]> {
+    return this.store.work.pendingCelebrations();
+  }
+
+  /**
+   * Re-reads the cached celebrations paths (all after a send or reconnect; else the ones a live
+   * change touches), then tells the screens.
+   */
+  async refreshCelebrations(scope: string | null, userId: string | null): Promise<void> {
+    const keys = (await this.store.settingKeys(CELEBR_PREFIX)).map((k) =>
+      k.slice(CELEBR_PREFIX.length),
+    );
+    const touched = (p: string) =>
+      !scope ||
+      (scope === 'achievements'
+        ? p.includes('/achievements')
+        : scope === 'policy' || scope === 'prefs'
+          ? true
+          : !p.includes('/achievements') || (!!userId && p.includes(userId)));
+    await Promise.allSettled(keys.filter(touched).map((p) => this.celebrLoad(p)));
+    this.events.emit('celebration', { scope, userId });
   }
 
   /** True when this workspace is SampConnect Network (a personal account, or the linked space). */
@@ -2162,6 +2486,291 @@ export class ConnectEngine {
     this.events.emit('network', { scope: null });
   }
 
+  // ------------------------------------------------- Archived Chats, Favourites, Personal Space
+
+  /** Archive or restore chats for you only (offline-safe; others are not told). */
+  setMyArchived(ids: readonly string[], archived: boolean): Promise<void> {
+    return this.setFlag(ids, 'archive', archived);
+  }
+
+  /** Adds chats to or removes them from your Favourites (offline-safe). */
+  setMyFavourite(ids: readonly string[], favourite: boolean): Promise<void> {
+    return this.setFlag(ids, 'favourite', favourite);
+  }
+
+  private async setFlag(ids: readonly string[], flag: 'archive' | 'favourite', on: boolean) {
+    if (this.session.state === 'demo') return this.store.applyFlagLocally(ids, flag, on);
+    await this.store.setFlagLocally(ids, flag, on);
+    await this.flushFlags();
+  }
+
+  private flushFlags(): Promise<void> {
+    const run = (this.flagsRun ?? Promise.resolve()).then(() => this.sendFlags());
+    const tracked = run.finally(() => {
+      if (this.flagsRun === tracked) this.flagsRun = null;
+    });
+    this.flagsRun = tracked;
+    return tracked;
+  }
+
+  private async sendFlags(): Promise<void> {
+    if (!this.online) return;
+    const groups = new Map<string, { flag: 'archive' | 'favourite'; on: boolean; ids: string[] }>();
+    for (const p of await this.store.pendingFlags()) {
+      const key = `${p.flag}:${p.on}`;
+      const g = groups.get(key) ?? { flag: p.flag, on: p.on, ids: [] };
+      g.ids.push(p.conversationId);
+      groups.set(key, g);
+    }
+    for (const g of groups.values()) {
+      for (let at = 0; at < g.ids.length; at += MAX_ARCHIVE_BATCH) {
+        const ids = g.ids.slice(at, at + MAX_ARCHIVE_BATCH);
+        try {
+          const res = await this.api.chatSpaces<{
+            conversations: Parameters<LocalStore['upsertConversations']>[0];
+          }>(
+            'POST',
+            g.flag === 'archive'
+              ? '/v1/conversations/my-archive'
+              : '/v1/conversations/my-favourites',
+            g.flag === 'archive'
+              ? { conversationIds: ids, archived: g.on }
+              : { conversationIds: ids, favourite: g.on },
+          );
+          await this.store.upsertConversations(res.conversations);
+        } catch (err) {
+          if (!(err instanceof TransportError) || err.kind === 'network') return;
+          if (err.isAuth) return void this.handleAuthError(err);
+          if (err.retryable) return;
+          // Refused for good (left the chat...): the server's state shows again.
+          this.events.emit('actionRefused', { kind: 'chat.act', reason: err.message });
+        }
+        for (const id of ids) await this.store.settleFlag(id, g.flag, g.on);
+      }
+    }
+  }
+
+  /** "Keep chats archived" (default) or restore them when a new message arrives. */
+  async getChatPrefs(): Promise<ChatPrefs> {
+    const raw = await this.store.getSetting(CHAT_PREFS_KEY);
+    return raw ? (JSON.parse(raw) as ChatPrefs) : DEFAULT_CHAT_PREFS;
+  }
+
+  async setChatPrefs(prefs: ChatPrefs): Promise<void> {
+    await this.store.setSetting(CHAT_PREFS_KEY, JSON.stringify(prefs));
+    this.events.emit('chatSpaces', { area: 'prefs' });
+    if (this.session.state === 'demo') return;
+    await this.queue({
+      kind: 'chat.act',
+      method: 'PUT',
+      path: '/v1/me/chat-prefs',
+      body: prefs,
+      label: 'Archive setting',
+    });
+  }
+
+  private async refreshChatPrefs(): Promise<void> {
+    await this.refreshFrom(async () => {
+      if (await this.chatActsPending('/v1/me/chat-prefs')) return;
+      const p = await this.api.chatSpaces<ChatPrefs>('GET', '/v1/me/chat-prefs');
+      await this.store.setSetting(CHAT_PREFS_KEY, JSON.stringify(p));
+    });
+    this.events.emit('chatSpaces', { area: 'prefs' });
+  }
+
+  private refreshChatSpaces(): Promise<void> {
+    // Never holds up a resume: the cached copies stay until the next try.
+    return Promise.all([this.refreshChatPrefs(), this.refreshReminders()]).then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+
+  /** Your reminders still to come (cached; includes ones set offline). */
+  async reminders(): Promise<Reminder[]> {
+    const raw = await this.store.getSetting(REMINDERS_KEY);
+    return raw ? (JSON.parse(raw) as Reminder[]) : [];
+  }
+
+  private async saveReminders(list: Reminder[]): Promise<void> {
+    list.sort((a, b) => a.remindAt.localeCompare(b.remindAt));
+    await this.store.setSetting(REMINDERS_KEY, JSON.stringify(list));
+    this.events.emit('chatSpaces', { area: 'reminders' });
+  }
+
+  private async refreshReminders(): Promise<void> {
+    await this.refreshFrom(async () => {
+      // Changes made here still on their way stay as shown until they land.
+      if (await this.chatActsPending('/v1/reminders')) return;
+      const { items } = await this.api.chatSpaces<{ items: Reminder[] }>(
+        'GET',
+        '/v1/reminders?status=scheduled',
+      );
+      await this.saveReminders(items);
+    });
+  }
+
+  private async chatActsPending(prefix: string): Promise<boolean> {
+    return (await this.store.work.pendingChatActs()).some((a) => a.path.startsWith(prefix));
+  }
+
+  /** "Remind me" on a message (it is delivered in your Personal Space and notifies you). */
+  async createReminder(input: {
+    message: LocalMessage;
+    remindAt: Date;
+    note?: string | null;
+  }): Promise<void> {
+    const { message } = input;
+    if (!message.messageId) throw new Error('Wait until the message is sent.');
+    const clientReminderId = uuidv7();
+    const now = new Date().toISOString();
+    const local: Reminder = {
+      reminderId: `local:${clientReminderId}`,
+      clientReminderId,
+      messageId: message.messageId,
+      conversationId: message.conversationId,
+      remindAt: input.remindAt.toISOString(),
+      note: input.note ?? null,
+      preview:
+        message.text.slice(0, 140) ||
+        (message.attachments.length
+          ? `${message.attachments.length} attachment${message.attachments.length > 1 ? 's' : ''}`
+          : 'Message'),
+      status: 'scheduled',
+      firedAt: null,
+      cardMessageId: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.queue({
+      kind: 'chat.act',
+      method: 'POST',
+      path: '/v1/reminders',
+      body: {
+        clientReminderId,
+        messageId: message.messageId,
+        remindAt: local.remindAt,
+        note: local.note,
+      },
+      label: 'Reminder',
+      conversationId: message.conversationId,
+    });
+    await this.saveReminders([...(await this.reminders()), local]);
+  }
+
+  async cancelReminder(reminderId: string): Promise<void> {
+    await this.saveReminders((await this.reminders()).filter((r) => r.reminderId !== reminderId));
+    await this.queue({
+      kind: 'chat.act',
+      method: 'DELETE',
+      path: `/v1/reminders/${reminderId}`,
+      label: 'Cancelling the reminder',
+    });
+  }
+
+  /** Moves a reminder (or snoozes one that went off). */
+  async moveReminder(reminderId: string, remindAt: Date): Promise<void> {
+    const at = remindAt.toISOString();
+    const list = await this.reminders();
+    const found = list.find((r) => r.reminderId === reminderId);
+    await this.saveReminders(
+      found
+        ? list.map((r) =>
+            r.reminderId === reminderId ? { ...r, remindAt: at, status: 'scheduled' as const } : r,
+          )
+        : list,
+    );
+    await this.queue({
+      kind: 'chat.act',
+      method: 'PATCH',
+      path: `/v1/reminders/${reminderId}`,
+      body: { remindAt: at },
+      label: 'Snooze',
+    });
+  }
+
+  /** Labels on a message in your Personal Space (shown at once, sent when online). */
+  async setLabels(message: LocalMessage, labels: string[]): Promise<void> {
+    if (!message.messageId) throw new Error('Wait until the message is sent.');
+    const clean = normalizeLabels(labels);
+    await this.store.patchMessageMetadata(message.messageId, { labels: clean });
+    await this.queue({
+      kind: 'chat.act',
+      method: 'PUT',
+      path: `/v1/messages/${message.messageId}/labels`,
+      body: { labels: clean },
+      label: 'Labels',
+      conversationId: message.conversationId,
+    });
+  }
+
+  /** Saved items in My Personal Space by type, label or text (cached for offline). */
+  async personalItems(query: {
+    filter?: PersonalFilter;
+    q?: string;
+    label?: string;
+    order?: 'newest' | 'oldest';
+  }): Promise<PersonalItemsPage> {
+    const qs = new URLSearchParams();
+    if (query.filter && query.filter !== 'all') qs.set('filter', query.filter);
+    if (query.q?.trim()) qs.set('q', query.q.trim());
+    if (query.label) qs.set('label', query.label);
+    if (query.order === 'oldest') qs.set('order', 'oldest');
+    qs.set('limit', '100');
+    const path = `/v1/personal-space/items?${qs.toString()}`;
+    const key = `chat.items:${path}`;
+    if (this.online) {
+      try {
+        const page = await this.api.chatSpaces<PersonalItemsPage>('GET', path);
+        await this.store.setSetting(key, JSON.stringify(page));
+        return page;
+      } catch (err) {
+        if (err instanceof TransportError && err.isAuth) void this.handleAuthError(err);
+      }
+    }
+    const raw = await this.store.getSetting(key);
+    if (raw) return JSON.parse(raw) as PersonalItemsPage;
+    throw new Error('Saved items load when you are online.');
+  }
+
+  /** Message text in your archived chats (needs the server; names are searched on the phone). */
+  archivedSearch(q: string): Promise<MessageHit[]> {
+    return this.serverAction(async () => {
+      const r = await this.api.chatSpaces<SearchResponse>(
+        'GET',
+        `/v1/conversations/my-archive/search?q=${encodeURIComponent(q.trim())}`,
+      );
+      return r.messages.items;
+    });
+  }
+
+  private async runChatAct(i: Extract<ActionInput, { kind: 'chat.act' }>): Promise<void> {
+    let path = i.path;
+    // A reminder set offline and then changed: use the id the server gave it.
+    const local = /\/v1\/reminders\/local:([^/?]+)/.exec(path);
+    if (local) {
+      const r = (await this.reminders()).find((x) => x.clientReminderId === local[1]);
+      if (!r || r.reminderId.startsWith('local:')) {
+        if (i.method === 'DELETE') return; // never reached the server
+        throw new TransportError('That reminder was not set.', 'api', 'NOT_FOUND');
+      }
+      path = path.replace(`local:${local[1]}`, r.reminderId);
+    }
+    const res = await this.api.chatSpaces(i.method, path, i.body);
+    if (i.method === 'POST' && path === '/v1/reminders' && res && typeof res === 'object') {
+      const saved = res as Reminder;
+      const list = await this.reminders();
+      const has = list.some((r) => r.clientReminderId === saved.clientReminderId);
+      // Cancelled here before it reached the server: cancel it there too.
+      if (!has && saved.status === 'scheduled')
+        await this.api.chatSpaces('DELETE', `/v1/reminders/${saved.reminderId}`);
+      else
+        await this.saveReminders(
+          list.map((r) => (r.clientReminderId === saved.clientReminderId ? saved : r)),
+        );
+    }
+  }
+
   /** Network changes made here that have not reached the server yet. */
   netPending(): Promise<Extract<ActionInput, { kind: 'net.act' }>[]> {
     return this.store.work.pendingNetwork();
@@ -2175,12 +2784,14 @@ export class ConnectEngine {
     scopes: readonly NetworkScope[] = NETWORK_SCOPES,
     scope: NetworkScope | null = null,
   ): Promise<void> {
-    if (!this.inNetwork) return;
+    // Posts also show in the work space (they belong to the linked network profile).
+    const here = this.inNetwork ? scopes : scopes.filter((s) => s === 'posts');
+    if (!here.length) return;
     const keys = await this.store.settingKeys(NET_PREFIX);
     await Promise.allSettled(
       keys
         .map((k) => k.slice(NET_PREFIX.length))
-        .filter((p) => pathInScopes(p, scopes))
+        .filter((p) => pathInScopes(p, here))
         .map((p) => this.netLoad(p)),
     );
     // Screens re-read the cache (and load what they show that was never cached).
@@ -2330,6 +2941,43 @@ export class ConnectEngine {
     });
   }
 
+  /**
+   * The chat picture everyone in the conversation sees (issue #142). With a file, uploads it to
+   * the conversation first; with only `adjust`, keeps the current picture and updates its
+   * edits; null removes it. Needs a connection, like other settings changes.
+   */
+  setChatBackground(
+    conversationId: string,
+    change:
+      | {
+          file: { uri: string; sizeBytes: number; width: number; height: number };
+          adjust: ChatBackgroundAdjust;
+        }
+      | { attachmentId: string; adjust: ChatBackgroundAdjust }
+      | null,
+  ): Promise<void> {
+    return this.serverAction(async () => {
+      let body: { attachmentId: string; adjust: ChatBackgroundAdjust } | null = null;
+      if (change && 'file' in change) {
+        const a = await this.api.uploadFile(
+          {
+            conversationId,
+            fileName: 'chat-background.jpg',
+            mimeType: 'image/jpeg',
+            sizeBytes: change.file.sizeBytes,
+            width: change.file.width,
+            height: change.file.height,
+          },
+          change.file.uri,
+        );
+        body = { attachmentId: a.attachmentId, adjust: change.adjust };
+      } else if (change) body = change;
+      await this.store.upsertConversations([
+        await this.api.setConversationBackground(conversationId, body),
+      ]);
+    });
+  }
+
   /** Announcement channel on or off (channel owners and moderators). */
   setPostingPolicy(conversationId: string, policy: PostingPolicy): Promise<void> {
     return this.serverAction(async () => {
@@ -2391,6 +3039,78 @@ export class ConnectEngine {
 
   resetIntegration(id: string): Promise<IntegrationView> {
     return this.serverAction(() => this.api.resetIntegration(id));
+  }
+
+  // ---------- call history ("Calls") ----------
+
+  /** Your call log from the server. The first page of "All" is kept for offline viewing. */
+  async callLog(filter: CallLogFilter, before?: string): Promise<CallLogPage> {
+    const page = await this.serverAction(() => this.api.callLog({ filter, before, limit: 40 }));
+    if (!before && filter === 'all') {
+      await this.store.setSetting(CALL_LOG_CACHE, JSON.stringify(page.items));
+    }
+    await this.setMissedCalls(page.missedUnseen, false);
+    return page;
+  }
+
+  /** The call log this phone saw last (offline), or null. */
+  async cachedCallLog(): Promise<CallLogEntry[] | null> {
+    const raw = await this.store.getSetting(CALL_LOG_CACHE);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as CallLogEntry[];
+    } catch {
+      return null;
+    }
+  }
+
+  /** Missed calls since Calls was last opened on any device (the tab badge). */
+  async missedCalls(): Promise<number> {
+    return Number((await this.store.getSetting(CALL_LOG_MISSED)) ?? 0);
+  }
+
+  async refreshMissedCalls(): Promise<void> {
+    if (this.serverActionBlocker()) return;
+    try {
+      const s = await this.api.callLogSummary();
+      await this.setMissedCalls(s.missedUnseen);
+    } catch {
+      // Kept as it was; the next reconnect tries again.
+    }
+  }
+
+  /** Calls was opened: the badge clears here at once and on every device once online. */
+  async markCallsSeen(): Promise<void> {
+    await this.setMissedCalls(0);
+    if (this.serverActionBlocker()) {
+      await this.store.setSetting(CALL_LOG_SEEN_PENDING, '1');
+      return;
+    }
+    try {
+      await this.api.callLogSeen();
+      await this.store.setSetting(CALL_LOG_SEEN_PENDING, '0');
+    } catch {
+      await this.store.setSetting(CALL_LOG_SEEN_PENDING, '1');
+    }
+  }
+
+  /** Takes calls off your own log (everyone else keeps theirs). */
+  async removeCalls(callIds: string[]): Promise<void> {
+    const s = await this.serverAction(() => this.api.callLogRemove(callIds));
+    await this.setMissedCalls(s.missedUnseen);
+  }
+
+  /** Empties your call log on every device. */
+  async clearCallLog(): Promise<void> {
+    await this.serverAction(() => this.api.callLogClear());
+    await this.store.setSetting(CALL_LOG_CACHE, '[]');
+    await this.setMissedCalls(0);
+  }
+
+  private async setMissedCalls(n: number, emit = true): Promise<void> {
+    const before = await this.missedCalls();
+    await this.store.setSetting(CALL_LOG_MISSED, String(Math.max(0, n)));
+    if (emit || before !== n) this.events.emit('callLog', { missedUnseen: n });
   }
 
   private async serverAction<T>(run: () => Promise<T>): Promise<T> {
@@ -2618,41 +3338,69 @@ export class ConnectEngine {
   }
 
   /**
-   * Your chat theme: the server's copy on this phone with your unsent pick laid over it, so
-   * conversations look right offline. Null before the first load with no connection.
+   * Your chat themes: the server's copy on this phone with your unsent changes laid over it (the
+   * same reducer the server follows), so conversations look right offline. Null before the first
+   * load with no connection.
    */
   async getChatTheme(): Promise<ChatThemeState | null> {
     const raw = await this.store.getSetting(THEME_KEY);
-    const saved = raw ? (JSON.parse(raw) as ChatThemeState) : null;
-    const pending = await this.store.work.pendingChatTheme();
-    if (!saved) {
-      if (!pending) return null;
-      const policy: ChatThemePolicy = { defaultThemeId: 'default', allowed: null };
-      return {
-        themeId: pending.themeId,
-        policy,
-        effective: effectiveChatTheme(pending.themeId, policy),
-      };
-    }
-    if (!pending) return saved;
-    return {
-      ...saved,
-      themeId: pending.themeId,
-      effective: effectiveChatTheme(pending.themeId, saved.policy),
+    const saved = raw ? (JSON.parse(raw) as Partial<ChatThemeState>) : null;
+    const pending = await this.store.work.pendingChatThemeChanges();
+    if (!saved && !pending.length) return null;
+    const policy: ChatThemePolicy = saved?.policy ?? { defaultThemeId: 'default', allowed: null };
+    let s: ChatThemeState = {
+      themeId: saved?.themeId ?? null,
+      policy,
+      effective: saved?.effective ?? policy.defaultThemeId,
+      perChat: saved?.perChat ?? {},
+      mine: saved?.mine ?? [],
+      favourites: saved?.favourites ?? [],
     };
+    for (const c of pending) s = applyChatThemeChange(s, c);
+    return { ...s, effective: resolveChatThemeChoice(s) };
   }
 
-  /** Picks a chat theme (null: the organization default). Works offline; follows you to every device. */
-  async setChatTheme(themeId: ChatThemeId | null): Promise<void> {
+  /** Picks a chat theme for all chats (null: the organization default). Works offline. */
+  async setChatTheme(themeId: ChatThemeChoice | null): Promise<void> {
+    await this.changeChatTheme({ op: 'all', themeId });
+  }
+
+  /**
+   * Any change to your chat themes: all chats, one chat (personal, nobody else sees it), reset,
+   * your own themes and favourites. Works offline and follows you to every device.
+   */
+  async changeChatTheme(change: ChatThemeChange): Promise<void> {
     if (this.session.state === 'demo') {
       const cur = await this.getChatTheme();
       const policy = cur?.policy ?? { defaultThemeId: 'default', allowed: null };
+      const next = applyChatThemeChange(
+        cur ?? {
+          themeId: null,
+          policy,
+          effective: policy.defaultThemeId,
+          perChat: {},
+          mine: [],
+          favourites: [],
+        },
+        change,
+      );
       await this.store.setSetting(
         THEME_KEY,
-        JSON.stringify({ themeId, policy, effective: effectiveChatTheme(themeId, policy) }),
+        JSON.stringify({ ...next, effective: resolveChatThemeChoice(next) }),
       );
-    } else await this.queue({ kind: 'theme.set', themeId });
+    } else await this.queue({ kind: 'chatTheme.change', change });
     await this.emitChatTheme();
+  }
+
+  /** Uploads a prepared picture for one of your own themes (needs a connection). */
+  async uploadChatThemeImage(localUri: string): Promise<ChatThemeImageUpload> {
+    return this.serverAction(() => this.api.uploadChatThemeImage(localUri));
+  }
+
+  /** The address of a picture in one of your own themes. */
+  chatThemeImageUrl(imageId: string): string | null {
+    const tenantId = this.session.current?.tenant.tenantId;
+    return tenantId ? this.api.mediaUrl(chatThemeImagePath(tenantId, imageId)) : null;
   }
 
   /** Owners and admins: the organization default and which themes people may choose. */
@@ -2744,6 +3492,39 @@ export class ConnectEngine {
 
   private async emitAppearance(): Promise<void> {
     this.events.emit('appearance', await this.getAppearance());
+  }
+
+  /**
+   * Your app language on the account: what you picked here and haven't sent yet wins.
+   * undefined = never chosen on the account (null = chosen to follow each device).
+   */
+  async getLanguage(): Promise<LanguageCode | null | undefined> {
+    const pending = await this.store.work.pendingLanguage();
+    if (pending) return pending.language;
+    const raw = await this.store.getSetting(LANGUAGE_KEY);
+    try {
+      return raw ? (JSON.parse(raw) as LanguageCode | null) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Saves a language to the account. Works offline; follows you to every device. */
+  async setLanguage(language: LanguageCode | null): Promise<void> {
+    if (this.session.state === 'demo')
+      await this.store.setSetting(LANGUAGE_KEY, JSON.stringify(language));
+    else await this.queue({ kind: 'language.set', language });
+  }
+
+  private async refreshLanguage(): Promise<void> {
+    if (await this.store.work.pendingLanguage()) return;
+    const r = await this.api.getLanguage();
+    await this.receiveLanguage(r.language, false);
+  }
+
+  private async receiveLanguage(language: LanguageCode | null, live: boolean): Promise<void> {
+    await this.store.setSetting(LANGUAGE_KEY, JSON.stringify(language));
+    this.events.emit('language', { language, live });
   }
 
   private async refreshChatTheme(): Promise<void> {
@@ -2849,6 +3630,21 @@ export class ConnectEngine {
 
   chatExportAccess(conversationId: string): Promise<ChatExportAccess> {
     return this.serverAction(() => this.api.chatExportAccess(conversationId));
+  }
+
+  /** Downloads an Analytics & Insights report; returns the file on this device. */
+  downloadInsightsReport(
+    query: string,
+    format: 'pdf' | 'xlsx' | 'csv',
+    label: string,
+  ): Promise<string> {
+    const name = `SampConnect insights ${label.replace(/[^\w -]+/g, '')}.${format}`;
+    return this.serverAction(() => this.api.insightsReport(`${query}&format=${format}`, name));
+  }
+
+  /** Sends what the screen saw (impressions, link clicks...) to Analytics & Insights. */
+  sendInsightEvents(events: unknown[]): Promise<unknown> {
+    return this.api.network('POST', '/v1/network/insights/events', { events });
   }
 
   /** Downloads the conversation as PDF, Word or text; returns the file on this device. */
@@ -3005,6 +3801,40 @@ export class ConnectEngine {
     this.events.emit('transcript', { attachmentId: t.attachmentId });
   }
 
+  // ------------------------------------------------------------ call sounds
+
+  /** My ringtones and call sound settings: the saved copy with changes not sent yet on top. */
+  async getCallSounds(): Promise<CallSoundPrefs> {
+    const pending = await this.store.work.pendingCallSounds();
+    if (pending) return pending;
+    const raw = await this.store.getSetting(CALL_SOUNDS_KEY);
+    const ok = raw ? CallSoundPrefsSchema.safeParse(JSON.parse(raw)) : null;
+    return ok?.success ? ok.data : DEFAULT_CALL_SOUND_PREFS;
+  }
+
+  /** Saves my call sounds. Works offline and follows me to every device. */
+  async setCallSounds(prefs: CallSoundPrefs): Promise<void> {
+    if (this.session.state === 'demo')
+      await this.store.setSetting(CALL_SOUNDS_KEY, JSON.stringify(prefs));
+    else await this.queue({ kind: 'callsounds.set', prefs });
+    this.events.emit('callSounds', await this.getCallSounds());
+  }
+
+  /** "Test calls": the server's checks of the call setup (needs a connection). */
+  callDiagnostics() {
+    return this.api.callDiagnostics();
+  }
+
+  /** A private test room on the call server, for the connection test from this phone. */
+  callDiagnosticSession() {
+    return this.api.callDiagnosticSession();
+  }
+
+  private async refreshCallSounds(): Promise<void> {
+    await this.store.setSetting(CALL_SOUNDS_KEY, JSON.stringify(await this.api.getCallSounds()));
+    this.events.emit('callSounds', await this.getCallSounds());
+  }
+
   // ------------------------------------------------------------ call background
 
   /**
@@ -3151,6 +3981,23 @@ export class ConnectEngine {
     if (targets.length === 0) throw new Error('Pick where to forward it');
     if (targets.length > MAX_FORWARD_TARGETS)
       throw new Error(`You can forward to at most ${MAX_FORWARD_TARGETS} conversations at once`);
+    if (source.poll) {
+      // A poll goes as a fresh copy (votes belong to its own conversation), queued like any
+      // new poll so it works offline too.
+      const poll = source.poll;
+      for (const conversationId of targets) {
+        if (comment.trim()) await this.store.enqueueSend({ conversationId, text: comment });
+        await this.createPoll(conversationId, {
+          question: poll.question,
+          options: poll.options.map((o) => o.text),
+          multiple: poll.multiple,
+          anonymous: poll.anonymous,
+          closesAt: null,
+        });
+      }
+      void this.outbox.kick();
+      return;
+    }
     const snapshot = forwardSnapshot(source, from);
     for (const conversationId of targets)
       await this.store.enqueueSend({
@@ -3268,13 +4115,25 @@ export class ConnectEngine {
   }
 
   private async handleAuthError(_err: TransportError): Promise<void> {
+    if (this.authTimer) return; // a retry is already waiting
+    const before = this.session.current?.accessToken;
     const token = await this.session.refresh();
-    if (token) {
+    if (token && token !== before) {
+      this.authAttempt = 0;
       this.realtime?.reconnect();
       void this.resume();
+    } else if (this.session.state === 'active') {
+      // The refresh didn't get through (offline, server busy): keep the session, try again.
+      this.authAttempt++;
+      this.authTimer = setTimeout(() => {
+        this.authTimer = null;
+        void this.handleAuthError(_err);
+      }, backoffDelay(this.authAttempt));
     }
     this.recompute();
   }
+  private authAttempt = 0;
+  private authTimer: ReturnType<typeof setTimeout> | null = null;
 
   private async refreshPending(): Promise<void> {
     this.patch({ pending: await this.store.pendingCount() });
