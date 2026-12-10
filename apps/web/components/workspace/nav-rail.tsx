@@ -7,7 +7,7 @@ import { Avatar, Badge, Tooltip, cn } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import { LogoMark } from '../brand';
 import { OrgLogo } from '@/lib/org-branding';
-import { MODULES, type ModuleDef, type ModuleId } from './modules';
+import { MODULES, NETWORK_MODULES, type ModuleDef, type ModuleId } from './modules';
 import { useT } from '@sampledge/i18n/react';
 
 export function NavRail({
@@ -70,7 +70,7 @@ export function NavRail({
           <div className="min-w-0">
             <p className="truncate text-label text-text">{tenantName}</p>
             <p className="text-meta text-text-subtle">
-              {override ? t('Across organizations') : t('Workspace')}
+              {override === NETWORK_MODULES ? t('Across organizations') : t('Workspace')}
             </p>
           </div>
         ) : null}

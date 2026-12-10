@@ -12,7 +12,14 @@ import {
   type Task,
 } from '@sampledge/contracts';
 import { signPayload } from '../src/integrations/signing.js';
-import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
+import {
+  api,
+  inviteAndLogin,
+  registerTenant,
+  startHarness,
+  type Harness,
+  letEveryoneUseAi,
+} from './harness.js';
 
 let h: Harness;
 let owner: Session;
@@ -47,6 +54,7 @@ async function sendEvent(event: ModuleEventInput) {
 
 beforeAll(async () => {
   h = await startHarness();
+  await letEveryoneUseAi(h);
   const t = await registerTenant(h);
   owner = t.session;
   slug = t.slug;

@@ -91,6 +91,8 @@ export interface ModuleDef {
    * Recordings inside Files, Billing inside Workspace admin...). The menu highlights the parent.
    */
   parent?: ModuleId;
+  /** The entry's own tab name when it has tabs (e.g. "Overview" for Workspace admin). */
+  tabLabel?: string;
 }
 
 /**
@@ -112,9 +114,16 @@ export const MODULES: ModuleDef[] = [
   { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true },
   { id: 'files', label: 'Files', icon: FolderOpen, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
-  { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
+  { id: 'insights', label: 'Insights', tabLabel: 'Your insights', icon: TrendingUp, built: true },
   { id: 'ai', label: 'AI Assistant', icon: Bot, built: true, ownerOnly: true },
-  { id: 'admin', label: 'Workspace admin', icon: ShieldCheck, built: true, ownerOnly: true },
+  {
+    id: 'admin',
+    label: 'Workspace admin',
+    tabLabel: 'Overview',
+    icon: ShieldCheck,
+    built: true,
+    ownerOnly: true,
+  },
   { id: 'platform', label: 'Super admin', icon: Crown, built: true, platformOnly: true },
   // Tabs of the entries above.
   {
