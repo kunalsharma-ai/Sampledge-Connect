@@ -1,0 +1,601 @@
+'use client';
+import * as React from 'react';
+import { cn } from '@sampledge/ui';
+
+/**
+ * Small SVG charts for Analytics & Insights: theme-aware (CSS variables), responsive, and
+ * every point readable by hover or keyboard (exact numbers in a tooltip), with a table
+ * fallback for screen readers.
+ */
+
+const nf = new Intl.NumberFormat();
+export const fmtNum = (n: number) => nf.format(Math.round(n * 10) / 10);
+
+export const SERIES_COLORS = [
+  'var(--sc-color-accent)',
+  'var(--sc-color-accent-2)',
+  'var(--sc-color-success)',
+  'var(--sc-color-warning)',
+  'var(--sc-color-info)',
+  'var(--sc-color-danger)',
+];
+
+function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
+  const ref = React.useRef<T>(null);
+  const [w, setW] = React.useState(600);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(160, e!.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+
+function niceMax(n: number) {
+  if (n <= 5) return 5;
+  const p = 10 ** Math.floor(Math.log10(n));
+  return Math.ceil(n / p) * p;
+}
+
+export interface Series {
+  label: string;
+  values: number[];
+  color?: string;
+  /** A dashed comparison line (the previous period). */
+  dashed?: boolean;
+  /** Filled area under the line. */
+  area?: boolean;
+}
+
+/** Line/area chart with a hover crosshair and tooltip. */
+export function TrendChart({
+  labels,
+  series,
+  height = 240,
+  formatLabel = (s) => s,
+  testId,
+}: {
+  labels: string[];
+  series: Series[];
+  height?: number;
+  formatLabel?: (s: string, i: number) => string;
+  testId?: string;
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = React.useState<number | null>(null);
+  const id = React.useId().replace(/:/g, '');
+  const padL = 40;
+  const padR = 12;
+  const padT = 12;
+  const padB = 26;
+  const iw = width - padL - padR;
+  const ih = height - padT - padB;
+  const max = niceMax(Math.max(1, ...series.flatMap((s) => s.values)));
+  const n = Math.max(1, labels.length);
+  const x = (i: number) => padL + (n === 1 ? iw / 2 : (i / (n - 1)) * iw);
+  const y = (v: number) => padT + ih - (v / max) * ih;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * max);
+  const labelIdx =
+    n <= 8
+      ? labels.map((_, i) => i)
+      : [0, Math.round((n - 1) / 4), Math.round((n - 1) / 2), Math.round((3 * (n - 1)) / 4), n - 1];
+
+  const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - r.left;
+    const i = n === 1 ? 0 : Math.round(((px - padL) / iw) * (n - 1));
+    setHover(Math.max(0, Math.min(n - 1, i)));
+  };
+
+  return (
+    <div ref={ref} className="relative w-full" data-testid={testId}>
+      <svg
+        width={width}
+        height={height}
+        role="img"
+        aria-label={series.map((s) => s.label).join(', ')}
+        tabIndex={0}
+        onPointerMove={onMove}
+        onPointerLeave={() => setHover(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight') setHover((h) => Math.min(n - 1, (h ?? -1) + 1));
+          if (e.key === 'ArrowLeft') setHover((h) => Math.max(0, (h ?? n) - 1));
+        }}
+        className="block touch-none outline-none"
+      >
+        <defs>
+          {series.map((s, si) => (
+            <linearGradient key={si} id={`${id}-g${si}`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor={s.color ?? SERIES_COLORS[si]} stopOpacity={0.35} />
+              <stop offset="100%" stopColor={s.color ?? SERIES_COLORS[si]} stopOpacity={0} />
+            </linearGradient>
+          ))}
+        </defs>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line
+              x1={padL}
+              x2={width - padR}
+              y1={y(t)}
+              y2={y(t)}
+              stroke="var(--sc-color-border)"
+              strokeDasharray={t ? '3 4' : undefined}
+            />
+            <text
+              x={padL - 6}
+              y={y(t) + 3}
+              textAnchor="end"
+              className="fill-text-subtle text-[10px] tabular-nums"
+            >
+              {fmtNum(t)}
+            </text>
+          </g>
+        ))}
+        {series.map((s, si) => {
+          const color = s.color ?? SERIES_COLORS[si];
+          const pts = s.values.map((v, i) => `${x(i)},${y(v)}`);
+          if (!pts.length) return null;
+          return (
+            <g key={si}>
+              {s.area ? (
+                <path
+                  d={`M${x(0)},${y(0)} L${pts.join(' L')} L${x(s.values.length - 1)},${y(0)} Z`}
+                  fill={`url(#${id}-g${si})`}
+                  className="animate-[sc-fade-in_600ms_ease-out]"
+                />
+              ) : null}
+              <polyline
+                points={pts.join(' ')}
+                fill="none"
+                stroke={color}
+                strokeWidth={s.dashed ? 1.5 : 2.25}
+                strokeDasharray={s.dashed ? '5 5' : undefined}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                opacity={s.dashed ? 0.7 : 1}
+                pathLength={1}
+                className={s.dashed ? undefined : 'sc-insight-draw'}
+              />
+            </g>
+          );
+        })}
+        {labelIdx.map((i) => (
+          <text
+            key={i}
+            x={x(i)}
+            y={height - 8}
+            textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}
+            className="fill-text-subtle text-[10px]"
+          >
+            {formatLabel(labels[i] ?? '', i)}
+          </text>
+        ))}
+        {hover !== null ? (
+          <g>
+            <line
+              x1={x(hover)}
+              x2={x(hover)}
+              y1={padT}
+              y2={padT + ih}
+              stroke="var(--sc-color-border-strong)"
+            />
+            {series.map((s, si) =>
+              s.values[hover] !== undefined ? (
+                <circle
+                  key={si}
+                  cx={x(hover)}
+                  cy={y(s.values[hover]!)}
+                  r={4}
+                  fill="var(--sc-color-surface)"
+                  stroke={s.color ?? SERIES_COLORS[si]}
+                  strokeWidth={2}
+                />
+              ) : null,
+            )}
+          </g>
+        ) : null}
+      </svg>
+      {hover !== null ? (
+        <div
+          role="status"
+          className="pointer-events-none absolute top-2 z-10 min-w-36 rounded-lg border border-border bg-surface-raised/95 px-3 py-2 text-meta shadow-lg backdrop-blur"
+          style={{
+            left: Math.min(Math.max(0, x(hover) + 12), width - 170),
+          }}
+        >
+          <p className="mb-1 font-medium text-text">{formatLabel(labels[hover] ?? '', hover)}</p>
+          {series.map((s, si) => (
+            <p key={si} className="flex items-center justify-between gap-3 text-text-muted">
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="inline-block size-2 rounded-full"
+                  style={{ background: s.color ?? SERIES_COLORS[si] }}
+                />
+                {s.label}
+              </span>
+              <span className="tabular-nums text-text">
+                {s.values[hover] === undefined ? '–' : fmtNum(s.values[hover]!)}
+              </span>
+            </p>
+          ))}
+        </div>
+      ) : null}
+      <table className="sr-only">
+        <thead>
+          <tr>
+            <th>Date</th>
+            {series.map((s) => (
+              <th key={s.label}>{s.label}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {labels.map((l, i) => (
+            <tr key={l + i}>
+              <td>{formatLabel(l, i)}</td>
+              {series.map((s) => (
+                <td key={s.label}>{s.values[i] ?? ''}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Grouped (or diverging, with negative values) bars with hover values. */
+export function BarChart({
+  labels,
+  series,
+  height = 220,
+  formatLabel = (s) => s,
+}: {
+  labels: string[];
+  series: Series[];
+  height?: number;
+  formatLabel?: (s: string, i: number) => string;
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = React.useState<number | null>(null);
+  const padL = 40;
+  const padT = 10;
+  const padB = 24;
+  const iw = width - padL - 8;
+  const ih = height - padT - padB;
+  const all = series.flatMap((s) => s.values);
+  const maxPos = niceMax(Math.max(1, ...all));
+  const minNeg = Math.min(0, ...all);
+  const neg = minNeg < 0 ? niceMax(-minNeg) : 0;
+  const total = maxPos + neg;
+  const zero = padT + (maxPos / total) * ih;
+  const n = Math.max(1, labels.length);
+  const slot = iw / n;
+  const bw = Math.max(2, Math.min(22, (slot * 0.7) / series.length));
+  const labelIdx = n <= 12 ? labels.map((_, i) => i) : [0, Math.floor(n / 2), n - 1];
+  return (
+    <div ref={ref} className="relative w-full">
+      <svg
+        width={width}
+        height={height}
+        role="img"
+        aria-label={series.map((s) => s.label).join(', ')}
+        className="block"
+      >
+        <line x1={padL} x2={width - 8} y1={zero} y2={zero} stroke="var(--sc-color-border-strong)" />
+        <text x={padL - 6} y={padT + 8} textAnchor="end" className="fill-text-subtle text-[10px]">
+          {fmtNum(maxPos)}
+        </text>
+        {neg ? (
+          <text
+            x={padL - 6}
+            y={padT + ih}
+            textAnchor="end"
+            className="fill-text-subtle text-[10px]"
+          >
+            -{fmtNum(neg)}
+          </text>
+        ) : null}
+        {labels.map((l, i) => (
+          <g key={l + i} onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}>
+            <rect
+              x={padL + i * slot}
+              y={padT}
+              width={slot}
+              height={ih}
+              fill={hover === i ? 'var(--sc-color-surface-raised)' : 'transparent'}
+            />
+            {series.map((s, si) => {
+              const v = s.values[i] ?? 0;
+              const h = (Math.abs(v) / total) * ih;
+              const bx = padL + i * slot + (slot - bw * series.length) / 2 + si * bw;
+              return (
+                <rect
+                  key={si}
+                  x={bx}
+                  y={v >= 0 ? zero - h : zero}
+                  width={bw - 1}
+                  height={Math.max(v ? 1.5 : 0, h)}
+                  rx={Math.min(3, bw / 3)}
+                  fill={s.color ?? SERIES_COLORS[si]}
+                  className="origin-bottom animate-[sc-fade-in_500ms_ease-out]"
+                />
+              );
+            })}
+          </g>
+        ))}
+        {labelIdx.map((i) => (
+          <text
+            key={i}
+            x={padL + i * slot + slot / 2}
+            y={height - 6}
+            textAnchor="middle"
+            className="fill-text-subtle text-[10px]"
+          >
+            {formatLabel(labels[i] ?? '', i)}
+          </text>
+        ))}
+      </svg>
+      {hover !== null ? (
+        <div
+          role="status"
+          className="pointer-events-none absolute top-1 z-10 min-w-32 rounded-lg border border-border bg-surface-raised/95 px-3 py-2 text-meta shadow-lg"
+          style={{ left: Math.min(padL + hover * slot + slot, width - 150) }}
+        >
+          <p className="mb-1 font-medium text-text">{formatLabel(labels[hover] ?? '', hover)}</p>
+          {series.map((s, si) => (
+            <p key={si} className="flex justify-between gap-3 text-text-muted">
+              <span>{s.label}</span>
+              <span className="tabular-nums text-text">{fmtNum(s.values[hover] ?? 0)}</span>
+            </p>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Donut with a centre total; slices are hoverable and listed beside it. */
+export function Donut({
+  items,
+  size = 168,
+  centerLabel,
+}: {
+  items: { label: string; value: number; color?: string }[];
+  size?: number;
+  centerLabel: string;
+}) {
+  const [hover, setHover] = React.useState<number | null>(null);
+  const total = items.reduce((t, i) => t + Math.max(0, i.value), 0);
+  const r = size / 2 - 12;
+  const c = 2 * Math.PI * r;
+  let acc = 0;
+  const shown = hover !== null ? items[hover] : null;
+  return (
+    <div className="flex flex-wrap items-center gap-5">
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        role="img"
+        aria-label={centerLabel}
+      >
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="var(--sc-color-surface-sunken)"
+          strokeWidth={18}
+        />
+        {total
+          ? items.map((it, i) => {
+              const len = (Math.max(0, it.value) / total) * c;
+              const off = acc;
+              acc += len;
+              return (
+                <circle
+                  key={it.label}
+                  cx={size / 2}
+                  cy={size / 2}
+                  r={r}
+                  fill="none"
+                  stroke={it.color ?? SERIES_COLORS[i % SERIES_COLORS.length]}
+                  strokeWidth={hover === i ? 22 : 18}
+                  strokeDasharray={`${Math.max(0, len - 2)} ${c}`}
+                  strokeDashoffset={-off}
+                  transform={`rotate(-90 ${size / 2} ${size / 2})`}
+                  onPointerEnter={() => setHover(i)}
+                  onPointerLeave={() => setHover(null)}
+                  className="transition-[stroke-width] duration-200"
+                />
+              );
+            })
+          : null}
+        <text
+          x="50%"
+          y="47%"
+          textAnchor="middle"
+          className="fill-text font-display text-[22px] font-semibold tabular-nums"
+        >
+          {fmtNum(shown ? shown.value : total)}
+        </text>
+        <text x="50%" y="60%" textAnchor="middle" className="fill-text-subtle text-[11px]">
+          {shown ? shown.label : centerLabel}
+        </text>
+      </svg>
+      <ul className="min-w-40 flex-1 space-y-1.5 text-meta">
+        {items.map((it, i) => (
+          <li
+            key={it.label}
+            className={cn(
+              'flex items-center justify-between gap-3 rounded-md px-2 py-1',
+              hover === i && 'bg-surface-raised',
+            )}
+            onPointerEnter={() => setHover(i)}
+            onPointerLeave={() => setHover(null)}
+          >
+            <span className="flex items-center gap-2 text-text-muted">
+              <span
+                className="size-2.5 rounded-sm"
+                style={{ background: it.color ?? SERIES_COLORS[i % SERIES_COLORS.length] }}
+              />
+              {it.label}
+            </span>
+            <span className="tabular-nums text-text">
+              {fmtNum(it.value)}
+              <span className="ml-1.5 text-text-subtle">
+                {total ? Math.round((it.value / total) * 100) : 0}%
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Horizontal bars with labels, for countries, cities and segments. */
+export function HBars({
+  items,
+  color = 'var(--sc-color-accent)',
+  suffix,
+}: {
+  items: { key: string; label: React.ReactNode; value: number; note?: string }[];
+  color?: string;
+  suffix?: (v: number) => string;
+}) {
+  const max = Math.max(1, ...items.map((i) => i.value));
+  return (
+    <ul className="space-y-2.5">
+      {items.map((it) => (
+        <li key={it.key} className="text-meta">
+          <div className="mb-1 flex items-center justify-between gap-3">
+            <span className="min-w-0 truncate text-text">{it.label}</span>
+            <span className="shrink-0 tabular-nums text-text-muted">
+              {fmtNum(it.value)}
+              {suffix ? <span className="ml-1 text-text-subtle">{suffix(it.value)}</span> : null}
+              {it.note ? <span className="ml-1 text-text-subtle">{it.note}</span> : null}
+            </span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-surface-sunken">
+            <div
+              className="h-full rounded-full transition-[width] duration-700 ease-out"
+              style={{ width: `${(it.value / max) * 100}%`, background: color }}
+            />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A tiny line for KPI cards. */
+export function Sparkline({
+  values,
+  color = 'var(--sc-color-accent)',
+}: {
+  values: number[];
+  color?: string;
+}) {
+  const w = 96;
+  const h = 28;
+  if (values.length < 2) return <svg width={w} height={h} aria-hidden />;
+  const max = Math.max(1, ...values);
+  const min = Math.min(...values);
+  const span = Math.max(1, max - min);
+  const pts = values.map(
+    (v, i) => `${(i / (values.length - 1)) * w},${h - 2 - ((v - min) / span) * (h - 4)}`,
+  );
+  return (
+    <svg width={w} height={h} aria-hidden className="overflow-visible">
+      <polyline
+        points={pts.join(' ')}
+        fill="none"
+        stroke={color}
+        strokeWidth={1.75}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Weekday × hour activity grid. */
+export function HourHeatmap({ grid }: { grid: number[][] }) {
+  const max = Math.max(1, ...grid.flat());
+  const [hover, setHover] = React.useState<[number, number] | null>(null);
+  return (
+    <div className="overflow-x-auto">
+      <div className="inline-grid min-w-[560px] grid-cols-[36px_repeat(24,minmax(16px,1fr))] gap-[3px] text-[10px] text-text-subtle">
+        <span />
+        {Array.from({ length: 24 }, (_, h) => (
+          <span key={h} className="text-center">
+            {h % 3 === 0 ? h : ''}
+          </span>
+        ))}
+        {grid.map((row, d) => (
+          <React.Fragment key={d}>
+            <span className="self-center">{DAYS[d]}</span>
+            {row.map((v, h) => (
+              <span
+                key={h}
+                title={`${DAYS[d]} ${h}:00 · ${v}`}
+                onPointerEnter={() => setHover([d, h])}
+                onPointerLeave={() => setHover(null)}
+                className="aspect-square rounded-[4px] transition-transform hover:scale-110"
+                style={{
+                  background: v
+                    ? `color-mix(in oklab, var(--sc-color-accent) ${15 + (v / max) * 85}%, transparent)`
+                    : 'var(--sc-color-surface-sunken)',
+                }}
+              />
+            ))}
+          </React.Fragment>
+        ))}
+      </div>
+      <p className="mt-2 h-4 text-meta text-text-muted" role="status">
+        {hover
+          ? `${DAYS[hover[0]]} ${String(hover[1]).padStart(2, '0')}:00–${String(hover[1] + 1).padStart(2, '0')}:00 · ${grid[hover[0]]![hover[1]]} interactions`
+          : ''}
+      </p>
+    </div>
+  );
+}
+
+/** A number that counts up when it first appears or changes. */
+export function AnimatedNumber({
+  value,
+  format = fmtNum,
+}: {
+  value: number;
+  format?: (n: number) => string;
+}) {
+  const [shown, setShown] = React.useState(value);
+  const from = React.useRef(0);
+  React.useEffect(() => {
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      setShown(value);
+      from.current = value;
+      return;
+    }
+    const start = performance.now();
+    const a = from.current;
+    let raf = 0;
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - start) / 900);
+      const eased = 1 - (1 - p) ** 3;
+      setShown(a + (value - a) * eased);
+      if (p < 1) raf = requestAnimationFrame(tick);
+      else from.current = value;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{format(Number.isInteger(value) ? Math.round(shown) : shown)}</>;
+}

@@ -2568,6 +2568,21 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.chatExportAccess(conversationId));
   }
 
+  /** Downloads an Analytics & Insights report; returns the file on this device. */
+  downloadInsightsReport(
+    query: string,
+    format: 'pdf' | 'xlsx' | 'csv',
+    label: string,
+  ): Promise<string> {
+    const name = `SampConnect insights ${label.replace(/[^\w -]+/g, '')}.${format}`;
+    return this.serverAction(() => this.api.insightsReport(`${query}&format=${format}`, name));
+  }
+
+  /** Sends what the screen saw (impressions, link clicks...) to Analytics & Insights. */
+  sendInsightEvents(events: unknown[]): Promise<unknown> {
+    return this.api.network('POST', '/v1/network/insights/events', { events });
+  }
+
   /** Downloads the conversation as PDF, Word or text; returns the file on this device. */
   exportChat(conversationId: string, title: string, req: ChatExportRequest): Promise<string> {
     const name = documentFileName('Chat', title, new Date(), req.format ?? 'pdf');

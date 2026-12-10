@@ -17,6 +17,8 @@ import { AttachmentsService } from '../attachments/attachments.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MessagesService } from '../messages/messages.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
+import { InsightsService } from '../insights/insights.service.js';
+import * as insight from '../insights/insight-events.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkService, toPerson } from './network.service.js';
 
@@ -37,7 +39,32 @@ export class StatusService {
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
     private readonly rateLimit: RateLimitService,
-  ) {}
+    private readonly insights: InsightsService,
+  ) {
+    // Insights can check a status's owner and visibility (for shares reported by clients).
+    insights.registerSubject('status', {
+      load: async (ids, viewerId) => {
+        const net = await this.network.net();
+        const [rows, v] = await Promise.all([
+          net.network_statuses.find({ _id: { $in: ids } }).toArray(),
+          this.viewer(viewerId),
+        ]);
+        return new Map(
+          rows.map((r) => [
+            r._id,
+            {
+              ownerId: r.authorId,
+              visible: r.expiresAt > new Date() && StatusService.canView(r, v),
+              format: r.kind,
+              text: r.text,
+              createdAt: r.createdAt,
+              deleted: false,
+            },
+          ]),
+        );
+      },
+    });
+  }
 
   static canView(s: NetworkStatusDoc, v: Viewer): boolean {
     if (s.authorId === v.userId) return true;
@@ -171,6 +198,16 @@ export class StatusService {
       }
       throw e;
     }
+    void this.insights
+      .upsertSubject({
+        subjectType: 'status',
+        subjectId: doc._id,
+        ownerId: doc.authorId,
+        format: doc.kind,
+        text: doc.text,
+        createdAt: doc.createdAt,
+      })
+      .then(() => this.insights.record(insight.statusPublished(doc)));
     await this.network.changed(await this.audienceOf(doc), { scope: 'statuses', id: doc._id });
     return this.toDto(doc, me, ctx.userId, true);
   }
@@ -291,6 +328,8 @@ export class StatusService {
       },
       { upsert: true },
     );
+    // Every view counts for insights (the same person within 30 minutes counts once).
+    void this.insights.record(insight.statusView(s, ctx.userId));
     if (res.upsertedCount) {
       // Your other devices mark it seen; the author's view count goes up.
       await this.network.changed([ctx.userId, s.authorId], { scope: 'statuses', id: statusId });
@@ -370,6 +409,7 @@ export class StatusService {
     const audience = await this.audienceOf(s);
     await net.network_statuses.deleteMany({ _id: s._id });
     await net.network_status_views.deleteMany({ statusId: s._id });
+    void this.insights.markSubjectDeleted('status', s._id);
     if (s.attachmentId)
       await net.attachments.updateOne(
         { _id: s.attachmentId },
@@ -392,10 +432,12 @@ export class StatusService {
         : s.kind === 'image'
           ? 'a photo'
           : 'a video';
-    return this.messages.send(ctx, {
+    const ack = await this.messages.send(ctx, {
       conversationId: dm.conversationId,
       clientMessageId: req.clientMessageId,
       content: { text: `> Replying to your status: ${label}\n\n${req.text}`, mentions: [] },
     });
+    void this.insights.record(insight.statusReply(s, ctx.userId, req.clientMessageId));
+    return ack;
   }
 }

@@ -38,6 +38,7 @@ import {
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { newActionId, useNet, useNetwork } from '@/lib/network';
+import { trackProfileLink } from '@/lib/insights';
 import {
   CIRCLE_LABEL,
   PersonLine,
@@ -245,7 +246,13 @@ export function PersonRow({
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {r.connection === 'connected' ? (
-          <Button size="sm" onClick={() => onMessage(person.userId)}>
+          <Button
+            size="sm"
+            onClick={() => {
+              trackProfileLink(person.userId, 'message');
+              onMessage(person.userId);
+            }}
+          >
             <MessageSquare /> Message
           </Button>
         ) : r.connection === 'outgoing' ? (
@@ -363,6 +370,7 @@ function ConnectDialog({
   const [circle, setCircle] = React.useState<Circle>('business');
   const [message, setMessage] = React.useState('');
   const send = async () => {
+    trackProfileLink(person.userId, 'connect');
     try {
       const r = await net.act({
         method: 'POST',
