@@ -3,9 +3,10 @@ import {
   CELEBRATION_KINDS,
   CELEBRATION_META,
   DEFAULT_POST_CONTROLS,
-  MAX_ARTICLE_TEXT,
-  MAX_POST_TEXT,
-  MAX_REEL_SECONDS,
+  checkPostFile,
+  checkPostPolicy,
+  durationLabel,
+  maxPlayedMs,
   POST_AUDIENCES,
   POST_AUDIENCE_LABEL,
   POST_FORMATS,
@@ -41,7 +42,7 @@ import { localZone } from '../../lib/insights';
 import { keepPickedFile, localFileSize } from '../../lib/localFiles';
 import { formatSendAt } from '../../lib/schedule';
 import { useNet } from '../../state/useNetwork';
-import { usePost, usePostActions } from '../../state/usePosts';
+import { usePost, usePostActions, usePostingRules } from '../../state/usePosts';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -86,6 +87,8 @@ export default function NewPost() {
   const { theme } = useTheme();
   const c = theme.colors;
   const actions = usePostActions();
+  const rules = usePostingRules();
+  const policy = rules.policy;
   const editing = usePost(params.edit ?? null).post;
   const quoting = usePost(params.quote ?? null).post;
   const initial = (POST_FORMATS as readonly string[]).includes(params.format ?? '')
@@ -164,7 +167,7 @@ export default function NewPost() {
       <Screen edges={['bottom']}>
         <Stack.Screen options={{ title: 'Create' }} />
         <ScrollView contentContainerStyle={styles.grid}>
-          {POST_FORMATS.map((f) => (
+          {POST_FORMATS.filter((f) => policy.formats.includes(f)).map((f) => (
             <Pressable
               key={f}
               onPress={() => setFormat(f)}
@@ -184,8 +187,13 @@ export default function NewPost() {
       </Screen>
     );
 
-  const [, maxFiles] = POST_MEDIA_COUNT[format];
-  const textMax = format === 'article' ? MAX_ARTICLE_TEXT : MAX_POST_TEXT;
+  const fileCap = POST_MEDIA_COUNT[format][1];
+  const maxFiles = fileCap > 1 ? Math.min(fileCap, policy.limits.media) : fileCap;
+  const textMax = format === 'article' ? policy.limits.articleText : policy.limits.text;
+  const maxVideoMs = maxPlayedMs(policy, format, 'video/mp4');
+  const storyOk = policy.storiesFromPosts && STORY_FORMATS.includes(format);
+  const formatOff = !policy.formats.includes(format);
+  const tooLongText = `${format === 'reel' ? 'Reels' : 'Videos'} are up to ${durationLabel((maxVideoMs ?? 0) / 1000)}`;
   const kinds: ('images' | 'videos')[] =
     format === 'video' || format === 'reel'
       ? ['videos']
@@ -199,11 +207,16 @@ export default function NewPost() {
     for (const a of assets.slice(0, room)) {
       const mimeType = a.mimeType ?? (a.type === 'video' ? 'video/mp4' : 'image/jpeg');
       const fileName = a.fileName ?? `post.${mimeType.split('/')[1] ?? 'bin'}`;
+      const bad = checkPostFile(policy, { mimeType, sizeBytes: a.fileSize ?? 0, fileName });
+      if (bad) {
+        setError(bad);
+        continue;
+      }
       const tooLong =
-        format === 'reel' && !!a.duration && a.duration > (MAX_REEL_SECONDS + 1) * 1000;
-      if (tooLong) setError(`Reels are up to ${MAX_REEL_SECONDS} seconds. Pick the part to keep.`);
+        !!maxVideoMs && a.type === 'video' && !!a.duration && a.duration > maxVideoMs + 1000;
+      if (tooLong) setError(`${tooLongText}. Pick the part to keep.`);
       out.push({
-        ...(tooLong ? { trim: { startMs: 0, endMs: MAX_REEL_SECONDS * 1000 } } : {}),
+        ...(tooLong ? { trim: { startMs: 0, endMs: maxVideoMs! } } : {}),
         key: `${Date.now()}-${out.length}`,
         localUri: await keepPickedFile(a.uri, fileName),
         previewUri: a.uri,
@@ -228,6 +241,8 @@ export default function NewPost() {
       const a = r.canceled ? null : r.assets[0];
       if (!a) return;
       const mimeType = a.mimeType ?? 'application/octet-stream';
+      const bad = checkPostFile(policy, { mimeType, sizeBytes: a.size ?? 0, fileName: a.name });
+      if (bad) return setError(bad);
       setFiles([
         {
           key: String(Date.now()),
@@ -245,7 +260,7 @@ export default function NewPost() {
       allowsMultipleSelection: maxFiles > 1,
       selectionLimit: maxFiles - files.length,
       quality: 0.9,
-      videoMaxDuration: format === 'reel' ? MAX_REEL_SECONDS : undefined,
+      videoMaxDuration: format === 'reel' && maxVideoMs ? maxVideoMs / 1000 : undefined,
     });
     if (!r.canceled) await addAssets(r.assets);
   };
@@ -254,7 +269,7 @@ export default function NewPost() {
     if (!perm.granted) return setError('Allow the camera in Settings to record.');
     const r = await ImagePicker.launchCameraAsync({
       mediaTypes: ['videos'],
-      videoMaxDuration: format === 'reel' ? MAX_REEL_SECONDS : 600,
+      videoMaxDuration: maxVideoMs ? maxVideoMs / 1000 : 600,
       quality: 1,
     });
     if (!r.canceled) await addAssets(r.assets);
@@ -291,7 +306,7 @@ export default function NewPost() {
           look: f.look ?? null,
           trim: f.trim ?? null,
         }));
-      b.story = STORY_FORMATS.includes(format) && audience !== 'only_me' && !params.quote && story;
+      b.story = storyOk && audience !== 'only_me' && !params.quote && story;
       b.poll =
         format === 'poll'
           ? {
@@ -305,7 +320,24 @@ export default function NewPost() {
     return b;
   };
   const problem = (mode: 'now' | 'schedule' | 'draft'): string | null => {
+    let ruled: string | null = null;
+    if (!locked)
+      checkPostPolicy(
+        policy,
+        {
+          format,
+          title,
+          text,
+          media: files,
+          hashtags: tags,
+          story: storyOk && story,
+          publish: { mode },
+        },
+        (_, m) => (ruled ??= m),
+      );
+    if (ruled) return ruled;
     if (mode === 'draft') return null;
+    if (!rules.canPost) return rules.reason ?? 'You can’t post right now.';
     const [min] = POST_MEDIA_COUNT[format];
     if (files.length < min)
       return format === 'carousel' ? 'A carousel needs at least 2 slides.' : 'Add a file.';
@@ -318,13 +350,14 @@ export default function NewPost() {
     if (format === 'event' && !eventAt) return 'Pick when the event starts.';
     if (audience === 'selected' && !userIds.length) return 'Choose who can see it.';
     if (
-      format === 'reel' &&
+      maxVideoMs &&
       files.some(
         (f) =>
-          (playedMs(f.durationMs ?? null, f.trim ?? null) ?? 0) > (MAX_REEL_SECONDS + 1) * 1000,
+          f.mimeType.startsWith('video/') &&
+          (playedMs(f.durationMs ?? null, f.trim ?? null) ?? 0) > maxVideoMs + 1000,
       )
     )
-      return `Reels are up to ${MAX_REEL_SECONDS} seconds. Tap Edit to trim it.`;
+      return `${tooLongText}. Tap Edit to trim it.`;
     return null;
   };
   const submit = async (mode: 'now' | 'schedule' | 'draft', at?: Date) => {
@@ -662,7 +695,7 @@ export default function NewPost() {
             })}
           </View>
         ) : null}
-        {STORY_FORMATS.includes(format) && !params.quote && !locked ? (
+        {storyOk && !params.quote && !locked ? (
           <View
             style={[
               styles.story,
@@ -720,6 +753,22 @@ export default function NewPost() {
             />
           </View>
         ))}
+        {!locked && (!rules.canPost || formatOff) ? (
+          <View
+            accessibilityRole="alert"
+            style={[
+              styles.ruled,
+              { backgroundColor: alpha(c.warning, 0.12), borderColor: c.warning },
+            ]}
+          >
+            <Ionicons name="shield-half-outline" size={18} color={c.warning} />
+            <Text variant="label" style={{ flex: 1 }}>
+              {formatOff
+                ? `${POST_FORMAT_LABEL[format].many} are turned off by your administrator. You can keep this as a draft.`
+                : `${rules.reason ?? 'Posting is turned off'}. You can still save drafts.`}
+            </Text>
+          </View>
+        ) : null}
         {error ? (
           <Text tone="danger" variant="label">
             {error}
@@ -735,7 +784,7 @@ export default function NewPost() {
             onPress={() => void submit('draft')}
           />
         ) : null}
-        {!locked ? (
+        {!locked && policy.scheduling.enabled ? (
           <Button
             title="Schedule"
             kind="quiet"
@@ -754,6 +803,7 @@ export default function NewPost() {
       </View>
       <MediaEditSheet
         format={format}
+        maxSeconds={maxVideoMs ? maxVideoMs / 1000 : null}
         item={(() => {
           const f = files.find((x) => x.key === editKey);
           return f
@@ -823,6 +873,14 @@ export default function NewPost() {
 }
 
 const styles = StyleSheet.create({
+  ruled: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   grid: { padding: space.lg, flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   format: {
     width: '48%',

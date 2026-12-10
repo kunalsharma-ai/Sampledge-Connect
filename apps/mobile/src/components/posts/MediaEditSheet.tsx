@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
-  MAX_REEL_SECONDS,
+  durationLabel,
   MEDIA_FILTERS,
   MEDIA_FILTER_LABEL,
   MIN_TRIM_MS,
@@ -70,17 +70,28 @@ const secs = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1)} s`;
 export function MediaEditSheet({
   item,
   format,
+  maxSeconds = null,
   onClose,
   onApply,
 }: {
   item: EditableItem | null;
   format: PostFormat;
+  /** Longest played length for this format (admin rules); null = no limit. */
+  maxSeconds?: number | null;
   onClose: () => void;
   onApply: (r: MediaEditResult) => void;
 }) {
   return (
     <Modal visible={!!item} animationType="slide" onRequestClose={onClose}>
-      {item ? <Editor item={item} format={format} onClose={onClose} onApply={onApply} /> : null}
+      {item ? (
+        <Editor
+          item={item}
+          format={format}
+          maxSeconds={maxSeconds}
+          onClose={onClose}
+          onApply={onApply}
+        />
+      ) : null}
     </Modal>
   );
 }
@@ -88,11 +99,13 @@ export function MediaEditSheet({
 function Editor({
   item,
   format,
+  maxSeconds,
   onClose,
   onApply,
 }: {
   item: EditableItem;
   format: PostFormat;
+  maxSeconds: number | null;
   onClose: () => void;
   onApply: (r: MediaEditResult) => void;
 }) {
@@ -147,7 +160,7 @@ function Editor({
   };
 
   const played = end - start;
-  const reelTooLong = format === 'reel' && played > (MAX_REEL_SECONDS + 1) * 1000;
+  const reelTooLong = maxSeconds !== null && played > (maxSeconds + 1) * 1000;
   const trim: MediaTrim | null =
     video && duration && (start > 0 || end < duration)
       ? { startMs: Math.round(start), endMs: Math.round(end) }
@@ -334,7 +347,9 @@ function Editor({
             />
             <Text variant="meta" tone={reelTooLong ? 'danger' : 'subtle'}>
               Plays {secs(played)}
-              {reelTooLong ? `. Reels are up to ${MAX_REEL_SECONDS} seconds.` : ''}
+              {reelTooLong
+                ? `. ${format === 'reel' ? 'Reels' : 'Videos'} are up to ${durationLabel(maxSeconds!)}.`
+                : ''}
             </Text>
             <View
               style={[
