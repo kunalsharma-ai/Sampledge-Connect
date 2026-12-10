@@ -2,9 +2,25 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { KeyRound } from 'lucide-react';
+import { motion } from 'motion/react';
+import { Building2, KeyRound, LockKeyhole, Mail, ShieldCheck, User } from 'lucide-react';
 import { Button, Field, Input } from '@sampledge/ui';
 import { AuthShell } from '@/components/auth-shell';
+import {
+  AuthField,
+  CheckRow,
+  EyeToggle,
+  FormError,
+  SubmitButton,
+  isEmail,
+  type FieldState,
+} from '@/components/auth/fields';
+import {
+  rememberChoice,
+  rememberedEmail,
+  requestGreeting,
+  setRememberChoice,
+} from '@/lib/remember-me';
 import { ApiFailure } from '@/lib/api';
 import { apiRequest } from '@/lib/api';
 import { ssoStartUrl, useAuth } from '@/lib/auth';
@@ -36,6 +52,38 @@ export default function LoginPage() {
   const [redirecting, setRedirecting] = React.useState(false);
   // Personal SampConnect Network account (no organization): signs in to the network space.
   const [personal, setPersonal] = React.useState(false);
+  const [email, setEmail] = React.useState('');
+  const [emailTouched, setEmailTouched] = React.useState(false);
+  const [password, setPassword] = React.useState('');
+  const [revealPassword, setRevealPassword] = React.useState(false);
+  const [remember, setRemember] = React.useState(true);
+  const [tried, setTried] = React.useState(false);
+  const [done, setDone] = React.useState(false);
+
+  React.useEffect(() => {
+    setRemember(rememberChoice());
+    setEmail((e) => e || rememberedEmail());
+  }, []);
+
+  const emailState: FieldState = isEmail(email)
+    ? 'valid'
+    : (emailTouched || tried) && email.trim()
+      ? 'invalid'
+      : tried
+        ? 'invalid'
+        : 'idle';
+  const slugState: FieldState =
+    slug.trim().length >= 3 && SLUG.test(slug.trim().toLowerCase())
+      ? 'valid'
+      : tried || (slug && slug.trim().length >= 3)
+        ? 'invalid'
+        : 'idle';
+  const signedIn = () => {
+    setRememberChoice(remember, email.trim());
+    requestGreeting('login');
+    setDone(true);
+    router.replace('/app');
+  };
 
   React.useEffect(() => {
     if (auth.status === 'signed-in' && !auth.expired) router.replace('/app');
@@ -60,7 +108,10 @@ export default function LoginPage() {
     setPending(true);
     auth
       .completeSso(code!)
-      .then(() => router.replace('/app'))
+      .then(() => {
+        requestGreeting('login');
+        router.replace('/app');
+      })
       .catch((err: unknown) => {
         setError(err instanceof ApiFailure ? err.error.message : 'Something went wrong');
         setPending(false);
@@ -103,6 +154,17 @@ export default function LoginPage() {
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    setTried(true);
+    if (!isEmail(email) || (!personal && slugState !== 'valid') || !password) {
+      setError(
+        !personal && slugState !== 'valid'
+          ? 'Enter your workspace, e.g. acme-research.'
+          : !isEmail(email)
+            ? 'Enter a valid email address.'
+            : 'Enter your password.',
+      );
+      return;
+    }
     setPending(true);
     setError(null);
     if (!personal) rememberSlug();
@@ -122,7 +184,7 @@ export default function LoginPage() {
         setChallenge(ch);
         return;
       }
-      router.replace('/app');
+      signedIn();
     } catch (err) {
       if (
         err instanceof ApiFailure &&
@@ -143,7 +205,7 @@ export default function LoginPage() {
     setError(null);
     try {
       await auth.verifyMfa(challenge.challengeId, code);
-      router.replace('/app');
+      signedIn();
     } catch (err) {
       const msg = err instanceof ApiFailure ? err.error.message : 'Something went wrong';
       setError(msg);
@@ -178,6 +240,9 @@ export default function LoginPage() {
         }
       >
         <form onSubmit={onVerify} className="flex flex-col gap-4" noValidate>
+          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#3B82F6,#7C3AED)] text-white shadow-lg">
+            <ShieldCheck className="size-7" aria-hidden />
+          </div>
           <Field label={useRecovery ? 'Recovery code' : 'Code'} htmlFor="code">
             <Input
               key={useRecovery ? 'r' : 't'}
@@ -190,20 +255,13 @@ export default function LoginPage() {
               pattern={useRecovery ? undefined : '[0-9]*'}
               maxLength={useRecovery ? 12 : 6}
               placeholder={useRecovery ? 'xxxx-xxxx' : '123456'}
-              className="text-center font-mono text-[1.25rem] tracking-[0.3em]"
+              className="h-14 rounded-xl text-center font-mono text-[1.5rem] tracking-[0.4em]"
             />
           </Field>
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-label font-normal text-danger"
-            >
-              {error}
-            </p>
-          ) : null}
-          <Button type="submit" size="lg" loading={pending} className="mt-2">
+          <FormError message={error} />
+          <SubmitButton pending={pending} done={done}>
             Verify and sign in
-          </Button>
+          </SubmitButton>
           <button
             type="button"
             className="text-label text-text-muted hover:text-text"
@@ -223,10 +281,10 @@ export default function LoginPage() {
   return (
     <AuthShell
       brand={brand}
-      title="Welcome back"
+      title={brand ? `Welcome to ${brand.displayName}` : 'Welcome back'}
       subtitle={
         personal
-          ? 'Sign in to your personal SampConnect Network account.'
+          ? 'Sign in to your personal SampConnect account.'
           : brand
             ? `Sign in to ${brand.organizationName}.`
             : 'Sign in to your organization’s workspace.'
@@ -250,10 +308,14 @@ export default function LoginPage() {
       }
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-        <div className="flex rounded-md border border-border bg-surface p-0.5" role="tablist">
+        <div
+          className="relative grid grid-cols-2 rounded-2xl border border-border bg-surface-sunken/70 p-1"
+          role="tablist"
+          aria-label="Account type"
+        >
           {[
-            { on: !personal, label: 'Organization', set: false },
-            { on: personal, label: 'Personal account', set: true },
+            { on: !personal, label: 'Organization', icon: Building2, set: false },
+            { on: personal, label: 'Personal account', icon: User, set: true },
           ].map((t) => (
             <button
               key={t.label}
@@ -263,36 +325,45 @@ export default function LoginPage() {
               onClick={() => {
                 setPersonal(t.set);
                 setError(null);
+                setTried(false);
               }}
               className={
-                'flex-1 rounded-sm px-3 py-1.5 text-label transition-colors ' +
-                (t.on ? 'bg-accent-soft text-text shadow-sm' : 'text-text-muted hover:text-text')
+                'relative flex h-10 items-center justify-center gap-2 rounded-xl text-label transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ' +
+                (t.on ? 'text-text' : 'text-text-muted hover:text-text')
               }
             >
-              {t.label}
+              {t.on ? (
+                <motion.span
+                  layoutId="login-tab"
+                  className="absolute inset-0 rounded-xl bg-surface shadow-md"
+                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                />
+              ) : null}
+              <t.icon className="relative size-4" aria-hidden />
+              <span className="relative">{t.label}</span>
             </button>
           ))}
         </div>
         {personal ? null : (
-          <Field
+          <AuthField
+            id="workspace"
+            name="workspace"
             label="Workspace"
-            htmlFor="workspace"
+            icon={Building2}
+            autoComplete="organization"
+            required
+            placeholder="acme-research"
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            state={slugState}
             hint="The workspace URL your admin shared, e.g. acme-research"
-          >
-            <Input
-              id="workspace"
-              name="workspace"
-              autoComplete="organization"
-              required
-              placeholder="acme-research"
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
-            />
-          </Field>
+            error="Use lowercase letters, numbers and dashes (at least 3)."
+            success={brand ? `${brand.organizationName}` : null}
+          />
         )}
         {brand?.loginMessage ? (
           <p
-            className="rounded-md border border-border bg-surface-raised px-3 py-2 text-label font-normal text-text"
+            className="rounded-xl border border-border bg-surface-raised px-3.5 py-2.5 text-label font-normal text-text"
             data-testid="login-message"
           >
             {brand.loginMessage}
@@ -305,6 +376,7 @@ export default function LoginPage() {
               size="lg"
               variant={ssoOnly ? 'primary' : 'secondary'}
               loading={redirecting}
+              className="rounded-xl"
               onClick={() => {
                 rememberSlug();
                 setRedirecting(true);
@@ -332,25 +404,54 @@ export default function LoginPage() {
         ) : null}
         {ssoOnly ? null : (
           <>
-            <Field label={personal ? 'Email' : 'Work email'} htmlFor="email">
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                placeholder="you@company.com"
-              />
-            </Field>
-            <Field label="Password" htmlFor="password">
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </Field>
+            <AuthField
+              id="email"
+              name="email"
+              label={personal ? 'Email' : 'Work email'}
+              icon={Mail}
+              type="email"
+              autoComplete="email"
+              required
+              placeholder="you@company.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onBlur={() => setEmailTouched(true)}
+              state={emailState}
+              error={
+                email.trim()
+                  ? 'That doesn’t look like an email address.'
+                  : 'Enter your email address.'
+              }
+              success="Looks good"
+            />
+            <AuthField
+              id="password"
+              name="password"
+              label="Password"
+              icon={LockKeyhole}
+              type={revealPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              state={tried && !password ? 'invalid' : 'idle'}
+              error="Enter your password."
+              trailing={
+                <EyeToggle shown={revealPassword} onToggle={() => setRevealPassword((v) => !v)} />
+              }
+              labelExtra={
+                <Link
+                  href={
+                    personal
+                      ? `/forgot-password?email=${encodeURIComponent(email.trim())}`
+                      : `/forgot-password?w=${encodeURIComponent(slug.trim().toLowerCase())}&email=${encodeURIComponent(email.trim())}`
+                  }
+                  className="text-label font-semibold text-accent hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              }
+            />
             {mustChange ? (
               <>
                 <Field label="New password" htmlFor="newPassword" hint="At least 12 characters.">
@@ -375,19 +476,16 @@ export default function LoginPage() {
                 </Field>
               </>
             ) : null}
-            <Button type="submit" size="lg" loading={pending} className="mt-2">
+            <CheckRow id="remember" checked={remember} onChange={setRemember}>
+              Remember me on this device
+            </CheckRow>
+            <FormError message={error} />
+            <SubmitButton pending={pending} done={done}>
               {mustChange ? 'Set new password and sign in' : 'Sign in'}
-            </Button>
+            </SubmitButton>
           </>
         )}
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-label font-normal text-danger"
-          >
-            {error}
-          </p>
-        ) : null}
+        {ssoOnly ? <FormError message={error} /> : null}
       </form>
     </AuthShell>
   );

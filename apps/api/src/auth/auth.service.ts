@@ -51,6 +51,7 @@ export function toUserSummary(u: UserDoc, role: UserSummary['role']): UserSummar
     avatarUrl: u.avatarKey ? `/v1/avatars/${u.tenantId}/${u.avatarKey}` : null,
     department: u.department ?? null,
     phone: u.phone ?? null,
+    country: u.country ?? null,
     bio: u.bio ?? null,
     timeZone: u.timeZone ?? null,
     ...(u.userStatus ? { userStatus: statusOf(u)! } : {}),
@@ -97,6 +98,8 @@ export class AuthService {
       ownerEmail: req.ownerEmail,
       ownerName: req.ownerName,
       password: req.password,
+      ownerPhone: req.ownerPhone ?? null,
+      ownerCountry: req.ownerCountry ?? null,
     });
     try {
       const issued = await this.sessions.create({
@@ -134,6 +137,8 @@ export class AuthService {
     ownerEmail: string;
     ownerName: string;
     password: string;
+    ownerPhone?: string | null;
+    ownerCountry?: string | null;
   }): Promise<{
     tenant: TenantDoc;
     user: UserDoc;
@@ -183,6 +188,8 @@ export class AuthService {
         title: null,
         status: 'active',
         createdAt: now,
+        phone: input.ownerPhone ?? null,
+        country: input.ownerCountry ?? null,
       });
       const ws = await t.workspaces.insertOne({
         name: input.name,

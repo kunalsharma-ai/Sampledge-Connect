@@ -346,6 +346,8 @@ export class NetworkService {
         title: null,
         status: 'active',
         createdAt: now,
+        phone: req.phone ?? null,
+        country: req.country ?? null,
       });
     } catch (e) {
       if (e instanceof MongoServerError && e.code === 11000)
@@ -373,7 +375,7 @@ export class NetworkService {
       organizationName: null,
       email: req.email,
       emailDomain: req.email.split('@')[1] ?? null,
-      phone: null,
+      phone: req.phone ?? null,
       privacy: { ...DEFAULT_NETWORK_PRIVACY },
       avatarColor: colorFor(user._id),
       createdAt: now,

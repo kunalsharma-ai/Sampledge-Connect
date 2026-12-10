@@ -113,7 +113,10 @@ export interface UserDoc extends TenantOwned {
   createdAt: Date;
   /** Profile (edited by the person on PATCH /v1/me/profile). */
   department?: string | null;
+  /** E.164 since sign-up asks with the country picker; older profiles may hold free text. */
   phone?: string | null;
+  /** ISO 3166-1 alpha-2 country, e.g. "IN". */
+  country?: string | null;
   bio?: string | null;
   timeZone?: string | null;
   /** Key of the current row in `user_avatars`; a new key per photo. */
