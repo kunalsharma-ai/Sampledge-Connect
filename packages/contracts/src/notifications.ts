@@ -11,7 +11,27 @@ import { ServerIdSchema } from './ids.js';
  * assigned to you; approval: you are asked to decide. All three point at the card message.
  * Clients should treat an unknown kind like 'alert'.
  */
-export const NOTIFICATION_KINDS = ['mention', 'reply', 'alert', 'task', 'approval'] as const;
+/**
+ * SampConnect Network adds (issue #143): request (someone asked to connect), connected (your
+ * request was accepted), follow (someone followed you) and message (a new direct message).
+ * request/connected/follow have no conversation: `conversationId` is null and `messageId` is
+ * the request or follow; open the person (`actorId`) instead.
+ */
+export const NOTIFICATION_KINDS = [
+  'mention',
+  'reply',
+  'alert',
+  'task',
+  'approval',
+  'request',
+  'connected',
+  'follow',
+  'message',
+  /** Someone asked to follow your private account (`messageId` is the request). */
+  'follow_request',
+  /** Your request to follow a private account was approved. */
+  'follow_accepted',
+] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
 
@@ -21,9 +41,14 @@ export const NOTIFICATION_PREVIEW_LENGTH = 140;
 export const NotificationSchema = z.object({
   notificationId: ServerIdSchema,
   kind: NotificationKindSchema,
-  conversationId: ServerIdSchema,
+  /** Null for network requests, connections and follows. */
+  conversationId: ServerIdSchema.nullable(),
   messageId: ServerIdSchema,
   actorId: ServerIdSchema,
+  /** Who did it, for network events whose person may not be in your directory yet. */
+  actorName: z.string().nullable().optional(),
+  /** Their photo (a path on the API) for network events, when they have one. */
+  actorAvatarUrl: z.string().nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
   createdAt: z.string().datetime(),

@@ -2,6 +2,8 @@ import {
   apiBaseFor,
   apiUrl,
   ERROR_CODES,
+  type Appearance,
+  type AppearanceState,
   type NetworkSignupRequest,
   type AdminOverview,
   type AuditPage,
@@ -260,6 +262,9 @@ export interface ApiTransport {
   /** Your chat theme, the organization's rules and the theme in effect. */
   getChatTheme(): Promise<ChatThemeState>;
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState>;
+  /** Your app palette and light/dark mode, synced across devices (null until chosen). */
+  getAppearance(): Promise<AppearanceState>;
+  setAppearance(a: Appearance): Promise<AppearanceState>;
   /** Owners and admins: the default theme and which themes people may choose. */
   setChatThemePolicy(policy: ChatThemePolicy): Promise<ChatThemeState>;
   /** The organization's message editing rules and what they mean for you. */
@@ -748,7 +753,11 @@ export class HttpTransport implements ApiTransport {
     if (q.before) params.set('before', q.before);
     if (q.limit) params.set('limit', String(q.limit));
     const qs = params.toString();
-    return this.request('GET', `/v1/notifications${qs ? `?${qs}` : ''}`, undefined);
+    return this.request<ListNotificationsResponse>(
+      'GET',
+      `/v1/notifications${qs ? `?${qs}` : ''}`,
+      undefined,
+    ).then((r) => withAbsoluteMedia(r, this.base));
   }
 
   /** Idempotent; returns your unread count after the change. */
@@ -774,6 +783,14 @@ export class HttpTransport implements ApiTransport {
   /** Whether this deployment has a media server (calls are hidden when it does not). */
   getChatTheme(): Promise<ChatThemeState> {
     return this.request('GET', '/v1/me/chat-theme', undefined);
+  }
+
+  getAppearance(): Promise<AppearanceState> {
+    return this.request('GET', '/v1/me/appearance', undefined);
+  }
+
+  setAppearance(a: Appearance): Promise<AppearanceState> {
+    return this.request('PUT', '/v1/me/appearance', a);
   }
 
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState> {
@@ -1759,6 +1776,8 @@ export class NoServerTransport implements ApiTransport {
   stopCallRecording = async (): Promise<Call> => this.fail();
   transcribeCaption = async (): Promise<CallCaptionResponse> => this.fail();
   getChatTheme = async (): Promise<ChatThemeState> => this.fail();
+  getAppearance = async (): Promise<AppearanceState> => this.fail();
+  setAppearance = async (): Promise<AppearanceState> => this.fail();
   setChatTheme = async (): Promise<ChatThemeState> => this.fail();
   setChatThemePolicy = async (): Promise<ChatThemeState> => this.fail();
   getMessageEditing = async (): Promise<MessageEditingState> => this.fail();
@@ -1804,7 +1823,8 @@ export class NoServerTransport implements ApiTransport {
 
 /**
  * Status media come back with a signed path that is relative when the server has no public API
- * URL set; the phone needs it absolute to show the photo or video.
+ * URL set; the phone needs it absolute to show the photo or video. Profile photos of network
+ * people (`avatarUrl`, `actorAvatarUrl`) are always paths on the API (issue #143).
  */
 /** Scan Profile answers carry photo paths (`/v1/avatars/...`): make them absolute. */
 export function withAbsolutePhotos<T>(value: T, baseUrl: string): T {
@@ -1836,7 +1856,9 @@ export function withAbsoluteMedia<T>(value: T, baseUrl: string): T {
       ) {
         const m = x as { url: string };
         out[k] = { ...m, url: m.url.startsWith('/') ? apiUrl(baseUrl, m.url) : m.url };
-      } else out[k] = walk(x);
+      } else if ((k === 'avatarUrl' || k === 'actorAvatarUrl') && typeof x === 'string')
+        out[k] = x.startsWith('/') ? apiUrl(baseUrl, x) : x;
+      else out[k] = walk(x);
     }
     return out;
   };

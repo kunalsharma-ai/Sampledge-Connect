@@ -19,6 +19,7 @@ import { MeetingReminderBanner } from '../components/MeetingReminderBanner';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
 import { BrandingSync } from '../components/BrandingSync';
+import { AppearanceSync } from '../components/AppearanceSync';
 import { HeaderTitleWithHelp } from '../components/FeatureHelp';
 import { ROUTE_HELP } from '../lib/featureHelpRoutes';
 import { AppProvider, useApp } from '../state/AppProvider';
@@ -52,6 +53,7 @@ function RootStack() {
     <>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
       <BrandingSync />
+      <AppearanceSync />
       <Stack
         screenOptions={({ route }) => ({
           // Screens with a feature guide show the gold help mark beside their title.

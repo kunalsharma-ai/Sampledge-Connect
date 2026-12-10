@@ -40,6 +40,7 @@ import { ARGON2_OPTIONS, toUserSummary, type RequestMeta } from '../auth/auth.se
 import { SessionService } from '../auth/session.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { sendSms } from '../integration-settings/sms.js';
 import { NetworkTenant } from './network-tenant.js';
@@ -64,6 +65,7 @@ export function toPerson(p: NetworkProfileDoc): NetworkPerson {
     kind: p.kind,
     organizationName: p.privacy.showOrganization ? p.organizationName : null,
     avatarColor: p.avatarColor,
+    avatarUrl: p.avatarUrl ?? null,
   };
 }
 
@@ -85,6 +87,7 @@ export class NetworkService {
     private readonly realtime: RealtimePublisher,
     private readonly settings: IntegrationSettingsService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ─── helpers ────────────────────────────────────────────────────────────────
@@ -120,6 +123,76 @@ export class NetworkService {
     const p = await this.profileOf(userId);
     if (!p) throw notFound('Person');
     return p;
+  }
+
+  /** A network event in someone's notification inbox (issue #143). Never fails the action. */
+  private async notify(
+    userId: string,
+    kind: 'request' | 'connected' | 'follow' | 'follow_request' | 'follow_accepted',
+    actor: NetworkProfileDoc,
+    targetId: string,
+    preview: string,
+  ) {
+    const push = {
+      request: preview ? `Wants to connect: ${preview}` : 'Wants to connect with you',
+      connected: 'Accepted your connection request',
+      follow: 'Started following you',
+      follow_request: 'Asked to follow you',
+      follow_accepted: 'Accepted your follow request',
+    }[kind];
+    await this.notifications
+      .notifyNetwork(await this.network.id(), userId, kind, actor, targetId, preview, push)
+      .catch(() => undefined);
+  }
+
+  /**
+   * Recomputes the photo a network profile shows after either of its accounts changed theirs:
+   * the network account's own photo, else the organization photo (issue #143). Called with the
+   * account that changed (an organization account or the network one). Returns the photo, or
+   * undefined when there is no network profile.
+   */
+  async syncAvatar(tenantId: string, userId: string): Promise<string | null | undefined> {
+    const netId = await this.network.id();
+    const net = await this.net();
+    const profile =
+      tenantId === netId
+        ? await net.network_profiles.findOne({ userId })
+        : await net.network_profiles.findOne({ homeTenantId: tenantId, homeUserId: userId });
+    if (!profile) return undefined;
+    const own = await net.users.findOne({ _id: profile.userId }, { projection: { avatarKey: 1 } });
+    const home =
+      !own?.avatarKey && profile.homeTenantId && profile.homeUserId
+        ? await this.db
+            .for(profile.homeTenantId)
+            .users.findOne({ _id: profile.homeUserId }, { projection: { avatarKey: 1 } })
+        : null;
+    const linked = home?.avatarKey ? `/v1/avatars/${profile.homeTenantId}/${home.avatarKey}` : null;
+    const avatarUrl = own?.avatarKey ? `/v1/avatars/${netId}/${own.avatarKey}` : linked;
+    if ((profile.avatarUrl ?? null) === avatarUrl) return avatarUrl;
+    await net.network_profiles.updateOne(
+      { _id: profile._id },
+      { $set: { avatarUrl, updatedAt: new Date() } },
+    );
+    // Network chats, people lists and the session show it too.
+    await net.users.updateOne({ _id: profile.userId }, { $set: { linkedAvatarUrl: linked } });
+    this.realtime.toTenant(netId, 'directory:updated', { userId: profile.userId });
+    // Everyone who shows this person: their own devices, connections and followers.
+    const [conns, followers] = await Promise.all([
+      net.network_connections
+        .find({ userId: profile.userId }, { projection: { otherUserId: 1 }, limit: 5000 })
+        .toArray(),
+      net.network_follows
+        .find(
+          { targetType: 'user', targetId: profile.userId },
+          { projection: { followerId: 1 }, limit: 5000 },
+        )
+        .toArray(),
+    ]);
+    const others = [...conns.map((c) => c.otherUserId), ...followers.map((f) => f.followerId)];
+    await this.changed([profile.userId], { scope: 'profile' });
+    for (const scope of ['connections', 'statuses'] as const)
+      await this.changed([profile.userId, ...others], { scope });
+    return avatarUrl;
   }
 
   /** Tell every device of these people that `scope` changed. */
@@ -299,6 +372,8 @@ export class NetworkService {
       );
     }
     if (profile.suspendedAt) throw forbidden('Your SampConnect Network account is suspended');
+    // Pick up the organization profile photo (first link, or changed since).
+    profile.avatarUrl = (await this.syncAvatar(ctx.tenantId, ctx.userId)) ?? profile.avatarUrl;
     const issued = await this.sessions.create({
       tenantId: netId,
       userId: profile.userId,
@@ -314,9 +389,10 @@ export class NetworkService {
       ...meta,
     });
     const netUser = (await net.users.findOne({ _id: profile.userId }))!;
+    const summary = toUserSummary(netUser, 'guest');
     return {
       ...issued,
-      user: toUserSummary(netUser, 'guest'),
+      user: { ...summary, avatarUrl: summary.avatarUrl ?? profile.avatarUrl ?? null },
       tenant: {
         tenantId: netId,
         slug: (await this.db.tenants.findOne({ _id: netId }))!.slug,
@@ -473,6 +549,16 @@ export class NetworkService {
     }
     if (req.displayName)
       await net.users.updateOne({ _id: ctx.userId }, { $set: { displayName: req.displayName } });
+    // Going public approves everyone who asked to follow (like Instagram).
+    if (p.privacy.privateAccount && req.privacy?.privateAccount === false) {
+      const waiting = await net.network_follow_requests.find({ targetId: ctx.userId }).toArray();
+      for (const r of waiting) {
+        await net.network_follow_requests.deleteMany({ _id: r._id });
+        await this.approve(net, ctx.userId, r.followerId);
+      }
+      if (waiting.length)
+        await this.changed([ctx.userId, ...waiting.map((r) => r.followerId)], { scope: 'follows' });
+    }
     if (req.handle && req.handle !== p.handle)
       await this.auditBoth(
         p,
@@ -492,7 +578,7 @@ export class NetworkService {
   ): Promise<Map<string, Relationship>> {
     const net = await this.net();
     const ids = others.map((o) => o.userId);
-    const [conns, reqs, iFollow, followMe, blocks, me] = await Promise.all([
+    const [conns, reqs, iFollow, followMe, blocks, me, followReqs] = await Promise.all([
       net.network_connections.find({ userId: meId, otherUserId: { $in: ids } }).toArray(),
       net.network_requests
         .find({ pairKey: { $in: ids.map((id) => pairKey(meId, id)) }, status: 'pending' })
@@ -505,6 +591,14 @@ export class NetworkService {
         .toArray(),
       net.network_blocks.find({ userId: meId, blockedUserId: { $in: ids } }).toArray(),
       net.network_profiles.findOne({ userId: meId }),
+      net.network_follow_requests
+        .find({
+          $or: [
+            { followerId: meId, targetId: { $in: ids } },
+            { followerId: { $in: ids }, targetId: meId },
+          ],
+        })
+        .toArray(),
     ]);
     const out = new Map<string, Relationship>();
     for (const o of others) {
@@ -524,6 +618,9 @@ export class NetworkService {
         requestId: r?._id ?? null,
         circle: c?.circle ?? null,
         following: iFollow.some((f) => f.targetId === o.userId),
+        followRequested: followReqs.some((f) => f.followerId === meId && f.targetId === o.userId),
+        wantsToFollowYou: followReqs.some((f) => f.followerId === o.userId && f.targetId === meId),
+        privateAccount: !!o.privacy.privateAccount,
         followsYou: followMe.some((f) => f.followerId === o.userId),
         blocked,
         canRequest:
@@ -600,7 +697,15 @@ export class NetworkService {
     const p = await net.network_profiles.findOne({
       $or: [{ userId: idOrHandle }, { handle: idOrHandle.toLowerCase().replace(/^@/, '') }],
     });
-    if (!p || (await this.hiddenFor(ctx.userId)).has(p.userId)) throw notFound('Person');
+    if (!p || (await this.hiddenFor(ctx.userId)).has(p.userId)) {
+      // You can still open someone *you* blocked (to unblock them), like Instagram.
+      const mine =
+        p &&
+        !p.suspendedAt &&
+        (await net.network_blocks.findOne({ userId: ctx.userId, blockedUserId: p.userId })) &&
+        !(await net.network_blocks.findOne({ userId: p.userId, blockedUserId: ctx.userId }));
+      if (!mine) throw notFound('Person');
+    }
     const rel = await this.relationships(ctx.userId, [p]);
     return { profile: await this.toProfile(p), relationship: rel.get(p.userId)! };
   }
@@ -650,6 +755,7 @@ export class NetworkService {
         throw forbidden('This person is not accepting connection requests');
       await this.rateLimit.consume('network_request', ctx.userId);
       let doc: NetworkRequestDoc;
+      let created = false;
       try {
         doc = await net.network_requests.insertOne({
           fromUserId: ctx.userId,
@@ -661,12 +767,14 @@ export class NetworkService {
           createdAt: new Date(),
           respondedAt: null,
         });
+        created = true;
       } catch (e) {
         if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
         doc = (await net.network_requests.findOne({ pairKey: key, status: 'pending' }))!;
       }
       await this.auditBoth(me, 'network.request_sent', { type: 'user', id: other.userId });
       await this.changed([ctx.userId, other.userId], { scope: 'requests', id: doc._id });
+      if (created) await this.notify(other.userId, 'request', me, doc._id, req.message ?? '');
       return (await this.toRequest(ctx.userId, doc))!;
     });
   }
@@ -698,6 +806,9 @@ export class NetworkService {
     await this.auditBoth(me, 'network.request_accepted', { type: 'user', id: other.userId });
     await this.changed([me.userId, other.userId], { scope: 'connections' });
     await this.changed([me.userId, other.userId], { scope: 'requests', id: request._id });
+    await this.notify(request.fromUserId, 'connected', me, request._id, '');
+    // The request itself has been dealt with: it no longer counts as new.
+    await this.notifications.markNetworkTargetRead(request.toUserId, request._id);
     return this.toConnection(myCircle, now, other);
   }
 
@@ -776,6 +887,7 @@ export class NetworkService {
       await this.auditBoth(me, 'network.request_declined', { type: 'user', id: other.userId });
       // The sender only sees their request disappear: declines are not announced.
       await this.changed([ctx.userId, other.userId], { scope: 'requests', id: r._id });
+      await this.notifications.markNetworkTargetRead(ctx.userId, r._id).catch(() => undefined);
       return (await this.toRequest(ctx.userId, { ...r, status: 'declined' }))!;
     });
   }
@@ -857,6 +969,27 @@ export class NetworkService {
       if (!other.privacy.allowFollowers) throw forbidden('This person does not accept followers');
       const reason = await this.policy.pairBlockedReason(me, other);
       if (reason) throw forbidden(reason);
+      // A private account approves each follower: ask instead (unless already following).
+      if (
+        other.privacy.privateAccount &&
+        !(await net.network_follows.findOne({
+          followerId: ctx.userId,
+          targetType: 'user',
+          targetId,
+        }))
+      ) {
+        const r = await net.network_follow_requests.updateOne(
+          { followerId: ctx.userId, targetId },
+          { $setOnInsert: { followerId: ctx.userId, targetId, createdAt: new Date() } as never },
+          { upsert: true },
+        );
+        if (r.upsertedCount) {
+          await this.changed([ctx.userId, targetId], { scope: 'follows' });
+          if (r.upsertedId)
+            await this.notify(targetId, 'follow_request', me, String(r.upsertedId), '');
+        }
+        return;
+      }
     } else {
       const c = await net.communities.findOne({ _id: targetId });
       if (!c) throw notFound('Community');
@@ -876,10 +1009,19 @@ export class NetworkService {
       },
       { upsert: true },
     );
-    if (res.upsertedCount)
+    if (res.upsertedCount) {
       await this.changed(targetType === 'user' ? [ctx.userId, targetId] : [ctx.userId], {
         scope: 'follows',
       });
+      if (targetType === 'user' && res.upsertedId)
+        await this.notify(
+          targetId,
+          'follow',
+          await this.requireProfile(ctx.userId),
+          String(res.upsertedId),
+          '',
+        );
+    }
   }
 
   async unfollow(
@@ -888,12 +1030,13 @@ export class NetworkService {
     targetId: string,
   ): Promise<void> {
     const net = await this.assertNetwork(ctx);
-    const res = await net.network_follows.deleteMany({
-      followerId: ctx.userId,
-      targetType,
-      targetId,
-    });
-    if (res.deletedCount)
+    const [res, req] = await Promise.all([
+      net.network_follows.deleteMany({ followerId: ctx.userId, targetType, targetId }),
+      targetType === 'user'
+        ? net.network_follow_requests.deleteMany({ followerId: ctx.userId, targetId })
+        : Promise.resolve({ deletedCount: 0 }),
+    ]);
+    if (res.deletedCount || req.deletedCount)
       await this.changed(targetType === 'user' ? [ctx.userId, targetId] : [ctx.userId], {
         scope: 'follows',
       });
@@ -923,6 +1066,48 @@ export class NetworkService {
       followers: await load(followers.map((f) => f.followerId)),
       following: await load(following.map((f) => f.targetId)),
     };
+  }
+
+  /** People waiting for you to approve them as followers (private accounts). */
+  async followRequests(ctx: TenantContext): Promise<{ incoming: PersonWithRelationship[] }> {
+    const net = await this.assertNetwork(ctx);
+    const rows = await net.network_follow_requests
+      .find({ targetId: ctx.userId }, { sort: { createdAt: -1 }, limit: 1000 })
+      .toArray();
+    const hidden = await this.hiddenFor(ctx.userId);
+    const ids = rows.map((r) => r.followerId).filter((id) => !hidden.has(id));
+    const people = await net.network_profiles.find({ userId: { $in: ids } }).toArray();
+    const order = new Map(ids.map((id, i) => [id, i]));
+    people.sort((a, b) => order.get(a.userId)! - order.get(b.userId)!);
+    return { incoming: await this.withRelationships(ctx.userId, people) };
+  }
+
+  /** Approve (they become a follower and are told) or decline (quietly) a follow request. */
+  async answerFollowRequest(ctx: TenantContext, followerId: string, accept: boolean) {
+    const net = await this.assertNetwork(ctx);
+    const gone = await net.network_follow_requests.deleteMany({ followerId, targetId: ctx.userId });
+    if (!gone.deletedCount) return;
+    if (accept && !(await this.hiddenFor(ctx.userId)).has(followerId))
+      await this.approve(net, ctx.userId, followerId);
+    await this.changed([ctx.userId, followerId], { scope: 'follows' });
+  }
+
+  private async approve(net: ScopedDb, targetId: string, followerId: string) {
+    const res = await net.network_follows.updateOne(
+      { followerId, targetType: 'user', targetId },
+      {
+        $setOnInsert: { followerId, targetType: 'user', targetId, createdAt: new Date() } as never,
+      },
+      { upsert: true },
+    );
+    if (res.upsertedId)
+      await this.notify(
+        followerId,
+        'follow_accepted',
+        await this.requireProfile(targetId),
+        String(res.upsertedId),
+        '',
+      );
   }
 
   // ─── blocks and reports ────────────────────────────────────────────────────
@@ -957,6 +1142,12 @@ export class NetworkService {
         { pairKey: pairKey(ctx.userId, userId), status: 'pending' },
         { $set: { status: 'cancelled', respondedAt: new Date() } },
       ),
+      net.network_follow_requests.deleteMany({
+        $or: [
+          { followerId: ctx.userId, targetId: userId },
+          { followerId: userId, targetId: ctx.userId },
+        ],
+      }),
     ]);
     await this.auditBoth(await this.requireProfile(ctx.userId), 'network.blocked', {
       type: 'user',

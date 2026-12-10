@@ -24,6 +24,7 @@ import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Avatar } from './Avatar';
 import { Button } from './Button';
+import { ProfileBadges, ProfileSectionsView } from './ProfileSectionsView';
 import { Text } from './Text';
 
 export function SocialGlyph({ network, size = 18 }: { network: SocialNetwork; size?: number }) {
@@ -166,7 +167,7 @@ export function RichProfileView({
               {p.mood ? <MoodBadge emoji={p.mood.emoji} /> : null}
             </View>
             <View style={{ flexDirection: 'row', gap: space.sm }}>
-              {onMessage ? (
+              {onMessage && !p.blockedByMe ? (
                 <Button
                   title="Message"
                   icon="chatbubble-ellipses-outline"
@@ -196,7 +197,19 @@ export function RichProfileView({
               {p.headline}
             </Text>
           ) : null}
-          {p.limited ? (
+          <ProfileBadges p={p} />
+          {p.blockedByMe ? (
+            <View
+              style={[styles.private, { backgroundColor: alpha(c.danger, 0.12) }]}
+              testID="profile-blocked"
+            >
+              <Ionicons name="ban-outline" size={18} color={c.danger} />
+              <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+                You blocked {first}. They can’t see your profile, status or posts, message or call
+                you, or find you.
+              </Text>
+            </View>
+          ) : p.limited ? (
             <View style={[styles.private, { backgroundColor: c.surfaceSunken }]}>
               <Ionicons name="lock-closed-outline" size={18} color={c.textMuted} />
               <Text variant="meta" tone="muted" style={{ flex: 1 }}>
@@ -220,6 +233,8 @@ export function RichProfileView({
                     : 'No bio yet.')}
             </Text>
           </Animated.View>
+
+          <ProfileSectionsView p={p} />
 
           {rows.length ? (
             <Animated.View

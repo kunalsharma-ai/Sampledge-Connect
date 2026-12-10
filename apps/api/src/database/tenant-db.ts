@@ -234,6 +234,7 @@ export class TenantDb {
       network_connections: c('network_connections'),
       network_follows: c('network_follows'),
       network_blocks: c('network_blocks'),
+      network_follow_requests: c('network_follow_requests'),
       network_reports: c('network_reports'),
       network_invites: c('network_invites'),
       network_statuses: c('network_statuses'),

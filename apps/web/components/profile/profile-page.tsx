@@ -1,7 +1,9 @@
 'use client';
+import { ProfileBadges, ProfileSectionsMain, ProfileSectionsSide } from './profile-sections-view';
 import * as React from 'react';
 import { motion } from 'motion/react';
 import {
+  Ban,
   Briefcase,
   Building2,
   Cake,
@@ -59,11 +61,16 @@ export function ProfilePage({
   profile,
   onEdit,
   onMessage,
+  actions,
+  onUnblock,
   compact,
 }: {
   profile: RichProfile | null;
   onEdit?: () => void;
   onMessage?: () => void;
+  /** Extra buttons beside Message (block and report in the personal space). */
+  actions?: React.ReactNode;
+  onUnblock?: () => void;
   /** Inside a dialog: no outer margin. */
   compact?: boolean;
 }) {
@@ -205,7 +212,7 @@ export function ProfilePage({
               ) : null}
             </div>
             <div className="flex gap-2 pb-1">
-              {onMessage && !p.isSelf ? (
+              {onMessage && !p.isSelf && !p.blockedByMe ? (
                 <Button onClick={onMessage}>
                   <MessageCircle /> Message
                 </Button>
@@ -215,6 +222,7 @@ export function ProfilePage({
                   <Pencil /> Edit profile
                 </Button>
               ) : null}
+              {actions}
             </div>
           </div>
 
@@ -238,6 +246,7 @@ export function ProfilePage({
                 </button>
               ) : null}
               {p.pronouns ? <span>· {p.pronouns}</span> : null}
+              <ProfileBadges p={p} />
             </p>
             {p.headline ? (
               <p className="mt-2 text-body text-text" data-testid="profile-headline">
@@ -246,13 +255,36 @@ export function ProfilePage({
             ) : null}
           </motion.div>
 
-          {p.limited ? (
+          {p.blockedByMe ? (
+            <div
+              className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-danger/40 bg-danger/10 p-4"
+              data-testid="profile-blocked"
+            >
+              <Ban className="size-5 text-danger" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="text-label text-text">You blocked {p.displayName}</p>
+                <p className="text-meta text-text-muted">
+                  They can’t see your profile, status or posts, message or call you, or find you in
+                  search.
+                </p>
+              </div>
+              {onUnblock ? (
+                <Button variant="secondary" size="sm" onClick={onUnblock}>
+                  Unblock
+                </Button>
+              ) : null}
+            </div>
+          ) : p.limited ? (
             <div className="mt-5 flex items-center gap-3 rounded-2xl border border-border bg-surface-sunken p-4">
               <Lock className="size-5 text-text-muted" aria-hidden />
               <div>
-                <p className="text-label text-text">This profile is private</p>
+                <p className="text-label text-text">
+                  {p.privateAccount ? 'This account is private' : 'This profile is private'}
+                </p>
                 <p className="text-meta text-text-muted">
-                  {p.displayName.split(' ')[0]} shares their full profile only with some people.
+                  {p.privateAccount
+                    ? `Follow ${p.displayName.split(' ')[0]} to see their profile, statuses and posts.`
+                    : `${p.displayName.split(' ')[0]} shares their full profile only with some people.`}
                 </p>
               </div>
             </div>
@@ -311,6 +343,7 @@ export function ProfilePage({
             ) : null}
             {hiddenNote('birthday')}
             {hiddenNote('location')}
+            <ProfileSectionsMain p={p} />
           </div>
 
           <div className="flex flex-col gap-4">
@@ -416,6 +449,7 @@ export function ProfilePage({
                 </p>
               )}
             </motion.section>
+            <ProfileSectionsSide p={p} />
           </div>
         </div>
       ) : null}

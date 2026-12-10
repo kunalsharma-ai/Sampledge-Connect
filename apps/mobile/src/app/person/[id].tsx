@@ -12,6 +12,7 @@ import { zoneLabel } from '../../lib/time';
 import { useWorkspace } from '../../state/AppProvider';
 import { useConversations, useNow, useProfile, useRichProfile } from '../../state/hooks';
 import { RichProfileView } from '../../components/RichProfileView';
+import { useInNetwork } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -25,6 +26,7 @@ export default function Person() {
   const rich = useRichProfile(id);
   const { conversations } = useConversations();
   const now = useNow();
+  const inNetwork = useInNetwork();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -114,6 +116,16 @@ export default function Person() {
               messageBusy={busy}
             />
             <StatusLine status={u.userStatus} schedule={u.dndSchedule} center />
+            {inNetwork && !self ? (
+              <Button
+                title={rich.blockedByMe ? 'Unblock or report' : 'Block or report'}
+                kind="quiet"
+                icon="shield-outline"
+                onPress={() =>
+                  router.push({ pathname: '/network/person/[id]', params: { id: u.userId } })
+                }
+              />
+            ) : null}
             {localTime ? (
               <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
                 {localTime}

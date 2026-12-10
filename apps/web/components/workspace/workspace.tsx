@@ -1,5 +1,4 @@
 'use client';
-import { ScanProfileScreen } from '@/components/scan-profile/scan-profile-screen';
 import * as React from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
@@ -33,10 +32,11 @@ import {
   useToast,
 } from '@sampledge/ui';
 import { isNetworkSession, useAuth } from '@/lib/auth';
-import { NetworkProvider, useNet } from '@/lib/network';
+import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
+import { ScanProfileScreen } from '../scan-profile/scan-profile-screen';
 import { NetworkHome } from '../network/home';
-import { PeopleScreen, ReportDialog } from '../network/people';
+import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { CommunitiesScreen } from '../network/communities';
 import { SpaceSwitcher } from '../network/space-switcher';
 import { threadCounts, useBookmarks } from '@/lib/bookmarks';
@@ -64,6 +64,7 @@ import { AdminScreen } from './admin-screen';
 import { avatarOf, conversationTitle, nameOf, senderNameOf } from './helpers';
 import { MODULES, NETWORK_MODULES, type ModuleId } from './modules';
 import { NotificationsScreen } from './notifications-screen';
+import { TopBar } from './top-bar';
 import { IntegrationsScreen } from './integrations-screen';
 import { BillingScreen } from './billing-screen';
 import { PlatformConsole, usePlatformRole } from '../platform/console';
@@ -98,6 +99,7 @@ import type {
   ForwardedSnapshot,
   MeetingSystemMetadata,
   Message,
+  Notification,
 } from '@sampledge/contracts';
 import { ForwardDialog, forwardPreview } from './forward';
 import { presenceOf } from '@/lib/status';
@@ -362,6 +364,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
     [notifications.items],
   );
   const { markRead: markNotificationsRead } = notifications;
+  // Network notifications without a conversation open the matching People tab (issue #143).
+  const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
+  const openNetworkNotification = (n: Notification) => {
+    setPeopleTab(
+      n.kind === 'request' || n.kind === 'follow_request'
+        ? 'requests'
+        : n.kind === 'follow' || n.kind === 'follow_accepted'
+          ? 'follows'
+          : 'connections',
+    );
+    setModule('people');
+  };
   // Opening a conversation clears its mention and reply notifications.
   React.useEffect(() => {
     if (activeId && module !== 'notifications' && unreadNotifIn.has(activeId))
@@ -503,8 +517,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
       session!.user.role === 'owner' ||
       session!.user.role === 'admin');
   const announcementOnly = !!active && active.postingPolicy === 'moderators' && !canModerate;
+  const blockedIds = useMyBlockedIds();
+  const dmOther = active?.kind === 'dm' ? (active.memberIds.find((id) => id !== me) ?? null) : null;
+  const blockedDm = !!dmOther && blockedIds.has(dmOther);
   const readOnly = active
-    ? active.myRole === null || !!active.archivedAt || announcementOnly
+    ? active.myRole === null || !!active.archivedAt || announcementOnly || blockedDm
     : false;
   const messageActions = (m: LocalMessage) => {
     const own = m.senderId === me;
@@ -603,327 +620,557 @@ function WorkspaceInner({ network }: { network: boolean }) {
             />
             {network ? <NetworkRequestCount onCount={setRequestCount} /> : null}
 
-            {module === 'profile' ? (
-              <main className="min-w-0 flex-1 overflow-hidden">
-                <MyProfileScreen />
-              </main>
-            ) : module === 'scan-profile' ? (
-              <main className="min-w-0 flex-1 overflow-hidden">
-                <ScanProfileScreen onMessage={(id) => void messagePerson(id)} />
-              </main>
-            ) : module === 'network-home' && network ? (
-              <NetworkHome onGo={setModule} onMessage={(id) => void messagePerson(id)} />
-            ) : module === 'people' && network ? (
-              <PeopleScreen onMessage={(id) => void messagePerson(id)} />
-            ) : module === 'communities' && network ? (
-              <CommunitiesScreen onOpenConversation={openConversation} />
-            ) : module === 'home' ? (
-              <HomeScreen
-                me={me}
-                myName={session!.user.displayName}
-                tenantName={session!.tenant.name}
-                directory={directory}
-                conversations={conversations ?? []}
-                unread={unread}
+            <div className="flex min-w-0 flex-1 flex-col">
+              <TopBar
+                section={mod?.label ?? 'Home'}
+                onSearch={() => setPalette(true)}
                 notifications={notifications}
-                onOpenConversation={openConversation}
+                conversations={conversations ?? []}
+                me={me}
+                directory={directory}
                 onOpenNotification={(n) => {
                   if (!n.readAt)
                     void notifications.markRead({ notificationIds: [n.notificationId] });
+                  if (!n.conversationId) return openNetworkNotification(n);
                   setModule('messages');
                   setActiveId(n.conversationId);
                   setTimeout(() => setHighlightId(n.messageId), 300);
                 }}
-                onOpenMeeting={(m) => {
-                  setFocusMeeting(m);
-                  setModule('meetings');
-                }}
-                onOpenModule={(m) => setModule(m)}
-                onNewConversation={() => setDialog('new')}
-                onNewMeeting={() => setScheduleIn('')}
-                onNewTask={() => setWorkDialog({ kind: 'task', source: null })}
+                onSeeAllNotifications={() => setModule('notifications')}
               />
-            ) : module === 'meetings' ? (
-              <MeetingsScreen
-                me={me}
-                directory={directory}
-                conversations={conversations ?? []}
-                onOpenConversation={openConversation}
-                focus={focusMeeting}
-              />
-            ) : module === 'recordings' ? (
-              <RecordingsScreen
-                me={me}
-                directory={directory}
-                isAdmin={isAdmin}
-                online={state.connectivity === 'online'}
-                onOpenConversation={openConversation}
-              />
-            ) : module === 'client-inbox' ? (
-              <ClientInboxScreen me={me} directory={directory} role={session!.user.role} />
-            ) : module === 'tasks' ? (
-              <TasksScreen
-                me={me}
-                directory={directory}
-                conversations={conversations ?? []}
-                onOpenConversation={openConversation}
-              />
-            ) : module === 'projects' ? (
-              <ProjectsScreen me={me} directory={directory} onOpenConversation={openConversation} />
-            ) : module === 'ai' ? (
-              <AiScreen
-                ai={ai}
-                conversations={conversations ?? []}
-                notifications={notifications.items ?? []}
-                me={me}
-                directory={directory}
-                onOpenConversation={openConversation}
-              />
-            ) : module === 'integrations' ? (
-              <IntegrationsScreen online={state.connectivity === 'online'} />
-            ) : module === 'billing' ? (
-              <BillingScreen />
-            ) : module === 'branding' ? (
-              <BrandingScreen />
-            ) : module === 'admin' && isAdmin ? (
-              <AdminScreen onOpenModule={selectModule} />
-            ) : module === 'platform' && platformRole ? (
-              <PlatformConsole me={platformRole} online={state.connectivity === 'online'} />
-            ) : module === 'search' ? (
-              <SearchScreen
-                conversations={conversations ?? []}
-                me={me}
-                directory={directory}
-                initialQuery={searchSeed}
-                onOpenConversation={openConversation}
-                onOpenMessage={(conversationId, messageId, threadRoot) => {
-                  setModule('messages');
-                  setActiveId(conversationId);
-                  if (threadRoot) setTimeout(() => setThreadRootId(threadRoot), 200);
-                  if (messageId) setTimeout(() => setHighlightId(messageId), 300);
-                }}
-                onMessagePerson={(userId) => void messagePerson(userId)}
-                onOpenTasks={() => setModule('tasks')}
-                onOpenMeeting={(m) => {
-                  setFocusMeeting(m);
-                  setModule('meetings');
-                }}
-              />
-            ) : module === 'help' ? (
-              <HelpCenter
-                myName={session!.user.displayName}
-                isAdmin={isAdmin}
-                online={state.connectivity === 'online'}
-                network={network}
-              />
-            ) : module === 'analytics' ? (
-              <AnalyticsScreen
-                me={me}
-                isAdmin={isAdmin}
-                directory={directory}
-                onOpenConversation={openConversation}
-              />
-            ) : module === 'files' ? (
-              <FilesScreen
-                conversations={conversations ?? []}
-                me={me}
-                directory={directory}
-                onOpenMessage={(conversationId, messageId) => {
-                  setModule('messages');
-                  setActiveId(conversationId);
-                  if (messageId) setTimeout(() => setHighlightId(messageId), 300);
-                }}
-              />
-            ) : module === 'saved' ? (
-              <SavedScreen
-                api={bookmarks}
-                conversations={conversations ?? []}
-                me={me}
-                directory={directory}
-                onOpen={(b) => {
-                  setModule('messages');
-                  setActiveId(b.conversationId);
-                  setTimeout(() => setHighlightId(b.messageId), 300);
-                }}
-              />
-            ) : module === 'notifications' ? (
-              <NotificationsScreen
-                api={notifications}
-                conversations={conversations ?? []}
-                me={me}
-                directory={directory}
-                onOpen={(n) => {
-                  if (!n.readAt)
-                    void notifications.markRead({ notificationIds: [n.notificationId] });
-                  setModule('messages');
-                  setActiveId(n.conversationId);
-                }}
-              />
-            ) : mod.built ? (
-              <ConversationWorkProvider conversationId={active?.conversationId ?? null} me={me}>
-                <div
-                  className={cn(
-                    'h-full min-w-0 pb-16 md:pb-0 lg:block',
-                    active ? 'hidden' : 'block w-full lg:w-auto',
-                  )}
-                >
-                  <ConversationList
-                    conversations={conversations}
-                    activeId={activeId}
-                    onSelect={setActiveId}
-                    me={me}
-                    directory={directoryWithPresence}
-                    unread={unread}
-                    onNew={() => setDialog('new')}
-                    onOpenPalette={() => setPalette(true)}
-                    filter={module === 'channels' ? 'channels' : 'all'}
+              <div className="relative flex min-h-0 flex-1 overflow-hidden">
+                {module === 'profile' ? (
+                  <main className="min-w-0 flex-1 overflow-hidden">
+                    <MyProfileScreen />
+                  </main>
+                ) : module === 'scan-profile' ? (
+                  <main className="min-w-0 flex-1 overflow-hidden">
+                    <ScanProfileScreen onMessage={(id) => void messagePerson(id)} />
+                  </main>
+                ) : module === 'network-home' && network ? (
+                  <NetworkHome onGo={setModule} onMessage={(id) => void messagePerson(id)} />
+                ) : module === 'people' && network ? (
+                  <PeopleScreen
+                    key={peopleTab}
+                    initialTab={peopleTab}
+                    onMessage={(id) => void messagePerson(id)}
                   />
-                </div>
+                ) : module === 'communities' && network ? (
+                  <CommunitiesScreen onOpenConversation={openConversation} />
+                ) : module === 'home' ? (
+                  <HomeScreen
+                    me={me}
+                    myName={session!.user.displayName}
+                    tenantName={session!.tenant.name}
+                    directory={directory}
+                    conversations={conversations ?? []}
+                    unread={unread}
+                    notifications={notifications}
+                    onOpenConversation={openConversation}
+                    onOpenNotification={(n) => {
+                      if (!n.readAt)
+                        void notifications.markRead({ notificationIds: [n.notificationId] });
+                      if (!n.conversationId) return openNetworkNotification(n);
+                      setModule('messages');
+                      setActiveId(n.conversationId);
+                      setTimeout(() => setHighlightId(n.messageId), 300);
+                    }}
+                    onOpenMeeting={(m) => {
+                      setFocusMeeting(m);
+                      setModule('meetings');
+                    }}
+                    onOpenModule={(m) => setModule(m)}
+                    onNewConversation={() => setDialog('new')}
+                    onNewMeeting={() => setScheduleIn('')}
+                    onNewTask={() => setWorkDialog({ kind: 'task', source: null })}
+                  />
+                ) : module === 'meetings' ? (
+                  <MeetingsScreen
+                    me={me}
+                    directory={directory}
+                    conversations={conversations ?? []}
+                    onOpenConversation={openConversation}
+                    focus={focusMeeting}
+                  />
+                ) : module === 'recordings' ? (
+                  <RecordingsScreen
+                    me={me}
+                    directory={directory}
+                    isAdmin={isAdmin}
+                    online={state.connectivity === 'online'}
+                    onOpenConversation={openConversation}
+                  />
+                ) : module === 'client-inbox' ? (
+                  <ClientInboxScreen me={me} directory={directory} role={session!.user.role} />
+                ) : module === 'tasks' ? (
+                  <TasksScreen
+                    me={me}
+                    directory={directory}
+                    conversations={conversations ?? []}
+                    onOpenConversation={openConversation}
+                  />
+                ) : module === 'projects' ? (
+                  <ProjectsScreen
+                    me={me}
+                    directory={directory}
+                    onOpenConversation={openConversation}
+                  />
+                ) : module === 'ai' ? (
+                  <AiScreen
+                    ai={ai}
+                    conversations={conversations ?? []}
+                    notifications={notifications.items ?? []}
+                    me={me}
+                    directory={directory}
+                    onOpenConversation={openConversation}
+                  />
+                ) : module === 'integrations' ? (
+                  <IntegrationsScreen online={state.connectivity === 'online'} />
+                ) : module === 'billing' ? (
+                  <BillingScreen />
+                ) : module === 'branding' ? (
+                  <BrandingScreen />
+                ) : module === 'admin' && isAdmin ? (
+                  <AdminScreen onOpenModule={selectModule} />
+                ) : module === 'platform' && platformRole ? (
+                  <PlatformConsole me={platformRole} online={state.connectivity === 'online'} />
+                ) : module === 'search' ? (
+                  <SearchScreen
+                    conversations={conversations ?? []}
+                    me={me}
+                    directory={directory}
+                    initialQuery={searchSeed}
+                    onOpenConversation={openConversation}
+                    onOpenMessage={(conversationId, messageId, threadRoot) => {
+                      setModule('messages');
+                      setActiveId(conversationId);
+                      if (threadRoot) setTimeout(() => setThreadRootId(threadRoot), 200);
+                      if (messageId) setTimeout(() => setHighlightId(messageId), 300);
+                    }}
+                    onMessagePerson={(userId) => void messagePerson(userId)}
+                    onOpenTasks={() => setModule('tasks')}
+                    onOpenMeeting={(m) => {
+                      setFocusMeeting(m);
+                      setModule('meetings');
+                    }}
+                  />
+                ) : module === 'help' ? (
+                  <HelpCenter
+                    myName={session!.user.displayName}
+                    isAdmin={isAdmin}
+                    online={state.connectivity === 'online'}
+                    network={network}
+                  />
+                ) : module === 'analytics' ? (
+                  <AnalyticsScreen
+                    me={me}
+                    isAdmin={isAdmin}
+                    directory={directory}
+                    onOpenConversation={openConversation}
+                  />
+                ) : module === 'files' ? (
+                  <FilesScreen
+                    conversations={conversations ?? []}
+                    me={me}
+                    directory={directory}
+                    onOpenMessage={(conversationId, messageId) => {
+                      setModule('messages');
+                      setActiveId(conversationId);
+                      if (messageId) setTimeout(() => setHighlightId(messageId), 300);
+                    }}
+                  />
+                ) : module === 'saved' ? (
+                  <SavedScreen
+                    api={bookmarks}
+                    conversations={conversations ?? []}
+                    me={me}
+                    directory={directory}
+                    onOpen={(b) => {
+                      setModule('messages');
+                      setActiveId(b.conversationId);
+                      setTimeout(() => setHighlightId(b.messageId), 300);
+                    }}
+                  />
+                ) : module === 'notifications' ? (
+                  <NotificationsScreen
+                    api={notifications}
+                    conversations={conversations ?? []}
+                    me={me}
+                    directory={directory}
+                    onOpen={(n) => {
+                      if (!n.readAt)
+                        void notifications.markRead({ notificationIds: [n.notificationId] });
+                      if (!n.conversationId) return openNetworkNotification(n);
+                      setModule('messages');
+                      setActiveId(n.conversationId);
+                    }}
+                  />
+                ) : mod.built ? (
+                  <ConversationWorkProvider conversationId={active?.conversationId ?? null} me={me}>
+                    <div
+                      className={cn(
+                        'h-full min-w-0 pb-16 md:pb-0 lg:block',
+                        active ? 'hidden' : 'block w-full lg:w-auto',
+                      )}
+                    >
+                      <ConversationList
+                        conversations={conversations}
+                        activeId={activeId}
+                        onSelect={setActiveId}
+                        me={me}
+                        directory={directoryWithPresence}
+                        unread={unread}
+                        onNew={() => setDialog('new')}
+                        onOpenPalette={() => setPalette(true)}
+                        filter={module === 'channels' ? 'channels' : 'all'}
+                      />
+                    </div>
 
-                <main
-                  className={cn(
-                    'relative min-w-0 flex-1 flex-col pb-16 md:pb-0 lg:flex',
-                    active ? 'flex' : 'hidden',
-                  )}
-                >
-                  {active ? (
-                    <>
-                      <header className="relative z-20 flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
-                        <button
-                          onClick={() => setActiveId(null)}
-                          aria-label="Back to conversations"
-                          className="-ml-1 rounded-sm p-1.5 text-text-muted hover:bg-surface-raised lg:hidden"
-                        >
-                          <ArrowLeft className="size-4" />
-                        </button>
-                        {active.kind === 'dm' ? (
-                          <ProfileButton userId={active.memberIds.find((id) => id !== me)}>
-                            <Avatar
-                              name={conversationTitle(active, me, directory)}
-                              src={avatarOf(
-                                active.memberIds.find((id) => id !== me),
-                                directory,
-                              )}
-                              size="sm"
-                              presence={
-                                directoryWithPresence.get(
-                                  active.memberIds.find((id) => id !== me) ?? '',
-                                )?.presence as PresenceStatus | undefined
-                              }
-                            />
-                          </ProfileButton>
-                        ) : (
-                          <span className="flex size-8 items-center justify-center rounded-md bg-accent-soft text-accent">
-                            {active.kind === 'channel_private' ? (
-                              <Lock className="size-3.5" />
-                            ) : active.kind === 'group' ? (
-                              <Users className="size-3.5" />
+                    <main
+                      className={cn(
+                        'relative min-w-0 flex-1 flex-col pb-16 md:pb-0 lg:flex',
+                        active ? 'flex' : 'hidden',
+                      )}
+                    >
+                      {active ? (
+                        <>
+                          <header className="relative z-20 flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+                            <button
+                              onClick={() => setActiveId(null)}
+                              aria-label="Back to conversations"
+                              className="-ml-1 rounded-sm p-1.5 text-text-muted hover:bg-surface-raised lg:hidden"
+                            >
+                              <ArrowLeft className="size-4" />
+                            </button>
+                            {active.kind === 'dm' ? (
+                              <ProfileButton userId={active.memberIds.find((id) => id !== me)}>
+                                <Avatar
+                                  name={conversationTitle(active, me, directory)}
+                                  src={avatarOf(
+                                    active.memberIds.find((id) => id !== me),
+                                    directory,
+                                  )}
+                                  size="sm"
+                                  presence={
+                                    directoryWithPresence.get(
+                                      active.memberIds.find((id) => id !== me) ?? '',
+                                    )?.presence as PresenceStatus | undefined
+                                  }
+                                />
+                              </ProfileButton>
                             ) : (
-                              <Hash className="size-3.5" />
-                            )}
-                          </span>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <h1 className="truncate font-display text-h3 text-text">
-                            {conversationTitle(active, me, directory)}
-                          </h1>
-                          <div className="h-4 min-w-0 text-meta text-text-subtle">
-                            {typingNames.length ? (
-                              <TypingIndicator names={typingNames} />
-                            ) : (
-                              <span className="block truncate">
-                                {active.kind === 'dm'
-                                  ? dmSubtitle(active.memberIds.find((id) => id !== me))
-                                  : (active.topic ?? `${active.memberIds.length} members`)}
+                              <span className="flex size-8 items-center justify-center rounded-md bg-accent-soft text-accent">
+                                {active.kind === 'channel_private' ? (
+                                  <Lock className="size-3.5" />
+                                ) : active.kind === 'group' ? (
+                                  <Users className="size-3.5" />
+                                ) : (
+                                  <Hash className="size-3.5" />
+                                )}
                               </span>
                             )}
-                          </div>
-                        </div>
-                        <button onClick={() => setDialog('sync')} aria-label="Open Sync Center">
-                          <ConnectivityIndicator
-                            state={state.connectivity}
-                            queued={state.queued + state.pendingActions}
-                            compact
-                          />
-                        </button>
-                        {network ? null : (
-                          <Tooltip
-                            content={
-                              offline ? 'Scheduling needs a connection' : 'Schedule a meeting here'
-                            }
-                            side="bottom"
-                          >
-                            <span>
-                              <button
-                                className="rounded-sm p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:pointer-events-none disabled:opacity-40"
-                                aria-label="Schedule a meeting here"
-                                disabled={offline || readOnly}
-                                onClick={() => setScheduleIn(active.conversationId)}
+                            <div className="min-w-0 flex-1">
+                              <h1 className="truncate font-display text-h3 text-text">
+                                {conversationTitle(active, me, directory)}
+                              </h1>
+                              <div className="h-4 min-w-0 text-meta text-text-subtle">
+                                {typingNames.length ? (
+                                  <TypingIndicator names={typingNames} />
+                                ) : (
+                                  <span className="block truncate">
+                                    {active.kind === 'dm'
+                                      ? dmSubtitle(active.memberIds.find((id) => id !== me))
+                                      : (active.topic ?? `${active.memberIds.length} members`)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <button onClick={() => setDialog('sync')} aria-label="Open Sync Center">
+                              <ConnectivityIndicator
+                                state={state.connectivity}
+                                queued={state.queued + state.pendingActions}
+                                compact
+                              />
+                            </button>
+                            {network ? null : (
+                              <Tooltip
+                                content={
+                                  offline
+                                    ? 'Scheduling needs a connection'
+                                    : 'Schedule a meeting here'
+                                }
+                                side="bottom"
                               >
-                                <CalendarPlus className="size-4" />
-                              </button>
-                            </span>
-                          </Tooltip>
-                        )}
-                        <CallButtons conversation={active} offline={offline} readOnly={readOnly} />
-                        <PinsMenu
-                          messages={messages ?? []}
-                          me={me}
-                          directory={directory}
-                          onJump={(m) => setHighlightId(m.messageId)}
-                          canUnpin={!readOnly && !offline}
-                          onUnpin={(m) => void pin(m, false)}
-                        />
-                        <NotifyLevelMenu conversation={active} offline={offline} />
-                        <ChatExportButton
-                          conversation={active}
-                          title={
-                            active.kind === 'dm'
-                              ? conversationTitle(active, me, directory)
-                              : `#${conversationTitle(active, me, directory)}`
-                          }
-                          offline={offline}
-                        />
-                        <Tooltip
-                          content={panelOpen ? 'Hide details' : 'Show details'}
-                          side="bottom"
-                        >
-                          <button
-                            onClick={() => setPanelOpen(!panelOpen)}
-                            aria-label={panelOpen ? 'Hide details' : 'Show details'}
-                            className="hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text min-[1400px]:block"
-                          >
-                            {panelOpen ? (
-                              <PanelRightClose className="size-4" />
-                            ) : (
-                              <PanelRightOpen className="size-4" />
+                                <span>
+                                  <button
+                                    className="rounded-sm p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:pointer-events-none disabled:opacity-40"
+                                    aria-label="Schedule a meeting here"
+                                    disabled={offline || readOnly}
+                                    onClick={() => setScheduleIn(active.conversationId)}
+                                  >
+                                    <CalendarPlus className="size-4" />
+                                  </button>
+                                </span>
+                              </Tooltip>
                             )}
-                          </button>
-                        </Tooltip>
-                      </header>
-                      <LiveCallBanner
+                            <CallButtons
+                              conversation={active}
+                              offline={offline}
+                              readOnly={readOnly}
+                            />
+                            <PinsMenu
+                              messages={messages ?? []}
+                              me={me}
+                              directory={directory}
+                              onJump={(m) => setHighlightId(m.messageId)}
+                              canUnpin={!readOnly && !offline}
+                              onUnpin={(m) => void pin(m, false)}
+                            />
+                            <NotifyLevelMenu conversation={active} offline={offline} />
+                            <ChatExportButton
+                              conversation={active}
+                              title={
+                                active.kind === 'dm'
+                                  ? conversationTitle(active, me, directory)
+                                  : `#${conversationTitle(active, me, directory)}`
+                              }
+                              offline={offline}
+                            />
+                            <Tooltip
+                              content={panelOpen ? 'Hide details' : 'Show details'}
+                              side="bottom"
+                            >
+                              <button
+                                onClick={() => setPanelOpen(!panelOpen)}
+                                aria-label={panelOpen ? 'Hide details' : 'Show details'}
+                                className="hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text min-[1400px]:block"
+                              >
+                                {panelOpen ? (
+                                  <PanelRightClose className="size-4" />
+                                ) : (
+                                  <PanelRightOpen className="size-4" />
+                                )}
+                              </button>
+                            </Tooltip>
+                          </header>
+                          <LiveCallBanner
+                            conversation={active}
+                            directory={directory}
+                            offline={offline}
+                          />
+                          {state.failed > 0 ? (
+                            <button
+                              onClick={() => setDialog('sync')}
+                              className="border-b border-danger/30 bg-danger/10 px-6 py-2 text-left text-meta text-danger"
+                            >
+                              {state.failed} message{state.failed === 1 ? '' : 's'} couldn’t be
+                              sent. Open the Sync Center to retry.
+                            </button>
+                          ) : null}
+                          <Timeline
+                            key={active.conversationId}
+                            conversation={active}
+                            messages={messages}
+                            receipts={receipts}
+                            me={me}
+                            directory={directory}
+                            onRetry={(id) => void engine.retry(id)}
+                            onDiscard={(id) => void engine.discard(id)}
+                            pendingReactions={pendingReactions}
+                            onReact={(m, emoji, add) => {
+                              if (m.messageId)
+                                void engine.react(
+                                  { messageId: m.messageId, conversationId: m.conversationId },
+                                  emoji,
+                                  add ? 'add' : 'remove',
+                                );
+                            }}
+                            onReply={(m) => setReplyTo(m)}
+                            actions={messageActions}
+                            onOpenForwarded={openForwarded}
+                            replyCounts={replyCounts}
+                            onOpenThread={(m) => setThreadRootId(m.messageId)}
+                            highlightId={highlightId}
+                            canModerate={canModerate}
+                            offline={offline}
+                            onOpenMeeting={(meta: MeetingSystemMetadata) => {
+                              setFocusMeeting({
+                                meetingId: meta.meetingId,
+                                startsAt: meta.startsAt,
+                              });
+                              setModule('meetings');
+                            }}
+                            onCreateTask={
+                              offline || readOnly || network
+                                ? undefined
+                                : (m) =>
+                                    setWorkDialog({
+                                      kind: 'task',
+                                      source: {
+                                        conversation: active,
+                                        messageId: m.messageId,
+                                        text: m.content.text,
+                                      },
+                                    })
+                            }
+                            onRequestApproval={
+                              offline || readOnly || network
+                                ? undefined
+                                : (m) =>
+                                    setWorkDialog({
+                                      kind: 'approval',
+                                      source: {
+                                        conversation: active,
+                                        messageId: m.messageId,
+                                        text: m.content.text,
+                                      },
+                                    })
+                            }
+                            onTranslate={
+                              ai.available
+                                ? async (messageId) => {
+                                    const lang = preferredLanguage();
+                                    const r = await ai.translate(messageId, lang);
+                                    return { text: r.text, label: languageName(lang) };
+                                  }
+                                : undefined
+                            }
+                          />
+                          <ScheduledBar items={scheduled.items} offline={offline} />
+                          <CreatePollDialog
+                            open={pollOpen}
+                            onOpenChange={setPollOpen}
+                            conversationId={active.conversationId}
+                          />
+                          <GreetingComposerDialog
+                            open={greetingOpen}
+                            onOpenChange={setGreetingOpen}
+                            offline={offline}
+                            senderName={nameOf(me, directory).split(' ')[0] ?? ''}
+                            recipientName={
+                              active.kind === 'dm'
+                                ? conversationTitle(active, me, directory).split(' ')[0]
+                                : null
+                            }
+                            onSend={async (card, text) => {
+                              const reply = replyTo?.messageId ?? null;
+                              setReplyTo(null);
+                              await engine.compose(active.conversationId, text, {
+                                replyToMessageId: reply,
+                                greeting: card,
+                              });
+                            }}
+                          />
+                          <Composer
+                            placeholder={`Message ${active.kind === 'dm' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`}
+                            disabled={readOnly}
+                            disabledReason={
+                              blockedDm
+                                ? `You blocked ${nameOf(dmOther!, directory)}. Open their profile to unblock and message them.`
+                                : active.archivedAt
+                                  ? 'This conversation is archived.'
+                                  : announcementOnly
+                                    ? 'This is an announcement channel. Only moderators can post here.'
+                                    : 'Join this channel to send messages.'
+                            }
+                            onCreatePoll={() => setPollOpen(true)}
+                            onGreeting={() => setGreetingOpen(true)}
+                            onSchedule={
+                              network
+                                ? undefined
+                                : async (text, mentions, sendAt) => {
+                                    const reply = replyTo?.messageId ?? null;
+                                    try {
+                                      await scheduledApi.create(
+                                        getAccessToken,
+                                        active.conversationId,
+                                        text,
+                                        mentions,
+                                        sendAt,
+                                        reply,
+                                      );
+                                      setReplyTo(null);
+                                      void scheduled.refresh();
+                                      toast({
+                                        title: 'Message scheduled',
+                                        description: sendAt.toLocaleString(undefined, {
+                                          weekday: 'short',
+                                          hour: 'numeric',
+                                          minute: '2-digit',
+                                        }),
+                                        tone: 'success',
+                                      });
+                                    } catch (e) {
+                                      toast({
+                                        title: 'Couldn’t schedule',
+                                        description: (e as Error).message,
+                                        tone: 'danger',
+                                      });
+                                      throw e;
+                                    }
+                                  }
+                            }
+                            offline={offline}
+                            conversationId={active.conversationId}
+                            onSend={async (text, mentions, attachments) => {
+                              const reply = replyTo?.messageId ?? null;
+                              setReplyTo(null);
+                              await engine.compose(active.conversationId, text, {
+                                mentions,
+                                replyToMessageId: reply,
+                                attachments,
+                              });
+                            }}
+                            members={mentionMembers}
+                            replyTo={
+                              replyTo
+                                ? {
+                                    name:
+                                      replyTo.senderId === me
+                                        ? 'yourself'
+                                        : senderNameOf(replyTo, directory),
+                                    text:
+                                      replyTo.content.text ||
+                                      `${replyTo.attachments?.length ?? 0} attachment(s)`,
+                                  }
+                                : null
+                            }
+                            onCancelReply={() => setReplyTo(null)}
+                            onTyping={(t) => engine.setTyping(active.conversationId, t)}
+                            prefill={prefill}
+                          />
+                        </>
+                      ) : (
+                        <div className="flex flex-1 items-center justify-center p-6">
+                          <StateView
+                            state="empty"
+                            title={
+                              conversations?.length === 0
+                                ? 'Your workspace is ready'
+                                : 'Pick a conversation'
+                            }
+                            description={
+                              conversations?.length === 0
+                                ? 'Start a direct message, a group, or a channel for your team.'
+                                : 'Choose a conversation from the list, or press Ctrl+K to jump to one.'
+                            }
+                          />
+                        </div>
+                      )}
+                    </main>
+
+                    {active && threadRoot ? (
+                      <ThreadPanel
+                        key={threadRoot.messageId}
+                        root={threadRoot}
+                        messages={messages ?? []}
                         conversation={active}
-                        directory={directory}
-                        offline={offline}
-                      />
-                      {state.failed > 0 ? (
-                        <button
-                          onClick={() => setDialog('sync')}
-                          className="border-b border-danger/30 bg-danger/10 px-6 py-2 text-left text-meta text-danger"
-                        >
-                          {state.failed} message{state.failed === 1 ? '' : 's'} couldn’t be sent.
-                          Open the Sync Center to retry.
-                        </button>
-                      ) : null}
-                      <Timeline
-                        key={active.conversationId}
-                        conversation={active}
-                        messages={messages}
                         receipts={receipts}
                         me={me}
                         directory={directory}
-                        onRetry={(id) => void engine.retry(id)}
-                        onDiscard={(id) => void engine.discard(id)}
+                        offline={offline}
+                        readOnly={readOnly}
+                        members={mentionMembers}
                         pendingReactions={pendingReactions}
                         onReact={(m, emoji, add) => {
                           if (m.messageId)
@@ -933,304 +1180,116 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               add ? 'add' : 'remove',
                             );
                         }}
-                        onReply={(m) => setReplyTo(m)}
                         actions={messageActions}
-                        onOpenForwarded={openForwarded}
-                        replyCounts={replyCounts}
-                        onOpenThread={(m) => setThreadRootId(m.messageId)}
-                        highlightId={highlightId}
-                        canModerate={canModerate}
-                        offline={offline}
-                        onOpenMeeting={(meta: MeetingSystemMetadata) => {
-                          setFocusMeeting({ meetingId: meta.meetingId, startsAt: meta.startsAt });
-                          setModule('meetings');
-                        }}
-                        onCreateTask={
-                          offline || readOnly || network
-                            ? undefined
-                            : (m) =>
-                                setWorkDialog({
-                                  kind: 'task',
-                                  source: {
-                                    conversation: active,
-                                    messageId: m.messageId,
-                                    text: m.content.text,
-                                  },
-                                })
-                        }
-                        onRequestApproval={
-                          offline || readOnly || network
-                            ? undefined
-                            : (m) =>
-                                setWorkDialog({
-                                  kind: 'approval',
-                                  source: {
-                                    conversation: active,
-                                    messageId: m.messageId,
-                                    text: m.content.text,
-                                  },
-                                })
-                        }
-                        onTranslate={
-                          ai.available
-                            ? async (messageId) => {
-                                const lang = preferredLanguage();
-                                const r = await ai.translate(messageId, lang);
-                                return { text: r.text, label: languageName(lang) };
-                              }
-                            : undefined
-                        }
-                      />
-                      <ScheduledBar items={scheduled.items} offline={offline} />
-                      <CreatePollDialog
-                        open={pollOpen}
-                        onOpenChange={setPollOpen}
-                        conversationId={active.conversationId}
-                      />
-                      <GreetingComposerDialog
-                        open={greetingOpen}
-                        onOpenChange={setGreetingOpen}
-                        offline={offline}
-                        senderName={nameOf(me, directory).split(' ')[0] ?? ''}
-                        recipientName={
-                          active.kind === 'dm'
-                            ? conversationTitle(active, me, directory).split(' ')[0]
-                            : null
-                        }
-                        onSend={async (card, text) => {
-                          const reply = replyTo?.messageId ?? null;
-                          setReplyTo(null);
-                          await engine.compose(active.conversationId, text, {
-                            replyToMessageId: reply,
-                            greeting: card,
-                          });
-                        }}
-                      />
-                      <Composer
-                        placeholder={`Message ${active.kind === 'dm' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`}
-                        disabled={readOnly}
-                        disabledReason={
-                          active.archivedAt
-                            ? 'This conversation is archived.'
-                            : announcementOnly
-                              ? 'This is an announcement channel. Only moderators can post here.'
-                              : 'Join this channel to send messages.'
-                        }
-                        onCreatePoll={() => setPollOpen(true)}
-                        onGreeting={() => setGreetingOpen(true)}
-                        onSchedule={
-                          network
-                            ? undefined
-                            : async (text, mentions, sendAt) => {
-                                const reply = replyTo?.messageId ?? null;
-                                try {
-                                  await scheduledApi.create(
-                                    getAccessToken,
-                                    active.conversationId,
-                                    text,
-                                    mentions,
-                                    sendAt,
-                                    reply,
-                                  );
-                                  setReplyTo(null);
-                                  void scheduled.refresh();
-                                  toast({
-                                    title: 'Message scheduled',
-                                    description: sendAt.toLocaleString(undefined, {
-                                      weekday: 'short',
-                                      hour: 'numeric',
-                                      minute: '2-digit',
-                                    }),
-                                    tone: 'success',
-                                  });
-                                } catch (e) {
-                                  toast({
-                                    title: 'Couldn’t schedule',
-                                    description: (e as Error).message,
-                                    tone: 'danger',
-                                  });
-                                  throw e;
-                                }
-                              }
-                        }
-                        offline={offline}
-                        conversationId={active.conversationId}
-                        onSend={async (text, mentions, attachments) => {
-                          const reply = replyTo?.messageId ?? null;
-                          setReplyTo(null);
+                        onRetry={(id) => void engine.retry(id)}
+                        onDiscard={(id) => void engine.discard(id)}
+                        onSend={async (text, mentions, attachments, replyToMessageId) => {
                           await engine.compose(active.conversationId, text, {
                             mentions,
-                            replyToMessageId: reply,
+                            replyToMessageId,
                             attachments,
                           });
                         }}
-                        members={mentionMembers}
-                        replyTo={
-                          replyTo
-                            ? {
-                                name:
-                                  replyTo.senderId === me
-                                    ? 'yourself'
-                                    : senderNameOf(replyTo, directory),
-                                text:
-                                  replyTo.content.text ||
-                                  `${replyTo.attachments?.length ?? 0} attachment(s)`,
-                              }
-                            : null
-                        }
-                        onCancelReply={() => setReplyTo(null)}
                         onTyping={(t) => engine.setTyping(active.conversationId, t)}
-                        prefill={prefill}
+                        onClose={() => setThreadRootId(null)}
                       />
-                    </>
-                  ) : (
-                    <div className="flex flex-1 items-center justify-center p-6">
-                      <StateView
-                        state="empty"
-                        title={
-                          conversations?.length === 0
-                            ? 'Your workspace is ready'
-                            : 'Pick a conversation'
-                        }
-                        description={
-                          conversations?.length === 0
-                            ? 'Start a direct message, a group, or a channel for your team.'
-                            : 'Choose a conversation from the list, or press Ctrl+K to jump to one.'
-                        }
-                      />
+                    ) : null}
+                    <AnimatePresence>
+                      {active && panelOpen && !threadRoot ? (
+                        <div key="panel" className="hidden min-[1400px]:block">
+                          <ContextPanel
+                            conversation={active}
+                            me={me}
+                            directory={directory}
+                            presence={engine.presence}
+                            onClose={() => setPanelOpen(false)}
+                            canManage={canModerate && !offline && !active.archivedAt}
+                            onEdit={
+                              (active.myRole === 'owner' || active.myRole === 'moderator') &&
+                              !active.archivedAt &&
+                              active.kind !== 'dm'
+                                ? () => setEditingConversation(active)
+                                : undefined
+                            }
+                            onSetPostingPolicy={(policy) =>
+                              void pollsApi
+                                .setPostingPolicy(getAccessToken, active.conversationId, policy)
+                                .then(() =>
+                                  toast({
+                                    title:
+                                      policy === 'moderators'
+                                        ? 'Only moderators can post now'
+                                        : 'Everyone can post now',
+                                    tone: 'success',
+                                  }),
+                                )
+                                .catch((e: Error) =>
+                                  toast({
+                                    title: 'Couldn’t change that',
+                                    description: e.message,
+                                    tone: 'danger',
+                                  }),
+                                )
+                            }
+                            onSetForwarding={(allowed) =>
+                              void pollsApi
+                                .setForwarding(getAccessToken, active.conversationId, allowed)
+                                .then(() =>
+                                  toast({
+                                    title: allowed ? 'Forwarding is on' : 'Forwarding is off',
+                                    tone: 'success',
+                                  }),
+                                )
+                                .catch((e: Error) =>
+                                  toast({
+                                    title: 'Couldn’t change that',
+                                    description: e.message,
+                                    tone: 'danger',
+                                  }),
+                                )
+                            }
+                            network={network}
+                            aiCard={
+                              !network && ai.status?.enabled !== false ? (
+                                <AiSummaryCard
+                                  ai={ai}
+                                  conversationId={active.conversationId}
+                                  where={
+                                    active.kind === 'dm'
+                                      ? conversationTitle(active, me, directory)
+                                      : `#${conversationTitle(active, me, directory)}`
+                                  }
+                                  me={me}
+                                  directory={directory}
+                                  canPost={!readOnly}
+                                  onUseReply={(text) => setPrefill({ text, nonce: Date.now() })}
+                                />
+                              ) : null
+                            }
+                          />
+                        </div>
+                      ) : null}
+                    </AnimatePresence>
+                  </ConversationWorkProvider>
+                ) : (
+                  <main className="flex flex-1 items-center justify-center p-6 pb-20 md:pb-6">
+                    <div className="max-w-md text-center">
+                      <span className="mx-auto flex size-14 items-center justify-center rounded-xl border border-dashed border-border-strong text-text-subtle">
+                        <mod.icon className="size-6" />
+                      </span>
+                      <h1 className="mt-5 font-display text-h2 text-text">{mod.label}</h1>
+                      <Badge tone="planned" className="mt-3">
+                        Planned · {mod.phase}
+                      </Badge>
+                      <p className="mt-4 text-label font-normal text-text-muted">
+                        This module isn’t built yet. It’s listed so the navigation matches the
+                        product plan, and nothing here is simulated.
+                      </p>
                     </div>
-                  )}
-                </main>
-
-                {active && threadRoot ? (
-                  <ThreadPanel
-                    key={threadRoot.messageId}
-                    root={threadRoot}
-                    messages={messages ?? []}
-                    conversation={active}
-                    receipts={receipts}
-                    me={me}
-                    directory={directory}
-                    offline={offline}
-                    readOnly={readOnly}
-                    members={mentionMembers}
-                    pendingReactions={pendingReactions}
-                    onReact={(m, emoji, add) => {
-                      if (m.messageId)
-                        void engine.react(
-                          { messageId: m.messageId, conversationId: m.conversationId },
-                          emoji,
-                          add ? 'add' : 'remove',
-                        );
-                    }}
-                    actions={messageActions}
-                    onRetry={(id) => void engine.retry(id)}
-                    onDiscard={(id) => void engine.discard(id)}
-                    onSend={async (text, mentions, attachments, replyToMessageId) => {
-                      await engine.compose(active.conversationId, text, {
-                        mentions,
-                        replyToMessageId,
-                        attachments,
-                      });
-                    }}
-                    onTyping={(t) => engine.setTyping(active.conversationId, t)}
-                    onClose={() => setThreadRootId(null)}
-                  />
-                ) : null}
-                <AnimatePresence>
-                  {active && panelOpen && !threadRoot ? (
-                    <div key="panel" className="hidden min-[1400px]:block">
-                      <ContextPanel
-                        conversation={active}
-                        me={me}
-                        directory={directory}
-                        presence={engine.presence}
-                        onClose={() => setPanelOpen(false)}
-                        canManage={canModerate && !offline && !active.archivedAt}
-                        onEdit={
-                          (active.myRole === 'owner' || active.myRole === 'moderator') &&
-                          !active.archivedAt &&
-                          active.kind !== 'dm'
-                            ? () => setEditingConversation(active)
-                            : undefined
-                        }
-                        onSetPostingPolicy={(policy) =>
-                          void pollsApi
-                            .setPostingPolicy(getAccessToken, active.conversationId, policy)
-                            .then(() =>
-                              toast({
-                                title:
-                                  policy === 'moderators'
-                                    ? 'Only moderators can post now'
-                                    : 'Everyone can post now',
-                                tone: 'success',
-                              }),
-                            )
-                            .catch((e: Error) =>
-                              toast({
-                                title: 'Couldn’t change that',
-                                description: e.message,
-                                tone: 'danger',
-                              }),
-                            )
-                        }
-                        onSetForwarding={(allowed) =>
-                          void pollsApi
-                            .setForwarding(getAccessToken, active.conversationId, allowed)
-                            .then(() =>
-                              toast({
-                                title: allowed ? 'Forwarding is on' : 'Forwarding is off',
-                                tone: 'success',
-                              }),
-                            )
-                            .catch((e: Error) =>
-                              toast({
-                                title: 'Couldn’t change that',
-                                description: e.message,
-                                tone: 'danger',
-                              }),
-                            )
-                        }
-                        network={network}
-                        aiCard={
-                          !network && ai.status?.enabled !== false ? (
-                            <AiSummaryCard
-                              ai={ai}
-                              conversationId={active.conversationId}
-                              where={
-                                active.kind === 'dm'
-                                  ? conversationTitle(active, me, directory)
-                                  : `#${conversationTitle(active, me, directory)}`
-                              }
-                              me={me}
-                              directory={directory}
-                              canPost={!readOnly}
-                              onUseReply={(text) => setPrefill({ text, nonce: Date.now() })}
-                            />
-                          ) : null
-                        }
-                      />
-                    </div>
-                  ) : null}
-                </AnimatePresence>
-              </ConversationWorkProvider>
-            ) : (
-              <main className="flex flex-1 items-center justify-center p-6 pb-20 md:pb-6">
-                <div className="max-w-md text-center">
-                  <span className="mx-auto flex size-14 items-center justify-center rounded-xl border border-dashed border-border-strong text-text-subtle">
-                    <mod.icon className="size-6" />
-                  </span>
-                  <h1 className="mt-5 font-display text-h2 text-text">{mod.label}</h1>
-                  <Badge tone="planned" className="mt-3">
-                    Planned · {mod.phase}
-                  </Badge>
-                  <p className="mt-4 text-label font-normal text-text-muted">
-                    This module isn’t built yet. It’s listed so the navigation matches the product
-                    plan, and nothing here is simulated.
-                  </p>
-                </div>
-              </main>
-            )}
+                  </main>
+                )}
+              </div>
+            </div>
 
             <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
             <IncomingCall conversations={conversations ?? []} me={me} directory={directory} />
@@ -1335,6 +1394,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 targetType="message"
                 targetId={reporting.messageId}
                 name="this message"
+                blockName={nameOf(reporting.senderId, directory).split(' ')[0]}
                 open
                 onOpenChange={(o) => !o && setReporting(null)}
               />
@@ -1447,7 +1507,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
 }
 
 const MOBILE: ModuleId[] = ['messages', 'tasks', 'meetings', 'notifications'];
-const MOBILE_NETWORK: ModuleId[] = ['network-home', 'messages', 'people', 'communities'];
+const MOBILE_NETWORK: ModuleId[] = [
+  'network-home',
+  'messages',
+  'people',
+  'communities',
+  'notifications',
+];
 
 /** Phone layout: four main tabs and a More sheet with every other module (admin ones too). */
 function MobileNav({

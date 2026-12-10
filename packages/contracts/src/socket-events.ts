@@ -1,5 +1,6 @@
 import type { InboxChangedEvent } from './client-inbox.js';
 import type { ChatThemeId } from './chat-themes.js';
+import type { Appearance } from './appearance.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
 import type { Call, CallRingingEvent } from './calls.js';
 import type { Ack } from './errors.js';
@@ -113,6 +114,8 @@ export interface ServerToClientEvents {
   'search:recent': (e: { recent: string[] }) => void;
   /** You picked another chat theme (sent to all of your devices). null = organization default. */
   'chat-theme:changed': (e: { themeId: ChatThemeId | null }) => void;
+  /** The person changed their app appearance (palette, light/dark) on another device. */
+  'appearance:changed': (e: { appearance: Appearance | null }) => void;
   /**
    * Scan Profile: your card (design, link, privacy), the cards you scanned or your card's
    * insights changed. Sent to all of your devices.

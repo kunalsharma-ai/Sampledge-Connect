@@ -79,6 +79,7 @@ export type ChangeEvent =
   /** Your recent searches changed on one of your devices. */
   | { type: 'searchRecent'; recent: string[] }
   | { type: 'chatTheme'; themeId: string | null }
+  | { type: 'appearance'; appearance: { palette: string; mode: string } | null }
   /** Scan Profile: your card, the cards you scanned, or your card's insights changed. */
   | { type: 'scanProfile'; area: 'card' | 'scanned' | 'insights' }
   | { type: 'directory'; userId: string }
@@ -313,6 +314,7 @@ export class HttpSocketTransport implements Transport {
     s.on('bookmark:updated', (e) => this.handlers?.onChange?.({ type: 'bookmark', ...e }));
     s.on('search:recent', (e) => this.handlers?.onChange?.({ type: 'searchRecent', ...e }));
     s.on('chat-theme:changed', (e) => this.handlers?.onChange?.({ type: 'chatTheme', ...e }));
+    s.on('appearance:changed', (e) => this.handlers?.onChange?.({ type: 'appearance', ...e }));
     s.on('scan-profile:changed', (e) =>
       this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),
     );

@@ -1,5 +1,10 @@
 import {
+  EMPTY_PROFILE_SECTIONS,
   SOCIAL_NETWORKS,
+  sectionsPatch,
+  sectionsProblem,
+  sortExperience,
+  type ProfileSections,
   type MyRichProfile,
   type SocialNetwork,
   type UpdateRichProfile,
@@ -19,6 +24,8 @@ export interface Draft {
   bYear: string;
   showYear: boolean;
   socials: Record<SocialNetwork, string>;
+  /** Work, education, skills, languages, websites, personal details and interests. */
+  sections: ProfileSections;
 }
 
 export function draftOf(p: MyRichProfile): Draft {
@@ -41,6 +48,7 @@ export function draftOf(p: MyRichProfile): Draft {
     bYear: p.birthday?.year ? String(p.birthday.year) : '',
     showYear: p.birthday?.showYear ?? false,
     socials,
+    sections: { ...EMPTY_PROFILE_SECTIONS, ...p.sections },
   };
 }
 
@@ -77,6 +85,10 @@ export function richChanges(p: MyRichProfile, d: Draft): UpdateRichProfile | str
       network: n,
       value: d.socials[n].trim(),
     }));
+  const sections = sectionsPatch(s.sections, d.sections);
+  const problem = sectionsProblem(sections);
+  if (problem) return problem;
+  Object.assign(body, sections);
   return body;
 }
 
@@ -92,6 +104,15 @@ export function applyRichPatch(p: MyRichProfile, patch: UpdateRichProfile): MyRi
   if (patch.mood !== undefined) out.mood = patch.mood ?? null;
   if (patch.birthday !== undefined) out.birthday = patch.birthday ?? null;
   if (patch.socials !== undefined) out.socials = patch.socials;
+  const sections = { ...EMPTY_PROFILE_SECTIONS, ...p.sections };
+  let touched = false;
+  for (const k of Object.keys(EMPTY_PROFILE_SECTIONS) as (keyof ProfileSections)[]) {
+    const v = (patch as Record<string, unknown>)[k];
+    if (v === undefined) continue;
+    (sections as unknown as Record<string, unknown>)[k] = v;
+    touched = true;
+  }
+  if (touched) out.sections = { ...sections, experience: sortExperience(sections.experience) };
   if (patch.privacy && out.privacy) out.privacy = { ...out.privacy, ...patch.privacy };
   if (patch.visibility && out.visibility)
     out.visibility = { ...out.visibility, ...patch.visibility };
