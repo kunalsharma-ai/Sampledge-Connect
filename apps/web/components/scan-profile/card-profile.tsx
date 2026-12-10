@@ -87,7 +87,9 @@ export function CardProfile({
               src={photo ?? undefined}
               size="lg"
               className={
-                compact ? undefined : 'size-24 [&>span:first-child]:size-full [&>span:first-child]:text-h2'
+                compact
+                  ? undefined
+                  : 'size-24 [&>span:first-child]:size-full [&>span:first-child]:text-h2'
               }
             />
             {card.mood ? (
