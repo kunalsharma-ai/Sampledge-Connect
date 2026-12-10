@@ -75,7 +75,7 @@ export default function Messages() {
     if (params.filter && CHAT_FILTERS.includes(params.filter)) setFilter(params.filter);
   }, [params.filter]);
 
-        // Public channels you have not joined live in Browse channels, not your list.
+  // Public channels you have not joined live in Browse channels, not your list.
   const mine = useMemo(() => conversations.filter((x) => !isUnjoinedChannel(x)), [conversations]);
   const counts = useMemo(
     () => chatFilterCounts(mine.map(asShared), selfId, (x) => x.unread),
@@ -420,7 +420,7 @@ export default function Messages() {
           <Text variant="meta" tone="accent" accessibilityLiveRegion="polite">
             {notice}
           </Text>
-      </View>
+        </View>
       ) : null}
       {loading ? (
         <ConversationSkeleton />
@@ -441,7 +441,7 @@ export default function Messages() {
                 a === 'archive'
                   ? archive([item.conversationId], !item.myArchived)
                   : favourite([item.conversationId], !item.myFavourite)
-          }
+              }
             />
           )}
           contentContainerStyle={{ paddingBottom: 120 }}
@@ -456,11 +456,11 @@ export default function Messages() {
           }
           ListEmptyComponent={
             hits?.length ? undefined : (
-            <Text tone="muted" style={{ padding: space.xl, textAlign: 'center' }}>
+              <Text tone="muted" style={{ padding: space.xl, textAlign: 'center' }}>
                 {query
                   ? 'No archived chats match.'
                   : filter === 'all'
-                ? 'No conversations on this device yet. Tap the pencil to start one.'
+                    ? 'No conversations on this device yet. Tap the pencil to start one.'
                     : filter === 'archived'
                       ? 'No archived chats. Hold a chat and choose Archive to tidy your list.'
                       : filter === 'favourites'
@@ -468,7 +468,7 @@ export default function Messages() {
                         : filter === 'unread'
                           ? 'You are all caught up.'
                           : 'No groups yet.'}
-            </Text>
+              </Text>
             )
           }
         />
@@ -520,6 +520,21 @@ export default function Messages() {
 }
 
 const styles = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.lg,
+    paddingTop: space.lg,
+    paddingBottom: space.md,
+  },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   browse: {
     flexDirection: 'row',
     alignItems: 'center',

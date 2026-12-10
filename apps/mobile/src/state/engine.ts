@@ -3350,7 +3350,7 @@ export class ConnectEngine {
     const policy: ChatThemePolicy = saved?.policy ?? { defaultThemeId: 'default', allowed: null };
     let s: ChatThemeState = {
       themeId: saved?.themeId ?? null,
-        policy,
+      policy,
       effective: saved?.effective ?? policy.defaultThemeId,
       perChat: saved?.perChat ?? {},
       mine: saved?.mine ?? [],

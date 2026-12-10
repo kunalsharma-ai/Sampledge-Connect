@@ -157,7 +157,7 @@ export default function ConversationInfo() {
           {conv.kind === 'personal' ? (
             <PersonalSpaceAvatar size={72} />
           ) : (
-          <Avatar name={title} size={72} channel={conv.kind.startsWith('channel')} />
+            <Avatar name={title} size={72} channel={conv.kind.startsWith('channel')} />
           )}
           <Text variant="title" style={{ textAlign: 'center' }}>
             {title}

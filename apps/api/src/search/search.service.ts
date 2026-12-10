@@ -291,11 +291,11 @@ export class SearchService {
       c.kind === 'personal'
         ? 'my personal space notes saved messages yourself'
         : c.kind === 'dm'
-        ? c.memberIds
-            .filter((id) => id !== ctx.userId)
-            .map((id) => names.get(id) ?? '')
-            .join(' ')
-        : `${c.name ?? ''} ${c.topic ?? ''}`;
+          ? c.memberIds
+              .filter((id) => id !== ctx.userId)
+              .map((id) => names.get(id) ?? '')
+              .join(' ')
+          : `${c.name ?? ''} ${c.topic ?? ''}`;
     const hits = readable
       .filter((c) => {
         const s = label(c).toLowerCase();

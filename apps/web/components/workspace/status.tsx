@@ -244,7 +244,7 @@ export function StatusMenu({
             {status.availability === 'auto' ? (
               <p className="px-2.5 pb-1 text-meta text-text-subtle" data-testid="presence-auto">
                 Automatic · {line ?? 'Available now'}
-            </p>
+              </p>
             ) : null}
             {MENU_ORDER.map((a) => (
               <button

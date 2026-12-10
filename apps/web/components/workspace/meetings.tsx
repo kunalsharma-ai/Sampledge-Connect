@@ -871,7 +871,7 @@ export function NewMeetingDialog({
         ? editing.attendees.map((a) => a.userId).filter((id) => id !== me)
         : followUp
           ? followUp.attendees.map((a) => a.userId).filter((id) => id !== me)
-        : (presetAttendees ?? []),
+          : (presetAttendees ?? []),
     );
     setGuests([]);
     setQ('');
@@ -1182,7 +1182,7 @@ export function NewMeetingDialog({
                         ? 'border-accent bg-accent text-accent-fg'
                         : 'border-border text-text-muted hover:border-accent',
                     )}
-              >
+                  >
                     {m === 0 ? 'At start' : m >= 60 ? `${m / 60} h` : `${m} min`}
                   </button>
                 );
@@ -1217,8 +1217,8 @@ export function NewMeetingDialog({
                         {c.label}
                       </option>
                     ))}
-              </select>
-            </Field>
+                  </select>
+                </Field>
                 <Field label="Location (optional)" htmlFor="mt-loc">
                   <Input
                     id="mt-loc"

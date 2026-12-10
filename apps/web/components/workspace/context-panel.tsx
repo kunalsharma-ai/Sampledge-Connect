@@ -21,7 +21,6 @@ import { WorkContextSection } from './work-context';
 import { ChatBackgroundControl } from './chat-background';
 import { openAppearanceStudio } from './appearance-studio';
 import { MyChatThemeCard } from './appearance/my-chat-theme-card';
-import { presenceOf } from '@/lib/status';
 import { PersonalSpaceIcon } from './chat-spaces';
 import { ProfileButton } from '../profile/profile-viewer';
 import { usePresence, usePresenceLine } from '@/lib/presence';

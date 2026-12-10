@@ -389,15 +389,15 @@ export default function ConversationScreen() {
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
                   {personal ? <PersonalSpaceAvatar size={26} /> : null}
-                <Text variant="heading" numberOfLines={1}>
-                  {title}
-                </Text>
+                  <Text variant="heading" numberOfLines={1}>
+                    {title}
+                  </Text>
                 </View>
                 {personal ? (
                   <Text variant="meta" tone="muted" numberOfLines={1}>
                     {PERSONAL_SPACE_SUBTITLE}
                   </Text>
-                ) : conv?.kind === "dm" && peer ? (
+                ) : conv?.kind === 'dm' && peer ? (
                   <StatusLine
                     userId={peer.userId}
                     status={peer.userStatus}
@@ -732,9 +732,9 @@ export default function ConversationScreen() {
           ) : (
             <Composer
               conversationId={id}
-              placeholder={personal ? "Write a note, or add a file" : `Message ${title}`}
+              placeholder={personal ? 'Write a note, or add a file' : `Message ${title}`}
               // @mentions only where there is a group to mention in (not one-to-one chats).
-              members={conv?.kind === "dm" || personal ? [] : members}
+              members={conv?.kind === 'dm' || personal ? [] : members}
               mode={mode}
               onCancelMode={() => setMode(null)}
             />

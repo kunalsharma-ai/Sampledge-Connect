@@ -290,7 +290,7 @@ export class AuthService {
           ...meta,
         });
       throw loginFailure(found.reason, found.workspaces);
-      }
+    }
     await this.rateLimit.clear('login_account', limitKey);
     const { tenant, user, membership } = found;
     const t = this.db.for(tenant._id);

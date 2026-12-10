@@ -414,8 +414,8 @@ export class StatusService {
         .find({ userId: s.authorId }, { projection: { otherUserId: 1 } })
         .toArray(),
       net.network_follows
-            .find({ targetType: 'user', targetId: s.authorId }, { projection: { followerId: 1 } })
-            .toArray(),
+        .find({ targetType: 'user', targetId: s.authorId }, { projection: { followerId: 1 } })
+        .toArray(),
       this.network.hiddenFor(s.authorId),
     ]);
     const connected = new Set(conns.map((c) => c.otherUserId));
@@ -455,7 +455,7 @@ export class StatusService {
     const [x, profiles] = await Promise.all([
       this.extras([...mine, ...visible], ctx.userId),
       net.network_profiles
-      .find({ userId: { $in: [ctx.userId, ...visible.map((s) => s.authorId)] } })
+        .find({ userId: { $in: [ctx.userId, ...visible.map((s) => s.authorId)] } })
         .toArray(),
     ]);
     const seen = new Set(x.mine.keys());
@@ -469,8 +469,8 @@ export class StatusService {
         .map(async ([id, list]) => {
           const statuses = await Promise.all(
             list.map((s) => this.toDto(s, byId.get(id)!, ctx.userId, seen.has(s._id), x)),
-    );
-    return {
+          );
+          return {
             person: toPerson(byId.get(id)!),
             statuses,
             unseen: statuses.filter((s) => !s.viewedByMe).length,
@@ -564,7 +564,7 @@ export class StatusService {
     if (!s) throw notFound('Status');
     const [views, hidden] = await Promise.all([
       net.network_status_views
-      .find({ statusId }, { sort: { viewedAt: -1 }, limit: 1000 })
+        .find({ statusId }, { sort: { viewedAt: -1 }, limit: 1000 })
         .toArray(),
       this.network.hiddenFor(ctx.userId),
     ]);

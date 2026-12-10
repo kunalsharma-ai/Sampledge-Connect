@@ -426,7 +426,11 @@ export default function HomeFeed() {
                         : { pathname: '/posts/[id]', params: { id: n.postId } },
                     );
                   else if (n.conversationId) openChat(n.conversationId);
-                  else if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
+                  else if (
+                    n.kind === 'status' ||
+                    n.kind === 'status_like' ||
+                    n.kind === 'status_comment'
+                  )
                     router.push({
                       pathname: '/network/status/[userId]',
                       params: { userId: n.kind === 'status' ? n.actorId : 'me' },
@@ -435,11 +439,13 @@ export default function HomeFeed() {
                 }}
                 actions={
                   <>
-                    <FeedAction
-                      icon="arrow-undo-outline"
-                      label="Reply"
-                      onPress={() => openChat(item.note.conversationId)}
-                    />
+                    {item.note.conversationId ? (
+                      <FeedAction
+                        icon="arrow-undo-outline"
+                        label="Reply"
+                        onPress={() => openChat(item.note.conversationId!)}
+                      />
+                    ) : null}
                     {!item.note.readAt ? (
                       <FeedAction
                         icon="checkmark-done-outline"

@@ -453,9 +453,9 @@ const kindOfCache = (k: ActionKind): CacheKind =>
             ? 'network'
             : k === 'chat.act'
               ? 'vote'
-            : k === 'conversation.update'
-              ? 'vote'
-              : (k.split('.')[0] as CacheKind); // inbox.* -> 'inbox'
+              : k === 'conversation.update'
+                ? 'vote'
+                : (k.split('.')[0] as CacheKind); // inbox.* -> 'inbox'
 
 interface ActionRow {
   id: string;

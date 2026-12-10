@@ -12,10 +12,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.sampledge.connect",
       "infoPlist": {
-        "UIBackgroundModes": [
-          "audio",
-          "voip"
-        ]
+        "UIBackgroundModes": ["audio", "voip"]
       }
     },
     "android": {
@@ -34,9 +31,7 @@
       [
         "expo-notifications",
         {
-          "sounds": [
-            "./assets/sounds/sampconnect_ring.wav"
-          ]
+          "sounds": ["./assets/sounds/sampconnect_ring.wav"]
         }
       ],
       [

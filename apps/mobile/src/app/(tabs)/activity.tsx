@@ -102,14 +102,14 @@ export default function Activity() {
     if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
     // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
     if (n.postId)
-      return n.kind === "post_failed"
-        ? router.push("/content")
-        : router.push({ pathname: "/posts/[id]", params: { id: n.postId } });
+      return n.kind === 'post_failed'
+        ? router.push('/content')
+        : router.push({ pathname: '/posts/[id]', params: { id: n.postId } });
     // Status notifications open the status: theirs for a new one, yours for likes and comments.
-    if (n.kind === "status" || n.kind === "status_like" || n.kind === "status_comment")
+    if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
       return router.push({
-        pathname: "/network/status/[userId]",
-        params: { userId: n.kind === "status" ? n.actorId : "me" },
+        pathname: '/network/status/[userId]',
+        params: { userId: n.kind === 'status' ? n.actorId : 'me' },
       });
     if (openCelebrationNotification(n, selfId)) return;
     // Network requests, accepts and follows have no conversation: open People instead.

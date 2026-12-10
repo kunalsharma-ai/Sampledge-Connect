@@ -140,10 +140,10 @@ export function NavRail({
                   <>
                     <span
                       className={cn(
-                        "flex-1 truncate text-start",
-                        !m.built && "opacity-70",
-                        m.highlight && "font-semibold",
-                        alert && "text-danger",
+                        'flex-1 truncate text-start',
+                        !m.built && 'opacity-70',
+                        m.highlight && 'font-semibold',
+                        alert && 'text-danger',
                       )}
                     >
                       {t(m.label)}
@@ -172,13 +172,13 @@ export function NavRail({
                 ) : count > 0 ? (
                   <span
                     className={cn(
-                      "absolute end-2 top-2 rounded-full",
+                      'absolute end-2 top-2 rounded-full',
                       alert
-                        ? "min-w-4 bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-white"
-                        : "size-2 bg-accent",
+                        ? 'min-w-4 bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-white'
+                        : 'size-2 bg-accent',
                     )}
                   >
-                    {alert ? (count > 9 ? "9+" : count) : null}
+                    {alert ? (count > 9 ? '9+' : count) : null}
                   </span>
                 ) : null}
               </button>

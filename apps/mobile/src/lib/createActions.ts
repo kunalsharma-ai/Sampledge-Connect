@@ -117,19 +117,17 @@ export const CREATE_ACTIONS: CreateAction[] = [
     group: 'work',
   },
   // Posts (docs/posts.md): every format opens the composer; the everyday ones are quick chips.
-  ...POST_CREATE_ACTIONS.map(
-    (p): CreateAction => ({
-      id: p.key,
-      title: p.label,
-      hint: POST_HINTS[p.format] ?? 'Share a post with your network',
-      icon: p.icon as CreateAction['icon'],
-      section: 'home',
-      href: p.href,
-      spaces: BOTH,
-      group: 'share',
-      quick: p.quick,
-    }),
-  ),
+  ...POST_CREATE_ACTIONS.map((p): CreateAction => ({
+    id: p.key,
+    title: p.label,
+    hint: POST_HINTS[p.format] ?? 'Share a post with your network',
+    icon: p.icon as CreateAction['icon'],
+    section: 'home',
+    href: p.href,
+    spaces: BOTH,
+    group: 'share',
+    quick: p.quick,
+  })),
 ];
 
 export const CREATE_GROUPS: Record<CreateAction['group'], string> = {

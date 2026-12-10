@@ -396,7 +396,7 @@ export class NetworkService {
     return {
       ...issued,
       user: (() => {
-        const self = toUserSummary(netUser, "guest", { self: true });
+        const self = toUserSummary(netUser, 'guest', { self: true });
         return { ...self, avatarUrl: self.avatarUrl ?? profile.avatarUrl ?? null };
       })(),
       tenant: {

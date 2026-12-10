@@ -292,7 +292,7 @@ export function Timeline({
                             name={own ? nameOf(me, directory) : name}
                             src={avatarOf(m.senderId, directory)}
                             size="sm"
-                          userId={m.senderId}
+                            userId={m.senderId}
                           />
                           <span className="sr-only">, open profile</span>
                         </button>

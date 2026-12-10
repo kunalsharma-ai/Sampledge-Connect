@@ -33,8 +33,8 @@ import type {
   CelebrationChangedEvent,
   NetworkChangedEvent,
   PlatformChangedEvent,
-} from "@sampledge/contracts";
-import type { PresenceActivity, PresenceSettings, PresenceView } from "@sampledge/contracts";
+} from '@sampledge/contracts';
+import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
 
 /** Raised for transport-level failures (no response). Always retryable. */
 export class NetworkError extends Error {
@@ -86,15 +86,15 @@ export type ChangeEvent =
   | { type: 'pollVote'; messageId: string; optionIds: string[] }
   /** Your recent searches changed on one of your devices. */
   | { type: 'searchRecent'; recent: string[] }
-  | { type: "chatTheme"; themeId: string | null; refetch?: boolean }
+  | { type: 'chatTheme'; themeId: string | null; refetch?: boolean }
   | {
-      type: "appearance";
+      type: 'appearance';
       appearance: ({ palette: string; mode: string } & Record<string, unknown>) | null;
     }
   /** Scan Profile: your card, the cards you scanned, or your card insights changed. */
-  | { type: "scanProfile"; area: "card" | "scanned" | "insights" }
+  | { type: 'scanProfile'; area: 'card' | 'scanned' | 'insights' }
   /** Your app language changed on one of your devices (null: follow each device). */
-  | { type: "language"; language: string | null }
+  | { type: 'language'; language: string | null }
   /** Archived Chats setting changed on one of your devices. */
   | { type: 'chatPrefs'; keepArchived: boolean }
   /** One of your "Remind me" reminders was set, moved, cancelled or fired. */

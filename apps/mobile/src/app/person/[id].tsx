@@ -142,7 +142,7 @@ export default function Person() {
         ) : (
           <>
             <View style={styles.hero}>
-          <PersonAvatar userId={u.userId} name={u.displayName} size={112} />
+              <PersonAvatar userId={u.userId} name={u.displayName} size={112} />
               <Text variant="title" style={{ textAlign: 'center' }}>
                 {u.displayName}
                 {self ? ' (you)' : ''}
@@ -152,7 +152,7 @@ export default function Person() {
                   {u.title}
                 </Text>
               ) : null}
-          <StatusLine userId={u.userId} status={u.userStatus} schedule={u.dndSchedule} center />
+              <StatusLine userId={u.userId} status={u.userStatus} schedule={u.dndSchedule} center />
             </View>
             {self ? (
               <Button

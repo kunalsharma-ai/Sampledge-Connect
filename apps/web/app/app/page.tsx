@@ -40,11 +40,11 @@ export default function AppPage() {
       <WelcomeGreeting />
       <EngineProvider fallback={<BrandLoader label="Loading messages from this device…" />}>
         <PresenceLayer>
-        <CallsProvider>
-          <OrgBrandingProvider>
-            <Workspace />
-          </OrgBrandingProvider>
-        </CallsProvider>
+          <CallsProvider>
+            <OrgBrandingProvider>
+              <Workspace />
+            </OrgBrandingProvider>
+          </CallsProvider>
         </PresenceLayer>
       </EngineProvider>
     </>

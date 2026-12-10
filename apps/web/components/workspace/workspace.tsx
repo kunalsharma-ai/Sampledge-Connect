@@ -125,8 +125,7 @@ import type {
   Notification,
 } from '@sampledge/contracts';
 import { ForwardDialog, forwardPreview } from './forward';
-import { usePresenceLine } from "@/lib/presence";
-import { presenceOf } from "@/lib/status";
+import { usePresenceLine } from '@/lib/presence';
 import {
   CallButtons,
   CallErrorToast,
@@ -668,9 +667,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const forwardMessage = async (targets: string[], comment: string) => {
     const m = forwarding;
     if (!m?.messageId) return;
-      const forwarded = forwardPreview(m, active, me, directory);
-      for (const target of targets)
-        await engine.compose(target, comment, { mentions: [], forwardOf: m.messageId, forwarded });
+    const forwarded = forwardPreview(m, active, me, directory);
+    for (const target of targets)
+      await engine.compose(target, comment, { mentions: [], forwardOf: m.messageId, forwarded });
     toast({
       title:
         targets.length === 1
@@ -720,11 +719,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
               modules={network ? NETWORK_MODULES : orgModules}
               spaceSwitcher={<SpaceSwitcher expanded={railExpanded} />}
               networkBadge={requestCount}
-            missedCalls={missedCalls.count}
-            inCall={callLive}
+              missedCalls={missedCalls.count}
+              inCall={callLive}
             />
             {network ? <NetworkRequestCount onCount={setRequestCount} /> : null}
-          {network ? <InsightsBeacon /> : null}
+            {network ? <InsightsBeacon /> : null}
 
             <div className="flex min-w-0 flex-1 flex-col">
               <TopBar
@@ -763,11 +762,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       if (!n.readAt)
                         void notifications.markRead({ notificationIds: [n.notificationId] });
                       if (n.conversationId) {
-                        setModule("messages");
+                        setModule('messages');
                         setActiveId(n.conversationId);
                       } else openNetworkNotification(n);
                     }}
-                    onOpenMessages={() => setModule("messages")}
+                    onOpenMessages={() => setModule('messages')}
                     onOpenBirthday={openBirthday}
                   />
                 ) : module === 'people' && network ? (
@@ -820,15 +819,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       )}
                     </NetworkProvider>
                   )
-          ) : module === 'insights' ? (
-            network ? (
-              <InsightsScreen />
-            ) : (
-              // Work space: its own cache and live refresh for the linked network profile.
-              <NetworkProvider>
-                <InsightsScreen workSpace />
-              </NetworkProvider>
-            )
+                ) : module === 'insights' ? (
+                  network ? (
+                    <InsightsScreen />
+                  ) : (
+                    // Work space: its own cache and live refresh for the linked network profile.
+                    <NetworkProvider>
+                      <InsightsScreen workSpace />
+                    </NetworkProvider>
+                  )
                 ) : module === 'home' ? (
                   <HomeScreen
                     me={me}
@@ -858,20 +857,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     onNewTask={() => setWorkDialog({ kind: 'task', source: null })}
                   />
                 ) : module === 'meetings' ? (
-            <CalendarScreen
+                  <CalendarScreen
                     me={me}
                     directory={directory}
                     conversations={conversations ?? []}
-              isAdmin={isAdmin}
+                    isAdmin={isAdmin}
                     onOpenConversation={openConversation}
                     focus={focusMeeting}
                   />
-          ) : module === 'calls' ? (
-            <CallsScreen
-              onOpenConversation={openConversation}
-              onSeen={missedCalls.markSeen}
-              missedCount={missedCalls.count}
-            />
+                ) : module === 'calls' ? (
+                  <CallsScreen
+                    onOpenConversation={openConversation}
+                    onSeen={missedCalls.markSeen}
+                    missedCount={missedCalls.count}
+                  />
                 ) : module === 'recordings' ? (
                   <RecordingsScreen
                     me={me}
@@ -998,7 +997,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         activeId={activeId}
                         onSelect={setActiveId}
                         me={me}
-                  directory={directory}
+                        directory={directory}
                         unread={unread}
                         onNew={() => setDialog('new')}
                         onOpenPalette={() => setPalette(true)}
@@ -1033,7 +1032,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     directory,
                                   )}
                                   size="sm"
-                          userId={active.memberIds.find((id) => id !== me)}
+                                  userId={active.memberIds.find((id) => id !== me)}
                                 />
                               </ProfileButton>
                             ) : (
@@ -1060,16 +1059,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   <TypingIndicator names={typingNames} />
                                 ) : (
                                   <span className="block truncate">
-                              {active.kind === 'personal' ? (
-                                PERSONAL_SPACE_SUBTITLE
-                              ) : active.kind === 'dm' ? (
-                                <DmSubtitle
-                                  userId={active.memberIds.find((id) => id !== me)}
-                                  directory={directory}
-                                />
-                              ) : (
-                                (active.topic ?? `${active.memberIds.length} members`)
-                              )}
+                                    {active.kind === 'personal' ? (
+                                      PERSONAL_SPACE_SUBTITLE
+                                    ) : active.kind === 'dm' ? (
+                                      <DmSubtitle
+                                        userId={active.memberIds.find((id) => id !== me)}
+                                        directory={directory}
+                                      />
+                                    ) : (
+                                      (active.topic ?? `${active.memberIds.length} members`)
+                                    )}
                                   </span>
                                 )}
                               </div>
@@ -1117,11 +1116,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 </button>
                               </Tooltip>
                             ) : (
-                            <CallButtons
-                              conversation={active}
-                              offline={offline}
-                              readOnly={readOnly}
-                            />
+                              <CallButtons
+                                conversation={active}
+                                offline={offline}
+                                readOnly={readOnly}
+                              />
                             )}
                             <PinsMenu
                               messages={messages ?? []}
@@ -1295,11 +1294,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 ? `You blocked ${nameOf(dmOther!, directory)}. Open their profile to unblock and message them.`
                                 : active.archivedAt
                                   ? 'This conversation is archived.'
-                          : active.myReadOnly
-                            ? 'You’re a guest in this project: you can read but not post.'
-                            : announcementOnly
-                              ? 'This is an announcement channel. Only moderators can post here.'
-                              : 'Join this channel to send messages.'
+                                  : active.myReadOnly
+                                    ? 'You’re a guest in this project: you can read but not post.'
+                                    : announcementOnly
+                                      ? 'This is an announcement channel. Only moderators can post here.'
+                                      : 'Join this channel to send messages.'
                             }
                             onCreatePoll={() => setPollOpen(true)}
                             onGreeting={() => setGreetingOpen(true)}
@@ -1350,7 +1349,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               });
                             }}
                             members={mentionMembers}
-                      mentions={active.kind !== 'dm'}
+                            mentions={active.kind !== 'dm'}
                             replyTo={
                               replyTo
                                 ? {
@@ -1594,7 +1593,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
               onSelect={selectModule}
               unreadTotal={unreadTotal}
               notificationCount={notifications.unreadCount}
-            missedCalls={missedCalls.count}
+              missedCalls={missedCalls.count}
               isAdmin={isAdmin}
               platform={!!platformRole}
             />
@@ -1667,11 +1666,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
             />
             <SettingsDialog
               open={dialog === 'settings'}
-            onOpenChange={(o) => {
-              setDialog(o ? 'settings' : null);
-              if (!o) setCallTest(false);
-            }}
-            callTest={callTest}
+              onOpenChange={(o) => {
+                setDialog(o ? 'settings' : null);
+                if (!o) setCallTest(false);
+              }}
+              callTest={callTest}
             />
             <AppearanceStudioHost
               conversations={conversations ?? []}

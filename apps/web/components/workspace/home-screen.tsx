@@ -204,17 +204,17 @@ export function HomeScreen(p: HomeScreenProps) {
             actions={
               <>
                 <Button size="sm" onClick={p.onNewConversation}>
-                <MessageSquarePlus /> New message
-              </Button>
-              <Button variant="secondary" size="sm" onClick={p.onNewMeeting} disabled={offline}>
-                <CalendarPlus /> Schedule
-              </Button>
-              <Button variant="secondary" size="sm" onClick={p.onNewTask} disabled={offline}>
-                <CheckSquare /> New task
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => p.onOpenModule('search')}>
-                <Search /> Search
-              </Button>
+                  <MessageSquarePlus /> New message
+                </Button>
+                <Button variant="secondary" size="sm" onClick={p.onNewMeeting} disabled={offline}>
+                  <CalendarPlus /> Schedule
+                </Button>
+                <Button variant="secondary" size="sm" onClick={p.onNewTask} disabled={offline}>
+                  <CheckSquare /> New task
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => p.onOpenModule('search')}>
+                  <Search /> Search
+                </Button>
               </>
             }
           />
@@ -370,7 +370,7 @@ export function HomeScreen(p: HomeScreenProps) {
                       when={relativeShort(t.at)}
                       unread={t.unread}
                       onClick={t.run}
-                        />
+                    />
                   ))}
                 </ul>
               )}
@@ -531,8 +531,8 @@ export function HomeScreen(p: HomeScreenProps) {
                 </ul>
               )}
             </DashPanel>
+          </div>
         </div>
-      </div>
       </Stagger>
     </main>
   );

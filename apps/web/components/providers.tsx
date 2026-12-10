@@ -16,14 +16,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
       <WebI18nProvider>
-      <ThemeProvider>
-        <TooltipProvider delayDuration={250}>
-          <ToastProvider>
-            <AuthProvider>{children}</AuthProvider>
-            <AutoTooltips />
-          </ToastProvider>
-        </TooltipProvider>
-      </ThemeProvider>
+        <ThemeProvider>
+          <TooltipProvider delayDuration={250}>
+            <ToastProvider>
+              <AuthProvider>{children}</AuthProvider>
+              <AutoTooltips />
+            </ToastProvider>
+          </TooltipProvider>
+        </ThemeProvider>
       </WebI18nProvider>
     </MotionConfig>
   );

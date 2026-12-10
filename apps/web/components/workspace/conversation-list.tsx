@@ -117,9 +117,9 @@ export function ConversationList({
             },
           ]
         : [
-    { title: 'Channels', items: list.filter((c) => c.kind.startsWith('channel')) },
-    { title: 'Direct messages', items: list.filter((c) => c.kind === 'dm') },
-    { title: 'Groups', items: list.filter((c) => c.kind === 'group') },
+            { title: 'Channels', items: list.filter((c) => c.kind.startsWith('channel')) },
+            { title: 'Direct messages', items: list.filter((c) => c.kind === 'dm') },
+            { title: 'Groups', items: list.filter((c) => c.kind === 'group') },
           ];
   const shownSections = sections.filter((s) => s.items.length > 0);
   const showPersonal =
@@ -180,12 +180,12 @@ export function ConversationList({
             <h2 className="font-display text-h3 text-text">Archived Chats</h2>
           </div>
         ) : (
-        <div className="flex min-w-0 items-center gap-2">
-          <h2 className="font-display text-h3 text-text">
-            {filter === 'channels' ? 'Teams & Channels' : 'Messages'}
-          </h2>
-          <FeatureHelp id={filter === 'channels' ? 'channels' : 'messages'} />
-        </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="font-display text-h3 text-text">
+              {filter === 'channels' ? 'Teams & Channels' : 'Messages'}
+            </h2>
+            <FeatureHelp id={filter === 'channels' ? 'channels' : 'messages'} />
+          </div>
         )}
         <div className="flex items-center gap-1">
           {view === 'archived' ? (
@@ -216,15 +216,15 @@ export function ConversationList({
             </button>
           </Tooltip>
           {view === 'main' ? (
-        <Tooltip content="New conversation" side="bottom">
-          <button
-            onClick={onNew}
-            aria-label="New conversation"
-            className="flex size-8 items-center justify-center rounded-md bg-accent-soft text-accent transition-transform hover:-translate-y-px"
-          >
-            <Plus className="size-4" />
-          </button>
-        </Tooltip>
+            <Tooltip content="New conversation" side="bottom">
+              <button
+                onClick={onNew}
+                aria-label="New conversation"
+                className="flex size-8 items-center justify-center rounded-md bg-accent-soft text-accent transition-transform hover:-translate-y-px"
+              >
+                <Plus className="size-4" />
+              </button>
+            </Tooltip>
           ) : null}
         </div>
       </div>
@@ -239,14 +239,14 @@ export function ConversationList({
             className="h-full min-w-0 flex-1 bg-transparent text-label font-normal text-text outline-none placeholder:text-text-subtle"
           />
           {view === 'main' ? (
-          <button
-            onClick={onOpenPalette}
-            className="hidden sm:block"
-            aria-label="⌘K Open command palette"
-            title="Open command palette"
-          >
-            <Kbd>⌘K</Kbd>
-          </button>
+            <button
+              onClick={onOpenPalette}
+              className="hidden sm:block"
+              aria-label="⌘K Open command palette"
+              title="Open command palette"
+            >
+              <Kbd>⌘K</Kbd>
+            </button>
           ) : null}
         </div>
       </div>
@@ -322,16 +322,16 @@ export function ConversationList({
               <ul className="mb-2 flex flex-col gap-0.5" aria-label="Chat spaces">
                 {showPersonal ? (
                   <li>
-                      <button
+                    <button
                       onClick={() => onSelect(personal!.conversationId)}
                       aria-current={personal!.conversationId === activeId ? 'true' : undefined}
-                        className={cn(
+                      className={cn(
                         'flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors',
                         personal!.conversationId === activeId
                           ? 'border border-border-strong bg-surface-raised shadow-sm'
                           : 'hover:bg-surface-raised',
-                        )}
-                      >
+                      )}
+                    >
                       <PersonalSpaceIcon me={me} directory={directory} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2 text-label text-text">
@@ -536,12 +536,12 @@ function Row({
         )}
       >
         {active && !selecting ? (
-                          <motion.span
-                            layoutId="conv-active"
-                            className="absolute inset-0 rounded-md border border-border-strong bg-surface-raised shadow-sm"
-                            transition={{ type: 'spring', stiffness: 500, damping: 40 }}
-                          />
-                        ) : null}
+          <motion.span
+            layoutId="conv-active"
+            className="absolute inset-0 rounded-md border border-border-strong bg-surface-raised shadow-sm"
+            transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+          />
+        ) : null}
         {selecting ? (
           <span
             aria-hidden
@@ -553,64 +553,59 @@ function Row({
             {selected ? '✓' : null}
           </span>
         ) : null}
-                        <span className="relative">
-                          {c.kind === 'dm' ? (
-                            <Avatar
-                              name={title}
-                              src={avatarOf(other, directory)}
-                              size="sm"
-                              userId={other}
-                            />
-                          ) : (
-                            <span className="flex size-8 items-center justify-center rounded-md border border-border bg-surface-sunken text-text-muted">
-                              {c.kind === 'channel_private' ? (
-                                <Lock className="size-3.5" />
-                              ) : c.kind === 'group' ? (
-                                <Users className="size-3.5" />
-                              ) : (
-                                <Hash className="size-3.5" />
-                              )}
-                            </span>
-                          )}
-                        </span>
-                        <span className="relative min-w-0 flex-1">
-                          <span className="flex items-baseline justify-between gap-2">
-                            <span
-                              className={cn(
-                                'truncate text-label',
-                                count > 0 ? 'text-text' : 'font-medium text-text-muted',
-                                active && 'text-text',
-                              )}
-                            >
-                              {title}
-                            </span>
-                            <span className="flex shrink-0 items-center gap-1 text-meta text-text-subtle">
-                              {c.myNotifyLevel === 'none' ? (
-                                <BellOff aria-label="Muted" className="size-3" />
-                              ) : c.myNotifyLevel === 'mentions' ? (
-                                <AtSign aria-label="Mentions only" className="size-3" />
-                              ) : null}
+        <span className="relative">
+          {c.kind === 'dm' ? (
+            <Avatar name={title} src={avatarOf(other, directory)} size="sm" userId={other} />
+          ) : (
+            <span className="flex size-8 items-center justify-center rounded-md border border-border bg-surface-sunken text-text-muted">
+              {c.kind === 'channel_private' ? (
+                <Lock className="size-3.5" />
+              ) : c.kind === 'group' ? (
+                <Users className="size-3.5" />
+              ) : (
+                <Hash className="size-3.5" />
+              )}
+            </span>
+          )}
+        </span>
+        <span className="relative min-w-0 flex-1">
+          <span className="flex items-baseline justify-between gap-2">
+            <span
+              className={cn(
+                'truncate text-label',
+                count > 0 ? 'text-text' : 'font-medium text-text-muted',
+                active && 'text-text',
+              )}
+            >
+              {title}
+            </span>
+            <span className="flex shrink-0 items-center gap-1 text-meta text-text-subtle">
+              {c.myNotifyLevel === 'none' ? (
+                <BellOff aria-label="Muted" className="size-3" />
+              ) : c.myNotifyLevel === 'mentions' ? (
+                <AtSign aria-label="Mentions only" className="size-3" />
+              ) : null}
               {c.myFavouriteAt ? (
                 <Star aria-label="Favourite" className="size-3 fill-current text-warning" />
               ) : null}
               {c.myArchivedAt ? <Archive aria-label="Archived" className="size-3" /> : null}
               <span className="group-hover:invisible">{relativeShort(c.lastMessageAt)}</span>
-                            </span>
-                          </span>
-                          <span className="flex items-center justify-between gap-2">
-                            <span className="truncate text-meta text-text-subtle">
-                              {c.myRole === null
-                                ? 'Preview · not joined'
-                                : c.archivedAt
+            </span>
+          </span>
+          <span className="flex items-center justify-between gap-2">
+            <span className="truncate text-meta text-text-subtle">
+              {c.myRole === null
+                ? 'Preview · not joined'
+                : c.archivedAt
                   ? 'Archived by your organization'
-                                  : c.kind === 'dm'
-                                    ? (other && directory.get(other)?.title) || 'Direct message'
-                                    : (c.topic ?? `${c.memberIds.length} members`)}
-                            </span>
-                            <UnreadCounter count={count} />
-                          </span>
-                        </span>
-                      </button>
+                  : c.kind === 'dm'
+                    ? (other && directory.get(other)?.title) || 'Direct message'
+                    : (c.topic ?? `${c.memberIds.length} members`)}
+            </span>
+            <UnreadCounter count={count} />
+          </span>
+        </span>
+      </button>
       {canArchive && !selecting ? (
         <button
           onClick={() => setMenu(!menu)}
@@ -671,8 +666,8 @@ function Row({
           </button>
         </div>
       ) : null}
-                    </li>
-                  );
+    </li>
+  );
 }
 
 /** Messages inside your archived chats (server search, scope=archived). */
@@ -717,7 +712,7 @@ function ArchivedMessageSearch({ q, onOpen }: { q: string; onOpen: (id: string) 
             </button>
           </li>
         ))}
-              </ul>
-            </div>
+      </ul>
+    </div>
   );
 }

@@ -179,19 +179,19 @@ export class RealtimeClient {
       ({ conversationId }) => void this.store.purgeConversations([conversationId]),
     );
     socket.on('typing:update', (t) => this.events.emit('typing', t));
-    socket.on("presence:update", (v) => this.events.emit("presence", v));
-    socket.on("presence:settings", (v) => this.events.emit("presenceSettings", v));
-    socket.on("notification:new", (n) =>
-      this.events.emit("notification", withAbsoluteMedia(n, apiBaseFor(this.url))),
+    socket.on('presence:update', (v) => this.events.emit('presence', v));
+    socket.on('presence:settings', (v) => this.events.emit('presenceSettings', v));
+    socket.on('notification:new', (n) =>
+      this.events.emit('notification', withAbsoluteMedia(n, apiBaseFor(this.url))),
     );
     socket.on('notification:read', (r) => this.events.emit('notificationsRead', r));
     socket.on('call:ringing', (e) => this.events.emit('callRinging', e));
     socket.on('call:updated', (c) => this.events.emit('callUpdated', c));
     socket.on('call:ended', (c) => this.events.emit('callUpdated', c));
-    socket.on("calllog:changed", (e) => this.events.emit("callLog", e));
-    socket.on("meeting:upsert", (m) => {
+    socket.on('calllog:changed', (e) => this.events.emit('callLog', e));
+    socket.on('meeting:upsert', (m) => {
       void this.store.upsertMeetings([m]);
-      this.events.emit("meetingUpsert", { meetingId: m.meetingId });
+      this.events.emit('meetingUpsert', { meetingId: m.meetingId });
     });
     socket.on('meeting:reminder', (e) => {
       void this.store.upsertMeetings([e.meeting]);

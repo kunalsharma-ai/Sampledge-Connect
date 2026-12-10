@@ -5,9 +5,9 @@ import { setInsightSender } from '../../lib/insights';
 import { useWorkspace } from '../../state/AppProvider';
 import { useConversations, useNotifications } from '../../state/hooks';
 import { useInNetwork, useNet } from '../../state/useNetwork';
-import { CreateSheet } from "../../ui/CreateSheet";
-import { TabBar } from "../../ui/TabBar";
-import { useT } from "@sampledge/i18n/react";
+import { CreateSheet } from '../../ui/CreateSheet';
+import { TabBar } from '../../ui/TabBar';
+import { useT } from '@sampledge/i18n/react';
 
 /**
  * Mobile-first navigation: five destinations (Home, Connect, Create, Notifications, Profile)
@@ -33,7 +33,10 @@ export default function TabsLayout() {
     <View style={{ flex: 1 }}>
       <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
         <Tabs.Screen name="index" options={{ title: t('Home') }} />
-        <Tabs.Screen name="messages" options={{ title: t('Connect'), tabBarBadge: badge(unread) }} />
+        <Tabs.Screen
+          name="messages"
+          options={{ title: t('Connect'), tabBarBadge: badge(unread) }}
+        />
         <Tabs.Screen name="create" options={{ title: t('Create') }} />
         <Tabs.Screen
           name="activity"

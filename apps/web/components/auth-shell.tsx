@@ -15,9 +15,9 @@ import {
 } from 'lucide-react';
 import type { PublicBranding } from '@sampledge/contracts';
 import { createBrandTheme, themeToCssVars } from '@sampledge/design-tokens';
-import { AnimatedLogo, Wordmark } from "./brand";
-import { AppearancePicker } from "./auth/appearance-picker";
-import { LanguagePicker } from "./language-picker";
+import { AnimatedLogo, Wordmark } from './brand';
+import { AppearancePicker } from './auth/appearance-picker';
+import { LanguagePicker } from './language-picker';
 
 /** The organization's name and logo in place of the product wordmark (white-label). */
 function BrandMark({ brand }: { brand: PublicBranding }) {

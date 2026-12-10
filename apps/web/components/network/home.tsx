@@ -55,7 +55,7 @@ export function NetworkHome({
   onOpenMessages,
   onOpenBirthday,
 }: {
-  onGo: (m: "people" | "communities") => void;
+  onGo: (m: 'people' | 'communities') => void;
   onMessage: (userId: string) => void;
   unreadTotal?: number;
   notifications?: Notification[] | null;

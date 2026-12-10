@@ -82,12 +82,12 @@ export function NotificationBanner() {
           void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
           if (n.conversationId)
             router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
-          else if (n.kind === "status" || n.kind === "status_like" || n.kind === "status_comment")
+          else if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
             router.push({
-              pathname: "/network/status/[userId]",
-              params: { userId: n.kind === "status" ? n.actorId : "me" },
+              pathname: '/network/status/[userId]',
+              params: { userId: n.kind === 'status' ? n.actorId : 'me' },
             });
-          else if (!openCelebrationNotification(n, selfId)) router.push("/activity");
+          else if (!openCelebrationNotification(n, selfId)) router.push('/activity');
         }}
         accessibilityRole="button"
         accessibilityLiveRegion="polite"
