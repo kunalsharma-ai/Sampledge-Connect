@@ -74,6 +74,10 @@ type RealtimeEvents = {
   searchRecent: { recent: string[] };
   /** Your booking pages or working hours changed (on any of your devices). */
   meetingsChanged: { area: MeetingsArea };
+  /** Calendar blocks, calendar preferences or SampForce sync state changed. */
+  calendar: { area: 'blocks' | 'prefs' | 'sync' };
+  /** A meeting you can see was created or changed. */
+  meetingUpsert: { meetingId: string };
   /** Minutes of a call in one of your conversations were made, edited, shared or deleted. */
   minutes: MinutesChangedEvent;
   /** A recording transcript was corrected, checked or translated. */
@@ -153,7 +157,10 @@ export class RealtimeClient {
     socket.on('call:ringing', (e) => this.events.emit('callRinging', e));
     socket.on('call:updated', (c) => this.events.emit('callUpdated', c));
     socket.on('call:ended', (c) => this.events.emit('callUpdated', c));
-    socket.on('meeting:upsert', (m) => void this.store.upsertMeetings([m]));
+    socket.on('meeting:upsert', (m) => {
+      void this.store.upsertMeetings([m]);
+      this.events.emit('meetingUpsert', { meetingId: m.meetingId });
+    });
     socket.on('meeting:reminder', (e) => {
       void this.store.upsertMeetings([e.meeting]);
       this.events.emit('meetingReminder', e);
@@ -172,6 +179,7 @@ export class RealtimeClient {
     socket.on('search:recent', (e) => this.events.emit('searchRecent', e));
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
     socket.on('meetings:changed', (e) => this.events.emit('meetingsChanged', e));
+    socket.on('calendar:changed', (e) => this.events.emit('calendar', e));
     socket.on('minutes:changed', (e) => this.events.emit('minutes', e));
     socket.on('transcript:changed', (e) => this.events.emit('transcript', e));
     socket.on('network:changed', (e) => this.events.emit('network', e));

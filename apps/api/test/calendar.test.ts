@@ -32,7 +32,11 @@ let server: Server;
 let hookUrl: string;
 /** What the stand-in SampForce answers next. */
 let answer = 200;
-const received: { body: string; signature: string; json: { id: string; event: string; data: Record<string, unknown> } }[] = [];
+const received: {
+  body: string;
+  signature: string;
+  json: { id: string; event: string; data: Record<string, unknown> };
+}[] = [];
 
 const sf = <T>(method: string, path: string, body?: unknown, k = key) =>
   fetch(`${h.url}${path}`, {
@@ -54,7 +58,8 @@ const at = (days: number, hourUtc: number) => {
   d.setUTCHours(hourUtc, 0, 0, 0);
   return d.toISOString();
 };
-const plus = (iso: string, minutes: number) => new Date(Date.parse(iso) + minutes * 60_000).toISOString();
+const plus = (iso: string, minutes: number) =>
+  new Date(Date.parse(iso) + minutes * 60_000).toISOString();
 const feed = async (s: Session, extra = '') =>
   (
     await api<CalendarFeed>(
@@ -134,7 +139,9 @@ describe('SampForce connection', () => {
       timeZone: 'UTC',
     });
     expect((await sf('GET', '/v1/calendar/health', undefined, 'sck_nope')).status).toBe(401);
-    expect((await sf('GET', '/v1/calendar/health', undefined, `${key.slice(0, -2)}xx`)).status).toBe(401);
+    expect(
+      (await sf('GET', '/v1/calendar/health', undefined, `${key.slice(0, -2)}xx`)).status,
+    ).toBe(401);
     // The key is stored hashed only.
     const stored = await mongo.db(h.dbName).collection('calendar_keys').findOne({});
     expect(JSON.stringify(stored)).not.toContain(key.slice(30));
@@ -187,13 +194,22 @@ describe('meetings booked in SampForce', () => {
     expect(r.status).toBe(200);
     eventId = r.body.id;
     expect(r.body.joinUrl).toMatch(/^https:\/\/connect\.acme\.test\/join\//);
-    const again = await sf<{ id: string; joinUrl: string }>('PUT', `/v1/calendar/events/${sfId}`, body);
+    const again = await sf<{ id: string; joinUrl: string }>(
+      'PUT',
+      `/v1/calendar/events/${sfId}`,
+      body,
+    );
     expect(again.body).toEqual(r.body);
 
     const m = (await feed(owner)).events.find((e) => e.meetingId === eventId)!;
     expect(m.title).toBe('Discovery with Northwind');
-    expect(m.attendees.map((a) => a.userId).sort()).toEqual([owner.user.userId, ravi.user.userId].sort());
-    expect(m.guests?.[0]).toMatchObject({ email: 'neha@northwind.example', invite: { status: 'external' } });
+    expect(m.attendees.map((a) => a.userId).sort()).toEqual(
+      [owner.user.userId, ravi.user.userId].sort(),
+    );
+    expect(m.guests?.[0]).toMatchObject({
+      email: 'neha@northwind.example',
+      invite: { status: 'external' },
+    });
     expect(m.calendar).toMatchObject({
       source: 'sampforce',
       state: 'tentative',
@@ -210,10 +226,22 @@ describe('meetings booked in SampForce', () => {
 
   it('a newer revision moves it; an older one arriving late is ignored', async () => {
     const moved = at(4, 11);
-    const base = { title: 'Discovery with Northwind', start: moved, end: plus(moved, 30), status: 'confirmed' };
-    expect((await sf('PUT', `/v1/calendar/events/${sfId}`, { ...base, revision: 3 })).status).toBe(200);
+    const base = {
+      title: 'Discovery with Northwind',
+      start: moved,
+      end: plus(moved, 30),
+      status: 'confirmed',
+    };
+    expect((await sf('PUT', `/v1/calendar/events/${sfId}`, { ...base, revision: 3 })).status).toBe(
+      200,
+    );
     const late = at(5, 9);
-    await sf('PUT', `/v1/calendar/events/${sfId}`, { ...base, start: late, end: plus(late, 30), revision: 2 });
+    await sf('PUT', `/v1/calendar/events/${sfId}`, {
+      ...base,
+      start: late,
+      end: plus(late, 30),
+      revision: 2,
+    });
     const m = (await feed(owner)).events.find((e) => e.meetingId === eventId)!;
     expect(m.startsAt).toBe(moved);
     expect(m.calendar).toMatchObject({ state: 'confirmed', rescheduled: true });
@@ -253,10 +281,21 @@ describe('blocks from SampForce', () => {
       userId: null,
       sampforceBlockId: 'blk_1',
     });
-    const free = await api<{ slots: { startsAt: string }[] }>(h, 'POST', '/v1/meetings/find-times', {
-      token: owner.accessToken,
-      body: { attendeeIds: [], durationMinutes: 30, from: start, to: plus(start, 240), limit: 10 },
-    });
+    const free = await api<{ slots: { startsAt: string }[] }>(
+      h,
+      'POST',
+      '/v1/meetings/find-times',
+      {
+        token: owner.accessToken,
+        body: {
+          attendeeIds: [],
+          durationMinutes: 30,
+          from: start,
+          to: plus(start, 240),
+          limit: 10,
+        },
+      },
+    );
     expect(free.body.slots).toEqual([]);
     const busy = await sf<{ busy: { sampforceBlockId?: string }[] }>(
       'GET',
@@ -264,7 +303,10 @@ describe('blocks from SampForce', () => {
     );
     expect(busy.body.busy.some((b) => b.sampforceBlockId === 'blk_1')).toBe(true);
     // Not editable here: it belongs to SampForce.
-    expect((await api(h, 'DELETE', `/v1/schedule/blocks/${r.body.id}`, { token: owner.accessToken })).status).toBe(409);
+    expect(
+      (await api(h, 'DELETE', `/v1/schedule/blocks/${r.body.id}`, { token: owner.accessToken }))
+        .status,
+    ).toBe(409);
     expect((await sf('DELETE', '/v1/calendar/blocks/blk_1')).status).toBe(204);
     expect((await feed(ravi)).blocks.some((b) => b.blockId === r.body.id)).toBe(false);
   });
@@ -284,7 +326,11 @@ describe('meetings made in SampConnect go to SampForce', () => {
         endsAt: plus(start, 60),
         attendeeIds: [ravi.user.userId],
         guests: [{ email: 'li@contoso.example', name: 'Li Wei' }],
-        calendar: { category: 'sales', client: { company: 'Contoso', phone: '+44 20 7946 0000' }, notes: 'internal only' },
+        calendar: {
+          category: 'sales',
+          client: { company: 'Contoso', phone: '+44 20 7946 0000' },
+          notes: 'internal only',
+        },
       },
     });
     expect(res.status).toBe(201);
@@ -326,7 +372,12 @@ describe('meetings made in SampConnect go to SampForce', () => {
     });
     await deliver();
     const upd = received.find((r) => r.json.event === 'calendar.event.updated')!;
-    expect(upd.json.data).toMatchObject({ eventId: meeting.meetingId, sampforceId: 'mtg_0002', start: moved, revision: 2 });
+    expect(upd.json.data).toMatchObject({
+      eventId: meeting.meetingId,
+      sampforceId: 'mtg_0002',
+      start: moved,
+      revision: 2,
+    });
     expect(received.filter((r) => r.json.id === upd.json.id)).toHaveLength(1);
   });
 
@@ -339,32 +390,45 @@ describe('meetings made in SampConnect go to SampForce', () => {
     });
     await deliver();
     const db = mongo.db(h.dbName);
-    const d = await db.collection('calendar_webhooks').findOne({ event: 'calendar.event.updated', status: 'pending' });
+    const d = await db
+      .collection('calendar_webhooks')
+      .findOne({ event: 'calendar.event.updated', status: 'pending' });
     expect(d).toMatchObject({ attempts: 1 });
     expect(d!.nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 20_000);
     let m = (await feed(owner)).events.find((e) => e.meetingId === meeting.meetingId)!;
     expect(m.calendar?.sync.state).toBe('pending');
     // Jump to the last try.
-    await db.collection('calendar_webhooks').updateOne({ _id: d!._id }, { $set: { attempts: 7, nextAttemptAt: new Date() } });
+    await db
+      .collection('calendar_webhooks')
+      .updateOne({ _id: d!._id }, { $set: { attempts: 7, nextAttemptAt: new Date() } });
     await deliver();
     m = (await feed(owner)).events.find((e) => e.meetingId === meeting.meetingId)!;
     expect(m.calendar?.sync).toMatchObject({ state: 'failed' });
     expect(m.calendar?.sync.error).toContain('500');
-    const overview = await api<CalendarAdminOverview>(h, 'GET', '/v1/admin/calendar', { token: owner.accessToken });
+    const overview = await api<CalendarAdminOverview>(h, 'GET', '/v1/admin/calendar', {
+      token: owner.accessToken,
+    });
     expect(overview.body.sync.failed).toBeGreaterThan(0);
     expect(overview.body.log.some((l) => !l.ok && l.direction === 'out')).toBe(true);
     expect(overview.body.apiBaseUrl).toBe('https://connect.acme.test/api');
 
     answer = 200;
-    const retry = await api<{ queued: number }>(h, 'POST', `/v1/schedule/sync/retry/${meeting.meetingId}`, {
-      token: owner.accessToken,
-    });
+    const retry = await api<{ queued: number }>(
+      h,
+      'POST',
+      `/v1/schedule/sync/retry/${meeting.meetingId}`,
+      {
+        token: owner.accessToken,
+      },
+    );
     expect(retry.body.queued).toBe(1);
     await deliver();
     m = (await feed(owner)).events.find((e) => e.meetingId === meeting.meetingId)!;
     expect(m.calendar?.sync.state).toBe('synced');
     // The same delivery id was sent each time (SampForce applies it once).
-    const ids = received.filter((r) => r.json.event === 'calendar.event.updated').map((r) => r.json.id);
+    const ids = received
+      .filter((r) => r.json.event === 'calendar.event.updated')
+      .map((r) => r.json.id);
     expect(new Set(ids).size).toBe(1);
   });
 
@@ -373,7 +437,11 @@ describe('meetings made in SampConnect go to SampForce', () => {
     await api(h, 'POST', `/v1/meetings/${meeting.meetingId}/cancel`, { token: owner.accessToken });
     await deliver();
     const del = received.find((r) => r.json.event === 'calendar.event.deleted')!;
-    expect(del.json.data).toMatchObject({ eventId: meeting.meetingId, sampforceId: 'mtg_0002', status: 'cancelled' });
+    expect(del.json.data).toMatchObject({
+      eventId: meeting.meetingId,
+      sampforceId: 'mtg_0002',
+      status: 'cancelled',
+    });
   });
 });
 
@@ -398,7 +466,9 @@ describe('availability, booking links and the calendar', () => {
       });
     expect((await find(`${day}T00:00:00.000Z`, `${day}T23:59:00.000Z`)).body.slots).toEqual([]);
     const other = at(11, 0).slice(0, 10);
-    const lunch = (await find(`${other}T11:00:00.000Z`, `${other}T14:00:00.000Z`)).body.slots.map((s) => s.startsAt);
+    const lunch = (await find(`${other}T11:00:00.000Z`, `${other}T14:00:00.000Z`)).body.slots.map(
+      (s) => s.startsAt,
+    );
     expect(lunch.some((s) => s.includes('T12:'))).toBe(false);
     expect(lunch.some((s) => s.includes('T11:'))).toBe(true);
     const f = await feed(ravi);
@@ -414,7 +484,10 @@ describe('availability, booking links and the calendar', () => {
         durationOptions: [15, 60],
         minNoticeMinutes: 0,
         horizonDays: 30,
-        questions: [{ key: 'company', required: true }, { key: 'phone', required: false }],
+        questions: [
+          { key: 'company', required: true },
+          { key: 'phone', required: false },
+        ],
         category: 'discovery',
         cancelNoticeMinutes: 60,
       },
@@ -423,10 +496,15 @@ describe('availability, booking links and the calendar', () => {
     page = res.body;
     expect(page.slug).toMatch(/^intro-with-ravi-[a-z2-9]{6}$/);
     expect(page.durationOptions).toEqual([15, 30, 60]);
-    const again = await api<BookingPage>(h, 'POST', `/v1/booking-pages/${page.bookingPageId}/regenerate`, {
-      token: ravi.accessToken,
-      body: {},
-    });
+    const again = await api<BookingPage>(
+      h,
+      'POST',
+      `/v1/booking-pages/${page.bookingPageId}/regenerate`,
+      {
+        token: ravi.accessToken,
+        body: {},
+      },
+    );
     expect(again.body.slug).not.toBe(page.slug);
     expect((await api(h, 'GET', `/v1/book/${page.slug}`)).status).toBe(404);
     page = again.body;
@@ -434,20 +512,39 @@ describe('availability, booking links and the calendar', () => {
 
   it('clients book with required details; the meeting carries the client and goes to SampForce', async () => {
     received.length = 0;
-    const view = await api<{ durationOptions: number[]; questions: unknown[]; hostTimeZone: string }>(h, 'GET', `/v1/book/${page.slug}`);
+    const view = await api<{
+      durationOptions: number[];
+      questions: unknown[];
+      hostTimeZone: string;
+    }>(h, 'GET', `/v1/book/${page.slug}`);
     expect(view.body.durationOptions).toEqual([15, 30, 60]);
     const from = at(12, 0);
     const slots = (
-      await api<BookingSlotsResponse>(h, 'GET', `/v1/book/${page.slug}/slots?from=${from}&to=${plus(from, 1440)}&duration=60`)
+      await api<BookingSlotsResponse>(
+        h,
+        'GET',
+        `/v1/book/${page.slug}/slots?from=${from}&to=${plus(from, 1440)}&duration=60`,
+      )
     ).body.slots;
     expect(slots.length).toBeGreaterThan(0);
     expect(Date.parse(slots[0]!.endsAt) - Date.parse(slots[0]!.startsAt)).toBe(60 * 60_000);
     const missing = await api(h, 'POST', `/v1/book/${page.slug}`, {
-      body: { startsAt: slots[0]!.startsAt, name: 'Ana', email: 'ana@fabrikam.example', durationMinutes: 60 },
+      body: {
+        startsAt: slots[0]!.startsAt,
+        name: 'Ana',
+        email: 'ana@fabrikam.example',
+        durationMinutes: 60,
+      },
     });
     expect(missing.status).toBe(400);
     const bot = await api(h, 'POST', `/v1/book/${page.slug}`, {
-      body: { startsAt: slots[0]!.startsAt, name: 'Bot', email: 'b@x.example', company: 'X', website: 'spam.example' },
+      body: {
+        startsAt: slots[0]!.startsAt,
+        name: 'Bot',
+        email: 'b@x.example',
+        company: 'X',
+        website: 'spam.example',
+      },
     });
     expect(bot.status).toBe(400);
     const ok = await api<BookingConfirmation>(h, 'POST', `/v1/book/${page.slug}`, {
@@ -464,24 +561,43 @@ describe('availability, booking links and the calendar', () => {
     expect(ok.status).toBe(201);
     expect(ok.body.manageUrl).toMatch(/\/book\/manage\//);
     const taken = await api(h, 'POST', `/v1/book/${page.slug}`, {
-      body: { startsAt: slots[0]!.startsAt, name: 'Bo', email: 'bo@x.example', company: 'Y', durationMinutes: 60 },
+      body: {
+        startsAt: slots[0]!.startsAt,
+        name: 'Bo',
+        email: 'bo@x.example',
+        company: 'Y',
+        durationMinutes: 60,
+      },
     });
     expect(taken.status).toBe(409);
     const m = (await feed(ravi, '&q=fabrikam')).events[0]!;
     expect(m.calendar).toMatchObject({
       source: 'booking',
       category: 'discovery',
-      client: { name: 'Ana', email: 'ana@fabrikam.example', phone: '+91 98100 00000', company: 'Fabrikam' },
+      client: {
+        name: 'Ana',
+        email: 'ana@fabrikam.example',
+        phone: '+91 98100 00000',
+        company: 'Fabrikam',
+      },
       bookingPageId: page.bookingPageId,
     });
     expect(m.remindMinutes).toEqual([1440, 60, 15]);
     await deliver();
-    expect(received.some((r) => r.json.event === 'calendar.event.created' && r.json.data.eventId === m.meetingId)).toBe(true);
+    expect(
+      received.some(
+        (r) => r.json.event === 'calendar.event.created' && r.json.data.eventId === m.meetingId,
+      ),
+    ).toBe(true);
 
     // The client moves it, then cancels it, from their own link.
     const token = ok.body.manageUrl!.split('/book/manage/')[1]!;
     const managed = await api<ManagedBooking>(h, 'GET', `/v1/book/manage/${token}`);
-    expect(managed.body).toMatchObject({ canCancel: true, canReschedule: true, status: 'scheduled' });
+    expect(managed.body).toMatchObject({
+      canCancel: true,
+      canReschedule: true,
+      status: 'scheduled',
+    });
     const moved = await api<ManagedBooking>(h, 'POST', `/v1/book/manage/${token}/reschedule`, {
       body: { startsAt: slots[3]!.startsAt },
     });
@@ -508,9 +624,14 @@ describe('availability, booking links and the calendar', () => {
     expect(stats.body.sync.connected).toBe(true);
     expect(stats.body.bySource.length).toBeGreaterThanOrEqual(0);
 
-    const history = await api<{ title: string }[]>(h, 'GET', '/v1/schedule/history?email=ana@fabrikam.example', {
-      token: ravi.accessToken,
-    });
+    const history = await api<{ title: string }[]>(
+      h,
+      'GET',
+      '/v1/schedule/history?email=ana@fabrikam.example',
+      {
+        token: ravi.accessToken,
+      },
+    );
     expect(history.body).toHaveLength(1);
 
     const csv = await fetch(
@@ -532,14 +653,22 @@ describe('availability, booking links and the calendar', () => {
     const start = at(2, 10);
     const res = await api<Meeting>(h, 'POST', '/v1/meetings', {
       token: owner.accessToken,
-      body: { title: 'Old call', startsAt: start, endsAt: plus(start, 30), attendeeIds: [ravi.user.userId] },
+      body: {
+        title: 'Old call',
+        startsAt: start,
+        endsAt: plus(start, 30),
+        attendeeIds: [ravi.user.userId],
+      },
     });
-    await db
-      .collection('meetings')
-      .updateOne(
-        { _id: res.body.meetingId as never },
-        { $set: { startsAt: new Date(Date.now() - 3 * 3600_000), endsAt: new Date(Date.now() - 2 * 3600_000) } },
-      );
+    await db.collection('meetings').updateOne(
+      { _id: res.body.meetingId as never },
+      {
+        $set: {
+          startsAt: new Date(Date.now() - 3 * 3600_000),
+          endsAt: new Date(Date.now() - 2 * 3600_000),
+        },
+      },
+    );
     expect(await h.app.get(CalendarService).sweepOutcomes()).toBeGreaterThan(0);
     let m = (await feed(owner)).events.find((e) => e.meetingId === res.body.meetingId)!;
     expect(m.calendar?.state).toBe('missed');

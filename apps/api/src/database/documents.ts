@@ -501,7 +501,11 @@ export interface MeetingCalDoc {
   } | null;
   /** Grows with every change reported to SampForce. */
   revision: number;
-  sync: { state: 'synced' | 'pending' | 'failed' | 'action_required' | 'off'; at: Date | null; error: string | null };
+  sync: {
+    state: 'synced' | 'pending' | 'failed' | 'action_required' | 'off';
+    at: Date | null;
+    error: string | null;
+  };
   bookingPageId: string | null;
   followUpOf: string | null;
 }

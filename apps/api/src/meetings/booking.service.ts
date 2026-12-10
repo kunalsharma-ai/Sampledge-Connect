@@ -322,7 +322,14 @@ export class BookingService {
   }
 
   /** Free slots, minus days where this link already has its most bookings for a host. */
-  private async free(p: BookingPageDoc, from: Date, to: Date, duration: number, exact = false, ignoreMeetingId?: string) {
+  private async free(
+    p: BookingPageDoc,
+    from: Date,
+    to: Date,
+    duration: number,
+    exact = false,
+    ignoreMeetingId?: string,
+  ) {
     const { slots } = await this.meetings.freeSlots(p.tenantId, p.hostIds, {
       durationMinutes: duration,
       from,
@@ -377,16 +384,24 @@ export class BookingService {
   async book(slug: string, input: unknown): Promise<BookingConfirmation> {
     const req = parse(CreateBookingSchema, input);
     // Anti-spam: the hidden "website" field is only ever filled in by bots.
-    if (req.website) throw new AppError('VALIDATION_FAILED', 'That time is not available. Pick another.');
+    if (req.website)
+      throw new AppError('VALIDATION_FAILED', 'That time is not available. Pick another.');
     const p = await this.page(slug);
     for (const q of p.questions ?? DEFAULT_QUESTIONS)
       if (q.required && !req[q.key])
-        throw new AppError('VALIDATION_FAILED', `Please fill in your ${q.key === 'purpose' ? 'meeting purpose' : q.key}`);
+        throw new AppError(
+          'VALIDATION_FAILED',
+          `Please fill in your ${q.key === 'purpose' ? 'meeting purpose' : q.key}`,
+        );
     const duration = this.duration(p, req.durationMinutes);
     const start = new Date(req.startsAt);
     const end = new Date(start.getTime() + duration * 60_000);
     const w = this.window(p);
-    if (start < w.opens || start > w.closes || start.getTime() % (this.step(duration) * 60_000) !== 0)
+    if (
+      start < w.opens ||
+      start > w.closes ||
+      start.getTime() % (this.step(duration) * 60_000) !== 0
+    )
       throw new AppError('VALIDATION_FAILED', 'That time is not available. Pick another.');
 
     // One lock per host and minute, so two links sharing a host can't book the same time.
@@ -516,7 +531,8 @@ export class BookingService {
   async cancelByClient(token: string, input: unknown): Promise<ManagedBooking> {
     const { reason } = parse(CancelBookingSchema, input ?? {});
     const state = await this.manage(token);
-    if (!state.canCancel) throw new AppError('CONFLICT', state.reason ?? 'This booking can’t be cancelled now');
+    if (!state.canCancel)
+      throw new AppError('CONFLICT', state.reason ?? 'This booking can’t be cancelled now');
     const { meeting: m, guest } = await this.managed(token);
     const ctx = await this.contextFor(m.tenantId, m.organizerId);
     if (reason)

@@ -105,7 +105,11 @@ export function CalendarScreen({
   const [source, setSource] = React.useState('');
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [selected, setSelected] = React.useState<string | null>(null);
-  const [creating, setCreating] = React.useState<null | { startsAt?: Date; followUp?: Meeting; editing?: Meeting }>(null);
+  const [creating, setCreating] = React.useState<null | {
+    startsAt?: Date;
+    followUp?: Meeting;
+    editing?: Meeting;
+  }>(null);
   const [availabilityOpen, setAvailabilityOpen] = React.useState(false);
   const [bookingOpen, setBookingOpen] = React.useState(false);
   const [blockOpen, setBlockOpen] = React.useState(false);
@@ -142,19 +146,68 @@ export function CalendarScreen({
   };
   const onBlock = (b: CalendarBlock) => {
     if (b.source === 'sampforce') return;
-    if (window.confirm(`Remove the block “${b.title}”?`)) void api.deleteBlock(b.blockId).then(() => refresh(), () => undefined);
+    if (window.confirm(`Remove the block “${b.title}”?`))
+      void api.deleteBlock(b.blockId).then(
+        () => refresh(),
+        () => undefined,
+      );
   };
 
   const cards = [
-    { label: 'Scheduled this month', value: stats?.total, icon: CalendarRange, tone: 'from-indigo-500/20 to-indigo-500/5 text-indigo-500' },
-    { label: 'Today', value: stats?.today, icon: CalendarDays, tone: 'from-sky-500/20 to-sky-500/5 text-sky-500' },
-    { label: 'Upcoming', value: stats?.upcoming, icon: CalendarClock, tone: 'from-violet-500/20 to-violet-500/5 text-violet-500' },
-    { label: 'Completed', value: stats?.completed, icon: CheckCircle2, tone: 'from-blue-500/20 to-blue-500/5 text-blue-500' },
-    { label: 'Pending confirmation', value: stats?.pending, icon: Hourglass, tone: 'from-amber-400/25 to-amber-400/5 text-amber-500' },
-    { label: 'Rescheduled', value: stats?.rescheduled, icon: Repeat2, tone: 'from-orange-500/20 to-orange-500/5 text-orange-500' },
-    { label: 'Cancelled', value: stats?.cancelled, icon: CalendarX2, tone: 'from-rose-500/20 to-rose-500/5 text-rose-500' },
-    { label: 'Missed', value: stats?.missed, icon: UserX, tone: 'from-slate-400/25 to-slate-400/5 text-slate-500' },
-    { label: 'Free slots · next 7 days', value: stats?.availableSlots, icon: Sparkles, tone: 'from-emerald-500/20 to-emerald-500/5 text-emerald-500' },
+    {
+      label: 'Scheduled this month',
+      value: stats?.total,
+      icon: CalendarRange,
+      tone: 'from-indigo-500/20 to-indigo-500/5 text-indigo-500',
+    },
+    {
+      label: 'Today',
+      value: stats?.today,
+      icon: CalendarDays,
+      tone: 'from-sky-500/20 to-sky-500/5 text-sky-500',
+    },
+    {
+      label: 'Upcoming',
+      value: stats?.upcoming,
+      icon: CalendarClock,
+      tone: 'from-violet-500/20 to-violet-500/5 text-violet-500',
+    },
+    {
+      label: 'Completed',
+      value: stats?.completed,
+      icon: CheckCircle2,
+      tone: 'from-blue-500/20 to-blue-500/5 text-blue-500',
+    },
+    {
+      label: 'Pending confirmation',
+      value: stats?.pending,
+      icon: Hourglass,
+      tone: 'from-amber-400/25 to-amber-400/5 text-amber-500',
+    },
+    {
+      label: 'Rescheduled',
+      value: stats?.rescheduled,
+      icon: Repeat2,
+      tone: 'from-orange-500/20 to-orange-500/5 text-orange-500',
+    },
+    {
+      label: 'Cancelled',
+      value: stats?.cancelled,
+      icon: CalendarX2,
+      tone: 'from-rose-500/20 to-rose-500/5 text-rose-500',
+    },
+    {
+      label: 'Missed',
+      value: stats?.missed,
+      icon: UserX,
+      tone: 'from-slate-400/25 to-slate-400/5 text-slate-500',
+    },
+    {
+      label: 'Free slots · next 7 days',
+      value: stats?.availableSlots,
+      icon: Sparkles,
+      tone: 'from-emerald-500/20 to-emerald-500/5 text-emerald-500',
+    },
   ];
   const maxDay = Math.max(1, ...(stats?.byDay.map((d) => d.count) ?? [1]));
 
@@ -171,27 +224,58 @@ export function CalendarScreen({
             data-testid="sync-chip"
             className={cn(
               'hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-meta font-medium ring-1 lg:flex',
-              stats.sync.failed ? 'text-danger ring-danger/40' : stats.sync.pending ? 'text-warning ring-warning/40' : 'text-success ring-success/40',
+              stats.sync.failed
+                ? 'text-danger ring-danger/40'
+                : stats.sync.pending
+                  ? 'text-warning ring-warning/40'
+                  : 'text-success ring-success/40',
             )}
             title="SampForce calendar sync"
           >
             <RefreshCw className="size-3.5" />
-            SampForce · {stats.sync.failed ? `${stats.sync.failed} failed` : stats.sync.pending ? 'syncing' : 'synced'} · {ago(stats.sync.lastSuccessAt)}
+            SampForce ·{' '}
+            {stats.sync.failed
+              ? `${stats.sync.failed} failed`
+              : stats.sync.pending
+                ? 'syncing'
+                : 'synced'}{' '}
+            · {ago(stats.sync.lastSuccessAt)}
           </span>
         ) : null}
         <div className="flex-1" />
         {!online ? <Badge tone="warning">Offline</Badge> : null}
-        <Button variant="secondary" size="sm" onClick={() => setBookingOpen(true)} disabled={!online}>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => setBookingOpen(true)}
+          disabled={!online}
+        >
           <Link2 /> <span className="hidden md:inline">Booking links</span>
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => setBlockOpen(true)} disabled={!online} aria-label="Block time">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setBlockOpen(true)}
+          disabled={!online}
+          aria-label="Block time"
+        >
           <Ban /> <span className="hidden lg:inline">Block time</span>
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => setAvailabilityOpen(true)} aria-label="Availability">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setAvailabilityOpen(true)}
+          aria-label="Availability"
+        >
           <Settings2 /> <span className="hidden lg:inline">Availability</span>
         </Button>
         <div className="relative">
-          <Button variant="ghost" size="sm" onClick={() => setExportOpen((o) => !o)} aria-label="Export">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setExportOpen((o) => !o)}
+            aria-label="Export"
+          >
             <Download /> <span className="hidden lg:inline">Export</span>
           </Button>
           {exportOpen ? (
@@ -206,7 +290,9 @@ export function CalendarScreen({
                   className="block w-full rounded-md px-3 py-2 text-left text-label hover:bg-surface-raised"
                 >
                   {k === 'ics' ? 'Calendar file (.ics)' : 'Spreadsheet (.csv)'}
-                  <span className="block text-meta font-normal text-text-subtle">What this view shows</span>
+                  <span className="block text-meta font-normal text-text-subtle">
+                    What this view shows
+                  </span>
                 </button>
               ))}
               <button
@@ -217,7 +303,9 @@ export function CalendarScreen({
                 className="block w-full rounded-md px-3 py-2 text-left text-label hover:bg-surface-raised"
               >
                 PDF summary
-                <span className="block text-meta font-normal text-text-subtle">Print or save as PDF</span>
+                <span className="block text-meta font-normal text-text-subtle">
+                  Print or save as PDF
+                </span>
               </button>
             </div>
           ) : null}
@@ -230,7 +318,11 @@ export function CalendarScreen({
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Statistics */}
-          <section aria-label="Meeting statistics" className="shrink-0 border-b border-border px-4 py-3 sm:px-6" data-testid="cal-stats">
+          <section
+            aria-label="Meeting statistics"
+            className="shrink-0 border-b border-border px-4 py-3 sm:px-6"
+            data-testid="cal-stats"
+          >
             <div className="flex gap-2 overflow-x-auto pb-1">
               {cards.map((c, i) => {
                 const Icon = c.icon;
@@ -240,26 +332,46 @@ export function CalendarScreen({
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.03 }}
-                    className={cn('min-w-[132px] flex-1 rounded-xl border border-border bg-gradient-to-br p-3 shadow-sm', c.tone)}
+                    className={cn(
+                      'min-w-[104px] flex-1 rounded-xl border border-border bg-gradient-to-br px-3 py-2.5 shadow-sm',
+                      c.tone,
+                    )}
                   >
                     <Icon className="size-4" />
-                    <p className="mt-1.5 font-display text-[22px] font-semibold leading-none text-text tabular-nums">{c.value ?? '–'}</p>
+                    <p className="mt-1.5 font-display text-[22px] font-semibold leading-none text-text tabular-nums">
+                      {c.value ?? '–'}
+                    </p>
                     <p className="mt-1 text-[11px] leading-tight text-text-muted">{c.label}</p>
                   </motion.div>
                 );
               })}
-              <div className="hidden min-w-[220px] flex-[2] rounded-xl border border-border bg-surface/60 p-3 shadow-sm xl:block">
-                <p className="text-[11px] text-text-muted">Meetings per day · {anchor.toLocaleDateString(undefined, { month: 'long' })}</p>
+              <div className="hidden min-w-[220px] flex-[2] rounded-xl border border-border bg-surface/60 p-3 shadow-sm 2xl:block">
+                <p className="text-[11px] text-text-muted">
+                  Meetings per day · {anchor.toLocaleDateString(undefined, { month: 'long' })}
+                </p>
                 <div className="mt-2 flex h-12 items-end gap-[2px]" aria-hidden>
-                  {[...Array(new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate())].map((_, i) => {
+                  {[
+                    ...Array(new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate()),
+                  ].map((_, i) => {
                     const key = `${anchor.getFullYear()}-${String(anchor.getMonth() + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
                     const n = stats?.byDay.find((d) => d.date === key)?.count ?? 0;
-                    return <span key={i} className="flex-1 rounded-t bg-gradient-to-t from-indigo-500 to-violet-400" style={{ height: `${Math.max(4, (n / maxDay) * 100)}%`, opacity: n ? 1 : 0.18 }} />;
+                    return (
+                      <span
+                        key={i}
+                        className="flex-1 rounded-t bg-gradient-to-t from-indigo-500 to-violet-400"
+                        style={{
+                          height: `${Math.max(4, (n / maxDay) * 100)}%`,
+                          opacity: n ? 1 : 0.18,
+                        }}
+                      />
+                    );
                   })}
                 </div>
                 <p className="mt-1 flex gap-3 text-[11px] text-text-subtle">
                   {stats?.bySource.map((s) => (
-                    <span key={s.source}>{CALENDAR_SOURCE_LABELS[s.source]} {s.count}</span>
+                    <span key={s.source}>
+                      {CALENDAR_SOURCE_LABELS[s.source]} {s.count}
+                    </span>
                   ))}
                 </p>
               </div>
@@ -269,15 +381,30 @@ export function CalendarScreen({
           {/* Toolbar */}
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2 sm:px-6">
             <div className="flex items-center gap-1">
-              <button className="rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text" aria-label="Previous" onClick={() => setAnchor((a) => stepView(view, a, -1))}>
+              <button
+                className="rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text"
+                aria-label="Previous"
+                onClick={() => setAnchor((a) => stepView(view, a, -1))}
+              >
                 <ChevronLeft className="size-4" />
               </button>
-              <Button variant="secondary" size="sm" onClick={() => setAnchor(new Date())}>Today</Button>
-              <button className="rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text" aria-label="Next" onClick={() => setAnchor((a) => stepView(view, a, 1))}>
+              <Button variant="secondary" size="sm" onClick={() => setAnchor(new Date())}>
+                Today
+              </Button>
+              <button
+                className="rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text"
+                aria-label="Next"
+                onClick={() => setAnchor((a) => stepView(view, a, 1))}
+              >
                 <ChevronRight className="size-4" />
               </button>
             </div>
-            <p className="min-w-0 truncate font-display text-label text-text" data-testid="range-title">{rangeTitle(view, anchor)}</p>
+            <p
+              className="min-w-0 truncate font-display text-label text-text"
+              data-testid="range-title"
+            >
+              {rangeTitle(view, anchor)}
+            </p>
             <div className="flex-1" />
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
@@ -289,17 +416,31 @@ export function CalendarScreen({
                 className="h-8 w-56 rounded-md border border-border bg-surface-sunken pl-8 pr-2 text-meta text-text placeholder:text-text-subtle focus:border-accent focus:outline-none"
               />
             </div>
-            <Button variant={filtered ? 'primary' : 'ghost'} size="sm" onClick={() => setFiltersOpen((o) => !o)} aria-expanded={filtersOpen}>
+            <Button
+              variant={filtered ? 'primary' : 'ghost'}
+              size="sm"
+              onClick={() => setFiltersOpen((o) => !o)}
+              aria-expanded={filtersOpen}
+            >
               <SlidersHorizontal /> Filters
             </Button>
-            <div className="flex rounded-lg border border-border bg-surface-sunken p-0.5" role="tablist" aria-label="Calendar view">
+            <div
+              className="flex rounded-lg border border-border bg-surface-sunken p-0.5"
+              role="tablist"
+              aria-label="Calendar view"
+            >
               {VIEWS.map((v) => (
                 <button
                   key={v.id}
                   role="tab"
                   aria-selected={view === v.id}
                   onClick={() => setView(v.id)}
-                  className={cn('rounded-md px-2.5 py-1 text-meta font-medium transition-colors', view === v.id ? 'bg-surface text-text shadow-sm' : 'text-text-muted hover:text-text')}
+                  className={cn(
+                    'rounded-md px-2.5 py-1 text-meta font-medium transition-colors',
+                    view === v.id
+                      ? 'bg-surface text-text shadow-sm'
+                      : 'text-text-muted hover:text-text',
+                  )}
                 >
                   {v.label}
                 </button>
@@ -309,7 +450,12 @@ export function CalendarScreen({
 
           <AnimatePresence initial={false}>
             {filtersOpen ? (
-              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="shrink-0 overflow-hidden border-b border-border bg-surface-sunken/40">
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                className="shrink-0 overflow-hidden border-b border-border bg-surface-sunken/40"
+              >
                 <div className="flex flex-wrap items-center gap-2 px-4 py-2 sm:px-6">
                   <span className="text-meta text-text-subtle">Status</span>
                   {CALENDAR_DISPLAY_STATUSES.map((s) => (
@@ -317,30 +463,69 @@ export function CalendarScreen({
                       key={s}
                       aria-pressed={status === s}
                       onClick={() => setStatus((x) => (x === s ? '' : s))}
-                      className={cn('flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-meta', status === s ? 'border-accent bg-accent-soft text-text' : 'border-border text-text-muted hover:text-text')}
+                      className={cn(
+                        'flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-meta',
+                        status === s
+                          ? 'border-accent bg-accent-soft text-text'
+                          : 'border-border text-text-muted hover:text-text',
+                      )}
                     >
-                      <span className={cn('size-2 rounded-full', STATUS_STYLE[s].dot)} /> {CALENDAR_STATUS_LABELS[s]}
+                      <span className={cn('size-2 rounded-full', STATUS_STYLE[s].dot)} />{' '}
+                      {CALENDAR_STATUS_LABELS[s]}
                     </button>
                   ))}
                   <span className="ml-2 text-meta text-text-subtle">Type</span>
-                  <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Meeting type" className="h-7 rounded-md border border-border bg-surface px-2 text-meta text-text">
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    aria-label="Meeting type"
+                    className="h-7 rounded-md border border-border bg-surface px-2 text-meta text-text"
+                  >
                     <option value="">All types</option>
-                    {categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
                   </select>
                   <span className="ml-2 text-meta text-text-subtle">Source</span>
-                  <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Source" className="h-7 rounded-md border border-border bg-surface px-2 text-meta text-text">
+                  <select
+                    value={source}
+                    onChange={(e) => setSource(e.target.value)}
+                    aria-label="Source"
+                    className="h-7 rounded-md border border-border bg-surface px-2 text-meta text-text"
+                  >
                     <option value="">Everywhere</option>
-                    {CALENDAR_SOURCES.map((s) => <option key={s} value={s}>{CALENDAR_SOURCE_LABELS[s]}</option>)}
+                    {CALENDAR_SOURCES.map((s) => (
+                      <option key={s} value={s}>
+                        {CALENDAR_SOURCE_LABELS[s]}
+                      </option>
+                    ))}
                   </select>
                   {filtered ? (
-                    <Button variant="link" size="sm" onClick={() => { setQ(''); setCategory(''); setStatus(''); setSource(''); }}>Clear</Button>
+                    <Button
+                      variant="link"
+                      size="sm"
+                      onClick={() => {
+                        setQ('');
+                        setCategory('');
+                        setStatus('');
+                        setSource('');
+                      }}
+                    >
+                      Clear
+                    </Button>
                   ) : null}
                 </div>
               </motion.div>
             ) : null}
           </AnimatePresence>
 
-          {error && online ? <p className="border-b border-danger/30 bg-danger/10 px-6 py-2 text-meta text-danger">{error}</p> : null}
+          {error && online ? (
+            <p className="border-b border-danger/30 bg-danger/10 px-6 py-2 text-meta text-danger">
+              {error}
+            </p>
+          ) : null}
           {feed ? (
             <CalendarViews
               view={view}
@@ -358,9 +543,14 @@ export function CalendarScreen({
           )}
           <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-border px-4 py-1.5 text-[11px] text-text-subtle sm:px-6">
             {CALENDAR_DISPLAY_STATUSES.map((s) => (
-              <span key={s} className="flex items-center gap-1"><span className={cn('size-2 rounded-full', STATUS_STYLE[s].dot)} />{CALENDAR_STATUS_LABELS[s]}</span>
+              <span key={s} className="flex items-center gap-1">
+                <span className={cn('size-2 rounded-full', STATUS_STYLE[s].dot)} />
+                {CALENDAR_STATUS_LABELS[s]}
+              </span>
             ))}
-            <span className="flex items-center gap-1"><Clock4 className="size-3" /> Double-click a time to schedule</span>
+            <span className="flex items-center gap-1">
+              <Clock4 className="size-3" /> Double-click a time to schedule
+            </span>
           </div>
         </div>
 
@@ -380,7 +570,15 @@ export function CalendarScreen({
                 setSelected(m.meetingId);
               }}
               onEdit={(m) => setCreating({ editing: m })}
-              onFollowUp={(m) => setCreating({ followUp: m, startsAt: addDays(startOfDay(new Date(Math.max(Date.now(), Date.parse(m.startsAt)))), 7) })}
+              onFollowUp={(m) =>
+                setCreating({
+                  followUp: m,
+                  startsAt: addDays(
+                    startOfDay(new Date(Math.max(Date.now(), Date.parse(m.startsAt)))),
+                    7,
+                  ),
+                })
+              }
               onOpenConversation={onOpenConversation}
             />
           ) : null}
@@ -403,9 +601,28 @@ export function CalendarScreen({
           setSelected(m.meetingId);
         }}
       />
-      <AvailabilityDialog open={availabilityOpen} onOpenChange={setAvailabilityOpen} prefs={prefs} onSaved={(p) => { setPrefs(p); void refresh(); }} />
-      <BlockTimeDialog open={blockOpen} onOpenChange={setBlockOpen} isAdmin={isAdmin} initial={view === 'day' ? anchor : undefined} onDone={() => void refresh()} />
-      <BookingPagesDialog open={bookingOpen} onOpenChange={setBookingOpen} me={me} directory={directory} />
+      <AvailabilityDialog
+        open={availabilityOpen}
+        onOpenChange={setAvailabilityOpen}
+        prefs={prefs}
+        onSaved={(p) => {
+          setPrefs(p);
+          void refresh();
+        }}
+      />
+      <BlockTimeDialog
+        open={blockOpen}
+        onOpenChange={setBlockOpen}
+        isAdmin={isAdmin}
+        initial={view === 'day' ? anchor : undefined}
+        onDone={() => void refresh()}
+      />
+      <BookingPagesDialog
+        open={bookingOpen}
+        onOpenChange={setBookingOpen}
+        me={me}
+        directory={directory}
+      />
     </main>
   );
 }

@@ -246,7 +246,10 @@ export const CalendarPrefsSchema = z.object({
   bufferMinutes: z.number().int().min(0).max(120).default(0),
   defaultDurationMinutes: z.number().int().min(5).max(480).default(30),
   /** Reminders for new meetings (minutes before). */
-  reminders: z.array(z.number().int().min(0).max(1440)).max(MAX_MEETING_REMINDERS).default([60, 15]),
+  reminders: z
+    .array(z.number().int().min(0).max(1440))
+    .max(MAX_MEETING_REMINDERS)
+    .default([60, 15]),
   /** Own categories, on top of the default ones. */
   categories: z.array(CalendarCategorySchema).max(30).default([]),
   /** Remind about missed or unrecorded outcomes, and offer a follow-up. */
@@ -339,9 +342,11 @@ export interface CalendarHistoryItem {
 }
 
 /** Works out what the calendar shows for a meeting. */
-export function calendarStatus(
-  m: { status: 'scheduled' | 'cancelled'; endsAt: string; calendar?: MeetingCalendarInfo | null },
-): CalendarDisplayStatus {
+export function calendarStatus(m: {
+  status: 'scheduled' | 'cancelled';
+  endsAt: string;
+  calendar?: MeetingCalendarInfo | null;
+}): CalendarDisplayStatus {
   if (m.status === 'cancelled') return 'cancelled';
   const c = m.calendar;
   if (c?.state === 'completed') return 'completed';
@@ -354,7 +359,10 @@ export function calendarStatus(
 export function calendarCategories(prefs?: Pick<CalendarPrefs, 'categories'> | null) {
   const own = prefs?.categories ?? [];
   const ids = new Set(own.map((c) => c.id));
-  return [...DEFAULT_CALENDAR_CATEGORIES.filter((c) => !ids.has(c.id)), ...own] as CalendarCategory[];
+  return [
+    ...DEFAULT_CALENDAR_CATEGORIES.filter((c) => !ids.has(c.id)),
+    ...own,
+  ] as CalendarCategory[];
 }
 
 // ---------- booking links (extra settings; see booking.ts) ----------
@@ -527,7 +535,9 @@ export const SampforceEventPutSchema = z
     revision: z.number().int().nonnegative().nullish(),
     location: z.string().max(300).nullish(),
     type: z.string().max(60).nullish(),
-    company: z.object({ name: z.string().max(200).nullish(), domain: z.string().max(200).nullish() }).nullish(),
+    company: z
+      .object({ name: z.string().max(200).nullish(), domain: z.string().max(200).nullish() })
+      .nullish(),
     calendar: z.string().max(254).nullish(),
     media: z.enum(['audio', 'video']).nullish(),
   })
@@ -543,7 +553,10 @@ export const SampforceBlockPutSchema = z
     title: z.string().max(300).nullish(),
     /** Email of one person, or empty for the whole company. */
     person: z.string().max(254).nullish(),
-    source: z.object({ app: z.string().nullish(), type: z.string().nullish() }).passthrough().nullish(),
+    source: z
+      .object({ app: z.string().nullish(), type: z.string().nullish() })
+      .passthrough()
+      .nullish(),
   })
   .passthrough();
 
@@ -572,4 +585,3 @@ export const SAMPFORCE_WEBHOOK_EVENTS = [
   'ping',
 ] as const;
 export type SampforceWebhookEvent = (typeof SAMPFORCE_WEBHOOK_EVENTS)[number];
-

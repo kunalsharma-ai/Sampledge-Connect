@@ -14,6 +14,7 @@ import {
 import {
   INTEGRATION_CATEGORIES,
   INTEGRATION_CATEGORY_LABELS,
+  SAMPFORCE_PROVIDER_ID,
   type IntegrationFieldDef,
   type IntegrationTestResult,
   type IntegrationView,
@@ -22,6 +23,7 @@ import { Badge, Button, Field, Input, StateView, cn, useToast } from '@sampledge
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { SampledgeModulePanel } from './sampledge-module-panel';
+import { SampforcePanel } from './calendar/sampforce-panel';
 import { useTenantChange } from '@/lib/engine';
 import { FeatureHelp } from '../feature-help';
 
@@ -475,6 +477,7 @@ export function IntegrationDetail({
           {p.category === 'sampledge' ? (
             <SampledgeModulePanel providerId={p.id} online={online} onSettingsChanged={onReload} />
           ) : null}
+          {p.id === SAMPFORCE_PROVIDER_ID ? <SampforcePanel online={online} /> : null}
         </>
       )}
     </div>

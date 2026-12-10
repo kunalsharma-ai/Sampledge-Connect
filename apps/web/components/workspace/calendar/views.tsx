@@ -19,7 +19,11 @@ import {
 const HOUR_PX = 52;
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric' });
-const longDayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+const longDayFmt = new Intl.DateTimeFormat(undefined, {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
 const monthFmt = new Intl.DateTimeFormat(undefined, { month: 'long' });
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -84,10 +88,14 @@ function EventChip({
       style={{ background: `${color}22`, borderLeft: `3px solid ${color}` }}
     >
       <StatusDot m={m} />
-      {!compact ? <span className="shrink-0 tabular-nums text-text-muted">{fmtTime(m.startsAt)}</span> : null}
+      {!compact ? (
+        <span className="shrink-0 tabular-nums text-text-muted">{fmtTime(m.startsAt)}</span>
+      ) : null}
       <span className="truncate font-medium text-text">{m.title}</span>
       {sync === 'failed' || sync === 'action_required' ? (
-        <span className="ml-auto text-danger" title="SampForce sync failed">!</span>
+        <span className="ml-auto text-danger" title="SampForce sync failed">
+          !
+        </span>
       ) : null}
     </button>
   );
@@ -128,8 +136,20 @@ function layout(list: Meeting[]): Placed[] {
   return out;
 }
 
-function TimeGrid({ view, anchor, feed, categories, selected, onSelect, onCreateAt, onBlock }: ViewProps) {
-  const days = view === 'day' ? [startOfDay(anchor)] : [...Array(7)].map((_, i) => addDays(startOfWeek(anchor), i));
+function TimeGrid({
+  view,
+  anchor,
+  feed,
+  categories,
+  selected,
+  onSelect,
+  onCreateAt,
+  onBlock,
+}: ViewProps) {
+  const days =
+    view === 'day'
+      ? [startOfDay(anchor)]
+      : [...Array(7)].map((_, i) => addDays(startOfWeek(anchor), i));
   const scroller = React.useRef<HTMLDivElement>(null);
   const [now, setNow] = React.useState(() => new Date());
   React.useEffect(() => {
@@ -143,8 +163,10 @@ function TimeGrid({ view, anchor, feed, categories, selected, onSelect, onCreate
   const holidaysOn = (d: Date) => feed.holidays.filter((h) => h.date === dayKey(d));
   const allDayBlocks = (d: Date) =>
     feed.blocks.filter(
-      (b) => (b.allDay || Date.parse(b.endsAt) - Date.parse(b.startsAt) >= 86_400_000) &&
-        Date.parse(b.startsAt) < addDays(d, 1).getTime() && Date.parse(b.endsAt) > d.getTime(),
+      (b) =>
+        (b.allDay || Date.parse(b.endsAt) - Date.parse(b.startsAt) >= 86_400_000) &&
+        Date.parse(b.startsAt) < addDays(d, 1).getTime() &&
+        Date.parse(b.endsAt) > d.getTime(),
     );
   const hasTop = days.some((d) => holidaysOn(d).length || allDayBlocks(d).length);
 
@@ -154,8 +176,16 @@ function TimeGrid({ view, anchor, feed, categories, selected, onSelect, onCreate
         {days.map((d) => {
           const today = sameDay(d, now);
           return (
-            <div key={d.toISOString()} className="flex-1 border-l border-border/60 px-2 py-2 text-center">
-              <p className={cn('text-meta uppercase tracking-wide', today ? 'text-accent' : 'text-text-subtle')}>
+            <div
+              key={d.toISOString()}
+              className="flex-1 border-l border-border/60 px-2 py-2 text-center"
+            >
+              <p
+                className={cn(
+                  'text-meta uppercase tracking-wide',
+                  today ? 'text-accent' : 'text-text-subtle',
+                )}
+              >
                 {d.toLocaleDateString(undefined, { weekday: 'short' })}
               </p>
               <p
@@ -173,14 +203,23 @@ function TimeGrid({ view, anchor, feed, categories, selected, onSelect, onCreate
       {hasTop ? (
         <div className="flex border-b border-border pl-14">
           {days.map((d) => (
-            <div key={d.toISOString()} className="flex min-h-7 flex-1 flex-col gap-0.5 border-l border-border/60 p-1">
+            <div
+              key={d.toISOString()}
+              className="flex min-h-7 flex-1 flex-col gap-0.5 border-l border-border/60 p-1"
+            >
               {holidaysOn(d).map((h) => (
-                <span key={h.date} className="flex items-center gap-1 truncate rounded bg-rose-500/15 px-1.5 py-0.5 text-[11px] font-medium text-rose-600 dark:text-rose-300">
+                <span
+                  key={h.date}
+                  className="flex items-center gap-1 truncate rounded bg-rose-500/15 px-1.5 py-0.5 text-[11px] font-medium text-rose-600 dark:text-rose-300"
+                >
                   <Palmtree className="size-3" /> {h.label}
                 </span>
               ))}
               {allDayBlocks(d).map((b) => (
-                <span key={b.blockId} className="flex items-center gap-1 truncate rounded bg-surface-raised px-1.5 py-0.5 text-[11px] text-text-muted">
+                <span
+                  key={b.blockId}
+                  className="flex items-center gap-1 truncate rounded bg-surface-raised px-1.5 py-0.5 text-[11px] text-text-muted"
+                >
                   <Ban className="size-3" /> {b.title}
                 </span>
               ))}
@@ -188,25 +227,44 @@ function TimeGrid({ view, anchor, feed, categories, selected, onSelect, onCreate
           ))}
         </div>
       ) : null}
-      <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto" data-testid="time-grid">
+      <div
+        ref={scroller}
+        className="relative min-h-0 flex-1 overflow-y-auto"
+        data-testid="time-grid"
+      >
         <div className="relative flex" style={{ height: HOUR_PX * 24 }}>
           <div className="w-14 shrink-0">
             {[...Array(24)].map((_, h) => (
-              <div key={h} className="relative text-right text-[11px] text-text-subtle" style={{ height: HOUR_PX }}>
-                <span className="absolute -top-2 right-2">{h === 0 ? '' : timeFmt.format(new Date(2026, 0, 1, h))}</span>
+              <div
+                key={h}
+                className="relative text-right text-[11px] text-text-subtle"
+                style={{ height: HOUR_PX }}
+              >
+                <span className="absolute -top-2 right-2">
+                  {h === 0 ? '' : timeFmt.format(new Date(2026, 0, 1, h))}
+                </span>
               </div>
             ))}
           </div>
           {days.map((d) => {
             const dayStart = d.getTime();
             const dayEnd = addDays(d, 1).getTime();
-            const events = feed.events.filter((m) => Date.parse(m.startsAt) < dayEnd && Date.parse(m.endsAt) > dayStart);
-            const blocks = feed.blocks.filter(
-              (b) => !b.allDay && Date.parse(b.startsAt) < dayEnd && Date.parse(b.endsAt) > dayStart,
+            const events = feed.events.filter(
+              (m) => Date.parse(m.startsAt) < dayEnd && Date.parse(m.endsAt) > dayStart,
             );
-            const top = (iso: string) => ((Math.max(Date.parse(iso), dayStart) - dayStart) / 3_600_000) * HOUR_PX;
+            const blocks = feed.blocks.filter(
+              (b) =>
+                !b.allDay && Date.parse(b.startsAt) < dayEnd && Date.parse(b.endsAt) > dayStart,
+            );
+            const top = (iso: string) =>
+              ((Math.max(Date.parse(iso), dayStart) - dayStart) / 3_600_000) * HOUR_PX;
             const height = (a: string, b: string) =>
-              Math.max(18, ((Math.min(Date.parse(b), dayEnd) - Math.max(Date.parse(a), dayStart)) / 3_600_000) * HOUR_PX);
+              Math.max(
+                18,
+                ((Math.min(Date.parse(b), dayEnd) - Math.max(Date.parse(a), dayStart)) /
+                  3_600_000) *
+                  HOUR_PX,
+              );
             return (
               <div
                 key={d.toISOString()}
@@ -221,7 +279,13 @@ function TimeGrid({ view, anchor, feed, categories, selected, onSelect, onCreate
                   <div key={h} className="border-b border-border/40" style={{ height: HOUR_PX }} />
                 ))}
                 {blocks.map((b) => (
-                  <BlockBox key={b.blockId} b={b} top={top(b.startsAt)} height={height(b.startsAt, b.endsAt)} onClick={onBlock ? () => onBlock(b) : undefined} />
+                  <BlockBox
+                    key={b.blockId}
+                    b={b}
+                    top={top(b.startsAt)}
+                    height={height(b.startsAt, b.endsAt)}
+                    onClick={onBlock ? () => onBlock(b) : undefined}
+                  />
                 ))}
                 {layout(events).map(({ m, col, cols }) => {
                   const color = colorOf(m, categories);
@@ -246,7 +310,12 @@ function TimeGrid({ view, anchor, feed, categories, selected, onSelect, onCreate
                         borderLeft: `3px solid ${color}`,
                       }}
                     >
-                      <p className={cn('flex items-center gap-1 truncate text-[12px] font-semibold text-text', status === 'cancelled' && 'line-through')}>
+                      <p
+                        className={cn(
+                          'flex items-center gap-1 truncate text-[12px] font-semibold text-text',
+                          status === 'cancelled' && 'line-through',
+                        )}
+                      >
                         <StatusDot m={m} />
                         <span className="truncate">{m.title}</span>
                       </p>
@@ -257,10 +326,14 @@ function TimeGrid({ view, anchor, feed, categories, selected, onSelect, onCreate
                         </p>
                       ) : null}
                       {h > 56 && m.calendar?.client?.name ? (
-                        <p className="truncate text-[11px] text-text-subtle">{m.calendar.client.name}</p>
+                        <p className="truncate text-[11px] text-text-subtle">
+                          {m.calendar.client.name}
+                        </p>
                       ) : null}
                       {m.calendar?.source === 'sampforce' && h > 34 ? (
-                        <span className="absolute right-1 top-1 rounded bg-black/20 px-1 text-[9px] font-bold uppercase tracking-wide text-white/90">SF</span>
+                        <span className="absolute right-1 top-1 rounded bg-black/20 px-1 text-[9px] font-bold uppercase tracking-wide text-white/90">
+                          SF
+                        </span>
                       ) : null}
                     </button>
                   );
@@ -283,7 +356,17 @@ function TimeGrid({ view, anchor, feed, categories, selected, onSelect, onCreate
   );
 }
 
-function BlockBox({ b, top, height, onClick }: { b: CalendarBlock; top: number; height: number; onClick?: () => void }) {
+function BlockBox({
+  b,
+  top,
+  height,
+  onClick,
+}: {
+  b: CalendarBlock;
+  top: number;
+  height: number;
+  onClick?: () => void;
+}) {
   return (
     <div
       onClick={onClick}
@@ -307,7 +390,15 @@ function BlockBox({ b, top, height, onClick }: { b: CalendarBlock; top: number; 
 
 // ---------- month ----------
 
-function MonthGrid({ anchor, feed, categories, selected, onSelect, onOpenDay, onCreateAt }: ViewProps) {
+function MonthGrid({
+  anchor,
+  feed,
+  categories,
+  selected,
+  onSelect,
+  onOpenDay,
+  onCreateAt,
+}: ViewProps) {
   const first = startOfWeek(startOfMonth(anchor));
   const days = [...Array(42)].map((_, i) => addDays(first, i));
   const today = new Date();
@@ -324,9 +415,13 @@ function MonthGrid({ anchor, feed, categories, selected, onSelect, onOpenDay, on
         {days.map((d) => {
           const inMonth = d.getMonth() === anchor.getMonth();
           const end = addDays(d, 1).getTime();
-          const events = feed.events.filter((m) => Date.parse(m.startsAt) < end && Date.parse(m.endsAt) > d.getTime());
+          const events = feed.events.filter(
+            (m) => Date.parse(m.startsAt) < end && Date.parse(m.endsAt) > d.getTime(),
+          );
           const holiday = feed.holidays.find((h) => h.date === dayKey(d));
-          const blocked = feed.blocks.some((b) => Date.parse(b.startsAt) < end && Date.parse(b.endsAt) > d.getTime());
+          const blocked = feed.blocks.some(
+            (b) => Date.parse(b.startsAt) < end && Date.parse(b.endsAt) > d.getTime(),
+          );
           return (
             <div
               key={d.toISOString()}
@@ -347,14 +442,27 @@ function MonthGrid({ anchor, feed, categories, selected, onSelect, onOpenDay, on
                 >
                   {d.getDate()}
                 </button>
-                {holiday ? <span className="truncate text-[10px] text-rose-500">{holiday.label}</span> : null}
-                {blocked && !holiday ? <Ban className="size-3 text-text-subtle" aria-label="Blocked time" /> : null}
+                {holiday ? (
+                  <span className="truncate text-[10px] text-rose-500">{holiday.label}</span>
+                ) : null}
+                {blocked && !holiday ? (
+                  <Ban className="size-3 text-text-subtle" aria-label="Blocked time" />
+                ) : null}
               </div>
               {events.slice(0, 3).map((m) => (
-                <EventChip key={m.meetingId} m={m} categories={categories} selected={selected === m.meetingId} onSelect={() => onSelect(m.meetingId)} />
+                <EventChip
+                  key={m.meetingId}
+                  m={m}
+                  categories={categories}
+                  selected={selected === m.meetingId}
+                  onSelect={() => onSelect(m.meetingId)}
+                />
               ))}
               {events.length > 3 ? (
-                <button onClick={() => onOpenDay(d)} className="px-1.5 text-left text-[11px] font-medium text-accent hover:underline">
+                <button
+                  onClick={() => onOpenDay(d)}
+                  className="px-1.5 text-left text-[11px] font-medium text-accent hover:underline"
+                >
                   +{events.length - 3} more
                 </button>
               ) : null}
@@ -379,20 +487,31 @@ function YearGrid({ anchor, feed, onOpenDay }: ViewProps) {
   const max = Math.max(1, ...counts.values());
   const today = new Date();
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-testid="year-grid">
+    <div
+      className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+      data-testid="year-grid"
+    >
       {[...Array(12)].map((_, mi) => {
         const month = new Date(anchor.getFullYear(), mi, 1);
         const first = startOfWeek(month);
-        const total = [...counts].filter(([k]) => k.startsWith(`${anchor.getFullYear()}-${String(mi + 1).padStart(2, '0')}`)).reduce((s, [, n]) => s + n, 0);
+        const total = [...counts]
+          .filter(([k]) =>
+            k.startsWith(`${anchor.getFullYear()}-${String(mi + 1).padStart(2, '0')}`),
+          )
+          .reduce((s, [, n]) => s + n, 0);
         return (
           <div key={mi} className="rounded-xl border border-border bg-surface/60 p-3 shadow-sm">
             <div className="mb-2 flex items-baseline justify-between">
               <p className="font-display text-label text-text">{monthFmt.format(month)}</p>
-              <p className="text-meta text-text-subtle">{total ? `${total} meeting${total === 1 ? '' : 's'}` : ''}</p>
+              <p className="text-meta text-text-subtle">
+                {total ? `${total} meeting${total === 1 ? '' : 's'}` : ''}
+              </p>
             </div>
             <div className="grid grid-cols-7 gap-0.5 text-center">
               {WEEKDAYS.map((w) => (
-                <span key={w} className="text-[10px] text-text-subtle">{w[0]}</span>
+                <span key={w} className="text-[10px] text-text-subtle">
+                  {w[0]}
+                </span>
               ))}
               {[...Array(42)].map((_, i) => {
                 const d = addDays(first, i);
@@ -409,7 +528,9 @@ function YearGrid({ anchor, feed, onOpenDay }: ViewProps) {
                       holidays.has(dayKey(d)) && 'text-rose-500',
                       n ? 'font-semibold text-white' : 'text-text-muted',
                     )}
-                    style={n ? { background: `rgb(99 102 241 / ${0.25 + 0.75 * (n / max)})` } : undefined}
+                    style={
+                      n ? { background: `rgb(99 102 241 / ${0.25 + 0.75 * (n / max)})` } : undefined
+                    }
                   >
                     {d.getDate()}
                   </button>
@@ -435,9 +556,16 @@ function until(iso: string) {
   return `in ${Math.round(h / 24)} days`;
 }
 
-function AgendaList({ feed, categories, selected, onSelect, upcoming }: ViewProps & { upcoming: boolean }) {
+function AgendaList({
+  feed,
+  categories,
+  selected,
+  onSelect,
+  upcoming,
+}: ViewProps & { upcoming: boolean }) {
   let events = feed.events;
-  if (upcoming) events = events.filter((m) => Date.parse(m.endsAt) > Date.now() && m.status !== 'cancelled');
+  if (upcoming)
+    events = events.filter((m) => Date.parse(m.endsAt) > Date.now() && m.status !== 'cancelled');
   const groups = new Map<string, Meeting[]>();
   for (const m of events) {
     const k = dayKey(new Date(m.startsAt));
@@ -447,8 +575,12 @@ function AgendaList({ feed, categories, selected, onSelect, upcoming }: ViewProp
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 p-10 text-center text-text-muted">
         <CalendarOff className="size-10 text-text-subtle" />
-        <p className="text-label text-text">{upcoming ? 'Nothing coming up' : 'No meetings in this range'}</p>
-        <p className="text-meta">Share your booking link, or double-click the calendar to schedule one.</p>
+        <p className="text-label text-text">
+          {upcoming ? 'Nothing coming up' : 'No meetings in this range'}
+        </p>
+        <p className="text-meta">
+          Share your booking link, or double-click the calendar to schedule one.
+        </p>
       </div>
     );
   return (
@@ -457,7 +589,12 @@ function AgendaList({ feed, categories, selected, onSelect, upcoming }: ViewProp
         const d = new Date(`${k}T00:00`);
         return (
           <section key={k} className="mb-5">
-            <h3 className={cn('sticky top-0 z-10 mb-2 bg-bg/80 py-1 font-display text-label backdrop-blur', sameDay(d, new Date()) ? 'text-accent' : 'text-text')}>
+            <h3
+              className={cn(
+                'sticky top-0 z-10 mb-2 bg-bg/80 py-1 font-display text-label backdrop-blur',
+                sameDay(d, new Date()) ? 'text-accent' : 'text-text',
+              )}
+            >
               {sameDay(d, new Date()) ? 'Today · ' : ''}
               {longDayFmt.format(d)}
             </h3>
@@ -477,12 +614,26 @@ function AgendaList({ feed, categories, selected, onSelect, upcoming }: ViewProp
                       )}
                     >
                       <div className="w-20 shrink-0 text-right">
-                        <p className="font-display text-label tabular-nums text-text">{fmtTime(m.startsAt)}</p>
-                        <p className="text-meta tabular-nums text-text-subtle">{fmtTime(m.endsAt)}</p>
+                        <p className="font-display text-label tabular-nums text-text">
+                          {fmtTime(m.startsAt)}
+                        </p>
+                        <p className="text-meta tabular-nums text-text-subtle">
+                          {fmtTime(m.endsAt)}
+                        </p>
                       </div>
-                      <span className="h-10 w-1 shrink-0 rounded-full" style={{ background: color }} />
+                      <span
+                        className="h-10 w-1 shrink-0 rounded-full"
+                        style={{ background: color }}
+                      />
                       <div className="min-w-0 flex-1">
-                        <p className={cn('truncate text-label text-text', status === 'cancelled' && 'line-through opacity-60')}>{m.title}</p>
+                        <p
+                          className={cn(
+                            'truncate text-label text-text',
+                            status === 'cancelled' && 'line-through opacity-60',
+                          )}
+                        >
+                          {m.title}
+                        </p>
                         <p className="flex flex-wrap items-center gap-x-3 text-meta text-text-muted">
                           {c?.client?.name || c?.client?.company ? (
                             <span className="flex items-center gap-1">
@@ -491,18 +642,41 @@ function AgendaList({ feed, categories, selected, onSelect, upcoming }: ViewProp
                             </span>
                           ) : null}
                           {c?.location ? (
-                            <span className="flex items-center gap-1"><MapPin className="size-3" />{c.location}</span>
+                            <span className="flex items-center gap-1">
+                              <MapPin className="size-3" />
+                              {c.location}
+                            </span>
                           ) : (
-                            <span className="flex items-center gap-1"><Video className="size-3" />{m.media === 'video' ? 'Video' : 'Voice'}</span>
+                            <span className="flex items-center gap-1">
+                              <Video className="size-3" />
+                              {m.media === 'video' ? 'Video' : 'Voice'}
+                            </span>
                           )}
-                          {c?.source === 'sampforce' ? <span className="rounded bg-indigo-500/15 px-1.5 text-[10px] font-semibold uppercase text-indigo-500">SampForce</span> : null}
-                          {c?.source === 'booking' ? <span className="rounded bg-teal-500/15 px-1.5 text-[10px] font-semibold uppercase text-teal-600">Booked</span> : null}
+                          {c?.source === 'sampforce' ? (
+                            <span className="rounded bg-indigo-500/15 px-1.5 text-[10px] font-semibold uppercase text-indigo-500">
+                              SampForce
+                            </span>
+                          ) : null}
+                          {c?.source === 'booking' ? (
+                            <span className="rounded bg-teal-500/15 px-1.5 text-[10px] font-semibold uppercase text-teal-600">
+                              Booked
+                            </span>
+                          ) : null}
                         </p>
                       </div>
                       {upcoming ? (
-                        <span className="hidden items-center gap-1 text-meta text-accent sm:flex"><Clock className="size-3.5" />{until(m.startsAt)}</span>
+                        <span className="hidden items-center gap-1 text-meta text-accent sm:flex">
+                          <Clock className="size-3.5" />
+                          {until(m.startsAt)}
+                        </span>
                       ) : null}
-                      <span className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1', STATUS_STYLE[status].text, STATUS_STYLE[status].ring)}>
+                      <span
+                        className={cn(
+                          'flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1',
+                          STATUS_STYLE[status].text,
+                          STATUS_STYLE[status].ring,
+                        )}
+                      >
                         <span className={cn('size-1.5 rounded-full', STATUS_STYLE[status].dot)} />
                         {CALENDAR_STATUS_LABELS[status]}
                       </span>
@@ -524,7 +698,8 @@ export function rangeTitle(view: CalendarView, anchor: Date) {
     const s = startOfWeek(anchor);
     return `${dayFmt.format(s)} – ${dayFmt.format(addDays(s, 6))} ${s.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`;
   }
-  if (view === 'month') return anchor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  if (view === 'month')
+    return anchor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   if (view === 'year') return String(anchor.getFullYear());
   if (view === 'agenda') return `From ${longDayFmt.format(anchor)}`;
   return 'Next 60 days';

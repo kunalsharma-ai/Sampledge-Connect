@@ -934,11 +934,18 @@ export function NewMeetingDialog({
       !!editing ||
       (inviteClient && EMAIL_RE.test(client.email.trim())));
   const clientGuest =
-    !editing && inviteClient && EMAIL_RE.test(client.email.trim()) &&
+    !editing &&
+    inviteClient &&
+    EMAIL_RE.test(client.email.trim()) &&
     !guests.some((g) => g.email.toLowerCase() === client.email.trim().toLowerCase())
       ? [{ email: client.email.trim(), name: client.name.trim() || undefined }]
       : [];
-  const hasClient = !!(client.name.trim() || client.email.trim() || client.company.trim() || client.phone.trim());
+  const hasClient = !!(
+    client.name.trim() ||
+    client.email.trim() ||
+    client.company.trim() ||
+    client.phone.trim()
+  );
   const calendarFields = {
     category,
     client: hasClient ? client : null,
@@ -1202,29 +1209,66 @@ export function NewMeetingDialog({
                   </select>
                 </Field>
                 <Field label="Location (optional)" htmlFor="mt-loc">
-                  <Input id="mt-loc" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Video room, or an address" maxLength={300} />
+                  <Input
+                    id="mt-loc"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="Video room, or an address"
+                    maxLength={300}
+                  />
                 </Field>
                 <Field label="Client name" htmlFor="mt-cname">
-                  <Input id="mt-cname" value={client.name} onChange={(e) => setClient({ ...client, name: e.target.value })} maxLength={120} />
+                  <Input
+                    id="mt-cname"
+                    value={client.name}
+                    onChange={(e) => setClient({ ...client, name: e.target.value })}
+                    maxLength={120}
+                  />
                 </Field>
                 <Field label="Company" htmlFor="mt-ccompany">
-                  <Input id="mt-ccompany" value={client.company} onChange={(e) => setClient({ ...client, company: e.target.value })} maxLength={120} />
+                  <Input
+                    id="mt-ccompany"
+                    value={client.company}
+                    onChange={(e) => setClient({ ...client, company: e.target.value })}
+                    maxLength={120}
+                  />
                 </Field>
                 <Field label="Client email" htmlFor="mt-cemail">
-                  <Input id="mt-cemail" type="email" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} maxLength={254} />
+                  <Input
+                    id="mt-cemail"
+                    type="email"
+                    value={client.email}
+                    onChange={(e) => setClient({ ...client, email: e.target.value })}
+                    maxLength={254}
+                  />
                 </Field>
                 <Field label="Contact number" htmlFor="mt-cphone">
-                  <Input id="mt-cphone" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.target.value })} maxLength={40} />
+                  <Input
+                    id="mt-cphone"
+                    value={client.phone}
+                    onChange={(e) => setClient({ ...client, phone: e.target.value })}
+                    maxLength={40}
+                  />
                 </Field>
                 {!editing ? (
                   <label className="flex items-center gap-2 text-meta text-text-muted sm:col-span-2">
-                    <input type="checkbox" checked={inviteClient} onChange={(e) => setInviteClient(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={inviteClient}
+                      onChange={(e) => setInviteClient(e.target.checked)}
+                    />
                     Invite the client by email with their join link
                   </label>
                 ) : null}
                 <div className="sm:col-span-2">
                   <Field label="Internal notes" htmlFor="mt-notes">
-                    <Textarea id="mt-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Only your team sees these" />
+                    <Textarea
+                      id="mt-notes"
+                      rows={2}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Only your team sees these"
+                    />
                   </Field>
                 </div>
               </div>

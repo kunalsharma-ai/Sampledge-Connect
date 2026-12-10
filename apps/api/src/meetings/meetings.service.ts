@@ -92,7 +92,10 @@ export const toMeeting = (m: MeetingDoc): Meeting => ({
   updatedAt: m.updatedAt.toISOString(),
 });
 
-export const toCalendarInfo = (c: MeetingCalDoc, joinUrl: string | null = null): MeetingCalendarInfo => ({
+export const toCalendarInfo = (
+  c: MeetingCalDoc,
+  joinUrl: string | null = null,
+): MeetingCalendarInfo => ({
   category: c.category,
   state: c.state,
   rescheduled: !!c.rescheduled,
@@ -798,9 +801,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
     }
     return {
       slots,
-      busy: new Map(
-        [...busy].map(([p, list]) => [p, list.filter((b) => b.s < to && b.e > from)]),
-      ),
+      busy: new Map([...busy].map(([p, list]) => [p, list.filter((b) => b.s < to && b.e > from)])),
     };
   }
 
@@ -837,8 +838,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
       input.client !== undefined ||
       input.location !== undefined ||
       input.followUpOf !== undefined;
-    if (ownerOnly && !organizer)
-      throw forbidden('Only the organizer can change these details');
+    if (ownerOnly && !organizer) throw forbidden('Only the organizer can change these details');
     if (!m.attendees.some((a) => a.userId === ctx.userId))
       throw forbidden('Only people in this meeting can add notes');
     const reportable =
@@ -896,7 +896,8 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
         await this.conversations.addMembers(ctx, m.conversationId, { userIds: missing });
     }
     const newGuests = await this.guests.prepare(ctx, patch.addGuests, m.guests ?? []);
-    if (!emailGuests) for (const g of newGuests) g.invite = { status: 'external', at: null, error: null };
+    if (!emailGuests)
+      for (const g of newGuests) g.invite = { status: 'external', at: null, error: null };
     const attendees = [
       ...m.attendees.map((a) => ({
         ...a,
@@ -905,7 +906,10 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
       ...add.map((userId) => ({ userId, response: 'pending' as const, optional: false })),
     ];
     const guests = [
-      ...(m.guests ?? []).map((g) => ({ ...g, response: moved ? ('pending' as const) : g.response })),
+      ...(m.guests ?? []).map((g) => ({
+        ...g,
+        response: moved ? ('pending' as const) : g.response,
+      })),
       ...newGuests,
     ];
     const set: Record<string, unknown> = {
@@ -934,11 +938,13 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
         sync: { state: 'synced', at: new Date(), error: null },
       };
     }
-    const updated = await this.db.for(tenantId).meetings.findOneAndUpdate(
-      { _id: m._id },
-      { $set: set, ...(changed || reinstated ? { $inc: { sequence: 1 } } : {}) },
-      { returnDocument: 'after' },
-    );
+    const updated = await this.db
+      .for(tenantId)
+      .meetings.findOneAndUpdate(
+        { _id: m._id },
+        { $set: set, ...(changed || reinstated ? { $inc: { sequence: 1 } } : {}) },
+        { returnDocument: 'after' },
+      );
     const doc = updated!;
     await this.refreshCard(tenantId, doc, 'updated');
     this.broadcast(tenantId, doc);

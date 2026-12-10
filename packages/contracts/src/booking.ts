@@ -44,7 +44,9 @@ export const BookingPageSchema = z.object({
   /** Most bookings from this link on one day (0 = no limit). */
   maxPerDay: z.number().int(),
   /** Extra details asked of the client; required ones must be filled in. */
-  questions: z.array(z.object({ key: z.enum(['phone', 'company', 'purpose']), required: z.boolean() })),
+  questions: z.array(
+    z.object({ key: z.enum(['phone', 'company', 'purpose']), required: z.boolean() }),
+  ),
   /** Clients may cancel or move a booking up to this many minutes before it starts. */
   cancelNoticeMinutes: z.number().int(),
   rescheduleNoticeMinutes: z.number().int(),

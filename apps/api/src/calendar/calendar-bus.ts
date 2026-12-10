@@ -20,7 +20,9 @@ export interface MeetingChange {
 export class CalendarBus {
   private readonly log = new Logger('CalendarBus');
   private readonly meetingListeners = new Set<(c: MeetingChange) => Promise<void> | void>();
-  private readonly busyListeners = new Set<(tenantId: string, userIds: (string | null)[]) => void>();
+  private readonly busyListeners = new Set<
+    (tenantId: string, userIds: (string | null)[]) => void
+  >();
 
   onMeeting(fn: (c: MeetingChange) => Promise<void> | void) {
     this.meetingListeners.add(fn);

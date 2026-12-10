@@ -29,13 +29,36 @@ export { CALENDAR_STATUS_LABELS, calendarCategories, calendarStatus };
 export type CalendarView = 'day' | 'week' | 'month' | 'year' | 'agenda' | 'upcoming';
 
 /** Colour and tone of each status (calendar chips, filters, legend). */
-export const STATUS_STYLE: Record<CalendarDisplayStatus, { dot: string; ring: string; text: string }> = {
-  confirmed: { dot: 'bg-emerald-500', ring: 'ring-emerald-500/40', text: 'text-emerald-600 dark:text-emerald-400' },
-  pending: { dot: 'bg-amber-400', ring: 'ring-amber-400/50', text: 'text-amber-600 dark:text-amber-300' },
+export const STATUS_STYLE: Record<
+  CalendarDisplayStatus,
+  { dot: string; ring: string; text: string }
+> = {
+  confirmed: {
+    dot: 'bg-emerald-500',
+    ring: 'ring-emerald-500/40',
+    text: 'text-emerald-600 dark:text-emerald-400',
+  },
+  pending: {
+    dot: 'bg-amber-400',
+    ring: 'ring-amber-400/50',
+    text: 'text-amber-600 dark:text-amber-300',
+  },
   completed: { dot: 'bg-sky-500', ring: 'ring-sky-500/40', text: 'text-sky-600 dark:text-sky-400' },
-  cancelled: { dot: 'bg-rose-500', ring: 'ring-rose-500/40', text: 'text-rose-600 dark:text-rose-400' },
-  rescheduled: { dot: 'bg-orange-500', ring: 'ring-orange-500/40', text: 'text-orange-600 dark:text-orange-400' },
-  missed: { dot: 'bg-slate-400', ring: 'ring-slate-400/50', text: 'text-slate-500 dark:text-slate-400' },
+  cancelled: {
+    dot: 'bg-rose-500',
+    ring: 'ring-rose-500/40',
+    text: 'text-rose-600 dark:text-rose-400',
+  },
+  rescheduled: {
+    dot: 'bg-orange-500',
+    ring: 'ring-orange-500/40',
+    text: 'text-orange-600 dark:text-orange-400',
+  },
+  missed: {
+    dot: 'bg-slate-400',
+    ring: 'ring-slate-400/50',
+    text: 'text-slate-500 dark:text-slate-400',
+  },
 };
 
 export function useCalendarApi() {
@@ -53,7 +76,8 @@ export function useCalendarApi() {
           .join('');
         return req<CalendarFeed>('GET', `/v1/schedule/feed?${range(from, to)}${q}`);
       },
-      stats: (from: Date, to: Date) => req<CalendarStats>('GET', `/v1/schedule/stats?${range(from, to)}`),
+      stats: (from: Date, to: Date) =>
+        req<CalendarStats>('GET', `/v1/schedule/stats?${range(from, to)}`),
       prefs: () => req<CalendarPrefs>('GET', '/v1/schedule/prefs'),
       setPrefs: (p: CalendarPrefsInput) => req<CalendarPrefs>('PUT', '/v1/schedule/prefs', p),
       updateEvent: (id: string, body: CalendarFieldsInput) =>
@@ -63,7 +87,8 @@ export function useCalendarApi() {
           'GET',
           `/v1/schedule/history?email=${encodeURIComponent(email)}${except ? `&except=${except}` : ''}`,
         ),
-      createBlock: (b: CreateCalendarBlockRequest) => req<CalendarBlock>('POST', '/v1/schedule/blocks', b),
+      createBlock: (b: CreateCalendarBlockRequest) =>
+        req<CalendarBlock>('POST', '/v1/schedule/blocks', b),
       deleteBlock: (id: string) => req<{ deleted: true }>('DELETE', `/v1/schedule/blocks/${id}`),
       sync: () => req<CalendarSyncSummary>('GET', '/v1/schedule/sync'),
       retrySync: (id: string) => req<{ queued: number }>('POST', `/v1/schedule/sync/retry/${id}`),
@@ -83,8 +108,10 @@ export function useCalendarApi() {
       },
       admin: {
         overview: () => req<CalendarAdminOverview>('GET', '/v1/admin/calendar'),
-        issueKey: (name: string) => req<CalendarApiKeyIssued>('POST', '/v1/admin/calendar/keys', { name }),
-        revokeKey: (id: string) => req<{ revoked: true }>('DELETE', `/v1/admin/calendar/keys/${id}`),
+        issueKey: (name: string) =>
+          req<CalendarApiKeyIssued>('POST', '/v1/admin/calendar/keys', { name }),
+        revokeKey: (id: string) =>
+          req<{ revoked: true }>('DELETE', `/v1/admin/calendar/keys/${id}`),
         retry: () => req<{ queued: number }>('POST', '/v1/admin/calendar/retry'),
         ping: () => req<{ ok: boolean; message: string }>('POST', '/v1/admin/calendar/ping'),
       },
@@ -245,7 +272,9 @@ export const startOfMonth = (d: Date) => {
   return x;
 };
 export const sameDay = (a: Date, b: Date) =>
-  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
 export const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 

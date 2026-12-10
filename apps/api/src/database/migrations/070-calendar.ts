@@ -7,8 +7,7 @@ async function allowFiveReminders(db: Db) {
   const info = await db.listCollections({ name: 'meetings' }).next();
   const schema = (info as { options?: { validator?: { $jsonSchema?: Record<string, unknown> } } })
     ?.options?.validator?.$jsonSchema as
-    | { properties?: Record<string, { maxItems?: number }> }
-    | undefined;
+    { properties?: Record<string, { maxItems?: number }> } | undefined;
   if (!schema?.properties?.remindMinutes) return;
   schema.properties.remindMinutes.maxItems = 5;
   await db.command({ collMod: 'meetings', validator: { $jsonSchema: schema } });

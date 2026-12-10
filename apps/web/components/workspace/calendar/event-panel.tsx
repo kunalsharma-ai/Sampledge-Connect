@@ -35,15 +35,26 @@ import { Avatar, Button, Textarea, cn } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useCalls } from '@/lib/calls';
 import type { DirectoryEntry } from '@/lib/engine';
-import { CALENDAR_STATUS_LABELS, STATUS_STYLE, calendarStatus, useCalendarApi } from '@/lib/calendar';
+import {
+  CALENDAR_STATUS_LABELS,
+  STATUS_STYLE,
+  calendarStatus,
+  useCalendarApi,
+} from '@/lib/calendar';
 import { useMeetingsApi } from '@/lib/meetings';
 import { MeetingDetails } from '../meetings';
 import { nameOf } from '../helpers';
 import { colorOf, fmtTime } from './views';
 
-const dateFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const dateFmt = new Intl.DateTimeFormat(undefined, {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
 
-const errText = (e: unknown) => (e instanceof ApiFailure ? e.error.message : 'Something went wrong. Try again.');
+const errText = (e: unknown) =>
+  e instanceof ApiFailure ? e.error.message : 'Something went wrong. Try again.';
 
 export function EventPanel({
   meeting: m,
@@ -88,7 +99,10 @@ export function EventPanel({
   const category = categories.find((x) => x.id === (c?.category ?? 'general'));
   const live = calls.live.get(m.conversationId);
   const now = Date.now();
-  const joinable = m.status === 'scheduled' && Date.parse(m.startsAt) - 15 * 60_000 <= now && now < Date.parse(m.endsAt);
+  const joinable =
+    m.status === 'scheduled' &&
+    Date.parse(m.startsAt) - 15 * 60_000 <= now &&
+    now < Date.parse(m.endsAt);
   const ended = Date.parse(m.endsAt) < now;
   const clientEmail = c?.client?.email || m.guests?.[0]?.email || '';
 
@@ -99,7 +113,10 @@ export function EventPanel({
   React.useEffect(() => {
     if (!clientEmail || !online) return setHistory([]);
     let live = true;
-    void api.history(clientEmail, m.meetingId).then((h) => live && setHistory(h), () => live && setHistory([]));
+    void api.history(clientEmail, m.meetingId).then(
+      (h) => live && setHistory(h),
+      () => live && setHistory([]),
+    );
     return () => {
       live = false;
     };
@@ -117,7 +134,8 @@ export function EventPanel({
       setBusy(false);
     }
   };
-  const setState = (state: CalendarState | null) => run(() => api.updateEvent(m.meetingId, { state }));
+  const setState = (state: CalendarState | null) =>
+    run(() => api.updateEvent(m.meetingId, { state }));
   const link = c?.joinUrl ?? null;
 
   if (people)
@@ -148,31 +166,56 @@ export function EventPanel({
       animate={{ opacity: 1, x: 0 }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, x: 24 }}
       transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
-      className="flex w-full shrink-0 flex-col overflow-y-auto border-l border-border bg-surface/70 backdrop-blur-xl md:w-[400px]"
+      className="flex w-full shrink-0 flex-col overflow-y-auto border-l border-border bg-surface/70 backdrop-blur-xl md:w-[400px] [&>*]:shrink-0"
       aria-label="Meeting details"
       data-testid="event-panel"
     >
-      <div className="relative overflow-hidden border-b border-border p-5" style={{ background: `linear-gradient(135deg, ${color}2e, transparent 70%)` }}>
+      <div
+        className="relative overflow-hidden border-b border-border p-5"
+        style={{ background: `linear-gradient(135deg, ${color}2e, transparent 70%)` }}
+      >
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className="mb-1 flex flex-wrap items-center gap-2 text-meta">
-              <span className="rounded-full px-2 py-0.5 font-semibold text-white" style={{ background: color }}>
+              <span
+                className="rounded-full px-2 py-0.5 font-semibold text-white"
+                style={{ background: color }}
+              >
                 {category?.label ?? 'Meeting'}
               </span>
-              <span className={cn('flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium ring-1', STATUS_STYLE[status].text, STATUS_STYLE[status].ring)}>
+              <span
+                className={cn(
+                  'flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium ring-1',
+                  STATUS_STYLE[status].text,
+                  STATUS_STYLE[status].ring,
+                )}
+              >
                 <span className={cn('size-1.5 rounded-full', STATUS_STYLE[status].dot)} />
                 {CALENDAR_STATUS_LABELS[status]}
               </span>
             </p>
-            <h2 className={cn('font-display text-h3 text-text', status === 'cancelled' && 'line-through')}>{m.title}</h2>
+            <h2
+              className={cn(
+                'font-display text-h3 text-text',
+                status === 'cancelled' && 'line-through',
+              )}
+            >
+              {m.title}
+            </h2>
             <p className="mt-1 flex items-center gap-1.5 text-label font-normal text-text-muted">
               <Clock className="size-3.5" /> {dateFmt.format(new Date(m.startsAt))}
             </p>
             <p className="ml-5 text-meta text-text-subtle">
-              {fmtTime(m.startsAt)} – {fmtTime(m.endsAt)} · {Math.round((Date.parse(m.endsAt) - Date.parse(m.startsAt)) / 60_000)} min · {m.timeZone}
+              {fmtTime(m.startsAt)} – {fmtTime(m.endsAt)} ·{' '}
+              {Math.round((Date.parse(m.endsAt) - Date.parse(m.startsAt)) / 60_000)} min ·{' '}
+              {m.timeZone}
             </p>
           </div>
-          <button onClick={onClose} aria-label="Close" className="rounded-sm p-1 text-text-muted hover:bg-surface-raised hover:text-text">
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-sm p-1 text-text-muted hover:bg-surface-raised hover:text-text"
+          >
             <X className="size-4" />
           </button>
         </div>
@@ -182,7 +225,9 @@ export function EventPanel({
         <div className="grid grid-cols-2 gap-2">
           <Button
             disabled={!joinable && !live}
-            onClick={() => (live ? void calls.join(live.callId) : void calls.start(m.conversationId, m.media))}
+            onClick={() =>
+              live ? void calls.join(live.callId) : void calls.start(m.conversationId, m.media)
+            }
           >
             <Video /> {live ? 'Join now' : 'Join meeting'}
           </Button>
@@ -232,18 +277,34 @@ export function EventPanel({
               <div className="min-w-0">
                 <p className="truncate text-label text-text">{c.client.name || c.client.email}</p>
                 {c.client.company ? (
-                  <p className="flex items-center gap-1 text-meta text-text-muted"><Building2 className="size-3" /> {c.client.company}</p>
+                  <p className="flex items-center gap-1 text-meta text-text-muted">
+                    <Building2 className="size-3" /> {c.client.company}
+                  </p>
                 ) : null}
               </div>
             </div>
             <div className="mt-3 space-y-1.5 text-meta">
               {c.client.email ? (
-                <a href={`mailto:${c.client.email}`} className="flex items-center gap-2 text-text-muted hover:text-accent"><Mail className="size-3.5" /> {c.client.email}</a>
+                <a
+                  href={`mailto:${c.client.email}`}
+                  className="flex items-center gap-2 text-text-muted hover:text-accent"
+                >
+                  <Mail className="size-3.5" /> {c.client.email}
+                </a>
               ) : null}
               {c.client.phone ? (
-                <a href={`tel:${c.client.phone.replace(/\s/g, '')}`} className="flex items-center gap-2 text-text-muted hover:text-accent"><Phone className="size-3.5" /> {c.client.phone}</a>
+                <a
+                  href={`tel:${c.client.phone.replace(/\s/g, '')}`}
+                  className="flex items-center gap-2 text-text-muted hover:text-accent"
+                >
+                  <Phone className="size-3.5" /> {c.client.phone}
+                </a>
               ) : null}
-              {c.location ? <p className="flex items-center gap-2 text-text-muted"><MapPin className="size-3.5" /> {c.location}</p> : null}
+              {c.location ? (
+                <p className="flex items-center gap-2 text-text-muted">
+                  <MapPin className="size-3.5" /> {c.location}
+                </p>
+              ) : null}
             </div>
           </section>
         ) : null}
@@ -251,7 +312,9 @@ export function EventPanel({
         <section className="space-y-2 text-meta">
           <div className="flex items-center justify-between">
             <span className="text-text-subtle">Source</span>
-            <span className="font-medium text-text">{CALENDAR_SOURCE_LABELS[c?.source ?? 'sampconnect']}</span>
+            <span className="font-medium text-text">
+              {CALENDAR_SOURCE_LABELS[c?.source ?? 'sampconnect']}
+            </span>
           </div>
           {c?.sampforce?.mtgRef ? (
             <div className="flex items-center justify-between">
@@ -262,7 +325,16 @@ export function EventPanel({
           {c && c.sync.state !== 'off' ? (
             <div className="flex items-center justify-between gap-2">
               <span className="text-text-subtle">SampForce sync</span>
-              <span className={cn('flex items-center gap-1 font-medium', c.sync.state === 'synced' ? 'text-success' : c.sync.state === 'pending' ? 'text-warning' : 'text-danger')}>
+              <span
+                className={cn(
+                  'flex items-center gap-1 font-medium',
+                  c.sync.state === 'synced'
+                    ? 'text-success'
+                    : c.sync.state === 'pending'
+                      ? 'text-warning'
+                      : 'text-danger',
+                )}
+              >
                 {SYNC_STATE_LABELS[c.sync.state]}
                 {c.sync.at && c.sync.state === 'synced' ? ` · ${fmtTime(c.sync.at)}` : ''}
               </span>
@@ -271,13 +343,24 @@ export function EventPanel({
           {c?.sync.error && c.sync.state !== 'synced' ? (
             <div className="rounded-md bg-danger/10 p-2 text-danger">
               {c.sync.error}
-              <Button size="sm" variant="secondary" className="mt-2 w-full" disabled={busy} onClick={() => void run(() => api.retrySync(m.meetingId))}>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="mt-2 w-full"
+                disabled={busy}
+                onClick={() => void run(() => api.retrySync(m.meetingId))}
+              >
                 <RefreshCw /> Retry sync
               </Button>
             </div>
           ) : null}
           {c?.sampforce?.url ? (
-            <a href={c.sampforce.url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 font-medium text-accent hover:underline">
+            <a
+              href={c.sampforce.url}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-1.5 font-medium text-accent hover:underline"
+            >
               <ExternalLink className="size-3.5" /> View CRM record
             </a>
           ) : null}
@@ -305,7 +388,9 @@ export function EventPanel({
                     onClick={() => void setState(v)}
                     className={cn(
                       'rounded-full border px-3 py-1 text-meta transition-colors',
-                      on ? 'border-accent bg-accent text-accent-fg' : 'border-border text-text-muted hover:border-accent hover:text-text',
+                      on
+                        ? 'border-accent bg-accent text-accent-fg'
+                        : 'border-border text-text-muted hover:border-accent hover:text-text',
                     )}
                   >
                     {label}
@@ -317,14 +402,38 @@ export function EventPanel({
         ) : null}
 
         <section className="space-y-2">
-          <label htmlFor="ev-outcome" className="text-meta uppercase tracking-wide text-text-subtle">Outcome</label>
-          <Textarea id="ev-outcome" rows={2} value={outcome} onChange={(e) => setOutcome(e.target.value)} placeholder={ended ? 'What was agreed?' : 'Fill in after the meeting'} />
-          <label htmlFor="ev-notes" className="block pt-1 text-meta uppercase tracking-wide text-text-subtle">Internal notes</label>
-          <Textarea id="ev-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Only your team sees these. Never sent to clients or SampForce." />
+          <label
+            htmlFor="ev-outcome"
+            className="text-meta uppercase tracking-wide text-text-subtle"
+          >
+            Outcome
+          </label>
+          <Textarea
+            id="ev-outcome"
+            rows={2}
+            value={outcome}
+            onChange={(e) => setOutcome(e.target.value)}
+            placeholder={ended ? 'What was agreed?' : 'Fill in after the meeting'}
+          />
+          <label
+            htmlFor="ev-notes"
+            className="block pt-1 text-meta uppercase tracking-wide text-text-subtle"
+          >
+            Internal notes
+          </label>
+          <Textarea
+            id="ev-notes"
+            rows={3}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Only your team sees these. Never sent to clients or SampForce."
+          />
           <div className="flex gap-2">
             <Button
               size="sm"
-              disabled={busy || !online || (notes === (c?.notes ?? '') && outcome === (c?.outcome ?? ''))}
+              disabled={
+                busy || !online || (notes === (c?.notes ?? '') && outcome === (c?.outcome ?? ''))
+              }
               onClick={() => void run(() => api.updateEvent(m.meetingId, { notes, outcome }))}
             >
               Save notes
@@ -337,23 +446,33 @@ export function EventPanel({
 
         {m.agenda ? (
           <section>
-            <p className="mb-1 text-meta uppercase tracking-wide text-text-subtle">Purpose & agenda</p>
+            <p className="mb-1 text-meta uppercase tracking-wide text-text-subtle">
+              Purpose & agenda
+            </p>
             <p className="whitespace-pre-wrap text-body text-text-muted">{m.agenda}</p>
           </section>
         ) : null}
 
         <section>
-          <p className="mb-2 flex items-center gap-1.5 text-meta uppercase tracking-wide text-text-subtle"><History className="size-3.5" /> Previous meetings</p>
+          <p className="mb-2 flex items-center gap-1.5 text-meta uppercase tracking-wide text-text-subtle">
+            <History className="size-3.5" /> Previous meetings
+          </p>
           {history === null ? (
             <p className="text-meta text-text-subtle">Loading…</p>
           ) : history.length === 0 ? (
-            <p className="text-meta text-text-subtle">{clientEmail ? 'First meeting with this client.' : 'No client set.'}</p>
+            <p className="text-meta text-text-subtle">
+              {clientEmail ? 'First meeting with this client.' : 'No client set.'}
+            </p>
           ) : (
             <ul className="space-y-1.5">
               {history.slice(0, 6).map((hst) => (
                 <li key={hst.meetingId} className="flex items-center gap-2 text-meta">
-                  <span className={cn('size-1.5 shrink-0 rounded-full', STATUS_STYLE[hst.status].dot)} />
-                  <span className="w-24 shrink-0 text-text-subtle">{new Date(hst.startsAt).toLocaleDateString()}</span>
+                  <span
+                    className={cn('size-1.5 shrink-0 rounded-full', STATUS_STYLE[hst.status].dot)}
+                  />
+                  <span className="w-24 shrink-0 text-text-subtle">
+                    {new Date(hst.startsAt).toLocaleDateString()}
+                  </span>
                   <span className="truncate text-text">{hst.title}</span>
                 </li>
               ))}
@@ -362,11 +481,14 @@ export function EventPanel({
         </section>
 
         <p className="text-meta text-text-subtle">
-          Organized by {organizer ? 'you' : nameOf(m.organizerId, directory)} · {m.attendees.length} attendee{m.attendees.length === 1 ? '' : 's'}
+          Organized by {organizer ? 'you' : nameOf(m.organizerId, directory)} · {m.attendees.length}{' '}
+          attendee{m.attendees.length === 1 ? '' : 's'}
           {m.guests?.length ? ` · ${m.guests.length} guest${m.guests.length === 1 ? '' : 's'}` : ''}
         </p>
         {link ? (
-          <p className="flex items-center gap-1 truncate text-[11px] text-text-subtle"><Link2 className="size-3" /> {link}</p>
+          <p className="flex items-center gap-1 truncate text-[11px] text-text-subtle">
+            <Link2 className="size-3" /> {link}
+          </p>
         ) : null}
         {err ? <p className="text-meta text-danger">{err}</p> : null}
       </div>

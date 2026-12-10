@@ -47,8 +47,7 @@ const RangeSchema = z
   .object({ from: z.string().datetime(), to: z.string().datetime() })
   .refine(
     (q) =>
-      Date.parse(q.to) > Date.parse(q.from) &&
-      Date.parse(q.to) - Date.parse(q.from) <= 400 * DAY,
+      Date.parse(q.to) > Date.parse(q.from) && Date.parse(q.to) - Date.parse(q.from) <= 400 * DAY,
     { message: 'range must be positive and at most 400 days', path: ['to'] },
   );
 
@@ -179,7 +178,9 @@ export class CalendarService implements OnModuleInit, OnApplicationShutdown {
     const docs = await t.meetings
       .find(filter, { sort: { startsAt: 1 }, limit: FEED_LIMIT + 1 })
       .toArray();
-    let events = docs.slice(0, FEED_LIMIT).map((m) => this.withCalendar(ctx.tenantId, m, ctx.userId));
+    let events = docs
+      .slice(0, FEED_LIMIT)
+      .map((m) => this.withCalendar(ctx.tenantId, m, ctx.userId));
     if (q.status) events = events.filter((m) => calendarStatus(m) === q.status);
     const [blocks, a] = await Promise.all([
       t.calendar_blocks
@@ -209,7 +210,12 @@ export class CalendarService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** A colleague's shared availability: when they are busy, never what with. */
-  private async colleague(ctx: TenantContext, userId: string, from: Date, to: Date): Promise<CalendarFeed> {
+  private async colleague(
+    ctx: TenantContext,
+    userId: string,
+    from: Date,
+    to: Date,
+  ): Promise<CalendarFeed> {
     const t = this.db.for(ctx.tenantId);
     const u = await t.users.findOne({ _id: userId, status: 'active' });
     if (!u) throw notFound('Person');
@@ -344,8 +350,14 @@ export class CalendarService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Earlier meetings with this client (by email), newest first. */
-  async history(ctx: TenantContext, email: string, exceptId?: string): Promise<CalendarHistoryItem[]> {
-    const e = String(email ?? '').trim().toLowerCase();
+  async history(
+    ctx: TenantContext,
+    email: string,
+    exceptId?: string,
+  ): Promise<CalendarHistoryItem[]> {
+    const e = String(email ?? '')
+      .trim()
+      .toLowerCase();
     if (!e) return [];
     const docs = await this.db
       .for(ctx.tenantId)
@@ -470,11 +482,18 @@ export class CalendarService implements OnModuleInit, OnApplicationShutdown {
         `DTEND:${icsDate(new Date(m.endsAt))}`,
         `SUMMARY:${escapeText(m.title)}`,
         `DESCRIPTION:${escapeText(
-          [m.agenda, c?.client?.name && `Client: ${c.client.name}`, c?.client?.company && `Company: ${c.client.company}`, c?.outcome && `Outcome: ${c.outcome}`]
+          [
+            m.agenda,
+            c?.client?.name && `Client: ${c.client.name}`,
+            c?.client?.company && `Company: ${c.client.company}`,
+            c?.outcome && `Outcome: ${c.outcome}`,
+          ]
             .filter(Boolean)
             .join('\n'),
         )}`,
-        ...(c?.location || c?.joinUrl ? [`LOCATION:${escapeText(c.location || c.joinUrl || '')}`] : []),
+        ...(c?.location || c?.joinUrl
+          ? [`LOCATION:${escapeText(c.location || c.joinUrl || '')}`]
+          : []),
         ...(c?.category ? [`CATEGORIES:${escapeText(c.category)}`] : []),
         `STATUS:${m.status === 'cancelled' ? 'CANCELLED' : c?.state === 'tentative' ? 'TENTATIVE' : 'CONFIRMED'}`,
         'END:VEVENT',
@@ -548,7 +567,10 @@ export class CalendarService implements OnModuleInit, OnApplicationShutdown {
     const due = await col
       .find({
         status: 'scheduled',
-        endsAt: { $lte: new Date(now.getTime() - 30 * 60_000), $gt: new Date(now.getTime() - 7 * DAY) },
+        endsAt: {
+          $lte: new Date(now.getTime() - 30 * 60_000),
+          $gt: new Date(now.getTime() - 7 * DAY),
+        },
         cal: { $exists: true },
         'cal.state': { $in: [null, 'confirmed', 'tentative'] },
         'cal.stateSetBy': { $ne: 'person' },

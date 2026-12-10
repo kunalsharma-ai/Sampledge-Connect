@@ -54,12 +54,12 @@ export const MODULES: ModuleEntry[] = [
   },
   {
     key: 'meetings',
-    title: 'Meetings',
-    icon: 'videocam-outline',
+    title: 'Calendar & Meetings',
+    icon: 'calendar-outline',
     status: 'available',
-    href: '/meetings',
+    href: '/calendar',
     summary:
-      'Scheduled meetings with RSVP, suggested free times from working hours, reminders and Join. Guest invites by email are planned.',
+      'Your calendar with client meetings from SampForce and booking links, colour-coded statuses, stats, blocked time, RSVP, reminders and Join.',
   },
   {
     key: 'saved',

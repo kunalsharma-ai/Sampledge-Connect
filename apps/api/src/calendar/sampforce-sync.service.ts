@@ -132,7 +132,8 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       test: async (v) => {
         const url = String(v.webhookUrl ?? '');
         const secret = String(v.signingSecret ?? '');
-        if (!url || !secret) return { ok: false, message: 'Fill in the webhook address and secret' };
+        if (!url || !secret)
+          return { ok: false, message: 'Fill in the webhook address and secret' };
         const body = JSON.stringify({
           id: `scd_${newId()}`,
           event: 'ping',
@@ -247,7 +248,14 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       lastUsedAt: null,
       revokedAt: null,
     });
-    await this.writeLog(ctx.tenantId, 'in', 'API key created', true, null, `Key ${doc.prefix}… (${name})`);
+    await this.writeLog(
+      ctx.tenantId,
+      'in',
+      'API key created',
+      true,
+      null,
+      `Key ${doc.prefix}… (${name})`,
+    );
     return { ...this.keyDto(doc), key };
   }
 
@@ -262,7 +270,10 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
   async revokeKey(ctx: TenantContext, keyId: string) {
     const r = await this.db
       .for(ctx.tenantId)
-      .calendar_keys.updateOne({ _id: keyId, revokedAt: null }, { $set: { revokedAt: new Date() } });
+      .calendar_keys.updateOne(
+        { _id: keyId, revokedAt: null },
+        { $set: { revokedAt: new Date() } },
+      );
     if (!r.matchedCount) throw notFound('API key');
     await this.writeLog(ctx.tenantId, 'in', 'API key revoked', true, null, `Key ${keyId}`);
     return { revoked: true };
@@ -413,7 +424,16 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       await this.writeLog(tenantId, 'in', 'PUT event', true, 200, r.message, r.id, sfId);
       return { id: r.id, joinUrl: r.joinUrl };
     } catch (e) {
-      await this.writeLog(tenantId, 'in', 'PUT event', false, statusOf(e), messageOf(e), null, sfId);
+      await this.writeLog(
+        tenantId,
+        'in',
+        'PUT event',
+        false,
+        statusOf(e),
+        messageOf(e),
+        null,
+        sfId,
+      );
       throw e;
     }
   }
@@ -438,8 +458,10 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       ? await t.users.find({ email: { $in: emails }, status: 'active' }).toArray()
       : [];
     const byEmail = new Map(users.map((u) => [u.email.toLowerCase(), u]));
-    const calendarPerson = req.calendar ? byEmail.get(req.calendar.toLowerCase()) ??
-      (await t.users.findOne({ email: req.calendar.toLowerCase(), status: 'active' })) : null;
+    const calendarPerson = req.calendar
+      ? (byEmail.get(req.calendar.toLowerCase()) ??
+        (await t.users.findOne({ email: req.calendar.toLowerCase(), status: 'active' })))
+      : null;
     const organizerAttendee = (req.attendees ?? []).find(
       (a) => a.role === 'organizer' && byEmail.has(a.email.trim().toLowerCase()),
     );
@@ -451,7 +473,10 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     const clients = (req.attendees ?? [])
       .filter((a) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email.trim()))
       .filter((a) => !byEmail.has(a.email.trim().toLowerCase()))
-      .map((a) => ({ email: a.email.trim().toLowerCase(), name: (a.name ?? '').trim().slice(0, 80) }))
+      .map((a) => ({
+        email: a.email.trim().toLowerCase(),
+        name: (a.name ?? '').trim().slice(0, 80),
+      }))
       .filter((a, i, all) => all.findIndex((x) => x.email === a.email) === i)
       .slice(0, 100);
     const first = clients[0];
@@ -504,10 +529,15 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
           endsAt: end,
           timeZone: tz,
           state,
-          addAttendeeIds: [...team, ...(organizer._id !== existing.organizerId ? [organizer._id] : [])],
+          addAttendeeIds: [
+            ...team,
+            ...(organizer._id !== existing.organizerId ? [organizer._id] : []),
+          ],
           addGuests: clients,
           sampforce,
-          ...(req.location !== undefined && req.location !== null ? { location: req.location } : {}),
+          ...(req.location !== undefined && req.location !== null
+            ? { location: req.location }
+            : {}),
           ...(client && !existing.cal?.client ? { client } : {}),
         },
         emailGuests,
@@ -573,12 +603,30 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     if (eventId && /^[0-9a-f]{24}$/.test(eventId)) m = await col.findOne({ _id: eventId });
     if (!m) m = await col.findOne({ 'cal.sampforce.id': sfId });
     if (!m) {
-      await this.writeLog(tenantId, 'in', 'DELETE event', true, 404, 'Not found (nothing to do)', null, sfId);
+      await this.writeLog(
+        tenantId,
+        'in',
+        'DELETE event',
+        true,
+        404,
+        'Not found (nothing to do)',
+        null,
+        sfId,
+      );
       throw notFound('Event');
     }
     const cfg = await this.config(tenantId);
     await this.meetings.cancelExternal(tenantId, m, cfg?.invitations === 'sampconnect');
-    await this.writeLog(tenantId, 'in', 'DELETE event', true, 204, `Cancelled “${m.title}”`, m._id, sfId);
+    await this.writeLog(
+      tenantId,
+      'in',
+      'DELETE event',
+      true,
+      204,
+      `Cancelled “${m.title}”`,
+      m._id,
+      sfId,
+    );
   }
 
   /** PUT /v1/calendar/blocks/{sampforceBlockId}: busy time blocked in SampForce. */
@@ -594,7 +642,10 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       let userId: string | null = null;
       let note = '';
       if (req.person) {
-        const u = await t.users.findOne({ email: req.person.trim().toLowerCase(), status: 'active' });
+        const u = await t.users.findOne({
+          email: req.person.trim().toLowerCase(),
+          status: 'active',
+        });
         if (u) userId = u._id;
         else note = ` (${req.person} has no SampConnect login, so it blocks the company)`;
       }
@@ -612,15 +663,38 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
             source: 'sampforce',
             updatedAt: now,
           },
-          $setOnInsert: { _id: newId(), sampforceBlockId: sfBlock, createdBy: null, createdAt: now },
+          $setOnInsert: {
+            _id: newId(),
+            sampforceBlockId: sfBlock,
+            createdBy: null,
+            createdAt: now,
+          },
         },
         { upsert: true, returnDocument: 'after' },
       );
       this.announceBlocks(tenantId, [before?.userId ?? null, userId]);
-      await this.writeLog(tenantId, 'in', 'PUT block', true, 200, `Busy ${start.toISOString()} – ${end.toISOString()}${note}`, null, sfBlock);
+      await this.writeLog(
+        tenantId,
+        'in',
+        'PUT block',
+        true,
+        200,
+        `Busy ${start.toISOString()} – ${end.toISOString()}${note}`,
+        null,
+        sfBlock,
+      );
       return { id: doc!._id };
     } catch (e) {
-      await this.writeLog(tenantId, 'in', 'PUT block', false, statusOf(e), messageOf(e), null, sfBlock);
+      await this.writeLog(
+        tenantId,
+        'in',
+        'PUT block',
+        false,
+        statusOf(e),
+        messageOf(e),
+        null,
+        sfBlock,
+      );
       throw e;
     }
   }
@@ -630,7 +704,16 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     const t = this.db.for(tenantId);
     const b = await t.calendar_blocks.findOne({ sampforceBlockId: sfBlock });
     if (!b) {
-      await this.writeLog(tenantId, 'in', 'DELETE block', true, 404, 'Not found (nothing to do)', null, sfBlock);
+      await this.writeLog(
+        tenantId,
+        'in',
+        'DELETE block',
+        true,
+        404,
+        'Not found (nothing to do)',
+        null,
+        sfBlock,
+      );
       throw notFound('Block');
     }
     await t.calendar_blocks.deleteMany({ _id: b._id });
@@ -639,7 +722,8 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
   }
 
   private announceBlocks(tenantId: string, userIds: (string | null)[]) {
-    if (userIds.includes(null)) this.realtime.toTenant(tenantId, 'calendar:changed', { area: 'blocks' });
+    if (userIds.includes(null))
+      this.realtime.toTenant(tenantId, 'calendar:changed', { area: 'blocks' });
     else
       for (const id of new Set(userIds))
         if (id) this.realtime.toUser(tenantId, id, 'calendar:changed', { area: 'blocks' });
@@ -717,7 +801,12 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       category: m.cal?.category ?? 'general',
       media: m.media,
     };
-    await this.enqueue(c.tenantId, sent ? 'calendar.event.updated' : 'calendar.event.created', full, m);
+    await this.enqueue(
+      c.tenantId,
+      sent ? 'calendar.event.updated' : 'calendar.event.created',
+      full,
+      m,
+    );
   }
 
   /**
@@ -727,9 +816,11 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
   async busyChanged(tenantId: string, from?: Date, to?: Date) {
     const cfg = await this.config(tenantId);
     if (!cfg?.enabled) return;
-    const waiting = await this.db
-      .for(tenantId)
-      .calendar_webhooks.findOne({ event: 'calendar.busy.changed', status: 'pending', attempts: 0 });
+    const waiting = await this.db.for(tenantId).calendar_webhooks.findOne({
+      event: 'calendar.busy.changed',
+      status: 'pending',
+      attempts: 0,
+    });
     if (waiting) return;
     await this.enqueue(
       tenantId,
@@ -833,7 +924,9 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       return {
         ok: res.ok,
         status: res.status,
-        error: res.ok ? null : `SampForce answered ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}`,
+        error: res.ok
+          ? null
+          : `SampForce answered ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}`,
       };
     } catch (e) {
       const err = e as Error & { cause?: { code?: string } };
@@ -872,8 +965,19 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
           },
         },
       );
-      if (d.meetingId) await this.setSync(d.tenantId, d.meetingId, { state: 'synced', at: now, error: null });
-      await this.writeLog(d.tenantId, 'out', d.event, true, r.status, `Delivered (try ${attempts})`, d.meetingId, null, d._id);
+      if (d.meetingId)
+        await this.setSync(d.tenantId, d.meetingId, { state: 'synced', at: now, error: null });
+      await this.writeLog(
+        d.tenantId,
+        'out',
+        d.event,
+        true,
+        r.status,
+        `Delivered (try ${attempts})`,
+        d.meetingId,
+        null,
+        d._id,
+      );
       if (d.meetingId) this.realtime.toTenant(d.tenantId, 'calendar:changed', { area: 'sync' });
       return;
     }
@@ -937,13 +1041,25 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     let queued = r.modifiedCount;
     if (meetingId) {
       const m = await this.db.for(tenantId).meetings.findOne({ _id: meetingId });
-      if (m && !queued && ['failed', 'action_required', 'pending'].includes(m.cal?.sync?.state ?? '')) {
+      if (
+        m &&
+        !queued &&
+        ['failed', 'action_required', 'pending'].includes(m.cal?.sync?.state ?? '')
+      ) {
         // Nothing waiting (or it was never queued): send the meeting as it is now.
-        await this.onMeeting({ tenantId, kind: m.status === 'cancelled' ? 'cancelled' : 'updated', meeting: m, changedBy: 'sampconnect' });
+        await this.onMeeting({
+          tenantId,
+          kind: m.status === 'cancelled' ? 'cancelled' : 'updated',
+          meeting: m,
+          changedBy: 'sampconnect',
+        });
         queued = 1;
-      } else if (m && queued) await this.setSync(tenantId, m._id, { state: 'pending', at: null, error: null });
+      } else if (m && queued)
+        await this.setSync(tenantId, m._id, { state: 'pending', at: null, error: null });
     } else {
-      const rows = await col.find({ status: 'pending', attempts: 0, meetingId: { $ne: null } }).toArray();
+      const rows = await col
+        .find({ status: 'pending', attempts: 0, meetingId: { $ne: null } })
+        .toArray();
       for (const id of new Set(rows.map((x) => x.meetingId!)))
         await this.setSync(tenantId, id, { state: 'pending', at: null, error: null });
     }
@@ -955,7 +1071,10 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
   async ping(tenantId: string) {
     const cfg = await this.config(tenantId);
     if (!cfg?.enabled)
-      throw new AppError('VALIDATION_FAILED', 'Turn on SampForce calendar with its webhook address and secret first');
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'Turn on SampForce calendar with its webhook address and secret first',
+      );
     await this.enqueue(tenantId, 'ping', {}, null);
     await this.flush();
     const last = await this.db

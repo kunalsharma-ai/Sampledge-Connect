@@ -84,7 +84,8 @@ export function holidayInstants(a: PersonAvailability, from: number, to: number)
       0,
       a.hours.timeZone,
     );
-    if (s < to && e > from) out.push({ date: h.date, label: h.label, startsAt: new Date(s), endsAt: new Date(e) });
+    if (s < to && e > from)
+      out.push({ date: h.date, label: h.label, startsAt: new Date(s), endsAt: new Date(e) });
   }
   return out;
 }

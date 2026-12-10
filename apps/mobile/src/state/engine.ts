@@ -108,6 +108,7 @@ import {
 import { isNetworkTenant } from '../auth/session';
 import { NETWORK_SCOPES, pathInScopes, type NetworkScope } from '../lib/networkSpace';
 import type { PendingInbox } from '../lib/inbox';
+import { withLinkTail } from '../lib/booking';
 import type { SessionManager } from '../auth/session';
 import type {
   LocalMessage,
@@ -273,6 +274,11 @@ export class ConnectEngine {
     inbox: { conversationId: string | null };
     /** Help center questions changed (here, on another device, or by an admin or support). */
     support: { queryId: string | null };
+    /**
+     * The calendar changed (blocks, preferences, sync, or any meeting): here, on another device,
+     * from SampForce or after a reconnect. Calendar screens re-read.
+     */
+    calendar: { area: 'blocks' | 'prefs' | 'sync' | 'meetings' };
   }>();
   private readonly outbox: OutboxProcessor;
   /** Call signalling (live calls, ringing, the call you are in). */
@@ -405,6 +411,14 @@ export class ConnectEngine {
         ),
         this.realtime.events.on('platform', (e) => this.events.emit('platform', e)),
         this.realtime.events.on('support', (e) => void this.refreshSupport(e.queryId)),
+        this.realtime.events.on('calendar', (e) => this.events.emit('calendar', e)),
+        this.realtime.events.on('meetingUpsert', () =>
+          this.events.emit('calendar', { area: 'meetings' }),
+        ),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('calendar', { area: 'meetings' }),
+        ),
         this.realtime.events.on(
           'state',
           (s) => s === 'connected' && this.events.emit('platform', { area: null }),
@@ -1059,7 +1073,12 @@ export class ConnectEngine {
   /** Creates a booking page (you are always a host). Works offline. */
   async createBookingPage(req: CreateBookingPageRequest): Promise<LocalBookingPage> {
     const localId = `${LOCAL_PREFIX}${uuidv7()}`;
-    await this.queue({ kind: 'booking.create', localId, request: req });
+    // The random tail is added here so the link stays the same across offline retries.
+    const request: CreateBookingPageRequest =
+      req.secureTail === false
+        ? req
+        : { ...req, slug: withLinkTail(req.slug ?? ''), secureTail: false };
+    await this.queue({ kind: 'booking.create', localId, request });
     this.events.emit('booking', { bookingPageId: localId });
     return (await this.store.work.getBookingPage(localId))!;
   }
@@ -1384,7 +1403,7 @@ export class ConnectEngine {
         } catch (err) {
           // The link is the page's identity: if the first try reached the server but its answer
           // was lost, the retry finds our own page under that link.
-          const slug = i.request.slug.trim().toLowerCase();
+          const slug = (i.request.slug ?? '').trim().toLowerCase();
           const own =
             err instanceof TransportError && err.code === 'CONFLICT'
               ? (await this.api.listBookingPages()).find(
@@ -1829,6 +1848,36 @@ export class ConnectEngine {
   }
 
   // ------------------------------------------------------------------ SampConnect Network
+
+  // ------------------------------------------------------------ Calendar & Meetings
+
+  /** The cached copy of a calendar read (shown at once, and offline). */
+  async scheduleCached<T>(path: string): Promise<T | undefined> {
+    const raw = await this.store.getSetting(`schedule:${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** Reads a calendar path and caches it; offline it keeps the cached copy. */
+  async scheduleLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      const value = await this.api.schedule<T>('GET', path);
+      await this.store.setSetting(`schedule:${path}`, JSON.stringify(value));
+      return value;
+    }
+    return this.scheduleCached<T>(path);
+  }
+
+  /**
+   * A calendar change (status, notes, blocks, preferences). These need a connection: the screen
+   * shows "needs connection" offline. Other devices hear about it through socket events.
+   */
+  async scheduleAct<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
+    if (!this.online) throw new Error('You’re offline. Calendar changes need a connection.');
+    const r = await this.api.schedule<T>(method, path, body);
+    this.events.emit('calendar', { area: 'meetings' });
+    void this.refreshMeetings().catch(() => undefined);
+    return r;
+  }
 
   // ------------------------------------------------------------ Help center questions
 

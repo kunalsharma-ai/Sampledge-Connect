@@ -80,6 +80,8 @@ accepting the series stays declined). Organizers edit "Only this meeting" or "Th
 
 ## Booking pages
 
+See [calendar.md](calendar.md) for the Calendar & Meetings screen, secure links, lengths, questions and client reschedule/cancel, and [sampforce-calendar.md](sampforce-calendar.md) for SampForce sync.
+
 A booking page is a public link (`/book/<slug>`) where people outside the organization pick a free
 time with one person or a team. Hosts manage them from Meetings → Booking pages.
 

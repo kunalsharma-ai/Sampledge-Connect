@@ -65,6 +65,8 @@ export function useMeetingsApi() {
         req<BookingPage>('POST', '/v1/booking-pages', body),
       updateBookingPage: (id: string, body: UpdateBookingPageRequest) =>
         req<BookingPage>('PATCH', `/v1/booking-pages/${id}`, body),
+      regenerateBookingPage: (id: string, slug?: string) =>
+        req<BookingPage>('POST', `/v1/booking-pages/${id}/regenerate`, slug ? { slug } : {}),
       removeBookingPage: (id: string) =>
         req<{ deleted: true }>('DELETE', `/v1/booking-pages/${id}`),
       setWorkingHours: (wh: WorkingHours) => req<WorkingHours>('PUT', '/v1/me/working-hours', wh),

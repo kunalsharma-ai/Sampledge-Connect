@@ -285,7 +285,7 @@ function Home() {
           </Glass>
         </Section>
 
-        <Section title="Coming up" action="Meetings" onAction={() => router.push('/meetings')}>
+        <Section title="Coming up" action="Calendar" onAction={() => router.push('/calendar')}>
           {upcoming.length === 0 ? (
             <Glass style={styles.card}>
               <Empty text="No meetings in the next 7 days." />
