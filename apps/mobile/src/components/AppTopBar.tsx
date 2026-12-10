@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { createContext, useContext, useState } from 'react';
-import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Appearance } from '@sampledge/contracts';
@@ -153,7 +153,7 @@ export function AppearanceSheet({ visible, onClose }: { visible: boolean; onClos
         <Text variant="overline" tone="subtle">
           Colour palette
         </Text>
-        <View style={styles.grid}>
+        <ScrollView style={{ maxHeight: 380 }} contentContainerStyle={styles.grid}>
           {PALETTE_IDS.map((p) => (
             <Swatch
               key={p}
@@ -178,7 +178,7 @@ export function AppearanceSheet({ visible, onClose }: { visible: boolean; onClos
               onPress={() => choose({ palette: 'brand', mode: org.dark ? 'dark' : 'light' })}
             />
           ) : null}
-        </View>
+        </ScrollView>
       </Animated.View>
     </Modal>
   );
@@ -358,8 +358,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  swatch: { width: '31.5%', borderRadius: radius.md, padding: 6, gap: 6 },
-  swatchArt: { height: 54, borderRadius: radius.sm, padding: 6, justifyContent: 'flex-end' },
+  swatch: { width: '23.5%', borderRadius: radius.md, padding: 6, gap: 6 },
+  swatchArt: { height: 46, borderRadius: radius.sm, padding: 6, justifyContent: 'flex-end' },
   swatchCard: { borderRadius: 6, padding: 5, gap: 3 },
   bar: { height: 5, borderRadius: 3 },
   check: {

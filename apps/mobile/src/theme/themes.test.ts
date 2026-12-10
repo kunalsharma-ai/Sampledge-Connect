@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { APPEARANCE_PALETTES } from '@sampledge/contracts';
 import {
   BASE,
   contrast,
@@ -15,8 +16,8 @@ describe('themes', () => {
     expect(THEMES.arctic.colors.accent).toBe('#2563EB');
     expect(THEMES.graphite.colors.accentSecondary).toBe('#D4B483');
     expect(THEMES.emerald.colors.text).toBe('#ECFDF5');
-    // Six palettes, each with a dark and a light theme.
-    expect(Object.keys(BASE)).toHaveLength(12);
+    // Every palette has a dark and a light theme.
+    expect(Object.keys(BASE)).toHaveLength(PALETTE_IDS.length * 2);
   });
 
   it('pairs a dark and a light phone theme per palette, matching the web', () => {
@@ -54,5 +55,12 @@ describe('themes', () => {
     expect(
       customTheme({ primary: 'red', secondary: '#zzz', dark: true }).colors.accentSecondary,
     ).toBe(BASE.midnight.accentSecondary);
+  });
+});
+
+describe('palettes and the account setting', () => {
+  it('offers every palette the server accepts (plus the organization brand)', () => {
+    expect([...APPEARANCE_PALETTES].sort()).toEqual([...PALETTE_IDS, 'brand'].sort());
+    expect(PALETTE_IDS.length).toBeGreaterThanOrEqual(20);
   });
 });

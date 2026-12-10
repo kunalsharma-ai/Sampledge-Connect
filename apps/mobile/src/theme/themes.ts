@@ -15,18 +15,19 @@ import {
   type PaletteId,
 } from '@sampledge/design-tokens';
 
-/** Palette themes added with the header switcher; ids match the web themes. */
-const EXTRA_IDS = [
-  'royal-ivory',
-  'emerald-mist',
-  'rose-noir',
-  'rose-blush',
-  'amber-ember',
-  'amber-sand',
-  'ocean-abyss',
-  'ocean-breeze',
-] as const;
-type ExtraId = (typeof EXTRA_IDS)[number];
+/** The four original themes have shorter names on the phone; the rest match the web ids. */
+type OriginalWebId =
+  'midnight-executive' | 'arctic-professional' | 'royal-graphite' | 'emerald-enterprise';
+type ExtraId = Exclude<BuiltInThemeId, OriginalWebId>;
+const ORIGINAL: readonly string[] = [
+  'midnight-executive',
+  'arctic-professional',
+  'royal-graphite',
+  'emerald-enterprise',
+];
+const EXTRA_IDS = (Object.keys(WEB_THEMES) as BuiltInThemeId[]).filter(
+  (id): id is ExtraId => !ORIGINAL.includes(id),
+);
 
 export type ThemeId = 'midnight' | 'arctic' | 'graphite' | 'emerald' | ExtraId | 'custom';
 

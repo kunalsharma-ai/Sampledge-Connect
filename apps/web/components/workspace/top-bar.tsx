@@ -166,7 +166,13 @@ function ThemeSwitcher() {
           <PaletteIcon className="size-[18px]" />
         </button>
       </Tooltip>
-      <Popover open={open} onClose={close} anchor={anchor} label="Theme" className="w-[320px] p-4">
+      <Popover
+        open={open}
+        onClose={close}
+        anchor={anchor}
+        label="Theme"
+        className="w-[min(400px,calc(100vw-24px))] p-4"
+      >
         <p className="font-display text-h4 text-text">Appearance</p>
         <p className="mt-0.5 text-meta text-text-subtle">
           {locked
@@ -199,8 +205,15 @@ function ThemeSwitcher() {
             );
           })}
         </div>
-        <p className="mt-4 text-overline uppercase text-text-subtle">Colour palette</p>
-        <div role="radiogroup" aria-label="Colour palette" className="mt-2 grid grid-cols-3 gap-2">
+        <p className="mt-4 flex items-baseline justify-between text-overline uppercase text-text-subtle">
+          Colour palette
+          <span className="normal-case tracking-normal">{palettes.length} to choose from</span>
+        </p>
+        <div
+          role="radiogroup"
+          aria-label="Colour palette"
+          className="-mx-1 mt-2 grid max-h-[min(380px,55dvh)] grid-cols-4 gap-2 overflow-y-auto px-1 pb-1"
+        >
           {palettes.map((p) => {
             const on = appearance.palette === p.id;
             const c = p.colors;
@@ -222,7 +235,9 @@ function ThemeSwitcher() {
               >
                 <span
                   className="relative flex h-10 w-full items-end gap-1 overflow-hidden rounded-md p-1.5"
-                  style={{ background: c.bg }}
+                  style={{
+                    background: `linear-gradient(135deg, ${c.bg} 30%, ${c.bgGradientTo}), ${c.bg}`,
+                  }}
                   aria-hidden
                 >
                   <span className="h-full w-2 rounded-sm" style={{ background: c.surface }} />
