@@ -24,8 +24,10 @@ import {
 import { ApiFailure } from '@/lib/api';
 import { apiRequest } from '@/lib/api';
 import { ssoStartUrl, useAuth } from '@/lib/auth';
+import { signInErrorText, workspaceChoices } from '@/lib/login-errors';
 import {
   NETWORK_TENANT_SLUG,
+  type LoginWorkspaceChoice,
   type MfaChallenge,
   type PublicBranding,
   type SsoInfo,
@@ -34,6 +36,7 @@ import {
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 const LAST_SLUG = 'sampledge.lastWorkspace';
+const CONNECT_ID = /^@?[a-z0-9][a-z0-9._-]{2,}$/i;
 
 export default function LoginPage() {
   const auth = useAuth();
@@ -65,17 +68,21 @@ export default function LoginPage() {
     setEmail((e) => e || rememberedEmail());
   }, []);
 
-  const emailState: FieldState = isEmail(email)
+  // Personal accounts can also sign in with their Connect ID (@handle).
+  const idOk = isEmail(email) || (personal && CONNECT_ID.test(email.trim()));
+  const emailState: FieldState = idOk
     ? 'valid'
     : (emailTouched || tried) && email.trim()
       ? 'invalid'
       : tried
         ? 'invalid'
         : 'idle';
-  const slugState: FieldState =
-    slug.trim().length >= 3 && SLUG.test(slug.trim().toLowerCase())
+  // The workspace is optional: left empty, the server finds the account's workspace.
+  const slugState: FieldState = !slug.trim()
+    ? 'idle'
+    : slug.trim().length >= 3 && SLUG.test(slug.trim().toLowerCase())
       ? 'valid'
-      : tried || (slug && slug.trim().length >= 3)
+      : tried || slug.trim().length >= 3
         ? 'invalid'
         : 'idle';
   const signedIn = () => {
@@ -113,7 +120,7 @@ export default function LoginPage() {
         router.replace('/app');
       })
       .catch((err: unknown) => {
-        setError(err instanceof ApiFailure ? err.error.message : 'Something went wrong');
+        setError(signInErrorText(err));
         setPending(false);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -151,34 +158,30 @@ export default function LoginPage() {
   };
   const ssoOnly = !personal && !!sso && !sso.passwordLogin && !showPassword;
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    setTried(true);
-    if (!isEmail(email) || (!personal && slugState !== 'valid') || !password) {
-      setError(
-        !personal && slugState !== 'valid'
-          ? 'Enter your workspace, e.g. acme-research.'
-          : !isEmail(email)
-            ? 'Enter a valid email address.'
-            : 'Enter your password.',
-      );
-      return;
-    }
+  /** Several workspaces fit this email and password: the person picks one. */
+  const [choices, setChoices] = React.useState<LoginWorkspaceChoice[] | null>(null);
+  const submitting = React.useRef(false);
+  const lastForm = React.useRef<{ email: string; password: string; newPassword?: string } | null>(
+    null,
+  );
+
+  async function signIn(form: {
+    workspace: string;
+    email: string;
+    password: string;
+    newPassword?: string;
+  }) {
+    // One sign-in at a time, however often the button is pressed.
+    if (submitting.current) return;
+    submitting.current = true;
     setPending(true);
     setError(null);
-    if (!personal) rememberSlug();
-    const newPassword = mustChange ? String(f.get('newPassword') ?? '') : undefined;
-    if (mustChange && newPassword !== String(f.get('newPasswordAgain') ?? '')) {
-      setPending(false);
-      return setError('The two new passwords don’t match.');
-    }
     try {
       const ch = await auth.login({
-        tenantSlug: personal ? NETWORK_TENANT_SLUG : String(f.get('workspace')),
-        email: String(f.get('email')),
-        password: String(f.get('password')),
-        ...(newPassword ? { newPassword } : {}),
+        tenantSlug: personal ? NETWORK_TENANT_SLUG : form.workspace.trim().toLowerCase(),
+        email: form.email.trim(),
+        password: form.password,
+        ...(form.newPassword ? { newPassword: form.newPassword } : {}),
       });
       if (ch) {
         setChallenge(ch);
@@ -191,10 +194,51 @@ export default function LoginPage() {
         (err.error.details as { reason?: string } | undefined)?.reason === PASSWORD_CHANGE_REQUIRED
       )
         setMustChange(true);
-      setError(err instanceof ApiFailure ? err.error.message : 'Something went wrong');
+      const list = workspaceChoices(err);
+      setChoices(list);
+      setError(signInErrorText(err));
     } finally {
+      submitting.current = false;
       setPending(false);
     }
+  }
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setTried(true);
+    if (!idOk || slugState === 'invalid' || !password) {
+      setChoices(null);
+      return setError(
+        slugState === 'invalid'
+          ? 'Check the workspace: lowercase letters, numbers and dashes. Or leave it empty.'
+          : !idOk
+            ? personal
+              ? 'Enter your email address or Connect ID.'
+              : 'Enter a valid email address.'
+            : 'Enter your password.',
+      );
+    }
+    if (!personal && slug.trim()) rememberSlug();
+    const newPassword = mustChange ? String(f.get('newPassword') ?? '') : undefined;
+    if (mustChange && newPassword !== String(f.get('newPasswordAgain') ?? '')) {
+      return setError('The two new passwords don’t match.');
+    }
+    lastForm.current = {
+      email: String(f.get('email') ?? ''),
+      password: String(f.get('password') ?? ''),
+      newPassword,
+    };
+    await signIn({ workspace: String(f.get('workspace') ?? ''), ...lastForm.current });
+  }
+
+  /** Signs in to the workspace picked from the list. */
+  function chooseWorkspace(w: LoginWorkspaceChoice) {
+    if (!lastForm.current) return;
+    setChoices(null);
+    setPersonal(w.personal);
+    if (!w.personal) setSlug(w.slug);
+    void signIn({ workspace: w.slug, ...lastForm.current });
   }
 
   async function onVerify(e: React.FormEvent<HTMLFormElement>) {
@@ -207,7 +251,8 @@ export default function LoginPage() {
       await auth.verifyMfa(challenge.challengeId, code);
       signedIn();
     } catch (err) {
-      const msg = err instanceof ApiFailure ? err.error.message : 'Something went wrong';
+      const msg =
+        err instanceof ApiFailure && !err.transient ? err.error.message : signInErrorText(err);
       setError(msg);
       // The challenge is gone (expired or too many tries): back to the password step.
       if (/password again/.test(msg)) setChallenge(null);
@@ -351,12 +396,11 @@ export default function LoginPage() {
             label="Workspace"
             icon={Building2}
             autoComplete="organization"
-            required
             placeholder="acme-research"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             state={slugState}
-            hint="The workspace URL your admin shared, e.g. acme-research"
+            hint="Optional. Leave it empty and we’ll find your workspace."
             error="Use lowercase letters, numbers and dashes (at least 3)."
             success={brand ? `${brand.organizationName}` : null}
           />
@@ -407,12 +451,12 @@ export default function LoginPage() {
             <AuthField
               id="email"
               name="email"
-              label={personal ? 'Email' : 'Work email'}
+              label={personal ? 'Email or Connect ID' : 'Work email'}
               icon={Mail}
-              type="email"
+              type={personal ? 'text' : 'email'}
               autoComplete="email"
               required
-              placeholder="you@company.com"
+              placeholder={personal ? 'you@example.com or @your.id' : 'you@company.com'}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               onBlur={() => setEmailTouched(true)}
@@ -479,13 +523,37 @@ export default function LoginPage() {
             <CheckRow id="remember" checked={remember} onChange={setRemember}>
               Remember me on this device
             </CheckRow>
-            <FormError message={error} />
+            <FormError message={error} testId="login-error" notice={!!choices?.length} />
+            {choices?.length ? (
+              <ul className="grid gap-2" data-testid="workspace-choices">
+                {choices.map((w) => (
+                  <li key={w.slug}>
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => chooseWorkspace(w)}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 text-left transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="flex size-9 items-center justify-center rounded-lg bg-[linear-gradient(135deg,#3B82F6,#7C3AED)] text-label font-semibold text-white">
+                          {w.name.slice(0, 1).toUpperCase()}
+                        </span>
+                        <span className="text-label text-text">{w.name}</span>
+                      </span>
+                      <span className="text-meta text-text-subtle">
+                        {w.personal ? 'Personal account' : w.slug}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <SubmitButton pending={pending} done={done}>
               {mustChange ? 'Set new password and sign in' : 'Sign in'}
             </SubmitButton>
           </>
         )}
-        {ssoOnly ? <FormError message={error} /> : null}
+        {ssoOnly ? <FormError message={error} testId="login-error" /> : null}
       </form>
     </AuthShell>
   );

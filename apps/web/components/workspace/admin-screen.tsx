@@ -41,6 +41,7 @@ import { MessageEditingAdmin } from './message-editing-admin';
 import type { ModuleId } from './modules';
 import { NetworkPolicyTab } from '../network/admin-policy';
 import { GreetingsAdmin } from './greetings';
+import { SessionPolicyAdmin } from './session-policy-admin';
 import { FeatureHelp } from '../feature-help';
 
 type Tab =
@@ -114,7 +115,7 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
   const tabs: { id: Tab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'members', label: 'Members' },
-    { id: 'devices', label: 'Devices' },
+    { id: 'devices', label: 'Devices & sessions' },
     { id: 'messages', label: 'Messages' },
     { id: 'calls', label: 'Calls' },
     { id: 'audit', label: 'Audit log' },
@@ -583,6 +584,7 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
 
 function DevicesTab() {
   const api = useAdminApi();
+  const role = useAuth().session?.user.role;
   const [devices, setDevices] = React.useState<Device[] | null>(null);
   const [names, setNames] = React.useState<Map<string, string>>(new Map());
   const [error, setError] = React.useState<string | null>(null);
@@ -607,6 +609,7 @@ function DevicesTab() {
   const active = devices.filter((d) => !d.revokedAt);
   return (
     <div className="grid gap-3">
+      <SessionPolicyAdmin canEdit={role === 'owner' || role === 'admin'} />
       <p className="text-meta text-text-muted">
         {active.length} signed-in device{active.length === 1 ? '' : 's'}. Signing a device out ends
         its session at once; messages already on it stay there until the app next opens.

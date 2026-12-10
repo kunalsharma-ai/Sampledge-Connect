@@ -1,11 +1,14 @@
-import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Put, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import {
   MfaCodeRequestSchema,
   MfaDisableRequestSchema,
   RefreshRequestSchema,
+  SessionPolicySchema,
+  tenantCan,
+  type SessionPolicy,
 } from '@sampledge/contracts';
-import { parse } from '../common/errors.js';
+import { forbidden, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AuthGuard, Ctx } from './auth.guard.js';
@@ -111,6 +114,36 @@ export class AuthController {
   @HttpCode(200)
   refresh(@Body() body: unknown) {
     return this.auth.refresh(parse(RefreshRequestSchema, body).refreshToken);
+  }
+
+  /** How long devices stay signed in (Administration › Devices). Owners and admins. */
+  @Get('session-policy')
+  @UseGuards(AuthGuard)
+  async sessionPolicy(@Ctx() ctx: TenantContext): Promise<SessionPolicy> {
+    if (!tenantCan(ctx, 'tenant.manage') && !tenantCan(ctx, 'audit.read')) throw forbidden();
+    return this.sessions.sessionPolicy(ctx.tenantId);
+  }
+
+  @Put('session-policy')
+  @UseGuards(AuthGuard)
+  async setSessionPolicy(
+    @Ctx() ctx: TenantContext,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ): Promise<SessionPolicy> {
+    if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
+    const policy = parse(SessionPolicySchema, body);
+    const before = await this.sessions.sessionPolicy(ctx.tenantId);
+    const after = await this.sessions.setPolicy(ctx.tenantId, ctx.userId, policy);
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'auth.session_policy_updated',
+      target: { type: 'tenant', id: ctx.tenantId },
+      metadata: { before, after },
+      ...meta(req),
+    });
+    return after;
   }
 
   @Post('logout')

@@ -292,18 +292,32 @@ export function CheckRow({
 }
 
 /** The red banner for a failed request, with a gentle shake so it's noticed. */
-export function FormError({ message }: { message: string | null }) {
+export function FormError({
+  message,
+  testId,
+  notice,
+}: {
+  message: string | null;
+  testId?: string;
+  /** Informational (e.g. "choose your workspace"), shown neutral instead of red. */
+  notice?: boolean;
+}) {
   return (
     <AnimatePresence>
       {message ? (
         <motion.p
           key={message}
           role="alert"
+          data-testid={testId}
           initial={{ opacity: 0, x: 0 }}
-          animate={{ opacity: 1, x: [0, -6, 6, -3, 0] }}
+          animate={{ opacity: 1, x: notice ? 0 : [0, -6, 6, -3, 0] }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35 }}
-          className="rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-label font-normal text-danger"
+          className={
+            notice
+              ? 'rounded-xl border border-accent/30 bg-accent-soft px-3.5 py-2.5 text-label font-normal text-text'
+              : 'rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-label font-normal text-danger'
+          }
         >
           {message}
         </motion.p>

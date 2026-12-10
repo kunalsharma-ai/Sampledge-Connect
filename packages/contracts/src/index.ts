@@ -5,6 +5,7 @@ export * from './messages.js';
 export * from './receipts.js';
 export * from './conversations.js';
 export * from './auth.js';
+export * from './login.js';
 export * from './sync.js';
 export * from './errors.js';
 export * from './socket-events.js';

@@ -116,6 +116,7 @@ const LABELS: Record<string, string> = {
   'auth.login': 'Signed in',
   'auth.login_failed': 'Failed sign-in',
   'auth.logout': 'Signed out',
+  'auth.session_policy_updated': 'Changed how long devices stay signed in',
   'auth.sso_failed': 'Single sign-on failed',
   'auth.mfa_enabled': 'Turned on two-step verification',
   'auth.mfa_disabled': 'Turned off two-step verification',
