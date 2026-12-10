@@ -340,7 +340,7 @@ export function ConversationList({
                           </span>
                         </span>
                         <span className="flex items-center gap-1.5 truncate text-meta text-text-subtle">
-                          <span className="shrink-0 rounded-full bg-accent-soft px-1.5 text-[10px] font-semibold text-accent">
+                          <span className="shrink-0 rounded-full bg-accent-soft px-1.5 text-[10px] font-semibold text-text">
                             {PERSONAL_SPACE_LABEL}
                           </span>
                           <span className="truncate">{PERSONAL_SPACE_SUBTITLE}</span>
