@@ -1,0 +1,510 @@
+'use client';
+import * as React from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import {
+  BellOff,
+  BellRing,
+  BriefcaseBusiness,
+  Minimize2,
+  Phone,
+  PhoneCall,
+  PhoneIncoming,
+  PhoneMissed,
+  PhoneOff,
+  Users,
+  Video,
+  Volume2,
+  X,
+} from 'lucide-react';
+import { ringtoneFor, type CallRingingEvent, type Conversation } from '@sampledge/contracts';
+import { Avatar, Button, Tooltip, cn } from '@sampledge/ui';
+import { useCalls } from '@/lib/calls';
+import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
+import type { DirectoryEntry } from '@/lib/engine';
+import { LogoMark } from '../brand';
+import { avatarOf, avatarUrl, conversationTitle, nameOf } from './helpers';
+
+/** Initials for the big avatar when the caller has no photo. */
+function initialsOf(name: string) {
+  const p = name.trim().split(/\s+/).filter(Boolean);
+  return ((p[0]?.[0] ?? '?') + (p.length > 1 ? (p.at(-1)?.[0] ?? '') : '')).toUpperCase();
+}
+
+/** Voice calls glow green, video calls violet; work calls get a gold edge. */
+type Palette = { a: string; b: string; c: string; ring: string };
+const PALETTES: Record<'audio' | 'video', Palette> = {
+  audio: { a: '#12B981', b: '#0EA5A4', c: '#065F46', ring: 'rgba(18,185,129,0.55)' },
+  video: { a: '#8B5CF6', b: '#3B82F6', c: '#312E81', ring: 'rgba(139,92,246,0.55)' },
+};
+
+/**
+ * Incoming call: a full-window ringing screen with the caller's photo, name and headline, an
+ * animated SampConnect mark, pulsing rings and big Accept / Decline buttons. Plays the ringtone
+ * the person chose for this kind of call until it is answered, declined, cancelled or times
+ * out. It can be shrunk to a corner card to keep working while it rings. When the tab is in the
+ * background it also shows a system notification and flashes the tab title.
+ */
+export function IncomingCall({
+  conversations,
+  me,
+  directory,
+}: {
+  conversations: Conversation[];
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+}) {
+  const calls = useCalls();
+  const { prefs } = useCallSounds();
+  const reduce = useReducedMotion();
+  const ring = calls.incoming;
+  const [silenced, setSilenced] = React.useState<string | null>(null);
+  const [compact, setCompact] = React.useState(false);
+  const callId = ring?.call.callId ?? null;
+  React.useEffect(() => setCompact(false), [callId]);
+
+  const conv = ring ? conversations.find((c) => c.conversationId === ring.conversationId) : null;
+  const group = ring ? (ring.group ?? (!!conv && conv.kind !== 'dm')) : false;
+  const kind = ring?.kind ?? 'business';
+  const tone =
+    ring && !ring.quiet && silenced !== callId
+      ? ringtoneFor(prefs, { media: ring.media, group, kind })
+      : null;
+  const sound = useLoopingSound(tone, {
+    volume: prefs.volume,
+    vibrate: prefs.vibrate && !ring?.quiet && silenced !== callId,
+  });
+  const caller = ring
+    ? directory.has(ring.callerId)
+      ? nameOf(ring.callerId, directory)
+      : (ring.caller?.name ?? 'Someone')
+    : '';
+  const photo = ring
+    ? (avatarOf(ring.callerId, directory) ?? avatarUrl(ring.caller?.avatarUrl))
+    : null;
+  const headline = ring ? (directory.get(ring.callerId)?.title ?? ring.caller?.headline) : null;
+  const where = conv && conv.kind !== 'dm' ? conversationTitle(conv, me, directory) : null;
+
+  useBackgroundAlert(ring, caller, where);
+
+  const accept = (video?: boolean) => {
+    if (!ring) return;
+    void calls.join(ring.call.callId, video === undefined ? undefined : { video });
+  };
+  const decline = () => ring && void calls.decline(ring.call.callId);
+
+  const pal = PALETTES[ring?.media ?? 'audio'];
+  const label = `${group ? 'Group ' : ''}${ring?.media === 'video' ? 'video' : 'voice'} call`;
+
+  return (
+    <>
+      <AnimatePresence>
+        {ring && !compact ? (
+          <motion.div
+            key={ring.call.callId}
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={`Incoming ${label} from ${caller}`}
+            data-testid="incoming-call"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduce ? 0.1 : 0.35 }}
+            className="fixed inset-0 z-[90] flex flex-col items-center justify-between overflow-hidden px-6 py-8 text-white"
+            style={{ background: `radial-gradient(120% 90% at 50% 0%, ${pal.c} 0%, #070B14 70%)` }}
+          >
+            <Backdrop pal={pal} reduce={!!reduce} />
+
+            {/* Top: brand and what kind of call */}
+            <div className="relative z-10 flex w-full max-w-3xl items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <motion.span
+                  animate={reduce ? undefined : { rotate: [0, -8, 8, -4, 0], scale: [1, 1.06, 1] }}
+                  transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 0.8 }}
+                  className="inline-flex"
+                >
+                  <LogoMark className="size-9 drop-shadow-[0_0_14px_rgba(255,255,255,0.35)]" />
+                </motion.span>
+                <span className="font-display text-[17px] font-bold tracking-tight">
+                  Samp<span className="font-semibold text-white/70">Connect</span>
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {kind === 'business' ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#F5B83D]/60 bg-[#F5B83D]/15 px-2.5 py-1 text-meta text-[#FCD58A]">
+                    <BriefcaseBusiness className="size-3.5" /> Work
+                  </span>
+                ) : (
+                  <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-1 text-meta text-white/85">
+                    Personal
+                  </span>
+                )}
+                <Tooltip content="Keep it ringing in a corner">
+                  <button
+                    className="rounded-full p-2 text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+                    aria-label="Minimize"
+                    onClick={() => setCompact(true)}
+                  >
+                    <Minimize2 className="size-4" />
+                  </button>
+                </Tooltip>
+              </div>
+            </div>
+
+            {/* Middle: who is calling */}
+            <div className="relative z-10 flex flex-col items-center text-center">
+              <div className="relative mb-7 grid place-items-center">
+                {!reduce
+                  ? [0, 1, 2].map((i) => (
+                      <motion.span
+                        key={i}
+                        className="absolute rounded-full border-2"
+                        style={{ borderColor: pal.ring, width: 168, height: 168 }}
+                        initial={{ scale: 1, opacity: 0.7 }}
+                        animate={{ scale: 2.1, opacity: 0 }}
+                        transition={{ duration: 2.4, repeat: Infinity, delay: i * 0.8, ease: 'easeOut' }}
+                      />
+                    ))
+                  : null}
+                <motion.div
+                  animate={reduce ? undefined : { scale: [1, 1.04, 1] }}
+                  transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+                  className="relative size-[168px] overflow-hidden rounded-full p-[5px]"
+                  style={{ background: `conic-gradient(from 0deg, ${pal.a}, ${pal.b}, #F5B83D, ${pal.a})` }}
+                >
+                  <div className="size-full overflow-hidden rounded-full bg-[#0B1020]">
+                    {photo ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={photo} alt="" className="size-full object-cover" />
+                    ) : (
+                      <span
+                        className="grid size-full place-items-center font-display text-[56px] font-semibold"
+                        style={{ background: `linear-gradient(135deg, ${pal.a}, ${pal.c})` }}
+                      >
+                        {initialsOf(caller)}
+                      </span>
+                    )}
+                  </div>
+                </motion.div>
+                <motion.span
+                  className="absolute -bottom-2 right-3 grid size-11 place-items-center rounded-full border-4 border-[#0B1020] text-white shadow-lg"
+                  style={{ background: ring.media === 'video' ? pal.a : '#12B981' }}
+                  animate={reduce ? undefined : { y: [0, -3, 0] }}
+                  transition={{ duration: 1, repeat: Infinity }}
+                >
+                  {ring.media === 'video' ? <Video className="size-5" /> : <Phone className="size-5" />}
+                </motion.span>
+              </div>
+              <p className="flex items-center gap-1.5 text-label uppercase tracking-[0.18em] text-white/70">
+                {group ? <Users className="size-4" /> : <PhoneIncoming className="size-4" />}
+                Incoming {label}
+              </p>
+              <h2 className="mt-2 max-w-[90vw] truncate font-display text-[40px] font-bold leading-tight tracking-tight">
+                {caller}
+              </h2>
+              {headline ? <p className="mt-1 text-body text-white/75">{headline}</p> : null}
+              {where ? <p className="mt-1 text-body text-white/70">in {where}</p> : null}
+              <RingingDots />
+              {ring.quiet ? (
+                <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-meta text-white/80">
+                  <BellOff className="size-3.5" /> Do Not Disturb is on, so this call is silent
+                </p>
+              ) : sound.blocked && tone ? (
+                <button
+                  onClick={() => sound.retry()}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-meta text-white hover:bg-white/25"
+                >
+                  <Volume2 className="size-3.5" /> Your browser held the ringtone. Click to hear it
+                </button>
+              ) : null}
+            </div>
+
+            {/* Bottom: answer or decline */}
+            <div className="relative z-10 flex w-full max-w-xl flex-col items-center gap-6">
+              <div className="flex w-full items-end justify-around">
+                <RoundAction
+                  label="Decline"
+                  onClick={decline}
+                  className="bg-[#EF4444] shadow-[0_10px_40px_rgba(239,68,68,0.45)] hover:bg-[#DC2626]"
+                  reduce={!!reduce}
+                >
+                  <PhoneOff className="size-8" />
+                </RoundAction>
+                {ring.media === 'video' ? (
+                  <RoundAction
+                    label="Voice only"
+                    onClick={() => accept(false)}
+                    small
+                    className="bg-white/15 hover:bg-white/25"
+                    reduce={!!reduce}
+                  >
+                    <Phone className="size-6" />
+                  </RoundAction>
+                ) : null}
+                <RoundAction
+                  label={ring.media === 'video' ? 'Accept video' : 'Accept'}
+                  onClick={() => accept()}
+                  className="bg-[#12B981] shadow-[0_10px_40px_rgba(18,185,129,0.55)] hover:bg-[#10A374]"
+                  wiggle
+                  reduce={!!reduce}
+                  autoFocus
+                >
+                  {ring.media === 'video' ? <Video className="size-8" /> : <PhoneCall className="size-8" />}
+                </RoundAction>
+              </div>
+              {tone || silenced === callId ? (
+                <button
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-meta text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+                  onClick={() => setSilenced(silenced === callId ? null : callId)}
+                >
+                  {silenced === callId ? (
+                    <>
+                      <BellRing className="size-3.5" /> Ring again
+                    </>
+                  ) : (
+                    <>
+                      <BellOff className="size-3.5" /> Silence
+                    </>
+                  )}
+                </button>
+              ) : null}
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {ring && compact ? (
+          <motion.div
+            key={`c-${ring.call.callId}`}
+            role="alertdialog"
+            aria-label={`Incoming ${label} from ${caller}`}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: -16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed right-4 top-4 z-[90] w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-2xl text-white shadow-2xl"
+            style={{ background: `linear-gradient(135deg, ${pal.c}, #0B1020)` }}
+          >
+            <button className="flex w-full items-center gap-3 p-4 text-left" onClick={() => setCompact(false)}>
+              <span className="relative">
+                <span
+                  className="absolute -inset-1 animate-ping rounded-full motion-reduce:animate-none"
+                  style={{ background: pal.ring }}
+                />
+                <Avatar name={caller} src={photo} size="lg" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-meta text-white/70">Incoming {label}</span>
+                <span className="block truncate font-display text-h3">{caller}</span>
+              </span>
+            </button>
+            <div className="flex gap-2 border-t border-white/10 p-3">
+              <Button variant="danger" size="sm" className="flex-1" onClick={decline}>
+                <PhoneOff /> Decline
+              </Button>
+              <Button
+                size="sm"
+                className="flex-1 bg-[#12B981] text-white hover:bg-[#10A374]"
+                onClick={() => accept()}
+              >
+                {ring.media === 'video' ? <Video /> : <Phone />} Accept
+              </Button>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      <MissedCallNotice directory={directory} />
+    </>
+  );
+}
+
+function Backdrop({ pal, reduce }: { pal: Palette; reduce: boolean }) {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0">
+      <motion.div
+        className="absolute -left-1/4 top-1/4 size-[70vmax] rounded-full blur-3xl"
+        style={{ background: `radial-gradient(circle, ${pal.a}55, transparent 60%)` }}
+        animate={reduce ? undefined : { x: [0, 80, -40, 0], y: [0, -60, 30, 0] }}
+        transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
+      />
+      <motion.div
+        className="absolute -right-1/4 bottom-0 size-[60vmax] rounded-full blur-3xl"
+        style={{ background: `radial-gradient(circle, ${pal.b}44, transparent 60%)` }}
+        animate={reduce ? undefined : { x: [0, -70, 30, 0], y: [0, 40, -50, 0] }}
+        transition={{ duration: 16, repeat: Infinity, ease: 'easeInOut' }}
+      />
+      <motion.div
+        className="absolute left-1/2 top-0 size-[40vmax] -translate-x-1/2 rounded-full blur-3xl"
+        style={{ background: 'radial-gradient(circle, #F5B83D22, transparent 60%)' }}
+        animate={reduce ? undefined : { opacity: [0.4, 0.9, 0.4] }}
+        transition={{ duration: 6, repeat: Infinity }}
+      />
+      <div className="absolute inset-0 bg-[radial-gradient(transparent_55%,rgba(0,0,0,0.55))]" />
+    </div>
+  );
+}
+
+function RingingDots() {
+  return (
+    <span className="mt-4 inline-flex items-center gap-1.5 text-meta text-white/70" aria-hidden>
+      Ringing
+      {[0, 1, 2].map((i) => (
+        <motion.span
+          key={i}
+          className="size-1.5 rounded-full bg-white/80"
+          animate={{ opacity: [0.2, 1, 0.2], y: [0, -3, 0] }}
+          transition={{ duration: 1.1, repeat: Infinity, delay: i * 0.18 }}
+        />
+      ))}
+    </span>
+  );
+}
+
+function RoundAction({
+  label,
+  onClick,
+  className,
+  children,
+  small,
+  wiggle,
+  reduce,
+  autoFocus,
+}: {
+  label: string;
+  onClick: () => void;
+  className: string;
+  children: React.ReactNode;
+  small?: boolean;
+  wiggle?: boolean;
+  reduce: boolean;
+  autoFocus?: boolean;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <motion.button
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        autoFocus={autoFocus}
+        whileHover={{ scale: 1.08 }}
+        whileTap={{ scale: 0.92 }}
+        animate={wiggle && !reduce ? { rotate: [0, -12, 12, -10, 10, 0] } : undefined}
+        transition={wiggle ? { duration: 0.9, repeat: Infinity, repeatDelay: 0.9 } : undefined}
+        className={cn(
+          'grid place-items-center rounded-full text-white outline-none ring-white/60 transition-colors focus-visible:ring-4',
+          small ? 'size-14' : 'size-[76px]',
+          className,
+        )}
+      >
+        {children}
+      </motion.button>
+      <span className="text-meta text-white/80">{label}</span>
+    </div>
+  );
+}
+
+/**
+ * While the tab is hidden: a system notification (click brings the tab forward) and a
+ * flashing title, so a ringing call isn't missed behind other windows.
+ */
+function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where: string | null) {
+  const callId = ring?.call.callId;
+  const media = ring?.media;
+  React.useEffect(() => {
+    if (!callId) return;
+    const original = document.title;
+    let flip = false;
+    const flash = setInterval(() => {
+      if (!document.hidden) {
+        document.title = original;
+        return;
+      }
+      flip = !flip;
+      document.title = flip ? `📞 ${caller} is calling…` : original;
+    }, 1000);
+    let note: Notification | null = null;
+    const show = async () => {
+      if (!document.hidden || typeof Notification === 'undefined') return;
+      if (Notification.permission !== 'granted') return;
+      const body = `Incoming ${media === 'video' ? 'video' : 'voice'} call${where ? ` in ${where}` : ''}`;
+      try {
+        const reg = await navigator.serviceWorker?.getRegistration();
+        if (reg) {
+          await reg.showNotification(caller, {
+            body,
+            tag: `call-${callId}`,
+            requireInteraction: true,
+            icon: '/icon.svg',
+            data: { url: `/app?call=${callId}` },
+          } as NotificationOptions);
+          return;
+        }
+        note = new Notification(caller, { body, tag: `call-${callId}`, requireInteraction: true });
+        note.onclick = () => window.focus();
+      } catch {
+        /* notifications not available */
+      }
+    };
+    void show();
+    document.addEventListener('visibilitychange', show);
+    return () => {
+      clearInterval(flash);
+      document.title = original;
+      document.removeEventListener('visibilitychange', show);
+      note?.close();
+      void navigator.serviceWorker
+        ?.getRegistration()
+        .then((reg) => reg?.getNotifications({ tag: `call-${callId}` }))
+        .then((ns) => ns?.forEach((n) => n.close()))
+        .catch(() => undefined);
+    };
+  }, [callId, media, caller, where]);
+}
+
+/** "Missed call from …" with Call back, after a ring ends unanswered on this device. */
+function MissedCallNotice({ directory }: { directory: Map<string, DirectoryEntry> }) {
+  const calls = useCalls();
+  const { prefs } = useCallSounds();
+  const m = calls.missed;
+  const id = m?.call.callId;
+  React.useEffect(() => {
+    if (!id) return;
+    if (prefs.missed !== 'none' && !prefs.muteIncoming && !m?.quiet) playOnce(prefs.missed, prefs.volume);
+    const t = setTimeout(() => calls.clearMissed(), 30_000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  if (!m) return null;
+  const who = directory.has(m.callerId) ? nameOf(m.callerId, directory) : (m.caller?.name ?? 'Someone');
+  return (
+    <div
+      role="status"
+      data-testid="missed-call"
+      className="fixed bottom-4 right-4 z-[85] flex w-[min(380px,calc(100vw-2rem))] items-center gap-3 rounded-xl border border-border-strong bg-surface-glass p-3 shadow-2xl backdrop-blur-2xl"
+    >
+      <span className="grid size-10 place-items-center rounded-full bg-danger/15 text-danger">
+        <PhoneMissed className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-label text-text">Missed {m.media === 'video' ? 'video' : 'voice'} call</p>
+        <p className="truncate text-meta text-text-muted">{who}</p>
+      </div>
+      <Button
+        size="sm"
+        onClick={() => {
+          calls.clearMissed();
+          void calls.start(m.conversationId, m.media);
+        }}
+      >
+        <Phone /> Call back
+      </Button>
+      <button
+        className="rounded-sm p-1 text-text-subtle hover:text-text"
+        aria-label="Dismiss"
+        onClick={() => calls.clearMissed()}
+      >
+        <X className="size-4" />
+      </button>
+    </div>
+  );
+}

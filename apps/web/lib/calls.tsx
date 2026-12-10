@@ -21,6 +21,7 @@ import { ApiFailure, apiRequest, postCaptionClip } from './api';
 import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
 import { deviceOptions } from './call-devices';
+import { CallSoundsProvider } from './call-sounds';
 
 /** The call this tab is in: the server's record plus the live SFU room. */
 export interface CurrentCall {
@@ -50,6 +51,9 @@ interface CallsContextValue {
   /** Live calls by conversation id (for "Join" banners). */
   live: Map<string, Call>;
   incoming: CallRingingEvent | null;
+  /** A call that rang here and nobody answered (shown as a "Missed call" notice). */
+  missed: CallRingingEvent | null;
+  clearMissed(): void;
   current: CurrentCall | null;
   /** The Jitsi Meet call this tab is in (instead of `current`), if any. */
   jitsi: JitsiCall | null;
@@ -97,6 +101,25 @@ function messageOf(e: unknown): string {
 }
 
 /**
+ * Turns a failed call connection into what went wrong and where to look, instead of a
+ * generic "couldn't connect". The two stages fail differently: signalling (the WebSocket to
+ * /rtc through the site's proxy) and media (UDP/TCP straight to the call server's ports).
+ */
+export function explainConnectFailure(e: unknown, url: string): string {
+  const msg = (e instanceof Error ? e.message : String(e)).toLowerCase();
+  const test = ' Settings → Calls and ringtones → Test calls shows exactly what is wrong.';
+  if (typeof location !== 'undefined' && location.protocol === 'https:' && url.startsWith('ws:'))
+    return `The call server address (${url}) isn't secure, so the browser blocked it. An admin needs to use wss:// in Integrations → Calls.${test}`;
+  if (msg.includes('pc connection') || msg.includes('ice') || msg.includes('peer connection'))
+    return `Connected to the call server, but the audio and video couldn't get through. The server's call ports (UDP 7882, TCP 7881, UDP 3478 and UDP 30000–30100) are probably closed in its firewall, or node_ip in environment/livekit.env isn't the server's public IP.${test}`;
+  if (msg.includes('401') || msg.includes('unauthorized') || msg.includes('invalid token') || msg.includes('permission'))
+    return `The call server refused the sign-in for this call. Its key and secret don't match the API's (environment/livekit.env and Integrations → Calls).${test}`;
+  if (msg.includes('signal') || msg.includes('websocket') || msg.includes('failed to fetch'))
+    return `Couldn't open the call connection at ${url}. The site's proxy may not pass WebSockets to /rtc (turn on Websockets Support in Nginx Proxy Manager), or the call server isn't running.${test}`;
+  return `Couldn't connect the call (${e instanceof Error ? e.message : 'unknown error'}).${test}`;
+}
+
+/**
  * Owns calling for the signed-in user: the deployment's call config, live calls in their
  * conversations, incoming rings, and at most one SFU connection per tab.
  */
@@ -107,6 +130,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = React.useState<CallsConfig | null>(null);
   const [live, setLive] = React.useState<Map<string, Call>>(new Map());
   const [incoming, setIncoming] = React.useState<CallRingingEvent | null>(null);
+  const [missed, setMissed] = React.useState<CallRingingEvent | null>(null);
   const [current, setCurrent] = React.useState<CurrentCall | null>(null);
   const [jitsi, setJitsi] = React.useState<JitsiCall | null>(null);
   const jitsiRef = React.useRef<JitsiCall | null>(null);
@@ -246,10 +270,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {
         await disconnectRoom();
         void req('POST', `/v1/calls/${res.call.callId}/leave`).catch(() => undefined);
-        throw new Error(
-          "Couldn't reach the media server. Check that it's running and reachable from this network.",
-          { cause: e },
-        );
+        throw new Error(explainConnectFailure(e, res.join.url), { cause: e });
       }
       // Media is best-effort: a call without a camera (or a blocked mic) still works for listening.
       try {
@@ -363,6 +384,9 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         }
         setIncoming((i) => {
           if (!i || i.call.callId !== e.call.callId) return i;
+          const mineNow = e.call.participants.find((p) => p.userId === me);
+          if (mineNow?.state === 'missed' || (e.type === 'ended' && mineNow?.state === 'ringing'))
+            setMissed(i);
           if (e.type === 'ended') return null;
           // Answered or declined on another of my devices: stop ringing here.
           const mine = e.call.participants.find((p) => p.userId === me);
@@ -376,7 +400,10 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (!incoming) return;
     const ms = Date.parse(incoming.expiresAt) - Date.now();
-    const t = setTimeout(() => setIncoming(null), Math.max(0, ms));
+    const t = setTimeout(() => {
+      setMissed(incoming);
+      setIncoming(null);
+    }, Math.max(0, ms));
     return () => clearTimeout(t);
   }, [incoming]);
 
@@ -473,6 +500,8 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     config,
     live,
     incoming,
+    missed,
+    clearMissed: () => setMissed(null),
     current,
     jitsi,
     inCall: current?.call ?? jitsi?.call ?? null,
@@ -495,7 +524,11 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     decideGuest,
     transcribeCaption,
   };
-  return <CallsContext.Provider value={value}>{children}</CallsContext.Provider>;
+  return (
+    <CallsContext.Provider value={value}>
+      <CallSoundsProvider>{children}</CallSoundsProvider>
+    </CallsContext.Provider>
+  );
 }
 
 export function handRaisedAt(p: Participant): number | null {

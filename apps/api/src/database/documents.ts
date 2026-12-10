@@ -734,6 +734,8 @@ export interface CallBackgroundPrefDoc extends TenantOwned {
   imageKey?: string | null;
   /** How they look on camera (CallAppearance); absent = as the camera sees it. */
   appearance?: Record<string, unknown> | null;
+  /** Ringtones, volume, vibration and mute for incoming calls (CallSoundPrefs). */
+  sounds?: Record<string, unknown> | null;
   updatedAt: Date;
 }
 

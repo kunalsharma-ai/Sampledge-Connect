@@ -218,6 +218,23 @@ export const CallRingingEventSchema = z.object({
   media: CallMediaSchema,
   /** Stop ringing at this time even if no call:updated / call:ended arrives. */
   expiresAt: z.string().datetime(),
+  /** More than two people were invited (picks the group ringtone). Older servers omit it. */
+  group: z.boolean().optional(),
+  /** business: organization workspace; personal: SampConnect Network. Picks the ringtone. */
+  kind: z.enum(['business', 'personal']).optional(),
+  /**
+   * The person is in Do Not Disturb (manual or quiet hours): show the call without sound or
+   * vibration. It becomes a missed call if nobody answers.
+   */
+  quiet: z.boolean().optional(),
+  /** Caller's name and photo, so the incoming screen can show them before the directory loads. */
+  caller: z
+    .object({
+      name: z.string(),
+      avatarUrl: z.string().nullable().optional(),
+      headline: z.string().nullable().optional(),
+    })
+    .optional(),
 });
 export type CallRingingEvent = z.infer<typeof CallRingingEventSchema>;
 
@@ -229,3 +246,39 @@ export function formatCallDuration(seconds: number): string {
   if (m) return `${m}m ${s.toString().padStart(2, '0')}s`;
   return `${s}s`;
 }
+
+
+/**
+ * Call diagnostics: GET /v1/calls/diagnostics (server-side checks; admins also see addresses)
+ * and POST /v1/calls/diagnostics/session (a short-lived private test room on the call server,
+ * so an app can check signalling, media over UDP/TCP and the TURN relay from its own network).
+ */
+export const CALL_DIAGNOSTIC_STATUSES = ['ok', 'warn', 'fail', 'skip'] as const;
+export const CallDiagnosticCheckSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  status: z.enum(CALL_DIAGNOSTIC_STATUSES),
+  /** What was found, in plain words. */
+  detail: z.string(),
+  /** What to do about it (admins), when the status isn't ok. */
+  fix: z.string().optional(),
+});
+export type CallDiagnosticCheck = z.infer<typeof CallDiagnosticCheckSchema>;
+
+export const CallServerDiagnosticsSchema = z.object({
+  engine: CallEngineSchema.nullable(),
+  /** Where the call server settings come from. */
+  source: z.enum(['organization', 'platform', 'env']).nullable(),
+  /** The signalling address apps connect to (admins only). */
+  publicUrl: z.string().nullable(),
+  checks: z.array(CallDiagnosticCheckSchema),
+  checkedAt: z.string().datetime(),
+});
+export type CallServerDiagnostics = z.infer<typeof CallServerDiagnosticsSchema>;
+
+export const CallDiagnosticSessionSchema = z.object({
+  url: z.string(),
+  token: z.string(),
+  expiresAt: z.string().datetime(),
+});
+export type CallDiagnosticSession = z.infer<typeof CallDiagnosticSessionSchema>;

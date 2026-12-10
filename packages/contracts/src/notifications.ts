@@ -111,6 +111,9 @@ export interface CallPushData {
   media: 'audio' | 'video';
   callerId: string;
   expiresAt: string;
+  /** 'business' | 'personal' and '1' for group calls: phones pick the ringtone from these. */
+  kind?: 'business' | 'personal';
+  group?: '1' | '0';
 }
 
 /** The `data` payload of a push. `unreadCount` is the in-app notification unread count (for badges). */

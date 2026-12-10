@@ -148,7 +148,12 @@ export interface ServerToClientEvents {
   'session:expired': (e: { reason: 'token_expired' | 'revoked' }) => void;
 }
 
-export const MEETINGS_AREAS = ['working_hours', 'booking_pages', 'call_background'] as const;
+export const MEETINGS_AREAS = [
+  'working_hours',
+  'booking_pages',
+  'call_background',
+  'call_sounds',
+] as const;
 export type MeetingsArea = (typeof MEETINGS_AREAS)[number];
 
 export const TENANT_AREAS = [

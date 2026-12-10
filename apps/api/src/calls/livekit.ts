@@ -20,7 +20,7 @@ export interface LiveKitSettings {
  * LIVEKIT_* env through the settings fallback). null when incomplete.
  */
 export function liveKitFromValues(v: IntegrationValues): LiveKitSettings | null {
-  const publicUrl = v.publicUrl ? String(v.publicUrl) : '';
+  const publicUrl = v.publicUrl ? normalizeRtcUrl(String(v.publicUrl)) : '';
   const apiKey = v.apiKey ? String(v.apiKey) : '';
   const apiSecret = v.apiSecret ? String(v.apiSecret) : '';
   if (!publicUrl || !apiKey || !apiSecret) return null;
@@ -28,6 +28,17 @@ export function liveKitFromValues(v: IntegrationValues): LiveKitSettings | null 
     ? String(v.apiUrl)
     : publicUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
   return { publicUrl, apiUrl: apiUrl.replace(/\/$/, ''), apiKey, apiSecret };
+}
+
+/**
+ * The address apps give LiveKit: ws(s)://host[/prefix]. People often paste the https:// site
+ * address or add the /rtc path themselves; the client adds /rtc, so ".../rtc" would become
+ * "/rtc/rtc" and never connect. Normalise those instead of failing every call.
+ */
+export function normalizeRtcUrl(raw: string): string {
+  let u = raw.trim().replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
+  u = u.replace(/\/+$/, '').replace(/\/rtc$/i, '').replace(/\/+$/, '');
+  return u;
 }
 
 export interface VideoGrant {
