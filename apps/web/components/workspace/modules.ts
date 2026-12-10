@@ -30,6 +30,7 @@ import {
   LayoutGrid,
   CircleUserRound,
   QrCode,
+  Radar,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -37,6 +38,7 @@ export type ModuleId =
   | 'home'
   | 'messages'
   | 'calls'
+  | 'team-status'
   | 'channels'
   | 'projects'
   | 'client-inbox'
@@ -88,6 +90,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true },
   { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
+  { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'network', label: 'SampConnect Network', icon: Globe, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   { id: 'content', label: 'My content', icon: LayoutGrid, built: true },
@@ -121,6 +124,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true },
   { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
+  { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   { id: 'content', label: 'My content', icon: LayoutGrid, built: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },

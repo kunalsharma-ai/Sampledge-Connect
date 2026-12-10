@@ -1,4 +1,5 @@
 'use client';
+import { TeamPulse } from '../team-status/team-pulse';
 import * as React from 'react';
 import {
   CloudOff,
@@ -204,6 +205,7 @@ export function NetworkHome({
                 ))}
               </DashPanel>
             ) : null}
+            <TeamPulse onOpen={() => onNavigate('team-status')} />
             <QuickNav
               onGo={onNavigate}
               hide={['meetings']}

@@ -84,6 +84,12 @@ class PresenceStore implements PresenceSource {
   }
 }
 
+/** Lets a screen that loaded presence in bulk (Team status) hand it to the shared store. */
+const SeedContext = React.createContext<((views: PresenceView[]) => void) | null>(null);
+export function usePresenceSeed() {
+  return React.useContext(SeedContext);
+}
+
 const SettingsContext = React.createContext<{
   settings: PresenceSettings;
   setSettings(next: PresenceSettings): void;
@@ -200,10 +206,13 @@ export function PresenceLayer({ children }: { children: React.ReactNode }) {
   );
 
   useActivityReporter(engine, settings.awayAfterMinutes);
+  const seed = React.useCallback((views: PresenceView[]) => store.setMany(views), [store]);
 
   return (
     <SettingsContext.Provider value={{ settings, setSettings }}>
-      <PresenceProvider value={store}>{children}</PresenceProvider>
+      <SeedContext.Provider value={seed}>
+        <PresenceProvider value={store}>{children}</PresenceProvider>
+      </SeedContext.Provider>
     </SettingsContext.Provider>
   );
 }

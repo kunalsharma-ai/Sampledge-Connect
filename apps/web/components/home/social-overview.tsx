@@ -13,6 +13,7 @@ import {
   Newspaper,
   Phone,
   QrCode,
+  Radar,
   Settings,
   Sparkles,
   TrendingUp,
@@ -425,6 +426,7 @@ export type QuickTarget =
   | 'following'
   | 'messages'
   | 'calls'
+  | 'team-status'
   | 'notifications'
   | 'scan-profile'
   | 'meetings'
@@ -440,6 +442,7 @@ const QUICK: { id: QuickTarget; label: string; icon: LucideIcon; from: string; t
   { id: 'following', label: 'Following', icon: UserCheck, from: '#7C3AED', to: '#C026D3' },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, from: '#2563EB', to: '#0891B2' },
   { id: 'calls', label: 'Calls', icon: Phone, from: '#16A34A', to: '#22C55E' },
+  { id: 'team-status', label: 'Team status', icon: Radar, from: '#059669', to: '#0EA5E9' },
   { id: 'notifications', label: 'Notifications', icon: Bell, from: '#E11D48', to: '#F43F5E' },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, from: '#0D9488', to: '#14B8A6' },
   { id: 'meetings', label: 'Calendar', icon: CalendarClock, from: '#7C3AED', to: '#A855F7' },
@@ -477,7 +480,12 @@ export function QuickNav({
               <span className="relative transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-110">
                 <Icon3D icon={q.icon} from={q.from} to={q.to} />
                 {counts[q.id] ? (
-                  <span className="absolute -right-1.5 -top-1.5 min-w-5 rounded-full bg-danger px-1 text-center text-[11px] font-bold leading-5 text-white ring-2 ring-surface">
+                  <span
+                    className={cn(
+                      'absolute -right-1.5 -top-1.5 min-w-5 rounded-full px-1 text-center text-[11px] font-bold leading-5 text-white ring-2 ring-surface',
+                      q.id === 'team-status' ? 'bg-success' : 'bg-danger',
+                    )}
+                  >
                     {compactCount(counts[q.id]!)}
                   </span>
                 ) : null}

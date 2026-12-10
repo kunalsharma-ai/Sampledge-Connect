@@ -142,6 +142,8 @@ import { TasksScreen } from './tasks-screen';
 import { SearchScreen } from './search-screen';
 import { HomeScreen } from './home-screen';
 import type { PeopleListKind, QuickTarget } from '../home/social-overview';
+import { TeamStatusScreen } from '../team-status/team-status-screen';
+import { OnlineAlerts } from '../team-status/online-alerts';
 import { FilesScreen } from './files-screen';
 import { AnalyticsScreen } from './analytics-screen';
 import { InsightsScreen } from '../insights/insights-screen';
@@ -482,6 +484,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return;
     }
     if (t.type === 'call.missed') return setModule('calls');
+    // "X is online now" push: open your chat with them.
+    if (t.type === 'presence.online' && typeof t.userId === 'string')
+      return void messagePersonRef.current(t.userId);
     const meetingId = str('meetingId');
     if (meetingId) {
       setModule('meetings');
@@ -657,6 +662,31 @@ function WorkspaceInner({ network }: { network: boolean }) {
       openConversation(conv.conversationId);
     } catch {
       toast({ title: 'Starting a chat needs a connection', tone: 'danger' });
+    }
+  };
+
+  const messagePersonRef = React.useRef(messagePerson);
+  messagePersonRef.current = messagePerson;
+
+  /** Voice call with someone (Team status): opens or creates your DM, then rings them. */
+  const callPerson = async (userId: string) => {
+    let conv = conversations?.find(
+      (c) => c.kind === 'dm' && c.memberIds.includes(userId) && c.memberIds.includes(me),
+    );
+    try {
+      if (!conv) {
+        conv = await apiRequest<Conversation>('POST', '/v1/conversations', {
+          token: await getAccessToken(),
+          body: { kind: 'dm', memberIds: [userId] },
+        });
+        await db.conversations.put(conv);
+        void engine.syncNow();
+      }
+      const live = callsCtx.live.get(conv.conversationId);
+      if (live) await callsCtx.join(live.callId, { video: false });
+      else await callsCtx.start(conv.conversationId, 'audio');
+    } catch {
+      toast({ title: 'Couldn’t start the call', tone: 'danger' });
     }
   };
 
@@ -969,6 +999,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     isAdmin={isAdmin}
                     onOpenConversation={openConversation}
                     focus={focusMeeting}
+                  />
+                ) : module === 'team-status' ? (
+                  <TeamStatusScreen
+                    onMessage={(id) => void messagePerson(id)}
+                    onCall={(id) => void callPerson(id)}
+                    canCall={state.connectivity === 'online' && callsCtx.config?.enabled !== false}
                   />
                 ) : module === 'calls' ? (
                   <CallsScreen
@@ -1646,6 +1682,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
               onOpen={(t) => openTargetRef.current(t)}
             />
             <PushPrompt />
+            <OnlineAlerts onMessage={(id) => void messagePerson(id)} />
             <CallStage
               conversations={conversations ?? []}
               me={me}

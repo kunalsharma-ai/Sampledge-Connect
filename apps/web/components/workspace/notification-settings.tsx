@@ -13,6 +13,7 @@ import { usePreview } from '@/lib/call-sounds';
 import { useConversations, useEngine } from '@/lib/engine';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { Switch } from '../network/profile';
+import { OnlineAlertSettings } from '../team-status/online-alert-settings';
 import { avatarOf, nameOf } from './helpers';
 import { NotifyLevelMenu } from './notify-level-menu';
 
@@ -173,6 +174,17 @@ export function NotificationSettingsCard() {
         </ul>
       </div>
 
+      <details
+        className="mt-4 rounded-xl border border-border p-3"
+        data-testid="online-alerts-section"
+      >
+        <summary className="cursor-pointer text-label text-text">
+          Online now alerts: who and how often
+        </summary>
+        <div className="mt-3">
+          <OnlineAlertSettings compact />
+        </div>
+      </details>
       <PriorityPeople />
       <Row
         className="mt-3"

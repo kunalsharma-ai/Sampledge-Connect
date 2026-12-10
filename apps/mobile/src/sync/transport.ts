@@ -142,6 +142,7 @@ import {
   type NotificationPrefsState,
   type CallServerDiagnostics,
   type CallDiagnosticSession,
+  type TeamStatusResponse,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -421,6 +422,9 @@ export interface ApiTransport {
   lookupPresence(userIds: string[]): Promise<PresenceView[]>;
   getPresenceSettings(): Promise<PresenceSettings>;
   setPresenceSettings(s: PresenceSettings): Promise<PresenceSettings>;
+  /** Team status: organization members or your connections, with presence (docs/team-status.md). */
+  getTeamStatus(): Promise<TeamStatusResponse>;
+  setTeamFavourite(userId: string, favourite: boolean): Promise<{ favourites: string[] }>;
   /** Pins or unpins for everyone in the conversation; returns the updated message. */
   pinMessage(messageId: string, pinned: boolean): Promise<Message>;
   /** Messages you saved for later, newest first. */
@@ -1366,6 +1370,16 @@ export class HttpTransport implements ApiTransport {
     return this.request('PUT', '/v1/me/presence-settings', s);
   }
 
+  getTeamStatus(): Promise<TeamStatusResponse> {
+    return this.request<TeamStatusResponse>('GET', '/v1/team-status', undefined).then((r) =>
+      withAbsoluteMedia(r, this.base),
+    );
+  }
+
+  setTeamFavourite(userId: string, favourite: boolean): Promise<{ favourites: string[] }> {
+    return this.request('PUT', '/v1/me/team-status/favourites', { userId, favourite });
+  }
+
   listFiles(q: ListFilesQuery): Promise<FileList> {
     const p = new URLSearchParams();
     for (const k of ['q', 'kind', 'in', 'from', 'before'] as const) {
@@ -1958,6 +1972,8 @@ export class NoServerTransport implements ApiTransport {
   lookupPresence = async (): Promise<PresenceView[]> => this.fail();
   getPresenceSettings = async (): Promise<PresenceSettings> => this.fail();
   setPresenceSettings = async (): Promise<PresenceSettings> => this.fail();
+  getTeamStatus = async (): Promise<TeamStatusResponse> => this.fail();
+  setTeamFavourite = async (): Promise<{ favourites: string[] }> => this.fail();
   deleteRecording = async (): Promise<void> => this.fail();
   pinMessage = async (): Promise<Message> => this.fail();
   listBookmarks = async (): Promise<Bookmark[]> => this.fail();

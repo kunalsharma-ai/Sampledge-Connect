@@ -36,6 +36,7 @@ import type {
 } from '@sampledge/contracts';
 import type {
   NotificationPrefs,
+  OnlineAlertEvent,
   PresenceActivity,
   PresenceSettings,
   PresenceView,
@@ -99,6 +100,10 @@ export type ChangeEvent =
     }
   /** Your notification settings changed on one of your devices (docs/notifications.md). */
   | { type: 'notificationPrefs'; prefs: NotificationPrefs }
+  /** "X is online now" pop-up (Team status, docs/team-status.md). */
+  | { type: 'onlineAlert'; alert: OnlineAlertEvent }
+  /** You starred or unstarred someone in Team status on one of your devices. */
+  | { type: 'teamFavourites'; favourites: string[] }
   /** Scan Profile: your card, the cards you scanned, or your card insights changed. */
   | { type: 'scanProfile'; area: 'card' | 'scanned' | 'insights' }
   /** Your app language changed on one of your devices (null: follow each device). */
@@ -369,6 +374,10 @@ export class HttpSocketTransport implements Transport {
     s.on('appearance:changed', (e) => this.handlers?.onChange?.({ type: 'appearance', ...e }));
     s.on('notification-prefs:changed', (e) =>
       this.handlers?.onChange?.({ type: 'notificationPrefs', prefs: e.prefs }),
+    );
+    s.on('presence:online', (alert) => this.handlers?.onChange?.({ type: 'onlineAlert', alert }));
+    s.on('team-status:favourites', (e) =>
+      this.handlers?.onChange?.({ type: 'teamFavourites', favourites: e.favourites }),
     );
     s.on('scan-profile:changed', (e) =>
       this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),

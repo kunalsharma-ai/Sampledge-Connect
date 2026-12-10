@@ -1,4 +1,5 @@
 'use client';
+import { TeamPulse } from '../team-status/team-pulse';
 import * as React from 'react';
 import {
   Bell,
@@ -519,6 +520,7 @@ export function HomeScreen(p: HomeScreenProps) {
                 </ul>
               )}
             </DashPanel>
+            <TeamPulse onOpen={() => p.onNavigate('team-status')} />
             <QuickNav
               onGo={p.onNavigate}
               counts={{ messages: unreadTotal, notifications: mentions.length }}

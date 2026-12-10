@@ -46,6 +46,13 @@ export function ConnectShortcuts() {
       href: '/calls' as Href,
       count: missedCalls,
     },
+    {
+      key: 'team',
+      label: 'Team status',
+      icon: 'radio',
+      section: 'calls',
+      href: '/team-status' as Href,
+    },
     ...(network
       ? [
           {
