@@ -8,6 +8,11 @@ import { PersonLine, errorText } from './ui';
 
 const TOGGLES: { key: keyof NetworkPrivacy; label: string; hint: string }[] = [
   {
+    key: 'privateAccount',
+    label: 'Private account',
+    hint: 'People ask to follow you and you approve each one. Only followers and connections see your full profile and follower statuses.',
+  },
+  {
     key: 'discoverableByName',
     label: 'Find me by name',
     hint: 'People can find you by typing your name. Your exact Connect ID always works.',

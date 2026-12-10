@@ -277,22 +277,35 @@ export default function NetworkPerson() {
         ) : null}
 
         <Glass>
-          {r.canFollow || r.following ? (
+          {r.canFollow || r.following || r.followRequested ? (
             <Row
-              title={r.following ? 'Unfollow' : 'Follow'}
+              title={
+                r.following
+                  ? 'Unfollow'
+                  : r.followRequested
+                    ? 'Requested · cancel'
+                    : r.privateAccount
+                      ? 'Request to follow'
+                      : 'Follow'
+              }
               hint={
                 r.following
                   ? 'You see their public and follower updates.'
-                  : 'See their public updates without connecting.'
+                  : r.followRequested
+                    ? 'Waiting for them to approve you.'
+                    : r.privateAccount
+                      ? 'Their account is private: they approve each follower.'
+                      : 'See their public updates without connecting.'
               }
-              onPress={() =>
+              onPress={() => {
+                const off = r.following || r.followRequested;
                 act(
-                  r.following ? 'DELETE' : 'PUT',
+                  off ? 'DELETE' : 'PUT',
                   `/v1/network/follows/user/${p.userId}`,
-                  `${r.following ? 'Unfollowing' : 'Following'} ${p.displayName}`,
+                  `${off ? 'Unfollowing' : 'Following'} ${p.displayName}`,
                   ['follows'],
-                )
-              }
+                );
+              }}
             />
           ) : null}
           {r.connection === 'connected' ? (

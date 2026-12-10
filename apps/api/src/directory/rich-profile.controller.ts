@@ -111,13 +111,21 @@ export class RichProfileController {
     ctx: TenantContext,
     user: UserDoc,
     net: NetworkProfileDoc | null,
-    rel: { self: boolean; connection: boolean; blocked: boolean; blockedByMe?: boolean },
+    rel: {
+      self: boolean;
+      connection: boolean;
+      blocked: boolean;
+      blockedByMe?: boolean;
+      /** A private account the viewer doesn't follow and isn't connected to. */
+      privateLocked?: boolean;
+    },
   ): Promise<RichProfile> {
     const privacy = { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) };
     const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
     let limited = false;
     if (!rel.self) {
-      if (rel.blocked || vis.hiddenFromUserIds.includes(ctx.userId)) limited = true;
+      if (rel.blocked || rel.privateLocked || vis.hiddenFromUserIds.includes(ctx.userId))
+        limited = true;
       else if (vis.audience === 'connections') limited = !rel.connection;
       else if (vis.audience === 'selected') limited = !vis.selectedUserIds.includes(ctx.userId);
     }
@@ -171,6 +179,7 @@ export class RichProfileController {
       isSelf: rel.self,
       isConnection: rel.connection,
       blockedByMe: !!rel.blockedByMe,
+      privateAccount: !!net?.privacy.privateAccount,
     };
   }
 
@@ -210,7 +219,17 @@ export class RichProfileController {
     // Blocked by them: the profile doesn't exist for you (like Instagram). Blocked by you: only
     // the name and photo show, with Unblock, so you can undo it.
     if ('blockedMe' in rel && rel.blockedMe) throw notFound('Person');
-    return this.build(ctx, user, net, rel);
+    // Private account (Instagram style): only followers and connections see the full profile.
+    const privateLocked =
+      !!net?.privacy.privateAccount &&
+      !rel.self &&
+      !rel.connection &&
+      !(await this.db.for(ctx.tenantId).network_follows.findOne({
+        followerId: ctx.userId,
+        targetType: 'user',
+        targetId: id,
+      }));
+    return this.build(ctx, user, net, { ...rel, privateLocked });
   }
 
   @Get('me/profile/full')

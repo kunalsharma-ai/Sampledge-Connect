@@ -278,9 +278,13 @@ export function ProfilePage({
             <div className="mt-5 flex items-center gap-3 rounded-2xl border border-border bg-surface-sunken p-4">
               <Lock className="size-5 text-text-muted" aria-hidden />
               <div>
-                <p className="text-label text-text">This profile is private</p>
+                <p className="text-label text-text">
+                  {p.privateAccount ? 'This account is private' : 'This profile is private'}
+                </p>
                 <p className="text-meta text-text-muted">
-                  {p.displayName.split(' ')[0]} shares their full profile only with some people.
+                  {p.privateAccount
+                    ? `Follow ${p.displayName.split(' ')[0]} to see their profile, statuses and posts.`
+                    : `${p.displayName.split(' ')[0]} shares their full profile only with some people.`}
                 </p>
               </div>
             </div>

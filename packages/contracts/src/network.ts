@@ -48,6 +48,11 @@ export const NetworkPrivacySchema = z.object({
   allowFollowers: z.boolean(),
   /** Show your organization's name on your profile (work accounts). */
   showOrganization: z.boolean(),
+  /**
+   * Private account (Instagram style): people ask to follow you and you approve each request.
+   * Only followers and connections see your full profile and follower statuses.
+   */
+  privateAccount: z.boolean().optional(),
 });
 export type NetworkPrivacy = z.infer<typeof NetworkPrivacySchema>;
 
@@ -59,6 +64,7 @@ export const DEFAULT_NETWORK_PRIVACY: NetworkPrivacy = {
   allowRequestsFrom: 'everyone',
   allowFollowers: true,
   showOrganization: true,
+  privateAccount: false,
 };
 
 /** Public part of a profile: what search results and other people see. */
@@ -87,6 +93,12 @@ export interface Relationship {
   requestId: string | null;
   circle: Circle | null;
   following: boolean;
+  /** You asked to follow their private account and they haven't answered yet. */
+  followRequested?: boolean;
+  /** They asked to follow your private account. */
+  wantsToFollowYou?: boolean;
+  /** Their account is private: follow sends a request. */
+  privateAccount?: boolean;
   followsYou: boolean;
   blocked: boolean;
   canRequest: boolean;

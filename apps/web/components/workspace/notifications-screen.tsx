@@ -36,6 +36,8 @@ export const NOTIFICATION_KIND: Record<
   request: { icon: UserRoundPlus, verb: 'wants to connect with you' },
   connected: { icon: UserCheck, verb: 'accepted your connection request' },
   follow: { icon: UserPlus, verb: 'started following you' },
+  follow_request: { icon: UserRoundPlus, verb: 'asked to follow you' },
+  follow_accepted: { icon: UserCheck, verb: 'accepted your follow request' },
   message: { icon: MessageSquare, verb: 'sent you a message in' },
 };
 

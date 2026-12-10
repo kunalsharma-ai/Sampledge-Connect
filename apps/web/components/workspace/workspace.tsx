@@ -367,7 +367,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
   const openNetworkNotification = (n: Notification) => {
     setPeopleTab(
-      n.kind === 'request' ? 'requests' : n.kind === 'follow' ? 'follows' : 'connections',
+      n.kind === 'request' || n.kind === 'follow_request'
+        ? 'requests'
+        : n.kind === 'follow' || n.kind === 'follow_accepted'
+          ? 'follows'
+          : 'connections',
     );
     setModule('people');
   };

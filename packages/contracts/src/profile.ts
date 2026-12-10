@@ -534,6 +534,8 @@ export interface RichProfile {
   isConnection: boolean;
   /** You blocked this person (SampConnect Network): only the name and photo show, with Unblock. */
   blockedByMe?: boolean;
+  /** A private account (SampConnect Network): follow requests need approval. */
+  privateAccount?: boolean;
 }
 
 /** GET /v1/me/profile/full: your own profile with everything, plus its privacy settings. */

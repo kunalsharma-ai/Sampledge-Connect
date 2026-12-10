@@ -3,6 +3,7 @@ import * as React from 'react';
 import {
   Ban,
   Check,
+  Lock,
   Copy,
   Flag,
   Link2,
@@ -274,9 +275,15 @@ export function PersonRow({
             <UserPlus /> Connect
           </Button>
         ) : null}
-        {r.canFollow || r.following ? (
-          <Button size="sm" variant="secondary" onClick={() => void follow(!r.following)}>
-            {r.following ? 'Following' : 'Follow'}
+        {r.canFollow || r.following || r.followRequested ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void follow(!(r.following || r.followRequested))}
+            title={r.followRequested ? 'Tap to cancel your request' : undefined}
+          >
+            {r.privateAccount && !r.following ? <Lock /> : null}
+            {r.following ? 'Following' : r.followRequested ? 'Requested' : 'Follow'}
           </Button>
         ) : null}
         <Button
@@ -520,6 +527,55 @@ export function ReportDialog({
   );
 }
 
+/** People asking to follow your private account: approve or decline each one. */
+function FollowRequests() {
+  const net = useNetwork();
+  const { toast } = useToast();
+  const { data } = useNet<{ incoming: PersonWithRelationship[] }>('/v1/network/follow-requests', [
+    'follows',
+  ]);
+  if (!data?.incoming.length) return null;
+  const answer = async (p: NetworkPerson, accept: boolean) => {
+    try {
+      await net.act({
+        method: accept ? 'POST' : 'DELETE',
+        path: `/v1/network/follow-requests/${p.userId}${accept ? '/accept' : ''}`,
+        label: `${accept ? 'Approve' : 'Decline'} ${p.displayName}`,
+        scopes: ['follows'],
+      });
+      toast({
+        title: accept ? `${p.displayName} now follows you` : 'Request declined',
+        tone: 'success',
+      });
+    } catch (e) {
+      toast({ title: 'Couldn’t respond', description: errorText(e), tone: 'danger' });
+    }
+  };
+  return (
+    <Section title={`Follow requests · ${data.incoming.length}`}>
+      {data.incoming.map(({ person }) => (
+        <div
+          key={person.userId}
+          className="flex flex-wrap items-center gap-3 rounded-md px-2 py-2.5 hover:bg-surface-raised"
+          data-testid="follow-request"
+        >
+          <div className="min-w-0 flex-1">
+            <PersonLine person={person} />
+          </div>
+          <div className="flex gap-1.5">
+            <Button size="sm" onClick={() => void answer(person, true)}>
+              <Check /> Approve
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => void answer(person, false)}>
+              Decline
+            </Button>
+          </div>
+        </div>
+      ))}
+    </Section>
+  );
+}
+
 function Requests({
   data,
 }: {
@@ -552,6 +608,7 @@ function Requests({
   if (!data) return <StateView state="loading" title="Loading requests" />;
   return (
     <>
+      <FollowRequests />
       <Section title={`Received · ${data.incoming.length}`}>
         {data.incoming.length ? (
           data.incoming.map((r) => (
