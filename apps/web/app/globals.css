@@ -961,6 +961,7 @@ html[data-sidebar='tinted'] [data-app-sidebar] {
 html[data-motion='reduced']
   :is(.sc-home-scene, .sc-home-particle, .sc-home-glow, .sc-home-ring, .sc-home-wave) {
   animation: none !important;
+}
 
 /* SampConnect Console (/console): gentle entrance for the section list and each page. */
 @keyframes sc-console-rise {
@@ -1085,6 +1086,7 @@ html[data-motion='reduced']
   .sc-console-kpi {
     animation: none;
   }
+}
 
 /* Letter-spacing splits joined and complex scripts (Devanagari and other Indic
    scripts, Arabic, Hebrew, Persian, Urdu, Thai, CJK), so the wide "eyebrow"

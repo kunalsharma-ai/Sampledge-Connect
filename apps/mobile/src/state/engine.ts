@@ -4,8 +4,6 @@ import type {
   PresenceSettings,
   TeamStatusResponse,
   BookingProfile,
-  PresenceActivity,
-  PresenceSettings,
   UpdateBookingProfileRequest,
 } from '@sampledge/contracts';
 import { PresenceStore } from './presence';
@@ -592,6 +590,7 @@ export class ConnectEngine {
         this.realtime.events.on(
           'state',
           (s) => s === 'connected' && this.events.emit('entitlements', { reason: null }),
+        ),
         this.realtime.events.on('compliance', (e) => this.events.emit('compliance', e)),
         this.realtime.events.on(
           'state',

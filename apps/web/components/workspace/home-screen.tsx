@@ -1,4 +1,5 @@
 'use client';
+import { useI18n } from '@sampledge/i18n/react';
 import { TeamPulse } from '../team-status/team-pulse';
 import * as React from 'react';
 import {
@@ -148,6 +149,7 @@ export function HomeScreen(p: HomeScreenProps) {
     : null;
 
   const look = useHomeLook();
+  const { fmt } = useI18n();
   const { data: social } = useHomeSummary();
   const linked = social?.linked ?? false;
   const chips = [

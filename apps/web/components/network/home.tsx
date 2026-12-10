@@ -1,4 +1,5 @@
 'use client';
+import { useI18n, useT } from '@sampledge/i18n/react';
 import { TeamPulse } from '../team-status/team-pulse';
 import * as React from 'react';
 import {
