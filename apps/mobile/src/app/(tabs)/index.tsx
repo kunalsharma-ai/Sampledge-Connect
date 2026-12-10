@@ -6,7 +6,6 @@ import { useMemo, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { PersonAvatar } from '../../components/Avatar';
 import { ConnectivityBanner } from '../../components/Connectivity';
-import { relativeTime } from '../../components/ConversationRow';
 import { Screen } from '../../components/Screen';
 import { StatusStrip } from '../../components/StatusStrip';
 import { PostCard } from '../../components/posts/PostCard';
@@ -14,27 +13,22 @@ import { POSTS } from '../../lib/posts';
 import { usePostFeed } from '../../state/usePosts';
 import type { FeedItem as PostFeedItem } from '@sampledge/contracts';
 import { BirthdaysTodayCard, BirthdayTakeover } from '../../components/Celebrations';
-import { openCelebrationNotification } from '../../lib/celebrations';
 import { Text } from '../../components/Text';
-import type { LocalConversation, LocalNotification } from '../../db/store';
 import { isUnjoinedChannel } from '../../lib/access';
 import { createActionsFor, openCreateSheet } from '../../lib/createActions';
 import { withPendingRequests } from '../../lib/network';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import {
-  conversationTitle,
   useConversations,
   useMeetings,
   useNotifications,
   useNow,
-  usePeople,
 } from '../../state/hooks';
 import { useInNetwork, useNet, useNetPending } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { AppHeader, HeaderButton } from '../../ui/AppHeader';
 import { EmptyState } from '../../ui/EmptyState';
-import { FeedAction, FeedCard } from '../../ui/FeedCard';
 import { GradientIcon } from '../../ui/GradientIcon';
 import { PressableScale } from '../../ui/PressableScale';
 import { Rise } from '../../components/home/Dashboard';
@@ -49,42 +43,8 @@ import {
   useHomeSummary,
 } from '../../components/home/MoodHome';
 
-type FeedItem =
-  | { kind: 'note'; at: string; note: LocalNotification }
-  | { kind: 'chat'; at: string; conv: LocalConversation }
-  | { kind: 'post'; at: string; post: PostFeedItem };
-
-const VERB: Partial<Record<LocalNotification['kind'], string>> = {
-  mention: 'mentioned you',
-  reply: 'replied to you',
-  task: 'gave you a task',
-  approval: 'needs your approval',
-  alert: 'posted an update',
-  reminder: 'set a reminder in',
-  request: 'wants to connect',
-  connected: 'accepted your request',
-  follow: 'followed you',
-  follow_request: 'asked to follow you',
-  follow_accepted: 'accepted your follow request',
-  message: 'messaged you',
-  status: 'posted a new status',
-  status_like: 'reacted to your status',
-  status_comment: 'commented on a status',
-  birthday_today: 'has a birthday today 🎂',
-  birthday_tomorrow: 'has a birthday tomorrow',
-  birthday_wish: 'sent you birthday wishes',
-  achievement: 'unlocked an achievement',
-  post_new: 'shared a new post',
-  post_reaction: 'reacted to your post',
-  post_comment: 'commented on your post',
-  comment_reply: 'replied to your comment',
-  comment_reaction: 'liked your comment',
-  post_repost: 'reposted your post',
-  post_quote: 'quoted your post',
-  post_mention: 'mentioned you in a post',
-  post_published: 'Your scheduled post is live',
-  post_failed: 'Your scheduled post couldn’t be posted',
-};
+/** Home's feed is posts only: no activity log on Home (Kunal); that lives in Notifications. */
+type FeedItem = { kind: 'post'; at: string; post: PostFeedItem };
 
 /**
  * Home: stories along the top, the mood hero (live clock, greeting, your photo and mood), your
@@ -98,7 +58,6 @@ export default function HomeFeed() {
   const { engine, selfId } = useWorkspace();
   const network = useInNetwork();
   const demo = sessionState === 'demo';
-  const nameOf = usePeople();
   const { conversations } = useConversations();
   const notes = useNotifications();
   const now = useNow();
@@ -130,13 +89,8 @@ export default function HomeFeed() {
           Date.parse(m.endsAt) > now &&
           new Date(m.startsAt).toDateString() === new Date(now).toDateString(),
       ).length;
-  const titleOf = (id: string) => {
-    const conv = conversations.find((x) => x.conversationId === id);
-    return conv ? conversationTitle(conv, nameOf, selfId) : 'a conversation';
-  };
 
-  // Notifications and conversations with new messages, newest first, one card each.
-  // Posts from people you follow (and your own), mixed in by time. The offline demo has none.
+  // Posts from people you follow (and your own), newest first. The offline demo has none.
   const posts = usePostFeed(demo ? null : `${POSTS}/feed`);
   // Home shows posts only: the activity list made Home messy (Kunal); it lives in Notifications.
   const feed = useMemo<FeedItem[]>(
@@ -160,7 +114,6 @@ export default function HomeFeed() {
 
   const name = demo ? 'Demo user' : (me.data?.displayName ?? session?.user.displayName ?? 'You');
   const quick = createActionsFor(where, demo).filter((a) => a.quick);
-  const openChat = (id: string) => router.push({ pathname: '/conversation/[id]', params: { id } });
   const refresh = async () => {
     setRefreshing(true);
     try {
@@ -362,29 +315,6 @@ export default function HomeFeed() {
         </ScrollView>
       </Rise>
 
-      {network && incoming.length ? (
-        <View style={{ paddingHorizontal: space.lg }}>
-          <FeedCard
-            avatar={<GradientIcon section="network" icon="person-add" size={40} />}
-            title={`${incoming.length} connection request${incoming.length === 1 ? '' : 's'}`}
-            meta={incoming
-              .slice(0, 3)
-              .map((r) => r.person.displayName)
-              .join(', ')}
-            unread
-            onPress={() => router.push('/people')}
-            actions={
-              <FeedAction
-                icon="people-outline"
-                label="Review"
-                onPress={() => router.push('/people')}
-                active
-              />
-            }
-          />
-        </View>
-      ) : null}
-
       {feed.length ? (
         <Text
           variant="overline"
@@ -415,13 +345,7 @@ export default function HomeFeed() {
       />
       <FlatList
         data={feed}
-        keyExtractor={(x) =>
-          x.kind === 'note'
-            ? `n:${x.note.notificationId}`
-            : x.kind === 'post'
-              ? `p:${x.post.key}`
-              : `c:${x.conv.conversationId}`
-        }
+        keyExtractor={(x) => `p:${x.post.key}`}
         ListHeaderComponent={header}
         contentContainerStyle={{ gap: space.md, paddingBottom: 120 }}
         refreshControl={
@@ -432,109 +356,7 @@ export default function HomeFeed() {
         removeClippedSubviews
         renderItem={({ item, index }) => (
           <Rise index={Math.min(index, 6) + 5} style={{ paddingHorizontal: space.lg }}>
-            {item.kind === 'post' ? (
-              <PostCard item={item.post} compact />
-            ) : item.kind === 'note' ? (
-              <FeedCard
-                avatar={
-                  <PersonAvatar
-                    userId={item.note.actorId}
-                    name={nameOf(item.note.actorId)}
-                    size={40}
-                  />
-                }
-                tag={{
-                  icon:
-                    item.note.kind === 'mention'
-                      ? 'at'
-                      : item.note.kind === 'reply'
-                        ? 'arrow-undo'
-                        : 'flash',
-                  color: SECTION_COLORS.notifications.from,
-                }}
-                title={item.note.actorName ?? nameOf(item.note.actorId)}
-                verb={VERB[item.note.kind] ?? 'notified you'}
-                meta={
-                  item.note.conversationId
-                    ? `in ${titleOf(item.note.conversationId)} · ${relativeTime(item.note.createdAt)}`
-                    : relativeTime(item.note.createdAt)
-                }
-                body={item.note.preview}
-                unread={!item.note.readAt}
-                onPress={() => {
-                  if (!item.note.readAt)
-                    void engine.markNotificationsRead({
-                      notificationIds: [item.note.notificationId],
-                    });
-                  const n = item.note;
-                  if (n.postId)
-                    router.push(
-                      n.kind === 'post_failed'
-                        ? '/content'
-                        : { pathname: '/posts/[id]', params: { id: n.postId } },
-                    );
-                  else if (n.conversationId) openChat(n.conversationId);
-                  else if (
-                    n.kind === 'status' ||
-                    n.kind === 'status_like' ||
-                    n.kind === 'status_comment'
-                  )
-                    router.push({
-                      pathname: '/network/status/[userId]',
-                      params: { userId: n.kind === 'status' ? n.actorId : 'me' },
-                    });
-                  else if (!openCelebrationNotification(n, selfId)) router.push('/activity');
-                }}
-                actions={
-                  <>
-                    {item.note.conversationId ? (
-                      <FeedAction
-                        icon="arrow-undo-outline"
-                        label="Reply"
-                        onPress={() => openChat(item.note.conversationId!)}
-                      />
-                    ) : null}
-                    {!item.note.readAt ? (
-                      <FeedAction
-                        icon="checkmark-done-outline"
-                        label="Mark read"
-                        onPress={() =>
-                          void engine.markNotificationsRead({
-                            notificationIds: [item.note.notificationId],
-                          })
-                        }
-                      />
-                    ) : null}
-                  </>
-                }
-              />
-            ) : (
-              <FeedCard
-                avatar={
-                  <PersonAvatar
-                    userId={
-                      item.conv.kind === 'dm' ? item.conv.memberIds.find((m) => m !== selfId) : null
-                    }
-                    name={conversationTitle(item.conv, nameOf, selfId)}
-                    size={40}
-                  />
-                }
-                tag={{ icon: 'chatbubble', color: SECTION_COLORS.messages.from }}
-                title={conversationTitle(item.conv, nameOf, selfId)}
-                verb={`· ${item.conv.unread} new`}
-                meta={relativeTime(item.conv.lastMessageAt)}
-                body={item.conv.lastPreview}
-                unread
-                onPress={() => openChat(item.conv.conversationId)}
-                actions={
-                  <FeedAction
-                    icon="chatbubble-outline"
-                    label="Open chat"
-                    onPress={() => openChat(item.conv.conversationId)}
-                  />
-                }
-              />
-            )}
+            <PostCard item={item.post} compact />
           </Rise>
         )}
         ListEmptyComponent={

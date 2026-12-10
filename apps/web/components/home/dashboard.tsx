@@ -8,7 +8,7 @@ import { SECTION_COLORS, sectionGradient, type SectionId } from '@sampledge/desi
 import { Avatar, Badge, Skeleton, cn } from '@sampledge/ui';
 
 /**
- * Building blocks of the Home activity dashboards (work and personal space). Each block
+ * Building blocks of the Home dashboards (work and personal space). Each block
  * carries a section colour identity (SECTION_COLORS) so people can tell what a tile is about
  * before reading it. All motion is short, runs once and is skipped when reduced motion is on.
  */
@@ -353,48 +353,5 @@ export function Segments<T extends string>({
         </button>
       ))}
     </div>
-  );
-}
-
-/** One row of the merged activity timeline. */
-export function TimelineRow({
-  section,
-  icon,
-  title,
-  detail,
-  when,
-  onClick,
-  unread,
-}: {
-  section: SectionId;
-  icon: LucideIcon;
-  title: React.ReactNode;
-  detail?: string | null;
-  when: string;
-  onClick?: () => void;
-  unread?: boolean;
-}) {
-  return (
-    <li className="relative pl-9">
-      <span aria-hidden className="absolute bottom-0 left-[13px] top-0 w-px bg-border" />
-      <span className="absolute left-0 top-2">
-        <SectionIcon section={section} icon={icon} size="sm" />
-      </span>
-      <button
-        onClick={onClick}
-        className="w-full rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-raised"
-      >
-        <span className="flex items-center gap-2 text-label text-text">
-          <span className="min-w-0 flex-1 truncate">{title}</span>
-          {unread ? (
-            <span className="size-2 shrink-0 rounded-full bg-accent" aria-label="New" />
-          ) : null}
-          <span className="shrink-0 text-meta font-normal text-text-subtle">{when}</span>
-        </span>
-        {detail ? (
-          <span className="mt-0.5 line-clamp-1 block text-meta text-text-muted">{detail}</span>
-        ) : null}
-      </button>
-    </li>
   );
 }
