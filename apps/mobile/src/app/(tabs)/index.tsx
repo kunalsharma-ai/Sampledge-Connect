@@ -56,6 +56,8 @@ const VERB: Partial<Record<LocalNotification['kind'], string>> = {
   follow: 'followed you',
   follow_request: 'asked to follow you',
   follow_accepted: 'accepted your follow request',
+  invite_joined: 'joined SampConnect from your invite',
+  prospect_reminder: 'set a reminder',
   message: 'messaged you',
   status: 'posted a new status',
   status_like: 'reacted to your status',

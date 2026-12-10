@@ -490,6 +490,8 @@ const VERB: Partial<Record<string, string>> = {
   follow: 'followed you',
   follow_request: 'asked to follow you',
   follow_accepted: 'accepted your follow request',
+  invite_joined: 'joined SampConnect from your invite',
+  prospect_reminder: 'set a reminder',
   message: 'messaged you',
   birthday_today: 'has a birthday today 🎂',
   birthday_tomorrow: 'has a birthday tomorrow',
