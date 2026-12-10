@@ -35,6 +35,8 @@ export const SearchQuerySchema = z
     from: ServerIdSchema.optional(),
     /** Only inside this conversation. */
     in: ServerIdSchema.optional(),
+    /** Only inside the caller's Archived Chats. */
+    scope: z.enum(['archived']).optional(),
     /** Only messages that carry a file. */
     hasFile: z
       .enum(['true', 'false'])
@@ -52,7 +54,7 @@ export const SearchQuerySchema = z
       .transform((v) => v === 'true')
       .optional(),
   })
-  .refine((v) => v.q.length > 0 || v.from || v.in || v.hasFile || v.after || v.before, {
+  .refine((v) => v.q.length > 0 || v.from || v.in || v.scope || v.hasFile || v.after || v.before, {
     message: 'Type something to search for, or pick a filter',
   });
 export type SearchQuery = z.input<typeof SearchQuerySchema>;

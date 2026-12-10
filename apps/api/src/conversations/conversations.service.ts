@@ -9,7 +9,10 @@ import {
   SetForwardingRequestSchema,
   SetConversationBackgroundRequestSchema,
   type ChatBackgroundAdjust,
+  SetMyArchiveRequestSchema,
+  SetMyFavouritesRequestSchema,
   UpdateConversationRequestSchema,
+  PERSONAL_SPACE_NAME,
   isValidChannelName,
   conversationCan,
   tenantCan,
@@ -95,7 +98,10 @@ export class ConversationsService {
     ctx: TenantContext,
     c: ConversationDoc,
     memberIds?: string[],
-    me?: Pick<ConversationMemberDoc, 'role' | 'notifyLevel' | 'readOnly'> | null,
+    me?: Pick<
+      ConversationMemberDoc,
+      'role' | 'notifyLevel' | 'readOnly' | 'archivedAt' | 'favouriteAt'
+    > | null,
   ): Promise<Conversation> {
     const ids = memberIds ?? (await this.memberIds(ctx.tenantId, c._id));
     const mine =
@@ -119,6 +125,8 @@ export class ConversationsService {
       lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
       myRole: mine?.role ?? null,
       myNotifyLevel: mine?.notifyLevel ?? 'all',
+      myArchivedAt: mine?.archivedAt?.toISOString() ?? null,
+      myFavouriteAt: mine?.favouriteAt?.toISOString() ?? null,
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),
       ...(c.allowForwarding === false ? { allowForwarding: false } : {}),
       ...(mine?.readOnly ? { myReadOnly: true } : {}),
@@ -138,6 +146,8 @@ export class ConversationsService {
   /** Conversations the caller is a member of, plus every public channel (readable without joining). */
   async listReadable(ctx: TenantContext): Promise<Conversation[]> {
     const t = this.db.for(ctx.tenantId);
+    // Everyone has a Personal Space; it is made the first time their list is read.
+    await this.ensurePersonalSpace(ctx);
     const mine = await t.conversation_members.find({ userId: ctx.userId }).toArray();
     const myRole = new Map(mine.map((m) => [m.conversationId, m]));
     const filter =
@@ -371,6 +381,8 @@ export class ConversationsService {
   ): Promise<Conversation> {
     const { userIds } = parse(AddMembersRequestSchema, input);
     const { conversation } = await this.authorize(ctx, conversationId, 'members.add');
+    if (conversation.kind === 'personal')
+      throw new AppError('VALIDATION_FAILED', 'Your Personal Space is only for you');
     if (conversation.kind === 'dm')
       throw new AppError(
         'VALIDATION_FAILED',
@@ -409,6 +421,8 @@ export class ConversationsService {
     );
     if (conversation.kind === 'dm')
       throw new AppError('VALIDATION_FAILED', 'You cannot leave a direct message');
+    if (conversation.kind === 'personal')
+      throw new AppError('VALIDATION_FAILED', 'You cannot leave your Personal Space');
     await this.db.for(ctx.tenantId).conversation_members.deleteMany({ conversationId, userId });
     this.realtime.leaveConversation(ctx.tenantId, userId, conversationId);
     this.realtime.toUser(ctx.tenantId, userId, 'conversation:revoked', { conversationId });
@@ -431,6 +445,8 @@ export class ConversationsService {
       conversationId,
       archived ? 'conversation.archive' : 'conversation.read',
     );
+    if (conversation.kind === 'personal')
+      throw new AppError('VALIDATION_FAILED', 'Your Personal Space can’t be archived');
     if (
       !archived &&
       !conversationCan(
@@ -608,5 +624,186 @@ export class ConversationsService {
     });
     const members = await this.memberIds(ctx.tenantId, conversationId);
     return this.announce(ctx, updated!, members);
+  }
+
+  // ---------- My Personal Space (docs/chat-spaces.md) ----------
+
+  private personalKey(userId: string) {
+    return `self:${userId}`;
+  }
+
+  /**
+   * The caller's Personal Space, made on first use. One per person per organization (the
+   * unique dmKey "self:<userId>"), and its only member is its owner, so every membership check
+   * (reading, sending, search, sync, files) keeps it private without special cases.
+   */
+  async ensurePersonalSpace(ctx: TenantContext): Promise<ConversationDoc> {
+    const t = this.db.for(ctx.tenantId);
+    const dmKey = this.personalKey(ctx.userId);
+    const existing = await t.conversations.findOne({ dmKey });
+    if (existing) return existing;
+    const now = new Date();
+    let c: ConversationDoc;
+    try {
+      c = await t.conversations.insertOne({
+        workspaceId: ctx.workspaceId,
+        kind: 'personal',
+        name: PERSONAL_SPACE_NAME,
+        topic: null,
+        dmKey,
+        createdBy: ctx.userId,
+        createdAt: now,
+        archivedAt: null,
+        lastChangeSequence: 0,
+        lastMessageAt: null,
+      });
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) {
+        const raced = await t.conversations.findOne({ dmKey });
+        if (raced) return raced;
+      }
+      throw e;
+    }
+    await t.conversation_members.updateOne(
+      { conversationId: c._id, userId: ctx.userId },
+      {
+        $setOnInsert: {
+          conversationId: c._id,
+          userId: ctx.userId,
+          role: 'owner',
+          joinedAt: now,
+        } as never,
+      },
+      { upsert: true },
+    );
+    await this.announce(ctx, c, [ctx.userId]);
+    return c;
+  }
+
+  async personalSpace(ctx: TenantContext): Promise<Conversation> {
+    const c = await this.ensurePersonalSpace(ctx);
+    return this.toDto(ctx, c, [ctx.userId]);
+  }
+
+  /** The caller's Personal Space id if it exists and `conversationId` is it. */
+  async isOwnPersonalSpace(ctx: TenantContext, conversationId: string): Promise<boolean> {
+    const c = await this.db
+      .for(ctx.tenantId)
+      .conversations.findOne({ _id: conversationId }, { projection: { dmKey: 1, kind: 1 } });
+    return !!c && c.kind === 'personal' && c.dmKey === this.personalKey(ctx.userId);
+  }
+
+  // ---------- Archived Chats (docs/chat-spaces.md) ----------
+
+  /**
+   * Archive or restore conversations in the caller's own list. Private: only the caller's
+   * membership row changes and only the caller's devices hear about it. Idempotent, so the
+   * offline queue can send it again. Conversations you can't read are skipped silently (their
+   * ids do not leak); your Personal Space always stays in the main list.
+   */
+  async setMyArchive(
+    ctx: TenantContext,
+    body: unknown,
+  ): Promise<{ conversations: Conversation[] }> {
+    const req = parse(SetMyArchiveRequestSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    const ids = [...new Set(req.conversationIds)];
+    const [convs, mine] = await Promise.all([
+      t.conversations.find({ _id: { $in: ids } }).toArray(),
+      t.conversation_members.find({ conversationId: { $in: ids }, userId: ctx.userId }).toArray(),
+    ]);
+    const memberOf = new Map(mine.map((m) => [m.conversationId, m]));
+    const out: Conversation[] = [];
+    const now = new Date();
+    for (const c of convs) {
+      const m = memberOf.get(c._id);
+      if (!m || c.kind === 'personal') continue;
+      const changed = req.archived ? !m.archivedAt : !!m.archivedAt;
+      const archivedAt = req.archived ? (m.archivedAt ?? now) : null;
+      if (changed)
+        await t.conversation_members.updateOne(
+          { conversationId: c._id, userId: ctx.userId },
+          { $set: { archivedAt } },
+        );
+      const dto = await this.toDto(ctx, c, undefined, { ...m, archivedAt });
+      if (changed) this.realtime.toUser(ctx.tenantId, ctx.userId, 'conversation:upsert', dto);
+      out.push(dto);
+    }
+    return { conversations: out };
+  }
+
+  /** Mark or unmark chats as favourites in the caller's own list. Private, idempotent. */
+  async setMyFavourites(
+    ctx: TenantContext,
+    body: unknown,
+  ): Promise<{ conversations: Conversation[] }> {
+    const req = parse(SetMyFavouritesRequestSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    const ids = [...new Set(req.conversationIds)];
+    const [convs, mine] = await Promise.all([
+      t.conversations.find({ _id: { $in: ids } }).toArray(),
+      t.conversation_members.find({ conversationId: { $in: ids }, userId: ctx.userId }).toArray(),
+    ]);
+    const memberOf = new Map(mine.map((m) => [m.conversationId, m]));
+    const out: Conversation[] = [];
+    const now = new Date();
+    for (const c of convs) {
+      const m = memberOf.get(c._id);
+      if (!m) continue;
+      const changed = req.favourite ? !m.favouriteAt : !!m.favouriteAt;
+      const favouriteAt = req.favourite ? (m.favouriteAt ?? now) : null;
+      if (changed)
+        await t.conversation_members.updateOne(
+          { conversationId: c._id, userId: ctx.userId },
+          { $set: { favouriteAt } },
+        );
+      const dto = await this.toDto(ctx, c, undefined, { ...m, favouriteAt });
+      if (changed) this.realtime.toUser(ctx.tenantId, ctx.userId, 'conversation:upsert', dto);
+      out.push(dto);
+    }
+    return { conversations: out };
+  }
+
+  /**
+   * After a new message: members who archived the conversation and chose "Restore chats on new
+   * messages" get it back in their main list. The sender's own archive never changes (sending
+   * from an archived chat keeps it archived, as in WhatsApp).
+   */
+  async restoreOnNewMessage(
+    tenantId: string,
+    conversationId: string,
+    senderId: string,
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const archived = await t.conversation_members
+      .find({ conversationId, archivedAt: { $type: 'date' }, userId: { $ne: senderId } })
+      .toArray();
+    if (!archived.length) return;
+    const restore = await t.users
+      .find(
+        { _id: { $in: archived.map((m) => m.userId) }, 'chatPrefs.keepArchived': false },
+        { projection: { _id: 1 } },
+      )
+      .toArray();
+    if (!restore.length) return;
+    const c = await t.conversations.findOne({ _id: conversationId });
+    if (!c) return;
+    const memberIds = await this.memberIds(tenantId, conversationId);
+    for (const u of restore) {
+      const m = archived.find((x) => x.userId === u._id)!;
+      const r = await t.conversation_members.updateOne(
+        { conversationId, userId: u._id, archivedAt: { $type: 'date' } },
+        { $set: { archivedAt: null } },
+      );
+      if (!r.modifiedCount) continue;
+      const membership = await t.conversation_members.findOne({ conversationId, userId: u._id });
+      const ctx = { tenantId, userId: u._id } as TenantContext;
+      this.realtime.toUser(
+        tenantId,
+        u._id,
+        'conversation:upsert',
+        await this.toDto(ctx, c, memberIds, membership ?? { ...m, archivedAt: null }),
+      );
+    }
   }
 }

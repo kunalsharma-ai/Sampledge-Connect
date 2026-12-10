@@ -15,6 +15,14 @@ import {
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Composer, type ComposerMode } from '../../components/Composer';
 import { ConnectivityBanner } from '../../components/Connectivity';
+import { LabelsSheet, PersonalSpaceAvatar } from '../../components/ChatSpaces';
+import { ScheduleSheet } from '../../components/ScheduleSheet';
+import { formatRemindAt, useReminders } from '../../state/useChatSpaces';
+import {
+  labelsOf as labelsOfMessage,
+  PERSONAL_SPACE_SUBTITLE,
+  reminderPresets,
+} from '@sampledge/contracts';
 import { NOTIFY_ICON, NotifyLevelSheet } from '../../components/NotifyLevelSheet';
 import { MessageActions, type MessageAction } from '../../components/MessageActions';
 import { MessageBubble, type ReplyPreview } from '../../components/MessageBubble';
@@ -82,6 +90,9 @@ export default function ConversationScreen() {
   const firstRender = useRef(true);
   const list = useRef<FlatList<LocalMessage>>(null);
   const [sheetFor, setSheetFor] = useState<LocalMessage | null>(null);
+  const [remindFor, setRemindFor] = useState<LocalMessage | null>(null);
+  const [labelFor, setLabelFor] = useState<LocalMessage | null>(null);
+  const reminders = useReminders();
   const [mode, setMode] = useState<ComposerMode>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -200,6 +211,7 @@ export default function ConversationScreen() {
   }, []);
 
   const title = conv ? conversationTitle(conv, nameOf, selfId) : '';
+  const personal = conv?.kind === 'personal';
   // A DM with someone you blocked: no composer, an Unblock instead (personal space).
   const blocks = useNet<{ userId: string }[]>(inNetwork ? '/v1/network/blocks' : null);
   const dmOther = conv?.kind === 'dm' ? conv.memberIds.find((m) => m !== selfId) : undefined;
@@ -308,6 +320,10 @@ export default function ConversationScreen() {
           m.messageId!,
           defaultTargetLanguage(Intl.DateTimeFormat().resolvedOptions().locale),
         );
+      case 'remind':
+        return setRemindFor(m);
+      case 'labels':
+        return setLabelFor(m);
       case 'save':
       case 'unsave':
         return serverStep(engine.setBookmark(m.messageId!, action === 'save'));
@@ -369,12 +385,19 @@ export default function ConversationScreen() {
                 onPress={openInfo}
                 accessibilityRole="button"
                 accessibilityLabel={`${title}, details`}
-                style={{ alignItems: 'center' }}
+                style={{ alignItems: 'center', maxWidth: personal ? 210 : undefined }}
               >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                  {personal ? <PersonalSpaceAvatar size={26} /> : null}
                 <Text variant="heading" numberOfLines={1}>
                   {title}
                 </Text>
-                {conv?.kind === 'dm' && peer ? (
+                </View>
+                {personal ? (
+                  <Text variant="meta" tone="muted" numberOfLines={1}>
+                    {PERSONAL_SPACE_SUBTITLE}
+                  </Text>
+                ) : conv?.kind === "dm" && peer ? (
                   <StatusLine
                     userId={peer.userId}
                     status={peer.userStatus}
@@ -391,7 +414,18 @@ export default function ConversationScreen() {
             headerRight: () =>
               conv ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  {callsOn && conv.myRole !== null && !conv.archivedAt && !blockedDm
+                  {personal ? (
+                    <Pressable
+                      onPress={() => router.push('/personal-items')}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel="Saved items"
+                      style={{ paddingHorizontal: space.sm }}
+                    >
+                      <Ionicons name="albums-outline" size={22} color={theme.colors.accent} />
+                    </Pressable>
+                  ) : null}
+                  {callsOn && !personal && conv.myRole !== null && !conv.archivedAt && !blockedDm
                     ? (['audio', 'video'] as const).map((m) => (
                         <Pressable
                           key={m}
@@ -698,9 +732,9 @@ export default function ConversationScreen() {
           ) : (
             <Composer
               conversationId={id}
-              placeholder={`Message ${title}`}
+              placeholder={personal ? "Write a note, or add a file" : `Message ${title}`}
               // @mentions only where there is a group to mention in (not one-to-one chats).
-              members={conv?.kind === 'dm' ? [] : members}
+              members={conv?.kind === "dm" || personal ? [] : members}
               mode={mode}
               onCancelMode={() => setMode(null)}
             />
@@ -737,6 +771,8 @@ export default function ConversationScreen() {
               tenantRole === 'owner' ||
               tenantRole === 'admin')
           }
+          reminderSet={!!sheetFor?.messageId && reminders.byMessage.has(sheetFor.messageId)}
+          canLabel={personal}
           canClosePoll={
             !!sheetFor?.poll &&
             !pollIsClosed(sheetFor.poll) &&
@@ -747,6 +783,48 @@ export default function ConversationScreen() {
           onAction={onAction}
           onReact={react}
           onClose={() => setSheetFor(null)}
+        />
+        <ScheduleSheet
+          visible={!!remindFor}
+          title="Remind me"
+          subtitle={(() => {
+            const r = remindFor?.messageId ? reminders.byMessage.get(remindFor.messageId) : null;
+            return r
+              ? `Reminder set for ${formatRemindAt(r.remindAt)}. Pick a new time to move it.`
+              : 'It arrives in My Personal Space and notifies you, on all your devices.';
+          })()}
+          quickPicks={reminderPresets}
+          pickVerb="Remind me"
+          onPick={(at) => {
+            const m = remindFor!;
+            const existing = m.messageId ? reminders.byMessage.get(m.messageId) : null;
+            setRemindFor(null);
+            serverStep(
+              existing
+                ? engine.moveReminder(existing.reminderId, at)
+                : engine.createReminder({ message: m, remindAt: at }),
+            );
+          }}
+          onClose={() => setRemindFor(null)}
+          footer={(() => {
+            const r = remindFor?.messageId ? reminders.byMessage.get(remindFor.messageId) : null;
+            return r ? (
+              <Button
+                title="Cancel reminder"
+                kind="danger"
+                icon="alarm-outline"
+                onPress={() => {
+                  setRemindFor(null);
+                  serverStep(engine.cancelReminder(r.reminderId));
+                }}
+              />
+            ) : null;
+          })()}
+        />
+        <LabelsSheet
+          message={labelFor}
+          known={[...new Set(messages.flatMap((m) => labelsOfMessage(m)))]}
+          onClose={() => setLabelFor(null)}
         />
       </Screen>
     </ChatThemeScope>

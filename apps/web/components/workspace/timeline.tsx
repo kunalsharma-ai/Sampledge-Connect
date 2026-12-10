@@ -38,7 +38,8 @@ import { MeetingCard } from './meetings';
 import { CallRecordingCard } from './recordings';
 import { PollCard } from './polls';
 import { ModuleActionCard, ModuleCard, WorkCard } from './work-cards';
-import type { MeetingSystemMetadata } from '@sampledge/contracts';
+import type { MeetingSystemMetadata, Message } from '@sampledge/contracts';
+import { MessageLabels, ReminderCard } from './chat-spaces';
 
 const GROUP_WINDOW_MS = 5 * 60_000;
 
@@ -253,6 +254,16 @@ export function Timeline({
                   <ModuleActionCard message={m} directory={directory} />
                 ) : m.messageType === 'system' && m.metadata?.minutes && !m.deletedAt ? (
                   <MinutesCard message={m} me={me} directory={directory} />
+                ) : m.messageType === 'system' && m.metadata?.reminder && !m.deletedAt ? (
+                  <ReminderCard
+                    message={m as Message}
+                    onOpen={
+                      onOpenForwarded
+                        ? (conversationId, messageId) =>
+                            onOpenForwarded({ conversationId, messageId } as ForwardedSnapshot)
+                        : undefined
+                    }
+                  />
                 ) : m.messageType === 'system' && m.metadata?.call && !m.deletedAt ? (
                   <CallCard message={m} me={me} directory={directory} offline={offline} />
                 ) : (
@@ -484,6 +495,7 @@ export function Timeline({
                           onToggle={(e, add) => onReact?.(m, e, add)}
                         />
                       ) : null}
+                      {!m.deletedAt ? <MessageLabels message={m as Message} /> : null}
                       {m.messageId && replyCounts?.get(m.messageId) && onOpenThread ? (
                         <button
                           onClick={() => onOpenThread(m)}

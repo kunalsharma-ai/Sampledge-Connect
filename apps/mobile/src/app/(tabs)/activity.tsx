@@ -32,6 +32,7 @@ const VERB: Record<LocalNotification['kind'], string> = {
   task: 'gave you a task',
   approval: 'needs your approval',
   alert: 'posted an update',
+  reminder: 'set a reminder in',
   // SampConnect Network (issue #143)
   request: 'wants to connect with you',
   connected: 'accepted your connection request',
@@ -77,6 +78,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   birthday_tomorrow: 'gift-outline',
   birthday_wish: 'balloon',
   achievement: 'trophy',
+  reminder: 'alarm',
 };
 
 /** Activity: mentions of you and replies to your messages, from the server feed cached on this device. */

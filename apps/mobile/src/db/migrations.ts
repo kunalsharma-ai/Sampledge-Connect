@@ -267,6 +267,17 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
   async (tx) => {
     await tx.exec('ALTER TABLE notifications ADD COLUMN post_id TEXT;');
   },
+  // v18: Archived Chats and Favourites, private to you (docs/chat-spaces.md). The server's
+  // value, plus a change made here and not sent yet (1 on, 0 off).
+  async (tx) => {
+    await tx.exec(`
+      ALTER TABLE conversations ADD COLUMN my_archived_at TEXT;
+      ALTER TABLE conversations ADD COLUMN pending_archive INTEGER;
+      ALTER TABLE conversations ADD COLUMN my_favourite_at TEXT;
+      ALTER TABLE conversations ADD COLUMN pending_favourite INTEGER;
+      ALTER TABLE conversations ADD COLUMN created_by TEXT;
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

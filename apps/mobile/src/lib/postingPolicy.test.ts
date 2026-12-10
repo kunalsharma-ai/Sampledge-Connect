@@ -22,6 +22,8 @@ const conv = (over: Partial<LocalConversation> = {}): LocalConversation => ({
   allowForwarding: true,
   background: null,
   myReadOnly: false,
+  myArchived: false,
+  myFavourite: false,
   ...over,
 });
 

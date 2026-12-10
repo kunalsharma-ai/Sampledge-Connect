@@ -452,6 +452,54 @@ export class NotificationsService {
   }
 
   /**
+   * A "Remind me" came due: the reminder card in the person's Personal Space notifies them
+   * (in-app, live event, push). Muting the Personal Space ('none') keeps the card but sends
+   * nothing; do-not-disturb holds the push as for any message. Idempotent per card.
+   */
+  async notifyReminder(
+    tenantId: string,
+    card: Pick<MessageDoc, '_id' | 'conversationId' | 'senderId'>,
+    userId: string,
+    preview: string,
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const member = await t.conversation_members.findOne(
+      { conversationId: card.conversationId, userId },
+      { projection: { notifyLevel: 1 } },
+    );
+    if ((member?.notifyLevel ?? 'all') === 'none') return;
+    let d: NotificationDoc;
+    try {
+      d = await t.notifications.insertOne({
+        userId,
+        kind: 'reminder',
+        conversationId: card.conversationId,
+        messageId: card._id,
+        actorId: userId,
+        preview: preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
+        createdAt: new Date(),
+        readAt: null,
+      });
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) return;
+      throw e;
+    }
+    this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+    const unreadCount = await t.notifications.countDocuments({ userId, readAt: null });
+    const data: PushData = {
+      type: 'message',
+      conversationId: card.conversationId,
+      messageId: card._id,
+      kind: 'reminder',
+      notificationId: d._id,
+      unreadCount,
+    };
+    void this.pushToUsers(tenantId, [userId], 'Reminder', preview, { ...data }).catch((e) =>
+      this.log.warn(`reminder push failed for ${card._id}: ${String(e)}`),
+    );
+  }
+
+  /**
    * A SampConnect Network event for one person (issue #143): a connection request, an accepted
    * request or a new follower. In-app notification, live event and push. `targetId` (the
    * request or follow) makes it idempotent: the same event never notifies twice.

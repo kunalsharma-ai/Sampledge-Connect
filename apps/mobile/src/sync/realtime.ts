@@ -86,6 +86,8 @@ type RealtimeEvents = {
   booking: { bookingPageId: string; page: BookingPage | null };
   /** You picked a chat theme on one of your devices. */
   chatTheme: { themeId: string | null; refetch?: boolean };
+  /** Archived Chats setting or one of your reminders changed (docs/chat-spaces.md). */
+  chatSpaces: { area: 'prefs' | 'reminders' };
   /** You picked an app palette or light/dark mode on one of your devices. */
   appearance: { appearance: Appearance | null };
   /** Scan Profile: your card, the cards you scanned or your card's insights changed. */
@@ -208,6 +210,8 @@ export class RealtimeClient {
     socket.on('booking:changed', (e) => this.events.emit('booking', e));
     socket.on('search:recent', (e) => this.events.emit('searchRecent', e));
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
+    socket.on('chat-prefs:changed', () => this.events.emit('chatSpaces', { area: 'prefs' }));
+    socket.on('reminder:updated', () => this.events.emit('chatSpaces', { area: 'reminders' }));
     socket.on('appearance:changed', (e) => this.events.emit('appearance', e));
     socket.on('scan-profile:changed', (e) => this.events.emit('scanProfile', e));
     socket.on('language:changed', (e) => this.events.emit('language', e));

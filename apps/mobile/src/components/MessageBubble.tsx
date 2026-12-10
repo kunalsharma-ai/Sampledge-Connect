@@ -1,5 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { forwardedOf, greetingOf, parseFormatting, type Appearance } from '@sampledge/contracts';
+import {
+  forwardedOf,
+  greetingOf,
+  parseFormatting,
+  reminderCardOf,
+  type Appearance,
+} from '@sampledge/contracts';
+import { MessageLabels, ReminderCardView } from './ChatSpaces';
 import { GreetingCard } from './GreetingCard';
 import { memo } from 'react';
 import { router } from 'expo-router';
@@ -81,7 +88,12 @@ function MessageBubbleImpl({
   const mentionsMe = !own && m.mentions.includes(selfId);
   const confirmedError = !unsent && m.error;
 
-  if (m.messageType === 'system') return <SystemEvent message={m} animate={animate} />;
+  if (m.messageType === 'system')
+    return reminderCardOf(m) ? (
+      <ReminderCardView message={m} />
+    ) : (
+      <SystemEvent message={m} animate={animate} />
+    );
   const segments = deleted ? [] : segmentMentions(m.text, mentioned);
   const fwd = forwardedOf(m);
   const greeting = deleted ? null : greetingOf(m);
@@ -304,6 +316,7 @@ function MessageBubbleImpl({
           })}
         </View>
       ) : null}
+      {!deleted ? <MessageLabels message={m} own={own} /> : null}
       {own && m.status === 'failed' ? (
         <Text variant="meta" tone="danger" style={styles.failNote}>
           Not sent. Tap to retry.

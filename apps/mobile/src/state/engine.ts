@@ -130,6 +130,13 @@ import {
   type GreetingCard,
   type GreetingPolicy,
   type ChatBackgroundAdjust,
+  DEFAULT_CHAT_PREFS,
+  MAX_ARCHIVE_BATCH,
+  normalizeLabels,
+  type ChatPrefs,
+  type MessageHit,
+  type PersonalFilter,
+  type Reminder,
 } from '@sampledge/contracts';
 import { isNetworkTenant } from '../auth/session';
 import { NETWORK_SCOPES, pathInScopes, type NetworkScope } from '../lib/networkSpace';
@@ -224,6 +231,16 @@ const THEME_KEY = 'chatTheme';
 /** Settings key for the server's copy of your app palette and light/dark mode. */
 const APPEARANCE_KEY = 'appearance';
 const LANGUAGE_KEY = 'language';
+const CHAT_PREFS_KEY = 'chat.prefs';
+const REMINDERS_KEY = 'chat.reminders';
+
+/** GET /v1/personal-space/items (docs/chat-spaces.md). */
+export interface PersonalItemsPage {
+  conversationId: string;
+  items: Message[];
+  nextCursor: number | null;
+  labels: { label: string; count: number }[];
+}
 /** Settings key for the organization's message editing rules (docs/editing.md). */
 const EDITING_KEY = 'messageEditing';
 const GREETING_KEY = 'greetingPolicy';
@@ -334,6 +351,8 @@ export class ConnectEngine {
     calendar: { area: 'blocks' | 'prefs' | 'sync' | 'meetings' };
     /** Birthdays, wishes or achievements changed (here, on another device or by someone else). */
     celebration: { scope: string | null; userId: string | null };
+    /** Archived Chats setting, your reminders or saved items changed (docs/chat-spaces.md). */
+    chatSpaces: { area: 'prefs' | 'reminders' | 'items' };
   }>();
   private readonly outbox: OutboxProcessor;
   /** Call signalling (live calls, ringing, the call you are in). */
@@ -355,6 +374,7 @@ export class ConnectEngine {
   private notificationsRun: Promise<void> | null = null;
   private notificationsAgain = false;
   private levelsRun: Promise<void> | null = null;
+  private flagsRun: Promise<void> | null = null;
   private rsvpRun: Promise<void> | null = null;
   private meetingsRun: Promise<void> | null = null;
   private workRun: Promise<void> | null = null;
@@ -489,6 +509,13 @@ export class ConnectEngine {
             void this.refreshCallBackground().catch(() => undefined);
           if (e.area === 'call_sounds') void this.refreshCallSounds().catch(() => undefined);
         }),
+        this.realtime.events.on('chatSpaces', (e) =>
+          e.area === 'prefs'
+            ? void this.refreshChatPrefs()
+            : void this.refreshReminders().then(() =>
+                this.events.emit('chatSpaces', { area: 'items' }),
+              ),
+        ),
         this.realtime.events.on('minutes', (e) => void this.receiveMinutes(e)),
         this.realtime.events.on('transcript', (e) => void this.receiveTranscript(e.attachmentId)),
         this.realtime.events.on('network', (e) => void this.refreshNetwork([e.scope], e.scope)),
@@ -603,6 +630,8 @@ export class ConnectEngine {
         this.runSync(),
         this.refreshNotifications(),
         this.flushNotifyLevels(),
+        this.flushFlags(),
+        this.refreshChatSpaces(),
         this.calls.refresh(),
       ]);
       return;
@@ -621,6 +650,8 @@ export class ConnectEngine {
       this.runSync(),
       this.refreshNotifications(),
       this.flushNotifyLevels(),
+      this.flushFlags(),
+      this.refreshChatSpaces(),
       this.calls.refresh(),
       this.flushRsvps().then(() => this.refreshMeetings()),
     ]);
@@ -873,7 +904,8 @@ export class ConnectEngine {
         mentions: r.sendNow.content.mentions ?? [],
         replyTo: r.sendNow.replyToMessageId ?? null,
       });
-    if ('conversationId' in input) this.store.notifyMessages(input.conversationId);
+    if ('conversationId' in input && input.conversationId)
+      this.store.notifyMessages(input.conversationId);
     void this.outbox.kick();
   }
 
@@ -1909,6 +1941,9 @@ export class ConnectEngine {
       case 'celebrations.act':
         await this.api.celebrations(i.method, i.path, i.body);
         break;
+      case 'chat.act':
+        await this.runChatAct(i);
+        break;
       case 'net.act': {
         let body = i.body;
         if (i.media) {
@@ -1983,6 +2018,13 @@ export class ConnectEngine {
       this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
       return;
     }
+    if (i.kind === 'chat.act') {
+      // The server's copy shows again (the message was deleted, the time has passed...).
+      await this.store.work.complete(a);
+      this.afterAction(a);
+      this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
+      return;
+    }
     if (i.kind === 'net.act') {
       // The server's copy shows again (they blocked you, the request was already answered...).
       await this.store.work.complete(a);
@@ -2019,10 +2061,11 @@ export class ConnectEngine {
 
   private afterAction(a: QueuedAction): void {
     const i = a.input;
-    if ('conversationId' in i) this.store.notifyMessages(i.conversationId);
+    if ('conversationId' in i && i.conversationId) this.store.notifyMessages(i.conversationId);
     if (i.kind === 'bookmark') void this.emitSaved();
     if (i.kind === 'support.act') void this.refreshSupport();
     if (i.kind === 'celebrations.act') void this.refreshCelebrations(null, null);
+    if (i.kind === 'chat.act') void this.refreshChatSpaces();
     if (i.kind === 'net.act') {
       this.events.emit('network', { scope: null });
       void this.refreshNetwork(i.scopes);
@@ -2441,6 +2484,291 @@ export class ConnectEngine {
   async netAct(input: Omit<Extract<ActionInput, { kind: 'net.act' }>, 'kind'>): Promise<void> {
     await this.queue({ kind: 'net.act', ...input });
     this.events.emit('network', { scope: null });
+  }
+
+  // ------------------------------------------------- Archived Chats, Favourites, Personal Space
+
+  /** Archive or restore chats for you only (offline-safe; others are not told). */
+  setMyArchived(ids: readonly string[], archived: boolean): Promise<void> {
+    return this.setFlag(ids, 'archive', archived);
+  }
+
+  /** Adds chats to or removes them from your Favourites (offline-safe). */
+  setMyFavourite(ids: readonly string[], favourite: boolean): Promise<void> {
+    return this.setFlag(ids, 'favourite', favourite);
+  }
+
+  private async setFlag(ids: readonly string[], flag: 'archive' | 'favourite', on: boolean) {
+    if (this.session.state === 'demo') return this.store.applyFlagLocally(ids, flag, on);
+    await this.store.setFlagLocally(ids, flag, on);
+    await this.flushFlags();
+  }
+
+  private flushFlags(): Promise<void> {
+    const run = (this.flagsRun ?? Promise.resolve()).then(() => this.sendFlags());
+    const tracked = run.finally(() => {
+      if (this.flagsRun === tracked) this.flagsRun = null;
+    });
+    this.flagsRun = tracked;
+    return tracked;
+  }
+
+  private async sendFlags(): Promise<void> {
+    if (!this.online) return;
+    const groups = new Map<string, { flag: 'archive' | 'favourite'; on: boolean; ids: string[] }>();
+    for (const p of await this.store.pendingFlags()) {
+      const key = `${p.flag}:${p.on}`;
+      const g = groups.get(key) ?? { flag: p.flag, on: p.on, ids: [] };
+      g.ids.push(p.conversationId);
+      groups.set(key, g);
+    }
+    for (const g of groups.values()) {
+      for (let at = 0; at < g.ids.length; at += MAX_ARCHIVE_BATCH) {
+        const ids = g.ids.slice(at, at + MAX_ARCHIVE_BATCH);
+        try {
+          const res = await this.api.chatSpaces<{
+            conversations: Parameters<LocalStore['upsertConversations']>[0];
+          }>(
+            'POST',
+            g.flag === 'archive'
+              ? '/v1/conversations/my-archive'
+              : '/v1/conversations/my-favourites',
+            g.flag === 'archive'
+              ? { conversationIds: ids, archived: g.on }
+              : { conversationIds: ids, favourite: g.on },
+          );
+          await this.store.upsertConversations(res.conversations);
+        } catch (err) {
+          if (!(err instanceof TransportError) || err.kind === 'network') return;
+          if (err.isAuth) return void this.handleAuthError(err);
+          if (err.retryable) return;
+          // Refused for good (left the chat...): the server's state shows again.
+          this.events.emit('actionRefused', { kind: 'chat.act', reason: err.message });
+        }
+        for (const id of ids) await this.store.settleFlag(id, g.flag, g.on);
+      }
+    }
+  }
+
+  /** "Keep chats archived" (default) or restore them when a new message arrives. */
+  async getChatPrefs(): Promise<ChatPrefs> {
+    const raw = await this.store.getSetting(CHAT_PREFS_KEY);
+    return raw ? (JSON.parse(raw) as ChatPrefs) : DEFAULT_CHAT_PREFS;
+  }
+
+  async setChatPrefs(prefs: ChatPrefs): Promise<void> {
+    await this.store.setSetting(CHAT_PREFS_KEY, JSON.stringify(prefs));
+    this.events.emit('chatSpaces', { area: 'prefs' });
+    if (this.session.state === 'demo') return;
+    await this.queue({
+      kind: 'chat.act',
+      method: 'PUT',
+      path: '/v1/me/chat-prefs',
+      body: prefs,
+      label: 'Archive setting',
+    });
+  }
+
+  private async refreshChatPrefs(): Promise<void> {
+    await this.refreshFrom(async () => {
+      if (await this.chatActsPending('/v1/me/chat-prefs')) return;
+      const p = await this.api.chatSpaces<ChatPrefs>('GET', '/v1/me/chat-prefs');
+      await this.store.setSetting(CHAT_PREFS_KEY, JSON.stringify(p));
+    });
+    this.events.emit('chatSpaces', { area: 'prefs' });
+  }
+
+  private refreshChatSpaces(): Promise<void> {
+    // Never holds up a resume: the cached copies stay until the next try.
+    return Promise.all([this.refreshChatPrefs(), this.refreshReminders()]).then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+
+  /** Your reminders still to come (cached; includes ones set offline). */
+  async reminders(): Promise<Reminder[]> {
+    const raw = await this.store.getSetting(REMINDERS_KEY);
+    return raw ? (JSON.parse(raw) as Reminder[]) : [];
+  }
+
+  private async saveReminders(list: Reminder[]): Promise<void> {
+    list.sort((a, b) => a.remindAt.localeCompare(b.remindAt));
+    await this.store.setSetting(REMINDERS_KEY, JSON.stringify(list));
+    this.events.emit('chatSpaces', { area: 'reminders' });
+  }
+
+  private async refreshReminders(): Promise<void> {
+    await this.refreshFrom(async () => {
+      // Changes made here still on their way stay as shown until they land.
+      if (await this.chatActsPending('/v1/reminders')) return;
+      const { items } = await this.api.chatSpaces<{ items: Reminder[] }>(
+        'GET',
+        '/v1/reminders?status=scheduled',
+      );
+      await this.saveReminders(items);
+    });
+  }
+
+  private async chatActsPending(prefix: string): Promise<boolean> {
+    return (await this.store.work.pendingChatActs()).some((a) => a.path.startsWith(prefix));
+  }
+
+  /** "Remind me" on a message (it is delivered in your Personal Space and notifies you). */
+  async createReminder(input: {
+    message: LocalMessage;
+    remindAt: Date;
+    note?: string | null;
+  }): Promise<void> {
+    const { message } = input;
+    if (!message.messageId) throw new Error('Wait until the message is sent.');
+    const clientReminderId = uuidv7();
+    const now = new Date().toISOString();
+    const local: Reminder = {
+      reminderId: `local:${clientReminderId}`,
+      clientReminderId,
+      messageId: message.messageId,
+      conversationId: message.conversationId,
+      remindAt: input.remindAt.toISOString(),
+      note: input.note ?? null,
+      preview:
+        message.text.slice(0, 140) ||
+        (message.attachments.length
+          ? `${message.attachments.length} attachment${message.attachments.length > 1 ? 's' : ''}`
+          : 'Message'),
+      status: 'scheduled',
+      firedAt: null,
+      cardMessageId: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.queue({
+      kind: 'chat.act',
+      method: 'POST',
+      path: '/v1/reminders',
+      body: {
+        clientReminderId,
+        messageId: message.messageId,
+        remindAt: local.remindAt,
+        note: local.note,
+      },
+      label: 'Reminder',
+      conversationId: message.conversationId,
+    });
+    await this.saveReminders([...(await this.reminders()), local]);
+  }
+
+  async cancelReminder(reminderId: string): Promise<void> {
+    await this.saveReminders((await this.reminders()).filter((r) => r.reminderId !== reminderId));
+    await this.queue({
+      kind: 'chat.act',
+      method: 'DELETE',
+      path: `/v1/reminders/${reminderId}`,
+      label: 'Cancelling the reminder',
+    });
+  }
+
+  /** Moves a reminder (or snoozes one that went off). */
+  async moveReminder(reminderId: string, remindAt: Date): Promise<void> {
+    const at = remindAt.toISOString();
+    const list = await this.reminders();
+    const found = list.find((r) => r.reminderId === reminderId);
+    await this.saveReminders(
+      found
+        ? list.map((r) =>
+            r.reminderId === reminderId ? { ...r, remindAt: at, status: 'scheduled' as const } : r,
+          )
+        : list,
+    );
+    await this.queue({
+      kind: 'chat.act',
+      method: 'PATCH',
+      path: `/v1/reminders/${reminderId}`,
+      body: { remindAt: at },
+      label: 'Snooze',
+    });
+  }
+
+  /** Labels on a message in your Personal Space (shown at once, sent when online). */
+  async setLabels(message: LocalMessage, labels: string[]): Promise<void> {
+    if (!message.messageId) throw new Error('Wait until the message is sent.');
+    const clean = normalizeLabels(labels);
+    await this.store.patchMessageMetadata(message.messageId, { labels: clean });
+    await this.queue({
+      kind: 'chat.act',
+      method: 'PUT',
+      path: `/v1/messages/${message.messageId}/labels`,
+      body: { labels: clean },
+      label: 'Labels',
+      conversationId: message.conversationId,
+    });
+  }
+
+  /** Saved items in My Personal Space by type, label or text (cached for offline). */
+  async personalItems(query: {
+    filter?: PersonalFilter;
+    q?: string;
+    label?: string;
+    order?: 'newest' | 'oldest';
+  }): Promise<PersonalItemsPage> {
+    const qs = new URLSearchParams();
+    if (query.filter && query.filter !== 'all') qs.set('filter', query.filter);
+    if (query.q?.trim()) qs.set('q', query.q.trim());
+    if (query.label) qs.set('label', query.label);
+    if (query.order === 'oldest') qs.set('order', 'oldest');
+    qs.set('limit', '100');
+    const path = `/v1/personal-space/items?${qs.toString()}`;
+    const key = `chat.items:${path}`;
+    if (this.online) {
+      try {
+        const page = await this.api.chatSpaces<PersonalItemsPage>('GET', path);
+        await this.store.setSetting(key, JSON.stringify(page));
+        return page;
+      } catch (err) {
+        if (err instanceof TransportError && err.isAuth) void this.handleAuthError(err);
+      }
+    }
+    const raw = await this.store.getSetting(key);
+    if (raw) return JSON.parse(raw) as PersonalItemsPage;
+    throw new Error('Saved items load when you are online.');
+  }
+
+  /** Message text in your archived chats (needs the server; names are searched on the phone). */
+  archivedSearch(q: string): Promise<MessageHit[]> {
+    return this.serverAction(async () => {
+      const r = await this.api.chatSpaces<SearchResponse>(
+        'GET',
+        `/v1/conversations/my-archive/search?q=${encodeURIComponent(q.trim())}`,
+      );
+      return r.messages.items;
+    });
+  }
+
+  private async runChatAct(i: Extract<ActionInput, { kind: 'chat.act' }>): Promise<void> {
+    let path = i.path;
+    // A reminder set offline and then changed: use the id the server gave it.
+    const local = /\/v1\/reminders\/local:([^/?]+)/.exec(path);
+    if (local) {
+      const r = (await this.reminders()).find((x) => x.clientReminderId === local[1]);
+      if (!r || r.reminderId.startsWith('local:')) {
+        if (i.method === 'DELETE') return; // never reached the server
+        throw new TransportError('That reminder was not set.', 'api', 'NOT_FOUND');
+      }
+      path = path.replace(`local:${local[1]}`, r.reminderId);
+    }
+    const res = await this.api.chatSpaces(i.method, path, i.body);
+    if (i.method === 'POST' && path === '/v1/reminders' && res && typeof res === 'object') {
+      const saved = res as Reminder;
+      const list = await this.reminders();
+      const has = list.some((r) => r.clientReminderId === saved.clientReminderId);
+      // Cancelled here before it reached the server: cancel it there too.
+      if (!has && saved.status === 'scheduled')
+        await this.api.chatSpaces('DELETE', `/v1/reminders/${saved.reminderId}`);
+      else
+        await this.saveReminders(
+          list.map((r) => (r.clientReminderId === saved.clientReminderId ? saved : r)),
+        );
+    }
   }
 
   /** Network changes made here that have not reached the server yet. */

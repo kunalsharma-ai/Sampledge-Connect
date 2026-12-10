@@ -791,6 +791,7 @@ export class AiService implements OnModuleInit, OnApplicationShutdown {
 
   private where(c: Conversation | undefined, me: string, names: Map<string, string>): string {
     if (!c) return 'a conversation';
+    if (c.kind === 'personal') return 'your Personal Space';
     if (c.kind === 'dm') {
       const other = c.memberIds.find((id) => id !== me);
       return `your DM with ${(other && names.get(other)) ?? 'someone'}`;

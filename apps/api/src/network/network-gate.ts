@@ -32,6 +32,9 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   // Birthdays and achievements work in both accounts (docs/celebrations.md). Organization
   // rules and moderation are refused inside the service (no network member has the permission).
   { prefix: '/v1/celebrations' },
+  // Archived Chats and My Personal Space work in both accounts (docs/chat-spaces.md).
+  { prefix: '/v1/personal-space' },
+  { prefix: '/v1/reminders' },
 ];
 
 const TTL_MS = 15_000;

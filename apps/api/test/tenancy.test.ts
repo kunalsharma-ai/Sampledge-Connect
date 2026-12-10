@@ -133,7 +133,10 @@ describe('tenant isolation', () => {
     const convs = await api<Conversation[]>(h, 'GET', '/v1/conversations', {
       token: guest.accessToken,
     });
-    expect(convs.body).toEqual([]);
+    // Only their own Personal Space (docs/chat-spaces.md).
+    expect(convs.body.map((c) => [c.kind, c.memberIds])).toEqual([
+      ['personal', [guest.user.userId]],
+    ]);
     expect((await api(h, 'GET', '/v1/users', { token: guest.accessToken })).status).toBe(403);
   });
 });

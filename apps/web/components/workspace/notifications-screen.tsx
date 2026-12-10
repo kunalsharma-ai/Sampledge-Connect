@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { motion } from 'motion/react';
 import {
+  AlarmClock,
   AtSign,
   Bell,
   CakeSlice,
@@ -45,6 +46,7 @@ export const NOTIFICATION_KIND: Record<
   task: { icon: CheckSquare, verb: 'gave you a task in' },
   approval: { icon: Stamp, verb: 'needs your approval in' },
   alert: { icon: Bell, verb: 'posted an update in' },
+  reminder: { icon: AlarmClock, verb: 'set a reminder in' },
   // SampConnect Network (issue #143). These three have no conversation.
   request: { icon: UserRoundPlus, verb: 'wants to connect with you' },
   connected: { icon: UserCheck, verb: 'accepted your connection request' },

@@ -50,6 +50,7 @@ const VERB: Partial<Record<LocalNotification['kind'], string>> = {
   task: 'gave you a task',
   approval: 'needs your approval',
   alert: 'posted an update',
+  reminder: 'set a reminder in',
   request: 'wants to connect',
   connected: 'accepted your request',
   follow: 'followed you',

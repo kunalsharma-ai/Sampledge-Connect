@@ -18,7 +18,8 @@ describe('organization onboarding and auth', () => {
     const convs = await api<{ name: string; kind: string }[]>(h, 'GET', '/v1/conversations', {
       token: session.accessToken,
     });
-    expect(convs.body.map((c) => c.name)).toEqual(['general']);
+    // Plus everyone's own Personal Space (docs/chat-spaces.md).
+    expect(convs.body.filter((c) => c.kind !== 'personal').map((c) => c.name)).toEqual(['general']);
     const audit = await api<{ action: string }[]>(h, 'GET', '/v1/audit-logs', {
       token: session.accessToken,
     });

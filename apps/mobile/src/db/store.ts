@@ -249,6 +249,12 @@ export interface LocalConversation {
   background: ConversationBackground | null;
   /** You can read but not post (a guest in a project). */
   myReadOnly: boolean;
+  /** In your Archived Chats (includes a change not yet sent). */
+  myArchived: boolean;
+  /** One of your Favourites (includes a change not yet sent). */
+  myFavourite: boolean;
+  /** Who created it ("groups you created" count). */
+  createdBy?: string | null;
 }
 
 export interface OutboxItem {
@@ -1253,13 +1259,15 @@ export class LocalStore {
     await this.db.transaction(async (tx) => {
       for (const c of conversations) {
         await tx.run(
-          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only, my_archived_at, my_favourite_at, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(conversation_id) DO UPDATE SET
              kind = excluded.kind, name = excluded.name, topic = excluded.topic, member_ids = excluded.member_ids,
              archived_at = excluded.archived_at, my_role = excluded.my_role, notify_level = excluded.notify_level,
              posting_policy = excluded.posting_policy, allow_forwarding = excluded.allow_forwarding,
              background = excluded.background, my_read_only = excluded.my_read_only,
+             my_archived_at = excluded.my_archived_at, my_favourite_at = excluded.my_favourite_at,
+             created_by = excluded.created_by,
              last_change_seq = MAX(conversations.last_change_seq, excluded.last_change_seq),
              last_message_at = COALESCE(MAX(conversations.last_message_at, excluded.last_message_at), excluded.last_message_at, conversations.last_message_at)`,
           [
@@ -1277,6 +1285,9 @@ export class LocalStore {
             c.allowForwarding === false ? 0 : 1,
             c.background ? JSON.stringify(c.background) : null,
             c.myReadOnly ? 1 : 0,
+            c.myArchivedAt ?? null,
+            c.myFavouriteAt ?? null,
+            c.createdBy ?? null,
           ],
         );
       }
@@ -1402,6 +1413,21 @@ export class LocalStore {
   }
 
   /** Looks a message up by its server id (used for reply previews). */
+  /** Merges keys into a message's metadata here (labels shown before the server confirms). */
+  async patchMessageMetadata(messageId: string, patch: Record<string, unknown>): Promise<void> {
+    const r = await this.db.get<{ conversation_id: string; metadata: string | null }>(
+      'SELECT conversation_id, metadata FROM messages WHERE message_id = ?',
+      [messageId],
+    );
+    if (!r) return;
+    const next = { ...parseObject(r.metadata ?? undefined), ...patch };
+    await this.db.run('UPDATE messages SET metadata = ? WHERE message_id = ?', [
+      JSON.stringify(next),
+      messageId,
+    ]);
+    this.notifyMessages(r.conversation_id);
+  }
+
   async getMessageByServerId(messageId: string): Promise<LocalMessage | undefined> {
     const r = await this.db.get<MessageRow>(`${MESSAGE_SELECT} WHERE m.message_id = ?`, [
       messageId,
@@ -1446,6 +1472,11 @@ export class LocalStore {
       allow_forwarding: number | null;
       background: string | null;
       my_read_only: number | null;
+      my_archived_at: string | null;
+      pending_archive: number | null;
+      my_favourite_at: string | null;
+      pending_favourite: number | null;
+      created_by: string | null;
     }>(
       `SELECT c.*,
          CASE WHEN c.kind = 'channel_public' AND c.my_role IS NULL THEN 0 ELSE
@@ -1476,7 +1507,80 @@ export class LocalStore {
       allowForwarding: r.allow_forwarding !== 0,
       background: parseBackground(r.background),
       myReadOnly: r.my_read_only === 1,
+      myArchived: r.pending_archive != null ? r.pending_archive === 1 : !!r.my_archived_at,
+      myFavourite: r.pending_favourite != null ? r.pending_favourite === 1 : !!r.my_favourite_at,
+      createdBy: r.created_by,
     }));
+  }
+
+  // ---------------------------------------------------------------- archive and favourites
+
+  /** Archive/restore or (un)favourite at once here; sent when online (last choice wins). */
+  async setFlagLocally(
+    ids: readonly string[],
+    flag: 'archive' | 'favourite',
+    on: boolean,
+  ): Promise<void> {
+    const [col, pending] =
+      flag === 'archive'
+        ? ['my_archived_at', 'pending_archive']
+        : ['my_favourite_at', 'pending_favourite'];
+    for (const id of ids)
+      await this.db.run(
+        `UPDATE conversations SET ${pending} = CASE WHEN (${col} IS NOT NULL) = ? THEN NULL ELSE ? END
+         WHERE conversation_id = ?`,
+        [on ? 1 : 0, on ? 1 : 0, id],
+      );
+    this.events.emit('conversations', undefined);
+  }
+
+  /** Demo workspace only: no server to confirm. */
+  async applyFlagLocally(ids: readonly string[], flag: 'archive' | 'favourite', on: boolean) {
+    const col = flag === 'archive' ? 'my_archived_at' : 'my_favourite_at';
+    for (const id of ids)
+      await this.db.run(`UPDATE conversations SET ${col} = ? WHERE conversation_id = ?`, [
+        on ? new Date().toISOString() : null,
+        id,
+      ]);
+    this.events.emit('conversations', undefined);
+  }
+
+  async pendingFlags(): Promise<
+    { conversationId: string; flag: 'archive' | 'favourite'; on: boolean }[]
+  > {
+    const rows = await this.db.all<{
+      conversation_id: string;
+      pending_archive: number | null;
+      pending_favourite: number | null;
+    }>(
+      'SELECT conversation_id, pending_archive, pending_favourite FROM conversations WHERE pending_archive IS NOT NULL OR pending_favourite IS NOT NULL',
+    );
+    const out: { conversationId: string; flag: 'archive' | 'favourite'; on: boolean }[] = [];
+    for (const r of rows) {
+      if (r.pending_archive != null)
+        out.push({
+          conversationId: r.conversation_id,
+          flag: 'archive',
+          on: r.pending_archive === 1,
+        });
+      if (r.pending_favourite != null)
+        out.push({
+          conversationId: r.conversation_id,
+          flag: 'favourite',
+          on: r.pending_favourite === 1,
+        });
+    }
+    return out;
+  }
+
+  /** Clears a sent change, only if it is still the one that was sent. */
+  async settleFlag(conversationId: string, flag: 'archive' | 'favourite', sent: boolean) {
+    const pending = flag === 'archive' ? 'pending_archive' : 'pending_favourite';
+    await this.db.run(
+      `UPDATE conversations SET ${pending} = NULL WHERE conversation_id = ? AND ${pending} = ?`,
+      [conversationId, sent ? 1 : 0],
+    );
+    this.events.emit('conversations', undefined);
   }
 
   // ---------------------------------------------------------------- notification level

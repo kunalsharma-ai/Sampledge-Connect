@@ -22,6 +22,7 @@ import { ChatBackgroundControl } from './chat-background';
 import { openAppearanceStudio } from './appearance-studio';
 import { MyChatThemeCard } from './appearance/my-chat-theme-card';
 import { presenceOf } from '@/lib/status';
+import { PersonalSpaceIcon } from './chat-spaces';
 import { ProfileButton } from '../profile/profile-viewer';
 import { usePresence, usePresenceLine } from '@/lib/presence';
 
@@ -30,6 +31,7 @@ const KIND_LABEL: Record<Conversation['kind'], string> = {
   group: 'Group',
   channel_public: 'Public channel',
   channel_private: 'Private channel',
+  personal: 'Personal Chat',
 };
 
 /** Planned context cards: shown honestly as not yet connected. */
@@ -113,7 +115,9 @@ export function ContextPanel({
       <div className="flex-1 space-y-6 overflow-y-auto px-5 pb-6">
         <div className="rounded-xl border border-border bg-surface-raised p-4 shadow-sm">
           <div className="flex items-center gap-3">
-            {conversation.kind === 'dm' ? (
+            {conversation.kind === 'personal' ? (
+              <PersonalSpaceIcon me={me} directory={directory} size="md" />
+            ) : conversation.kind === 'dm' ? (
               <ProfileButton userId={conversation.memberIds.find((id) => id !== me)}>
                 <Avatar
                   name={title}

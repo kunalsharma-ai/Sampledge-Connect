@@ -25,6 +25,7 @@ import type { PlatformChangedEvent } from './platform.js';
 import type { BookingPage } from './booking.js';
 import type { SupportChangedEvent } from './support.js';
 import type { PresenceActivity, PresenceSettings, PresenceView } from './presence.js';
+import type { ChatPrefs, Reminder } from './chat-spaces.js';
 
 /**
  * Socket.IO event contracts (namespace "/", path "/socket.io").
@@ -125,6 +126,13 @@ export interface ServerToClientEvents {
   'poll:myVote': (e: { messageId: string; optionIds: string[] }) => void;
   /** Your recent searches changed (sent to all of your devices). */
   'search:recent': (e: { recent: string[] }) => void;
+  /** Your Archived Chats setting changed (sent to all of your devices). */
+  'chat-prefs:changed': (prefs: ChatPrefs) => void;
+  /**
+   * One of your reminders was set, moved, cancelled or fired (sent to all of your devices).
+   * Lists refetch GET /v1/reminders on reconnect.
+   */
+  'reminder:updated': (reminder: Reminder) => void;
   /** You picked another chat theme (sent to all of your devices). null = organization default. */
   'chat-theme:changed': (e: {
     themeId: ChatThemeChoice | null;

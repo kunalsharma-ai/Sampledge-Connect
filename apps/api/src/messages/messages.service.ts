@@ -18,6 +18,9 @@ import {
   type Message,
   type Receipt,
   type SendMessageAck,
+  SetMessageLabelsRequestSchema,
+  labelsOf,
+  normalizeLabels,
   uuidv7,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -184,6 +187,10 @@ export class MessagesService {
       await t.attachments.insertMany(forward.copies.map((c) => ({ ...c, messageId: doc._id })));
     const message = toMessage(doc);
     this.realtime.toConversation(ctx.tenantId, req.conversationId, 'message:new', message);
+    // Archived Chats: bring it back for people who chose "Restore chats on new messages".
+    void this.conversations
+      .restoreOnNewMessage(ctx.tenantId, req.conversationId, ctx.userId)
+      .catch((e) => this.log.warn(`archive restore failed for ${doc._id}: ${String(e)}`));
     try {
       await this.notifications.onMessageCreated(ctx.tenantId, doc, replyParentSenderId);
     } catch (e) {
@@ -237,7 +244,12 @@ export class MessagesService {
             senderId: src.senderId,
             text: src.content.text,
             createdAt: src.createdAt.toISOString(),
-            from: conversation.kind === 'group' ? (conversation.name ?? null) : await names(),
+            from:
+              conversation.kind === 'group'
+                ? (conversation.name ?? null)
+                : conversation.kind === 'personal'
+                  ? null // never reveal someone's Personal Space
+                  : await names(),
           };
     const live = (src.attachments ?? []).filter((a) => !a.deletedAt);
     if (live.length + ownFiles > MAX_ATTACHMENTS_PER_MESSAGE)
@@ -629,6 +641,10 @@ export class MessagesService {
     }
     const message = toMessage(doc);
     this.realtime.toConversation(ctx.tenantId, conversationId, 'message:new', message);
+    // Archived Chats: bring it back for people who chose "Restore chats on new messages".
+    void this.conversations
+      .restoreOnNewMessage(ctx.tenantId, conversationId, ctx.userId)
+      .catch((e) => this.log.warn(`archive restore failed for ${doc._id}: ${String(e)}`));
     try {
       await this.notifications.onMessageCreated(ctx.tenantId, doc, null);
     } catch (e) {
@@ -828,6 +844,47 @@ export class MessagesService {
     if (result.changed) {
       this.realtime.toConversation(ctx.tenantId, m.conversationId, 'message:updated', dto);
     }
+    return dto;
+  }
+
+  /**
+   * Labels (categories) on a message in your Personal Space. Replaces the whole list, so a
+   * retry from the offline queue is harmless; syncs to your devices as `message:updated`.
+   */
+  async setLabels(ctx: TenantContext, messageId: string, input: unknown): Promise<Message> {
+    const { labels } = parse(SetMessageLabelsRequestSchema, input);
+    const next = normalizeLabels(labels);
+    const t = this.db.for(ctx.tenantId);
+    const m = await t.messages.findOne({ _id: messageId });
+    if (!m) throw notFound('Message');
+    await this.conversations.authorize(ctx, m.conversationId, 'conversation.read');
+    if (!(await this.conversations.isOwnPersonalSpace(ctx, m.conversationId)))
+      throw new AppError('VALIDATION_FAILED', 'Labels are for messages in your Personal Space');
+    if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
+    const result = await withLock(
+      this.redis,
+      this.lockKey(ctx.tenantId, m.conversationId),
+      async () => {
+        const cur = await t.messages.findOne({ _id: messageId });
+        if (!cur || cur.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
+        const prev = labelsOf(cur);
+        if (prev.length === next.length && prev.every((l, i) => l === next[i]))
+          return { doc: cur, changed: false };
+        const seq = await this.nextSequence(ctx.tenantId, m.conversationId, false);
+        const metadata = { ...cur.metadata };
+        if (next.length) metadata.labels = next;
+        else delete metadata.labels;
+        const doc = await t.messages.findOneAndUpdate(
+          { _id: messageId },
+          { $set: { metadata, changeSequence: seq } },
+          { returnDocument: 'after' },
+        );
+        return { doc: doc!, changed: true };
+      },
+    );
+    const dto = toMessage(result.doc);
+    if (result.changed)
+      this.realtime.toConversation(ctx.tenantId, m.conversationId, 'message:updated', dto);
     return dto;
   }
 

@@ -27,6 +27,7 @@ import {
   type MeetingsArea,
   type TenantArea,
   type AiProposal,
+  type Reminder,
 } from '@sampledge/contracts';
 import type {
   CelebrationChangedEvent,
@@ -94,6 +95,10 @@ export type ChangeEvent =
   | { type: "scanProfile"; area: "card" | "scanned" | "insights" }
   /** Your app language changed on one of your devices (null: follow each device). */
   | { type: "language"; language: string | null }
+  /** Archived Chats setting changed on one of your devices. */
+  | { type: 'chatPrefs'; keepArchived: boolean }
+  /** One of your "Remind me" reminders was set, moved, cancelled or fired. */
+  | { type: 'reminder'; reminder: Reminder }
   | { type: 'directory'; userId: string }
   | { type: 'tenant'; area: TenantArea }
   | { type: 'project'; projectId: string }
@@ -349,6 +354,10 @@ export class HttpSocketTransport implements Transport {
     s.on('bookmark:updated', (e) => this.handlers?.onChange?.({ type: 'bookmark', ...e }));
     s.on('search:recent', (e) => this.handlers?.onChange?.({ type: 'searchRecent', ...e }));
     s.on('chat-theme:changed', (e) => this.handlers?.onChange?.({ type: 'chatTheme', ...e }));
+    s.on('chat-prefs:changed', (e) => this.handlers?.onChange?.({ type: 'chatPrefs', ...e }));
+    s.on('reminder:updated', (reminder) =>
+      this.handlers?.onChange?.({ type: 'reminder', reminder }),
+    );
     s.on('appearance:changed', (e) => this.handlers?.onChange?.({ type: 'appearance', ...e }));
     s.on('scan-profile:changed', (e) =>
       this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),

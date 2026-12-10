@@ -20,6 +20,8 @@ import { ServerIdSchema } from './ids.js';
  * Status updates add: status (someone you can see posted a status), status_like (someone liked
  * or reacted to yours; the preview names the emoji) and status_comment. These have no
  * conversation either; `statusId` says which status to open.
+ *
+ * reminder: a "Remind me" you set on a message came due (docs/chat-spaces.md).
  */
 export const NOTIFICATION_KINDS = [
   'mention',
@@ -56,6 +58,7 @@ export const NOTIFICATION_KINDS = [
   'birthday_tomorrow',
   'birthday_wish',
   'achievement',
+  'reminder',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

@@ -226,6 +226,7 @@ export class TenantDb {
       call_background_images: c('call_background_images'),
       chat_theme_images: c('chat_theme_images'),
       scheduled_messages: c('scheduled_messages'),
+      reminders: c('reminders'),
       ai_embeddings: c('ai_embeddings'),
       ai_index_state: c('ai_index_state'),
       ai_summaries: c('ai_summaries'),

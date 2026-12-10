@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { PersonalSpaceIcon } from './chat-spaces';
 import { Check, Forward, Hash, Lock, Search, Users } from 'lucide-react';
 import {
   MAX_FORWARD_TARGETS,
@@ -56,7 +57,9 @@ export function ForwardDialog({
     )
     .map((c) => ({ c, title: conversationTitle(c, me, directory) }))
     .filter(({ title }) => title.toLowerCase().includes(q.trim().toLowerCase()))
-    .sort((a, b) => (b.c.lastMessageAt ?? '').localeCompare(a.c.lastMessageAt ?? ''));
+    .sort((a, b) => (b.c.lastMessageAt ?? '').localeCompare(a.c.lastMessageAt ?? ''))
+    // Your Personal Space first: saving something for yourself is the most common forward.
+    .sort((a, b) => Number(b.c.kind === 'personal') - Number(a.c.kind === 'personal'));
   const full = picked.length >= MAX_FORWARD_TARGETS;
   const toggle = (id: string) =>
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : full ? p : [...p, id]));
@@ -122,7 +125,9 @@ export function ForwardDialog({
                         on && 'bg-accent-soft/50',
                       )}
                     >
-                      {other ? (
+                      {c.kind === 'personal' ? (
+                        <PersonalSpaceIcon me={me} directory={directory} />
+                      ) : other ? (
                         <Avatar
                           name={nameOf(other, directory)}
                           src={avatarOf(other, directory)}

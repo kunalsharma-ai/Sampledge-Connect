@@ -151,6 +151,10 @@ import type {
 } from './notificationTypes';
 
 import { networkAllows } from '../lib/networkSpace';
+/** Paths the chat spaces calls may use (docs/chat-spaces.md). */
+const CHAT_SPACES_PATH =
+  /^\/v1\/(conversations\/my-|personal-space|reminders|me\/chat-prefs|messages\/[^/]+\/labels)/;
+
 /** Why a request failed, in terms the offline queue can act on. */
 export interface TaskQuery {
   scope: 'mine' | 'created' | 'conversation' | 'all';
@@ -251,6 +255,11 @@ export interface ApiTransport {
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
   celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /**
+   * Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md): /v1/conversations/my-*,
+   * /v1/personal-space, /v1/reminders, /v1/me/chat-prefs, /v1/messages/:id/labels.
+   */
+  chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
   uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string>;
   /** Uploads a post's photo, video, audio or document (works from a work session too). */
@@ -663,6 +672,12 @@ export class HttpTransport implements ApiTransport {
       return o;
     };
     return this.request<T>(method, path, body).then((r) => abs(r) as T);
+  }
+
+  /** Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md). */
+  chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!CHAT_SPACES_PATH.test(path)) throw new Error(`Not a chat spaces path: ${path}`);
+    return this.request<T>(method, path, body);
   }
 
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck> {
@@ -1856,6 +1871,7 @@ export class NoServerTransport implements ApiTransport {
   scanVcard = async (): Promise<string> => this.fail();
   schedule = async <T>(): Promise<T> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();
+  chatSpaces = async <T>(): Promise<T> => this.fail();
   uploadStatusMedia = async (): Promise<string> => this.fail();
   uploadPostMedia = async (): Promise<string> => this.fail();
   sendMessage = async (): Promise<SendMessageAck> => this.fail();

@@ -170,6 +170,8 @@ export interface UserDoc extends TenantOwned {
     showActive: 'everyone' | 'connections' | 'contacts' | 'nobody';
     awayAfterMinutes: number;
   } | null;
+  /** Archived Chats setting (PUT /v1/me/chat-prefs); absent = keep chats archived. */
+  chatPrefs?: { keepArchived: boolean } | null;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
   /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */
@@ -253,6 +255,10 @@ export interface ConversationMemberDoc extends TenantOwned {
   readOnly?: boolean;
   /** Absent means 'all'. */
   notifyLevel?: 'all' | 'mentions' | 'none';
+  /** Archived Chats: this person hid the conversation from their own list (private to them). */
+  archivedAt?: Date | null;
+  /** Favourites filter: this person starred the conversation (private to them). */
+  favouriteAt?: Date | null;
 }
 
 export interface AttachmentSnapshot {
@@ -980,6 +986,24 @@ export interface ScheduledMessageDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+/** "Remind me" on a message (docs/chat-spaces.md). Private to `userId`. */
+export interface ReminderDoc extends TenantOwned {
+  userId: string;
+  clientReminderId: string;
+  messageId: string;
+  conversationId: string;
+  remindAt: Date;
+  note: string | null;
+  preview: string;
+  /** 'firing' is a short-lived claim held by the sweeper. */
+  status: 'scheduled' | 'firing' | 'fired' | 'cancelled';
+  claimedAt: Date | null;
+  firedAt: Date | null;
+  cardMessageId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 /** One embedding per message per embedding model (the vector index for semantic search). */
 export interface AiEmbeddingDoc extends TenantOwned {
   conversationId: string;
@@ -1267,6 +1291,7 @@ export interface TenantCollections {
   call_background_images: CallBackgroundImageDoc;
   chat_theme_images: ChatThemeImageDoc;
   scheduled_messages: ScheduledMessageDoc;
+  reminders: ReminderDoc;
   ai_embeddings: AiEmbeddingDoc;
   ai_index_state: AiIndexStateDoc;
   ai_summaries: AiSummaryCacheDoc;
