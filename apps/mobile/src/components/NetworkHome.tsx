@@ -18,6 +18,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { ConnectivityBanner } from './Connectivity';
 import { ConversationRow } from './ConversationRow';
 import { FeatureHelp } from './FeatureHelp';
+import { BirthdaysTodayCard, BirthdayTakeover } from './Celebrations';
 import { Glass } from './Glass';
 import {
   CommunityAvatar,
@@ -72,7 +73,9 @@ export function NetworkHome() {
           </Text>
         </View>
         <ConnectivityBanner />
+        <BirthdayTakeover />
         <StatusStrip me={profile} />
+        <BirthdaysTodayCard />
 
         {work ? (
           <Pressable

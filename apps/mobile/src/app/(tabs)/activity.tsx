@@ -7,6 +7,7 @@ import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import type { LocalNotification } from '../../db/store';
+import { openCelebrationNotification } from '../../lib/celebrations';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import {
   conversationTitle,
@@ -36,6 +37,11 @@ const VERB: Record<LocalNotification['kind'], string> = {
   connected: 'accepted your connection request',
   follow: 'started following you',
   message: 'sent you a message',
+  // Celebrations (docs/celebrations.md)
+  birthday_today: 'has a birthday today 🎉',
+  birthday_tomorrow: 'has a birthday coming up tomorrow',
+  birthday_wish: 'sent you birthday wishes',
+  achievement: 'unlocked an achievement',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
@@ -47,6 +53,10 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   message: 'chatbubble',
   task: 'checkbox',
   approval: 'shield-checkmark',
+  birthday_today: 'gift',
+  birthday_tomorrow: 'gift-outline',
+  birthday_wish: 'balloon',
+  achievement: 'trophy',
 };
 
 /** Activity: mentions of you and replies to your messages, from the server feed cached on this device. */
@@ -68,6 +78,7 @@ export default function Activity() {
 
   const open = (n: LocalNotification) => {
     if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
+    if (openCelebrationNotification(n, selfId)) return;
     // Network requests, accepts and follows have no conversation: open People instead.
     if (!n.conversationId)
       return router.push({

@@ -21,6 +21,7 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/notifications' },
   { prefix: '/v1/push' },
   { prefix: '/v1/bookmarks' },
+  { prefix: '/v1/celebrations' },
 ];
 
 export function networkAllows(method: string, path: string): boolean {

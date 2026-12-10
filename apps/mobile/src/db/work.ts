@@ -137,6 +137,14 @@ export type ActionInput =
       body: unknown;
       label: string;
     }
+  /** A birthday wish, reaction, reminder, achievement or celebration setting (in order, offline too). */
+  | {
+      kind: 'celebrations.act';
+      method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+      path: string;
+      body?: unknown;
+      label: string;
+    }
   | {
       kind: 'net.act';
       method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -249,7 +257,8 @@ type CacheKind =
   | 'transcript'
   | 'network'
   | 'inbox'
-  | 'support';
+  | 'support'
+  | 'celebrations';
 /** Things that can be created on this device before the server knows them. */
 export type LocalKind = 'task' | 'approval' | 'scheduled' | 'poll' | 'booking';
 
@@ -333,6 +342,8 @@ const targetOf = (a: ActionInput): string => {
       return 'network';
     case 'support.act':
       return 'support';
+    case 'celebrations.act':
+      return 'celebrations';
     case 'inbox.reply':
     case 'inbox.note':
       return `inbox:${a.inboxId}|post`;
@@ -561,6 +572,8 @@ export class WorkStore {
         }
         case 'poll.create':
         case 'net.act':
+        case 'support.act':
+        case 'celebrations.act':
         case 'inbox.reply':
         case 'inbox.note':
           await insert(input);
@@ -1305,6 +1318,17 @@ export class WorkStore {
     )
       .map(toAction)
       .flatMap((a) => (a.input.kind === 'support.act' ? [a.input] : []));
+  }
+
+  /** Wishes, reactions and other celebration changes made here and not sent yet. */
+  async pendingCelebrations(): Promise<Extract<ActionInput, { kind: 'celebrations.act' }>[]> {
+    return (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'celebrations' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    )
+      .map(toAction)
+      .flatMap((a) => (a.input.kind === 'celebrations.act' ? [a.input] : []));
   }
 
   async pendingNetwork(): Promise<Extract<ActionInput, { kind: 'net.act' }>[]> {

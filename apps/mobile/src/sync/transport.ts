@@ -222,6 +222,8 @@ export interface ApiTransport {
   inbox<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Help center queries (`/v1/support/...`). */
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
+  celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
   uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string>;
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck>;
@@ -550,6 +552,24 @@ export class HttpTransport implements ApiTransport {
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!path.startsWith('/v1/support/')) throw new Error(`Not a support path: ${path}`);
     return this.request<T>(method, path, body);
+  }
+
+  /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
+  celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!path.startsWith('/v1/celebrations/')) throw new Error(`Not a celebrations path: ${path}`);
+    // Photos (people, cards, certificates) come as API paths; the phone needs them absolute.
+    const abs = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(abs);
+      if (!v || typeof v !== 'object') return v;
+      const o: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v as Record<string, unknown>))
+        o[k] =
+          typeof x === 'string' && /(avatarUrl|imageUrl|photoUrl)$/i.test(k) && x.startsWith('/')
+            ? apiUrl(this.base, x)
+            : abs(x);
+      return o;
+    };
+    return this.request<T>(method, path, body).then((r) => abs(r) as T);
   }
 
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck> {
@@ -1628,6 +1648,7 @@ export class NoServerTransport implements ApiTransport {
   network = async <T>(): Promise<T> => this.fail();
   inbox = async <T>(): Promise<T> => this.fail();
   support = async <T>(): Promise<T> => this.fail();
+  celebrations = async <T>(): Promise<T> => this.fail();
   uploadStatusMedia = async (): Promise<string> => this.fail();
   sendMessage = async (): Promise<SendMessageAck> => this.fail();
   sync = async (): Promise<SyncResponse> => this.fail();

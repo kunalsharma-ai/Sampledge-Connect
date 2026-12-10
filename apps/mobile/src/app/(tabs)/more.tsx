@@ -243,6 +243,11 @@ export default function More() {
               title="Edit profile: cover, mood, birthday, socials, privacy"
               onPress={() => router.push('/profile/edit')}
             />
+            <Row
+              icon="balloon-outline"
+              title="Celebrations: birthdays, wishes and achievements"
+              onPress={() => router.push('/celebrations')}
+            />
             {network ? (
               <Row
                 icon="at-outline"

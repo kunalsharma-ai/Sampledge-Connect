@@ -7,6 +7,8 @@ import { Button } from '../../components/Button';
 import { ConnectivityBanner, ConnectivityDot } from '../../components/Connectivity';
 import { ConversationRow, relativeTime } from '../../components/ConversationRow';
 import { Glass } from '../../components/Glass';
+import { BirthdaysTodayCard, BirthdayTakeover } from '../../components/Celebrations';
+import { openCelebrationNotification } from '../../lib/celebrations';
 import { NetworkHome } from '../../components/NetworkHome';
 import { MeetingRow } from '../../components/MeetingBits';
 import { Screen } from '../../components/Screen';
@@ -231,6 +233,11 @@ function Home() {
           </Text>
         ) : null}
 
+        <View style={{ paddingHorizontal: space.lg, gap: space.md, marginTop: space.md }}>
+          <BirthdayTakeover />
+          <BirthdaysTodayCard />
+        </View>
+
         <Section title="Catch up" action="Messages" onAction={() => router.push('/messages')}>
           <Glass style={styles.card}>
             {loading ? (
@@ -258,7 +265,7 @@ function Home() {
                   onPress={() => {
                     void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
                     if (n.conversationId) openConversation(n.conversationId, n.messageId);
-                    else router.push('/activity');
+                    else if (!openCelebrationNotification(n, selfId)) router.push('/activity');
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`${n.actorName ?? nameOf(n.actorId)} ${VERB[n.kind]}${n.conversationId ? ` in ${where(n.conversationId)}` : ''}${n.preview ? `: ${n.preview}` : ''}`}
@@ -410,6 +417,10 @@ const VERB: Record<LocalNotification['kind'], string> = {
   connected: 'accepted your request',
   follow: 'followed you',
   message: 'messaged you',
+  birthday_today: 'has a birthday today 🎂',
+  birthday_tomorrow: 'has a birthday tomorrow',
+  birthday_wish: 'sent you birthday wishes',
+  achievement: 'unlocked an achievement',
 };
 
 function Section({
