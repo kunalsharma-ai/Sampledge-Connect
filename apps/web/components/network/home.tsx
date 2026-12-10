@@ -93,6 +93,8 @@ export function NetworkHome({
   const { data: feed } = useNet<StatusFeed>('/v1/network/statuses', ['statuses']);
   const { data: summary } = useHomeSummary();
   feedRef.current = feed;
+  const t = useT();
+  const { fmt } = useI18n();
   const net = useNetwork();
   const look = useHomeLook();
   const { toast } = useToast();

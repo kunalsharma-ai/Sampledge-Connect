@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { rich, useI18n, useT } from '@sampledge/i18n/react';
 import { greetingFor, welcomeLine } from '@sampledge/contracts';
 import { SECTION_COLORS, type SectionId } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -133,11 +134,12 @@ export function HomeHero({
   right?: ReactNode;
   children?: ReactNode;
 }) {
+  const t = useT();
+  const { fmt } = useI18n();
   const { theme } = useTheme();
   const c = theme.colors;
   const [now] = useState(() => new Date());
   const g = greetingFor(name, null, now);
-  const hello = g.text.replace(`, ${g.first}!`, ', ');
   const ring = SECTION_COLORS.statuses;
   return (
     <View
@@ -176,19 +178,21 @@ export function HomeHero({
             {context}
           </Text>
           <Text variant="title" testID="home-greeting" style={{ marginTop: 2 }}>
-            {hello}
-            <Text variant="title" style={{ color: c.accent }}>
-              {g.first}
-            </Text>
-            !
+            {rich(t(g.template), {
+              name: (
+                <Text variant="title" style={{ color: c.accent }}>
+                  {g.first}
+                </Text>
+              ),
+            })}
           </Text>
         </View>
         {right}
       </View>
       <Text tone="muted" style={{ marginTop: space.sm }}>
         {summary.length
-          ? `You have ${summary.join(', ')}.`
-          : `${welcomeLine(g.part, now.getDate())} You’re all caught up.`}
+          ? t('You have {items}.', { items: fmt.list(summary) })
+          : t('{line} You’re all caught up.', { line: t(welcomeLine(g.part, now.getDate())) })}
       </Text>
       {statusLine ? (
         <Text variant="meta" tone="subtle" numberOfLines={1} style={{ marginTop: 2 }}>

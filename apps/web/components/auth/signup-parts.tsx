@@ -3,6 +3,8 @@ import * as React from 'react';
 import Link from 'next/link';
 import { LockKeyhole, Mail, UserRound } from 'lucide-react';
 import { countryByCode } from '@sampledge/contracts';
+import { msg } from '@sampledge/i18n';
+import { rich, useT } from '@sampledge/i18n/react';
 import {
   AuthField,
   CheckRow,
@@ -61,13 +63,14 @@ export function usePersonDraft() {
 
 /** First problem to fix, or null when everything is valid. */
 export function personProblem(d: PersonDraft): string | null {
-  if (!d.name.trim()) return 'Enter your full name.';
-  if (!isEmail(d.email)) return 'Enter a valid email address.';
-  if (!countryByCode(d.country)) return 'Choose your country.';
-  if (!phoneE164(d.phone)) return 'Enter a valid mobile number for the country you picked.';
-  if (!passwordOk(d.password)) return 'Choose a password of at least 12 characters.';
-  if (d.password !== d.confirm) return 'The two passwords don’t match.';
-  if (!d.terms) return 'Please accept the Terms of Service and Privacy Policy.';
+  // msg() marks the text for translation; the form translates it where it shows the error.
+  if (!d.name.trim()) return msg('Enter your full name.');
+  if (!isEmail(d.email)) return msg('Enter a valid email address.');
+  if (!countryByCode(d.country)) return msg('Choose your country.');
+  if (!phoneE164(d.phone)) return msg('Enter a valid mobile number for the country you picked.');
+  if (!passwordOk(d.password)) return msg('Choose a password of at least 12 characters.');
+  if (d.password !== d.confirm) return msg('The two passwords don’t match.');
+  if (!d.terms) return msg('Please accept the Terms of Service and Privacy Policy.');
   return null;
 }
 
@@ -75,7 +78,7 @@ export function PersonFields({
   d,
   set,
   tried,
-  emailLabel = 'Email',
+  emailLabel,
   emailError,
 }: {
   d: PersonDraft;
@@ -85,10 +88,11 @@ export function PersonFields({
   /** From the server (e.g. already registered). */
   emailError?: string;
 }) {
+  const t = useT();
   const [touched, setTouched] = React.useState<Record<string, boolean>>({});
   const [show, setShow] = React.useState(false);
   const seen = (k: string) => tried || touched[k];
-  const blur = (k: string) => () => setTouched((t) => ({ ...t, [k]: true }));
+  const blur = (k: string) => () => setTouched((x) => ({ ...x, [k]: true }));
 
   const nameState: FieldState =
     d.name.trim().length >= 2 ? 'valid' : seen('name') ? 'invalid' : 'idle';
@@ -117,21 +121,21 @@ export function PersonFields({
         <AuthField
           id="name"
           name="name"
-          label="Full name"
+          label={t('Full name')}
           icon={UserRound}
           autoComplete="name"
-          placeholder="Your full name"
+          placeholder={t('Your full name')}
           value={d.name}
           onChange={(e) => set('name', e.target.value)}
           onBlur={blur('name')}
           state={nameState}
-          error="Enter your full name."
+          error={t('Enter your full name.')}
         />
         <AuthField
           id="email"
           name="email"
           type="email"
-          label={emailLabel}
+          label={emailLabel ?? t('Email')}
           icon={Mail}
           autoComplete="email"
           placeholder="you@company.com"
@@ -141,9 +145,11 @@ export function PersonFields({
           state={emailState}
           error={
             emailError ??
-            (d.email ? 'That doesn’t look like an email address.' : 'Enter your email address.')
+            (d.email
+              ? t('That doesn’t look like an email address.')
+              : t('Enter your email address.'))
           }
-          success="Looks good"
+          success={t('Looks good')}
         />
       </div>
       <CountrySelect
@@ -167,7 +173,7 @@ export function PersonFields({
         <AuthField
           id="password"
           name="password"
-          label="Password"
+          label={t('Password')}
           icon={LockKeyhole}
           type={show ? 'text' : 'password'}
           autoComplete="new-password"
@@ -175,13 +181,13 @@ export function PersonFields({
           onChange={(e) => set('password', e.target.value)}
           onBlur={blur('password')}
           state={pwState}
-          error="At least 12 characters."
+          error={t('At least 12 characters.')}
           trailing={<EyeToggle shown={show} onToggle={() => setShow((s) => !s)} />}
         />
         <AuthField
           id="confirm"
           name="confirm"
-          label="Confirm password"
+          label={t('Confirm password')}
           icon={LockKeyhole}
           type={show ? 'text' : 'password'}
           autoComplete="new-password"
@@ -189,8 +195,8 @@ export function PersonFields({
           onChange={(e) => set('confirm', e.target.value)}
           onBlur={blur('confirm')}
           state={confirmState}
-          error="Passwords don’t match."
-          success="Passwords match"
+          error={t('Passwords don’t match.')}
+          success={t('Passwords match')}
         />
       </div>
       <PasswordChecklist value={d.password} />
@@ -200,19 +206,26 @@ export function PersonFields({
         onChange={(v) => set('terms', v)}
         invalid={tried && !d.terms}
       >
-        I agree to the{' '}
-        <Link href="/terms" target="_blank" className="font-semibold text-accent hover:underline">
-          Terms of Service
-        </Link>{' '}
-        and{' '}
-        <Link
-          href="/terms#privacy"
-          target="_blank"
-          className="font-semibold text-accent hover:underline"
-        >
-          Privacy Policy
-        </Link>
-        .
+        {rich(t('I agree to the {terms} and {privacy}.'), {
+          terms: (
+            <Link
+              href="/terms"
+              target="_blank"
+              className="font-semibold text-accent hover:underline"
+            >
+              {t('Terms of Service')}
+            </Link>
+          ),
+          privacy: (
+            <Link
+              href="/terms#privacy"
+              target="_blank"
+              className="font-semibold text-accent hover:underline"
+            >
+              {t('Privacy Policy')}
+            </Link>
+          ),
+        })}
       </CheckRow>
     </>
   );

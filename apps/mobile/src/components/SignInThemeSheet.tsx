@@ -15,12 +15,14 @@ import { useTheme } from '../theme/ThemeProvider';
 import { AppMock, ThemeTile } from './AppearanceTile';
 import { ColorRow } from './ChatThemeBits';
 import { Text } from './Text';
+import { msg } from '@sampledge/i18n';
+import { useT } from '@sampledge/i18n/react';
 
 const PRESETS = SIGN_IN_PRESET_IDS.map((id) => APPEARANCE_PRESETS.find((p) => p.id === id)!);
 const MODES = [
-  { id: 'light', label: 'Light', icon: 'sunny-outline' },
-  { id: 'dark', label: 'Dark', icon: 'moon-outline' },
-  { id: 'system', label: 'System', icon: 'phone-portrait-outline' },
+  { id: 'light', label: msg('Light'), icon: 'sunny-outline' },
+  { id: 'dark', label: msg('Dark'), icon: 'moon-outline' },
+  { id: 'system', label: msg('System'), icon: 'phone-portrait-outline' },
 ] as const;
 
 /**
@@ -29,6 +31,7 @@ const MODES = [
  * stays on this phone; AppearanceSync saves it to the account at sign-in.
  */
 export function SignInThemeButton() {
+  const t = useT();
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   return (
@@ -36,7 +39,7 @@ export function SignInThemeButton() {
       <Pressable
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel="Colour theme"
+        accessibilityLabel={t('Colour theme')}
         testID="sign-in-theme"
         style={[
           styles.button,
@@ -44,7 +47,7 @@ export function SignInThemeButton() {
         ]}
       >
         <Ionicons name="color-palette-outline" size={18} color={theme.colors.accent} />
-        <Text variant="label">Theme</Text>
+        <Text variant="label">{t('Theme')}</Text>
       </Pressable>
       <SignInThemeSheet visible={open} onClose={() => setOpen(false)} />
     </>
@@ -52,6 +55,7 @@ export function SignInThemeButton() {
 }
 
 export function SignInThemeSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const t = useT();
   const { theme, motion, appearance, setAppearance } = useTheme();
   const insets = useSafeAreaInsets();
   const c = theme.colors;
@@ -70,7 +74,11 @@ export function SignInThemeSheet({ visible, onClose }: { visible: boolean; onClo
         entering={motion.fast ? FadeIn.duration(motion.fast) : undefined}
         style={[styles.backdrop, { backgroundColor: alpha('#000000', theme.dark ? 0.55 : 0.3) }]}
       >
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityLabel={t('Close')}
+        />
         <Animated.View
           entering={motion.base ? SlideInDown.duration(motion.base) : undefined}
           style={{
@@ -82,9 +90,9 @@ export function SignInThemeSheet({ visible, onClose }: { visible: boolean; onClo
           <View style={[styles.sheet, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}>
             <ScrollView contentContainerStyle={{ gap: space.md }}>
               <View style={{ gap: 2 }}>
-                <Text variant="heading">Colour theme</Text>
+                <Text variant="heading">{t('Colour theme')}</Text>
                 <Text variant="meta" tone="muted">
-                  Applies now. Saved to your account when you sign in.
+                  {t('Applies now. Saved to your account when you sign in.')}
                 </Text>
               </View>
               <View
@@ -105,7 +113,7 @@ export function SignInThemeSheet({ visible, onClose }: { visible: boolean; onClo
                     >
                       <Ionicons name={m.icon} size={16} color={on ? c.onAccent : c.textMuted} />
                       <Text variant="label" style={{ color: on ? c.onAccent : c.textMuted }}>
-                        {m.label}
+                        {t(m.label)}
                       </Text>
                     </Pressable>
                   );
@@ -116,8 +124,8 @@ export function SignInThemeSheet({ visible, onClose }: { visible: boolean; onClo
                   <ThemeTile
                     key={p.id}
                     t={THEMES[paletteThemeId(p.palette, p.mode)]}
-                    label={p.name}
-                    detail={p.mode === 'dark' ? 'Dark' : 'Light'}
+                    label={t(p.name)}
+                    detail={p.mode === 'dark' ? t('Dark') : t('Light')}
                     active={appearance.presetId === p.id && appearance.palette === p.palette}
                     onPress={() =>
                       set({
@@ -133,17 +141,17 @@ export function SignInThemeSheet({ visible, onClose }: { visible: boolean; onClo
                 ))}
               </View>
               <View style={{ gap: space.sm }}>
-                <Text variant="label">Your own colours</Text>
+                <Text variant="label">{t('Your own colours')}</Text>
                 <AppMock t={customTheme({ ...custom, dark: mode === 'dark' })} />
                 <ColorRow
-                  label="Primary"
+                  label={t('Primary')}
                   value={custom.primary}
                   swatches={['#2563EB', '#7C3AED', '#0F6B4F', '#E11D48', '#EA580C', '#0891B2']}
                   onChange={(v) => setCustom((x) => ({ ...x, primary: v }))}
                   testID="sign-in-primary"
                 />
                 <ColorRow
-                  label="Secondary"
+                  label={t('Secondary')}
                   value={custom.secondary}
                   swatches={['#0D9488', '#F5B83D', '#EC4899', '#8B5CF6', '#22C55E', '#64748B']}
                   onChange={(v) => setCustom((x) => ({ ...x, secondary: v }))}
@@ -155,7 +163,7 @@ export function SignInThemeSheet({ visible, onClose }: { visible: boolean; onClo
                   style={[styles.apply, { backgroundColor: c.accent }]}
                 >
                   <Text variant="label" style={{ color: c.onAccent }}>
-                    Use my colours
+                    {t('Use my colours')}
                   </Text>
                 </Pressable>
               </View>

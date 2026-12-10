@@ -1,3 +1,5 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useI18n } from '@sampledge/i18n/react';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -39,6 +41,7 @@ export default function YourDay() {
 }
 
 function Home() {
+  const { fmt } = useI18n();
   const { theme, org } = useTheme();
   const c = theme.colors;
   const { session, sessionState, engineState } = useApp();
@@ -109,7 +112,7 @@ function Home() {
         <HomeHero
           name={session?.user.displayName ?? 'there'}
           userId={selfId}
-          context={`${new Date(now).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })} · ${workspaceName}`}
+          context={`${fmt.dayMonth(now)} · ${workspaceName}`}
           summary={homeSummaryParts({
             unread,
             forYou: forYou.length,

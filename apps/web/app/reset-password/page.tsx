@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -17,6 +18,7 @@ import { ApiFailure, apiRequest } from '@/lib/api';
 
 /** Opened from the reset email: /reset-password#token=...&w=<workspace>. */
 export default function ResetPasswordPage() {
+  const t = useT();
   const router = useRouter();
   const [token, setToken] = React.useState<string | null>(null);
   const [pw, setPw] = React.useState('');
@@ -76,7 +78,7 @@ export default function ResetPasswordPage() {
       setError(
         err instanceof ApiFailure
           ? err.error.message
-          : 'Couldn’t reach SampConnect. Check your connection and try again.',
+          : t('Couldn’t reach SampConnect. Check your connection and try again.'),
       );
       setPending(false);
     }
@@ -92,33 +94,35 @@ export default function ResetPasswordPage() {
       }
       footer={
         <>
-          Link expired?{' '}
+          {t('Link expired?')}{' '}
           <Link href="/forgot-password" className="font-semibold text-accent hover:underline">
-            Send a new one
+            {t('Send a new one')}
           </Link>
         </>
       }
     >
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         {token === null ? null : !token ? (
-          <FormError message="This page needs the link from your reset email. Ask for a new one." />
+          <FormError
+            message={t('This page needs the link from your reset email. Ask for a new one.')}
+          />
         ) : null}
         <AuthField
           id="new-password"
-          label="New password"
+          label={t('New password')}
           icon={LockKeyhole}
           type={show ? 'text' : 'password'}
           autoComplete="new-password"
           value={pw}
           onChange={(e) => setPw(e.target.value)}
           state={passwordOk(pw) ? 'valid' : tried ? 'invalid' : 'idle'}
-          error="Use at least 12 characters."
+          error={t('Use at least 12 characters.')}
           trailing={<EyeToggle shown={show} onToggle={() => setShow((s) => !s)} />}
         />
         <PasswordChecklist value={pw} />
         <AuthField
           id="new-password-again"
-          label="Confirm new password"
+          label={t('Confirm new password')}
           icon={LockKeyhole}
           type={show ? 'text' : 'password'}
           autoComplete="new-password"
@@ -133,12 +137,12 @@ export default function ResetPasswordPage() {
                   ? 'invalid'
                   : 'idle'
           }
-          error="The two passwords don’t match."
-          success="Passwords match"
+          error={t('The two passwords don’t match.')}
+          success={t('Passwords match')}
         />
-        <FormError message={error} />
+        <FormError message={error && t(error)} />
         <SubmitButton pending={pending} done={done}>
-          Save new password
+          {t('Save new password')}
         </SubmitButton>
       </form>
     </AuthShell>

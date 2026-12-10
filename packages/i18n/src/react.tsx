@@ -132,3 +132,15 @@ export function T({
   const t = useT();
   return <>{t(children, vars)}</>;
 }
+
+/**
+ * Puts React elements (links, bold text…) into a translated sentence, so the whole sentence
+ * is one string for translators: `rich(t('I agree to the {terms}.'), { terms: <Link…/> })`.
+ * Call t() without vars so the `{name}` markers stay in the text.
+ */
+export function rich(text: string, parts: Record<string, React.ReactNode>): React.ReactNode {
+  const pieces = text.split(/\{(\w+)\}/);
+  return pieces.map((p, i) =>
+    i % 2 === 1 ? <React.Fragment key={i}>{p in parts ? parts[p] : `{${p}}`}</React.Fragment> : p,
+  );
+}

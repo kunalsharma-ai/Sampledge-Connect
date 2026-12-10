@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useT } from '@sampledge/i18n/react';
 import { LinearGradient as ExpoGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo } from 'react';
 import { Pressable, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
@@ -449,8 +450,9 @@ function StoryRing({
 
 /** A small identity banner above the sign-in card: story rings or a corporate badge. */
 export function IdentityBanner({ identity }: { identity: AuthIdentity }) {
+  const t = useT();
   const { theme } = useTheme();
-  const t = useLoop(3000);
+  const tick = useLoop(3000);
   if (identity === 'personal') {
     return (
       <View
@@ -460,11 +462,11 @@ export function IdentityBanner({ identity }: { identity: AuthIdentity }) {
       >
         <View style={{ flexDirection: 'row' }}>
           {RINGS.map((r, i) => (
-            <StoryRing key={r.initials} {...r} i={i} t={t} />
+            <StoryRing key={r.initials} {...r} i={i} t={tick} />
           ))}
         </View>
         <RNText style={[styles.bannerText, { color: theme.dark ? '#FBCFE8' : '#BE185D' }]}>
-          5 new stories
+          {t('{n} new stories', { n: 5 })}
         </RNText>
       </View>
     );
@@ -481,7 +483,7 @@ export function IdentityBanner({ identity }: { identity: AuthIdentity }) {
     >
       <View style={styles.badgeDot} />
       <RNText style={[styles.badgeText, { color: theme.dark ? '#F5B83D' : '#9A6A0F' }]}>
-        FOR ORGANIZATIONS
+        {t('For organizations').toLocaleUpperCase()}
       </RNText>
     </View>
   );
@@ -521,16 +523,17 @@ export function IdentityTabs({
   value: AuthIdentity;
   onChange: (identity: AuthIdentity) => void;
 }) {
+  const t = useT();
   const { theme } = useTheme();
   const tabs: { key: AuthIdentity; label: string; icon: 'business-outline' | 'person-outline' }[] =
     [
-      { key: 'organization', label: 'Organization', icon: 'business-outline' },
-      { key: 'personal', label: 'Personal account', icon: 'person-outline' },
+      { key: 'organization', label: t('Organization'), icon: 'business-outline' },
+      { key: 'personal', label: t('Personal account'), icon: 'person-outline' },
     ];
   return (
     <View
       accessibilityRole="radiogroup"
-      accessibilityLabel="Account"
+      accessibilityLabel={t('Account')}
       style={[
         tabStyles.wrap,
         {
@@ -539,31 +542,31 @@ export function IdentityTabs({
         },
       ]}
     >
-      {tabs.map((t) => {
-        const on = value === t.key;
+      {tabs.map((tab) => {
+        const on = value === tab.key;
         return (
           <Pressable
-            key={t.key}
-            onPress={() => onChange(t.key)}
+            key={tab.key}
+            onPress={() => onChange(tab.key)}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
             aria-checked={on}
-            style={[tabStyles.tab, on && t.key === 'organization' && tabStyles.orgOn]}
+            style={[tabStyles.tab, on && tab.key === 'organization' && tabStyles.orgOn]}
           >
             {on ? (
               <ExpoGradient
-                colors={IDENTITY_COLORS[t.key].tab}
+                colors={IDENTITY_COLORS[tab.key].tab}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={[StyleSheet.absoluteFill, { borderRadius: 999 }]}
               />
             ) : null}
-            <Ionicons name={t.icon} size={15} color={on ? '#fff' : theme.colors.textMuted} />
+            <Ionicons name={tab.icon} size={15} color={on ? '#fff' : theme.colors.textMuted} />
             <RNText
               numberOfLines={1}
               style={[tabStyles.label, { color: on ? '#fff' : theme.colors.text }]}
             >
-              {t.label}
+              {tab.label}
             </RNText>
           </Pressable>
         );

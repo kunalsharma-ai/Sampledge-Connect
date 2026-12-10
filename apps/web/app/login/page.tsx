@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -40,6 +41,7 @@ const LAST_SLUG = 'sampledge.lastWorkspace';
 const CONNECT_ID = /^@?[a-z0-9][a-z0-9._-]{2,}$/i;
 
 export default function LoginPage() {
+  const t = useT();
   const auth = useAuth();
   const router = useRouter();
   const [error, setError] = React.useState<string | null>(null);
@@ -214,18 +216,18 @@ export default function LoginPage() {
       setChoices(null);
       return setError(
         slugState === 'invalid'
-          ? 'Check the workspace: lowercase letters, numbers and dashes. Or leave it empty.'
+          ? t('Check the workspace: lowercase letters, numbers and dashes. Or leave it empty.')
           : !idOk
             ? personal
-              ? 'Enter your email address or Connect ID.'
-              : 'Enter a valid email address.'
-            : 'Enter your password.',
+              ? t('Enter your email address or Connect ID.')
+              : t('Enter a valid email address.')
+            : t('Enter your password.'),
       );
     }
     if (!personal && slug.trim()) rememberSlug();
     const newPassword = mustChange ? String(f.get('newPassword') ?? '') : undefined;
     if (mustChange && newPassword !== String(f.get('newPasswordAgain') ?? '')) {
-      return setError('The two new passwords don’t match.');
+      return setError(t('The two new passwords don’t match.'));
     }
     lastForm.current = {
       email: String(f.get('email') ?? ''),
@@ -269,11 +271,11 @@ export default function LoginPage() {
       <AuthShell
         brand={brand}
         identity={personal ? 'personal' : 'organization'}
-        title="Two-step verification"
+        title={t('Two-step verification')}
         subtitle={
           useRecovery
-            ? 'Enter one of the recovery codes you saved when you set this up. Each works once.'
-            : 'Open your authenticator app and enter the 6-digit code for SampConnect.'
+            ? t('Enter one of the recovery codes you saved when you set this up. Each works once.')
+            : t('Open your authenticator app and enter the 6-digit code for SampConnect.')
         }
         footer={
           <button
@@ -284,7 +286,7 @@ export default function LoginPage() {
               setError(null);
             }}
           >
-            Use a different account
+            {t('Use a different account')}
           </button>
         }
       >
@@ -292,7 +294,7 @@ export default function LoginPage() {
           <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#12825C,#0F6B4F)] text-white shadow-lg">
             <ShieldCheck className="size-7" aria-hidden />
           </div>
-          <Field label={useRecovery ? 'Recovery code' : 'Code'} htmlFor="code">
+          <Field label={useRecovery ? t('Recovery code') : t('Code')} htmlFor="code">
             <Input
               key={useRecovery ? 'r' : 't'}
               id="code"
@@ -307,9 +309,9 @@ export default function LoginPage() {
               className="h-14 rounded-xl text-center font-mono text-[1.5rem] tracking-[0.4em]"
             />
           </Field>
-          <FormError message={error} />
+          <FormError message={error && t(error)} />
           <SubmitButton pending={pending} done={done}>
-            Verify and sign in
+            {t('Verify and sign in')}
           </SubmitButton>
           <button
             type="button"
@@ -320,8 +322,8 @@ export default function LoginPage() {
             }}
           >
             {useRecovery
-              ? 'Use my authenticator app instead'
-              : 'Lost your phone? Use a recovery code'}
+              ? t('Use my authenticator app instead')
+              : t('Lost your phone? Use a recovery code')}
           </button>
         </form>
       </AuthShell>
@@ -332,28 +334,32 @@ export default function LoginPage() {
       brand={brand}
       identity={personal ? 'personal' : 'organization'}
       title={
-        brand ? `Welcome to ${brand.displayName}` : personal ? 'Hey, welcome back!' : 'Welcome back'
+        brand
+          ? t('Welcome to {name}', { name: brand.displayName })
+          : personal
+            ? t('Hey, welcome back!')
+            : t('Welcome back')
       }
       subtitle={
         personal
-          ? 'Sign in to your personal SampConnect account.'
+          ? t('Sign in to your personal SampConnect account.')
           : brand
-            ? `Sign in to ${brand.organizationName}.`
-            : 'Sign in to your organization’s workspace.'
+            ? t('Sign in to {name}.', { name: brand.organizationName })
+            : t('Sign in to your organization’s workspace.')
       }
       footer={
         personal ? (
           <>
-            No account yet?{' '}
+            {t('No account yet?')}{' '}
             <Link href="/signup" className="font-semibold text-accent hover:underline">
-              Create a free personal account
+              {t('Create a free personal account')}
             </Link>
           </>
         ) : (
           <>
-            New to SampConnect?{' '}
+            {t('New to SampConnect?')}{' '}
             <Link href="/register" className="font-semibold text-accent hover:underline">
-              Create an organization
+              {t('Create an organization')}
             </Link>
           </>
         )

@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import { Check, Monitor, Moon, Palette, Sun } from 'lucide-react';
 import {
@@ -28,6 +29,7 @@ const PRESETS = SIGN_IN_PRESET_IDS.map((id) => APPEARANCE_PRESETS.find((p) => p.
  * sign-in (`useAppearance` sends it when it sees APPEARANCE_UNSYNCED_KEY).
  */
 export function SignInThemePicker({ className }: { className?: string }) {
+  const t = useT();
   const { appearance, setAppearance } = useTheme();
   const [open, setOpen] = React.useState(false);
   const [primary, setPrimary] = React.useState(appearance.custom?.primary ?? '#2563EB');
@@ -52,7 +54,7 @@ export function SignInThemePicker({ className }: { className?: string }) {
       <DialogTrigger asChild>
         <button
           type="button"
-          aria-label="Colour theme"
+          aria-label={t('Colour theme')}
           data-testid="sign-in-theme"
           className={cn(
             'inline-flex h-9 items-center gap-2 rounded-full border border-border bg-surface/80 px-3 text-label text-text backdrop-blur hover:bg-surface-raised',
@@ -60,28 +62,30 @@ export function SignInThemePicker({ className }: { className?: string }) {
           )}
         >
           <Palette className="size-4 text-accent" aria-hidden />
-          Theme
+          {t('Theme')}
         </button>
       </DialogTrigger>
       <DialogContent
-        title="Colour theme"
-        description="Pick a look. It applies now and is saved to your account when you sign in."
+        title={t('Colour theme')}
+        description={t(
+          'Pick a look. It applies now and is saved to your account when you sign in.',
+        )}
         className="w-[min(640px,calc(100vw-2rem))]"
       >
         <Segmented
-          label="Light or dark"
+          label={t('Light or dark')}
           value={mode}
           onChange={(m) => set({ mode: m })}
           options={[
-            { id: 'light', label: 'Light', icon: <Sun className="size-4" aria-hidden /> },
-            { id: 'dark', label: 'Dark', icon: <Moon className="size-4" aria-hidden /> },
-            { id: 'system', label: 'System', icon: <Monitor className="size-4" aria-hidden /> },
+            { id: 'light', label: t('Light'), icon: <Sun className="size-4" aria-hidden /> },
+            { id: 'dark', label: t('Dark'), icon: <Moon className="size-4" aria-hidden /> },
+            { id: 'system', label: t('System'), icon: <Monitor className="size-4" aria-hidden /> },
           ]}
         />
         <div
           className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3"
           role="radiogroup"
-          aria-label="Colour themes"
+          aria-label={t('Colour themes')}
         >
           {PRESETS.map((p) => {
             const on = appearance.presetId === p.id && appearance.palette === p.palette;
@@ -102,14 +106,14 @@ export function SignInThemePicker({ className }: { className?: string }) {
                   })
                 }
                 className={cn(
-                  'rounded-xl border-2 p-2 text-left transition-[border-color,transform] hover:-translate-y-0.5',
+                  'rounded-xl border-2 p-2 text-start transition-[border-color,transform] hover:-translate-y-0.5',
                   on ? 'border-accent' : 'border-border',
                 )}
               >
                 <AppMock c={THEMES[paletteTheme(p.palette, p.mode)].colors} className="h-20" />
                 <span className="mt-1.5 flex items-center gap-1 text-meta font-medium text-text">
-                  {p.name}
-                  {on ? <Check className="ml-auto size-4 text-accent" aria-hidden /> : null}
+                  {t(p.name)}
+                  {on ? <Check className="ms-auto size-4 text-accent" aria-hidden /> : null}
                 </span>
               </button>
             );
@@ -117,16 +121,16 @@ export function SignInThemePicker({ className }: { className?: string }) {
         </div>
         <div className="mt-5 grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-[1fr_180px]">
           <div className="space-y-3">
-            <p className="text-label font-semibold text-text">Your own colours</p>
+            <p className="text-label font-semibold text-text">{t('Your own colours')}</p>
             <ColorField
-              label="Primary"
+              label={t('Primary')}
               value={primary}
               onChange={setPrimary}
               testId="sign-in-primary"
               swatches={['#2563EB', '#7C3AED', '#0F6B4F', '#E11D48', '#EA580C', '#0891B2']}
             />
             <ColorField
-              label="Secondary"
+              label={t('Secondary')}
               value={secondary}
               onChange={setSecondary}
               swatches={['#0D9488', '#F5B83D', '#EC4899', '#8B5CF6', '#22C55E', '#64748B']}
@@ -146,7 +150,7 @@ export function SignInThemePicker({ className }: { className?: string }) {
                 })
               }
             >
-              Use my colours
+              {t('Use my colours')}
             </Button>
           </div>
         </div>

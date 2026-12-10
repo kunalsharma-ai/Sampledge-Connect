@@ -7,7 +7,7 @@ describe('home', () => {
       /all caught up/,
     );
     expect(homeSummary({ unread: 3, forYou: 0, meetingsToday: 1, approvals: 2 })).toBe(
-      'You have 3 unread, 1 meeting today and 2 approvals waiting.',
+      'You have 3 unread, 1 meeting today, and 2 approvals waiting.',
     );
     expect(homeSummary({ unread: 0, forYou: 2, meetingsToday: 0, approvals: 0 })).toBe(
       'You have 2 new for you.',

@@ -3,6 +3,8 @@ import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Eye, EyeOff, X, type LucideIcon } from 'lucide-react';
 import { cn } from '@sampledge/ui';
+import { msg } from '@sampledge/i18n';
+import { useT } from '@sampledge/i18n/react';
 
 /**
  * Sign-in and sign-up fields with live, real validation: a green tick draws in only when the
@@ -21,14 +23,14 @@ export const PASSWORD_RULES: {
   test: (v: string) => boolean;
   required?: boolean;
 }[] = [
-  { id: 'len', label: 'At least 12 characters', test: (v) => v.length >= 12, required: true },
+  { id: 'len', label: msg('At least 12 characters'), test: (v) => v.length >= 12, required: true },
   {
     id: 'case',
-    label: 'Upper and lower case letters',
+    label: msg('Upper and lower case letters'),
     test: (v) => /[a-z]/.test(v) && /[A-Z]/.test(v),
   },
-  { id: 'num', label: 'A number', test: (v) => /\d/.test(v) },
-  { id: 'sym', label: 'A symbol or a space', test: (v) => /[^A-Za-z0-9]/.test(v) },
+  { id: 'num', label: msg('A number'), test: (v) => /\d/.test(v) },
+  { id: 'sym', label: msg('A symbol or a space'), test: (v) => /[^A-Za-z0-9]/.test(v) },
 ];
 /** Only the length is required (as on the server); the others make it stronger. */
 export const passwordOk = (v: string) => PASSWORD_RULES.every((r) => !r.required || r.test(v));
@@ -184,11 +186,12 @@ export const AuthField = React.forwardRef<HTMLInputElement, AuthFieldProps>(func
 });
 
 export function EyeToggle({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
+  const t = useT();
   return (
     <button
       type="button"
       onClick={onToggle}
-      aria-label={shown ? 'Hide password' : 'Show password'}
+      aria-label={shown ? t('Hide password') : t('Show password')}
       aria-pressed={shown}
       className="flex size-8 items-center justify-center rounded-lg text-text-subtle transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
@@ -199,10 +202,11 @@ export function EyeToggle({ shown, onToggle }: { shown: boolean; onToggle: () =>
 
 /** Live checklist and strength bar under a new password. */
 export function PasswordChecklist({ value }: { value: string }) {
+  const t = useT();
   const passed = PASSWORD_RULES.filter((r) => r.test(value)).length;
   const strength = value ? (passwordOk(value) ? passed : Math.min(passed, 1)) : 0;
   const colors = ['bg-border', 'bg-danger', 'bg-warning', 'bg-info', 'bg-success'];
-  const words = ['', 'Weak', 'Fair', 'Good', 'Strong'];
+  const words = ['', t('Weak'), t('Fair'), t('Good'), t('Strong')];
   return (
     <div className="-mt-1 flex flex-col gap-2" aria-live="polite">
       <div className="flex items-center gap-2">
@@ -219,7 +223,7 @@ export function PasswordChecklist({ value }: { value: string }) {
             </span>
           ))}
         </div>
-        <span className="w-14 text-right text-meta text-text-muted">{words[strength]}</span>
+        <span className="w-14 text-end text-meta text-text-muted">{words[strength]}</span>
       </div>
       <ul className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
         {PASSWORD_RULES.map((r) => {
@@ -240,8 +244,8 @@ export function PasswordChecklist({ value }: { value: string }) {
               >
                 {ok ? <Check className="size-3" strokeWidth={3} aria-hidden /> : null}
               </span>
-              {r.label}
-              <span className="sr-only">{ok ? ': done' : ': not yet'}</span>
+              {t(r.label)}
+              <span className="sr-only">{ok ? t(': done') : t(': not yet')}</span>
             </li>
           );
         })}
@@ -334,6 +338,7 @@ export function SubmitButton({
   className,
   ...rest
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { pending?: boolean; done?: boolean }) {
+  const t = useT();
   return (
     <button
       type="submit"
@@ -359,7 +364,7 @@ export function SubmitButton({
             animate={{ scale: 1, opacity: 1 }}
             className="flex items-center gap-2"
           >
-            <Tick className="size-6 text-white" /> Done
+            <Tick className="size-6 text-white" /> {t('Done')}
           </motion.span>
         ) : pending ? (
           <motion.span
@@ -377,7 +382,7 @@ export function SubmitButton({
                 />
               ))}
             </span>
-            Please wait
+            {t('Please wait')}
           </motion.span>
         ) : (
           <motion.span key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>

@@ -8,6 +8,7 @@ import { greetingFor, welcomeLine } from '@sampledge/contracts';
 import { takeGreeting, type GreetingKind } from '@/lib/remember-me';
 import { AnimatedLogo, Confetti } from './brand';
 import { avatarUrl } from './workspace/helpers';
+import { rich, useT } from '@sampledge/i18n/react';
 
 const ICON = { morning: Sunrise, afternoon: Sun, evening: Sunset, night: Moon } as const;
 const SKY = {
@@ -23,6 +24,7 @@ const SKY = {
  * a moment, and goes away on any click or key.
  */
 export function WelcomeGreeting() {
+  const t = useT();
   const auth = useAuth();
   const [kind, setKind] = React.useState<GreetingKind | null>(null);
   React.useEffect(() => setKind(takeGreeting()), []);
@@ -73,12 +75,12 @@ export function WelcomeGreeting() {
               initial={{ rotate: -40, scale: 0 }}
               animate={{ rotate: 0, scale: 1 }}
               transition={{ delay: 0.15, type: 'spring' }}
-              className="absolute right-6 top-5 text-white/90"
+              className="absolute end-6 top-5 text-white/90"
               aria-hidden
             >
               <Icon className="size-8" />
             </motion.span>
-            <div className="absolute left-5 top-4" aria-hidden>
+            <div className="absolute start-5 top-4" aria-hidden>
               <AnimatedLogo mode="celebrate" className="size-12" />
             </div>
             <Confetti />
@@ -100,13 +102,12 @@ export function WelcomeGreeting() {
               transition={{ delay: 0.25, duration: 0.5 }}
               className="mt-4 font-display text-h1 text-text"
             >
-              {kind === 'signup' ? (
-                <>
-                  Welcome to <span className="sc-gradient-text">SampConnect</span>, {g.first}!
-                </>
-              ) : (
-                g.text
-              )}
+              {kind === 'signup'
+                ? rich(t('Welcome to {product}, {name}!'), {
+                    product: <span className="sc-gradient-text">SampConnect</span>,
+                    name: g.first,
+                  })
+                : t(g.template, { name: g.first })}
             </motion.h2>
             <motion.p
               initial={{ opacity: 0 }}
@@ -115,8 +116,8 @@ export function WelcomeGreeting() {
               className="mt-2 text-body text-text-muted"
             >
               {kind === 'signup'
-                ? 'Your account is ready. Let’s get you connected.'
-                : welcomeLine(g.part)}
+                ? t('Your account is ready. Let’s get you connected.')
+                : t(welcomeLine(g.part))}
             </motion.p>
             <div
               className="mx-auto mt-5 h-1 w-24 overflow-hidden rounded-full bg-border"

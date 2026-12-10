@@ -404,7 +404,7 @@ export function HomeScreen(p: HomeScreenProps) {
                             <span className="text-[10px] font-medium uppercase opacity-90">
                               {start.toDateString() === now.toDateString()
                                 ? 'Today'
-                                : start.toLocaleDateString(undefined, { weekday: 'short' })}
+                                : fmt.weekday(start)}
                             </span>
                             <span className="font-display text-label leading-tight">
                               {start.getDate()}

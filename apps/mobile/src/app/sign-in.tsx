@@ -1,4 +1,6 @@
 import { SignInThemeButton } from '../components/SignInThemeSheet';
+import { msg } from '@sampledge/i18n';
+import { useT } from '@sampledge/i18n/react';
 import { LanguagePicker } from '../components/LanguagePicker';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
@@ -74,7 +76,7 @@ function codeErrorText(e: unknown): { text: string; restart: boolean } {
     return { text: errorText(e), restart: false };
   if (e instanceof TransportError && e.code === 'RATE_LIMITED')
     return { text: errorText(e), restart: false };
-  const text = e instanceof Error && e.message ? e.message : 'That code didn’t work.';
+  const text = e instanceof Error && e.message ? e.message : msg('That code didn’t work.');
   // The challenge is gone (expired, or too many wrong codes): back to the password step.
   return { text, restart: /password again/i.test(text) };
 }
@@ -89,6 +91,7 @@ function localCountry() {
 }
 
 export default function SignIn() {
+  const t = useT();
   const { theme, motion } = useTheme();
   const { sessions, sessionState, session, workspace } = useApp();
   const reauth = sessionState === 'expired';
@@ -218,7 +221,7 @@ export default function SignIn() {
     } catch (e) {
       setError(
         e instanceof TransportError && e.code === 'CONFLICT'
-          ? e.message || 'That email or Connect ID is already used.'
+          ? e.message || t('That email or Connect ID is already used.')
           : errorText(e),
       );
       setBusy(false);
@@ -288,7 +291,7 @@ export default function SignIn() {
     } catch (e) {
       setSsoError(
         e instanceof TransportError && e.isAuth
-          ? 'This sign-in could not be verified. Try again.'
+          ? t('This sign-in could not be verified. Try again.')
           : errorText(e),
       );
       setBusy(false);
@@ -325,11 +328,11 @@ export default function SignIn() {
   };
 
   const FIELD_ICONS: Record<string, ComponentProps<typeof Ionicons>['name']> = {
-    'Server address': 'server-outline',
-    Workspace: 'business-outline',
-    'Your name': 'person-outline',
-    'Connect ID (optional)': 'at-outline',
-    'New password': 'key-outline',
+    [t('Server address')]: 'server-outline',
+    [t('Workspace')]: 'business-outline',
+    [t('Your name')]: 'person-outline',
+    [t('Connect ID (optional)')]: 'at-outline',
+    [t('New password')]: 'key-outline',
   };
   const field = (props: TextInputProps & { label: string }) => (
     <AuthField icon={FIELD_ICONS[props.label]} {...props} />
@@ -379,45 +382,51 @@ export default function SignIn() {
                 <IdentityBanner identity={personal ? 'personal' : 'organization'} />
               ) : null}
               <Text variant="display">
-                {reauth ? 'Sign in again' : (brand?.displayName ?? DEFAULT_APP_NAME)}
+                {reauth ? t('Sign in again') : (brand?.displayName ?? DEFAULT_APP_NAME)}
               </Text>
               {brand &&
               !reauth &&
               brand.displayName !== DEFAULT_APP_NAME &&
               !brand.hidePoweredBy ? (
                 <Text variant="meta" tone="subtle">
-                  with {DEFAULT_APP_NAME}
+                  {t('with SampConnect')}
                 </Text>
               ) : null}
               <Text tone="muted">
                 {reauth
-                  ? 'Your session ended. Messages you wrote are still queued on this device and send once you sign in.'
+                  ? t(
+                      'Your session ended. Messages you wrote are still queued on this device and send once you sign in.',
+                    )
                   : (brand?.loginMessage ??
                     (personal
-                      ? 'Your people. Your moments. All in one place.'
-                      : 'Your whole organization, connected.'))}
+                      ? t('Your people. Your moments. All in one place.')
+                      : t('Your whole organization, connected.')))}
               </Text>
             </View>
 
             {mfa ? (
               <Glass style={{ padding: space.lg, gap: space.lg, borderRadius: radius.xl }}>
                 <View style={{ gap: space.xs }}>
-                  <Text variant="title">Two-step verification</Text>
+                  <Text variant="title">{t('Two-step verification')}</Text>
                   <Text tone="muted">
                     {useRecovery
-                      ? 'Enter one of the recovery codes you saved when you set this up. Each works once.'
-                      : 'Open your authenticator app and enter the 6-digit code for SampConnect.'}
+                      ? t(
+                          'Enter one of the recovery codes you saved when you set this up. Each works once.',
+                        )
+                      : t(
+                          'Open your authenticator app and enter the 6-digit code for SampConnect.',
+                        )}
                   </Text>
                 </View>
                 <View style={{ gap: 6 }}>
                   <Text variant="label" tone="muted">
-                    {useRecovery ? 'Recovery code' : 'Code'}
+                    {useRecovery ? t('Recovery code') : t('Code')}
                   </Text>
                   <TextInput
                     key={useRecovery ? 'recovery' : 'totp'}
                     value={code}
-                    onChangeText={(t) =>
-                      setCode(useRecovery ? t : t.replace(/\D/g, '').slice(0, 6))
+                    onChangeText={(v) =>
+                      setCode(useRecovery ? v : v.replace(/\D/g, '').slice(0, 6))
                     }
                     autoFocus
                     autoCapitalize="none"
@@ -429,7 +438,7 @@ export default function SignIn() {
                     placeholder={useRecovery ? 'xxxx-xxxx' : '123456'}
                     placeholderTextColor={theme.colors.textSubtle}
                     onSubmitEditing={() => void verify()}
-                    accessibilityLabel={useRecovery ? 'Recovery code' : 'Code'}
+                    accessibilityLabel={useRecovery ? t('Recovery code') : t('Code')}
                     style={[
                       styles.input,
                       styles.code,
@@ -443,7 +452,7 @@ export default function SignIn() {
                 </View>
                 {error ? (
                   <Text variant="label" tone="danger" accessibilityLiveRegion="polite">
-                    {error}
+                    {t(error)}
                   </Text>
                 ) : null}
                 <Pressable
@@ -462,7 +471,7 @@ export default function SignIn() {
                     <ActivityIndicator color={theme.colors.onAccent} />
                   ) : (
                     <Text variant="bodyStrong" tone="onAccent">
-                      Verify and sign in
+                      {t('Verify and sign in')}
                     </Text>
                   )}
                 </Pressable>
@@ -477,13 +486,13 @@ export default function SignIn() {
                 >
                   <Text variant="label" tone="accent" style={{ textAlign: 'center' }}>
                     {useRecovery
-                      ? 'Use my authenticator app instead'
-                      : 'Lost your phone? Use a recovery code'}
+                      ? t('Use my authenticator app instead')
+                      : t('Lost your phone? Use a recovery code')}
                   </Text>
                 </Pressable>
                 <Pressable onPress={leaveMfa} accessibilityRole="button" hitSlop={6}>
                   <Text variant="label" tone="muted" style={{ textAlign: 'center' }}>
-                    {reauth ? 'Enter my password again' : 'Use a different account'}
+                    {reauth ? t('Enter my password again') : t('Use a different account')}
                   </Text>
                 </Pressable>
               </Glass>
@@ -503,12 +512,16 @@ export default function SignIn() {
                 {personal ? (
                   <Text variant="meta" tone="muted">
                     {signup
-                      ? 'A free SampConnect Network account: connect, chat and call with people in any organization.'
-                      : 'Your SampConnect Network account, for people who are not in an organization.'}
+                      ? t(
+                          'A free SampConnect Network account: connect, chat and call with people in any organization.',
+                        )
+                      : t(
+                          'Your SampConnect Network account, for people who are not in an organization.',
+                        )}
                   </Text>
                 ) : null}
                 {field({
-                  label: 'Server address',
+                  label: t('Server address'),
                   value: serverUrl,
                   onChangeText: setServerUrl,
                   placeholder: 'connect.yourcompany.com',
@@ -830,10 +843,10 @@ export default function SignIn() {
                 style={[styles.secondary, { borderColor: theme.colors.border }]}
               >
                 <Text variant="bodyStrong" tone="accent">
-                  Explore the offline demo
+                  {t('Explore the offline demo')}
                 </Text>
                 <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
-                  Sample conversations stored only on this phone. No server is contacted.
+                  {t('Sample conversations stored only on this phone. No server is contacted.')}
                 </Text>
               </Pressable>
             ) : null}

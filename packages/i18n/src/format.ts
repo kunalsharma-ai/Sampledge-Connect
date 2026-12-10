@@ -10,6 +10,8 @@ export interface Formatters {
   dateTime(d: Date | number | string): string;
   /** Thu, Mon … */
   weekday(d: Date | number | string, style?: 'short' | 'long'): string;
+  /** Thursday, 10 December (headers such as the home greeting). */
+  dayMonth(d: Date | number | string): string;
   /** "5 minutes ago", "in 2 days", "yesterday". */
   relative(d: Date | number | string, now?: Date | number): string;
   number(n: number, opts?: Intl.NumberFormatOptions): string;
@@ -53,6 +55,8 @@ export function createFormatters(locale: string): Formatters {
     time: (d) => dtf('time', { timeStyle: 'short' }).format(toDate(d)),
     dateTime: (d) => dtf('dt', { dateStyle: 'medium', timeStyle: 'short' }).format(toDate(d)),
     weekday: (d, style = 'short') => dtf(`wd-${style}`, { weekday: style }).format(toDate(d)),
+    dayMonth: (d) =>
+      dtf('daymonth', { weekday: 'long', day: 'numeric', month: 'long' }).format(toDate(d)),
     relative: (d, now = Date.now()) => {
       const rtf = memo('rel', (l) => new Intl.RelativeTimeFormat(l, { numeric: 'auto' }));
       const diff = (toDate(d).getTime() - (now instanceof Date ? now.getTime() : now)) / 1000;
