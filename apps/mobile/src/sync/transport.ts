@@ -1,4 +1,7 @@
 import {
+  type CallLogFilter,
+  type CallLogPage,
+  type CallLogSummary,
   apiBaseFor,
   apiUrl,
   ERROR_CODES,
@@ -321,6 +324,16 @@ export interface ApiTransport {
   setWorkingHours(hours: WorkingHours): Promise<WorkingHours>;
   /** Recordings library, newest first; page with `before` = the previous page's nextBefore. */
   listRecordings(q: RecordingsQuery): Promise<RecordingList>;
+  /** GET /v1/calls/history: your call log (both call engines), newest first. */
+  callLog(q: { filter: CallLogFilter; before?: string; limit?: number }): Promise<CallLogPage>;
+  /** GET /v1/calls/history/summary: missed calls since Calls was last opened. */
+  callLogSummary(): Promise<CallLogSummary>;
+  /** POST /v1/calls/history/seen: clears the missed-calls badge on every device. */
+  callLogSeen(): Promise<CallLogSummary>;
+  /** POST /v1/calls/history/remove: takes calls off your own log. */
+  callLogRemove(callIds: string[]): Promise<CallLogSummary>;
+  /** POST /v1/calls/history/clear: empties your call log. */
+  callLogClear(): Promise<CallLogSummary>;
   /** GET /v1/files: every file in conversations you can read, newest first. */
   listFiles(q: ListFilesQuery): Promise<FileList>;
   /** PUT /v1/me/status: replaces your availability and custom status. */
@@ -1052,6 +1065,28 @@ export class HttpTransport implements ApiTransport {
     return this.request('GET', `/v1/recordings?${p.toString()}`, undefined);
   }
 
+  callLog(q: { filter: CallLogFilter; before?: string; limit?: number }): Promise<CallLogPage> {
+    const p = new URLSearchParams({ filter: q.filter, limit: String(q.limit ?? 40) });
+    if (q.before) p.set('before', q.before);
+    return this.request('GET', `/v1/calls/history?${p.toString()}`, undefined);
+  }
+
+  callLogSummary(): Promise<CallLogSummary> {
+    return this.request('GET', '/v1/calls/history/summary', undefined);
+  }
+
+  callLogSeen(): Promise<CallLogSummary> {
+    return this.request('POST', '/v1/calls/history/seen', {});
+  }
+
+  callLogRemove(callIds: string[]): Promise<CallLogSummary> {
+    return this.request('POST', '/v1/calls/history/remove', { callIds });
+  }
+
+  callLogClear(): Promise<CallLogSummary> {
+    return this.request('POST', '/v1/calls/history/clear', {});
+  }
+
   setStatus(status: UserStatus): Promise<PresenceInfo> {
     return this.request('PUT', '/v1/me/status', status);
   }
@@ -1619,6 +1654,11 @@ export class NoServerTransport implements ApiTransport {
   getWorkingHours = async (): Promise<WorkingHours> => this.fail();
   setWorkingHours = async (): Promise<WorkingHours> => this.fail();
   listRecordings = async (): Promise<RecordingList> => this.fail();
+  callLog = async (): Promise<CallLogPage> => this.fail();
+  callLogSummary = async (): Promise<CallLogSummary> => this.fail();
+  callLogSeen = async (): Promise<CallLogSummary> => this.fail();
+  callLogRemove = async (): Promise<CallLogSummary> => this.fail();
+  callLogClear = async (): Promise<CallLogSummary> => this.fail();
   listFiles = async (): Promise<FileList> => this.fail();
   setStatus = async (): Promise<PresenceInfo> => this.fail();
   setDndSchedule = async (): Promise<PresenceInfo> => this.fail();

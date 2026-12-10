@@ -4,6 +4,7 @@ import { Tabs } from 'expo-router/tabs';
 import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
 import { useConversations, useNotifications } from '../../state/hooks';
 import { useInNetwork, useNet } from '../../state/useNetwork';
+import { useMissedCalls } from '../../state/useCallLog';
 import { alpha, fonts } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -20,6 +21,7 @@ export default function TabsLayout() {
   const { conversations } = useConversations();
   const unread = conversations.reduce((n, c) => n + c.unread, 0);
   const { unread: activity } = useNotifications();
+  const missedCalls = useMissedCalls();
   const badge = (n: number) => (n > 0 ? (n > 99 ? '99+' : n) : undefined);
   // SampConnect Network has People in place of the Client Inbox.
   const network = useInNetwork();
@@ -79,11 +81,40 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="calls"
+        options={{
+          title: 'Calls',
+          // A coloured call button that turns red while calls are missed, so it stands out.
+          tabBarIcon: ({ focused, size }) => (
+            <View
+              style={[
+                styles.callsIcon,
+                {
+                  backgroundColor: missedCalls > 0 ? theme.colors.danger : theme.colors.success,
+                  transform: [{ scale: focused ? 1.08 : 1 }],
+                },
+              ]}
+            >
+              <Ionicons name={focused ? 'call' : 'call-outline'} color="#fff" size={size - 8} />
+            </View>
+          ),
+          tabBarActiveTintColor: missedCalls > 0 ? theme.colors.danger : theme.colors.success,
+          tabBarBadge: badge(missedCalls),
+          tabBarBadgeStyle: {
+            backgroundColor: theme.colors.danger,
+            color: '#fff',
+            fontFamily: fonts.semibold,
+            fontSize: 11,
+          },
+        }}
+      />
+      {/* Client Inbox opens from More, so Calls fits in the bottom bar. */}
+      <Tabs.Screen
         name="inbox"
         options={{
           title: 'Client Inbox',
           tabBarIcon: icon('mail', 'mail-outline'),
-          href: network ? null : undefined,
+          href: null,
         }}
       />
       <Tabs.Screen
@@ -110,3 +141,13 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  callsIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

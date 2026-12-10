@@ -78,6 +78,7 @@ import { ScheduledMessagesService } from './scheduled/scheduled-messages.service
 import { CallsController } from './calls/calls.controller.js';
 import { JitsiBrandingController } from './calls/jitsi-branding.controller.js';
 import { CallsService } from './calls/calls.service.js';
+import { CallLogService } from './calls/call-log.service.js';
 import { MeetingsController } from './meetings/meetings.controller.js';
 import { GuestsController } from './meetings/guests.controller.js';
 import { BookingPagesController, PublicBookingController } from './meetings/booking.controller.js';
@@ -245,6 +246,7 @@ export class AppModule {
         GreetingsService,
         ScheduledMessagesService,
         CallsService,
+        CallLogService,
         MeetingsService,
         GuestsService,
         BookingService,

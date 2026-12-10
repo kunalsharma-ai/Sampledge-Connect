@@ -83,6 +83,7 @@ export default function More() {
         {
           title: 'Collaborate',
           keys: [
+            'inbox',
             'channels',
             'projects',
             'meetings',

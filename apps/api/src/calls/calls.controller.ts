@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { CallsService } from './calls.service.js';
+import { CallLogService } from './call-log.service.js';
 import { CAPTION_CLIP_MAX_BYTES, CaptionsService } from './captions.service.js';
 import { readRawBody } from '../common/raw-body.js';
 
@@ -22,7 +24,46 @@ export class CallsController {
   constructor(
     private readonly calls: CallsService,
     private readonly captions: CaptionsService,
+    private readonly log: CallLogService,
   ) {}
+
+  /** Call history ("Calls"): your voice and video calls, newest first. Before calls/:callId. */
+  @Get('calls/history')
+  @UseGuards(AuthGuard)
+  history(@Ctx() ctx: TenantContext, @Query() query: Record<string, unknown>) {
+    return this.log.list(ctx, query);
+  }
+
+  /** The missed-calls badge. */
+  @Get('calls/history/summary')
+  @UseGuards(AuthGuard)
+  historySummary(@Ctx() ctx: TenantContext) {
+    return this.log.summary(ctx);
+  }
+
+  /** You opened Calls: clears the missed-calls badge on all of your devices. */
+  @Post('calls/history/seen')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  historySeen(@Ctx() ctx: TenantContext) {
+    return this.log.markSeen(ctx);
+  }
+
+  /** Remove calls from your own history. */
+  @Post('calls/history/remove')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  historyRemove(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.log.remove(ctx, body);
+  }
+
+  /** Clear your whole call history. */
+  @Post('calls/history/clear')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  historyClear(@Ctx() ctx: TenantContext) {
+    return this.log.clear(ctx);
+  }
 
   /** Live captions: a few seconds of the caller's own microphone (raw audio body). */
   @Post('calls/:callId/captions')

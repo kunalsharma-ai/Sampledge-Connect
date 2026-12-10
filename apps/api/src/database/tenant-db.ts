@@ -183,6 +183,7 @@ export class TenantDb {
       conversation_members: c('conversation_members'),
       messages: c('messages'),
       message_edits: c('message_edits'),
+      call_log_state: c('call_log_state'),
       message_receipts: c('message_receipts'),
       devices: c('devices'),
       sync_checkpoints: c('sync_checkpoints'),
