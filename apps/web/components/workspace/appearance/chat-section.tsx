@@ -42,6 +42,9 @@ import { Block, ChatPreview, ColorField, SWATCHES, Segmented, ThemeTile } from '
 
 export type ChatTab = 'library' | 'solid' | 'gradient' | 'emoji' | 'import' | 'chats' | 'mine';
 
+const OLDER_CATEGORIES = new Set(['classic', 'office', 'pattern', 'color']);
+const libraryRank = (x: { id: string; category: string }) =>
+  x.id === 'app' ? 0 : OLDER_CATEGORIES.has(x.category) ? 2 : 1;
 const nameOf = (id: string) => CHAT_THEMES.find((t) => t.id === id)?.name ?? id;
 
 /** A theme being previewed: a library/My theme choice, or an unsaved design. */
@@ -419,7 +422,10 @@ function Library({
               x.name.toLowerCase().includes(query) ||
               x.description.toLowerCase().includes(query) ||
               CHAT_THEME_CATEGORY_LABELS[x.category].toLowerCase().includes(query)),
-        ).map((x) => x.id);
+        )
+          // New artwork first, then the original office, pattern and colour themes.
+          .sort((a, b) => libraryRank(a) - libraryRank(b))
+          .map((x) => x.id);
   const presetSelected = selected && !isMyChatTheme(selected) ? (selected as ChatThemeId) : null;
   return (
     <>

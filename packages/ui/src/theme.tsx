@@ -105,7 +105,7 @@ export function applyPrefsToDocument(p: AppearancePrefs) {
   const root = document.documentElement;
   root.style.fontSize =
     p.fontSize && p.fontSize !== 'medium' ? `${FONT_SCALE[p.fontSize] * 100}%` : '';
-  const attrs: [string, string | undefined][] = [
+  const attrs: [string, string | null | undefined][] = [
     ['data-density', p.density],
     ['data-bubblestyle', p.bubbleStyle],
     ['data-corners', p.corners],
