@@ -142,6 +142,17 @@ export interface UserDoc extends TenantOwned {
   chatTheme?: string | null;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
+  /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */
+  headline?: string | null;
+  mood?: { emoji: string; text: string | null } | null;
+  pronouns?: string | null;
+  birthday?: { day: number; month: number; year: number | null; showYear: boolean } | null;
+  location?: string | null;
+  socials?: { network: string; value: string }[];
+  /** Key of the cover photo row in `user_avatars` (banners share that collection). */
+  bannerKey?: string | null;
+  profilePrivacy?: import('@sampledge/contracts').ProfilePrivacy;
+  profileVisibility?: import('@sampledge/contracts').ProfileVisibility;
 }
 
 export interface UserMfaDoc {

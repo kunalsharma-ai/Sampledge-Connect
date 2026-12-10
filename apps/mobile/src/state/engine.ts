@@ -70,6 +70,9 @@ import {
   type CreateBookingPageRequest,
   type UpdateBookingPageRequest,
   type UpdateProfileRequest,
+  type MyRichProfile,
+  type RichProfile,
+  type UpdateRichProfile,
   type Approval,
   type AdminOverview,
   type AuditPage,
@@ -148,6 +151,7 @@ import { OutboxProcessor } from '../sync/outbox';
 import { CallController } from './calls';
 import type { RealtimeClient, SocketState } from '../sync/realtime';
 import { SyncEngine } from '../sync/syncEngine';
+import { applyRichPatch } from '../lib/richProfile';
 import {
   isLocalUpload,
   localUploadUri,
@@ -1134,6 +1138,65 @@ export class ConnectEngine {
     this.events.emit('profile', null);
   }
 
+  // ------------------------------------------------ rich profiles (banner, mood, birthday, socials)
+
+  /**
+   * Someone's rich profile ('me' or your own id: yours, with privacy settings and the edits this
+   * phone has not sent yet). Cached per person so it opens offline; refreshed when online.
+   */
+  async richProfile(
+    userId: string,
+    opts: { cachedOnly?: boolean } = {},
+  ): Promise<RichProfile | null> {
+    const self = userId === 'me' || userId === this.store.selfUserId;
+    const key = `richprofile:${self ? 'me' : userId}`;
+    let p: RichProfile | null = null;
+    if (!opts.cachedOnly)
+      try {
+        p = await this.api.richProfile(self ? 'me' : userId);
+        await this.store.setSetting(key, JSON.stringify(p));
+      } catch {
+        /* offline or refused: use the cached copy */
+      }
+    if (!p) {
+      const raw = await this.store.getSetting(key);
+      p = raw ? (JSON.parse(raw) as RichProfile) : null;
+    }
+    if (p && self) {
+      const pending = await this.store.work.pendingRichProfile();
+      p = applyRichPatch(p as MyRichProfile, pending.patch);
+      if (pending.banner !== undefined) p = { ...p, bannerUrl: pending.banner };
+    }
+    return p;
+  }
+
+  /** Edit your rich profile. Works offline: shown at once here, sent when you reconnect. */
+  async updateRichProfile(patch: UpdateRichProfile): Promise<void> {
+    if (!Object.keys(patch).length) return;
+    await this.queue({ kind: 'richprofile.update', patch });
+    if (patch.displayName !== undefined || patch.phone !== undefined || patch.mood !== undefined)
+      await this.sync.rederiveDirectory();
+    this.events.emit('profile', null);
+  }
+
+  /** A new cover photo (cropped and compressed data URL). Works offline. */
+  async setBanner(image: string): Promise<void> {
+    await this.queue({ kind: 'banner.set', image });
+    this.events.emit('profile', null);
+  }
+
+  async removeBanner(): Promise<void> {
+    await this.queue({ kind: 'banner.remove' });
+    this.events.emit('profile', null);
+  }
+
+  /** Change your sign-in email. Needs a connection (and your password). */
+  async changeEmail(email: string, currentPassword: string): Promise<void> {
+    const p = await this.api.changeEmail(email, currentPassword);
+    await this.store.setSetting('richprofile:me', JSON.stringify(p));
+    this.events.emit('profile', null);
+  }
+
   async removeAvatar(): Promise<void> {
     await this.queue({ kind: 'avatar.remove' });
     await this.sync.rederiveDirectory();
@@ -1413,6 +1476,24 @@ export class ConnectEngine {
       case 'avatar.remove':
         await this.receiveSelf(await this.api.removeAvatar());
         break;
+      case 'richprofile.update':
+        await this.store.setSetting(
+          'richprofile:me',
+          JSON.stringify(await this.api.updateRichProfile(i.patch)),
+        );
+        break;
+      case 'banner.set':
+        await this.store.setSetting(
+          'richprofile:me',
+          JSON.stringify(await this.api.setBanner(i.image)),
+        );
+        break;
+      case 'banner.remove':
+        await this.store.setSetting(
+          'richprofile:me',
+          JSON.stringify(await this.api.removeBanner()),
+        );
+        break;
       case 'status.set': {
         // Queued while offline long enough to have expired: it has cleared itself by now.
         const s = effectiveStatus(i.status, new Date());
@@ -1609,6 +1690,8 @@ export class ConnectEngine {
       void this.getWorkingHours()
         .then((h) => this.events.emit('workingHours', h))
         .catch(() => undefined);
+    if (i.kind === 'richprofile.update' || i.kind.startsWith('banner.'))
+      void this.sync.rederiveDirectory().then(() => this.events.emit('profile', null));
     if (
       i.kind === 'profile.update' ||
       i.kind.startsWith('avatar.') ||

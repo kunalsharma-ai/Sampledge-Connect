@@ -18,6 +18,7 @@ import {
 import { Avatar, MessageStatusIcon, Skeleton, StateView, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
+import { useProfileViewer } from '../profile/profile-viewer';
 import { GreetingCardView } from './greetings';
 import { MessageAttachments } from './attachments';
 import { ForwardedCard } from './forward';
@@ -97,6 +98,7 @@ export function Timeline({
   /** Jump to the original of a forwarded message. */
   onOpenForwarded?: (s: ForwardedSnapshot) => void;
 }) {
+  const { openProfile } = useProfileViewer();
   const reduce = useReducedMotion();
   const { effective: chatThemeId } = useChatTheme();
   const chatStyle = useChatThemeStyle(chatThemeId);
@@ -268,11 +270,18 @@ export function Timeline({
                   >
                     <div className="w-9 shrink-0">
                       {!grouped ? (
-                        <Avatar
-                          name={own ? nameOf(me, directory) : name}
-                          src={avatarOf(m.senderId, directory)}
-                          size="sm"
-                        />
+                        <button
+                          type="button"
+                          className="rounded-full transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          onClick={() => m.senderId && openProfile(m.senderId)}
+                        >
+                          <Avatar
+                            name={own ? nameOf(me, directory) : name}
+                            src={avatarOf(m.senderId, directory)}
+                            size="sm"
+                          />
+                          <span className="sr-only">, open profile</span>
+                        </button>
                       ) : null}
                     </div>
                     <div
@@ -288,7 +297,21 @@ export function Timeline({
                             own && 'flex-row-reverse',
                           )}
                         >
-                          <span className="text-label text-text">{name}</span>
+                          <button
+                            type="button"
+                            className="text-label text-text hover:underline"
+                            onClick={() => m.senderId && openProfile(m.senderId)}
+                          >
+                            {name}
+                            {m.senderId && directory.get(m.senderId)?.mood ? (
+                              <span
+                                className="ml-1"
+                                title={directory.get(m.senderId)!.mood!.text ?? undefined}
+                              >
+                                {directory.get(m.senderId)!.mood!.emoji}
+                              </span>
+                            ) : null}
+                          </button>
                           <span className="text-meta text-text-subtle">
                             {formatTime(m.createdAt)}
                           </span>

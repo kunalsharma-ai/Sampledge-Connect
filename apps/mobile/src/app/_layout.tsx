@@ -82,6 +82,7 @@ function RootStack() {
           <Stack.Screen name="settings/password" options={{ title: 'Password' }} />
           <Stack.Screen name="settings/profile" options={{ title: 'Profile' }} />
           <Stack.Screen name="person/[id]" options={{ title: '' }} />
+          <Stack.Screen name="profile/edit" options={{ title: 'Edit profile' }} />
           <Stack.Screen name="network/person/[id]" options={{ title: '' }} />
           <Stack.Screen name="network/invite" options={{ title: 'Invite to SampConnect' }} />
           <Stack.Screen name="network/blocked" options={{ title: 'Blocked people' }} />

@@ -57,6 +57,7 @@ export function toUserSummary(u: UserDoc, role: UserSummary['role']): UserSummar
     timeZone: u.timeZone ?? null,
     ...(u.userStatus ? { userStatus: statusOf(u)! } : {}),
     ...(u.dndSchedule ? { dndSchedule: u.dndSchedule } : {}),
+    ...(u.mood ? { mood: u.mood } : {}),
   };
 }
 
