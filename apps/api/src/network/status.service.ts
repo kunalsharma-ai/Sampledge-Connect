@@ -106,7 +106,8 @@ export class StatusService {
       createdAt: s.createdAt.toISOString(),
       editedAt: s.editedAt?.toISOString() ?? null,
       expiresAt: s.expiresAt.toISOString(),
-      viewedByMe: viewed || s.authorId === viewerId,
+      // Your own: seen once you've opened it yourself (green until then, issue #141).
+      viewedByMe: s.authorId === viewerId ? !!s.authorViewedAt : viewed,
       viewCount:
         s.authorId === viewerId
           ? await net.network_status_views.countDocuments({ statusId: s._id })
@@ -267,8 +268,17 @@ export class StatusService {
 
   async view(ctx: TenantContext, statusId: string): Promise<void> {
     const s = await this.loadVisible(ctx, statusId);
-    if (s.authorId === ctx.userId) return;
     const net = await this.network.net();
+    if (s.authorId === ctx.userId) {
+      // Your own status turns from green to grey once you've looked at it, on every device.
+      const r = await net.network_statuses.updateOne(
+        { _id: statusId, authorViewedAt: null },
+        { $set: { authorViewedAt: new Date() } },
+      );
+      if (r.modifiedCount)
+        await this.network.changed([ctx.userId], { scope: 'statuses', id: statusId });
+      return;
+    }
     const res = await net.network_status_views.updateOne(
       { statusId, viewerId: ctx.userId },
       {

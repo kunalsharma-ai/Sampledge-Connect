@@ -27,6 +27,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import type { UserAvatarDoc } from '../database/documents.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { NetworkService } from '../network/network.service.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
 function sniff(b: Buffer): UserAvatarDoc['mimeType'] | null {
@@ -54,7 +55,13 @@ export class ProfileController {
     private readonly db: TenantDb,
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
+    private readonly network: NetworkService,
   ) {}
+
+  /** The SampConnect Network profile shows this photo too (issue #143). Best effort. */
+  private syncNetwork(ctx: TenantContext) {
+    void this.network.syncAvatar(ctx.tenantId, ctx.userId).catch(() => undefined);
+  }
 
   private async summary(ctx: TenantContext, userId: string): Promise<UserSummary> {
     const t = this.db.for(ctx.tenantId);
@@ -117,6 +124,7 @@ export class ProfileController {
     await t.users.updateOne({ _id: ctx.userId }, { $set: { avatarKey: key } });
     if (prev?.avatarKey) await t.user_avatars.deleteMany({ _id: prev.avatarKey });
     this.changed(ctx, ['avatar']);
+    this.syncNetwork(ctx);
     return this.summary(ctx, ctx.userId);
   }
 
@@ -128,6 +136,7 @@ export class ProfileController {
       await t.users.updateOne({ _id: ctx.userId }, { $set: { avatarKey: null } });
       await t.user_avatars.deleteMany({ _id: prev.avatarKey });
       this.changed(ctx, ['avatar']);
+      this.syncNetwork(ctx);
     }
     return this.summary(ctx, ctx.userId);
   }

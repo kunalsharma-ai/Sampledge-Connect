@@ -1000,7 +1000,7 @@ export class AiService implements OnModuleInit, OnApplicationShutdown {
       const reasons: string[] = [];
       let score = n.kind === 'mention' ? 3 : 2;
       reasons.push(n.kind === 'mention' ? 'You were mentioned' : 'Reply to your message');
-      const c = convs.get(n.conversationId);
+      const c = n.conversationId ? convs.get(n.conversationId) : undefined;
       if (c?.kind === 'dm') {
         score += 2;
         reasons.push('Direct message');

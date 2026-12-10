@@ -48,7 +48,9 @@ export function toUserSummary(u: UserDoc, role: UserSummary['role']): UserSummar
     role,
     title: u.title,
     status: u.status,
-    avatarUrl: u.avatarKey ? `/v1/avatars/${u.tenantId}/${u.avatarKey}` : null,
+    avatarUrl: u.avatarKey
+      ? `/v1/avatars/${u.tenantId}/${u.avatarKey}`
+      : (u.linkedAvatarUrl ?? null),
     department: u.department ?? null,
     phone: u.phone ?? null,
     bio: u.bio ?? null,

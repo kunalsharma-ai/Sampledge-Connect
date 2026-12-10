@@ -512,7 +512,7 @@ function AttentionTab({
         return (
           <li key={i.notificationId}>
             <button
-              onClick={() => onOpen(n.conversationId)}
+              onClick={() => n.conversationId && onOpen(n.conversationId)}
               className="w-full rounded-lg border border-border bg-surface p-3 text-left transition-all hover:-translate-y-px hover:border-border-strong hover:shadow-sm"
             >
               <span className="flex items-center gap-2">
@@ -523,7 +523,7 @@ function AttentionTab({
                 />
                 <span className="min-w-0 flex-1 truncate text-meta text-text-muted">
                   <span className="font-semibold text-text">{nameOf(n.actorId, directory)}</span> in{' '}
-                  {where(byId.get(n.conversationId), me, directory)}
+                  {where(n.conversationId ? byId.get(n.conversationId) : undefined, me, directory)}
                 </span>
                 <Badge tone={PRIORITY_TONE[i.priority]} className="px-1.5 text-[10px] capitalize">
                   {i.priority}

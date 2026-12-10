@@ -69,24 +69,29 @@
     opacity: 0;
   }
 }
+/*
+ * Dialogs are centred with Tailwind's translate utilities, which set the CSS `translate`
+ * property. These keyframes must not set `transform: translate(...)` as well: the two add up,
+ * and every dialog opened shifted half its size up and to the left (issue #143).
+ */
 @keyframes sc-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -48%) scale(0.97);
+    scale: 0.97;
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    scale: 1;
   }
 }
 @keyframes sc-dialog-out {
   from {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    scale: 1;
   }
   to {
     opacity: 0;
-    transform: translate(-50%, -49%) scale(0.98);
+    scale: 0.98;
   }
 }
 
