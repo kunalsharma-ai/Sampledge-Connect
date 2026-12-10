@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Glass } from '../../components/Glass';
+import { PersonalBookingLink } from '../../components/PersonalBookingLink';
 import { Screen } from '../../components/Screen';
 import { SyncTag } from '../../components/WorkRows';
 import { Text } from '../../components/Text';
@@ -66,7 +67,7 @@ export default function BookingPages() {
     <Screen edges={['bottom']}>
       <Stack.Screen
         options={{
-          title: 'Booking pages',
+          title: 'Share my calendar',
           headerRight: () => (
             <Pressable
               onPress={() =>
@@ -95,6 +96,10 @@ export default function BookingPages() {
             <Text variant="meta" tone="muted">
               Share a link and people outside SampConnect pick a time that suits everyone. Each
               booking becomes a meeting with them as a guest, with an invite by email.
+            </Text>
+            <PersonalBookingLink pages={items} myName={nameOf(selfId, { asWritten: true })} />
+            <Text variant="label" style={{ marginTop: space.sm }}>
+              Meeting types
             </Text>
             {note ? (
               <View style={[styles.note, { backgroundColor: alpha(noteTone, 0.12) }]}>

@@ -192,7 +192,7 @@ const Fields = {
   color: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/)
-    .default('#6366F1'),
+    .default('#7C3AED'),
   requireConfirmation: z.boolean().default(false),
 };
 

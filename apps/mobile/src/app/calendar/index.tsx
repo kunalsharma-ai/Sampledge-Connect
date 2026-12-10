@@ -156,7 +156,7 @@ export default function Calendar() {
             <View style={{ flexDirection: 'row' }}>
               {(
                 [
-                  ['link-outline', 'Booking links', '/booking-pages'],
+                  ['link-outline', 'Share my calendar', '/booking-pages'],
                   ['remove-circle-outline', 'Block time', '/calendar/block'],
                   ['time-outline', 'Working hours', '/settings/working-hours'],
                   ['add-circle-outline', 'Schedule a meeting', '/meetings/new'],

@@ -36,6 +36,7 @@ import type {
   Approval,
   TenantArea,
   BookingPage,
+  BookingProfile,
   ChatThemeId,
   MeetingsArea,
 } from '@sampledge/contracts';
@@ -84,6 +85,7 @@ type RealtimeEvents = {
   project: { projectId: string };
   /** A booking page you host was created, changed or deleted (page is null when deleted). */
   booking: { bookingPageId: string; page: BookingPage | null };
+  bookingProfile: { profile: BookingProfile };
   /** You picked a chat theme on one of your devices. */
   chatTheme: { themeId: string | null; refetch?: boolean };
   /** Archived Chats setting or one of your reminders changed (docs/chat-spaces.md). */
@@ -208,6 +210,7 @@ export class RealtimeClient {
     socket.on('tenant:updated', (e) => this.events.emit('tenant', e));
     socket.on('project:changed', (e) => this.events.emit('project', e));
     socket.on('booking:changed', (e) => this.events.emit('booking', e));
+    socket.on('booking:profile', (e) => this.events.emit('bookingProfile', e));
     socket.on('search:recent', (e) => this.events.emit('searchRecent', e));
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
     socket.on('chat-prefs:changed', () => this.events.emit('chatSpaces', { area: 'prefs' }));
