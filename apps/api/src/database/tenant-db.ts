@@ -1,6 +1,7 @@
 import {
   ObjectId,
   type AggregateOptions,
+  type BulkWriteOptions,
   type Collection,
   type CountDocumentsOptions,
   type Db,
@@ -57,12 +58,12 @@ export class TenantCollection<T extends Owned> {
     await this.col.insertOne(full as never);
     return full;
   }
-  async insertMany(docs: Insert<T>[]): Promise<T[]> {
+  async insertMany(docs: Insert<T>[], options?: BulkWriteOptions): Promise<T[]> {
     if (docs.length === 0) return [];
     const full = docs.map(
       (d) => ({ ...d, _id: d._id ?? newId(), tenantId: this.tenantId }) as unknown as T,
     );
-    await this.col.insertMany(full as never[]);
+    await this.col.insertMany(full as never[], options);
     return full;
   }
   updateOne(filter: Filter<T>, update: UpdateFilter<T>, options?: UpdateOptions) {
@@ -244,6 +245,8 @@ export class TenantDb {
       communities: c('communities'),
       community_members: c('community_members'),
       community_links: c('community_links'),
+      insight_events: c('insight_events'),
+      insight_subjects: c('insight_subjects'),
     };
   }
 }

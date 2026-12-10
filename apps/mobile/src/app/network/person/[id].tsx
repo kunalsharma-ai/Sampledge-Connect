@@ -25,6 +25,7 @@ import {
   withPendingRelationship,
 } from '../../../lib/network';
 import { confirmThen } from '../../../lib/confirm';
+import { trackProfileLink } from '../../../lib/insights';
 import type { NetworkScope } from '../../../lib/networkSpace';
 import { useWorkspace } from '../../../state/AppProvider';
 import { useNet, useNetPending } from '../../../state/useNetwork';
@@ -166,7 +167,10 @@ export default function NetworkPerson() {
               title="Message"
               icon="chatbubble-outline"
               busy={opening}
-              onPress={() => void message(p.userId)}
+              onPress={() => {
+                trackProfileLink(p.userId, 'message');
+                void message(p.userId);
+              }}
             />
           ) : null}
           {r.connection === 'incoming' && (r.requestId ?? incoming?.requestId) ? (

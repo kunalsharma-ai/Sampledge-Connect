@@ -142,6 +142,8 @@ import { NetworkPolicyService } from './network/network-policy.service.js';
 import { NetworkGate } from './network/network-gate.js';
 import { NetworkRules } from './network/network-rules.js';
 import { NetworkService } from './network/network.service.js';
+import { InsightsService } from './insights/insights.service.js';
+import { InsightsController } from './insights/insights.controller.js';
 import { ModerationService } from './network/moderation.service.js';
 import { StatusService } from './network/status.service.js';
 import { CommunitiesService } from './network/communities.service.js';
@@ -224,6 +226,7 @@ export class AppModule {
         NetworkAdminController,
         NetworkController,
         NetworkModerationController,
+        InsightsController,
         MinutesController,
         PlatformController,
       ],
@@ -302,6 +305,7 @@ export class AppModule {
         NetworkGate,
         NetworkRules,
         NetworkService,
+        InsightsService,
         StatusService,
         CommunitiesService,
         ModerationService,

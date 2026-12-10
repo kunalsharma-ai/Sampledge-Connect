@@ -1087,6 +1087,8 @@ export interface TenantCollections {
   communities: CommunityDoc;
   community_members: CommunityMemberDoc;
   community_links: CommunityLinkDoc;
+  insight_events: InsightEventDoc;
+  insight_subjects: InsightSubjectDoc;
 }
 
 // ─── SampConnect Network (only ever stored in the network tenant) ──────────────
@@ -1370,4 +1372,36 @@ export interface ScanSavedDoc extends TenantOwned {
   saved: boolean;
   scannedAt: Date;
   count: number;
+}
+
+// ─── Analytics & Insights (network tenant; docs/insights.md) ─────────────────
+
+/** One recorded activity on someone's profile or content. Never deleted: history for insights. */
+export interface InsightEventDoc extends TenantOwned {
+  /** Whose profile or content it is. */
+  ownerId: string;
+  kind: import('@sampledge/contracts').InsightEventKind;
+  subjectType: import('@sampledge/contracts').InsightSubjectType;
+  subjectId: string;
+  /** Who did it; null for anonymous visitors of public pages. Never shown to the owner. */
+  actorId: string | null;
+  /** 1 normally, -1 to undo (an unlike), seconds for video watch time. */
+  value: number;
+  meta: { reaction?: string; link?: string; network?: string; format?: string } | null;
+  at: Date;
+  /** Dedupe key: unique per tenant, so a repeated event is stored once. */
+  key: string;
+  source: 'live' | 'client' | 'backfill';
+}
+
+/** A post or status as insights remember it, so its numbers outlive expiry or deletion. */
+export interface InsightSubjectDoc extends TenantOwned {
+  subjectType: 'post' | 'status';
+  subjectId: string;
+  ownerId: string;
+  format: string;
+  /** First 140 characters; blanked when the owner deletes it. */
+  text: string;
+  createdAt: Date;
+  deletedAt: Date | null;
 }

@@ -307,6 +307,8 @@ export interface ApiTransport {
   chatExportAccess(conversationId: string): Promise<ChatExportAccess>;
   /** Saves the conversation as PDF, Word or text on this device; returns where. */
   exportChat(conversationId: string, req: ChatExportRequest, fileName: string): Promise<string>;
+  /** Analytics & Insights report (PDF, Excel or CSV) for a query string; returns the file. */
+  insightsReport(query: string, fileName: string): Promise<string>;
   activeCalls(): Promise<Call[]>;
   getCall(callId: string): Promise<Call>;
   startCall(conversationId: string, media: CallMedia): Promise<CallJoinResponse>;
@@ -975,6 +977,10 @@ export class HttpTransport implements ApiTransport {
       `/v1/conversations/${encodeURIComponent(conversationId)}/export`,
       undefined,
     );
+  }
+
+  insightsReport(query: string, fileName: string): Promise<string> {
+    return this.document(`/v1/network/insights/report?${query}`, 'GET', undefined, fileName);
   }
 
   exportChat(conversationId: string, req: ChatExportRequest, fileName: string): Promise<string> {
@@ -1864,6 +1870,7 @@ export class NoServerTransport implements ApiTransport {
   downloadMinutes = async (): Promise<string> => this.fail();
   chatExportAccess = async (): Promise<ChatExportAccess> => this.fail();
   exportChat = async (): Promise<string> => this.fail();
+  insightsReport = async (): Promise<string> => this.fail();
   lobbyDecision = async (): Promise<Call> => this.fail();
   guestLink = async (): Promise<{ url: string }> => this.fail();
   resendGuestInvite = async (): Promise<void> => this.fail();

@@ -87,6 +87,7 @@ const SCOPE_PATHS: Record<Scope, RegExp> = {
   communities: /^\/v1\/network\/communit/,
   invites: /^\/v1\/network\/invites/,
   reports: /^\/v1\/network\/communities\/[^/]+\/reports/,
+  insights: /^\/v1\/network\/insights/,
 };
 
 export function NetworkProvider({ children }: { children: React.ReactNode }) {

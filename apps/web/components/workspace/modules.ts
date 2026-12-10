@@ -23,6 +23,7 @@ import {
   Settings,
   ShieldCheck,
   Crown,
+  TrendingUp,
   LifeBuoy,
   CircleUserRound,
   QrCode,
@@ -57,7 +58,8 @@ export type ModuleId =
   | 'communities'
   | 'help'
   | 'profile'
-  | 'scan-profile';
+  | 'scan-profile'
+  | 'insights';
 
 export interface ModuleDef {
   id: ModuleId;
@@ -93,6 +95,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'search', label: 'Universal Search', icon: Search, built: true },
   { id: 'ai', label: 'AI Assistant', icon: Bot, built: true },
   { id: 'analytics', label: 'Analytics', icon: ChartNoAxesCombined, built: true },
+  { id: 'insights', label: 'Analytics & Insights', icon: TrendingUp, built: true },
   { id: 'integrations', label: 'Integrations', icon: Plug, built: true, adminOnly: true },
   { id: 'branding', label: 'Branding', icon: Palette, built: true, adminOnly: true },
   { id: 'billing', label: 'Billing', icon: CreditCard, built: true, adminOnly: true },
@@ -111,6 +114,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
+  { id: 'insights', label: 'Analytics & Insights', icon: TrendingUp, built: true },
   { id: 'notifications', label: 'Notifications', icon: Bell, built: true },
   { id: 'saved', label: 'Saved', icon: Bookmark, built: true },
   { id: 'help', label: 'Help', icon: LifeBuoy, built: true },

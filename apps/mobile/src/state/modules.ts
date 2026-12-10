@@ -147,6 +147,14 @@ export const MODULES: ModuleEntry[] = [
     summary: 'Workspace and engagement insights.',
   },
   {
+    key: 'insights',
+    title: 'Analytics & Insights',
+    icon: 'trending-up-outline',
+    status: 'available',
+    href: '/insights',
+    summary: 'Your followers, reach and engagement, in both accounts.',
+  },
+  {
     key: 'integrations',
     title: 'Integrations',
     icon: 'extension-puzzle-outline',

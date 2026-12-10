@@ -121,6 +121,8 @@ import { SearchScreen } from './search-screen';
 import { HomeScreen } from './home-screen';
 import { FilesScreen } from './files-screen';
 import { AnalyticsScreen } from './analytics-screen';
+import { InsightsScreen } from '../insights/insights-screen';
+import { InsightsBeacon } from '@/lib/insights';
 import { apiRequest } from '@/lib/api';
 import { ConversationWorkProvider } from './work-cards';
 import { CreateTaskDialog, RequestApprovalDialog, type WorkSource } from './work-dialogs';
@@ -661,6 +663,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
             inCall={callLive}
             />
             {network ? <NetworkRequestCount onCount={setRequestCount} /> : null}
+          {network ? <InsightsBeacon /> : null}
 
             <div className="flex min-w-0 flex-1 flex-col">
               <TopBar
@@ -713,6 +716,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   />
                 ) : module === 'communities' && network ? (
                   <CommunitiesScreen onOpenConversation={openConversation} />
+          ) : module === 'insights' ? (
+            network ? (
+              <InsightsScreen />
+            ) : (
+              // Work space: its own cache and live refresh for the linked network profile.
+              <NetworkProvider>
+                <InsightsScreen workSpace />
+              </NetworkProvider>
+            )
                 ) : module === 'home' ? (
                   <HomeScreen
                     me={me}

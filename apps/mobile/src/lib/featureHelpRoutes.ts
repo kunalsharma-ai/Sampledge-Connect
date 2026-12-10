@@ -33,6 +33,7 @@ export const ROUTE_HELP: Record<string, FeatureHelpId> = {
   'chat-background': 'chat-background',
   'network/invite': 'network-people',
   'network/profile': 'network',
+  insights: 'insights',
   'network/communities/index': 'communities',
   'network/status/new': 'status-updates',
   'admin/index': 'admin',
