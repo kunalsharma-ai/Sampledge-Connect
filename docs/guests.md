@@ -32,6 +32,43 @@ mail goes through **your SMTP server**, media through your self-hosted LiveKit (
 Guests see only the meeting's title, agenda, time, organizer name and organization name. They
 don't see other attendees' or guests' emails, the conversation's history or files.
 
+## Guest link (anyone with the link)
+
+Every meeting also has one **guest link** to send to people outside your organization by any
+channel (WhatsApp, email, a booking confirmation, a CRM note): `PUBLIC_WEB_URL/join/m/<token>`.
+A recurring meeting has one link for the whole series; it always opens the meeting that is on
+now or next.
+
+- **Where**: meeting details → **Guest link** (Copy, on/off, Ask for an email code, New link);
+  the calendar's details panel → **Copy guest link**; phone: the meeting's Calendar card →
+  **Share guest link**. Attendees can copy it; only the organizer can change it.
+- **What the guest does**: opens the link (no account, no app), sees the meeting, types their
+  name and email, enters the **one-time 6-digit code** emailed to them (10 minutes, 5 tries, new
+  code on request), and lands on their own guest page `/join/<token>`: camera and mic check,
+  **Ask to join**, the lobby, then the voice or video call once someone in it admits them.
+- **Verification**: on by default. It needs email (Integrations → Email (SMTP)); without email
+  the link still works with name and email only, and the meeting details say so. The organizer
+  can turn codes off for a meeting.
+- A guest who joined through the link becomes a normal guest of the meeting ("via link",
+  "email verified" on the guest record), gets the usual invitation email with the calendar file
+  when email is set up, and shows in **People & RSVP**.
+- **Refused**: people with an account in the organization (they sign in instead); an email that
+  was invited personally, unless the code proves it's theirs (then they get their own link);
+  cancelled or ended meetings.
+- **New link** makes the old one stop working at once; turning the link **off** makes it a 404.
+  Guests who already joined keep their personal links.
+- Rate limits: the page shares `guest_link`; codes are limited to 5 an hour per email and link
+  (`guest_code_email`) and 30 an hour per IP (`guest_code_ip`).
+
+API: `GET|PATCH /v1/meetings/:id/guest-link` (`{ url, enabled, verifyEmail, emailEnabled,
+canManage }`; PATCH `{ enabled?, verifyEmail?, reset? }`, organizer only). Public:
+`GET /v1/guest-link/:token` (`OpenInviteView`), `POST /v1/guest-link/:token/code`
+(`{ name, email }`), `POST /v1/guest-link/:token/join` (`{ name, email, code? }` → `{ token, url }`).
+
+Before this, **Copy meeting link** in the calendar copied the in-app address (`/app?meeting=…`,
+which asks outsiders to sign in) or, for a booked meeting, the client's own personal link
+(anyone you forwarded it to joined as that client). It now copies the guest link.
+
 ## Meeting chat
 
 Everyone in a call, guests included, can open **Chat** in the call controls. Messages go into

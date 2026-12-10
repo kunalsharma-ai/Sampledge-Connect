@@ -135,7 +135,7 @@ export class GuestsService {
     );
   }
 
-  private loadSeries(tenantId: string, seriesId: string) {
+  loadSeries(tenantId: string, seriesId: string) {
     return this.db.for(tenantId).meeting_series.findOne({ _id: seriesId });
   }
 
@@ -258,13 +258,13 @@ export class GuestsService {
     while (this.pending.size) await Promise.allSettled([...this.pending]);
   }
 
-  private track(p: Promise<void>) {
+  track(p: Promise<void>) {
     const job = p.catch((e) => this.log.warn(`guest email job failed: ${String(e)}`));
     this.pending.add(job);
     void job.finally(() => this.pending.delete(job));
   }
 
-  private async organizer(tenantId: string, meeting: MeetingDoc) {
+  async organizer(tenantId: string, meeting: MeetingDoc) {
     const [user, tenant, from] = await Promise.all([
       this.db
         .for(tenantId)
@@ -320,7 +320,7 @@ export class GuestsService {
     });
   }
 
-  private summary(s: MeetingSeriesDoc) {
+  summary(s: MeetingSeriesDoc) {
     return describeRecurrence(s.recurrence, s.anchorStartsAt.toISOString(), s.timeZone);
   }
 
@@ -414,7 +414,7 @@ export class GuestsService {
 
   // ---------- the guest's side (public, authenticated by the link) ----------
 
-  private window(m: MeetingDoc) {
+  window(m: MeetingDoc) {
     return {
       opens: new Date(m.startsAt.getTime() - GUEST_EARLY_JOIN_MINUTES * 60_000),
       closes: new Date(m.endsAt.getTime() + GUEST_LATE_JOIN_MINUTES * 60_000),

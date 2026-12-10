@@ -8,7 +8,9 @@ import type {
   FindTimesRequest,
   FindTimesResponse,
   Meeting,
+  MeetingGuestLink,
   MeetingReminderEvent,
+  UpdateMeetingGuestLink,
   SeriesScope,
   UpdateMeetingRequest,
   WorkingHours,
@@ -55,6 +57,10 @@ export function useMeetingsApi() {
       ) => req<Meeting>('POST', `/v1/meetings/${id}/rsvp`, { response, scope }),
       guestLink: (id: string, guestId: string) =>
         req<{ url: string }>('GET', `/v1/meetings/${id}/guests/${guestId}/link`),
+      /** The meeting's shareable guest link (anyone outside the organization). */
+      meetingLink: (id: string) => req<MeetingGuestLink>('GET', `/v1/meetings/${id}/guest-link`),
+      updateMeetingLink: (id: string, body: UpdateMeetingGuestLink) =>
+        req<MeetingGuestLink>('PATCH', `/v1/meetings/${id}/guest-link`, body),
       resendGuest: (id: string, guestId: string) =>
         req<Meeting>('POST', `/v1/meetings/${id}/guests/${guestId}/resend`),
       findTimes: (body: FindTimesRequest) =>
