@@ -1,0 +1,750 @@
+import { Injectable } from '@nestjs/common';
+import {
+  AddOnInputSchema,
+  AssignAddOnsSchema,
+  AssignPersonalPlanSchema,
+  CustomFeatureCreateSchema,
+  FeatureInputSchema,
+  FeatureRulesSchema,
+  OverrideInputSchema,
+  PlanEntitlementsInputSchema,
+  TENANT_ROLES,
+  tenantCan,
+  type AccountEntitlements,
+  type AddOn,
+  type CatalogueFeature,
+  type EffectiveFeature,
+  type EntitlementOverride,
+  type FeatureRules,
+  type StudioPlan,
+} from '@sampledge/contracts';
+import { AppError, forbidden, notFound, parse } from '../common/errors.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import type { AddOnDoc, BillingPlanDoc, EntitlementOverrideDoc } from '../database/documents.js';
+import { newId, TenantDb } from '../database/tenant-db.js';
+import { PlatformAdmins } from '../platform/platform-admins.js';
+import { PlatformAudit } from '../platform/platform-audit.service.js';
+import { NetworkTenant } from '../network/network-tenant.js';
+import { EntitlementsService } from './entitlements.service.js';
+import { windowFor, type CatalogueEntry } from './resolve.js';
+
+const LIVE = ['trialing', 'active', 'past_due'];
+
+/**
+ * The super admin side of entitlements (docs/entitlements.md): the feature catalogue, each
+ * plan's features and limits, add-ons, overrides for one workspace or person, and personal
+ * plans. Also the workspace owner's restrictions for their roles and members.
+ */
+@Injectable()
+export class EntitlementsAdminService {
+  constructor(
+    private readonly db: TenantDb,
+    private readonly engine: EntitlementsService,
+    private readonly operators: PlatformAdmins,
+    private readonly audit: PlatformAudit,
+    private readonly network: NetworkTenant,
+  ) {}
+
+  // ─── catalogue ────────────────────────────────────────────────────────────
+
+  async features(ctx: TenantContext): Promise<CatalogueFeature[]> {
+    await this.operators.assert(ctx, 'overview.view');
+    const [cat, plans, rows] = await Promise.all([
+      this.engine.catalogue(),
+      this.db.billingPlans.find({}, { projection: { rules: 1 } }).toArray(),
+      this.db.featureCatalogue.find({}, { projection: { updatedAt: 1 } }).toArray(),
+    ]);
+    const since = new Date(Date.now() - 30 * 86_400_000);
+    const days: string[] = [];
+    for (let d = new Date(since); d <= new Date(); d = new Date(d.getTime() + 86_400_000))
+      days.push(windowFor('day', null, d).key);
+    const adoption = await this.db.raw
+      .collection('usage_counters')
+      .aggregate<{ _id: string; users: number; uses: number }>([
+        { $match: { window: { $in: days }, subject: { $regex: '^u:' }, unit: 'uses' } },
+        {
+          $group: {
+            _id: '$feature',
+            people: { $addToSet: { $concat: ['$tenantId', '$subject'] } },
+            uses: { $sum: '$amount' },
+          },
+        },
+        { $project: { users: { $size: '$people' }, uses: 1 } },
+      ])
+      .toArray();
+    const ad = new Map(adoption.map((a) => [a._id, a]));
+    const updated = new Map(rows.map((r) => [r._id, r.updatedAt]));
+    return cat.map((f) => {
+      const counts = { on: 0, locked: 0, off: 0 };
+      for (const p of plans) {
+        const r = (p.rules ?? {})[f.key] as { access?: 'on' | 'locked' | 'off' } | undefined;
+        counts[r?.access ?? 'on']++;
+      }
+      return {
+        ...f,
+        plans: counts,
+        usersLast30Days: ad.get(f.key)?.users ?? 0,
+        usesLast30Days: ad.get(f.key)?.uses ?? 0,
+        updatedAt: updated.get(f.key)?.toISOString() ?? null,
+      };
+    });
+  }
+
+  async addFeature(ctx: TenantContext, body: unknown, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const input = parse(CustomFeatureCreateSchema, body);
+    if ((await this.engine.catalogue()).some((f) => f.key === input.key))
+      throw new AppError('CONFLICT', 'A feature with this key already exists.');
+    await this.checkDeps(input.dependsOn, input.key);
+    const now = new Date();
+    await this.db.featureCatalogue.insertOne({
+      _id: input.key,
+      custom: true,
+      label: input.label,
+      category: input.category,
+      description: input.description,
+      audiences: input.audiences,
+      units: input.units,
+      dependsOn: input.dependsOn,
+      rollout: input.rollout,
+      addOnPrice: input.addOnPrice,
+      createdAt: now,
+      updatedAt: now,
+      updatedBy: ctx.userId,
+    });
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_feature_added',
+      target: { type: 'feature', id: input.key, label: input.label },
+      ip,
+    });
+    await this.engine.bump('catalogue');
+    return this.feature(ctx, input.key);
+  }
+
+  async updateFeature(ctx: TenantContext, key: string, body: unknown, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const input = parse(FeatureInputSchema, body);
+    const current = (await this.engine.catalogue()).find((f) => f.key === key);
+    if (!current) throw notFound('Feature');
+    await this.checkDeps(input.dependsOn, key);
+    const now = new Date();
+    // Built-in features keep their category, audiences, units and dependencies (code relies on them).
+    const set = current.builtIn
+      ? {
+          label: input.label,
+          description: input.description,
+          rollout: input.rollout,
+          addOnPrice: input.addOnPrice,
+        }
+      : {
+          label: input.label,
+          description: input.description,
+          category: input.category,
+          audiences: input.audiences,
+          units: input.units,
+          dependsOn: input.dependsOn,
+          rollout: input.rollout,
+          addOnPrice: input.addOnPrice,
+        };
+    await this.db.featureCatalogue.updateOne(
+      { _id: key },
+      {
+        $set: { ...set, updatedAt: now, updatedBy: ctx.userId },
+        $setOnInsert: { custom: !current.builtIn, createdAt: now },
+      },
+      { upsert: true },
+    );
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_feature_changed',
+      target: { type: 'feature', id: key, label: input.label },
+      metadata: {
+        rollout: input.rollout,
+        before: { rollout: current.rollout, label: current.label },
+      },
+      ip,
+    });
+    await this.engine.bump('catalogue');
+    return this.feature(ctx, key);
+  }
+
+  /** Custom features only. Plans and add-ons stop mentioning it. */
+  async removeFeature(ctx: TenantContext, key: string, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const row = await this.db.featureCatalogue.findOne({ _id: key });
+    if (!row?.custom)
+      throw new AppError(
+        'CONFLICT',
+        'Built-in features can’t be deleted. Switch it off everywhere, or turn it off in each plan.',
+      );
+    await this.db.featureCatalogue.deleteOne({ _id: key });
+    await this.db.billingPlans.updateMany({}, { $unset: { [`rules.${key}`]: '' } } as never);
+    await this.db.addOns.updateMany({}, { $unset: { [`rules.${key}`]: '' } } as never);
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_feature_removed',
+      target: { type: 'feature', id: key, label: row.label ?? key },
+      ip,
+    });
+    await this.engine.bump('catalogue');
+    return { removed: true };
+  }
+
+  private async feature(ctx: TenantContext, key: string) {
+    return (await this.features(ctx)).find((f) => f.key === key)!;
+  }
+
+  private async checkDeps(deps: string[], self: string) {
+    const keys = new Set((await this.engine.catalogue()).map((f) => f.key));
+    for (const d of deps) {
+      if (d === self) throw new AppError('VALIDATION_FAILED', 'A feature can’t depend on itself.');
+      if (!keys.has(d)) throw new AppError('VALIDATION_FAILED', `Unknown feature: ${d}`);
+    }
+  }
+
+  /** Rules may only name known features, units they count and the plan's audience. */
+  private async cleanRules(rules: FeatureRules): Promise<FeatureRules> {
+    const cat = new Map((await this.engine.catalogue()).map((f) => [f.key, f]));
+    for (const [key, r] of Object.entries(rules)) {
+      const f = cat.get(key);
+      if (!f) throw new AppError('VALIDATION_FAILED', `Unknown feature: ${key}`);
+      for (const l of r.limits)
+        if (!f.units.includes(l.unit))
+          throw new AppError('VALIDATION_FAILED', `${f.label} can’t be limited in ${l.unit}.`);
+    }
+    return rules;
+  }
+
+  // ─── plans ────────────────────────────────────────────────────────────────
+
+  async plans(ctx: TenantContext): Promise<StudioPlan[]> {
+    await this.operators.assert(ctx, 'billing.manage');
+    const rows = await this.db.billingPlans
+      .find({}, { sort: { sortOrder: 1, monthlyPerSeat: 1 } })
+      .toArray();
+    const [subs, personal] = await Promise.all([
+      this.db.raw
+        .collection('billing_subscriptions')
+        .aggregate<{ _id: string; n: number }>([
+          { $match: { status: { $in: LIVE } } },
+          { $group: { _id: '$planId', n: { $sum: 1 } } },
+        ])
+        .toArray(),
+      this.db.raw
+        .collection('personal_plans')
+        .aggregate<{ _id: string; n: number }>([
+          { $match: { planId: { $ne: null } } },
+          { $group: { _id: '$planId', n: { $sum: 1 } } },
+        ])
+        .toArray(),
+    ]);
+    const count = new Map<string, number>();
+    for (const s of [...subs, ...personal]) count.set(s._id, (count.get(s._id) ?? 0) + s.n);
+    return rows.map((p) => toStudio(p, count.get(p._id) ?? 0));
+  }
+
+  async setPlanEntitlements(ctx: TenantContext, planId: string, body: unknown, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const input = parse(PlanEntitlementsInputSchema, body);
+    const plan = await this.db.billingPlans.findOne({ _id: planId });
+    if (!plan) throw notFound('Plan');
+    const rules = await this.cleanRules(input.rules);
+    if (input.isDefault)
+      await this.db.billingPlans.updateMany(
+        {
+          _id: { $ne: planId },
+          audience: input.audience === 'workspace' ? { $in: ['workspace', null] } : 'personal',
+        } as never,
+        { $set: { isDefault: false } },
+      );
+    await this.db.billingPlans.updateOne(
+      { _id: planId },
+      {
+        $set: {
+          audience: input.audience,
+          isDefault: input.isDefault,
+          highlight: input.highlight,
+          color: input.color,
+          rules,
+          updatedAt: new Date(),
+          updatedBy: ctx.userId,
+        },
+      },
+    );
+    const locked = Object.values(rules).filter((r) => r.access !== 'on').length;
+    const limited = Object.values(rules).filter((r) => r.limits.length > 0).length;
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_entitlements_changed',
+      target: { type: 'plan', id: planId, label: plan.name },
+      metadata: { audience: input.audience, isDefault: input.isDefault, locked, limited },
+      ip,
+    });
+    await this.engine.bump('plan');
+    return (await this.plans(ctx)).find((p) => p.planId === planId)!;
+  }
+
+  async duplicatePlan(ctx: TenantContext, planId: string, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const plan = await this.db.billingPlans.findOne({ _id: planId });
+    if (!plan) throw notFound('Plan');
+    const id = newId();
+    await this.db.billingPlans.insertOne({
+      ...plan,
+      _id: id,
+      name: `${plan.name} (copy)`.slice(0, 60),
+      isDefault: false,
+      public: false,
+      updatedAt: new Date(),
+      updatedBy: ctx.userId,
+    });
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_duplicated',
+      target: { type: 'plan', id, label: plan.name },
+      ip,
+    });
+    await this.engine.bump('plan');
+    return (await this.plans(ctx)).find((p) => p.planId === id)!;
+  }
+
+  /** Only plans nobody is on can be deleted; otherwise switch them off (Active). */
+  async deletePlan(ctx: TenantContext, planId: string, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const plan = await this.db.billingPlans.findOne({ _id: planId });
+    if (!plan) throw notFound('Plan');
+    const [subs, personal] = await Promise.all([
+      this.db.raw.collection('billing_subscriptions').countDocuments({ planId }),
+      this.db.raw.collection('personal_plans').countDocuments({ planId }),
+    ]);
+    if (subs + personal > 0)
+      throw new AppError(
+        'CONFLICT',
+        `${subs + personal} account${subs + personal === 1 ? ' is' : 's are'} on this plan. Move them to another plan first, or untick Active to stop offering it.`,
+      );
+    await this.db.billingPlans.deleteOne({ _id: planId });
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_deleted',
+      target: { type: 'plan', id: planId, label: plan.name },
+      ip,
+    });
+    await this.engine.bump('plan');
+    return { removed: true };
+  }
+
+  // ─── add-ons ──────────────────────────────────────────────────────────────
+
+  async addOns(ctx: TenantContext): Promise<AddOn[]> {
+    await this.operators.assert(ctx, 'orgs.view');
+    return (await this.db.addOns.find({}, { sort: { audience: 1, price: 1 } }).toArray()).map(
+      toAddOn,
+    );
+  }
+
+  async saveAddOn(ctx: TenantContext, id: string | null, body: unknown, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const input = parse(AddOnInputSchema, body);
+    const rules = await this.cleanRules(input.rules);
+    if (id && !(await this.db.addOns.findOne({ _id: id }))) throw notFound('Add-on');
+    const addOnId = id ?? newId();
+    await this.db.addOns.updateOne(
+      { _id: addOnId },
+      { $set: { ...input, rules, updatedAt: new Date(), updatedBy: ctx.userId } },
+      { upsert: true },
+    );
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_addon_saved',
+      target: { type: 'addon', id: addOnId, label: input.name },
+      metadata: { price: input.price, currency: input.currency, interval: input.interval },
+      ip,
+    });
+    await this.engine.bump('plan');
+    return toAddOn((await this.db.addOns.findOne({ _id: addOnId }))!);
+  }
+
+  async removeAddOn(ctx: TenantContext, id: string, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const a = await this.db.addOns.findOne({ _id: id });
+    if (!a) throw notFound('Add-on');
+    await this.db.addOns.deleteOne({ _id: id });
+    await this.db.raw
+      .collection('billing_subscriptions')
+      .updateMany({}, { $pull: { addOns: { addOnId: id } } } as never);
+    await this.db.raw
+      .collection('personal_plans')
+      .updateMany({}, { $pull: { addOns: { addOnId: id } } } as never);
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_addon_removed',
+      target: { type: 'addon', id, label: a.name },
+      ip,
+    });
+    await this.engine.bump('plan');
+    return { removed: true };
+  }
+
+  // ─── one workspace or person ──────────────────────────────────────────────
+
+  async account(
+    ctx: TenantContext,
+    tenantId: string,
+    userId: string | null,
+  ): Promise<AccountEntitlements> {
+    await this.operators.assert(ctx, 'orgs.view');
+    const tenant = await this.db.tenants.findOne({ _id: tenantId }, { projection: { _id: 1 } });
+    if (!tenant) throw notFound('Organization');
+    const t = this.db.for(tenantId);
+    // A workspace is looked at as its owner sees it (no owner restrictions apply to owners).
+    let subjectId = userId;
+    if (!subjectId) {
+      const owner = await t.memberships.findOne({ role: 'owner' }, { projection: { userId: 1 } });
+      subjectId = owner?.userId ?? 'none';
+    }
+    const subjectCtx = {
+      tenantId,
+      userId: subjectId,
+      role: userId ? await this.roleOf(tenantId, userId) : ('owner' as const),
+    };
+    const src = await this.engine.planFor(tenantId, subjectId);
+    const overrides = await t.entitlement_overrides.find({}).toArray();
+    const own = overrides.find((o) =>
+      userId
+        ? o.by === 'platform' && o.subject === 'member' && o.subjectId === userId
+        : o.by === 'platform' && o.subject === 'workspace',
+    );
+    const ids = userId
+      ? ((await t.personal_plans.findOne({ userId }))?.addOns ?? [])
+      : ((await t.billing_subscriptions.findOne({}))?.addOns ?? []);
+    const addOnDocs = ids.length
+      ? await this.db.addOns.find({ _id: { $in: ids.map((i) => i.addOnId) } }).toArray()
+      : [];
+    const { rules } = await this.engine.rules(subjectCtx);
+    const effective: Record<string, EffectiveFeature> = {};
+    for (const [key, r] of Object.entries(rules)) {
+      const limits = await Promise.all(
+        r.limits.map((l) => this.engine.limitUsage(subjectCtx, key, l)),
+      );
+      effective[key] = {
+        key,
+        access: r.access,
+        reason: r.reason,
+        beta: r.beta,
+        limits,
+        allow: r.allow,
+        warning: limits.some((l) => l.amount > 0 && l.used >= l.amount * 0.8),
+        exhausted: limits.some((l) => l.remaining <= 0),
+      };
+    }
+    return {
+      audience: src.audience,
+      plan: src.plan ? { planId: src.plan._id, name: src.plan.name } : null,
+      source: src.source,
+      addOns: addOnDocs.map((a) => ({
+        addOnId: a._id,
+        name: a.name,
+        quantity: ids.find((i) => i.addOnId === a._id)?.quantity ?? 1,
+      })),
+      override: own ? toOverride(own) : null,
+      restrictions: overrides.filter((o) => o.by === 'workspace').map(toOverride),
+      effective,
+    };
+  }
+
+  private async roleOf(tenantId: string, userId: string) {
+    const m = await this.db
+      .for(tenantId)
+      .memberships.findOne({ userId }, { projection: { role: 1 } });
+    return m?.role ?? 'member';
+  }
+
+  /** A super admin's override for a workspace (userId null) or one person. Empty rules clear it. */
+  async setOverride(
+    ctx: TenantContext,
+    tenantId: string,
+    userId: string | null,
+    body: unknown,
+    ip: string | null,
+  ) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const input = parse(OverrideInputSchema, body);
+    const tenant = await this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1 } });
+    if (!tenant) throw notFound('Organization');
+    const rules = await this.cleanRules(input.rules);
+    await this.writeOverride(
+      ctx,
+      tenantId,
+      userId ? 'member' : 'workspace',
+      userId,
+      'platform',
+      rules,
+      input.note,
+    );
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_override_changed',
+      tenantId,
+      target: { type: userId ? 'person' : 'tenant', id: userId ?? tenantId, label: tenant.name },
+      metadata: { features: Object.keys(rules).length, note: input.note },
+      ip,
+      orgAction: 'billing.features_changed_by_sampconnect',
+    });
+    await this.engine.bump('override', tenantId);
+    return this.account(ctx, tenantId, userId);
+  }
+
+  async setAddOns(
+    ctx: TenantContext,
+    tenantId: string,
+    userId: string | null,
+    body: unknown,
+    ip: string | null,
+  ) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const { addOns } = parse(AssignAddOnsSchema, body);
+    const tenant = await this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1 } });
+    if (!tenant) throw notFound('Organization');
+    const known = await this.db.addOns.countDocuments({
+      _id: { $in: addOns.map((a) => a.addOnId) },
+    });
+    if (known !== new Set(addOns.map((a) => a.addOnId)).size) throw notFound('Add-on');
+    const t = this.db.for(tenantId);
+    if (userId)
+      await t.personal_plans.updateOne(
+        { userId },
+        {
+          $set: { addOns, updatedAt: new Date(), updatedBy: ctx.userId },
+          $setOnInsert: { planId: null, until: null },
+        },
+        { upsert: true },
+      );
+    else
+      await t.billing_subscriptions.updateOne(
+        {},
+        {
+          $set: { addOns, updatedAt: new Date() },
+          $setOnInsert: {
+            planId: null,
+            status: 'none',
+            interval: 'month',
+            seats: 1,
+            trialEndsAt: null,
+            currentPeriodEnd: null,
+            cancelAtPeriodEnd: false,
+            provider: null,
+            stripeCustomerId: null,
+            stripeSubscriptionId: null,
+            stripeItemId: null,
+            trialUsed: false,
+          },
+        },
+        { upsert: true },
+      );
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_addons_assigned',
+      tenantId,
+      target: { type: userId ? 'person' : 'tenant', id: userId ?? tenantId, label: tenant.name },
+      metadata: { addOns },
+      ip,
+    });
+    await this.engine.bump('plan', tenantId);
+    return this.account(ctx, tenantId, userId);
+  }
+
+  /** A personal (SampConnect Network) account's own plan. */
+  async setPersonalPlan(ctx: TenantContext, userId: string, body: unknown, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const input = parse(AssignPersonalPlanSchema, body);
+    const tenantId = await this.network.id();
+    const t = this.db.for(tenantId);
+    const user = await t.users.findOne({ _id: userId }, { projection: { displayName: 1 } });
+    if (!user) throw notFound('Person');
+    if (input.planId) {
+      const plan = await this.db.billingPlans.findOne({ _id: input.planId });
+      if (!plan) throw notFound('Plan');
+      if ((plan.audience ?? 'workspace') !== 'personal')
+        throw new AppError('VALIDATION_FAILED', 'Pick a personal plan for a personal account.');
+    }
+    await t.personal_plans.updateOne(
+      { userId },
+      {
+        $set: {
+          planId: input.planId,
+          until: input.until ? new Date(input.until) : null,
+          updatedAt: new Date(),
+          updatedBy: ctx.userId,
+        },
+        $setOnInsert: { addOns: [] },
+      },
+      { upsert: true },
+    );
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_personal_assigned',
+      target: { type: 'person', id: userId, label: user.displayName },
+      metadata: { planId: input.planId, until: input.until },
+      ip,
+    });
+    await this.engine.bump('plan', tenantId);
+    return this.account(ctx, tenantId, userId);
+  }
+
+  // ─── workspace owners ─────────────────────────────────────────────────────
+
+  /** Administration → Plan & features: the workspace's plan and the owner's restrictions. */
+  async workspace(ctx: TenantContext) {
+    if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
+    const t = this.db.for(ctx.tenantId);
+    const owner = await t.memberships.findOne({ role: 'owner' }, { projection: { userId: 1 } });
+    const ownerCtx = {
+      tenantId: ctx.tenantId,
+      userId: owner?.userId ?? ctx.userId,
+      role: 'owner' as const,
+    };
+    const [{ rules, src }, overrides, catalogue] = await Promise.all([
+      this.engine.rules(ownerCtx),
+      t.entitlement_overrides.find({ by: 'workspace' }).toArray(),
+      this.engine.catalogue(),
+    ]);
+    const effective: Record<string, EffectiveFeature> = {};
+    for (const [key, r] of Object.entries(rules)) {
+      const limits = await Promise.all(
+        r.limits.map((l) => this.engine.limitUsage(ownerCtx, key, l)),
+      );
+      effective[key] = {
+        key,
+        access: r.access,
+        reason: r.reason,
+        beta: r.beta,
+        limits,
+        allow: r.allow,
+        warning: limits.some((l) => l.amount > 0 && l.used >= l.amount * 0.8),
+        exhausted: limits.some((l) => l.remaining <= 0),
+      };
+    }
+    return {
+      plan: src.plan,
+      features: catalogue.filter((f) => f.audiences.includes('workspace')).map(stripEntry),
+      effective,
+      restrictions: overrides.map(toOverride),
+    };
+  }
+
+  /** Owners narrow features for a role or one member, never beyond the plan. */
+  async setRestriction(
+    ctx: TenantContext,
+    subject: 'role' | 'member',
+    subjectId: string,
+    body: unknown,
+  ) {
+    if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
+    if (
+      subject === 'role' &&
+      (!(TENANT_ROLES as readonly string[]).includes(subjectId) || subjectId === 'owner')
+    )
+      throw new AppError('VALIDATION_FAILED', 'Pick admin, member or guest.');
+    if (
+      subject === 'member' &&
+      !(await this.db.for(ctx.tenantId).memberships.findOne({ userId: subjectId }))
+    )
+      throw notFound('Member');
+    const input = parse(OverrideInputSchema, body);
+    const rules = parse(FeatureRulesSchema, await this.cleanRules(input.rules));
+    await this.writeOverride(ctx, ctx.tenantId, subject, subjectId, 'workspace', rules, input.note);
+    await this.engine.bump('override', ctx.tenantId);
+    return this.workspace(ctx);
+  }
+
+  private async writeOverride(
+    ctx: TenantContext,
+    tenantId: string,
+    subject: EntitlementOverrideDoc['subject'],
+    subjectId: string | null,
+    by: EntitlementOverrideDoc['by'],
+    rules: FeatureRules,
+    note: string,
+  ) {
+    const t = this.db.for(tenantId);
+    if (Object.keys(rules).length === 0) {
+      await t.entitlement_overrides.deleteMany({ subject, subjectId, by });
+      return;
+    }
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    await t.entitlement_overrides.updateOne(
+      { subject, subjectId, by },
+      {
+        $set: {
+          rules,
+          note,
+          updatedAt: new Date(),
+          updatedBy: ctx.userId,
+          updatedByName: by === 'platform' ? 'SampConnect' : (me?.displayName ?? null),
+        },
+      },
+      { upsert: true },
+    );
+  }
+}
+
+function stripEntry(f: CatalogueEntry) {
+  return f;
+}
+
+function toStudio(p: BillingPlanDoc, subscribers: number): StudioPlan {
+  const rules = FeatureRulesSchema.safeParse(p.rules ?? {});
+  return {
+    planId: p._id,
+    name: p.name,
+    description: p.description,
+    currency: p.currency,
+    monthlyPerSeat: p.monthlyPerSeat,
+    yearlyPerSeat: p.yearlyPerSeat,
+    limits: p.limits,
+    features: p.features,
+    trialDays: p.trialDays,
+    public: p.public,
+    active: p.active,
+    sortOrder: p.sortOrder,
+    updatedAt: p.updatedAt.toISOString(),
+    audience: p.audience ?? 'workspace',
+    isDefault: p.isDefault ?? false,
+    highlight: p.highlight ?? null,
+    color: p.color ?? null,
+    rules: rules.success ? rules.data : {},
+    subscribers,
+  };
+}
+
+function toAddOn(a: AddOnDoc): AddOn {
+  const rules = FeatureRulesSchema.safeParse(a.rules ?? {});
+  return {
+    addOnId: a._id,
+    name: a.name,
+    description: a.description,
+    audience: a.audience,
+    currency: a.currency,
+    price: a.price,
+    interval: a.interval,
+    rules: rules.success ? rules.data : {},
+    active: a.active,
+    updatedAt: a.updatedAt.toISOString(),
+  };
+}
+
+function toOverride(o: EntitlementOverrideDoc): EntitlementOverride {
+  const rules = FeatureRulesSchema.safeParse(o.rules ?? {});
+  return {
+    subject: o.subject,
+    subjectId: o.subjectId,
+    by: o.by,
+    rules: rules.success ? rules.data : {},
+    note: o.note,
+    updatedAt: o.updatedAt.toISOString(),
+    updatedByName: o.updatedByName,
+  };
+}

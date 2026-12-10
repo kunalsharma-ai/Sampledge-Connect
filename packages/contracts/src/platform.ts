@@ -358,6 +358,17 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.activity_retention_changed': 'Changed how long activity is kept',
   'platform.activity_exported': 'Exported activity',
   'platform.moderation_content_policy': 'Changed the Content Studio rules',
+  'platform.plan_entitlements_changed': 'Changed a plan’s features and limits',
+  'platform.plan_deleted': 'Deleted a plan',
+  'platform.plan_duplicated': 'Duplicated a plan',
+  'platform.plan_feature_added': 'Added a feature to the catalogue',
+  'platform.plan_feature_changed': 'Changed a feature in the catalogue',
+  'platform.plan_feature_removed': 'Removed a feature from the catalogue',
+  'platform.plan_addon_saved': 'Saved an add-on',
+  'platform.plan_addon_removed': 'Removed an add-on',
+  'platform.plan_addons_assigned': 'Changed an account’s add-ons',
+  'platform.plan_override_changed': 'Changed a workspace’s or person’s features and limits',
+  'platform.plan_personal_assigned': 'Changed a personal account’s plan',
 };
 
 export function platformAuditLabel(action: string): string {
@@ -388,7 +399,16 @@ export const PLATFORM_AUDIT_AREA_PATTERNS: Record<PlatformAuditArea, RegExp> = {
 
 /** Realtime, to every platform admin: refetch that area of the console. */
 export interface PlatformChangedEvent {
-  area: 'orgs' | 'admins' | 'billing' | 'audit' | 'me' | 'permissions' | 'activity' | 'content';
+  area:
+    | 'orgs'
+    | 'admins'
+    | 'billing'
+    | 'audit'
+    | 'me'
+    | 'permissions'
+    | 'activity'
+    | 'content'
+    | 'entitlements';
   tenantId?: string;
 }
 

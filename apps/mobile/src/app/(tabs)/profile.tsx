@@ -118,6 +118,7 @@ export default function ProfileTab() {
     { icon: 'notifications-outline', title: 'Notifications', href: '/settings/notifications' },
     { icon: 'lock-closed-outline', title: 'Privacy and security', href: '/settings/security' },
     { icon: 'cloud-offline-outline', title: 'Offline and storage', href: '/settings/storage' },
+    { icon: 'diamond-outline', title: 'Plan and usage', href: '/settings/plan' },
   ];
 
   const share = async () => {

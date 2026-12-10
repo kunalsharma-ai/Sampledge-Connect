@@ -13,7 +13,9 @@ import {
   type UpdateOptions,
 } from 'mongodb';
 import type {
+  AddOnDoc,
   BillingPlanDoc,
+  FeatureCatalogueDoc,
   PlatformAdminDoc,
   PlatformAuditDoc,
   PlatformSettingDoc,
@@ -166,6 +168,16 @@ export class TenantDb {
     return this.db.collection<PlatformSettingDoc>('platform_settings');
   }
 
+  /** Global: super admin changes to the feature catalogue, and custom features. */
+  get featureCatalogue(): Collection<FeatureCatalogueDoc> {
+    return this.db.collection<FeatureCatalogueDoc>('feature_catalogue');
+  }
+
+  /** Global: add-ons for plans. */
+  get addOns(): Collection<AddOnDoc> {
+    return this.db.collection<AddOnDoc>('billing_addons');
+  }
+
   get raw(): Db {
     return this.db;
   }
@@ -267,6 +279,9 @@ export class TenantDb {
       post_saves: c('post_saves'),
       post_poll_votes: c('post_poll_votes'),
       post_hashtag_sets: c('post_hashtag_sets'),
+      entitlement_overrides: c('entitlement_overrides'),
+      usage_counters: c('usage_counters'),
+      personal_plans: c('personal_plans'),
     };
   }
 }

@@ -106,6 +106,11 @@ export interface ServerToClientEvents {
   /** Platform admins (super admin console): refetch that area. `me`: your own role changed. */
   'platform:changed': (e: PlatformChangedEvent) => void;
   /**
+   * Plans, the feature catalogue, add-ons or overrides changed, or your usage crossed a warning
+   * (docs/entitlements.md). Refetch GET /v1/me/entitlements (also on reconnect).
+   */
+  'entitlements:changed': (e: { reason: 'plan' | 'catalogue' | 'override' | 'usage' }) => void;
+  /**
    * A module record in this conversation was linked or updated, or someone ran a record action.
    * Sent to the conversation room; clients refetch GET /v1/integrations/records (also on reconnect).
    */

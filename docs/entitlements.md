@@ -1,0 +1,130 @@
+# Plans, features and limits (entitlements)
+
+SampConnect's super admins decide what every plan includes, feature by feature: on, locked
+(shown with an upgrade prompt) or off, how much of it people may use (per day, week, month or
+a custom number of days), and which app icons and colour themes may be picked. Nothing about
+plans is hardcoded in the apps: they read each person's entitlements from the server, and the
+server refuses what a plan doesn't allow.
+
+**Nothing changes until a super admin sets a rule.** With no plan, or a plan that doesn't
+mention a feature, the feature is on and unlimited, exactly as before.
+
+## Two kinds of plans
+
+| Plan                                   | Assigned to                     | Applies to                          |
+| -------------------------------------- | ------------------------------- | ----------------------------------- |
+| **Enterprise** (`audience: workspace`) | A workspace (Super admin → org) | Every member, automatically         |
+| **Social** (`audience: personal`)      | One personal (Network) account  | That person's personal account only |
+
+A person with a work account and a personal account has two independent sets of
+entitlements: the workspace plan never changes their personal experience, and the other way
+round. Personal plans are never offered to workspaces (Billing, checkout and plan assignment
+refuse them).
+
+One plan per audience can be the **default**: everyone of that audience without a plan gets it.
+
+## Where things are
+
+- **Super admin → Features** (feature control centre): every feature by category, whether the
+  server enforces it, how many plans include, lock or turn it off, how many people used it in
+  the last 30 days, and its status: **Live**, **Beta** or **Off everywhere** (wins over every
+  plan). **Add a feature** registers new capabilities (`custom.*`); they become plan options at
+  once and apps read them from entitlements. Custom features can be deleted; built-in ones can
+  only be switched off.
+- **Super admin → Plans & billing → Plan studio**: plan cards (Enterprise / Social), then the
+  chosen plan's features with Included / Locked / Off, limits and choices. **Compare plans**
+  shows every plan side by side. Duplicate, delete (only when nobody is on it), default plan,
+  card label and colour. Prices, seats and trials stay in **Prices, seats and trials**.
+- **Plans & billing → Add-ons**: extras on top of a plan. An add-on unlocks features and adds
+  to matching limits (same unit, period and scope), times its quantity.
+- **Organization page → Features & limits**: the workspace's plan and add-ons, live usage
+  against every limit, the owner's restrictions, and SampConnect's own override for this
+  workspace only (grant a pilot, or take something away). The same exists per person
+  (`/v1/platform/people/:tenantId/:userId/entitlements`).
+- **Settings → Plan & usage** (web) and **Profile → Plan and usage** (phone): your plan, usage
+  meters with what's left and when it resets, and what a higher plan unlocks.
+
+## How a rule is worked out
+
+For each feature, in order:
+
+1. The plan's rule (absent: on, unlimited).
+2. Add-ons: unlock, add to matching limits, widen choice lists.
+3. Super admin overrides (workspace, then person): replace the rule.
+4. Workspace owner restrictions (role, then member): can only narrow (stricter access, extra
+   limits, fewer choices). Owners are never restricted.
+5. Off everywhere wins; a feature also follows the features it depends on.
+
+Rules are cached for 30 seconds per person; every change bumps a version, so all API
+instances recompute on the next request, and `entitlements:changed` tells every affected
+device to refetch (full sync rule).
+
+## Limits and usage
+
+A limit is `{ amount, unit: uses|minutes, period: day|week|month|custom, days, scope:
+member|workspace }`. Several limits can apply at once (for example 20 a day and 200 a month);
+all must have room. `member` gives each person their own allowance, `workspace` is one shared
+pool for the whole workspace.
+
+- Windows are in UTC: days start at midnight, weeks on Monday, months on the 1st; custom
+  windows are consecutive blocks of N days.
+- Uses are counted after the action succeeds (`usage_counters`, kept 400 days after their
+  window). A daily per-person counter is always kept for adoption reports.
+- Call minutes come from the calls themselves (calls the person started, or anyone in the
+  workspace for a shared pool; live calls count up to now). A new call is refused once the
+  minutes are used up; a call already running is not cut off.
+- At 80% and at 100% the person's devices (or the whole workspace, for a shared pool) get
+  `entitlements:changed` with reason `usage`, so meters and warnings update live.
+
+## What the server enforces
+
+Only actions that create or use something are gated; reading is never refused, so nobody loses
+what they already have. The route table is `ROUTE_RULES` in
+`apps/api/src/entitlements/entitlements.interceptor.ts`. Highlights:
+
+| Feature                                   | Gated action                                           |
+| ----------------------------------------- | ------------------------------------------------------ |
+| `calls.voice` / `calls.video`             | Starting a one-to-one call (by `media`)                |
+| `calls.group_voice` / `calls.group_video` | Starting a call in a conversation of three or more     |
+| `calls.recording`, `calls.captions`       | Starting a recording, live captions                    |
+| `messaging.*`                             | Sending, groups, polls, scheduled, reactions, export…  |
+| `social.*`                                | Posts, comments, reactions, reposts, status, requests… |
+| `ai.*`                                    | Assistant, summaries, replies, translate, transcripts  |
+| `personalisation.app_icons`               | Picking an app icon (choice: icon group)               |
+| `personalisation.app_themes`              | Picking an app colour theme (choice: palette)          |
+| `storage.uploads`                         | Starting an upload                                     |
+
+Features marked **In app** (voice notes, screen share, read receipts, presence…) are hidden or
+locked by the apps from `GET /v1/me/entitlements`; **Catalogue** features are listed for plans
+and reports and wired when they ship.
+
+A refusal is `403 FORBIDDEN` with `details: PlanBlockDetails` (`reason: 'plan'`, the feature,
+`kind: locked|limit`, the limit and who can upgrade). The web shows the upgrade prompt for any
+such error; the phone shows an alert that opens Plan & usage.
+
+## API
+
+| Route                                                        | Who                |
+| ------------------------------------------------------------ | ------------------ |
+| `GET /v1/me/entitlements`                                    | Everyone           |
+| `GET /v1/admin/entitlements`                                 | Workspace owner    |
+| `PUT /v1/admin/entitlements/roles/:role` · `members/:id`     | Workspace owner    |
+| `GET/POST /v1/platform/features`, `PUT/DELETE …/:key`        | Billing permission |
+| `GET /v1/platform/plans`                                     | Billing permission |
+| `PUT /v1/platform/plans/:id/entitlements`                    | Billing permission |
+| `POST /v1/platform/plans/:id/duplicate`, `DELETE …/:id`      | Billing permission |
+| `GET/POST /v1/platform/addons`, `PUT/DELETE …/:id`           | Billing permission |
+| `GET/PUT /v1/platform/orgs/:tenantId/entitlements`           | View / billing     |
+| `PUT /v1/platform/orgs/:tenantId/addons`                     | Billing permission |
+| `GET/PUT /v1/platform/people/:tenantId/:userId/entitlements` | View / billing     |
+| `PUT /v1/platform/people/:userId/plan`                       | Billing (personal) |
+
+Every change is in the super admin audit log (Billing area); workspace overrides are also
+written to the organization's own audit log.
+
+## Not yet
+
+- Online payment for personal plans and add-ons (assign them in the console for now; workspace
+  plans pay through Stripe as before).
+- Storage in GB as a limit (the plan's existing storage and recording-hour limits still show
+  in Billing).

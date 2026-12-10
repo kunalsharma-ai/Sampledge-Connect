@@ -1,0 +1,1041 @@
+import { z } from 'zod';
+import type { BillingPlan } from './billing.js';
+
+/**
+ * Feature catalogue and entitlements (docs/entitlements.md).
+ *
+ * Every SampConnect feature is registered here (built in) or by a super admin in the console
+ * (custom, stored in the database). A plan says, per feature, whether it is on, locked (shown
+ * with an upgrade prompt) or off, and its usage limits (per day, week, month or a custom number
+ * of days). Workspace plans apply to every member of the workspace; personal (SampConnect
+ * Network) accounts have their own plans. Nothing about plans is hardcoded in the apps: they
+ * read GET /v1/me/entitlements.
+ *
+ * With no plan, or a plan that doesn't mention a feature, the feature is on and unlimited, so
+ * nobody loses anything until a super admin sets a rule.
+ */
+
+// ─── audiences, categories ──────────────────────────────────────────────────
+
+/** `workspace`: SampConnect Enterprise (work accounts). `personal`: SampConnect Social. */
+export const PLAN_AUDIENCES = ['workspace', 'personal'] as const;
+export type PlanAudience = (typeof PLAN_AUDIENCES)[number];
+export const PLAN_AUDIENCE_INFO: Record<PlanAudience, { label: string; short: string }> = {
+  workspace: { label: 'SampConnect Enterprise (workspaces)', short: 'Workspace' },
+  personal: { label: 'SampConnect Social (personal accounts)', short: 'Personal' },
+};
+
+export const FEATURE_CATEGORIES = [
+  'messaging',
+  'calls',
+  'social',
+  'professional',
+  'workspace',
+  'ai',
+  'personalisation',
+  'notifications',
+  'storage',
+] as const;
+export type FeatureCategory = (typeof FEATURE_CATEGORIES)[number];
+export const FEATURE_CATEGORY_INFO: Record<
+  FeatureCategory,
+  { label: string; description: string; color: string }
+> = {
+  messaging: {
+    label: 'Communication & messaging',
+    description: 'Chats, groups, files, reactions and chat tools',
+    color: '#10b981',
+  },
+  calls: {
+    label: 'Voice, video & meetings',
+    description: 'Calls, group meetings, recording, guests and scheduling',
+    color: '#0ea5e9',
+  },
+  social: {
+    label: 'Social network',
+    description: 'Posts, stories and status, connections, followers and communities',
+    color: '#ec4899',
+  },
+  professional: {
+    label: 'Professional network',
+    description: 'Professional profiles, digital business cards and discovery',
+    color: '#6366f1',
+  },
+  workspace: {
+    label: 'Enterprise collaboration',
+    description: 'Projects, tasks, approvals, calendars and workspace tools',
+    color: '#f59e0b',
+  },
+  ai: {
+    label: 'AI & intelligent services',
+    description: 'Assistant, summaries, transcription, translation and meeting notes',
+    color: '#8b5cf6',
+  },
+  personalisation: {
+    label: 'Personalisation & identity',
+    description: 'App icons, app themes, chat themes, banners and sounds',
+    color: '#f43f5e',
+  },
+  notifications: {
+    label: 'Notifications & discovery',
+    description: 'Push, reminders, celebrations and suggestions',
+    color: '#14b8a6',
+  },
+  storage: {
+    label: 'Files & storage',
+    description: 'Uploads, media and cloud storage',
+    color: '#64748b',
+  },
+};
+
+/** What a limit counts. `uses`: each time; `minutes`: call minutes. */
+export const LIMIT_UNITS = ['uses', 'minutes'] as const;
+export type LimitUnit = (typeof LIMIT_UNITS)[number];
+export const LIMIT_UNIT_LABELS: Record<LimitUnit, string> = { uses: 'times', minutes: 'minutes' };
+
+/** Lists a plan can narrow: which app icons (by group) or app colour themes may be picked. */
+export const FEATURE_CHOICES = ['appIconGroups', 'palettes'] as const;
+export type FeatureChoice = (typeof FEATURE_CHOICES)[number];
+
+/**
+ * How the feature is held to its plan. `server`: the API refuses it (and counts usage).
+ * `app`: the apps read the entitlement and hide or lock it. `catalogue`: listed for plans and
+ * reporting; developers wire it when the feature ships.
+ */
+export type FeatureEnforcement = 'server' | 'app' | 'catalogue';
+
+export interface FeatureDefinition {
+  key: string;
+  label: string;
+  category: FeatureCategory;
+  description: string;
+  audiences: readonly PlanAudience[];
+  /** Units a limit can count; empty = on/off only. */
+  units: readonly LimitUnit[];
+  choice?: FeatureChoice;
+  enforcement: FeatureEnforcement;
+  /** Keys this feature needs; turning those off turns this off too. */
+  dependsOn?: readonly string[];
+  /** Built in (code) or added by a super admin. */
+  builtIn: boolean;
+}
+
+const BOTH = ['workspace', 'personal'] as const;
+const WORK = ['workspace'] as const;
+const PERSONAL = ['personal'] as const;
+
+type Def = Omit<FeatureDefinition, 'builtIn' | 'units' | 'enforcement'> & {
+  units?: readonly LimitUnit[];
+  enforcement?: FeatureEnforcement;
+};
+const f = (d: Def): FeatureDefinition => ({
+  units: [],
+  enforcement: 'server',
+  ...d,
+  builtIn: true,
+});
+const USES = ['uses'] as const;
+const CALL = ['uses', 'minutes'] as const;
+
+/** Every built-in SampConnect feature. Keys never change: plans and usage refer to them. */
+export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
+  // Communication & messaging
+  f({
+    key: 'messaging.chat',
+    label: 'One-to-one and group messaging',
+    category: 'messaging',
+    description: 'Send messages in chats, groups and channels',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'messaging.groups',
+    label: 'Create groups and channels',
+    category: 'messaging',
+    description: 'Start new group chats and channels',
+    audiences: BOTH,
+    units: USES,
+    dependsOn: ['messaging.chat'],
+  }),
+  f({
+    key: 'messaging.voice_notes',
+    label: 'Voice messages',
+    category: 'messaging',
+    description: 'Record and send voice notes',
+    audiences: BOTH,
+    enforcement: 'app',
+    dependsOn: ['messaging.chat'],
+  }),
+  f({
+    key: 'messaging.reactions',
+    label: 'Message reactions',
+    category: 'messaging',
+    description: 'React to messages with emoji',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'messaging.polls',
+    label: 'Polls',
+    category: 'messaging',
+    description: 'Create polls in chats',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'messaging.scheduled',
+    label: 'Scheduled messages',
+    category: 'messaging',
+    description: 'Write now, send later',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'messaging.forwarding',
+    label: 'Message forwarding',
+    category: 'messaging',
+    description: 'Forward messages to other chats',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+  f({
+    key: 'messaging.editing',
+    label: 'Edit and delete messages',
+    category: 'messaging',
+    description: 'Edit sent messages and delete for everyone',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+  f({
+    key: 'messaging.disappearing',
+    label: 'Disappearing messages',
+    category: 'messaging',
+    description: 'Messages that delete themselves after a time',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+  f({
+    key: 'messaging.pins_stars',
+    label: 'Pinned and starred messages',
+    category: 'messaging',
+    description: 'Pin in chats, save messages to Saved items',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'messaging.archive',
+    label: 'Archived chats and favourites',
+    category: 'messaging',
+    description: 'Archive and favourite conversations',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'messaging.export',
+    label: 'Chat export',
+    category: 'messaging',
+    description: 'Export a conversation',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'messaging.read_receipts',
+    label: 'Read receipts and typing',
+    category: 'messaging',
+    description: 'Ticks, seen by and typing indicators',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+  f({
+    key: 'messaging.presence',
+    label: 'Online and last seen',
+    category: 'messaging',
+    description: 'Presence badges and last seen',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+  f({
+    key: 'messaging.announcements',
+    label: 'Broadcasts and announcements',
+    category: 'messaging',
+    description: 'Announcement channels and broadcasts',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+  f({
+    key: 'messaging.greetings',
+    label: 'Greeting cards',
+    category: 'messaging',
+    description: 'Festival and occasion cards in chat',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+  f({
+    key: 'messaging.search',
+    label: 'Message search',
+    category: 'messaging',
+    description: 'Search inside chats and across messages',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+
+  // Voice, video & meetings
+  f({
+    key: 'calls.voice',
+    label: 'One-to-one voice calls',
+    category: 'calls',
+    description: 'Audio-only calls between two people',
+    audiences: BOTH,
+    units: CALL,
+  }),
+  f({
+    key: 'calls.video',
+    label: 'One-to-one video calls',
+    category: 'calls',
+    description: 'Video calls between two people',
+    audiences: BOTH,
+    units: CALL,
+  }),
+  f({
+    key: 'calls.group_voice',
+    label: 'Group voice calls',
+    category: 'calls',
+    description: 'Audio calls with three or more people',
+    audiences: BOTH,
+    units: CALL,
+  }),
+  f({
+    key: 'calls.group_video',
+    label: 'Group video meetings',
+    category: 'calls',
+    description: 'Video meetings with three or more people',
+    audiences: BOTH,
+    units: CALL,
+  }),
+  f({
+    key: 'calls.screen_share',
+    label: 'Screen sharing',
+    category: 'calls',
+    description: 'Share a screen or window in a call',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+  f({
+    key: 'calls.recording',
+    label: 'Call recording (with consent)',
+    category: 'calls',
+    description: 'Record calls and meetings to the cloud',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'calls.captions',
+    label: 'Live captions',
+    category: 'calls',
+    description: 'Captions while people speak',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'calls.backgrounds',
+    label: 'Call backgrounds and effects',
+    category: 'calls',
+    description: 'Blur, photo backgrounds and camera looks',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'calls.ringtones',
+    label: 'Custom ringtones',
+    category: 'calls',
+    description: 'Choose ringtones and call sounds',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'meetings.schedule',
+    label: 'Meeting scheduling',
+    category: 'calls',
+    description: 'Schedule meetings on the calendar',
+    audiences: WORK,
+    units: USES,
+  }),
+  f({
+    key: 'meetings.guests',
+    label: 'Guest access and waiting rooms',
+    category: 'calls',
+    description: 'Invite outside guests with a lobby',
+    audiences: WORK,
+  }),
+  f({
+    key: 'meetings.booking_links',
+    label: 'Booking links',
+    category: 'calls',
+    description: 'Public pages where clients book a slot',
+    audiences: WORK,
+    units: USES,
+  }),
+  f({
+    key: 'meetings.calendar_sync',
+    label: 'Calendar integration',
+    category: 'calls',
+    description: 'Two-way calendar sync with SampForce',
+    audiences: WORK,
+  }),
+
+  // Social network
+  f({
+    key: 'social.posts',
+    label: 'Posts',
+    category: 'social',
+    description: 'Publish posts to the feed',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'social.comments',
+    label: 'Comments and replies',
+    category: 'social',
+    description: 'Comment on posts and statuses',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'social.reactions',
+    label: 'Likes and reactions',
+    category: 'social',
+    description: 'React to posts and statuses',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'social.reposts',
+    label: 'Reposts and sharing',
+    category: 'social',
+    description: 'Repost, quote and share',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'social.saved',
+    label: 'Saved posts',
+    category: 'social',
+    description: 'Save posts for later',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'social.status',
+    label: 'Stories and status updates',
+    category: 'social',
+    description: 'Post photo, video and text statuses',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'social.connections',
+    label: 'Connection requests',
+    category: 'social',
+    description: 'Send connection requests',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'social.follow',
+    label: 'Follow and followers',
+    category: 'social',
+    description: 'Follow people, pages and communities',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'social.communities',
+    label: 'Create communities',
+    category: 'social',
+    description: 'Start communities with groups',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'social.invites',
+    label: 'Invite people',
+    category: 'social',
+    description: 'Invite people who aren’t on SampConnect',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'social.hashtags',
+    label: 'Hashtags and topics',
+    category: 'social',
+    description: 'Hashtag sets and topic discovery',
+    audiences: BOTH,
+  }),
+
+  // Professional network
+  f({
+    key: 'professional.profile',
+    label: 'Professional profile',
+    category: 'professional',
+    description: 'Experience, education, skills, certifications',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'professional.scan_profile',
+    label: 'Scan Profile (QR business card)',
+    category: 'professional',
+    description: 'Custom QR card, templates and sharing',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'professional.contacts',
+    label: 'Contacts and number search',
+    category: 'professional',
+    description: 'Address book and find people by number',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+  f({
+    key: 'professional.discovery',
+    label: 'People discovery',
+    category: 'professional',
+    description: 'People you may know and industry search',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+  f({
+    key: 'professional.insights',
+    label: 'Personal analytics',
+    category: 'professional',
+    description: 'Profile, post and status insights',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+
+  // Enterprise collaboration
+  f({
+    key: 'workspace.projects',
+    label: 'Projects',
+    category: 'workspace',
+    description: 'Projects with members and roles',
+    audiences: WORK,
+    units: USES,
+  }),
+  f({
+    key: 'workspace.tasks',
+    label: 'Tasks',
+    category: 'workspace',
+    description: 'Assign and track tasks',
+    audiences: WORK,
+    units: USES,
+  }),
+  f({
+    key: 'workspace.approvals',
+    label: 'Approvals',
+    category: 'workspace',
+    description: 'Request and decide approvals',
+    audiences: WORK,
+    units: USES,
+  }),
+  f({
+    key: 'workspace.reminders',
+    label: 'Reminders',
+    category: 'workspace',
+    description: 'Personal reminders on messages',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'workspace.client_inbox',
+    label: 'Client Inbox',
+    category: 'workspace',
+    description: 'WhatsApp, email and SMS client conversations',
+    audiences: WORK,
+  }),
+  f({
+    key: 'workspace.celebrations',
+    label: 'Birthdays and achievements',
+    category: 'workspace',
+    description: 'Wishes wall, greeting studio, milestones',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'workspace.branding',
+    label: 'Workspace branding',
+    category: 'workspace',
+    description: 'Your logo and colours across the workspace',
+    audiences: WORK,
+    enforcement: 'app',
+  }),
+  f({
+    key: 'workspace.analytics',
+    label: 'Workspace analytics',
+    category: 'workspace',
+    description: 'Organization-wide usage analytics',
+    audiences: WORK,
+    enforcement: 'app',
+  }),
+
+  // AI
+  f({
+    key: 'ai.assistant',
+    label: 'AI assistant',
+    category: 'ai',
+    description: 'Ask, search, digest and suggested actions',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'ai.summaries',
+    label: 'AI summaries',
+    category: 'ai',
+    description: 'Summaries of chats and meetings',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'ai.replies',
+    label: 'AI reply suggestions',
+    category: 'ai',
+    description: 'Suggested replies in chats',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'ai.translate',
+    label: 'AI translation',
+    category: 'ai',
+    description: 'Translate messages and transcripts',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'ai.transcription',
+    label: 'AI transcription',
+    category: 'ai',
+    description: 'Transcribe recordings and voice notes',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'ai.meeting_notes',
+    label: 'AI meeting notes and action points',
+    category: 'ai',
+    description: 'Minutes of meeting with action points',
+    audiences: WORK,
+    units: USES,
+  }),
+
+  // Personalisation
+  f({
+    key: 'personalisation.app_icons',
+    label: 'App icon themes',
+    category: 'personalisation',
+    description: 'Choose the SampConnect app icon',
+    audiences: BOTH,
+    choice: 'appIconGroups',
+  }),
+  f({
+    key: 'personalisation.app_themes',
+    label: 'App colour themes',
+    category: 'personalisation',
+    description: 'Colour palettes, light and dark',
+    audiences: BOTH,
+    choice: 'palettes',
+  }),
+  f({
+    key: 'personalisation.chat_themes',
+    label: 'Chat themes',
+    category: 'personalisation',
+    description: 'Chat theme library and per-chat themes',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'personalisation.custom_chat_themes',
+    label: 'Custom chat themes',
+    category: 'personalisation',
+    description: 'Create your own chat themes',
+    audiences: BOTH,
+    dependsOn: ['personalisation.chat_themes'],
+  }),
+  f({
+    key: 'personalisation.chat_backgrounds',
+    label: 'Chat background pictures',
+    category: 'personalisation',
+    description: 'Your own photos as chat backgrounds',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'personalisation.profile_banner',
+    label: 'Profile cover banner',
+    category: 'personalisation',
+    description: 'Cover photo on your profile',
+    audiences: BOTH,
+  }),
+
+  // Notifications & discovery
+  f({
+    key: 'notifications.push',
+    label: 'Push notifications',
+    category: 'notifications',
+    description: 'Notifications when the app is closed',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'notifications.custom_sounds',
+    label: 'Custom notification sounds',
+    category: 'notifications',
+    description: 'Per-category tones',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+  f({
+    key: 'notifications.suggestions',
+    label: 'Suggested people, communities and content',
+    category: 'notifications',
+    description: 'Personalised discovery',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+
+  // Files & storage
+  f({
+    key: 'storage.uploads',
+    label: 'File and media uploads',
+    category: 'storage',
+    description: 'Photos, videos, documents in chats',
+    audiences: BOTH,
+    units: USES,
+  }),
+] as const;
+
+export const BUILT_IN_FEATURE_KEYS = BUILT_IN_FEATURES.map((x) => x.key);
+
+// ─── a plan's rule for one feature ──────────────────────────────────────────
+
+/** `on`: available. `locked`: visible with an upgrade prompt. `off`: hidden. */
+export const FEATURE_ACCESS = ['on', 'locked', 'off'] as const;
+export type FeatureAccess = (typeof FEATURE_ACCESS)[number];
+export const FEATURE_ACCESS_INFO: Record<FeatureAccess, { label: string; hint: string }> = {
+  on: { label: 'Included', hint: 'Available on this plan' },
+  locked: { label: 'Locked', hint: 'Shown with an upgrade prompt' },
+  off: { label: 'Off', hint: 'Hidden on this plan' },
+};
+
+export const LIMIT_PERIODS = ['day', 'week', 'month', 'custom'] as const;
+export type LimitPeriod = (typeof LIMIT_PERIODS)[number];
+export const LIMIT_PERIOD_LABELS: Record<LimitPeriod, string> = {
+  day: 'per day',
+  week: 'per week',
+  month: 'per month',
+  custom: 'per custom days',
+};
+
+/** `member`: each person has their own allowance. `workspace`: one shared pool. */
+export const LIMIT_SCOPES = ['member', 'workspace'] as const;
+export type LimitScope = (typeof LIMIT_SCOPES)[number];
+
+export const FeatureLimitSchema = z
+  .object({
+    unit: z.enum(LIMIT_UNITS).default('uses'),
+    period: z.enum(LIMIT_PERIODS),
+    /** For `custom`: the window length in days. */
+    days: z.number().int().min(1).max(366).nullable().default(null),
+    amount: z.number().int().min(0).max(100_000_000),
+    scope: z.enum(LIMIT_SCOPES).default('member'),
+  })
+  .refine((l) => l.period !== 'custom' || !!l.days, {
+    message: 'Custom periods need a number of days',
+    path: ['days'],
+  });
+export type FeatureLimit = z.infer<typeof FeatureLimitSchema>;
+
+export const FeatureRuleSchema = z.object({
+  access: z.enum(FEATURE_ACCESS).default('on'),
+  limits: z.array(FeatureLimitSchema).max(6).default([]),
+  /** For features with a choice list: allowed ids (null = everything). */
+  allow: z.array(z.string().min(1).max(64)).max(200).nullable().default(null),
+});
+export type FeatureRule = z.infer<typeof FeatureRuleSchema>;
+export type FeatureRuleInput = z.input<typeof FeatureRuleSchema>;
+
+const FeatureKeySchema = z
+  .string()
+  .min(3)
+  .max(64)
+  .regex(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/, 'like custom.my_feature');
+
+export const FeatureRulesSchema = z.record(FeatureKeySchema, FeatureRuleSchema);
+export type FeatureRules = z.infer<typeof FeatureRulesSchema>;
+
+/** PUT /v1/platform/plans/:planId/entitlements */
+export const PlanEntitlementsInputSchema = z.object({
+  audience: z.enum(PLAN_AUDIENCES),
+  /** The plan everyone of this audience without a plan gets. One per audience. */
+  isDefault: z.boolean().default(false),
+  /** Short line on plan cards ("Most popular"). */
+  highlight: z.string().trim().max(40).nullable().default(null),
+  /** Brand accent for the plan card. */
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .nullable()
+    .default(null),
+  rules: FeatureRulesSchema,
+});
+export type PlanEntitlementsInput = z.input<typeof PlanEntitlementsInputSchema>;
+
+export interface PlanEntitlements extends z.infer<typeof PlanEntitlementsInputSchema> {
+  planId: string;
+}
+
+// ─── plan studio (super admin) ──────────────────────────────────────────────
+
+/** GET /v1/platform/plans: a catalog plan with its features and who is on it. */
+export interface StudioPlan extends BillingPlan {
+  audience: PlanAudience;
+  isDefault: boolean;
+  highlight: string | null;
+  color: string | null;
+  rules: FeatureRules;
+  /** Workspaces (workspace plans) or people (personal plans) on it now. */
+  subscribers: number;
+}
+
+/** GET /v1/platform/orgs/:tenantId/entitlements and /v1/platform/people/:tenantId/:userId/entitlements */
+export interface AccountEntitlements {
+  audience: PlanAudience;
+  plan: { planId: string; name: string } | null;
+  source: MyEntitlements['source'];
+  addOns: { addOnId: string; name: string; quantity: number }[];
+  /** The super admin's override for this workspace or person. */
+  override: EntitlementOverride | null;
+  /** Workspace owner restrictions (roles, members). */
+  restrictions: EntitlementOverride[];
+  /** The result: what the workspace (as its owner) or person gets, with usage. */
+  effective: Record<string, EffectiveFeature>;
+}
+
+// ─── catalogue changes by super admins ──────────────────────────────────────
+
+export const FEATURE_ROLLOUTS = ['live', 'beta', 'off'] as const;
+export type FeatureRollout = (typeof FEATURE_ROLLOUTS)[number];
+export const FEATURE_ROLLOUT_INFO: Record<FeatureRollout, { label: string; hint: string }> = {
+  live: { label: 'Live', hint: 'Available wherever plans allow it' },
+  beta: { label: 'Beta', hint: 'Available wherever plans allow it, marked Beta' },
+  off: { label: 'Off everywhere', hint: 'Switched off for everyone, whatever the plan' },
+};
+
+/** POST /v1/platform/features (custom) or PUT /v1/platform/features/:key (any). */
+export const FeatureInputSchema = z.object({
+  label: z.string().trim().min(1).max(80),
+  category: z.enum(FEATURE_CATEGORIES),
+  description: z.string().trim().max(240).default(''),
+  audiences: z.array(z.enum(PLAN_AUDIENCES)).min(1).max(2),
+  units: z.array(z.enum(LIMIT_UNITS)).max(2).default([]),
+  rollout: z.enum(FEATURE_ROLLOUTS).default('live'),
+  /** Price of this feature as an add-on, minor units per month (null = not sold alone). */
+  addOnPrice: z.number().int().min(0).max(100_000_000).nullable().default(null),
+  dependsOn: z.array(FeatureKeySchema).max(10).default([]),
+});
+export type FeatureInput = z.input<typeof FeatureInputSchema>;
+export const CustomFeatureCreateSchema = FeatureInputSchema.extend({ key: FeatureKeySchema });
+
+/** A feature as the console sees it: definition, super admin changes and adoption. */
+export interface CatalogueFeature extends FeatureDefinition {
+  rollout: FeatureRollout;
+  addOnPrice: number | null;
+  /** How many plans include it (on), lock it, or turn it off. */
+  plans: { on: number; locked: number; off: number };
+  /** People who used it in the last 30 days (server-counted features). */
+  usersLast30Days: number;
+  usesLast30Days: number;
+  updatedAt: string | null;
+}
+
+// ─── add-ons ────────────────────────────────────────────────────────────────
+
+export const AddOnInputSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  description: z.string().trim().max(240).default(''),
+  audience: z.enum(PLAN_AUDIENCES),
+  currency: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z]{3}$/),
+  /** Minor units per period. */
+  price: z.number().int().min(0).max(100_000_000),
+  interval: z.enum(['month', 'year', 'once']).default('month'),
+  /** Unlocks features and adds to their limits (added on top of the plan). */
+  rules: FeatureRulesSchema,
+  active: z.boolean().default(true),
+});
+export type AddOnInput = z.input<typeof AddOnInputSchema>;
+export interface AddOn extends z.infer<typeof AddOnInputSchema> {
+  addOnId: string;
+  updatedAt: string;
+}
+
+/** PUT /v1/platform/orgs/:tenantId/addons and /v1/platform/people/:tenantId/:userId/addons */
+export const AssignAddOnsSchema = z.object({
+  addOns: z
+    .array(
+      z.object({ addOnId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(1000) }),
+    )
+    .max(50),
+});
+
+// ─── overrides ──────────────────────────────────────────────────────────────
+
+/**
+ * Rules for one workspace or one person on top of the plan. Super admins can grant or take
+ * away; workspace owners can only take away within their plan (a role or a member).
+ */
+export const OverrideInputSchema = z.object({
+  rules: FeatureRulesSchema,
+  note: z.string().trim().max(200).default(''),
+});
+export type OverrideInput = z.input<typeof OverrideInputSchema>;
+
+export const OVERRIDE_SUBJECTS = ['workspace', 'role', 'member'] as const;
+export type OverrideSubject = (typeof OVERRIDE_SUBJECTS)[number];
+
+export interface EntitlementOverride {
+  subject: OverrideSubject;
+  /** Role name or user id; null for the whole workspace. */
+  subjectId: string | null;
+  by: 'platform' | 'workspace';
+  rules: FeatureRules;
+  note: string;
+  updatedAt: string;
+  updatedByName: string | null;
+}
+
+/** PUT /v1/platform/people/:tenantId/:userId/plan — a personal account's plan. */
+export const AssignPersonalPlanSchema = z.object({
+  planId: z.string().min(1).max(64).nullable(),
+  /** null = no end. */
+  until: z.string().datetime().nullable().default(null),
+});
+
+// ─── what the apps read ─────────────────────────────────────────────────────
+
+export interface LimitUsage {
+  unit: LimitUnit;
+  period: LimitPeriod;
+  days: number | null;
+  scope: LimitScope;
+  amount: number;
+  used: number;
+  remaining: number;
+  /** When this window starts again. */
+  resetsAt: string;
+}
+
+export interface EffectiveFeature {
+  key: string;
+  access: FeatureAccess;
+  /** Why it isn't on: plan, switched off everywhere, a workspace rule or a dependency. */
+  reason: 'plan' | 'rollout' | 'workspace' | 'dependency' | null;
+  beta: boolean;
+  limits: LimitUsage[];
+  allow: string[] | null;
+  /** 80% or more of a limit is used. */
+  warning: boolean;
+  /** A limit is used up. */
+  exhausted: boolean;
+}
+
+/** GET /v1/me/entitlements */
+export interface MyEntitlements {
+  audience: PlanAudience;
+  plan: { planId: string; name: string; color: string | null } | null;
+  /** The plan comes from your workspace (enterprise) or is your own (personal). */
+  source: 'workspace' | 'personal' | 'default' | 'none';
+  /** Only features that are not plain on-and-unlimited, plus every limited one. */
+  features: Record<string, EffectiveFeature>;
+  /** Plans you (or your workspace owner) could move to. */
+  upgrades: { planId: string; name: string; color: string | null; highlight: string | null }[];
+  /** Who can upgrade: you (personal), the workspace owner, or nobody (no paid plans). */
+  upgradeBy: 'me' | 'owner' | null;
+  computedAt: string;
+}
+
+/** `details` of a FORBIDDEN error when a plan blocks something. */
+export interface PlanBlockDetails {
+  reason: 'plan';
+  feature: string;
+  label: string;
+  kind: 'locked' | 'limit';
+  limit?: LimitUsage;
+  upgradeBy: 'me' | 'owner' | null;
+}
+
+export function isPlanBlock(details: unknown): details is PlanBlockDetails {
+  return (
+    !!details && typeof details === 'object' && (details as { reason?: unknown }).reason === 'plan'
+  );
+}
+
+/** A feature is usable (on, and not used up). Absent features are on and unlimited. */
+export function featureUsable(e: MyEntitlements | null | undefined, key: string): boolean {
+  const x = e?.features[key];
+  return !x || (x.access === 'on' && !x.exhausted);
+}
+
+/** A choice (app icon group, palette) is allowed. */
+export function choiceAllowed(
+  e: MyEntitlements | null | undefined,
+  key: string,
+  id: string,
+): boolean {
+  const x = e?.features[key];
+  if (!x) return true;
+  if (x.access !== 'on') return false;
+  return !x.allow || x.allow.includes(id);
+}
+
+/** "12 of 50 video calls left this month" style wording. */
+export function describeLimit(l: Pick<LimitUsage, 'unit' | 'period' | 'days' | 'amount'>): string {
+  const per =
+    l.period === 'custom'
+      ? `every ${l.days} day${l.days === 1 ? '' : 's'}`
+      : LIMIT_PERIOD_LABELS[l.period];
+  return `${l.amount.toLocaleString()} ${LIMIT_UNIT_LABELS[l.unit]} ${per}`;
+}
+
+// ─── platform dashboard ─────────────────────────────────────────────────────
+
+/** GET /v1/platform/dashboard */
+export interface PlatformDashboard {
+  people: {
+    total: number;
+    work: number;
+    personal: number;
+    activeToday: number;
+    active7Days: number;
+    active30Days: number;
+    newLast30Days: number;
+  };
+  workspaces: { total: number; active: number; suspended: number; newLast30Days: number };
+  /** New people per day, last 30 days (oldest first). */
+  signups: { day: string; work: number; personal: number }[];
+  /** Sign-ins per method in the last 30 days. */
+  signInMethods: { method: string; count: number }[];
+  plans: {
+    planId: string | null;
+    name: string;
+    audience: PlanAudience;
+    subscribers: number;
+    color: string | null;
+  }[];
+  monthlyRevenue: { currency: string; amount: number }[];
+  /** Top features by people using them in the last 30 days. */
+  adoption: {
+    key: string;
+    label: string;
+    category: FeatureCategory;
+    users: number;
+    uses: number;
+  }[];
+  /** Largest workspaces. */
+  topWorkspaces: {
+    tenantId: string;
+    name: string;
+    members: number;
+    planName: string | null;
+    ownerName: string | null;
+  }[];
+}

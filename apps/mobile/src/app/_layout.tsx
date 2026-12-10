@@ -16,6 +16,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { IncomingCall } from '../calls/IncomingCall';
 import { ActionRefusedBanner } from '../components/ActionRefusedBanner';
+import { PlanBlockAlert } from '../components/PlanBits';
 import { MeetingReminderBanner } from '../components/MeetingReminderBanner';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
@@ -96,6 +97,7 @@ function RootStack() {
             <Stack.Screen name="settings/app-icon" options={{ title: 'App icon' }} />
             <Stack.Screen name="settings/language" options={{ title: t('Language') }} />
             <Stack.Screen name="settings/storage" options={{ title: 'Offline & storage' }} />
+            <Stack.Screen name="settings/plan" options={{ title: 'Plan & usage' }} />
             <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
             <Stack.Screen name="settings/devices" options={{ title: 'Devices' }} />
             <Stack.Screen name="settings/password" options={{ title: 'Password' }} />
@@ -242,6 +244,7 @@ function RootStack() {
             <NotificationBanner />
             <MeetingReminderBanner />
             <ActionRefusedBanner />
+            <PlanBlockAlert />
             <PushOpenHandler />
             <IncomingCall />
             <WelcomeGreeting />

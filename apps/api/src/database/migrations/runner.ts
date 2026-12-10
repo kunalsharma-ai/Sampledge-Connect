@@ -42,6 +42,7 @@ import { chatThemeImagesMigration } from './070-chat-theme-images.js';
 import { postsMigration } from './071-posts.js';
 import { celebrationsMigration } from './072-celebrations.js';
 import { contentPolicyMigration } from './073-content-policy.js';
+import { entitlementsMigration } from './090-entitlements.js';
 
 export interface Migration {
   id: string;
@@ -95,6 +96,7 @@ export const MIGRATIONS: Migration[] = [
   postsMigration,
   celebrationsMigration,
   contentPolicyMigration,
+  entitlementsMigration,
 ];
 
 /**

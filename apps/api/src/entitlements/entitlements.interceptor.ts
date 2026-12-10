@@ -1,0 +1,203 @@
+import {
+  Injectable,
+  type CallHandler,
+  type ExecutionContext,
+  type NestInterceptor,
+} from '@nestjs/common';
+import { from, lastValueFrom, type Observable } from 'rxjs';
+import { APP_ICONS } from '@sampledge/contracts';
+import type { AuthedRequest } from '../auth/auth.guard.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import { TenantDb } from '../database/tenant-db.js';
+import { EntitlementsService } from './entitlements.service.js';
+
+type Req = AuthedRequest & { body?: Record<string, unknown> };
+
+interface RouteRule {
+  method: string;
+  /** The route pattern, relative to /api (as declared on the controllers). */
+  path: string;
+  /** The feature, or a function picking it from the request (null = not gated). */
+  feature:
+    | string
+    | ((req: Req, ctx: TenantContext, db: TenantDb) => Promise<string | null> | string | null);
+  /** The choice this request makes, for features with a choice list. */
+  choice?: (req: Req) => string | null | undefined;
+}
+
+const P = (
+  method: string,
+  path: string,
+  feature: RouteRule['feature'],
+  choice?: RouteRule['choice'],
+): RouteRule => ({
+  method,
+  path,
+  feature,
+  choice,
+});
+
+/**
+ * Where the server holds features to their plan (docs/entitlements.md → What the server
+ * enforces). Only actions that create or use something are gated; reading is never refused,
+ * so nobody loses what they already have. Each successful gated request counts one use.
+ */
+export const ROUTE_RULES: RouteRule[] = [
+  // Messaging
+  P('POST', '/v1/conversations/:id/messages', 'messaging.chat'),
+  P('POST', '/v1/conversations', (req) =>
+    String(req.body?.kind ?? 'group') === 'dm' ? null : 'messaging.groups',
+  ),
+  P('PUT', '/v1/conversations/:id/reactions/:emoji', 'messaging.reactions'),
+  P('POST', '/v1/conversations/:id/polls', 'messaging.polls'),
+  P('POST', '/v1/conversations/:id/scheduled-messages', 'messaging.scheduled'),
+  P('PUT', '/v1/conversations/:id/pin', 'messaging.pins_stars'),
+  P('PUT', '/v1/messages/:id/bookmark', 'messaging.pins_stars'),
+  P('POST', '/v1/conversations/my-archive', 'messaging.archive'),
+  P('POST', '/v1/conversations/my-favourites', 'messaging.archive'),
+  P('POST', '/v1/conversations/:id/export', 'messaging.export'),
+  // Calls and meetings
+  P('POST', '/v1/conversations/:id/calls', callFeature),
+  P('POST', '/v1/calls/:callId/recording/start', 'calls.recording'),
+  P('POST', '/v1/calls/:callId/captions', 'calls.captions'),
+  P('POST', '/v1/me/call-backgrounds', 'calls.backgrounds'),
+  P('PUT', '/v1/me/call-background', 'calls.backgrounds'),
+  P('PUT', '/v1/me/call-background/image', 'calls.backgrounds'),
+  P('PUT', '/v1/me/call-sounds', 'calls.ringtones'),
+  P('POST', '/v1/meetings', 'meetings.schedule'),
+  P('POST', '/v1/booking-pages', 'meetings.booking_links'),
+  P('POST', '/v1/calendar/keys', 'meetings.calendar_sync'),
+  // Social
+  P('POST', '/v1/network/posts', 'social.posts'),
+  P('POST', '/v1/network/posts/bulk', 'social.posts'),
+  P('POST', '/v1/network/posts/:id/duplicate', 'social.posts'),
+  P('POST', '/v1/network/posts/:id/comments', 'social.comments'),
+  P('POST', '/v1/network/statuses/:id/comments', 'social.comments'),
+  P('POST', '/v1/network/statuses/:id/reply', 'social.comments'),
+  P('PUT', '/v1/network/posts/:id/reaction', 'social.reactions'),
+  P('PUT', '/v1/network/statuses/:id/reaction', 'social.reactions'),
+  P('PUT', '/v1/network/statuses/:id/like', 'social.reactions'),
+  P('PUT', '/v1/network/posts/:id/repost', 'social.reposts'),
+  P('POST', '/v1/network/posts/:id/share', 'social.reposts'),
+  P('POST', '/v1/network/statuses/:id/share', 'social.reposts'),
+  P('PUT', '/v1/network/posts/:id/save', 'social.saved'),
+  P('POST', '/v1/network/statuses', 'social.status'),
+  P('POST', '/v1/network/requests', 'social.connections'),
+  P('PUT', '/v1/network/follows/:type/:id', 'social.follow'),
+  P('POST', '/v1/network/communities', 'social.communities'),
+  P('POST', '/v1/network/invites', 'social.invites'),
+  P('POST', '/v1/network/posts/hashtag-sets', 'social.hashtags'),
+  // Professional
+  P('PATCH', '/v1/me/profile/full', 'professional.profile'),
+  P('PUT', '/v1/me/scan-card/:code', 'professional.scan_profile'),
+  P('POST', '/v1/me/scan-card/shares', 'professional.scan_profile'),
+  // Workspace
+  P('POST', '/v1/projects', 'workspace.projects'),
+  P('POST', '/v1/tasks', 'workspace.tasks'),
+  P('POST', '/v1/approvals', 'workspace.approvals'),
+  P('POST', '/v1/reminders', 'workspace.reminders'),
+  P('POST', '/v1/inbox/conversations', 'workspace.client_inbox'),
+  P('POST', '/v1/inbox/conversations/:id/replies', 'workspace.client_inbox'),
+  P('POST', '/v1/celebrations/birthdays/:userId/wishes', 'workspace.celebrations'),
+  P('POST', '/v1/celebrations/achievements', 'workspace.celebrations'),
+  // AI
+  P('POST', '/v1/ai/ask', 'ai.assistant'),
+  P('POST', '/v1/ai/search', 'ai.assistant'),
+  P('POST', '/v1/ai/digest', 'ai.assistant'),
+  P('POST', '/v1/ai/duplicates', 'ai.assistant'),
+  P('POST', '/v1/ai/proposals', 'ai.assistant'),
+  P('POST', '/v1/ai/conversations/:id/summary', 'ai.summaries'),
+  P('POST', '/v1/ai/meetings/:id/summary', 'ai.summaries'),
+  P('POST', '/v1/ai/conversations/:id/replies', 'ai.replies'),
+  P('POST', '/v1/ai/translate', 'ai.translate'),
+  P('POST', '/v1/ai/transcripts/:attachmentId/translations', 'ai.translate'),
+  P('POST', '/v1/ai/transcripts/:attachmentId', 'ai.transcription'),
+  P('POST', '/v1/calls/:callId/minutes', 'ai.meeting_notes'),
+  // Personalisation
+  P('PUT', '/v1/me/appearance', appearanceFeature, appearanceChoice),
+  P('PUT', '/v1/me/chat-theme', 'personalisation.chat_themes'),
+  P('PUT', '/v1/me/chat-theme/chats/:conversationId', 'personalisation.chat_themes'),
+  P('PUT', '/v1/me/chat-themes/:id', 'personalisation.custom_chat_themes'),
+  P('POST', '/v1/me/chat-theme-images', 'personalisation.chat_backgrounds'),
+  P('PUT', '/v1/me/banner', 'personalisation.profile_banner'),
+  // Notifications and storage
+  P('POST', '/v1/push/token', 'notifications.push'),
+  P('POST', '/v1/uploads', 'storage.uploads'),
+  P('POST', '/v1/network/posts/uploads', 'storage.uploads'),
+  P('POST', '/v1/network/status-media', 'storage.uploads'),
+];
+
+/** Voice or video, one-to-one or group, from the request and the conversation size. */
+async function callFeature(req: Req, ctx: TenantContext, db: TenantDb): Promise<string> {
+  const video = String(req.body?.media ?? 'video') !== 'audio';
+  const conversationId = String(req.params?.id ?? '');
+  const members = conversationId
+    ? await db
+        .for(ctx.tenantId)
+        .conversation_members.countDocuments({ conversationId }, { limit: 3 })
+    : 2;
+  const group = members > 2;
+  return group
+    ? video
+      ? 'calls.group_video'
+      : 'calls.group_voice'
+    : video
+      ? 'calls.video'
+      : 'calls.voice';
+}
+
+/** Choosing an app icon or an app colour theme; other appearance changes are never gated. */
+function appearanceFeature(req: Req): string | null {
+  if (typeof req.body?.appIcon === 'string') return 'personalisation.app_icons';
+  if (typeof req.body?.palette === 'string') return 'personalisation.app_themes';
+  return null;
+}
+
+function appearanceChoice(req: Req): string | null {
+  if (typeof req.body?.appIcon === 'string') return appIconGroup(req.body.appIcon);
+  if (typeof req.body?.palette === 'string') return req.body.palette;
+  return null;
+}
+
+let iconGroups: Map<string, string> | null = null;
+function appIconGroup(id: string): string {
+  if (!iconGroups) {
+    iconGroups = new Map();
+    for (const i of APP_ICONS) iconGroups.set(i.id, i.group);
+  }
+  return iconGroups.get(id) ?? 'classic';
+}
+const BY_ROUTE = new Map(ROUTE_RULES.map((r) => [`${r.method} ${r.path}`, r]));
+
+/**
+ * Holds gated routes to the person's plan before the handler runs, and counts a use after it
+ * succeeds. Runs after the auth guard, so `req.ctx` is the signed-in person; routes without
+ * a signed-in person (public pages, webhooks) are never gated here.
+ */
+@Injectable()
+export class EntitlementsInterceptor implements NestInterceptor {
+  constructor(
+    private readonly entitlements: EntitlementsService,
+    private readonly db: TenantDb,
+  ) {}
+
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    if (context.getType() !== 'http') return next.handle();
+    const req = context.switchToHttp().getRequest<Req & { route?: { path?: string } }>();
+    const pattern = String(req.route?.path ?? '').replace(/^\/api(?=\/)/, '');
+    const rule = BY_ROUTE.get(`${req.method.toUpperCase()} ${pattern}`);
+    if (!rule || !req.ctx) return next.handle();
+    const ctx = req.ctx;
+    return from(
+      (async () => {
+        const feature =
+          typeof rule.feature === 'string' ? rule.feature : await rule.feature(req, ctx, this.db);
+        if (!feature) return lastValueFrom(next.handle(), { defaultValue: undefined });
+        await this.entitlements.check(ctx, feature, { choice: rule.choice?.(req) ?? null });
+        const out = await lastValueFrom(next.handle(), { defaultValue: undefined });
+        void this.entitlements.record(ctx, feature);
+        return out;
+      })(),
+    );
+  }
+}

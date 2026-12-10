@@ -34,6 +34,9 @@ import { OrganizationsTab } from './orgs';
 import { AdminsTab, AuditTab } from './people';
 import { ActivityTab, PermissionsTab } from './controls';
 import { ContentPolicyTab } from './content-policy';
+import { PlansStudio } from '../plans/plans-studio';
+import { FeatureCatalogue } from '../plans/feature-catalogue';
+import { AddOnsTab } from '../plans/addons';
 import { FeatureHelp } from '../feature-help';
 import { PlatformSupportTab } from '../workspace/help-center';
 
@@ -45,6 +48,7 @@ type Tab =
   | 'activity'
   | 'permissions'
   | 'billing'
+  | 'features'
   | 'moderation'
   | 'content'
   | 'integrations'
@@ -57,6 +61,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'activity', label: 'Activity', needs: 'activity.view' },
   { id: 'permissions', label: 'Permissions', needs: 'orgs.view' },
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
+  { id: 'features', label: 'Features', needs: 'overview.view' },
   { id: 'support', label: 'Support', needs: 'support.view' },
   { id: 'moderation', label: 'Moderation', needs: 'moderation' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
@@ -143,13 +148,9 @@ export function PlatformConsole({ me, online }: { me: PlatformMe; online: boolea
           ) : current === 'permissions' ? (
             <PermissionsTab me={me} online={online} />
           ) : current === 'billing' ? (
-            <div className="flex flex-col gap-8">
-              <CatalogTab onChanged={async () => undefined} />
-              <section>
-                <h2 className="mb-3 text-h3 text-text">Online payments</h2>
-                <PaymentsTab onChanged={async () => undefined} />
-              </section>
-            </div>
+            <PlansAndBilling canEdit={online && platformCan(me.role, 'billing.manage')} />
+          ) : current === 'features' ? (
+            <FeatureCatalogue canEdit={online && platformCan(me.role, 'billing.manage')} />
           ) : current === 'support' ? (
             <PlatformSupportTab online={online} />
           ) : current === 'moderation' ? (
@@ -172,6 +173,56 @@ export function PlatformConsole({ me, online }: { me: PlatformMe; online: boolea
         </div>
       </div>
     </main>
+  );
+}
+
+// ─── plans & billing ────────────────────────────────────────────────────────
+
+type PlansView = 'studio' | 'addons' | 'prices' | 'payments';
+
+/** Plan studio (features and limits), add-ons, prices and seats, and online payments. */
+function PlansAndBilling({ canEdit }: { canEdit: boolean }) {
+  const [v, setV] = React.useState<PlansView>('studio');
+  const views: { id: PlansView; label: string }[] = [
+    { id: 'studio', label: 'Plan studio' },
+    { id: 'addons', label: 'Add-ons' },
+    { id: 'prices', label: 'Prices, seats and trials' },
+    { id: 'payments', label: 'Online payments' },
+  ];
+  return (
+    <div className="flex flex-col gap-5">
+      <div
+        role="tablist"
+        aria-label="Plans and billing"
+        className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1"
+      >
+        {views.map((x) => (
+          <button
+            key={x.id}
+            role="tab"
+            aria-selected={v === x.id}
+            onClick={() => setV(x.id)}
+            className={cn(
+              'h-8 shrink-0 rounded-md px-3 text-label transition-colors',
+              v === x.id
+                ? 'bg-surface-raised text-text shadow-sm'
+                : 'text-text-muted hover:text-text',
+            )}
+          >
+            {x.label}
+          </button>
+        ))}
+      </div>
+      {v === 'studio' ? (
+        <PlansStudio canEdit={canEdit} />
+      ) : v === 'addons' ? (
+        <AddOnsTab canEdit={canEdit} />
+      ) : v === 'prices' ? (
+        <CatalogTab onChanged={async () => undefined} />
+      ) : (
+        <PaymentsTab onChanged={async () => undefined} />
+      )}
+    </div>
   );
 }
 

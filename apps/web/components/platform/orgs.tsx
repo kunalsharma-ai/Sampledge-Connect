@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { AccountFeatures } from '../plans/account-features';
 import {
   ArrowLeft,
   Ban,
@@ -273,9 +274,9 @@ function OrgDetail({
   const { toast } = useToast();
   const [d, setD] = React.useState<PlatformOrgDetail | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [view, setView] = React.useState<'summary' | 'support' | 'activity' | 'permissions'>(
-    'summary',
-  );
+  const [view, setView] = React.useState<
+    'summary' | 'support' | 'activity' | 'permissions' | 'features'
+  >('summary');
   const [dialog, setDialog] = React.useState<null | 'rename' | 'suspend' | 'delete'>(null);
   const load = React.useCallback(() => {
     api
@@ -388,7 +389,7 @@ function OrgDetail({
         role="tablist"
         className="flex w-fit gap-1 rounded-md border border-border bg-surface p-0.5"
       >
-        {(['summary', 'support', 'activity', 'permissions'] as const).map((v) =>
+        {(['summary', 'features', 'support', 'activity', 'permissions'] as const).map((v) =>
           (v === 'support' && !platformCan(me.role, 'support.view')) ||
           (v === 'activity' && !platformCan(me.role, 'activity.view')) ? null : (
             <button
@@ -406,6 +407,7 @@ function OrgDetail({
               {
                 {
                   summary: 'Summary',
+                  features: 'Features & limits',
                   support: 'Support view',
                   activity: 'Activity',
                   permissions: 'Permissions',
@@ -416,7 +418,9 @@ function OrgDetail({
         )}
       </div>
 
-      {view === 'support' ? (
+      {view === 'features' ? (
+        <AccountFeatures tenantId={id} canEdit={platformCan(me.role, 'billing.manage') && online} />
+      ) : view === 'support' ? (
         <SupportView id={id} api={api} canReset={platformCan(me.role, 'orgs.manage')} />
       ) : view === 'activity' ? (
         <ActivityTab me={me} online={online} tenantId={id} />

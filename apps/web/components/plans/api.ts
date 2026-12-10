@@ -1,0 +1,80 @@
+'use client';
+import * as React from 'react';
+import type {
+  AccountEntitlements,
+  AddOn,
+  AddOnInput,
+  CatalogueFeature,
+  FeatureInput,
+  FeatureRules,
+  MyEntitlements,
+  PlanEntitlementsInput,
+  StudioPlan,
+} from '@sampledge/contracts';
+import { apiRequest } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+
+/** Feature catalogue, plan studio, add-ons and overrides (docs/entitlements.md). */
+export function useEntitlementsApi() {
+  const { getAccessToken } = useAuth();
+  return React.useMemo(() => {
+    const req = async <T>(method: string, path: string, body?: unknown) =>
+      apiRequest<T>(method, path, { token: await getAccessToken(), body });
+    const e = encodeURIComponent;
+    return {
+      mine: () => req<MyEntitlements>('GET', '/v1/me/entitlements'),
+      features: () => req<CatalogueFeature[]>('GET', '/v1/platform/features'),
+      addFeature: (body: FeatureInput & { key: string }) =>
+        req<CatalogueFeature>('POST', '/v1/platform/features', body),
+      updateFeature: (key: string, body: FeatureInput) =>
+        req<CatalogueFeature>('PUT', `/v1/platform/features/${e(key)}`, body),
+      removeFeature: (key: string) => req('DELETE', `/v1/platform/features/${e(key)}`),
+      plans: () => req<StudioPlan[]>('GET', '/v1/platform/plans'),
+      setPlan: (planId: string, body: PlanEntitlementsInput) =>
+        req<StudioPlan>('PUT', `/v1/platform/plans/${e(planId)}/entitlements`, body),
+      duplicatePlan: (planId: string) =>
+        req<StudioPlan>('POST', `/v1/platform/plans/${e(planId)}/duplicate`),
+      deletePlan: (planId: string) => req('DELETE', `/v1/platform/plans/${e(planId)}`),
+      addOns: () => req<AddOn[]>('GET', '/v1/platform/addons'),
+      saveAddOn: (id: string | null, body: AddOnInput) =>
+        id
+          ? req<AddOn>('PUT', `/v1/platform/addons/${e(id)}`, body)
+          : req<AddOn>('POST', '/v1/platform/addons', body),
+      removeAddOn: (id: string) => req('DELETE', `/v1/platform/addons/${e(id)}`),
+      org: (tenantId: string) =>
+        req<AccountEntitlements>('GET', `/v1/platform/orgs/${e(tenantId)}/entitlements`),
+      setOrg: (tenantId: string, rules: FeatureRules, note: string) =>
+        req<AccountEntitlements>('PUT', `/v1/platform/orgs/${e(tenantId)}/entitlements`, {
+          rules,
+          note,
+        }),
+      setOrgAddOns: (tenantId: string, addOns: { addOnId: string; quantity: number }[]) =>
+        req<AccountEntitlements>('PUT', `/v1/platform/orgs/${e(tenantId)}/addons`, { addOns }),
+      person: (tenantId: string, userId: string) =>
+        req<AccountEntitlements>(
+          'GET',
+          `/v1/platform/people/${e(tenantId)}/${e(userId)}/entitlements`,
+        ),
+      setPerson: (tenantId: string, userId: string, rules: FeatureRules, note: string) =>
+        req<AccountEntitlements>(
+          'PUT',
+          `/v1/platform/people/${e(tenantId)}/${e(userId)}/entitlements`,
+          { rules, note },
+        ),
+      setPersonAddOns: (
+        tenantId: string,
+        userId: string,
+        addOns: { addOnId: string; quantity: number }[],
+      ) =>
+        req<AccountEntitlements>('PUT', `/v1/platform/people/${e(tenantId)}/${e(userId)}/addons`, {
+          addOns,
+        }),
+      setPersonalPlan: (userId: string, planId: string | null, until: string | null = null) =>
+        req<AccountEntitlements>('PUT', `/v1/platform/people/${e(userId)}/plan`, {
+          planId,
+          until,
+        }),
+    };
+  }, [getAccessToken]);
+}
+export type EntitlementsApi = ReturnType<typeof useEntitlementsApi>;

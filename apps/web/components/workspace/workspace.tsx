@@ -74,6 +74,7 @@ import { TopBar } from './top-bar';
 import { IntegrationsScreen } from './integrations-screen';
 import { BillingScreen } from './billing-screen';
 import { PlatformConsole, usePlatformRole } from '../platform/console';
+import { UpgradePrompt } from '../plans/usage';
 import { BrandingScreen } from './branding-screen';
 import { NotifyLevelMenu } from './notify-level-menu';
 import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio';
@@ -501,6 +502,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
     };
     window.addEventListener('sampconnect:open-call-test', open);
     return () => window.removeEventListener('sampconnect:open-call-test', open);
+  }, []);
+
+  // "Upgrade" in an upgrade prompt or Plan & usage (docs/entitlements.md): open Billing.
+  React.useEffect(() => {
+    const open = () => {
+      setDialog(null);
+      setModule('billing');
+    };
+    window.addEventListener('sampconnect:open-billing', open);
+    return () => window.removeEventListener('sampconnect:open-billing', open);
   }, []);
 
   // A click on a browser notification while this tab is open (see public/sw.js).
@@ -1532,6 +1543,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
             </div>
 
             <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
+            <UpgradePrompt />
             <IncomingCall conversations={conversations ?? []} me={me} directory={directory} />
             <CallStage
               conversations={conversations ?? []}

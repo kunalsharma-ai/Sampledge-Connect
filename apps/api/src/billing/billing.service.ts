@@ -34,6 +34,7 @@ import {
 } from './stripe.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 
 type StripeObj = Record<string, unknown> & { id: string };
 const s = (v: unknown) => (typeof v === 'string' ? v : null);
@@ -57,6 +58,7 @@ export class BillingService implements OnModuleInit {
     private readonly operators: PlatformAdmins,
     private readonly realtime: RealtimePublisher,
     private readonly platformAudit: PlatformAudit,
+    private readonly entitlements: EntitlementsService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -111,7 +113,8 @@ export class BillingService implements OnModuleInit {
       throw forbidden('Only the organization owner can change the plan');
     const req = parse(CheckoutRequestSchema, body);
     const plan = await this.plan(req.planId);
-    if (!plan || !plan.active || !plan.public) throw notFound('Plan');
+    if (!plan || !plan.active || !plan.public || (await this.isPersonalPlan(req.planId)))
+      throw notFound('Plan');
     const price =
       plan.monthlyPerSeat === 0
         ? 0
@@ -464,6 +467,7 @@ export class BillingService implements OnModuleInit {
       },
     });
     this.realtime.toPlatform('platform:changed', { area: 'billing' });
+    void this.entitlements.bump('plan').catch(() => undefined);
     return (await this.plan(id))!;
   }
 
@@ -498,6 +502,8 @@ export class BillingService implements OnModuleInit {
     const req = parse(AssignPlanRequestSchema, body);
     if (!(await this.db.tenants.findOne({ _id: tenantId }))) throw notFound('Organization');
     if (req.planId && !(await this.plan(req.planId))) throw notFound('Plan');
+    if (req.planId && (await this.isPersonalPlan(req.planId)))
+      throw new AppError('VALIDATION_FAILED', 'That is a personal plan. Pick a workspace plan.');
     const before = await this.subscription(tenantId);
     if (before.provider === 'stripe' && before.stripeSubscriptionId)
       throw new AppError(
@@ -590,10 +596,19 @@ export class BillingService implements OnModuleInit {
   }
 
   private async catalog(all: boolean): Promise<BillingPlan[]> {
+    // Personal (SampConnect Social) plans are never offered to workspaces (docs/entitlements.md).
     const rows = await this.db.billingPlans
-      .find(all ? {} : { active: true }, { sort: { sortOrder: 1, monthlyPerSeat: 1 } })
+      .find(all ? {} : { active: true, audience: { $ne: 'personal' } }, {
+        sort: { sortOrder: 1, monthlyPerSeat: 1 },
+      })
       .toArray();
     return rows.map(toPlan);
+  }
+
+  /** Personal (SampConnect Social) plans can't be given to workspaces (docs/entitlements.md). */
+  private async isPersonalPlan(id: string): Promise<boolean> {
+    const p = await this.db.billingPlans.findOne({ _id: id }, { projection: { audience: 1 } });
+    return p?.audience === 'personal';
   }
 
   private async plan(id: string): Promise<BillingPlan | null> {
@@ -621,6 +636,8 @@ export class BillingService implements OnModuleInit {
         { upsert: true },
       );
     this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'billing' });
+    // A new plan or status changes what everyone in the workspace may do.
+    void this.entitlements.bump('plan', tenantId).catch(() => undefined);
   }
 
   private async stripe(): Promise<StripeConfig | null> {
