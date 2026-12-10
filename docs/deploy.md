@@ -73,27 +73,15 @@ media ports on `livekit` and `jitsi-jvb` (see **Call media**).
  call media (UDP/TCP) ──► ports published by livekit and jitsi-jvb (straight to those containers)
 ```
 
-**One network per service, named after it.** A service joins the network of every service it
-talks to, and nothing else, so each server is reachable only by its clients:
+**Two networks.** `samp-connect` joins every service of the stack, so they reach each other by
+service name (`api:4000`, `livekit:7880`, `mongo:27017`, ...). `publicweb` is external and owned
+by your edge proxy; only the gateway joins it. Nothing on `samp-connect` is published except the
+call media ports of `livekit` and `jitsi-jvb`.
 
-| Network        | Members besides its owner        | Why                                 |
-| -------------- | -------------------------------- | ----------------------------------- |
-| `samp-connect` | –                                | Its own                             |
-| `web`          | samp-connect                     | Routes pages to the web app         |
-| `api`          | samp-connect                     | `/api/**`                           |
-| `mongo`        | api                              | Internal: no route out of Docker    |
-| `redis`        | api, egress                      | Internal: no route out of Docker    |
-| `livekit`      | samp-connect, api, egress, redis | `/rtc`, call control, webhooks      |
-| `egress`       | –                                | Its own                             |
-| `jitsi-*`      | each Jitsi part that talks to it | `jitsi` profile only                |
-| `publicweb`    | samp-connect (external, yours)   | Your edge proxy reaches the gateway |
-
-LiveKit and the Jitsi bridge are containers of their own, each on **one network only**
-(`livekit`, `jitsi-jvb`): with several, they offer callers a route per network and can answer
-from an address Docker didn't publish, so calls signal and then hang or drop. Redis and prosody
-join those networks instead. The gateway reaches LiveKit as
-`livekit:7880` (looked up through Docker's DNS on every request, never `127.0.0.1`), and each
-publishes its own media ports (see **Call media**). Settings for every service are in `environment/<service>.env`.
+LiveKit and the Jitsi bridge must stay on exactly **one** network: with several, they offer
+callers a route per network and can answer from an address Docker didn't publish, so calls
+signal and then hang or drop. The gateway reaches LiveKit as `livekit:7880` (looked up through
+Docker's DNS on every request, never `127.0.0.1`). Settings for every service are in `environment/<service>.env`.
 
 - **One address, one origin.** `/api/**` goes to the API (every API route is mounted under
   `/api`, Socket.IO at `/api/socket.io`), `/rtc` to LiveKit's signalling WebSocket, everything
