@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Checks the host ports SampConnect would publish are free before `docker compose up`.
 # docker-compose.yml and docker-compose.prod.yml publish only the call media ports, on
-# samp-connect (docs/deploy.md, "Call media"). The opt-in local file adds one more:
+# livekit and jitsi-jvb (docs/deploy.md, "Call media"). The opt-in local file adds one more:
 #   deploy/local/docker-compose.local.yml  http://localhost:8080 for trying it without a proxy
 # It reads COMPOSE_FILE and the port numbers from the environment, then .env.
 # Linux (ss) or macOS (lsof).

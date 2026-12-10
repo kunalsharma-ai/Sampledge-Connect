@@ -61,7 +61,7 @@ done
 echo
 echo "Back up environment/*.env somewhere safe: they hold the keys to your data."
 echo "Calls: open TCP 7881 and UDP 7882, 3478, 30000-30100 and 10000 in the server firewall."
-echo "docker-compose.yml publishes them on samp-connect (docs/deploy.md, \"Call media\")."
+echo "docker-compose.yml publishes them on livekit and jitsi-jvb (docs/deploy.md, \"Call media\")."
 # publicweb: the network your edge proxy and the gateway share. Create it with room to spare
 # (a /24) or check the existing one isn't full; without Docker here, say what to run later.
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
