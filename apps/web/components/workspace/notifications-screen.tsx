@@ -4,6 +4,9 @@ import { motion } from 'motion/react';
 import {
   AtSign,
   Bell,
+  CakeSlice,
+  Medal,
+  PartyPopper,
   CheckCheck,
   CheckSquare,
   CircleDashed,
@@ -46,6 +49,11 @@ export const NOTIFICATION_KIND: Record<
   status: { icon: CircleDashed, verb: 'posted a new status' },
   status_like: { icon: Heart, verb: 'reacted to your status' },
   status_comment: { icon: MessageCircle, verb: 'commented on a status' },
+  // Celebrations (docs/celebrations.md): no conversation; open the birthday page.
+  birthday_today: { icon: CakeSlice, verb: 'has a birthday today 🎉' },
+  birthday_tomorrow: { icon: CakeSlice, verb: 'has a birthday coming up tomorrow' },
+  birthday_wish: { icon: PartyPopper, verb: 'sent you birthday wishes' },
+  achievement: { icon: Medal, verb: 'unlocked an achievement' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */
@@ -163,8 +171,16 @@ export function NotificationsScreen({
                 <ul className="flex flex-col gap-0.5">
                   {g.items.map((n) => {
                     const who = actorOf(n, directory);
-                    const actor = who.name;
-                    const k = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
+                    const self = n.actorId === me;
+                    const actor = self ? 'You' : who.name;
+                    const base = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
+                    // Your own birthday and milestones read "You …".
+                    const k =
+                      self && n.kind === 'birthday_today'
+                        ? { ...base, verb: 'have a birthday today 🎂' }
+                        : self && n.kind === 'achievement'
+                          ? { ...base, verb: 'unlocked an achievement' }
+                          : base;
                     const Icon = k.icon;
                     return (
                       <motion.li

@@ -254,6 +254,10 @@ export class TenantDb {
       community_links: c('community_links'),
       insight_events: c('insight_events'),
       insight_subjects: c('insight_subjects'),
+      birthday_notices: c('birthday_notices'),
+      birthday_wishes: c('birthday_wishes'),
+      wish_reports: c('wish_reports'),
+      achievements: c('achievements'),
     };
   }
 }

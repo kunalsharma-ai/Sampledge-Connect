@@ -38,6 +38,13 @@ export const NOTIFICATION_KINDS = [
   'status',
   'status_like',
   'status_comment',
+  // Celebrations (docs/celebrations.md). No conversation: `actorId` is the birthday person
+  // (birthday_today/tomorrow), the person who wished you (birthday_wish) or you (achievement);
+  // `messageId` is the reminder, wish or achievement.
+  'birthday_today',
+  'birthday_tomorrow',
+  'birthday_wish',
+  'achievement',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

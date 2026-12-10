@@ -61,3 +61,4 @@ export * from "./emoji.js";
 export * from "./phone.js";
 export * from "./welcome.js";
 export * from "./language.js";
+export * from './celebrations.js';

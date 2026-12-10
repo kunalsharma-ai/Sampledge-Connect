@@ -38,6 +38,8 @@ import {
   TimelineRow,
 } from '../home/dashboard';
 import { FeatureHelp } from '../feature-help';
+import { BirthdayTakeover } from '../celebrations/birthday-page';
+import { BirthdaysTodayCard } from '../celebrations/celebrations-screen';
 
 /**
  * Personal home (SampConnect Network): greeting, your profile at a glance, animated counters,
@@ -51,13 +53,15 @@ export function NetworkHome({
   notifications = null,
   onOpenNotification,
   onOpenMessages,
+  onOpenBirthday,
 }: {
-  onGo: (m: 'people' | 'communities') => void;
+  onGo: (m: "people" | "communities") => void;
   onMessage: (userId: string) => void;
   unreadTotal?: number;
   notifications?: Notification[] | null;
   onOpenNotification?: (n: Notification) => void;
   onOpenMessages?: () => void;
+  onOpenBirthday?: (userId: string) => void;
 }) {
   const [viewing, setViewing] = React.useState<string | null>(null);
   const [composing, setComposing] = React.useState(false);
@@ -104,6 +108,8 @@ export function NetworkHome({
   return (
     <main className="min-w-0 flex-1 overflow-y-auto pb-20 md:pb-0" data-testid="network-home">
       <Stagger className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
+        <BirthdayTakeover />
+        {onOpenBirthday ? <BirthdaysTodayCard onOpen={onOpenBirthday} /> : null}
         <Rise>
           <HomeHero
             name={me?.displayName ?? 'there'}

@@ -24,6 +24,7 @@ import { ConnectivityBanner } from './Connectivity';
 import { ConversationRow } from './ConversationRow';
 import { FeatureHelp } from './FeatureHelp';
 import { HomeHero, StatTile } from './home/Dashboard';
+import { BirthdaysTodayCard, BirthdayTakeover } from './Celebrations';
 import { Glass } from './Glass';
 import {
   CommunityAvatar,
@@ -125,7 +126,9 @@ export function NetworkHome() {
           />
         </View>
         <ConnectivityBanner />
+        <BirthdayTakeover />
         <StatusStrip me={profile} />
+        <BirthdaysTodayCard />
 
         {work ? (
           <Pressable

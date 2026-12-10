@@ -7,6 +7,7 @@ import { ConnectivityBanner, ConnectivityDot } from '../components/Connectivity'
 import { ConversationRow, relativeTime } from '../components/ConversationRow';
 import { Glass } from '../components/Glass';
 import { NetworkHome } from '../components/NetworkHome';
+import { openCelebrationNotification } from '../lib/celebrations';
 import { MeetingRow } from '../components/MeetingBits';
 import { Screen } from '../components/Screen';
 import { ConversationSkeleton } from '../components/Skeleton';
@@ -288,7 +289,7 @@ function Home() {
                   onPress={() => {
                     void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
                     if (n.conversationId) openConversation(n.conversationId, n.messageId);
-                    else router.push('/activity');
+                    else if (!openCelebrationNotification(n, selfId)) router.push('/activity');
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`${n.actorName ?? nameOf(n.actorId)} ${VERB[n.kind] ?? 'notified you'}${n.conversationId ? ` in ${where(n.conversationId)}` : ''}: ${n.preview}`}
@@ -490,6 +491,10 @@ const VERB: Partial<Record<string, string>> = {
   follow_request: 'asked to follow you',
   follow_accepted: 'accepted your follow request',
   message: 'messaged you',
+  birthday_today: 'has a birthday today 🎂',
+  birthday_tomorrow: 'has a birthday tomorrow',
+  birthday_wish: 'sent you birthday wishes',
+  achievement: 'unlocked an achievement',
   status: 'posted a new status',
   status_like: 'reacted to your status',
   status_comment: 'commented on a status',

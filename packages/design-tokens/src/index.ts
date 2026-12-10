@@ -9,3 +9,4 @@ export * from './sections.js';
 export * from './status-rings.js';
 export * from './brand.js';
 export * from './app-icons.js';
+export * from './birthday-cards.js';

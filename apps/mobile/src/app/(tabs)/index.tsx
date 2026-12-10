@@ -9,6 +9,8 @@ import { ConnectivityBanner } from '../../components/Connectivity';
 import { relativeTime } from '../../components/ConversationRow';
 import { Screen } from '../../components/Screen';
 import { StatusStrip } from '../../components/StatusStrip';
+import { BirthdaysTodayCard, BirthdayTakeover } from '../../components/Celebrations';
+import { openCelebrationNotification } from '../../lib/celebrations';
 import { Text } from '../../components/Text';
 import type { LocalConversation, LocalNotification } from '../../db/store';
 import { isUnjoinedChannel } from '../../lib/access';
@@ -37,12 +39,25 @@ type FeedItem =
   | { kind: 'note'; at: string; note: LocalNotification }
   | { kind: 'chat'; at: string; conv: LocalConversation };
 
-const VERB: Record<LocalNotification['kind'], string> = {
+const VERB: Partial<Record<LocalNotification['kind'], string>> = {
   mention: 'mentioned you',
   reply: 'replied to you',
   task: 'gave you a task',
   approval: 'needs your approval',
   alert: 'posted an update',
+  request: 'wants to connect',
+  connected: 'accepted your request',
+  follow: 'followed you',
+  follow_request: 'asked to follow you',
+  follow_accepted: 'accepted your follow request',
+  message: 'messaged you',
+  status: 'posted a new status',
+  status_like: 'reacted to your status',
+  status_comment: 'commented on a status',
+  birthday_today: 'has a birthday today 🎂',
+  birthday_tomorrow: 'has a birthday tomorrow',
+  birthday_wish: 'sent you birthday wishes',
+  achievement: 'unlocked an achievement',
 };
 
 /**
@@ -176,6 +191,10 @@ export default function HomeFeed() {
           </View>
         </Rise>
       ) : null}
+      <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
+        <BirthdayTakeover />
+        <BirthdaysTodayCard />
+      </View>
 
       <Rise index={1} style={{ paddingHorizontal: space.lg }}>
         <View style={[styles.compose, { backgroundColor: c.surface, borderColor: c.border }]}>
@@ -356,9 +375,13 @@ export default function HomeFeed() {
                         : 'flash',
                   color: SECTION_COLORS.notifications.from,
                 }}
-                title={nameOf(item.note.actorId)}
-                verb={VERB[item.note.kind]}
-                meta={`in ${titleOf(item.note.conversationId)} · ${relativeTime(item.note.createdAt)}`}
+                title={item.note.actorName ?? nameOf(item.note.actorId)}
+                verb={VERB[item.note.kind] ?? 'notified you'}
+                meta={
+                  item.note.conversationId
+                    ? `in ${titleOf(item.note.conversationId)} · ${relativeTime(item.note.createdAt)}`
+                    : relativeTime(item.note.createdAt)
+                }
                 body={item.note.preview}
                 unread={!item.note.readAt}
                 onPress={() => {
@@ -366,7 +389,14 @@ export default function HomeFeed() {
                     void engine.markNotificationsRead({
                       notificationIds: [item.note.notificationId],
                     });
-                  openChat(item.note.conversationId);
+                  const n = item.note;
+                  if (n.conversationId) openChat(n.conversationId);
+                  else if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
+                    router.push({
+                      pathname: '/network/status/[userId]',
+                      params: { userId: n.kind === 'status' ? n.actorId : 'me' },
+                    });
+                  else if (!openCelebrationNotification(n, selfId)) router.push('/activity');
                 }}
                 actions={
                   <>

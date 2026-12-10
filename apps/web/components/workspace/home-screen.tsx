@@ -43,6 +43,8 @@ import {
   StatTile,
   TimelineRow,
 } from '../home/dashboard';
+import { BirthdayTakeover } from '../celebrations/birthday-page';
+import { BirthdaysTodayCard } from '../celebrations/celebrations-screen';
 
 export interface HomeScreenProps {
   me: string;
@@ -56,6 +58,8 @@ export interface HomeScreenProps {
   onOpenNotification: (n: Notification) => void;
   onOpenMeeting: (m: { meetingId: string; startsAt: string }) => void;
   onOpenModule: (m: 'messages' | 'tasks' | 'meetings' | 'notifications' | 'search') => void;
+  /** Opens a person's birthday page (Celebrations). */
+  onOpenBirthday?: (userId: string) => void;
   onNewConversation: () => void;
   onNewMeeting: () => void;
   onNewTask: () => void;
@@ -186,6 +190,8 @@ export function HomeScreen(p: HomeScreenProps) {
   return (
     <main className="min-w-0 flex-1 overflow-y-auto pb-20 md:pb-0" data-testid="home-screen">
       <Stagger className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
+        <BirthdayTakeover />
+        {p.onOpenBirthday ? <BirthdaysTodayCard onOpen={p.onOpenBirthday} /> : null}
         <Rise>
           <HomeHero
             name={p.myName}
@@ -556,6 +562,10 @@ const VERB: Record<string, string> = {
   follow_request: 'asked to follow you',
   follow_accepted: 'accepted your follow request',
   message: 'messaged you',
+  birthday_today: 'has a birthday today 🎂',
+  birthday_tomorrow: 'has a birthday tomorrow',
+  birthday_wish: 'sent you birthday wishes',
+  achievement: 'you earned an achievement',
 };
 
 function avatarOf(id: string | undefined, dir: Map<string, DirectoryEntry>) {

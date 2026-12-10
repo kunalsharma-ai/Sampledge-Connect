@@ -244,6 +244,8 @@ export interface ApiTransport {
   scanVcard(code: string): Promise<string>;
   /** Calendar & Meetings (`/v1/schedule/...`, `/v1/booking-pages/...`). */
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
+  celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
   uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string>;
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck>;
@@ -636,6 +638,24 @@ export class HttpTransport implements ApiTransport {
     });
     if (!res.ok) throw new TransportError(`HTTP ${res.status}`, 'api', 'NOT_FOUND');
     return res.text();
+  }
+
+  /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
+  celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!path.startsWith('/v1/celebrations/')) throw new Error(`Not a celebrations path: ${path}`);
+    // Photos (people, cards, certificates) come as API paths; the phone needs them absolute.
+    const abs = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(abs);
+      if (!v || typeof v !== 'object') return v;
+      const o: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v as Record<string, unknown>))
+        o[k] =
+          typeof x === 'string' && /(avatarUrl|imageUrl|photoUrl)$/i.test(k) && x.startsWith('/')
+            ? apiUrl(this.base, x)
+            : abs(x);
+      return o;
+    };
+    return this.request<T>(method, path, body).then((r) => abs(r) as T);
   }
 
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck> {
@@ -1817,6 +1837,7 @@ export class NoServerTransport implements ApiTransport {
   scan = async <T>(): Promise<T> => this.fail();
   scanVcard = async (): Promise<string> => this.fail();
   schedule = async <T>(): Promise<T> => this.fail();
+  celebrations = async <T>(): Promise<T> => this.fail();
   uploadStatusMedia = async (): Promise<string> => this.fail();
   sendMessage = async (): Promise<SendMessageAck> => this.fail();
   sync = async (): Promise<SyncResponse> => this.fail();

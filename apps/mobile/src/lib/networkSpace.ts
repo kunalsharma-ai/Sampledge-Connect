@@ -24,6 +24,7 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/bookmarks' },
   // Scan Profile: open a scanned card (your own card lives under /v1/me).
   { prefix: '/v1/scan' },
+  { prefix: '/v1/celebrations' },
 ];
 
 export function networkAllows(method: string, path: string): boolean {

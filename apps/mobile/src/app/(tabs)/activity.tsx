@@ -7,6 +7,7 @@ import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import type { LocalNotification } from '../../db/store';
+import { openCelebrationNotification } from '../../lib/celebrations';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import {
   conversationTitle,
@@ -41,6 +42,11 @@ const VERB: Record<LocalNotification['kind'], string> = {
   status: 'posted a new status',
   status_like: 'reacted to your status',
   status_comment: 'commented on a status',
+  // Celebrations (docs/celebrations.md)
+  birthday_today: 'has a birthday today 🎉',
+  birthday_tomorrow: 'has a birthday coming up tomorrow',
+  birthday_wish: 'sent you birthday wishes',
+  achievement: 'unlocked an achievement',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
@@ -57,6 +63,10 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   status_comment: 'chatbubble-ellipses',
   task: 'checkbox',
   approval: 'shield-checkmark',
+  birthday_today: 'gift',
+  birthday_tomorrow: 'gift-outline',
+  birthday_wish: 'balloon',
+  achievement: 'trophy',
 };
 
 /** Activity: mentions of you and replies to your messages, from the server feed cached on this device. */
@@ -84,6 +94,7 @@ export default function Activity() {
         pathname: '/network/status/[userId]',
         params: { userId: n.kind === 'status' ? n.actorId : 'me' },
       });
+    if (openCelebrationNotification(n, selfId)) return;
     // Network requests, accepts and follows have no conversation: open People instead.
     if (!n.conversationId)
       return router.push({

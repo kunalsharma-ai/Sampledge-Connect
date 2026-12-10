@@ -39,6 +39,7 @@ import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profil
 import { ScanProfileScreen } from '../scan-profile/scan-profile-screen';
 import { NetworkHome } from '../network/home';
 import { openStatus } from '../network/status';
+import { CelebrationsScreen } from '../celebrations/celebrations-screen';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { CommunitiesScreen } from '../network/communities';
 import { SpaceSwitcher } from '../network/space-switcher';
@@ -392,6 +393,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const { markRead: markNotificationsRead } = notifications;
   // Network notifications without a conversation open the matching People tab (issue #143).
   const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
+  // Celebrations: birthday reminders open that person's birthday page, wishes open yours.
+  const [celebrationFocus, setCelebrationFocus] = React.useState<string | null>(null);
+  const [celebrationTab, setCelebrationTab] = React.useState<'overview' | 'achievements'>(
+    'overview',
+  );
+  const clearCelebrationFocus = React.useCallback(() => setCelebrationFocus(null), []);
+  const openBirthday = (userId: string) => {
+    setCelebrationTab('overview');
+    setCelebrationFocus(userId);
+    setModule('celebrations');
+  };
   const openNetworkNotification = (n: Notification) => {
     if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment') {
       setModule('network-home');
@@ -402,6 +414,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
       });
       return;
     }
+    if (n.kind === 'achievement') {
+      setCelebrationFocus(null);
+      setCelebrationTab('achievements');
+      return setModule('celebrations');
+    }
+    if (n.kind.startsWith('birthday_'))
+      return openBirthday(n.kind === 'birthday_wish' ? me : n.actorId);
     setPeopleTab(
       n.kind === 'request' || n.kind === 'follow_request'
         ? 'requests'
@@ -707,11 +726,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       if (!n.readAt)
                         void notifications.markRead({ notificationIds: [n.notificationId] });
                       if (n.conversationId) {
-                        setModule('messages');
+                        setModule("messages");
                         setActiveId(n.conversationId);
                       } else openNetworkNotification(n);
                     }}
-                    onOpenMessages={() => setModule('messages')}
+                    onOpenMessages={() => setModule("messages")}
+                    onOpenBirthday={openBirthday}
                   />
                 ) : module === 'people' && network ? (
                   <PeopleScreen
@@ -719,6 +739,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     initialTab={peopleTab}
                     onMessage={(id) => void messagePerson(id)}
                   />
+                ) : module === 'celebrations' ? (
+                  <main className="min-w-0 flex-1 overflow-hidden">
+                    <CelebrationsScreen
+                      key={celebrationTab}
+                      initialTab={celebrationTab}
+                      focusUserId={celebrationFocus}
+                      onFocusHandled={clearCelebrationFocus}
+                      onMessage={(id) => void messagePerson(id)}
+                    />
+                  </main>
                 ) : module === 'communities' && network ? (
                   <CommunitiesScreen onOpenConversation={openConversation} />
           ) : module === 'insights' ? (
@@ -753,6 +783,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       setModule('meetings');
                     }}
                     onOpenModule={(m) => setModule(m)}
+                    onOpenBirthday={openBirthday}
                     onNewConversation={() => setDialog('new')}
                     onNewMeeting={() => setScheduleIn('')}
                     onNewTask={() => setWorkDialog({ kind: 'task', source: null })}

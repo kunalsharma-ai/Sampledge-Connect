@@ -41,4 +41,5 @@ export const ROUTE_HELP: Record<string, FeatureHelpId> = {
   'admin/integrations': 'integrations',
   'admin/branding': 'branding',
   'platform/index': 'platform',
+  'admin/celebrations': 'celebrations',
 };

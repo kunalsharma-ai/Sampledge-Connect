@@ -84,6 +84,9 @@ import { FilesController, FilesService } from './files/files.controller.js';
 import { AnalyticsController, AnalyticsService } from './analytics/analytics.controller.js';
 import { ChatThemesController, ChatThemesService } from './chat-themes/chat-themes.controller.js';
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
+import { CelebrationsController } from './celebrations/celebrations.controller.js';
+import { CelebrationsService } from './celebrations/celebrations.service.js';
+import { AchievementsService } from './celebrations/achievements.service.js';
 import { StatusController } from './directory/status.controller.js';
 import { ScheduledMessagesController } from './scheduled/scheduled-messages.controller.js';
 import { ScheduledMessagesService } from './scheduled/scheduled-messages.service.js';
@@ -221,6 +224,7 @@ export class AppModule {
         AnalyticsController,
         ChatThemesController,
         GreetingsController,
+        CelebrationsController,
         StatusController,
         PresenceController,
         ScheduledMessagesController,
@@ -287,6 +291,8 @@ export class AppModule {
         AnalyticsService,
         ChatThemesService,
         GreetingsService,
+        CelebrationsService,
+        AchievementsService,
         ScheduledMessagesService,
         CallsService,
         CallLogService,

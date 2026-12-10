@@ -239,6 +239,8 @@ const NET_PREFIX = 'net:';
 /** Settings keys for Help center questions, by their API path. */
 const SUPPORT_PREFIX = 'support:';
 const supportKey = (path: string) => `${SUPPORT_PREFIX}${path}`;
+const CELEBR_PREFIX = 'celebr:';
+const celebrKey = (path: string) => `${CELEBR_PREFIX}${path}`;
 const netKey = (path: string) => `${NET_PREFIX}${path}`;
 const minutesKey = (callId: string) => `minutes.call.${callId}`;
 const minutesListKey = (conversationId: string) => `minutes.list.${conversationId}`;
@@ -325,10 +327,13 @@ export class ConnectEngine {
      * your devices). `missedUnseen` is the badge.
      */
     callLog: { missedUnseen: number };
+    /**
      * The calendar changed (blocks, preferences, sync, or any meeting): here, on another device,
      * from SampForce or after a reconnect. Calendar screens re-read.
      */
     calendar: { area: 'blocks' | 'prefs' | 'sync' | 'meetings' };
+    /** Birthdays, wishes or achievements changed (here, on another device or by someone else). */
+    celebration: { scope: string | null; userId: string | null };
   }>();
   private readonly outbox: OutboxProcessor;
   /** Call signalling (live calls, ringing, the call you are in). */
@@ -516,6 +521,10 @@ export class ConnectEngine {
           (s) => s === 'connected' && this.events.emit('calendar', { area: 'meetings' }),
         ),
         this.realtime.events.on(
+          'celebration',
+          (e) => void this.refreshCelebrations(e.scope, e.userId ?? null),
+        ),
+        this.realtime.events.on(
           'state',
           (s) => s === 'connected' && this.events.emit('platform', { area: null }),
         ),
@@ -584,7 +593,12 @@ export class ConnectEngine {
         this.outbox
           .kick()
           .then(() =>
-            Promise.all([this.refreshWork(), this.refreshNetwork(), this.refreshSupport()]),
+            Promise.all([
+              this.refreshWork(),
+              this.refreshNetwork(),
+              this.refreshSupport(),
+              this.refreshCelebrations(null, null),
+            ]),
           ),
         this.runSync(),
         this.refreshNotifications(),
@@ -595,7 +609,15 @@ export class ConnectEngine {
     }
     await Promise.all([
       // Queued changes go first, then the lists are re-read so they reflect them.
-      this.outbox.kick().then(() => Promise.all([this.refreshWork(), this.refreshSupport()])),
+      this.outbox
+        .kick()
+        .then(() =>
+          Promise.all([
+            this.refreshWork(),
+            this.refreshSupport(),
+            this.refreshCelebrations(null, null),
+          ]),
+        ),
       this.runSync(),
       this.refreshNotifications(),
       this.flushNotifyLevels(),
@@ -1884,6 +1906,9 @@ export class ConnectEngine {
       case 'support.act':
         await this.api.support(i.method, i.path, i.body);
         break;
+      case 'celebrations.act':
+        await this.api.celebrations(i.method, i.path, i.body);
+        break;
       case 'net.act': {
         let body = i.body;
         if (i.media) {
@@ -1931,6 +1956,13 @@ export class ConnectEngine {
       this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
       return;
     }
+    if (i.kind === 'celebrations.act') {
+      // The server's copy shows again (wishes closed, too many wishes, removed...).
+      await this.store.work.complete(a);
+      this.afterAction(a);
+      this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
+      return;
+    }
     if (i.kind === 'net.act') {
       // The server's copy shows again (they blocked you, the request was already answered...).
       await this.store.work.complete(a);
@@ -1970,6 +2002,7 @@ export class ConnectEngine {
     if ('conversationId' in i) this.store.notifyMessages(i.conversationId);
     if (i.kind === 'bookmark') void this.emitSaved();
     if (i.kind === 'support.act') void this.refreshSupport();
+    if (i.kind === 'celebrations.act') void this.refreshCelebrations(null, null);
     if (i.kind === 'net.act') {
       this.events.emit('network', { scope: null });
       void this.refreshNetwork(i.scopes);
@@ -2293,6 +2326,57 @@ export class ConnectEngine {
     const keys = await this.store.settingKeys(SUPPORT_PREFIX);
     await Promise.allSettled(keys.map((k) => this.supportLoad(k.slice(SUPPORT_PREFIX.length))));
     this.events.emit('support', { queryId });
+  }
+
+  // ------------------------------------------------------------ birthdays and achievements
+
+  /** The cached copy of a celebrations path (shown at once, and offline). */
+  async celebrCached<T>(path: string): Promise<T | undefined> {
+    const raw = await this.store.getSetting(celebrKey(path));
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** Reads a celebrations path from the server and caches it; offline it keeps the cached copy. */
+  async celebrLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      try {
+        const value = await this.api.celebrations<T>('GET', path);
+        await this.store.setSetting(celebrKey(path), JSON.stringify(value));
+      } catch (err) {
+        if (err instanceof TransportError && (err.code === 'NOT_FOUND' || err.code === 'FORBIDDEN'))
+          await this.store.deleteSetting(celebrKey(path));
+      }
+    }
+    return this.celebrCached<T>(path);
+  }
+
+  /** Queues a wish, reaction, reminder or achievement change; it sends in order when possible. */
+  async celebrAct(input: Omit<Extract<ActionInput, { kind: 'celebrations.act' }>, 'kind'>) {
+    await this.queue({ kind: 'celebrations.act', ...input });
+    this.events.emit('celebration', { scope: null, userId: null });
+  }
+
+  celebrPending(): Promise<Extract<ActionInput, { kind: 'celebrations.act' }>[]> {
+    return this.store.work.pendingCelebrations();
+  }
+
+  /**
+   * Re-reads the cached celebrations paths (all after a send or reconnect; else the ones a live
+   * change touches), then tells the screens.
+   */
+  async refreshCelebrations(scope: string | null, userId: string | null): Promise<void> {
+    const keys = (await this.store.settingKeys(CELEBR_PREFIX)).map((k) =>
+      k.slice(CELEBR_PREFIX.length),
+    );
+    const touched = (p: string) =>
+      !scope ||
+      (scope === 'achievements'
+        ? p.includes('/achievements')
+        : scope === 'policy' || scope === 'prefs'
+          ? true
+          : !p.includes('/achievements') || (!!userId && p.includes(userId)));
+    await Promise.allSettled(keys.filter(touched).map((p) => this.celebrLoad(p)));
+    this.events.emit('celebration', { scope, userId });
   }
 
   /** True when this workspace is SampConnect Network (a personal account, or the linked space). */

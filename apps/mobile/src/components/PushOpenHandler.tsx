@@ -21,6 +21,17 @@ export function PushOpenHandler() {
           router.push({ pathname: '/help/query/[id]', params: { id: data.queryId } });
           return;
         }
+        // Birthdays and achievements open the birthday page or your achievements.
+        if (data.type === 'celebration') {
+          if (typeof data.notificationId === 'string')
+            void engine.markNotificationsRead({ notificationIds: [data.notificationId] });
+          void engine.refreshCelebrations(null, null);
+          if (data.kind === 'achievement')
+            router.push({ pathname: '/celebrations', params: { tab: 'achievements' } });
+          else if (typeof data.userId === 'string')
+            router.push({ pathname: '/birthday/[id]', params: { id: data.userId } });
+          return;
+        }
         const conversationId = typeof data.conversationId === 'string' ? data.conversationId : null;
         if (!conversationId) return;
         // A ringing call: show the incoming call sheet if it is still ringing for you.
