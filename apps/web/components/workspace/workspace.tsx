@@ -90,6 +90,7 @@ import { NotifyLevelMenu } from './notify-level-menu';
 import { ChatManagementScreen } from './chat-management';
 import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio';
 import { useAppIconFavicon } from './appearance/icon-section';
+import { useAppBadge } from './appearance/desktop-app';
 import { useMoveDevicePicturesToAccount } from '@/lib/chat-background';
 import {
   LabelsDialog,
@@ -412,6 +413,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [prefill, setPrefill] = React.useState<{ text: string; nonce: number } | null>(null);
   React.useEffect(() => setPrefill(null), [activeId]);
   const unreadTotal = [...unread.values()].reduce((a, b) => a + b, 0);
+  // The unread count on the desktop app's taskbar or dock icon.
+  useAppBadge(unreadTotal);
   const notifications = useNotifications();
   const unreadNotifIn = React.useMemo(
     () =>

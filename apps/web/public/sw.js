@@ -4,7 +4,8 @@
  * API requests always go to the network (no stale auth or data responses from cache).
  */
 const VERSION = 'sc-shell-v2';
-const SHELL = ['/app', '/login', '/register', '/icon.svg', '/manifest.webmanifest'];
+// The manifest and /app-icon/* follow your chosen app icon, so they are never cached here.
+const SHELL = ['/app', '/login', '/register', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -133,7 +134,7 @@ async function handlePush(p) {
   const vibrate = data.vibrate === false ? undefined : isCall ? CALL_VIBRATION : [200, 100, 200];
   return self.registration.showNotification(p.title || 'SampConnect', {
     body: p.body || '',
-    icon: p.icon || '/icon.svg',
+    icon: p.icon || '/app-icon/192', // your chosen app icon
     badge: '/icon.svg',
     tag: p.tag || undefined,
     renotify: !!p.tag,
