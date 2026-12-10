@@ -49,7 +49,9 @@ import {
 } from './ui';
 import { ProfileCard } from './profile';
 
-type Tab = 'find' | 'requests' | 'connections' | 'follows' | 'invite' | 'profile' | 'blocked';
+export type PeopleTab =
+  'find' | 'requests' | 'connections' | 'follows' | 'invite' | 'profile' | 'blocked';
+type Tab = PeopleTab;
 
 /** People: find by Connect ID, requests, connections (Business / Friends), follows, invites, blocks. */
 export function PeopleScreen({

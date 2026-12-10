@@ -12,4 +12,15 @@ describe('withAbsoluteMedia', () => {
     expect(r.people[0]!.statuses[0]!.media!.url).toBe('https://cdn.example/b');
     expect(r.people[0]!.statuses[1]!.media).toBeNull();
   });
+
+  it('makes network profile photos absolute (issue #143)', () => {
+    const page = {
+      items: [{ actorAvatarUrl: '/v1/avatars/t/k', author: { avatarUrl: '/v1/avatars/t/a' } }],
+      person: { avatarUrl: null },
+    };
+    const r = withAbsoluteMedia(page, 'https://connect.test/api');
+    expect(r.items[0]!.actorAvatarUrl).toBe('https://connect.test/api/v1/avatars/t/k');
+    expect(r.items[0]!.author.avatarUrl).toBe('https://connect.test/api/v1/avatars/t/a');
+    expect(r.person.avatarUrl).toBeNull();
+  });
 });

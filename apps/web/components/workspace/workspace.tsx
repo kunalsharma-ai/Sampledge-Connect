@@ -34,7 +34,7 @@ import {
 import { isNetworkSession, useAuth } from '@/lib/auth';
 import { NetworkProvider, useNet } from '@/lib/network';
 import { NetworkHome } from '../network/home';
-import { PeopleScreen, ReportDialog } from '../network/people';
+import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { CommunitiesScreen } from '../network/communities';
 import { SpaceSwitcher } from '../network/space-switcher';
 import { threadCounts, useBookmarks } from '@/lib/bookmarks';
@@ -96,6 +96,7 @@ import type {
   ForwardedSnapshot,
   MeetingSystemMetadata,
   Message,
+  Notification,
 } from '@sampledge/contracts';
 import { ForwardDialog, forwardPreview } from './forward';
 import { presenceOf } from '@/lib/status';
@@ -360,6 +361,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
     [notifications.items],
   );
   const { markRead: markNotificationsRead } = notifications;
+  // Network notifications without a conversation open the matching People tab (issue #143).
+  const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
+  const openNetworkNotification = (n: Notification) => {
+    setPeopleTab(
+      n.kind === 'request' ? 'requests' : n.kind === 'follow' ? 'follows' : 'connections',
+    );
+    setModule('people');
+  };
   // Opening a conversation clears its mention and reply notifications.
   React.useEffect(() => {
     if (activeId && module !== 'notifications' && unreadNotifIn.has(activeId))
@@ -603,7 +612,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
           {module === 'network-home' && network ? (
             <NetworkHome onGo={setModule} onMessage={(id) => void messagePerson(id)} />
           ) : module === 'people' && network ? (
-            <PeopleScreen onMessage={(id) => void messagePerson(id)} />
+            <PeopleScreen
+              key={peopleTab}
+              initialTab={peopleTab}
+              onMessage={(id) => void messagePerson(id)}
+            />
           ) : module === 'communities' && network ? (
             <CommunitiesScreen onOpenConversation={openConversation} />
           ) : module === 'home' ? (
@@ -618,6 +631,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
               onOpenConversation={openConversation}
               onOpenNotification={(n) => {
                 if (!n.readAt) void notifications.markRead({ notificationIds: [n.notificationId] });
+                if (!n.conversationId) return openNetworkNotification(n);
                 setModule('messages');
                 setActiveId(n.conversationId);
                 setTimeout(() => setHighlightId(n.messageId), 300);
@@ -742,6 +756,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
               directory={directory}
               onOpen={(n) => {
                 if (!n.readAt) void notifications.markRead({ notificationIds: [n.notificationId] });
+                if (!n.conversationId) return openNetworkNotification(n);
                 setModule('messages');
                 setActiveId(n.conversationId);
               }}
@@ -1419,7 +1434,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
 }
 
 const MOBILE: ModuleId[] = ['messages', 'tasks', 'meetings', 'notifications'];
-const MOBILE_NETWORK: ModuleId[] = ['network-home', 'messages', 'people', 'communities'];
+const MOBILE_NETWORK: ModuleId[] = [
+  'network-home',
+  'messages',
+  'people',
+  'communities',
+  'notifications',
+];
 
 /** Phone layout: four main tabs and a More sheet with every other module (admin ones too). */
 function MobileNav({

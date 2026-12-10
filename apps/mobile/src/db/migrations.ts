@@ -247,6 +247,14 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
       'ALTER TABLE conversations ADD COLUMN allow_forwarding INTEGER NOT NULL DEFAULT 1;',
     );
   },
+  // v15: SampConnect Network notifications (connection requests, accepts, follows) name the
+  // person, since they may not be in the directory yet, and have no conversation (stored '').
+  async (tx) => {
+    await tx.exec(`
+      ALTER TABLE notifications ADD COLUMN actor_name TEXT;
+      ALTER TABLE notifications ADD COLUMN actor_avatar_url TEXT;
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

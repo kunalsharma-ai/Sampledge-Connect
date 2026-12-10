@@ -317,7 +317,8 @@ export function HomeScreen(p: HomeScreenProps) {
                             <span className="text-label text-text">
                               {nameOf(n.actorId, p.directory)}
                             </span>
-                            {VERB[n.kind] ?? 'notified you'} in {where(n.conversationId)} ·{' '}
+                            {VERB[n.kind] ?? 'notified you'}
+                            {n.conversationId ? ` in ${where(n.conversationId)}` : ''} ·{' '}
                             {relativeShort(n.createdAt)}
                           </span>
                           <span className="mt-0.5 line-clamp-2 block text-label font-normal text-text-muted">
@@ -484,6 +485,10 @@ const VERB: Record<string, string> = {
   task: 'gave you a task',
   approval: 'asked for your approval',
   alert: 'sent an alert',
+  request: 'wants to connect',
+  connected: 'accepted your request',
+  follow: 'followed you',
+  message: 'messaged you',
 };
 
 function avatarOf(id: string | undefined, dir: Map<string, DirectoryEntry>) {
