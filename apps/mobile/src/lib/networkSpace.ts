@@ -20,6 +20,9 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/notifications' },
   { prefix: '/v1/push' },
   { prefix: '/v1/bookmarks' },
+  // Archived Chats and My Personal Space work in both accounts (docs/chat-spaces.md).
+  { prefix: '/v1/personal-space' },
+  { prefix: '/v1/reminders' },
 ];
 
 export function networkAllows(method: string, path: string): boolean {

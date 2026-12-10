@@ -20,6 +20,8 @@ const conv = (over: Partial<LocalConversation> = {}): LocalConversation => ({
   notifyLevelPending: false,
   postingPolicy: 'everyone',
   allowForwarding: true,
+  myArchived: false,
+  myFavourite: false,
   ...over,
 });
 

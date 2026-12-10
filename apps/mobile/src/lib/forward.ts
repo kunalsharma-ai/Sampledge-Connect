@@ -31,12 +31,14 @@ export function forwardTargets(
   source: Pick<LocalConversation, 'conversationId' | 'allowForwarding'>,
   all: readonly LocalConversation[],
 ): LocalConversation[] {
-  return all.filter(
+  const ok = all.filter(
     (c) =>
       !c.archivedAt &&
       c.myRole !== null &&
       (source.allowForwarding || c.conversationId === source.conversationId),
   );
+  // My Personal Space first: "save this for later" is the most common forward.
+  return [...ok.filter((c) => c.kind === 'personal'), ...ok.filter((c) => c.kind !== 'personal')];
 }
 
 /** Private channels and groups can turn forwarding off; public channels and DMs always allow it. */

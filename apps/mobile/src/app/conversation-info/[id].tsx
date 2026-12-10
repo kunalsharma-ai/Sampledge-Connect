@@ -1,3 +1,5 @@
+import { PERSONAL_SPACE_SUBTITLE } from '@sampledge/contracts';
+import { PersonalSpaceAvatar } from '../../components/ChatSpaces';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -29,6 +31,7 @@ const KIND_LABEL = {
   group: 'Group',
   channel_public: 'Public channel',
   channel_private: 'Private channel',
+  personal: 'Personal Chat',
 } as const;
 
 const LEVEL_LABEL = { all: 'All activity', mentions: '@Mentions only', none: 'Off' } as const;
@@ -61,7 +64,8 @@ export default function ConversationInfo() {
   }
 
   const title = conversationTitle(conv, nameOf, selfId);
-  const isDm = conv.kind === 'dm';
+  // My Personal Space has no members to manage, like a direct message.
+  const isDm = conv.kind === 'dm' || conv.kind === 'personal';
   const member = conv.myRole !== null;
   const can = (p: Parameters<typeof canInConversation>[2]) => canInConversation(conv, role, p);
   const canAdd = !isDm && can('members.add');
@@ -150,7 +154,11 @@ export default function ConversationInfo() {
       />
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}>
         <View style={styles.hero}>
-          <Avatar name={title} size={72} channel={conv.kind.startsWith('channel')} />
+          {conv.kind === 'personal' ? (
+            <PersonalSpaceAvatar size={72} />
+          ) : (
+            <Avatar name={title} size={72} channel={conv.kind.startsWith('channel')} />
+          )}
           <Text variant="title" style={{ textAlign: 'center' }}>
             {title}
           </Text>
@@ -162,6 +170,11 @@ export default function ConversationInfo() {
               : ''}
             {isUnjoinedChannel(conv) ? ' · Not joined' : ''}
           </Text>
+          {conv.kind === 'personal' ? (
+            <Text tone="muted" style={{ textAlign: 'center' }}>
+              {PERSONAL_SPACE_SUBTITLE}
+            </Text>
+          ) : null}
           {conv.topic ? (
             <Text tone="muted" style={{ textAlign: 'center' }}>
               {conv.topic}
@@ -482,6 +495,26 @@ export default function ConversationInfo() {
             ))}
           </Glass>
         </View>
+
+        {conv.myRole !== null ? (
+          <View style={{ gap: space.sm }}>
+            <Button
+              title={conv.myFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
+              kind="quiet"
+              icon={conv.myFavourite ? 'star' : 'star-outline'}
+              onPress={() => void engine.setMyFavourite([id], !conv.myFavourite)}
+            />
+            {conv.kind !== 'personal' ? (
+              <Button
+                title={conv.myArchived ? 'Unarchive chat' : 'Archive chat (only for you)'}
+                kind="quiet"
+                icon={conv.myArchived ? 'arrow-undo-outline' : 'archive-outline'}
+                accessibilityLabel={conv.myArchived ? 'Unarchive chat' : 'Archive chat'}
+                onPress={() => void engine.setMyArchived([id], !conv.myArchived)}
+              />
+            ) : null}
+          </View>
+        ) : null}
 
         {!isDm && (member || canArchive) ? (
           <View style={{ gap: space.sm }}>

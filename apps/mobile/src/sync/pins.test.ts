@@ -65,6 +65,14 @@ describe('pins on the device', () => {
     await db.exec('ALTER TABLE meetings DROP COLUMN rsvp_scope');
     await db.exec('ALTER TABLE meetings DROP COLUMN rsvp_seq');
     await db.exec('ALTER TABLE conversations DROP COLUMN allow_forwarding');
+    for (const col of [
+      'my_archived_at',
+      'pending_archive',
+      'my_favourite_at',
+      'pending_favourite',
+      'created_by',
+    ])
+      await db.exec(`ALTER TABLE conversations DROP COLUMN ${col}`);
     await migrate(db);
     expect(await store.cursors()).toEqual([{ conversationId: 'c1', afterChangeSequence: 0 }]);
     // Same change as before (pinned before the upgrade), so it only applies after the reset.

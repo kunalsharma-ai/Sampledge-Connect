@@ -400,6 +400,7 @@ const VERB: Record<LocalNotification['kind'], string> = {
   task: 'gave you a task',
   approval: 'needs your approval',
   alert: 'posted an update',
+  reminder: 'set a reminder in',
 };
 
 function Section({

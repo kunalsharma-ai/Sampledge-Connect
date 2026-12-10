@@ -18,6 +18,7 @@ const KIND_ICON: Record<LocalConversation['kind'], keyof typeof Ionicons.glyphMa
   group: 'people-outline',
   channel_public: 'chatbubbles-outline',
   channel_private: 'lock-closed-outline',
+  personal: 'bookmark-outline',
 };
 
 /**

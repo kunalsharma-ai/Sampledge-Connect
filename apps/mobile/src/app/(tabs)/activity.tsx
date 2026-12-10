@@ -31,6 +31,7 @@ const VERB: Record<LocalNotification['kind'], string> = {
   task: 'gave you a task',
   approval: 'needs your approval',
   alert: 'posted an update',
+  reminder: 'set a reminder in',
 };
 
 /** Activity: mentions of you and replies to your messages, from the server feed cached on this device. */

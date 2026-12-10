@@ -152,6 +152,7 @@ function RootStack() {
           <Stack.Screen name="platform/permissions" options={{ title: 'Permissions' }} />
           <Stack.Screen name="pinned/[id]" options={{ title: 'Pinned' }} />
           <Stack.Screen name="saved" options={{ title: 'Saved messages' }} />
+          <Stack.Screen name="personal-items" options={{ title: 'Saved items' }} />
           <Stack.Screen name="help/index" options={{ title: 'Help' }} />
           <Stack.Screen
             name="help/ask"

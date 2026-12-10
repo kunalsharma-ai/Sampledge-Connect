@@ -123,6 +123,19 @@ export type ActionInput =
    * shares one queue so they reach the server in the order you made them; each carries an
    * idempotency key (or sets a state), so sending one again never does it twice.
    */
+  /**
+   * Archived Chats and My Personal Space (docs/chat-spaces.md): reminders, labels and the
+   * archive setting. Sent in the order made; each is idempotent (client ids or whole values).
+   */
+  | {
+      kind: 'chat.act';
+      method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+      path: string;
+      body?: unknown;
+      label: string;
+      /** The message's conversation, so it re-renders when the change lands. */
+      conversationId?: string;
+    }
   /** A Help center question, reply or status change (sent in order, offline too). */
   | {
       kind: 'support.act';
@@ -322,6 +335,8 @@ const targetOf = (a: ActionInput): string => {
       return 'network';
     case 'support.act':
       return 'support';
+    case 'chat.act':
+      return 'chatspaces';
     case 'inbox.reply':
     case 'inbox.note':
       return `inbox:${a.inboxId}|post`;
@@ -350,9 +365,11 @@ const kindOfCache = (k: ActionKind): CacheKind =>
           ? 'vote'
           : k === 'net.act'
             ? 'network'
-            : k === 'conversation.update'
+            : k === 'chat.act'
               ? 'vote'
-              : (k.split('.')[0] as CacheKind); // inbox.* -> 'inbox'
+              : k === 'conversation.update'
+                ? 'vote'
+                : (k.split('.')[0] as CacheKind); // inbox.* -> 'inbox'
 
 interface ActionRow {
   id: string;
@@ -549,6 +566,7 @@ export class WorkStore {
           break;
         }
         case 'poll.create':
+        case 'chat.act':
         case 'net.act':
         case 'inbox.reply':
         case 'inbox.note':
@@ -1255,6 +1273,17 @@ export class WorkStore {
     )
       .map(toAction)
       .flatMap((a) => (a.input.kind === 'support.act' ? [a.input] : []));
+  }
+
+  /** Chat spaces changes (reminders, labels, archive setting) not on the server yet. */
+  async pendingChatActs(): Promise<Extract<ActionInput, { kind: 'chat.act' }>[]> {
+    return (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'chatspaces' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    )
+      .map(toAction)
+      .flatMap((a) => (a.input.kind === 'chat.act' ? [a.input] : []));
   }
 
   async pendingNetwork(): Promise<Extract<ActionInput, { kind: 'net.act' }>[]> {
