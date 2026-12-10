@@ -86,6 +86,18 @@ export class ConversationsService {
     return { conversation, membership, access };
   }
 
+  /**
+   * Whether the caller may reach this person directly (a call they are added to, a DM): an
+   * active user of the tenant and, in the personal network, nobody blocked either way.
+   */
+  async assertCanReach(ctx: TenantContext, otherId: string): Promise<void> {
+    const found = await this.db
+      .for(ctx.tenantId)
+      .users.countDocuments({ _id: otherId, status: 'active' });
+    if (!found) throw new AppError('VALIDATION_FAILED', 'That person is not available');
+    await this.networkRules.assertCanDm(ctx, otherId);
+  }
+
   async memberIds(tenantId: string, conversationId: string): Promise<string[]> {
     const rows = await this.db
       .for(tenantId)

@@ -41,9 +41,14 @@ const select =
 export function CallDeviceSettings({
   room,
   backgrounds,
+  audioOnly = false,
+  icon,
 }: {
   room: Room;
   backgrounds: BackgroundController;
+  /** Voice call: microphone and speaker only (no camera, background or appearance). */
+  audioOnly?: boolean;
+  icon?: React.ReactNode;
 }) {
   const [open, setOpen] = React.useState(false);
   const [tab, setTab] = React.useState<Tab>('devices');
@@ -124,10 +129,16 @@ export function CallDeviceSettings({
     <span className="relative">
       <ControlButton
         on={open ? true : undefined}
-        label={open ? 'Close settings' : 'Devices, background and appearance'}
+        label={
+          open
+            ? 'Close settings'
+            : audioOnly
+              ? 'Microphone and speaker'
+              : 'Devices, background and appearance'
+        }
         onClick={() => setOpen((o) => !o)}
       >
-        <Settings2 className={cn(open && 'text-accent')} />
+        {icon ?? <Settings2 className={cn(open && 'text-accent')} />}
       </ControlButton>
       {open ? (
         <div
@@ -149,7 +160,10 @@ export function CallDeviceSettings({
           <div
             role="tablist"
             aria-label="Settings"
-            className="grid grid-cols-3 gap-1 rounded-lg bg-white/5 p-1"
+            className={cn(
+              'grid grid-cols-3 gap-1 rounded-lg bg-white/5 p-1',
+              audioOnly && 'hidden',
+            )}
           >
             {TABS.map((t) => (
               <button
@@ -169,7 +183,10 @@ export function CallDeviceSettings({
             ))}
           </div>
           {tab === 'devices'
-            ? KINDS.filter((k) => k.kind !== 'audiooutput' || outputs).map((k) => {
+            ? KINDS.filter(
+                (k) =>
+                  (k.kind !== 'audiooutput' || outputs) && !(audioOnly && k.kind === 'videoinput'),
+              ).map((k) => {
                 const list = devices[k.kind];
                 const value = active[k.kind] ?? prefs[k.kind] ?? list[0]?.deviceId ?? '';
                 return (

@@ -92,6 +92,23 @@ export async function jitsiJoin(s: JitsiSettings, input: JitsiJoinInput) {
   };
 }
 
+/** Jitsi toolbar for a voice call: everything a phone call needs, nothing that sends video. */
+export const JITSI_VOICE_TOOLBAR = [
+  'microphone',
+  'hangup',
+  'participants-pane',
+  'raisehand',
+  'reactions',
+  'recording',
+  'settings',
+  'tileview',
+  'invite',
+  'chat',
+  'fullscreen',
+  'noisesuppression',
+  'stats',
+];
+
 /**
  * The page the app opens. Overrides go in the hash (Jitsi only accepts whitelisted keys there);
  * `jitsi_meet_external_api_id` makes the page post its events (left the call, ready to close)
@@ -111,6 +128,10 @@ export function jitsiEmbedUrl(
     jitsi_meet_external_api_id: 0,
     'config.startWithAudioMuted': false,
     'config.startWithVideoMuted': o.media === 'audio',
+    // A voice call is sound only: audio-only mode and no camera, screen or background buttons.
+    ...(o.media === 'audio'
+      ? { 'config.startAudioOnly': true, 'config.toolbarButtons': JITSI_VOICE_TOOLBAR }
+      : {}),
     'config.prejoinConfig.enabled': false,
     'config.disableDeepLinking': true,
     'config.disableInviteFunctions': true,

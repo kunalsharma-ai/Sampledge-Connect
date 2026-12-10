@@ -203,6 +203,66 @@ export class LiveKitClient {
     await this.twirp('RemoveParticipant', { room, identity }, { room, roomAdmin: true });
   }
 
+  /**
+   * Changes what someone already in the room may publish (a voice call switched to video, or
+   * back). LiveKit unpublishes any track the new permission no longer allows.
+   */
+  async updatePermission(
+    room: string,
+    identity: string,
+    permission: { canPublishSources: string[] },
+  ): Promise<void> {
+    await this.twirp(
+      'UpdateParticipant',
+      {
+        room,
+        identity,
+        permission: {
+          can_subscribe: true,
+          can_publish: true,
+          can_publish_data: true,
+          can_update_metadata: true,
+          can_publish_sources: permission.canPublishSources.map((s) => s.toUpperCase()),
+        },
+      },
+      { room, roomAdmin: true },
+    );
+  }
+
+  /** Track ids and sources someone in the room is publishing. */
+  async participantTracks(
+    room: string,
+    identity: string,
+  ): Promise<{ sid: string; source: string; muted: boolean }[]> {
+    const res = await this.twirp<{
+      tracks?: { sid: string; source?: string | number; muted?: boolean }[];
+    }>('GetParticipant', { room, identity }, { room, roomAdmin: true });
+    // Twirp JSON names sources as strings ("MICROPHONE") or numbers (2 = microphone).
+    const names: Record<number, string> = {
+      0: 'unknown',
+      1: 'camera',
+      2: 'microphone',
+      3: 'screen_share',
+      4: 'screen_share_audio',
+    };
+    return (res?.tracks ?? []).map((t) => ({
+      sid: t.sid,
+      source:
+        typeof t.source === 'number'
+          ? (names[t.source] ?? 'unknown')
+          : String(t.source ?? 'unknown').toLowerCase(),
+      muted: !!t.muted,
+    }));
+  }
+
+  async mutePublishedTrack(room: string, identity: string, trackSid: string): Promise<void> {
+    await this.twirp(
+      'MutePublishedTrack',
+      { room, identity, track_sid: trackSid, muted: true },
+      { room, roomAdmin: true },
+    );
+  }
+
   /** Closes the room and disconnects everyone in it. */
   async deleteRoom(room: string): Promise<void> {
     await this.twirp('DeleteRoom', { room }, { roomCreate: true });

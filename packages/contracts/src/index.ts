@@ -17,6 +17,7 @@ export * from './calls.js';
 export * from './call-log.js';
 export * from './call-backgrounds.js';
 export * from './call-sounds.js';
+export * from './call-controls.js';
 export * from './meetings.js';
 export * from './recordings.js';
 export * from './guests.js';

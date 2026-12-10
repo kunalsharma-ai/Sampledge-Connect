@@ -18,6 +18,7 @@ import { CallsService } from './calls.service.js';
 import { CallLogService } from './call-log.service.js';
 import { CAPTION_CLIP_MAX_BYTES, CaptionsService } from './captions.service.js';
 import { readRawBody } from '../common/raw-body.js';
+import { CALL_MODERATION_ACTIONS, type CallModerationAction } from '@sampledge/contracts';
 
 @Controller('v1')
 export class CallsController {
@@ -143,6 +144,37 @@ export class CallsController {
   @HttpCode(200)
   end(@Ctx() ctx: TenantContext, @Param('callId') callId: string) {
     return this.calls.end(ctx, callId);
+  }
+
+  /** Switch a voice call to video, or a video call to voice (anyone in the call). */
+  @Post('calls/:callId/media')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  switchMedia(@Ctx() ctx: TenantContext, @Param('callId') callId: string, @Body() body: unknown) {
+    return this.calls.switchMedia(ctx, callId, body);
+  }
+
+  /** "Add people": ring more people into the call you are in. */
+  @Post('calls/:callId/invite')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  invite(@Ctx() ctx: TenantContext, @Param('callId') callId: string, @Body() body: unknown) {
+    return this.calls.invite(ctx, callId, body);
+  }
+
+  /** Mute someone or take them out of the call (caller, conversation owners and moderators). */
+  @Post('calls/:callId/participants/:userId/:action')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  moderate(
+    @Ctx() ctx: TenantContext,
+    @Param('callId') callId: string,
+    @Param('userId') userId: string,
+    @Param('action') action: string,
+  ) {
+    if (!(CALL_MODERATION_ACTIONS as readonly string[]).includes(action))
+      throw new AppError('NOT_FOUND', 'Unknown action');
+    return this.calls.moderate(ctx, callId, userId, action as CallModerationAction);
   }
 
   /** Start recording the call (anyone in it). Everyone sees the recording indicator. */

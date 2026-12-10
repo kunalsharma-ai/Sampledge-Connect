@@ -312,26 +312,54 @@ export default function Calls() {
                     ) : null}
                   </View>
                 </View>
-                <Pressable
-                  onPress={() => void callBack(e)}
-                  disabled={!canCall}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${e.outcome === 'ongoing' ? 'Join' : 'Call back'} ${titleOf(e)}`}
-                  style={[
-                    styles.callBtn,
-                    {
-                      backgroundColor: e.outcome === 'ongoing' ? c.success : alpha(c.success, 0.14),
-                      opacity: canCall ? 1 : 0.4,
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name={e.media === 'video' ? 'videocam' : 'call'}
-                    size={18}
-                    color={e.outcome === 'ongoing' ? '#fff' : c.success}
-                  />
-                </Pressable>
+                {e.outcome === 'ongoing' ? (
+                  <Pressable
+                    onPress={() => void callBack(e)}
+                    disabled={!canCall}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Join ${titleOf(e)}`}
+                    style={[
+                      styles.callBtn,
+                      { backgroundColor: c.success, opacity: canCall ? 1 : 0.4 },
+                    ]}
+                  >
+                    <Ionicons
+                      name={e.media === 'video' ? 'videocam' : 'call'}
+                      size={18}
+                      color="#fff"
+                    />
+                  </Pressable>
+                ) : (
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <Pressable
+                      onPress={() => void callBack(e, 'audio')}
+                      disabled={!canCall}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Voice call ${titleOf(e)}`}
+                      style={[
+                        styles.callBtn,
+                        { backgroundColor: alpha(c.success, 0.14), opacity: canCall ? 1 : 0.4 },
+                      ]}
+                    >
+                      <Ionicons name="call" size={18} color={c.success} />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => void callBack(e, 'video')}
+                      disabled={!canCall}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Video call ${titleOf(e)}`}
+                      style={[
+                        styles.callBtn,
+                        { backgroundColor: alpha('#8B5CF6', 0.16), opacity: canCall ? 1 : 0.4 },
+                      ]}
+                    >
+                      <Ionicons name="videocam" size={18} color="#8B5CF6" />
+                    </Pressable>
+                  </View>
+                )}
               </Glass>
             </Pressable>
           )}
