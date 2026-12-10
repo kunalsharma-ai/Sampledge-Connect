@@ -13,6 +13,6 @@ minimumReleaseAgeExclude:
   - '@nestjs/websockets@12.6.0'
 # Patched versions for advisories in transitive dependencies (pnpm audit in CI).
 overrides:
-  'cross-spawn@>=7.0.0 <7.1.0': ^7.1.0
+  'cross-spawn@>=7.0.0 <7.1.1': ^7.1.1
   'ws@>=8.0.0 <8.23.0': ^8.23.0
   'engine.io@<6.6.13': ^6.6.13
