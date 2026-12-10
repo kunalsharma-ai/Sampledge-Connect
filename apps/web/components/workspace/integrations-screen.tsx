@@ -276,7 +276,9 @@ export function IntegrationDetail({
   const p = view.provider;
   const [draft, setDraft] = React.useState<Draft>(() => initialDraft(view));
   const [secrets, setSecrets] = React.useState<SecretEdits>({});
-  const [enabled, setEnabled] = React.useState(view.saved?.enabled ?? view.enabled);
+  // Filling in an integration that isn't saved here yet means "use it": start with the switch
+  // on, so Save doesn't store a server that is silently ignored (Jitsi calls stayed on LiveKit).
+  const [enabled, setEnabled] = React.useState(view.saved?.enabled ?? true);
   const [busy, setBusy] = React.useState<'save' | 'test' | 'reset' | null>(null);
   const [result, setResult] = React.useState<IntegrationTestResult | null>(view.lastTest);
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -288,7 +290,7 @@ export function IntegrationDetail({
   });
   const dirty =
     Object.values(secrets).some((v) => v !== '') ||
-    enabled !== (view.saved?.enabled ?? view.enabled) ||
+    (view.saved ? enabled !== view.saved.enabled : false) ||
     JSON.stringify(draft) !== JSON.stringify(initialDraft(view));
 
   const run = async <T,>(kind: 'save' | 'test' | 'reset', fn: () => Promise<T>) => {

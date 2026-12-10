@@ -139,6 +139,10 @@ export class CallDiagnosticsService {
       add(await this.webhooks());
     }
 
+    // A Jitsi server that is saved but not used: say why, so it is never a silent LiveKit call.
+    const notJitsi = await this.calls.whyNotJitsi(ctx.tenantId).catch(() => null);
+    if (notJitsi) add({ id: 'jitsi-engine', label: 'Jitsi Meet', status: 'warn', ...notJitsi });
+
     if (jitsi && (engine === 'jitsi' || jitsi.use === 'all'))
       add(await this.jitsiReachable(jitsi.serverUrl, admin));
 
