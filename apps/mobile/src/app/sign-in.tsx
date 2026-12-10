@@ -1,4 +1,5 @@
 import { SignInThemeButton } from '../components/SignInThemeSheet';
+import { LanguagePicker } from '../components/LanguagePicker';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -329,6 +330,7 @@ export default function SignIn() {
     <Screen>
       <AuthBackdrop identity={personal ? 'personal' : 'organization'} />
       <View style={styles.topBar}>
+        <LanguagePicker variant="pill" />
         <SignInThemeButton />
       </View>
       <KeyboardAvoidingView
