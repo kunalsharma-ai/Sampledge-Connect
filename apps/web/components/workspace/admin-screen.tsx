@@ -141,7 +141,10 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
           <h1 className="whitespace-nowrap font-display text-h3 text-text">Administration</h1>
           <FeatureHelp id="admin" />
         </div>
-        <nav className="ml-4 flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]" aria-label="Administration sections">
+        <nav
+          className="ml-4 flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
+          aria-label="Administration sections"
+        >
           {tabs.map((t) => (
             <button
               key={t.id}

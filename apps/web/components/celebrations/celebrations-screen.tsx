@@ -396,7 +396,10 @@ export function CelebrationsScreen({
           <FeatureHelp id="celebrations" />
         </div>
         {!person ? (
-          <nav className="ml-2 flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] sm:ml-4" aria-label="Celebrations sections">
+          <nav
+            className="ml-2 flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] sm:ml-4"
+            aria-label="Celebrations sections"
+          >
             {tabs.map((t) => (
               <button
                 key={t.id}
