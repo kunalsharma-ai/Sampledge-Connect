@@ -20,6 +20,8 @@ import {
   Video,
 } from 'lucide-react';
 import { cn } from '@sampledge/ui';
+import { msg } from '@sampledge/i18n';
+import { rich, useT } from '@sampledge/i18n/react';
 
 /**
  * The two sign-in identities. They share the SampConnect logo and form logic but nothing
@@ -220,11 +222,11 @@ export function OrgBackdrop({ dark }: { dark: boolean }) {
 }
 
 const ORG_CHIPS = [
-  { icon: Hash, label: 'Teams & channels' },
-  { icon: Video, label: 'Meetings' },
-  { icon: Inbox, label: 'Client inbox' },
-  { icon: BarChart3, label: 'Analytics' },
-  { icon: ShieldCheck, label: 'Enterprise security' },
+  { icon: Hash, label: msg('Teams & channels') },
+  { icon: Video, label: msg('Meetings') },
+  { icon: Inbox, label: msg('Client inbox') },
+  { icon: BarChart3, label: msg('Analytics') },
+  { icon: ShieldCheck, label: msg('Enterprise security') },
 ];
 
 /** 3D tilted glass dashboard: KPIs, a live bar chart, a meeting and the org network. */
@@ -329,6 +331,7 @@ function OrgShowcase() {
 }
 
 export function OrgHero({ dark }: { dark: boolean }) {
+  const t = useT();
   return (
     <>
       <motion.p
@@ -339,7 +342,7 @@ export function OrgHero({ dark }: { dark: boolean }) {
           dark ? 'text-[#F5B83D]' : 'text-[#92600E]',
         )}
       >
-        <Building2 className="size-3.5" aria-hidden /> For organizations
+        <Building2 className="size-3.5" aria-hidden /> {t('For organizations')}
       </motion.p>
       <motion.h2
         initial={{ opacity: 0, y: 12 }}
@@ -347,14 +350,18 @@ export function OrgHero({ dark }: { dark: boolean }) {
         transition={{ delay: 0.08 }}
         className="mt-5 max-w-xl font-display text-[46px] font-bold leading-[1.06] tracking-tight text-text"
       >
-        Your whole organization,{' '}
-        <span className="bg-[linear-gradient(100deg,#12825C,#34D399_45%,#F5B83D)] bg-clip-text text-transparent">
-          connected.
-        </span>
+        {rich(t('Your whole organization, {connected}'), {
+          connected: (
+            <span className="bg-[linear-gradient(100deg,#12825C,#34D399_45%,#F5B83D)] bg-clip-text text-transparent">
+              {t('connected.')}
+            </span>
+          ),
+        })}
       </motion.h2>
       <p className="mt-4 max-w-lg text-body text-text-muted">
-        Secure messaging, meetings, client conversations and analytics for every team, in one
-        professional workspace.
+        {t(
+          'Secure messaging, meetings, client conversations and analytics for every team, in one professional workspace.',
+        )}
       </p>
       <ul className="mt-6 flex flex-wrap gap-2">
         {ORG_CHIPS.map((c, i) => (
@@ -366,7 +373,7 @@ export function OrgHero({ dark }: { dark: boolean }) {
             className="flex items-center gap-1.5 rounded-md border border-border bg-surface-glass px-3 py-1.5 text-label text-text backdrop-blur"
           >
             <c.icon className="size-3.5 text-[#12825C]" aria-hidden />
-            {c.label}
+            {t(c.label)}
           </motion.li>
         ))}
       </ul>
@@ -452,11 +459,11 @@ export function PersonalBackdrop({ dark }: { dark: boolean }) {
 }
 
 const PERSONAL_CHIPS = [
-  { icon: MessageCircle, label: 'Chats', c: '#22C55E' },
-  { icon: Camera, label: 'Stories', c: '#EC4899' },
-  { icon: Heart, label: 'Posts & likes', c: '#F43F5E' },
-  { icon: Phone, label: 'Calls', c: '#06B6D4' },
-  { icon: Users, label: 'Communities', c: '#8B5CF6' },
+  { icon: MessageCircle, label: msg('Chats'), c: '#22C55E' },
+  { icon: Camera, label: msg('Stories'), c: '#EC4899' },
+  { icon: Heart, label: msg('Posts & likes'), c: '#F43F5E' },
+  { icon: Phone, label: msg('Calls'), c: '#06B6D4' },
+  { icon: Users, label: msg('Communities'), c: '#8B5CF6' },
 ];
 
 const FRIENDS = [
@@ -555,6 +562,7 @@ function PersonalShowcase() {
 }
 
 export function PersonalHero() {
+  const t = useT();
   return (
     <>
       <motion.p
@@ -562,7 +570,7 @@ export function PersonalHero() {
         animate={{ opacity: 1, y: 0, scale: 1 }}
         className="inline-flex items-center gap-2 rounded-full bg-[linear-gradient(90deg,#EC4899,#F97316)] px-3.5 py-1.5 text-meta font-semibold text-white shadow-lg"
       >
-        <Sparkles className="size-3.5" aria-hidden /> For you and your people
+        <Sparkles className="size-3.5" aria-hidden /> {t('For you and your people')}
       </motion.p>
       <motion.h2
         initial={{ opacity: 0, y: 12 }}
@@ -570,7 +578,9 @@ export function PersonalHero() {
         transition={{ delay: 0.08 }}
         className="mt-5 max-w-xl font-display text-[48px] font-extrabold leading-[1.04] tracking-tight text-text"
       >
-        Your people. Your moments. <span className="sc-personal-text">All in one place.</span>
+        {rich(t('Your people. Your moments. {highlight}'), {
+          highlight: <span className="sc-personal-text">{t('All in one place.')}</span>,
+        })}
       </motion.h2>
       <ul className="mt-6 flex flex-wrap gap-2">
         {PERSONAL_CHIPS.map((c, i) => (
@@ -587,7 +597,7 @@ export function PersonalHero() {
             >
               <c.icon className="size-3.5" aria-hidden />
             </span>
-            {c.label}
+            {t(c.label)}
           </motion.li>
         ))}
       </ul>
@@ -598,6 +608,7 @@ export function PersonalHero() {
 
 /** Small-screen strip above the card, so phones also get each identity's personality. */
 export function MobileIdentityStrip({ identity }: { identity: AuthIdentity }) {
+  const t = useT();
   if (identity === 'personal')
     return (
       <div className="mb-4 flex justify-center gap-2.5 lg:hidden" aria-hidden>
@@ -625,7 +636,7 @@ export function MobileIdentityStrip({ identity }: { identity: AuthIdentity }) {
       aria-hidden
     >
       <span className="inline-flex items-center gap-2 rounded-md border border-[#F5B83D]/30 bg-[#07121F]/70 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#F5B83D] backdrop-blur">
-        <Building2 className="size-3.5" /> For organizations
+        <Building2 className="size-3.5" /> {t('For organizations')}
         <span className="size-1.5 animate-pulse rounded-full bg-[#34D399]" />
       </span>
     </motion.div>

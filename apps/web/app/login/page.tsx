@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -39,6 +40,7 @@ const LAST_SLUG = 'sampledge.lastWorkspace';
 const CONNECT_ID = /^@?[a-z0-9][a-z0-9._-]{2,}$/i;
 
 export default function LoginPage() {
+  const t = useT();
   const auth = useAuth();
   const router = useRouter();
   const [error, setError] = React.useState<string | null>(null);
@@ -211,18 +213,18 @@ export default function LoginPage() {
       setChoices(null);
       return setError(
         slugState === 'invalid'
-          ? 'Check the workspace: lowercase letters, numbers and dashes. Or leave it empty.'
+          ? t('Check the workspace: lowercase letters, numbers and dashes. Or leave it empty.')
           : !idOk
             ? personal
-              ? 'Enter your email address or Connect ID.'
-              : 'Enter a valid email address.'
-            : 'Enter your password.',
+              ? t('Enter your email address or Connect ID.')
+              : t('Enter a valid email address.')
+            : t('Enter your password.'),
       );
     }
     if (!personal && slug.trim()) rememberSlug();
     const newPassword = mustChange ? String(f.get('newPassword') ?? '') : undefined;
     if (mustChange && newPassword !== String(f.get('newPasswordAgain') ?? '')) {
-      return setError('The two new passwords don’t match.');
+      return setError(t('The two new passwords don’t match.'));
     }
     lastForm.current = {
       email: String(f.get('email') ?? ''),
@@ -266,11 +268,11 @@ export default function LoginPage() {
       <AuthShell
         brand={brand}
         identity={personal ? 'personal' : 'organization'}
-        title="Two-step verification"
+        title={t('Two-step verification')}
         subtitle={
           useRecovery
-            ? 'Enter one of the recovery codes you saved when you set this up. Each works once.'
-            : 'Open your authenticator app and enter the 6-digit code for SampConnect.'
+            ? t('Enter one of the recovery codes you saved when you set this up. Each works once.')
+            : t('Open your authenticator app and enter the 6-digit code for SampConnect.')
         }
         footer={
           <button
@@ -281,7 +283,7 @@ export default function LoginPage() {
               setError(null);
             }}
           >
-            Use a different account
+            {t('Use a different account')}
           </button>
         }
       >
@@ -289,7 +291,7 @@ export default function LoginPage() {
           <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#12825C,#0F6B4F)] text-white shadow-lg">
             <ShieldCheck className="size-7" aria-hidden />
           </div>
-          <Field label={useRecovery ? 'Recovery code' : 'Code'} htmlFor="code">
+          <Field label={useRecovery ? t('Recovery code') : t('Code')} htmlFor="code">
             <Input
               key={useRecovery ? 'r' : 't'}
               id="code"
@@ -304,9 +306,9 @@ export default function LoginPage() {
               className="h-14 rounded-xl text-center font-mono text-[1.5rem] tracking-[0.4em]"
             />
           </Field>
-          <FormError message={error} />
+          <FormError message={error && t(error)} />
           <SubmitButton pending={pending} done={done}>
-            Verify and sign in
+            {t('Verify and sign in')}
           </SubmitButton>
           <button
             type="button"
@@ -317,8 +319,8 @@ export default function LoginPage() {
             }}
           >
             {useRecovery
-              ? 'Use my authenticator app instead'
-              : 'Lost your phone? Use a recovery code'}
+              ? t('Use my authenticator app instead')
+              : t('Lost your phone? Use a recovery code')}
           </button>
         </form>
       </AuthShell>
@@ -329,28 +331,32 @@ export default function LoginPage() {
       brand={brand}
       identity={personal ? 'personal' : 'organization'}
       title={
-        brand ? `Welcome to ${brand.displayName}` : personal ? 'Hey, welcome back!' : 'Welcome back'
+        brand
+          ? t('Welcome to {name}', { name: brand.displayName })
+          : personal
+            ? t('Hey, welcome back!')
+            : t('Welcome back')
       }
       subtitle={
         personal
-          ? 'Sign in to your personal SampConnect account.'
+          ? t('Sign in to your personal SampConnect account.')
           : brand
-            ? `Sign in to ${brand.organizationName}.`
-            : 'Sign in to your organization’s workspace.'
+            ? t('Sign in to {name}.', { name: brand.organizationName })
+            : t('Sign in to your organization’s workspace.')
       }
       footer={
         personal ? (
           <>
-            No account yet?{' '}
+            {t('No account yet?')}{' '}
             <Link href="/signup" className="font-semibold text-accent hover:underline">
-              Create a free personal account
+              {t('Create a free personal account')}
             </Link>
           </>
         ) : (
           <>
-            New to SampConnect?{' '}
+            {t('New to SampConnect?')}{' '}
             <Link href="/register" className="font-semibold text-accent hover:underline">
-              Create an organization
+              {t('Create an organization')}
             </Link>
           </>
         )
@@ -360,41 +366,41 @@ export default function LoginPage() {
         <div
           className="relative grid grid-cols-2 rounded-2xl border border-border bg-surface-sunken/70 p-1"
           role="tablist"
-          aria-label="Account type"
+          aria-label={t('Account type')}
         >
           {[
-            { on: !personal, label: 'Organization', icon: Building2, set: false },
-            { on: personal, label: 'Personal account', icon: User, set: true },
-          ].map((t) => (
+            { on: !personal, label: t('Organization'), icon: Building2, set: false },
+            { on: personal, label: t('Personal account'), icon: User, set: true },
+          ].map((tab) => (
             <button
-              key={t.label}
+              key={tab.label}
               type="button"
               role="tab"
-              aria-selected={t.on}
+              aria-selected={tab.on}
               onClick={() => {
-                setPersonal(t.set);
+                setPersonal(tab.set);
                 setError(null);
                 setTried(false);
               }}
               className={
                 'relative flex h-10 items-center justify-center gap-2 rounded-xl text-label transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ' +
-                (t.on ? 'text-white' : 'text-text-muted hover:text-text')
+                (tab.on ? 'text-white' : 'text-text-muted hover:text-text')
               }
             >
-              {t.on ? (
+              {tab.on ? (
                 <motion.span
                   layoutId="login-tab"
                   className={
                     'absolute inset-0 rounded-xl shadow-md ' +
-                    (t.set
+                    (tab.set
                       ? 'bg-[linear-gradient(110deg,#EC4899,#F97316)]'
                       : 'bg-[linear-gradient(110deg,#0B2236,#0F6B4F)] ring-1 ring-[#F5B83D]/40')
                   }
                   transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                 />
               ) : null}
-              <t.icon className="relative size-4" aria-hidden />
-              <span className="relative">{t.label}</span>
+              <tab.icon className="relative size-4" aria-hidden />
+              <span className="relative">{tab.label}</span>
             </button>
           ))}
         </div>
@@ -402,15 +408,15 @@ export default function LoginPage() {
           <AuthField
             id="workspace"
             name="workspace"
-            label="Workspace"
+            label={t('Workspace')}
             icon={Building2}
             autoComplete="organization"
             placeholder="acme-research"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             state={slugState}
-            hint="Optional. Leave it empty and we’ll find your workspace."
-            error="Use lowercase letters, numbers and dashes (at least 3)."
+            hint={t('Optional. Leave it empty and we’ll find your workspace.')}
+            error={t('Use lowercase letters, numbers and dashes (at least 3).')}
             success={brand ? `${brand.organizationName}` : null}
           />
         )}
@@ -436,7 +442,7 @@ export default function LoginPage() {
                 window.location.assign(ssoStartUrl(slug.trim().toLowerCase()));
               }}
             >
-              <KeyRound /> {sso.label ?? 'Continue with single sign-on'}
+              <KeyRound /> {sso.label ?? t('Continue with single sign-on')}
             </Button>
             {ssoOnly ? (
               <button
@@ -444,12 +450,12 @@ export default function LoginPage() {
                 className="text-label text-text-muted hover:text-text"
                 onClick={() => setShowPassword(true)}
               >
-                Organization owner? Sign in with your password
+                {t('Organization owner? Sign in with your password')}
               </button>
             ) : (
               <div className="flex items-center gap-3 text-meta text-text-subtle" aria-hidden>
                 <span className="h-px flex-1 bg-border" />
-                or use your password
+                {t('or use your password')}
                 <span className="h-px flex-1 bg-border" />
               </div>
             )}
@@ -460,27 +466,27 @@ export default function LoginPage() {
             <AuthField
               id="email"
               name="email"
-              label={personal ? 'Email or Connect ID' : 'Work email'}
+              label={personal ? t('Email or Connect ID') : t('Work email')}
               icon={Mail}
               type={personal ? 'text' : 'email'}
               autoComplete="email"
               required
-              placeholder={personal ? 'you@example.com or @your.id' : 'you@company.com'}
+              placeholder={personal ? t('you@example.com or @your.id') : 'you@company.com'}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               onBlur={() => setEmailTouched(true)}
               state={emailState}
               error={
                 email.trim()
-                  ? 'That doesn’t look like an email address.'
-                  : 'Enter your email address.'
+                  ? t('That doesn’t look like an email address.')
+                  : t('Enter your email address.')
               }
-              success="Looks good"
+              success={t('Looks good')}
             />
             <AuthField
               id="password"
               name="password"
-              label="Password"
+              label={t('Password')}
               icon={LockKeyhole}
               type={revealPassword ? 'text' : 'password'}
               autoComplete="current-password"
@@ -488,7 +494,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               state={tried && !password ? 'invalid' : 'idle'}
-              error="Enter your password."
+              error={t('Enter your password.')}
               trailing={
                 <EyeToggle shown={revealPassword} onToggle={() => setRevealPassword((v) => !v)} />
               }
@@ -501,13 +507,17 @@ export default function LoginPage() {
                   }
                   className="text-label font-semibold text-accent hover:underline"
                 >
-                  Forgot password?
+                  {t('Forgot password?')}
                 </Link>
               }
             />
             {mustChange ? (
               <>
-                <Field label="New password" htmlFor="newPassword" hint="At least 12 characters.">
+                <Field
+                  label={t('New password')}
+                  htmlFor="newPassword"
+                  hint={t('At least 12 characters.')}
+                >
                   <Input
                     id="newPassword"
                     name="newPassword"
@@ -517,7 +527,7 @@ export default function LoginPage() {
                     required
                   />
                 </Field>
-                <Field label="New password again" htmlFor="newPasswordAgain">
+                <Field label={t('New password again')} htmlFor="newPasswordAgain">
                   <Input
                     id="newPasswordAgain"
                     name="newPasswordAgain"
@@ -530,9 +540,13 @@ export default function LoginPage() {
               </>
             ) : null}
             <CheckRow id="remember" checked={remember} onChange={setRemember}>
-              Remember me on this device
+              {t('Remember me on this device')}
             </CheckRow>
-            <FormError message={error} testId="login-error" notice={!!choices?.length} />
+            <FormError
+              message={error && t(error)}
+              testId="login-error"
+              notice={!!choices?.length}
+            />
             {choices?.length ? (
               <ul className="grid gap-2" data-testid="workspace-choices">
                 {choices.map((w) => (
@@ -550,7 +564,7 @@ export default function LoginPage() {
                         <span className="text-label text-text">{w.name}</span>
                       </span>
                       <span className="text-meta text-text-subtle">
-                        {w.personal ? 'Personal account' : w.slug}
+                        {w.personal ? t('Personal account') : w.slug}
                       </span>
                     </button>
                   </li>
@@ -558,11 +572,11 @@ export default function LoginPage() {
               </ul>
             ) : null}
             <SubmitButton pending={pending} done={done}>
-              {mustChange ? 'Set new password and sign in' : 'Sign in'}
+              {mustChange ? t('Set new password and sign in') : t('Sign in')}
             </SubmitButton>
           </>
         )}
-        {ssoOnly ? <FormError message={error} testId="login-error" /> : null}
+        {ssoOnly ? <FormError message={error && t(error)} testId="login-error" /> : null}
       </form>
     </AuthShell>
   );

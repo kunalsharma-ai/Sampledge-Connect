@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import Link from 'next/link';
 import { motion } from 'motion/react';
@@ -18,6 +19,7 @@ const SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
 /** Forgot password: we email a one-time link (works 30 minutes). */
 export default function ForgotPasswordPage() {
+  const t = useT();
   const [slug, setSlug] = React.useState('');
   const [personal, setPersonal] = React.useState(false);
   const [email, setEmail] = React.useState('');
@@ -54,7 +56,7 @@ export default function ForgotPasswordPage() {
       setError(
         err instanceof ApiFailure
           ? err.error.message
-          : 'Couldn’t reach SampConnect. Check your connection and try again.',
+          : t('Couldn’t reach SampConnect. Check your connection and try again.'),
       );
     } finally {
       setPending(false);
@@ -63,17 +65,27 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title={sent ? 'Check your inbox' : 'Forgot your password?'}
+      title={sent ? t('Check your inbox') : t('Forgot your password?')}
       subtitle={
         sent
-          ? `If ${email.trim()} has a SampConnect account${personal ? '' : ` in ${s}`}, a reset link is on its way. It works for 30 minutes.`
-          : 'Enter the email you sign in with and we’ll send you a link to choose a new password.'
+          ? personal
+            ? t(
+                'If {email} has a SampConnect account, a reset link is on its way. It works for 30 minutes.',
+                { email: email.trim() },
+              )
+            : t(
+                'If {email} has a SampConnect account in {workspace}, a reset link is on its way. It works for 30 minutes.',
+                { email: email.trim(), workspace: s },
+              )
+          : t(
+              'Enter the email you sign in with and we’ll send you a link to choose a new password.',
+            )
       }
       footer={
         <>
-          Remembered it?{' '}
+          {t('Remembered it?')}{' '}
           <Link href="/login" className="font-semibold text-accent hover:underline">
-            Back to sign in
+            {t('Back to sign in')}
           </Link>
         </>
       }
@@ -88,15 +100,16 @@ export default function ForgotPasswordPage() {
             <MailCheck className="size-8" aria-hidden />
           </span>
           <p className="text-label font-normal text-text-muted">
-            No email after a few minutes? Check spam, or ask your workspace admin to reset your
-            password from Admin → Members.
+            {t(
+              'No email after a few minutes? Check spam, or ask your workspace admin to reset your password from Admin → Members.',
+            )}
           </p>
           <button
             type="button"
             onClick={() => setSent(false)}
             className="text-label font-semibold text-accent hover:underline"
           >
-            Send it again
+            {t('Send it again')}
           </button>
         </motion.div>
       ) : (
@@ -104,25 +117,25 @@ export default function ForgotPasswordPage() {
           <div
             className="grid grid-cols-2 gap-1 rounded-2xl border border-border bg-surface-sunken/70 p-1"
             role="tablist"
-            aria-label="Account type"
+            aria-label={t('Account type')}
           >
             {[
-              { on: !personal, label: 'Organization', icon: Building2, set: false },
-              { on: personal, label: 'Personal account', icon: User, set: true },
-            ].map((t) => (
+              { on: !personal, label: t('Organization'), icon: Building2, set: false },
+              { on: personal, label: t('Personal account'), icon: User, set: true },
+            ].map((tab) => (
               <button
-                key={t.label}
+                key={tab.label}
                 type="button"
                 role="tab"
-                aria-selected={t.on}
-                onClick={() => setPersonal(t.set)}
+                aria-selected={tab.on}
+                onClick={() => setPersonal(tab.set)}
                 className={
                   'flex h-10 items-center justify-center gap-2 rounded-xl text-label transition-colors ' +
-                  (t.on ? 'bg-surface text-text shadow-md' : 'text-text-muted hover:text-text')
+                  (tab.on ? 'bg-surface text-text shadow-md' : 'text-text-muted hover:text-text')
                 }
               >
-                <t.icon className="size-4" aria-hidden />
-                {t.label}
+                <tab.icon className="size-4" aria-hidden />
+                {tab.label}
               </button>
             ))}
           </div>
@@ -130,20 +143,20 @@ export default function ForgotPasswordPage() {
             <AuthField
               id="workspace"
               name="workspace"
-              label="Workspace"
+              label={t('Workspace')}
               icon={Building2}
               placeholder="acme-research"
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
               state={slugOk ? 'valid' : tried ? 'invalid' : 'idle'}
-              error="Enter your workspace, e.g. acme-research."
+              error={t('Enter your workspace, e.g. acme-research.')}
             />
           )}
           <AuthField
             id="email"
             name="email"
             type="email"
-            label="Email"
+            label={t('Email')}
             icon={Mail}
             autoComplete="email"
             placeholder="you@company.com"
@@ -151,11 +164,11 @@ export default function ForgotPasswordPage() {
             onChange={(e) => setEmail(e.target.value)}
             onBlur={() => setTouched(true)}
             state={emailState}
-            error="Enter a valid email address."
-            success="Looks good"
+            error={t('Enter a valid email address.')}
+            success={t('Looks good')}
           />
-          <FormError message={error} />
-          <SubmitButton pending={pending}>Email me a reset link</SubmitButton>
+          <FormError message={error && t(error)} />
+          <SubmitButton pending={pending}>{t('Email me a reset link')}</SubmitButton>
         </form>
       )}
     </AuthShell>

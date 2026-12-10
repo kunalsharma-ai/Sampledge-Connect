@@ -1,4 +1,5 @@
 'use client';
+import { useI18n, useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import {
   Activity,
@@ -87,6 +88,8 @@ export function NetworkHome({
   const { data: communities } = useNet<Community[]>('/v1/network/communities', ['communities']);
   const { data: feed } = useNet<StatusFeed>('/v1/network/statuses', ['statuses']);
   feedRef.current = feed;
+  const t = useT();
+  const { fmt } = useI18n();
   const net = useNetwork();
   const { toast } = useToast();
   const [now] = React.useState(() => new Date());
@@ -94,9 +97,19 @@ export function NetworkHome({
   const newStatuses = feed ? feed.people.reduce((n, p) => n + p.unseen, 0) : null;
   const requests = req ? req.incoming.length : null;
   const summary = [
-    unreadTotal ? `${unreadTotal} unread message${unreadTotal === 1 ? '' : 's'}` : null,
-    newStatuses ? `${newStatuses} new status update${newStatuses === 1 ? '' : 's'}` : null,
-    requests ? `${requests} connection request${requests === 1 ? '' : 's'}` : null,
+    unreadTotal
+      ? t('{n, plural, one {# unread message} other {# unread messages}}', { n: unreadTotal })
+      : null,
+    newStatuses
+      ? t('{n, plural, one {# new status update} other {# new status updates}}', {
+          n: newStatuses,
+        })
+      : null,
+    requests
+      ? t('{n, plural, one {# connection request} other {# connection requests}}', {
+          n: requests,
+        })
+      : null,
   ].filter((x): x is string => !!x);
   const activity = (notifications ?? []).slice(0, 8);
   const copyId = () =>
@@ -113,7 +126,7 @@ export function NetworkHome({
         <Rise>
           <HomeHero
             name={me?.displayName ?? 'there'}
-            context={`${now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${me ? ` · @${me.handle}` : ''}`}
+            context={`${fmt.dayMonth(now)}${me ? ` · @${me.handle}` : ''}`}
             statusLine={me?.headline || null}
             summary={summary}
             offline={!net.online}

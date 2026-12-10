@@ -1,4 +1,5 @@
 'use client';
+import { rich, useI18n, useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import { animate, motion, useReducedMotion } from 'motion/react';
 import type { LucideIcon } from 'lucide-react';
@@ -126,8 +127,14 @@ export function HomeHero({
   side?: React.ReactNode;
   help?: React.ReactNode;
 }) {
+  const t = useT();
+  const { fmt } = useI18n();
   const [now] = React.useState(() => new Date());
   const g = greetingFor(name, null, now);
+  // The name is highlighted inside the translated greeting.
+  const greeting = rich(t(g.template), {
+    name: <span className="sc-gradient-text">{g.first}</span>,
+  });
   return (
     <section
       className="relative overflow-hidden rounded-3xl border border-border bg-surface p-6 shadow-md sm:p-8"
@@ -158,23 +165,24 @@ export function HomeHero({
             <p className="text-meta uppercase tracking-wide text-text-subtle">{context}</p>
             <div className="mt-1 flex items-center gap-2.5">
               <h1 className="font-display text-h1 text-text" data-testid="home-greeting">
-                {g.text.replace(`, ${g.first}!`, ', ')}
-                <span className="sc-gradient-text">{g.first}</span>!
+                {greeting}
               </h1>
               {help}
             </div>
             <p className="mt-1 text-body text-text-muted">
               {summary.length
-                ? `You have ${summary.join(', ')}.`
-                : `${welcomeLine(g.part, now.getDate())} You’re all caught up.`}
+                ? t('You have {items}.', { items: fmt.list(summary) })
+                : t('{line} You’re all caught up.', {
+                    line: t(welcomeLine(g.part, now.getDate())),
+                  })}
             </p>
             {statusLine ? (
               <p className="mt-1 truncate text-label font-normal text-text-subtle">{statusLine}</p>
             ) : null}
             {offline ? (
               <Badge tone="warning" className="mt-3 gap-1">
-                <CloudOff className="size-3.5" aria-hidden /> Offline: showing what’s saved on this
-                device
+                <CloudOff className="size-3.5" aria-hidden />{' '}
+                {t('Offline: showing what’s saved on this device')}
               </Badge>
             ) : null}
           </div>

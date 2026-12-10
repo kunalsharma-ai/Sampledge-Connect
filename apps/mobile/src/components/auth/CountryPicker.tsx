@@ -13,6 +13,28 @@ import { Text } from '../Text';
 import { fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { AuthField, type FieldState } from './AuthField';
+import { useI18n, useT } from '@sampledge/i18n/react';
+
+/** Country names in the person's language (Intl.DisplayNames), English when unavailable. */
+export function useCountryName(): (c: Country) => string {
+  const { locale } = useI18n();
+  return useMemo(() => {
+    let names: { of(code: string): string | undefined } | null = null;
+    try {
+      const DN = (Intl as { DisplayNames?: typeof Intl.DisplayNames }).DisplayNames;
+      if (DN) names = new DN([locale], { type: 'region' });
+    } catch {
+      /* engine without DisplayNames: English names */
+    }
+    return (c: Country) => {
+      try {
+        return names?.of(c.code) ?? c.name;
+      } catch {
+        return c.name;
+      }
+    };
+  }, [locale]);
+}
 
 /**
  * Country list with search by name, ISO code or calling code. Each row: flag, full name,
@@ -23,7 +45,7 @@ export function CountrySheet({
   value,
   onPick,
   onClose,
-  title = 'Choose country',
+  title,
 }: {
   visible: boolean;
   value: string | null;
@@ -33,8 +55,20 @@ export function CountrySheet({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  const t = useT();
+  const nameOf = useCountryName();
   const [q, setQ] = useState('');
-  const results = useMemo(() => searchCountries(q), [q]);
+  // English names, codes and calling codes, plus names in the person's language.
+  const results = useMemo(() => {
+    const en = searchCountries(q);
+    const lq = q.trim().toLocaleLowerCase();
+    if (!lq) return en;
+    const seen = new Set(en.map((x) => x.code));
+    const local = searchCountries('').filter(
+      (x) => !seen.has(x.code) && nameOf(x).toLocaleLowerCase().includes(lq),
+    );
+    return [...local, ...en];
+  }, [q, nameOf]);
   return (
     <Modal
       visible={visible}
@@ -45,11 +79,11 @@ export function CountrySheet({
     >
       <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['top', 'bottom']}>
         <View style={styles.sheetHead}>
-          <Text variant="title">{title}</Text>
+          <Text variant="title">{title ?? t('Choose country')}</Text>
           <Pressable
             onPress={onClose}
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel={t('Close')}
             hitSlop={8}
           >
             <Ionicons name="close" size={24} color={c.text} />
@@ -62,9 +96,9 @@ export function CountrySheet({
             onChangeText={setQ}
             autoFocus
             autoCorrect={false}
-            placeholder="Search country, code or +dial code"
+            placeholder={t('Search country, code or +dial code')}
             placeholderTextColor={c.textSubtle}
-            accessibilityLabel="Search countries"
+            accessibilityLabel={t('Search countries')}
             style={{ flex: 1, color: c.text, fontFamily: fonts.regular, fontSize: 16, height: 44 }}
           />
         </View>
@@ -75,7 +109,7 @@ export function CountrySheet({
           initialNumToRender={20}
           ListEmptyComponent={
             <Text tone="muted" style={{ textAlign: 'center', padding: space.xl }}>
-              No country matches “{q}”.
+              {t('No country matches “{query}”.', { query: q })}
             </Text>
           }
           renderItem={({ item }) => {
@@ -87,7 +121,7 @@ export function CountrySheet({
                   setQ('');
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={`${item.name}, ${item.code}, ${item.dialCode}`}
+                accessibilityLabel={`${nameOf(item)}, ${item.code}, ${item.dialCode}`}
                 accessibilityState={{ selected: on }}
                 style={({ pressed }) => [
                   styles.row,
@@ -102,14 +136,18 @@ export function CountrySheet({
               >
                 <Text style={styles.flag}>{item.flag}</Text>
                 <Text variant={on ? 'bodyStrong' : 'body'} style={{ flex: 1 }} numberOfLines={1}>
-                  {item.name}
+                  {nameOf(item)}
                 </Text>
                 <View style={[styles.iso, { backgroundColor: c.surfaceSunken }]}>
                   <Text variant="meta" tone="muted">
                     {item.code}
                   </Text>
                 </View>
-                <Text variant="label" tone="muted" style={{ width: 52, textAlign: 'right' }}>
+                <Text
+                  variant="label"
+                  tone="muted"
+                  style={{ width: 52, textAlign: 'right', writingDirection: 'ltr' }}
+                >
                   {item.dialCode}
                 </Text>
               </Pressable>
@@ -125,7 +163,7 @@ export function CountrySheet({
 export function CountryField({
   value,
   onChange,
-  label = 'Country',
+  label: labelProp,
 }: {
   value: string | null;
   onChange: (code: string) => void;
@@ -133,6 +171,9 @@ export function CountryField({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  const t = useT();
+  const nameOf = useCountryName();
+  const label = labelProp ?? t('Country');
   const [open, setOpen] = useState(false);
   const country = countryByCode(value);
   return (
@@ -143,7 +184,7 @@ export function CountryField({
       <Pressable
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${country ? `${country.name} ${country.dialCode}` : 'choose'}`}
+        accessibilityLabel={`${label}: ${country ? `${nameOf(country)} ${country.dialCode}` : t('choose')}`}
         style={[
           styles.countryBox,
           { borderColor: country ? c.success : c.border, backgroundColor: c.surfaceSunken },
@@ -151,7 +192,7 @@ export function CountryField({
       >
         <Text style={styles.flag}>{country?.flag ?? '🌐'}</Text>
         <Text style={{ flex: 1 }} numberOfLines={1}>
-          {country?.name ?? 'Choose your country'}
+          {country ? nameOf(country) : t('Choose your country')}
         </Text>
         {country ? (
           <Text variant="label" tone="muted">
@@ -185,7 +226,7 @@ export function PhoneField({
   value,
   onChange,
   showErrors,
-  label = 'Mobile number',
+  label: labelProp,
 }: {
   value: PhoneValue;
   onChange: (v: PhoneValue) => void;
@@ -194,6 +235,9 @@ export function PhoneField({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  const t = useT();
+  const nameOf = useCountryName();
+  const label = labelProp ?? t('Mobile number');
   const [open, setOpen] = useState(false);
   const [touched, setTouched] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -213,12 +257,14 @@ export function PhoneField({
         keyboardType="phone-pad"
         textContentType="telephoneNumber"
         autoComplete="tel"
-        placeholder="Mobile number"
+        placeholder={t('Mobile number')}
         state={state}
         error={
           check.empty
-            ? 'Enter your mobile number.'
-            : `That isn’t a valid ${country?.name ?? ''} number.`
+            ? t('Enter your mobile number.')
+            : country
+              ? t('That isn’t a valid {country} number.', { country: nameOf(country) })
+              : t('That isn’t a valid number. Check the digits and the country.')
         }
         success={check.international}
         onBlur={() => setTouched(true)}
@@ -234,7 +280,13 @@ export function PhoneField({
           <Pressable
             onPress={() => setOpen(true)}
             accessibilityRole="button"
-            accessibilityLabel={`Country code: ${country ? `${country.name} ${country.dialCode}` : 'choose'}`}
+            accessibilityLabel={
+              country
+                ? t('Country code: {country}', {
+                    country: `${nameOf(country)} ${country.dialCode}`,
+                  })
+                : t('Country code: choose')
+            }
             style={[styles.code, { borderRightColor: c.border }]}
           >
             <Text style={styles.flag}>{country?.flag ?? '🌐'}</Text>
@@ -246,7 +298,7 @@ export function PhoneField({
       <CountrySheet
         visible={open}
         value={value.country}
-        title="Country calling code"
+        title={t('Country calling code')}
         onClose={() => setOpen(false)}
         onPick={(x) => {
           onChange({ country: x.code, national: value.national.replace(/^\+\d+\s*/, '') });

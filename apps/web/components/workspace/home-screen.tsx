@@ -1,4 +1,5 @@
 'use client';
+import { useI18n, useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import {
   Activity,
@@ -70,6 +71,8 @@ export interface HomeScreenProps {
  * rest of the app, so it updates as things change on any device and still shows offline.
  */
 export function HomeScreen(p: HomeScreenProps) {
+  const t = useT();
+  const { fmt } = useI18n();
   const { state } = useEngine();
   const offline = state.connectivity !== 'online';
   const [now] = React.useState(() => new Date());
@@ -123,10 +126,14 @@ export function HomeScreen(p: HomeScreenProps) {
   };
 
   const summary = [
-    unreadTotal ? `${unreadTotal} unread` : null,
-    mentions.length ? `${mentions.length} new for you` : null,
-    today.length ? `${today.length} meeting${today.length === 1 ? '' : 's'} today` : null,
-    waiting?.length ? `${waiting.length} approval${waiting.length === 1 ? '' : 's'} waiting` : null,
+    unreadTotal ? t('{n} unread', { n: unreadTotal }) : null,
+    mentions.length ? t('{n} new for you', { n: mentions.length }) : null,
+    today.length
+      ? t('{n, plural, one {# meeting} other {# meetings}} today', { n: today.length })
+      : null,
+    waiting?.length
+      ? t('{n, plural, one {# approval} other {# approvals}} waiting', { n: waiting.length })
+      : null,
   ].filter((x): x is string => !!x);
 
   const [convTab, setConvTab] = React.useState<'direct' | 'channels'>('direct');
@@ -196,7 +203,7 @@ export function HomeScreen(p: HomeScreenProps) {
           <HomeHero
             name={p.myName}
             avatarSrc={avatarOf(p.me, p.directory)}
-            context={`${now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · ${p.tenantName}`}
+            context={`${fmt.dayMonth(now)} · ${p.tenantName}`}
             statusLine={statusLine}
             summary={summary}
             offline={offline}
@@ -408,7 +415,7 @@ export function HomeScreen(p: HomeScreenProps) {
                             <span className="text-[10px] font-medium uppercase opacity-90">
                               {start.toDateString() === now.toDateString()
                                 ? 'Today'
-                                : start.toLocaleDateString(undefined, { weekday: 'short' })}
+                                : fmt.weekday(start)}
                             </span>
                             <span className="font-display text-label leading-tight">
                               {start.getDate()}

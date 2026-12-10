@@ -2,6 +2,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useT } from '@sampledge/i18n/react';
 import { ApiFailure } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { requestGreeting, setRememberChoice } from '@/lib/remember-me';
@@ -13,7 +14,7 @@ import { PersonFields, personProblem, usePersonDraft } from './signup-parts';
 export function PersonalSignupForm({
   inviteToken,
   follow,
-  cta = 'Create free account',
+  cta,
   onDone,
 }: {
   inviteToken?: string;
@@ -21,6 +22,7 @@ export function PersonalSignupForm({
   cta?: string;
   onDone?: () => void;
 }) {
+  const t = useT();
   const auth = useAuth();
   const router = useRouter();
   const [d, set] = usePersonDraft();
@@ -57,7 +59,7 @@ export function PersonalSignupForm({
       const msg =
         err instanceof ApiFailure
           ? err.error.message
-          : 'Couldn’t reach SampConnect. Check your connection and try again.';
+          : t('Couldn’t reach SampConnect. Check your connection and try again.');
       if (err instanceof ApiFailure && err.status === 409) setEmailError(msg);
       setError(msg);
       setPending(false);
@@ -67,14 +69,14 @@ export function PersonalSignupForm({
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
       <PersonFields d={d} set={set} tried={tried} emailError={emailError} />
-      <FormError message={error} />
+      <FormError message={error && t(error)} />
       <SubmitButton pending={pending} done={done}>
-        {cta}
+        {cta ?? t('Create free account')}
       </SubmitButton>
       <p className="text-center text-meta text-text-subtle">
-        Free forever for personal use. Your company uses SampConnect?{' '}
+        {t('Free forever for personal use. Your company uses SampConnect?')}{' '}
         <Link href="/login" className="text-accent hover:underline">
-          Sign in with your work account
+          {t('Sign in with your work account')}
         </Link>
       </p>
     </form>

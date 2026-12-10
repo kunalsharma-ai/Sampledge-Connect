@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -21,6 +22,7 @@ const slugify = (s: string) =>
     .slice(0, 40);
 
 export default function RegisterPage() {
+  const t = useT();
   const auth = useAuth();
   const router = useRouter();
   const [org, setOrg] = React.useState('');
@@ -55,9 +57,9 @@ export default function RegisterPage() {
     setTried(true);
     const problem =
       org.trim().length < 2
-        ? 'Enter your organization’s name.'
+        ? t('Enter your organization’s name.')
         : !slugOk
-          ? 'Choose a workspace URL of at least 3 characters.'
+          ? t('Choose a workspace URL of at least 3 characters.')
           : personProblem(d);
     if (problem) return setError(problem);
     setPending(true);
@@ -87,7 +89,7 @@ export default function RegisterPage() {
         setError(err.error.message);
         const details = err.error.details as { fieldErrors?: Record<string, string[]> } | undefined;
         if (details?.fieldErrors) setFieldErrors(details.fieldErrors);
-      } else setError('Couldn’t reach SampConnect. Check your connection and try again.');
+      } else setError(t('Couldn’t reach SampConnect. Check your connection and try again.'));
       setPending(false);
     }
   }
@@ -95,18 +97,18 @@ export default function RegisterPage() {
   return (
     <AuthShell
       wide
-      title="Create your organization"
-      subtitle="A private, isolated workspace for your team. Free trial, no card required."
+      title={t('Create your organization')}
+      subtitle={t('A private, isolated workspace for your team. Free trial, no card required.')}
       footer={
         <>
-          Already have a workspace?{' '}
+          {t('Already have a workspace?')}{' '}
           <Link href="/login" className="font-semibold text-accent hover:underline">
-            Sign in
+            {t('Sign in')}
           </Link>
           <span className="mx-2 text-text-subtle">·</span>
-          Just for you?{' '}
+          {t('Just for you?')}{' '}
           <Link href="/signup" className="font-semibold text-accent hover:underline">
-            Free personal account
+            {t('Free personal account')}
           </Link>
         </>
       }
@@ -115,7 +117,7 @@ export default function RegisterPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <AuthField
             id="org"
-            label="Organization name"
+            label={t('Organization name')}
             icon={Building2}
             value={org}
             onChange={(e) => {
@@ -125,11 +127,11 @@ export default function RegisterPage() {
             placeholder="Acme Research"
             autoComplete="organization"
             state={orgState}
-            error={fe('organizationName') ?? 'Enter your organization’s name.'}
+            error={fe('organizationName') ?? t('Enter your organization’s name.')}
           />
           <AuthField
             id="slug"
-            label="Workspace URL"
+            label={t('Workspace URL')}
             icon={Link2}
             value={slug}
             onChange={(e) => {
@@ -138,8 +140,8 @@ export default function RegisterPage() {
             }}
             placeholder="acme-research"
             state={slugState}
-            hint="Teammates use this to sign in"
-            error={fe('tenantSlug') ?? 'At least 3 letters, numbers or dashes.'}
+            hint={t('Teammates use this to sign in')}
+            error={fe('tenantSlug') ?? t('At least 3 letters, numbers or dashes.')}
             success={`connect/${slug}`}
           />
         </div>
@@ -147,12 +149,12 @@ export default function RegisterPage() {
           d={d}
           set={set}
           tried={tried}
-          emailLabel="Work email"
+          emailLabel={t('Work email')}
           emailError={fe('ownerEmail')}
         />
-        <FormError message={error} />
+        <FormError message={error && t(error)} />
         <SubmitButton pending={pending} done={done}>
-          Create organization
+          {t('Create organization')}
         </SubmitButton>
       </form>
     </AuthShell>
