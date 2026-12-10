@@ -7,7 +7,7 @@ import {
 } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LocalMessage } from '../db/store';
@@ -431,7 +431,7 @@ export function ChatSearchBar({
         accessibilityLabel={t('Search in this chat')}
         returnKeyType="search"
         onSubmitEditing={() => go(1)}
-        style={{ flex: 1, color: c.text, fontSize: 15.5, paddingVertical: 6 }}
+        style={[styles.searchInput, { color: c.text }]}
       />
       <Text variant="meta" tone="muted">
         {q.trim().length < 2 ? '' : hits.length ? `${at + 1}/${hits.length}` : t('No matches')}
@@ -505,5 +505,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 15.5,
+    paddingVertical: 8,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
   },
 });
