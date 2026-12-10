@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Moon, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react';
 import { Avatar } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
-import { greetingFor, welcomeLine } from '@/lib/greeting';
+import { greetingFor, welcomeLine } from '@sampledge/contracts';
 import { takeGreeting, type GreetingKind } from '@/lib/remember-me';
 import { AnimatedLogo } from './brand';
 import { avatarUrl } from './workspace/helpers';

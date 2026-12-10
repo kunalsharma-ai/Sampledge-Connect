@@ -1,4 +1,6 @@
+/** Personal welcome after signing in: time-of-day greeting and a short line (web and mobile). */
 /** Time-of-day greeting in the person's own time zone (profile setting, else this device). */
+export type PartOfDay = 'morning' | 'afternoon' | 'evening' | 'night';
 export function partOfDay(
   timeZone?: string | null,
   at = new Date(),
