@@ -294,14 +294,20 @@ export default function More() {
             )}
             <Row
               icon="color-palette-outline"
-              title="Appearance"
+              title="Appearance & Personalisation"
               onPress={() => router.push('/settings/appearance')}
-              divider={!network}
+              divider
             />
             <Row
               icon="chatbubbles-outline"
-              title="Chat theme"
+              title="Chat themes"
               onPress={() => router.push('/settings/chat-theme')}
+              divider
+            />
+            <Row
+              icon="apps-outline"
+              title="App icon"
+              onPress={() => router.push('/settings/app-icon')}
               divider
             />
             {network ? null : (

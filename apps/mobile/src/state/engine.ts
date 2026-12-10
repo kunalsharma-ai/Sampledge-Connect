@@ -26,7 +26,12 @@ import {
   type SearchResponse,
   type UpdateMeetingRequest,
   type WorkingHours,
-  effectiveChatTheme,
+  applyChatThemeChange,
+  chatThemeImagePath,
+  resolveChatThemeChoice,
+  type ChatThemeChange,
+  type ChatThemeChoice,
+  type ChatThemeImageUpload,
   type ChatThemeId,
   type ChatThemePolicy,
   type ChatThemeState,
@@ -1780,7 +1785,13 @@ export class ConnectEngine {
       case 'theme.set':
         await this.store.setSetting(
           THEME_KEY,
-          JSON.stringify(await this.api.setChatTheme(i.themeId)),
+          JSON.stringify(await this.api.setChatTheme(i.themeId as ChatThemeId | null)),
+        );
+        break;
+      case 'chatTheme.change':
+        await this.store.setSetting(
+          THEME_KEY,
+          JSON.stringify(await this.api.changeChatTheme(i.change)),
         );
         break;
       case 'transcript.update':
@@ -1956,7 +1967,7 @@ export class ConnectEngine {
     if (i.kind.startsWith('approval.')) this.events.emit('work', { kind: 'approval' });
     if (i.kind.startsWith('booking.')) this.events.emit('booking', null);
     if (i.kind === 'search.recent') void this.emitRecent();
-    if (i.kind === 'theme.set') void this.emitChatTheme();
+    if (i.kind === 'theme.set' || i.kind === 'chatTheme.change') void this.emitChatTheme();
     if (i.kind === 'appearance.set') void this.emitAppearance();
     if (i.kind.startsWith('callbg.')) void this.emitCallBackground();
     if (i.kind === 'callsounds.set')
@@ -2878,41 +2889,69 @@ export class ConnectEngine {
   }
 
   /**
-   * Your chat theme: the server's copy on this phone with your unsent pick laid over it, so
-   * conversations look right offline. Null before the first load with no connection.
+   * Your chat themes: the server's copy on this phone with your unsent changes laid over it (the
+   * same reducer the server follows), so conversations look right offline. Null before the first
+   * load with no connection.
    */
   async getChatTheme(): Promise<ChatThemeState | null> {
     const raw = await this.store.getSetting(THEME_KEY);
-    const saved = raw ? (JSON.parse(raw) as ChatThemeState) : null;
-    const pending = await this.store.work.pendingChatTheme();
-    if (!saved) {
-      if (!pending) return null;
-      const policy: ChatThemePolicy = { defaultThemeId: 'default', allowed: null };
-      return {
-        themeId: pending.themeId,
+    const saved = raw ? (JSON.parse(raw) as Partial<ChatThemeState>) : null;
+    const pending = await this.store.work.pendingChatThemeChanges();
+    if (!saved && !pending.length) return null;
+    const policy: ChatThemePolicy = saved?.policy ?? { defaultThemeId: 'default', allowed: null };
+    let s: ChatThemeState = {
+      themeId: saved?.themeId ?? null,
         policy,
-        effective: effectiveChatTheme(pending.themeId, policy),
-      };
-    }
-    if (!pending) return saved;
-    return {
-      ...saved,
-      themeId: pending.themeId,
-      effective: effectiveChatTheme(pending.themeId, saved.policy),
+      effective: saved?.effective ?? policy.defaultThemeId,
+      perChat: saved?.perChat ?? {},
+      mine: saved?.mine ?? [],
+      favourites: saved?.favourites ?? [],
     };
+    for (const c of pending) s = applyChatThemeChange(s, c);
+    return { ...s, effective: resolveChatThemeChoice(s) };
   }
 
-  /** Picks a chat theme (null: the organization default). Works offline; follows you to every device. */
-  async setChatTheme(themeId: ChatThemeId | null): Promise<void> {
+  /** Picks a chat theme for all chats (null: the organization default). Works offline. */
+  async setChatTheme(themeId: ChatThemeChoice | null): Promise<void> {
+    await this.changeChatTheme({ op: 'all', themeId });
+  }
+
+  /**
+   * Any change to your chat themes: all chats, one chat (personal, nobody else sees it), reset,
+   * your own themes and favourites. Works offline and follows you to every device.
+   */
+  async changeChatTheme(change: ChatThemeChange): Promise<void> {
     if (this.session.state === 'demo') {
       const cur = await this.getChatTheme();
       const policy = cur?.policy ?? { defaultThemeId: 'default', allowed: null };
+      const next = applyChatThemeChange(
+        cur ?? {
+          themeId: null,
+          policy,
+          effective: policy.defaultThemeId,
+          perChat: {},
+          mine: [],
+          favourites: [],
+        },
+        change,
+      );
       await this.store.setSetting(
         THEME_KEY,
-        JSON.stringify({ themeId, policy, effective: effectiveChatTheme(themeId, policy) }),
+        JSON.stringify({ ...next, effective: resolveChatThemeChoice(next) }),
       );
-    } else await this.queue({ kind: 'theme.set', themeId });
+    } else await this.queue({ kind: 'chatTheme.change', change });
     await this.emitChatTheme();
+  }
+
+  /** Uploads a prepared picture for one of your own themes (needs a connection). */
+  async uploadChatThemeImage(localUri: string): Promise<ChatThemeImageUpload> {
+    return this.serverAction(() => this.api.uploadChatThemeImage(localUri));
+  }
+
+  /** The address of a picture in one of your own themes. */
+  chatThemeImageUrl(imageId: string): string | null {
+    const tenantId = this.session.current?.tenant.tenantId;
+    return tenantId ? this.api.mediaUrl(chatThemeImagePath(tenantId, imageId)) : null;
   }
 
   /** Owners and admins: the organization default and which themes people may choose. */

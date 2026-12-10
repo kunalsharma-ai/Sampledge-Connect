@@ -35,8 +35,8 @@ body {
    on any picture. Bubbles have their own background, so they don't need it. */
 [data-chat-picture] [role='log'] {
   text-shadow:
-    0 0 2px var(--sc-chat-base),
-    0 0 8px var(--sc-chat-base);
+    0 0 2px var(--sc-chat-halo, var(--sc-chat-base)),
+    0 0 8px var(--sc-chat-halo, var(--sc-chat-base));
 }
 [data-chat-picture] [role='log'] .bg-bubble-own,
 [data-chat-picture] [role='log'] .bg-bubble-other {
@@ -328,4 +328,117 @@ body {
     animation: none;
     display: none;
   }
+}
+
+/* ---- Appearance & Personalisation (Settings → Appearance), set on <html> by the theme ---- */
+
+/* Animated chat themes (Dynamic Colour, Aurora Flow); still under reduced motion. */
+@keyframes sc-chat-shift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+@keyframes sc-chat-drift {
+  0% {
+    background-position:
+      center bottom,
+      0 0;
+  }
+  50% {
+    background-position:
+      48% 96%,
+      0 0;
+  }
+  100% {
+    background-position:
+      center bottom,
+      0 0;
+  }
+}
+[data-chat-animated='shift'] {
+  animation: sc-chat-shift 24s ease-in-out infinite;
+}
+[data-chat-animated='drift'] {
+  animation: sc-chat-drift 18s ease-in-out infinite;
+  background-size:
+    115% auto,
+    auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) [data-chat-animated] {
+    animation: none;
+  }
+}
+html[data-motion='reduced'] [data-chat-animated] {
+  animation: none;
+}
+
+/* Density: compact tightens spacing everywhere (Tailwind spacing reads --spacing). */
+html[data-density='compact'] {
+  --spacing: 0.205rem;
+}
+
+/* Corners. */
+html[data-corners='sharp'] {
+  --sc-radius-xs: 2px;
+  --sc-radius-sm: 3px;
+  --sc-radius-md: 4px;
+  --sc-radius-lg: 6px;
+  --sc-radius-xl: 8px;
+  --sc-radius-2xl: 10px;
+}
+html[data-corners='round'] {
+  --sc-radius-xs: 6px;
+  --sc-radius-sm: 10px;
+  --sc-radius-md: 16px;
+  --sc-radius-lg: 20px;
+  --sc-radius-xl: 26px;
+  --sc-radius-2xl: 32px;
+}
+
+/* Message bubbles. */
+html[data-bubblestyle='rounded'] .sc-bubble {
+  border-radius: 1.25rem;
+}
+html[data-bubblestyle='soft'] .sc-bubble {
+  border-radius: 0.9rem;
+  border-color: transparent;
+  box-shadow: 0 6px 18px -10px rgb(0 0 0 / 0.35);
+}
+html[data-bubblestyle='square'] .sc-bubble {
+  border-radius: 0.25rem;
+}
+
+/* Reduced motion: off unless asked for, even when the device allows it. */
+html[data-motion='reduced'] *,
+html[data-motion='reduced'] *::before,
+html[data-motion='reduced'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Background effects (the soft glows behind the app). */
+html[data-effects='off'] body {
+  background: var(--sc-color-bg);
+}
+html[data-effects='off'] .sc-noise::before {
+  display: none;
+}
+
+/* Sidebar style. */
+html[data-sidebar='solid'] [data-app-sidebar] {
+  background: var(--sc-color-surface) !important;
+  backdrop-filter: none !important;
+}
+html[data-sidebar='tinted'] [data-app-sidebar] {
+  background:
+    linear-gradient(180deg, var(--sc-color-accent-soft), transparent 70%), var(--sc-color-surface) !important;
 }

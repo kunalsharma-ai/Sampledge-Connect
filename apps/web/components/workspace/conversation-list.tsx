@@ -46,6 +46,7 @@ export function ConversationList({
   return (
     <aside
       aria-label="Conversations"
+      data-app-sidebar
       className="flex h-full w-full flex-col border-r border-border bg-surface/60 backdrop-blur-xl lg:w-[320px] lg:shrink-0"
     >
       <div className="flex h-[60px] items-center justify-between gap-2 px-4">

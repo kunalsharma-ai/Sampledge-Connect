@@ -1,9 +1,22 @@
 import Storage from 'expo-sqlite/kv-store';
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useColorScheme } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { themeSource, type OrgBranding } from '../lib/branding';
-import type { Appearance } from '@sampledge/contracts';
+import {
+  effectiveAppearanceMode,
+  FONT_SCALE,
+  msUntilScheduleSwitch,
+  type Appearance,
+} from '@sampledge/contracts';
 import {
   customTheme,
   motion,
@@ -40,12 +53,20 @@ interface ThemeContextValue {
   /** Durations to use for animations; all 0 when reduced motion is on. */
   motion: { fast: number; base: number; slow: number };
   reducedMotion: boolean;
+  /** Interface settings from Appearance (text size, bubbles, corners, density, motion...). */
+  prefs: AppearancePrefs;
+  /** Multiplier for text sizes (Settings → Appearance → Text size). */
+  textScale: number;
 }
+
+/** Everything in Appearance besides palette and mode. */
+export type AppearancePrefs = Omit<Appearance, 'palette' | 'mode'>;
 
 const PREF_KEY = 'theme.preference';
 const BRAND_KEY = 'theme.brand';
 const ORG_KEY = 'theme.org';
 const SYSTEM_PALETTE_KEY = 'theme.systemPalette';
+const PREFS_KEY = 'theme.prefs';
 const DEFAULT_BRAND: CustomBrand = { primary: '#5B8CFF', secondary: '#8B5CF6', dark: true };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -74,6 +95,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [org, setOrgState] = useState<OrgBranding | null>(() =>
     readJson<OrgBranding | null>(ORG_KEY, null),
   );
+  const [prefs, setPrefs] = useState<AppearancePrefs>(() => readJson(PREFS_KEY, {}));
+  // Re-render when a light/dark schedule switches.
+  const [clock, setClock] = useState(0);
+  useEffect(() => {
+    const ms = msUntilScheduleSwitch(prefs);
+    if (ms == null) return;
+    const t = setTimeout(() => setClock((n) => n + 1), Math.min(ms, 2 ** 31 - 1));
+    return () => clearTimeout(t);
+  }, [prefs, clock]);
   const [chosen, setChosen] = useState(() => {
     try {
       return Storage.getItemSync(PREF_KEY) !== null;
@@ -89,13 +119,29 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
   const setAppearance = useCallback(
     (a: Appearance) => {
-      if (a.palette === 'brand') return setPreference('org');
-      if (a.mode === 'system') {
-        setSystemPalette(a.palette);
-        Storage.setItemSync(SYSTEM_PALETTE_KEY, JSON.stringify(a.palette));
+      const { palette, mode, ...rest } = a;
+      const extra = Object.fromEntries(
+        Object.entries(rest).filter(([, v]) => v !== null && v !== undefined),
+      ) as AppearancePrefs;
+      setPrefs(extra);
+      Storage.setItemSync(PREFS_KEY, JSON.stringify(extra));
+      if (palette === 'custom' && a.custom) {
+        const b = {
+          primary: a.custom.primary,
+          secondary: a.custom.secondary,
+          dark: mode !== 'light',
+        };
+        setBrandState(b);
+        Storage.setItemSync(BRAND_KEY, JSON.stringify(b));
+        return setPreference('custom');
+      }
+      if (palette === 'brand' || palette === 'custom') return setPreference('org');
+      if (mode === 'system' || a.schedule) {
+        setSystemPalette(palette);
+        Storage.setItemSync(SYSTEM_PALETTE_KEY, JSON.stringify(palette));
         return setPreference('system');
       }
-      setPreference(paletteThemeId(a.palette, a.mode));
+      setPreference(paletteThemeId(palette, mode));
     },
     [setPreference],
   );
@@ -111,6 +157,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ThemeContextValue>(() => {
     const source = themeSource(org, preference, chosen);
+    const deviceDark = scheme !== 'light';
+    // A light/dark schedule decides the mode (and 'system' follows the device).
+    const scheduled = prefs.schedule
+      ? effectiveAppearanceMode({ mode: 'system', schedule: prefs.schedule }, deviceDark)
+      : null;
+    const own = paletteOfTheme(preference as ThemeId);
     const theme =
       source === 'org' && org
         ? customTheme({
@@ -120,23 +172,33 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             workspaceName: org.organizationName,
           })
         : preference === 'custom'
-          ? customTheme(brand)
+          ? customTheme(scheduled ? { ...brand, dark: scheduled === 'dark' } : brand)
           : preference === 'system'
-            ? THEMES[paletteThemeId(systemPalette, scheme === 'light' ? 'light' : 'dark')]
+            ? THEMES[paletteThemeId(systemPalette, scheduled ?? (deviceDark ? 'dark' : 'light'))]
             : preference === 'org'
               ? scheme === 'light'
                 ? THEMES.arctic
                 : THEMES.midnight
-              : THEMES[preference];
-    const own = paletteOfTheme(preference as ThemeId);
-    const appearance: Appearance =
-      source === 'org' || preference === 'org' || preference === 'custom'
+              : scheduled && own
+                ? THEMES[paletteThemeId(own.palette, scheduled)]
+                : THEMES[preference];
+    const base: Appearance =
+      source === 'org' || preference === 'org'
         ? { palette: 'brand', mode: theme.dark ? 'dark' : 'light' }
-        : preference === 'system'
-          ? { palette: systemPalette, mode: 'system' }
-          : own
-            ? { palette: own.palette, mode: own.mode }
-            : { palette: 'sapphire', mode: 'dark' };
+        : preference === 'custom'
+          ? {
+              palette: 'custom',
+              mode: brand.dark ? 'dark' : 'light',
+              custom: { primary: brand.primary, secondary: brand.secondary },
+            }
+          : preference === 'system'
+            ? { palette: systemPalette, mode: 'system' }
+            : own
+              ? { palette: own.palette, mode: own.mode }
+              : { palette: 'sapphire', mode: 'dark' };
+    const appearance: Appearance = { ...prefs, ...base };
+    const reduced =
+      prefs.motion === 'reduced' || (prefs.motion !== 'full' && reducedMotion) || false;
     return {
       theme,
       preference,
@@ -148,9 +210,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       org,
       setOrg,
       orgThemeActive: source === 'org',
-      reducedMotion,
-      motion: reducedMotion ? { fast: 0, base: 0, slow: 0 } : motion,
+      reducedMotion: reduced,
+      motion: reduced ? { fast: 0, base: 0, slow: 0 } : motion,
+      prefs,
+      textScale: FONT_SCALE[prefs.fontSize ?? 'medium'],
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- clock re-evaluates the schedule
   }, [
     preference,
     brand,
@@ -159,6 +224,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     scheme,
     reducedMotion,
     systemPalette,
+    prefs,
+    clock,
     setPreference,
     setAppearance,
     setBrand,

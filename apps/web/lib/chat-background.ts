@@ -5,11 +5,12 @@ import {
   ChatBackgroundAdjustSchema,
   DEFAULT_CHAT_BACKGROUND_ADJUST,
   customImagesAllowed,
+  newMyChatThemeId,
   type ChatBackgroundAdjust,
   type Conversation,
 } from '@sampledge/contracts';
 import { useEngine } from './engine';
-import { useChatTheme } from './chat-theme';
+import { useChatLook, useChatTheme } from './chat-theme';
 import { useAuth } from './auth';
 import { apiRequest } from './api';
 import { attachmentUrl, uploadFile } from './uploads';
@@ -189,19 +190,29 @@ export function useSharedChatBackground(conversation: Conversation | null) {
 }
 
 /**
- * The picture to show behind a conversation: the chat's shared picture, else one saved on
- * this device for it before pictures were shared, else this device's picture for all chats.
+ * The picture to show behind a conversation, from your choices first:
+ * 1. a theme of your own you set for this chat (a picture, or none when it isn't one),
+ * 2. the chat's shared picture someone set for everyone,
+ * 3. a picture kept on this device for this chat (before pictures synced),
+ * 4. your theme for all chats when it is a picture,
+ * 5. a picture kept on this device for all chats.
  * None when the organization has switched pictures off (they stay saved).
  */
 export function useChatBackground(conversation: Conversation | null) {
-  const { policy } = useChatTheme();
+  const themes = useChatTheme();
+  const look = useChatLook(conversation?.conversationId ?? null);
   const all = useChatBackgroundSlot('all');
   const local = useChatBackgroundSlot(
     conversation ? { conversationId: conversation.conversationId } : null,
   );
   const shared = useSharedChatBackground(conversation);
-  if (!customImagesAllowed(policy)) return null;
-  return shared.background ?? local.background ?? all.background;
+  if (!customImagesAllowed(themes.policy)) return null;
+  const own = conversation ? themes.perChat[conversation.conversationId] : undefined;
+  if (own && look.choice === own) return look.picture;
+  if (shared.background) return shared.background;
+  if (local.background) return local.background;
+  if (look.picture) return look.picture;
+  return all.background;
 }
 
 /**
@@ -241,4 +252,53 @@ export async function prepareChatBackground(
       0.88,
     ),
   );
+}
+
+/**
+ * Pictures people chose before chat pictures synced lived only on one device. Once online,
+ * each one is uploaded once as a theme in My themes and chosen where it was used (all chats or
+ * that chat), so it follows the person to every device; then the device copy is removed.
+ */
+export function useMoveDevicePicturesToAccount() {
+  const { db, state } = useEngine();
+  const themes = useChatTheme();
+  const online = state.connectivity === 'online';
+  const running = React.useRef(false);
+  React.useEffect(() => {
+    if (!online || running.current || !customImagesAllowed(themes.policy)) return;
+    running.current = true;
+    void (async () => {
+      try {
+        const rows = (await db.meta.toArray()).filter(
+          (r) => r.key === 'chatBackground:all' || r.key.startsWith('chatBackground:c:'),
+        );
+        for (const row of rows) {
+          const stored = parseStored(row.value);
+          if (!stored) continue;
+          const { imageId } = await themes.uploadImage(stored.image);
+          const id = newMyChatThemeId();
+          const now = new Date().toISOString();
+          const forChat = row.key.startsWith('chatBackground:c:')
+            ? row.key.slice('chatBackground:c:'.length)
+            : null;
+          await themes.saveMine({
+            id,
+            name: forChat ? 'Chat picture' : 'My picture',
+            background: { kind: 'image', imageId, adjust: stored.adjust },
+            bubbles: {},
+            createdAt: now,
+            updatedAt: now,
+          });
+          if (forChat) await themes.chooseForChat(forChat, `my:${id}`);
+          else await themes.choose(`my:${id}`);
+          await db.meta.delete(row.key);
+          put(row.key, null);
+        }
+      } catch {
+        // Try again next time the app is online.
+        running.current = false;
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online, themes.policy]);
 }

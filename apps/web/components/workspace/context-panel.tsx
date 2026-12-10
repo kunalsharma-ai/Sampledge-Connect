@@ -1,13 +1,26 @@
 'use client';
 import type * as React from 'react';
 import { motion } from 'motion/react';
-import { Bot, FileText, Forward, Hash, Lock, Megaphone, Pencil, Users, X } from 'lucide-react';
+import {
+  Bot,
+  FileText,
+  Forward,
+  Hash,
+  Lock,
+  Megaphone,
+  Paintbrush,
+  Pencil,
+  Users,
+  X,
+} from 'lucide-react';
 import type { Conversation } from '@sampledge/contracts';
 import { Avatar, Badge, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, conversationTitle, nameOf } from './helpers';
 import { WorkContextSection } from './work-context';
 import { ChatBackgroundControl } from './chat-background';
+import { openAppearanceStudio } from './appearance-studio';
+import { MyChatThemeCard } from './appearance/my-chat-theme-card';
 import { presenceOf } from '@/lib/status';
 import { ProfileButton } from '../profile/profile-viewer';
 import { usePresence, usePresenceLine } from '@/lib/presence';
@@ -200,15 +213,22 @@ export function ContextPanel({
             </div>
           </section>
         ) : null}
+        <MyChatThemeCard
+          conversationId={conversation.conversationId}
+          onOpen={() =>
+            openAppearanceStudio({ section: 'chat', conversationId: conversation.conversationId })
+          }
+          Icon={Paintbrush}
+        />
         <ChatBackgroundControl
           slot={{ conversationId: conversation.conversationId }}
           conversation={conversation}
           canChange={conversation.kind === 'dm' || canManage}
-          heading="Background for this chat"
+          heading="Set a picture for everyone"
           hint={
             conversation.kind === 'dm'
-              ? 'A picture behind this chat. You both see it.'
-              : 'A picture behind this chat. Everyone in it sees it.'
+              ? 'Optional: a shared picture you both see, unless one of you picks a personal theme.'
+              : 'Optional: a shared picture for everyone here, unless they pick a personal theme.'
           }
         />
 

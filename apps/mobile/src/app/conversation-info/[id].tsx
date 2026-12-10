@@ -290,19 +290,46 @@ export default function ConversationInfo() {
             </Pressable>
             <Pressable
               onPress={() =>
+                router.push({
+                  pathname: '/settings/chat-theme',
+                  params: { conversationId: id, title },
+                })
+              }
+              accessibilityRole="button"
+              accessibilityLabel="My chat theme for this conversation, only you see it"
+              testID="my-chat-theme"
+              style={[
+                styles.row,
+                { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+              ]}
+            >
+              <Ionicons name="color-palette-outline" size={20} color={c.accent} />
+              <View style={{ flex: 1 }}>
+                <Text variant="bodyStrong">My chat theme</Text>
+                <Text variant="meta" tone="muted">
+                  Only you see it
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
+            </Pressable>
+            <Pressable
+              onPress={() =>
                 router.push({ pathname: '/chat-background', params: { conversationId: id, title } })
               }
               accessibilityRole="button"
-              accessibilityLabel="Chat background for this conversation"
+              accessibilityLabel="Set a picture for everyone in this conversation"
               style={[
                 styles.row,
                 { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
               ]}
             >
               <Ionicons name="image-outline" size={20} color={c.accent} />
-              <Text variant="bodyStrong" style={{ flex: 1 }}>
-                Chat background
-              </Text>
+              <View style={{ flex: 1 }}>
+                <Text variant="bodyStrong">Picture for everyone</Text>
+                <Text variant="meta" tone="muted">
+                  Shared with this chat, unless someone picks their own theme
+                </Text>
+              </View>
               <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
             </Pressable>
             <Pressable

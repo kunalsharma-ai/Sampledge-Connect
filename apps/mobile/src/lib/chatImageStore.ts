@@ -1,6 +1,7 @@
 import { FlipType, ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import Storage from 'expo-sqlite/kv-store';
 import { useEffect, useState } from 'react';
+import { CHAT_THEME_IMAGE_MAX_BYTES } from '@sampledge/contracts';
 import { Emitter } from './emitter';
 import {
   CHAT_IMAGE_MAX_BYTES,
@@ -79,6 +80,32 @@ export async function chooseChatImage(
         height: r.height || size.height,
       };
     }
+  }
+  throw new Error('That picture is too large to use. Try another one.');
+}
+
+/**
+ * Shrinks a picked picture for one of your own chat themes (uploaded to your account, so it
+ * follows you to every device). Nothing is kept in the phone-only slots.
+ */
+export async function prepareThemePicture(picked: {
+  uri: string;
+  width: number;
+  height: number;
+}): Promise<SavedChatImageFile> {
+  const size = fitWithin(picked.width, picked.height);
+  const ctx = ImageManipulator.manipulate(picked.uri);
+  ctx.resize(size);
+  const image = await ctx.renderAsync();
+  for (const compress of [0.82, 0.7, 0.55, 0.4]) {
+    const r = await image.saveAsync({ base64: true, compress, format: SaveFormat.JPEG });
+    if (r.base64 && base64Bytes(r.base64) <= CHAT_THEME_IMAGE_MAX_BYTES)
+      return {
+        uri: r.uri,
+        sizeBytes: base64Bytes(r.base64),
+        width: r.width || size.width,
+        height: r.height || size.height,
+      };
   }
   throw new Error('That picture is too large to use. Try another one.');
 }

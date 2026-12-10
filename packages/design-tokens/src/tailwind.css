@@ -33,6 +33,7 @@
   --color-bubble-own: var(--sc-color-bubble-own);
   --color-bubble-own-fg: var(--sc-color-bubble-own-fg);
   --color-bubble-other: var(--sc-color-bubble-other);
+  --color-bubble-other-fg: var(--sc-color-bubble-other-fg, var(--sc-color-text));
   --color-name: var(--sc-color-name);
   --color-description: var(--sc-color-description);
   --color-bg: var(--sc-color-bg);

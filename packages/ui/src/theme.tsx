@@ -1,7 +1,14 @@
 'use client';
 import * as React from 'react';
 import {
+  FONT_SCALE,
+  effectiveAppearanceMode,
+  msUntilScheduleSwitch,
+  type Appearance,
+} from '@sampledge/contracts';
+import {
   DEFAULT_THEME,
+  createBrandTheme,
   PALETTES,
   PALETTE_IDS,
   THEME_IDS,
@@ -19,13 +26,17 @@ export const THEME_STORAGE_KEY = 'sampledge.theme';
 export const BRAND_STORAGE_KEY = 'sampledge.brand';
 /** 'system' when the app follows the device's light/dark setting. */
 export const MODE_STORAGE_KEY = 'sampledge.themeMode';
+/** The rest of the appearance (density, text size, bubbles, schedule, custom colours…). */
+export const PREFS_STORAGE_KEY = 'sampledge.appearancePrefs';
 
-export type AppearancePaletteId = PaletteId | 'brand';
+export type AppearancePaletteId = PaletteId | 'brand' | 'custom';
 export type AppearanceModeId = 'light' | 'dark' | 'system';
-export interface AppearanceChoice {
+/** Palette and mode, plus the optional settings from Settings → Appearance. */
+export type AppearanceChoice = Omit<Appearance, 'palette' | 'mode'> & {
   palette: AppearancePaletteId;
   mode: AppearanceModeId;
-}
+};
+export type AppearancePrefs = Omit<AppearanceChoice, 'palette' | 'mode'>;
 
 interface ThemeContextValue {
   themeId: ThemeId;
@@ -73,7 +84,7 @@ function safeSet(key: string, value: string | null) {
  * Kept tiny and dependency-free on purpose.
  */
 const PAIRS = PALETTE_IDS.map((p) => [PALETTES[p].dark, PALETTES[p].light]);
-export const themeInitScript = `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');var ok=${JSON.stringify(THEME_IDS)};if(ok.indexOf(t)<0)t='${DEFAULT_THEME}';if(localStorage.getItem('${MODE_STORAGE_KEY}')==='system'){var d=matchMedia('(prefers-color-scheme: dark)').matches;var P=${JSON.stringify(PAIRS)};for(var i=0;i<P.length;i++)if(P[i].indexOf(t)>=0)t=P[i][d?0:1];}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();`;
+export const themeInitScript = `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');var ok=${JSON.stringify(THEME_IDS)};if(ok.indexOf(t)<0)t='${DEFAULT_THEME}';if(localStorage.getItem('${MODE_STORAGE_KEY}')==='system'){var d=matchMedia('(prefers-color-scheme: dark)').matches;var P=${JSON.stringify(PAIRS)};for(var i=0;i<P.length;i++)if(P[i].indexOf(t)>=0)t=P[i][d?0:1];}document.documentElement.setAttribute('data-theme',t);var p=JSON.parse(localStorage.getItem('${PREFS_STORAGE_KEY}')||'{}');var r=document.documentElement;var F=${JSON.stringify(FONT_SCALE)};if(p.fontSize&&F[p.fontSize])r.style.fontSize=(F[p.fontSize]*100)+'%';['density','bubbleStyle','corners','motion','sidebar'].forEach(function(k){if(p[k])r.setAttribute('data-'+k.toLowerCase(),p[k]);});if(p.effects===false)r.setAttribute('data-effects','off');}catch(e){}})();`;
 
 function prefersDark(): boolean {
   try {
@@ -85,9 +96,36 @@ function prefersDark(): boolean {
 
 /** The theme for a palette and mode (system resolves against the device). */
 export function resolveAppearance(a: AppearanceChoice, dark = prefersDark()): ThemeId {
-  if (a.palette === 'brand') return 'custom-brand';
-  const mode = a.mode === 'system' ? (dark ? 'dark' : 'light') : a.mode;
-  return paletteTheme(a.palette, mode);
+  if (a.palette === 'brand' || a.palette === 'custom') return 'custom-brand';
+  return paletteTheme(a.palette, effectiveAppearanceMode(a, dark));
+}
+
+/** Puts the interface settings on <html>, where globals.css reads them. */
+export function applyPrefsToDocument(p: AppearancePrefs) {
+  const root = document.documentElement;
+  root.style.fontSize =
+    p.fontSize && p.fontSize !== 'medium' ? `${FONT_SCALE[p.fontSize] * 100}%` : '';
+  const attrs: [string, string | null | undefined][] = [
+    ['data-density', p.density],
+    ['data-bubblestyle', p.bubbleStyle],
+    ['data-corners', p.corners],
+    ['data-motion', p.motion],
+    ['data-sidebar', p.sidebar],
+    ['data-effects', p.effects === false ? 'off' : undefined],
+  ];
+  for (const [k, v] of attrs) {
+    if (v) root.setAttribute(k, v);
+    else root.removeAttribute(k);
+  }
+}
+
+function readPrefs(): AppearancePrefs {
+  try {
+    const v = JSON.parse(safeGet(PREFS_STORAGE_KEY) ?? '{}') as AppearancePrefs;
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
 }
 
 function applyToDocument(theme: Theme) {
@@ -111,16 +149,39 @@ export function ThemeProvider({
   const [themeId, setThemeId] = React.useState<ThemeId>(defaultTheme);
   const [brand, setBrandState] = React.useState<BrandThemeInput | null>(null);
   const [system, setSystem] = React.useState(false);
+  const [prefs, setPrefs] = React.useState<AppearancePrefs>({});
+  // The palette when it isn't one of the built-in ones ('custom' or 'brand').
+  const [special, setSpecial] = React.useState<'custom' | null>(null);
+  // Light, dark or system for your own colours.
+  const [customMode, setCustomMode] = React.useState<AppearanceModeId>('dark');
+  const [clock, setClock] = React.useState(0);
   const first = React.useRef(true);
 
   React.useEffect(() => {
     const stored = safeGet(THEME_STORAGE_KEY);
     const followSystem = safeGet(MODE_STORAGE_KEY) === 'system';
+    const p = readPrefs();
+    setPrefs(p);
+    applyPrefsToDocument(p);
     setSystem(followSystem);
+    if (
+      stored === 'custom-brand' &&
+      p.custom &&
+      safeGet(`${PREFS_STORAGE_KEY}.palette`) === 'custom'
+    )
+      setSpecial('custom');
     if (isThemeId(stored)) {
-      const p = paletteOf(stored);
+      const pal = paletteOf(stored);
+      const cm = safeGet(`${PREFS_STORAGE_KEY}.customMode`);
+      if (cm === 'light' || cm === 'dark' || cm === 'system') setCustomMode(cm);
       setThemeId(
-        followSystem && p ? resolveAppearance({ palette: p.palette, mode: 'system' }) : stored,
+        (followSystem || p.schedule) && pal
+          ? resolveAppearance({
+              palette: pal.palette,
+              mode: followSystem ? 'system' : pal.mode,
+              schedule: p.schedule,
+            })
+          : stored,
       );
     }
     const b = safeGet(BRAND_STORAGE_KEY);
@@ -133,7 +194,22 @@ export function ThemeProvider({
     }
   }, []);
 
-  const theme = React.useMemo(() => getTheme(themeId, brand ?? undefined), [themeId, brand]);
+  const theme = React.useMemo(() => {
+    if (special === 'custom' && prefs.custom && themeId === 'custom-brand') {
+      const mode = effectiveAppearanceMode(
+        { mode: customMode, schedule: prefs.schedule },
+        prefersDark(),
+      );
+      return {
+        ...createBrandTheme({ ...prefs.custom, mode }),
+        name: 'Your colours',
+        description: 'Your own colours.',
+      };
+    }
+    return getTheme(themeId, brand ?? undefined);
+    // `clock` re-evaluates scheduled and system modes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [themeId, brand, special, prefs.custom, prefs.schedule, customMode, clock]);
 
   React.useEffect(() => {
     const root = document.documentElement;
@@ -150,42 +226,85 @@ export function ThemeProvider({
 
   const setTheme = React.useCallback((id: ThemeId) => {
     setSystem(false);
+    setSpecial(null);
     safeSet(MODE_STORAGE_KEY, null);
     setThemeId(id);
     safeSet(THEME_STORAGE_KEY, id);
   }, []);
 
   const setAppearance = React.useCallback((a: AppearanceChoice) => {
-    const id = resolveAppearance(a);
-    setSystem(a.mode === 'system');
-    safeSet(MODE_STORAGE_KEY, a.mode === 'system' ? 'system' : null);
+    const { palette, mode, ...rest } = a;
+    // Fields a caller leaves out keep their value; null clears them.
+    const next: AppearancePrefs = { ...readPrefs(), ...rest };
+    for (const k of Object.keys(next) as (keyof AppearancePrefs)[])
+      if (next[k] === undefined || next[k] === null) delete next[k];
+    setPrefs(next);
+    safeSet(PREFS_STORAGE_KEY, JSON.stringify(next));
+    applyPrefsToDocument(next);
+    const full = { ...next, palette, mode };
+    const id = resolveAppearance(full);
+    setSystem(mode === 'system');
+    safeSet(MODE_STORAGE_KEY, mode === 'system' ? 'system' : null);
+    if (palette === 'custom' && next.custom) {
+      setSpecial('custom');
+      safeSet(`${PREFS_STORAGE_KEY}.palette`, 'custom');
+      safeSet(`${PREFS_STORAGE_KEY}.customMode`, mode);
+    } else {
+      setSpecial(null);
+      safeSet(`${PREFS_STORAGE_KEY}.palette`, null);
+    }
+    setCustomMode(mode);
     setThemeId(id);
     safeSet(THEME_STORAGE_KEY, id);
   }, []);
-
-  // Following the device: switch when the OS goes light or dark.
+  // Following the device or a schedule: switch when the OS goes light or dark, or the clock
+  // reaches the next switch time.
   React.useEffect(() => {
-    if (!system) return;
-    let mq: MediaQueryList;
+    if (!system && !prefs.schedule && customMode !== 'system') return;
+    let mq: MediaQueryList | null = null;
     try {
       mq = matchMedia('(prefers-color-scheme: dark)');
     } catch {
-      return;
+      /* no media queries */
     }
-    const on = () =>
+    const on = () => {
+      setClock((c) => c + 1);
       setThemeId((cur) => {
         const p = paletteOf(cur);
-        return p ? resolveAppearance({ palette: p.palette, mode: 'system' }, mq.matches) : cur;
+        return p
+          ? resolveAppearance(
+              { palette: p.palette, mode: system ? 'system' : p.mode, schedule: prefs.schedule },
+              mq?.matches ?? true,
+            )
+          : cur;
       });
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, [system]);
+    };
+    if (system || customMode === 'system') mq?.addEventListener('change', on);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      const ms = msUntilScheduleSwitch(prefs);
+      if (ms !== null)
+        timer = setTimeout(() => {
+          on();
+          arm();
+        }, ms);
+    };
+    arm();
+    return () => {
+      mq?.removeEventListener('change', on);
+      if (timer) clearTimeout(timer);
+    };
+  }, [system, prefs, customMode]);
 
   const appearance = React.useMemo<AppearanceChoice>(() => {
+    if (special === 'custom')
+      return { ...prefs, palette: 'custom', mode: system ? 'system' : customMode };
     const p = paletteOf(themeId);
-    if (!p) return { palette: 'brand', mode: system ? 'system' : (brand?.mode ?? 'dark') };
-    return { palette: p.palette, mode: system ? 'system' : p.mode };
-  }, [themeId, system, brand]);
+    if (!p)
+      return { ...prefs, palette: 'brand', mode: system ? 'system' : (brand?.mode ?? 'dark') };
+    // With a schedule the stored mode is what the header last chose.
+    return { ...prefs, palette: p.palette, mode: system ? 'system' : p.mode };
+  }, [themeId, system, brand, prefs, special, customMode]);
   const setBrand = React.useCallback((b: BrandThemeInput | null) => {
     setBrandState(b);
     safeSet(BRAND_STORAGE_KEY, b ? JSON.stringify(b) : null);

@@ -11,6 +11,7 @@ import {
   Lock,
   Menu,
   MessageSquarePlus,
+  Paintbrush,
   Palette,
   PanelRightClose,
   PanelRightOpen,
@@ -72,6 +73,9 @@ import { BillingScreen } from './billing-screen';
 import { PlatformConsole, usePlatformRole } from '../platform/console';
 import { BrandingScreen } from './branding-screen';
 import { NotifyLevelMenu } from './notify-level-menu';
+import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio';
+import { useAppIconFavicon } from './appearance/icon-section';
+import { useMoveDevicePicturesToAccount } from '@/lib/chat-background';
 import { useNotifications } from '@/lib/notifications';
 import { NavRail } from './nav-rail';
 import { Timeline } from './timeline';
@@ -202,6 +206,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
   const me = session!.user.userId;
   const isAdmin = session!.user.role === 'owner' || session!.user.role === 'admin';
+  useAppIconFavicon();
+  useMoveDevicePicturesToAccount();
   const conversations = useConversations();
   const unread = useUnreadCounts(me);
   const [module, setModule] = React.useState<ModuleId>(network ? 'network-home' : 'home');
@@ -592,9 +598,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
         (own || canModerate) && m.messageType !== 'system' && !m.deletedAt && !readOnly
           ? () => setDeleting(m)
           : undefined,
-      // Polls forward as a fresh copy of the poll (see forwardMessage).
       onForward:
-        m.messageType === 'text' && !m.deletedAt && active?.allowForwarding !== false
+        m.messageType === 'text' && !m.poll && active?.allowForwarding !== false
           ? () => setForwarding(m)
           : undefined,
       onReport:
@@ -606,38 +611,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const forwardMessage = async (targets: string[], comment: string) => {
     const m = forwarding;
     if (!m?.messageId) return;
-    if (m.poll) {
-      // A poll can't ride along as a quote (votes belong to one conversation), so each target
-      // gets a fresh copy of the question and options. Creating a poll needs a connection.
-      const poll = m.poll;
-      if (offline) {
-        toast({ title: 'Forwarding a poll needs a connection', tone: 'danger' });
-        return;
-      }
-      try {
-        for (const target of targets) {
-          if (comment) await engine.compose(target, comment, { mentions: [] });
-          await pollsApi.create(getAccessToken, target, {
-            question: poll.question,
-            options: poll.options.map((o) => o.text),
-            multiple: poll.multiple,
-            anonymous: poll.anonymous,
-            closesAt: null,
-          });
-        }
-      } catch (e) {
-        toast({
-          title: 'Couldn’t forward the poll',
-          description: (e as Error).message,
-          tone: 'danger',
-        });
-        return;
-      }
-    } else {
       const forwarded = forwardPreview(m, active, me, directory);
       for (const target of targets)
         await engine.compose(target, comment, { mentions: [], forwardOf: m.messageId, forwarded });
-    }
     toast({
       title:
         targets.length === 1
@@ -1030,6 +1006,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               canUnpin={!readOnly && !offline}
                               onUnpin={(m) => void pin(m, false)}
                             />
+                            <Tooltip content="Chat theme (only you see it)" side="bottom">
+                              <button
+                                type="button"
+                                data-testid="chat-theme-button"
+                                aria-label="Chat theme"
+                                onClick={() =>
+                                  openAppearanceStudio({
+                                    section: 'chat',
+                                    conversationId: active.conversationId,
+                                  })
+                                }
+                                className="rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text"
+                              >
+                                <Paintbrush className="size-4" />
+                              </button>
+                            </Tooltip>
                             <NotifyLevelMenu conversation={active} offline={offline} />
                             <ChatExportButton
                               conversation={active}
@@ -1523,6 +1515,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
             }}
             callTest={callTest}
             />
+            <AppearanceStudioHost
+              conversations={conversations ?? []}
+              titleOf={(c) =>
+                c.kind === 'dm'
+                  ? conversationTitle(c, me, directory)
+                  : `#${conversationTitle(c, me, directory)}`
+              }
+            />
             <CommandPalette
               open={palette}
               onOpenChange={setPalette}
@@ -1582,9 +1582,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 },
                 {
                   id: 'a:theme',
-                  label: 'Change theme',
+                  label: 'Appearance: theme, colours, text size',
                   icon: Palette,
-                  run: () => setDialog('settings'),
+                  run: () => openAppearanceStudio({ section: 'app' }),
+                },
+                {
+                  id: 'a:chat-theme',
+                  label: 'Chat themes and wallpapers',
+                  icon: Paintbrush,
+                  run: () =>
+                    openAppearanceStudio({ section: 'chat', conversationId: activeId ?? null }),
+                },
+                {
+                  id: 'a:app-icon',
+                  label: 'Change the app icon',
+                  icon: Palette,
+                  run: () => openAppearanceStudio({ section: 'icon' }),
                 },
                 {
                   id: 'a:ai',

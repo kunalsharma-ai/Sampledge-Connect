@@ -60,6 +60,9 @@ import {
   type ChatThemeId,
   type ChatThemePolicy,
   type ChatThemeState,
+  type ChatThemeChange,
+  type ChatThemeImageUpload,
+  chatThemeChangeRequest,
   type MessageEditHistory,
   type EditPollRequest,
   type UpdateApprovalRequest,
@@ -273,6 +276,12 @@ export interface ApiTransport {
   /** Your chat theme, the organization's rules and the theme in effect. */
   getChatTheme(): Promise<ChatThemeState>;
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState>;
+  /** One change to your chat themes (all chats, one chat, My themes, favourites). */
+  changeChatTheme(change: ChatThemeChange): Promise<ChatThemeState>;
+  /** Uploads a prepared JPEG for one of your own themes. */
+  uploadChatThemeImage(localUri: string): Promise<ChatThemeImageUpload>;
+  /** An absolute address for an API path (pictures in your own themes). */
+  mediaUrl(path: string): string;
   /** Your app palette and light/dark mode, synced across devices (null until chosen). */
   getAppearance(): Promise<AppearanceState>;
   setAppearance(a: Appearance): Promise<AppearanceState>;
@@ -840,6 +849,20 @@ export class HttpTransport implements ApiTransport {
 
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState> {
     return this.request('PUT', '/v1/me/chat-theme', { themeId });
+  }
+
+  changeChatTheme(change: ChatThemeChange): Promise<ChatThemeState> {
+    const r = chatThemeChangeRequest(change);
+    return this.request(r.method, r.path, r.body);
+  }
+
+  async uploadChatThemeImage(localUri: string): Promise<ChatThemeImageUpload> {
+    const body = await this.putRaw('/v1/me/chat-theme-images', localUri, 'image/jpeg', 'POST');
+    return JSON.parse(body) as ChatThemeImageUpload;
+  }
+
+  mediaUrl(path: string): string {
+    return apiUrl(this.base, path);
   }
 
   setChatThemePolicy(policy: ChatThemePolicy): Promise<ChatThemeState> {
@@ -1905,6 +1928,9 @@ export class NoServerTransport implements ApiTransport {
   setAppearance = async (): Promise<AppearanceState> => this.fail();
   setChatTheme = async (): Promise<ChatThemeState> => this.fail();
   setChatThemePolicy = async (): Promise<ChatThemeState> => this.fail();
+  changeChatTheme = async (): Promise<ChatThemeState> => this.fail();
+  uploadChatThemeImage = async (): Promise<ChatThemeImageUpload> => this.fail();
+  mediaUrl = (path: string): string => path;
   getMessageEditing = async (): Promise<MessageEditingState> => this.fail();
   setMessageEditing = async (): Promise<MessageEditingState> => this.fail();
   messageHistory = async (): Promise<MessageEditHistory> => this.fail();

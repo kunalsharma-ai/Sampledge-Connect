@@ -81,10 +81,13 @@ export type ChangeEvent =
   | { type: 'pollVote'; messageId: string; optionIds: string[] }
   /** Your recent searches changed on one of your devices. */
   | { type: 'searchRecent'; recent: string[] }
-  | { type: 'chatTheme'; themeId: string | null }
-  | { type: 'appearance'; appearance: { palette: string; mode: string } | null }
-  /** Scan Profile: your card, the cards you scanned, or your card's insights changed. */
-  | { type: 'scanProfile'; area: 'card' | 'scanned' | 'insights' }
+  | { type: "chatTheme"; themeId: string | null; refetch?: boolean }
+  | {
+      type: "appearance";
+      appearance: ({ palette: string; mode: string } & Record<string, unknown>) | null;
+    }
+  /** Scan Profile: your card, the cards you scanned, or your card insights changed. */
+  | { type: "scanProfile"; area: "card" | "scanned" | "insights" }
   | { type: 'directory'; userId: string }
   | { type: 'tenant'; area: TenantArea }
   | { type: 'project'; projectId: string }

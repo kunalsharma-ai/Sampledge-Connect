@@ -5,6 +5,7 @@ import {
   Bell,
   Check,
   CheckCheck,
+  ChevronRight,
   Monitor,
   Moon,
   Palette as PaletteIcon,
@@ -19,6 +20,7 @@ import type { NotificationsApi } from '@/lib/notifications';
 import { useAppearance } from '@/lib/appearance';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { LogoMark } from '../brand';
+import { openAppearanceStudio } from './appearance-studio';
 import { conversationTitle, relativeShort } from './helpers';
 import { NOTIFICATION_KIND, actorOf } from './notifications-screen';
 
@@ -104,7 +106,7 @@ function ModeToggle() {
         data-testid="mode-toggle"
         disabled={locked}
         aria-label={label}
-        onClick={() => choose({ ...appearance, mode: dark ? 'light' : 'dark' })}
+        onClick={() => choose({ ...appearance, mode: dark ? 'light' : 'dark', schedule: null })}
         className="relative flex size-9 items-center justify-center overflow-hidden rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       >
         <AnimatePresence mode="wait" initial={false}>
@@ -193,7 +195,7 @@ function ThemeSwitcher() {
                 role="radio"
                 aria-checked={on}
                 disabled={locked || appearance.palette === 'brand'}
-                onClick={() => choose({ ...appearance, mode: m.id })}
+                onClick={() => choose({ ...appearance, mode: m.id, schedule: null })}
                 className={cn(
                   'flex items-center justify-center gap-1.5 rounded-md py-1.5 text-meta font-medium transition-colors disabled:opacity-50',
                   on ? 'bg-accent text-accent-fg shadow-sm' : 'text-text-muted hover:text-text',
@@ -266,6 +268,23 @@ function ThemeSwitcher() {
             );
           })}
         </div>
+        <button
+          type="button"
+          data-testid="more-appearance"
+          onClick={() => {
+            setOpen(false);
+            openAppearanceStudio({ section: 'app' });
+          }}
+          className="mt-3 flex w-full items-center justify-between rounded-lg border border-border px-3 py-2 text-left text-meta text-text transition-colors hover:border-accent hover:bg-accent-soft"
+        >
+          <span>
+            <span className="block font-medium">More appearance settings</span>
+            <span className="block text-text-subtle">
+              Chat themes, presets, text size, density, app icon…
+            </span>
+          </span>
+          <ChevronRight className="size-4 text-text-subtle" aria-hidden />
+        </button>
       </Popover>
     </div>
   );
