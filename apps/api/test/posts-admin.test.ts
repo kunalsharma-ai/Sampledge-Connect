@@ -244,8 +244,16 @@ describe('Content Studio admin controls', () => {
   });
 
   it('removes old drafts and archived posts past the retention window', async () => {
-    const draft = await post(miaNet, { format: 'text', text: 'Old draft', publish: { mode: 'draft' } });
-    const fresh = await post(miaNet, { format: 'text', text: 'New draft', publish: { mode: 'draft' } });
+    const draft = await post(miaNet, {
+      format: 'text',
+      text: 'Old draft',
+      publish: { mode: 'draft' },
+    });
+    const fresh = await post(miaNet, {
+      format: 'text',
+      text: 'New draft',
+      publish: { mode: 'draft' },
+    });
     const live = await post(miaNet, { format: 'text', text: 'Archived' });
     await api(h, 'POST', '/v1/network/posts/bulk', {
       token: miaNet.accessToken,

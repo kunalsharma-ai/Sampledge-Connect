@@ -20,6 +20,8 @@ import {
   type PlatformSupportView,
   type Subscription,
   type ActivityRetention,
+  type ContentPolicy,
+  type ContentPolicyView,
   type ForcedPasswordReset,
   type PlatformActivityPage,
   type PlatformActivityQuery,
@@ -90,6 +92,9 @@ export function usePlatformApi() {
         ),
       activity: (q: PlatformActivityQuery) =>
         req<PlatformActivityPage>('GET', `/v1/platform/activity?${qs(q)}`),
+      contentPolicy: () => req<ContentPolicyView>('GET', '/v1/platform/content-policy'),
+      setContentPolicy: (policy: ContentPolicy) =>
+        req<ContentPolicyView>('PUT', '/v1/platform/content-policy', policy),
       retention: () => req<ActivityRetention>('GET', '/v1/platform/activity/retention'),
       setRetention: (days: number | null) =>
         req<ActivityRetention>('PUT', '/v1/platform/activity/retention', { days }),

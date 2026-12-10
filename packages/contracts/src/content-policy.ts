@@ -35,44 +35,45 @@ export const POST_FILE_KIND_LABEL: Record<PostFileKind, string> = {
 };
 
 /** Every file type a post can hold, by kind. `mime` is a regular expression source. */
-export const POST_FILE_TYPES: Record<PostFileKind, { id: string; label: string; mime: string }[]> = {
-  image: [
-    { id: 'jpeg', label: 'JPEG', mime: 'image\\/jpe?g' },
-    { id: 'png', label: 'PNG', mime: 'image\\/png' },
-    { id: 'webp', label: 'WebP', mime: 'image\\/webp' },
-    { id: 'gif', label: 'GIF', mime: 'image\\/gif' },
-  ],
-  video: [
-    { id: 'mp4', label: 'MP4', mime: 'video\\/mp4|video\\/x-m4v' },
-    { id: 'mov', label: 'MOV (QuickTime)', mime: 'video\\/quicktime' },
-    { id: 'webm', label: 'WebM', mime: 'video\\/webm' },
-  ],
-  audio: [
-    { id: 'mp3', label: 'MP3', mime: 'audio\\/mpeg' },
-    { id: 'm4a', label: 'M4A / AAC', mime: 'audio\\/(mp4|aac|x-m4a|m4a)' },
-    { id: 'wav', label: 'WAV', mime: 'audio\\/(wav|x-wav)' },
-    { id: 'ogg', label: 'OGG / WebM', mime: 'audio\\/(ogg|webm)' },
-  ],
-  document: [
-    { id: 'pdf', label: 'PDF', mime: 'application\\/pdf' },
-    {
-      id: 'word',
-      label: 'Word',
-      mime: 'application\\/(msword|vnd\\.openxmlformats-officedocument\\.wordprocessingml\\.[a-z.]+)',
-    },
-    {
-      id: 'excel',
-      label: 'Excel',
-      mime: 'application\\/(vnd\\.ms-excel|vnd\\.openxmlformats-officedocument\\.spreadsheetml\\.[a-z.]+)',
-    },
-    {
-      id: 'powerpoint',
-      label: 'PowerPoint',
-      mime: 'application\\/(vnd\\.ms-powerpoint|vnd\\.openxmlformats-officedocument\\.presentationml\\.[a-z.]+)',
-    },
-    { id: 'text', label: 'Text and CSV', mime: 'text\\/(plain|csv)' },
-  ],
-};
+export const POST_FILE_TYPES: Record<PostFileKind, { id: string; label: string; mime: string }[]> =
+  {
+    image: [
+      { id: 'jpeg', label: 'JPEG', mime: 'image\\/jpe?g' },
+      { id: 'png', label: 'PNG', mime: 'image\\/png' },
+      { id: 'webp', label: 'WebP', mime: 'image\\/webp' },
+      { id: 'gif', label: 'GIF', mime: 'image\\/gif' },
+    ],
+    video: [
+      { id: 'mp4', label: 'MP4', mime: 'video\\/mp4|video\\/x-m4v' },
+      { id: 'mov', label: 'MOV (QuickTime)', mime: 'video\\/quicktime' },
+      { id: 'webm', label: 'WebM', mime: 'video\\/webm' },
+    ],
+    audio: [
+      { id: 'mp3', label: 'MP3', mime: 'audio\\/mpeg' },
+      { id: 'm4a', label: 'M4A / AAC', mime: 'audio\\/(mp4|aac|x-m4a|m4a)' },
+      { id: 'wav', label: 'WAV', mime: 'audio\\/(wav|x-wav)' },
+      { id: 'ogg', label: 'OGG / WebM', mime: 'audio\\/(ogg|webm)' },
+    ],
+    document: [
+      { id: 'pdf', label: 'PDF', mime: 'application\\/pdf' },
+      {
+        id: 'word',
+        label: 'Word',
+        mime: 'application\\/(msword|vnd\\.openxmlformats-officedocument\\.wordprocessingml\\.[a-z.]+)',
+      },
+      {
+        id: 'excel',
+        label: 'Excel',
+        mime: 'application\\/(vnd\\.ms-excel|vnd\\.openxmlformats-officedocument\\.spreadsheetml\\.[a-z.]+)',
+      },
+      {
+        id: 'powerpoint',
+        label: 'PowerPoint',
+        mime: 'application\\/(vnd\\.ms-powerpoint|vnd\\.openxmlformats-officedocument\\.presentationml\\.[a-z.]+)',
+      },
+      { id: 'text', label: 'Text and CSV', mime: 'text\\/(plain|csv)' },
+    ],
+  };
 
 /** The kind and type id of a mime type, or null when posts never take it. */
 export function postFileTypeOf(mime: string): { kind: PostFileKind; id: string } | null {
@@ -113,9 +114,19 @@ export const ContentPolicySchema = z.object({
   }),
   /** Longest played length in seconds (null = no limit). */
   durations: z.object({
-    video: z.number().int().min(10).max(6 * 3600).nullable(),
+    video: z
+      .number()
+      .int()
+      .min(10)
+      .max(6 * 3600)
+      .nullable(),
     reel: z.number().int().min(15).max(180),
-    audio: z.number().int().min(10).max(6 * 3600).nullable(),
+    audio: z
+      .number()
+      .int()
+      .min(10)
+      .max(6 * 3600)
+      .nullable(),
   }),
   scheduling: z.object({
     enabled: z.boolean(),

@@ -59,7 +59,10 @@ export class ContentPolicyService {
       policy.fileTypes[kind] = [...new Set(policy.fileTypes[kind])].filter((id) => known.has(id));
     }
     if (policy.formats.includes('photo') && !policy.fileTypes.image.length)
-      throw new AppError('VALIDATION_FAILED', 'Allow at least one picture type, or turn off photos');
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'Allow at least one picture type, or turn off photos',
+      );
     if (
       (policy.formats.includes('video') || policy.formats.includes('reel')) &&
       !policy.fileTypes.video.length
