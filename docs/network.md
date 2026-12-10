@@ -129,9 +129,9 @@ approved followers. API: `GET /follow-requests`, `POST /follow-requests/:userId/
 `privateAccount`. Migration 066 also relaxes the database check on notification `kind` to any
 string, so new kinds need only the contract (`NOTIFICATION_KINDS`).
 
-
 Statuses follow the same rule: a private account's "public" statuses reach only approved
 followers and connections (`StatusService.canView`), and its public page shows no statuses.
+
 ## Connection degrees and following
 
 SampConnect follows the LinkedIn model:
