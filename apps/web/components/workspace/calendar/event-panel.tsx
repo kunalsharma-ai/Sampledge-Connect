@@ -43,7 +43,7 @@ import {
 } from '@/lib/calendar';
 import { useMeetingsApi } from '@/lib/meetings';
 import { MeetingDetails } from '../meetings';
-import { useMeetingGuestLink } from '../meeting-guest-link';
+import { MeetingGuestLinkCard, useMeetingGuestLink } from '../meeting-guest-link';
 import { nameOf } from '../helpers';
 import { colorOf, fmtTime } from './views';
 
@@ -272,6 +272,8 @@ export function EventPanel({
             </>
           ) : null}
         </div>
+
+        {organizer ? <MeetingGuestLinkCard meeting={m} online={online} /> : null}
 
         {c?.client && (c.client.name || c.client.email || c.client.company) ? (
           <section className="rounded-xl border border-border bg-surface-sunken/60 p-4">
