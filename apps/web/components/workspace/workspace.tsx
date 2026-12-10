@@ -33,7 +33,7 @@ import {
   useToast,
 } from '@sampledge/ui';
 import { isNetworkSession, useAuth } from '@/lib/auth';
-import { NetworkProvider, useNet } from '@/lib/network';
+import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
 import { NetworkHome } from '../network/home';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
@@ -373,7 +373,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
   const openNetworkNotification = (n: Notification) => {
     setPeopleTab(
-      n.kind === 'request' ? 'requests' : n.kind === 'follow' ? 'follows' : 'connections',
+      n.kind === 'request' || n.kind === 'follow_request'
+        ? 'requests'
+        : n.kind === 'follow' || n.kind === 'follow_accepted'
+          ? 'follows'
+          : 'connections',
     );
     setModule('people');
   };
@@ -518,8 +522,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
       session!.user.role === 'owner' ||
       session!.user.role === 'admin');
   const announcementOnly = !!active && active.postingPolicy === 'moderators' && !canModerate;
+  const blockedIds = useMyBlockedIds();
+  const dmOther = active?.kind === 'dm' ? (active.memberIds.find((id) => id !== me) ?? null) : null;
+  const blockedDm = !!dmOther && blockedIds.has(dmOther);
   const readOnly = active
-    ? active.myRole === null || !!active.archivedAt || announcementOnly
+    ? active.myRole === null ||
+      !!active.archivedAt ||
+      announcementOnly ||
+      blockedDm ||
+      !!active.myReadOnly
     : false;
   const messageActions = (m: LocalMessage) => {
     const own = m.senderId === me;
@@ -1075,13 +1086,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             placeholder={`Message ${active.kind === 'dm' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`}
                             disabled={readOnly}
                             disabledReason={
-                              active.archivedAt
-                                ? 'This conversation is archived.'
-                                : active.myReadOnly
-                                  ? 'You’re a guest in this project: you can read but not post.'
-                                  : announcementOnly
-                                    ? 'This is an announcement channel. Only moderators can post here.'
-                                    : 'Join this channel to send messages.'
+                              blockedDm
+                                ? `You blocked ${nameOf(dmOther!, directory)}. Open their profile to unblock and message them.`
+                                : active.archivedAt
+                                  ? 'This conversation is archived.'
+                                  : active.myReadOnly
+                                    ? 'You’re a guest in this project: you can read but not post.'
+                                    : announcementOnly
+                                      ? 'This is an announcement channel. Only moderators can post here.'
+                                      : 'Join this channel to send messages.'
                             }
                             onCreatePoll={() => setPollOpen(true)}
                             onGreeting={() => setGreetingOpen(true)}
@@ -1405,6 +1418,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 targetType="message"
                 targetId={reporting.messageId}
                 name="this message"
+                blockName={nameOf(reporting.senderId, directory).split(' ')[0]}
                 open
                 onOpenChange={(o) => !o && setReporting(null)}
               />

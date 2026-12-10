@@ -1066,6 +1066,7 @@ export interface TenantCollections {
   network_connections: NetworkConnectionDoc;
   network_follows: NetworkFollowDoc;
   network_blocks: NetworkBlockDoc;
+  network_follow_requests: NetworkFollowRequestDoc;
   network_reports: NetworkReportDoc;
   network_invites: NetworkInviteDoc;
   network_statuses: NetworkStatusDoc;
@@ -1128,6 +1129,13 @@ export interface NetworkConnectionDoc extends TenantOwned {
 export interface NetworkFollowDoc extends TenantOwned {
   followerId: string;
   targetType: 'user' | 'community';
+  targetId: string;
+  createdAt: Date;
+}
+
+/** A request to follow a private account, until the owner approves (becomes a follow) or declines. */
+export interface NetworkFollowRequestDoc extends TenantOwned {
+  followerId: string;
   targetId: string;
   createdAt: Date;
 }

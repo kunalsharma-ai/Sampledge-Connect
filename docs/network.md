@@ -113,6 +113,37 @@ Network, platform operators). `delivery` on the invite is `sent`, `failed` or `n
 when not sent, the app opens the phone's messages app with the link instead. Each phone number gets
 at most 3 invite texts a day, whoever sends them.
 
+## Private accounts
+
+**Private account** (My profile → Privacy, web and phone) works like Instagram. Follow becomes
+**Request to follow**, and the button shows **Requested** (tap again to cancel). Requests appear at the top of
+People → Requests (**Follow requests**) with Approve and Decline, and the owner's bell shows
+"asked to follow you". Approving notifies the follower ("accepted your follow request");
+declining is silent. Until approved, people who aren't connections see only the name and photo,
+with "This account is private" (`RichProfile.privateAccount`, `limited`). Switching back to public
+approves everyone waiting.
+
+Pending requests live in `network_follow_requests` (migration 066). `network_follows` holds only
+approved followers. API: `GET /follow-requests`, `POST /follow-requests/:userId/accept`,
+`DELETE /follow-requests/:userId`; `Relationship` gains `followRequested`, `wantsToFollowYou` and
+`privateAccount`. Migration 066 also relaxes the database check on notification `kind` to any
+string, so new kinds need only the contract (`NOTIFICATION_KINDS`).
+
+## Block and report
+
+Block and Report sit on every profile (web: the flag and ban buttons beside Message; phone:
+**Block or report** under a profile), on every message (Report) and on statuses. A report can
+also block the person behind it (**Also block**, `block: true` on `POST /reports`).
+
+Blocking works both ways and everywhere in the personal space. Neither person finds the other in
+search, sees the other's statuses, follows the other or sends requests. Blocking ends the
+connection, and no one can message or call (the DM shows "You blocked …" with Unblock in place of
+the composer, and the call buttons are off). The person you blocked gets "This profile isn't
+available" (`GET /v1/profiles/:id` and `/people/:id` answer 404). You can still open their
+profile, which shows only the name and photo, marked **You blocked …** (`blockedByMe`), with
+Unblock. Unblocking doesn't reconnect you: either of you can send a new request. Blocks are not
+used inside an organization's workspace, where admins manage people.
+
 ## Moderation
 
 - **Reporting**: anyone can report a person, status, community or message they can see. The

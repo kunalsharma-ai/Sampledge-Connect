@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import type { MyRichProfile, RichProfile, UpdateRichProfile } from '@sampledge/contracts';
-import { apiRequest } from './api';
+import { ApiFailure, apiRequest } from './api';
 import { useAuth } from './auth';
 import { useEngine } from './engine';
 
@@ -50,6 +50,18 @@ export function useRichProfile<T extends RichProfile = RichProfile>(userId: stri
       setData(v);
       setError(null);
     } catch (e) {
+      // Gone (left, suspended, or they blocked you): forget the cached copy too.
+      if (e instanceof ApiFailure && e.status === 404) {
+        memory.delete(key);
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          /* ignore */
+        }
+        setData(null);
+        setError('This profile isn’t available.');
+        return;
+      }
       setError((e as Error).message);
     }
   }, [path, key, getAccessToken]);

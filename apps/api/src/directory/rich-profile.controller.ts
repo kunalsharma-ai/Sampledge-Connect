@@ -81,41 +81,57 @@ export class RichProfileController {
   /** Viewer → owner relation: connection in the Network, full member in a workspace. */
   private async relation(ctx: TenantContext, ownerId: string, network: boolean) {
     const self = ownerId === ctx.userId;
-    if (self) return { self, connection: true, blocked: false };
+    if (self) return { self, connection: true, blocked: false, blockedByMe: false };
     const t = this.db.for(ctx.tenantId);
     if (network) {
-      const [conn, block] = await Promise.all([
+      const [conn, blocks] = await Promise.all([
         t.network_connections.findOne({ userId: ownerId, otherUserId: ctx.userId }),
-        t.network_blocks.findOne({
-          $or: [
-            { userId: ownerId, blockedUserId: ctx.userId },
-            { userId: ctx.userId, blockedUserId: ownerId },
-          ],
-        }),
+        t.network_blocks
+          .find({
+            $or: [
+              { userId: ownerId, blockedUserId: ctx.userId },
+              { userId: ctx.userId, blockedUserId: ownerId },
+            ],
+          })
+          .toArray(),
       ]);
-      return { self, connection: !!conn, blocked: !!block };
+      return {
+        self,
+        connection: !!conn,
+        blocked: blocks.length > 0,
+        blockedByMe: blocks.some((b) => b.userId === ctx.userId),
+        blockedMe: blocks.some((b) => b.userId === ownerId),
+      };
     }
     const m = await t.memberships.findOne({ userId: ctx.userId }, { projection: { role: 1 } });
-    return { self, connection: !!m && m.role !== 'guest', blocked: false };
+    return { self, connection: !!m && m.role !== 'guest', blocked: false, blockedByMe: false };
   }
 
   private async build(
     ctx: TenantContext,
     user: UserDoc,
     net: NetworkProfileDoc | null,
-    rel: { self: boolean; connection: boolean; blocked: boolean },
+    rel: {
+      self: boolean;
+      connection: boolean;
+      blocked: boolean;
+      blockedByMe?: boolean;
+      /** A private account the viewer doesn't follow and isn't connected to. */
+      privateLocked?: boolean;
+    },
   ): Promise<RichProfile> {
     const privacy = { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) };
     const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
     let limited = false;
     if (!rel.self) {
-      if (rel.blocked || vis.hiddenFromUserIds.includes(ctx.userId)) limited = true;
+      if (rel.blocked || rel.privateLocked || vis.hiddenFromUserIds.includes(ctx.userId))
+        limited = true;
       else if (vis.audience === 'connections') limited = !rel.connection;
       else if (vis.audience === 'selected') limited = !vis.selectedUserIds.includes(ctx.userId);
     }
     const can = (f: ProfileField) => !limited && audienceAllows(privacy[f], rel);
     // A limited profile still shows the photo when its own audience allows (like a private account).
-    const canPhoto = !rel.blocked && audienceAllows(privacy.photo, rel);
+    const canPhoto = (!rel.blocked || !!rel.blockedByMe) && audienceAllows(privacy.photo, rel);
     const hidden = PROFILE_FIELDS.filter((f) => !(f === 'photo' ? canPhoto : can(f)));
     const tenant = net
       ? null
@@ -162,6 +178,8 @@ export class RichProfileController {
       hidden,
       isSelf: rel.self,
       isConnection: rel.connection,
+      blockedByMe: !!rel.blockedByMe,
+      privateAccount: !!net?.privacy.privateAccount,
     };
   }
 
@@ -198,8 +216,20 @@ export class RichProfileController {
     const { network, user, net } = await this.load(ctx, id);
     if (!network && id !== ctx.userId && !tenantCan(ctx, 'directory.read')) throw forbidden();
     const rel = await this.relation(ctx, id, network);
-    if (rel.blocked && !rel.self) throw notFound('Person');
-    return this.build(ctx, user, net, rel);
+    // Blocked by them: the profile doesn't exist for you (like Instagram). Blocked by you: only
+    // the name and photo show, with Unblock, so you can undo it.
+    if ('blockedMe' in rel && rel.blockedMe) throw notFound('Person');
+    // Private account (Instagram style): only followers and connections see the full profile.
+    const privateLocked =
+      !!net?.privacy.privateAccount &&
+      !rel.self &&
+      !rel.connection &&
+      !(await this.db.for(ctx.tenantId).network_follows.findOne({
+        followerId: ctx.userId,
+        targetType: 'user',
+        targetId: id,
+      }));
+    return this.build(ctx, user, net, { ...rel, privateLocked });
   }
 
   @Get('me/profile/full')

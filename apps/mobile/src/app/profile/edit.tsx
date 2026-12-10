@@ -27,6 +27,11 @@ import {
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { PeoplePicker } from '../../components/PeoplePicker';
+import {
+  EducationSections,
+  MoreSections,
+  WorkSections,
+} from '../../components/ProfileSectionsEditor';
 import { SocialGlyph } from '../../components/RichProfileView';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -39,9 +44,12 @@ import { useDirectory, useRichProfile } from '../../state/hooks';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
-type Tab = 'basics' | 'photos' | 'contact' | 'social' | 'privacy';
+type Tab = 'basics' | 'work' | 'education' | 'more' | 'photos' | 'contact' | 'social' | 'privacy';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'basics', label: 'Basics' },
+  { id: 'work', label: 'Work' },
+  { id: 'education', label: 'Education' },
+  { id: 'more', label: 'More about you' },
   { id: 'photos', label: 'Photos' },
   { id: 'contact', label: 'Contact' },
   { id: 'social', label: 'Social' },
@@ -56,7 +64,8 @@ const AUDIENCES: { id: ProfileAudience; label: string }[] = [
 
 /**
  * Edit your rich profile: cover photo, photo, name, headline, bio, mood, pronouns, contact,
- * birthday, location, social accounts and privacy. Works offline (sent when you reconnect),
+ * birthday, location, social accounts, work, education, certifications, featured links, websites,
+ * skills, languages, interests, personal details and privacy. Works offline (sent when you reconnect),
  * except changing your sign-in email.
  */
 export default function EditProfile() {
@@ -103,6 +112,10 @@ export default function EditProfile() {
   const fail = (e: unknown) =>
     setNote({ ok: false, text: e instanceof Error ? e.message : String(e) });
 
+  const setSections = (patch: Partial<Draft['sections']>) => {
+    setNote(null);
+    setDraft((d) => (d ? { ...d, sections: { ...d.sections, ...patch } } : d));
+  };
   const changes = richChanges(p, draft);
   const dirty = typeof changes === 'string' || Object.keys(changes).length > 0;
   const save = async () => {
@@ -110,6 +123,8 @@ export default function EditProfile() {
     setBusy('save');
     try {
       await engine.updateRichProfile(changes);
+      // Start again from what was saved (links come back tidied, empty rows dropped).
+      setDraft(null);
       done('Profile saved');
     } catch (e) {
       fail(e);
@@ -288,6 +303,12 @@ export default function EditProfile() {
               </Section>
             </>
           ) : null}
+
+          {tab === 'work' ? <WorkSections value={draft.sections} onChange={setSections} /> : null}
+          {tab === 'education' ? (
+            <EducationSections value={draft.sections} onChange={setSections} />
+          ) : null}
+          {tab === 'more' ? <MoreSections value={draft.sections} onChange={setSections} /> : null}
 
           {tab === 'photos' ? (
             <Section title="Photos">

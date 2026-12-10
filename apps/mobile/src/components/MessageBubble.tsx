@@ -147,7 +147,7 @@ function MessageBubbleImpl({
               }}
             >
               {reply.deleted
-                ? 'Message deleted'
+                ? 'This message was deleted'
                 : (reply.text ?? 'Original message is not saved on this device')}
             </Text>
           </Pressable>
@@ -205,7 +205,7 @@ function MessageBubbleImpl({
             }}
           >
             {deleted
-              ? 'This message was deleted'
+              ? `🚫 ${own ? 'You deleted this message' : 'This message was deleted'}`
               : segments.map((s, i) =>
                   s.userId ? (
                     <RNText
