@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LocalMessage } from '../db/store';
 import { useWorkspace } from '../state/AppProvider';
 import { useChatPrefs } from '../state/useChatSpaces';
+import { usePeople } from '../state/hooks';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PersonAvatar } from './Avatar';
@@ -23,10 +24,11 @@ import { Text } from './Text';
 export function PersonalSpaceAvatar({ size = 44 }: { size?: number }) {
   const { theme } = useTheme();
   const { selfId } = useWorkspace();
+  const nameOf = usePeople();
   const badge = Math.round(size * 0.42);
   return (
     <View style={{ width: size, height: size }}>
-      <PersonAvatar userId={selfId} name="Me" size={size} />
+      <PersonAvatar userId={selfId} name={nameOf(selfId, { asWritten: true })} size={size} />
       <View
         style={[
           styles.badge,

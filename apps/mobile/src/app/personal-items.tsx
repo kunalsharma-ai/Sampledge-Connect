@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  forwardedOf,
   labelsOf,
+  reminderCardOf,
   PERSONAL_FILTER_LABEL,
   PERSONAL_FILTERS,
   URL_RE,
@@ -36,9 +38,11 @@ const ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
   file: 'document-text-outline',
   link: 'link-outline',
   note: 'create-outline',
+  reminder: 'alarm-outline',
 };
 
 function kindOf(m: Message): string {
+  if (reminderCardOf(m)) return 'reminder';
   const a = m.attachments[0];
   if (a) {
     if (a.mimeType.startsWith('image/')) return 'image';
@@ -258,6 +262,12 @@ export default function PersonalItems() {
           const kind = kindOf(m);
           const a = m.attachments[0];
           const labels = labelsOf(m);
+          const card = reminderCardOf(m);
+          const fwd = forwardedOf(m);
+          const text = card
+            ? `Reminder: ${card.note ?? card.preview}`
+            : m.content.text ||
+              (fwd ? `Forwarded${fwd.from ? ` from ${fwd.from}` : ''}: ${fwd.text}` : '');
           return (
             <Pressable
               onPress={() =>
@@ -286,13 +296,13 @@ export default function PersonalItems() {
                     {a.fileName}
                   </Text>
                 ) : null}
-                {m.content.text ? (
+                {text ? (
                   <Text
                     variant={a ? 'meta' : 'body'}
                     tone={a ? 'muted' : undefined}
                     numberOfLines={3}
                   >
-                    {m.content.text}
+                    {text}
                   </Text>
                 ) : null}
                 <View

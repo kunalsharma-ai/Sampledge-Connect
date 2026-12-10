@@ -53,6 +53,7 @@ export function ConversationRow({
   const title = conversationTitle(c, nameOf, selfId);
   const isChannel = c.kind.startsWith('channel');
   const swipe = useRef<SwipeableMethods>(null);
+  const swipeable = !!onSwipe && !selecting && Platform.OS !== 'web';
   const row = (
     <Pressable
       onPress={() =>
@@ -64,7 +65,8 @@ export function ConversationRow({
       delayLongPress={350}
       style={({ pressed }) => [
         styles.row,
-        { backgroundColor: theme.colors.background },
+        // Solid only where the row slides over its swipe actions.
+        swipeable && { backgroundColor: theme.colors.background },
         selected && { backgroundColor: alpha(theme.colors.accent, 0.12) },
         pressed && { backgroundColor: theme.colors.surfaceSunken },
       ]}
@@ -121,14 +123,14 @@ export function ConversationRow({
           {personal ? <Pill text={PERSONAL_SPACE_LABEL} icon="lock-closed" /> : null}
           <Text variant="label" tone="muted" numberOfLines={1} style={{ flex: 1 }}>
             {c.pending ? `${c.pending} queued · ` : ''}
-            {c.lastPreview ?? c.topic ?? (personal ? PERSONAL_SPACE_SUBTITLE : 'No messages yet')}
+            {c.lastPreview || c.topic || (personal ? PERSONAL_SPACE_SUBTITLE : 'No messages yet')}
           </Text>
           <UnreadBadge count={c.unread} />
         </View>
       </View>
     </Pressable>
   );
-  if (!onSwipe || selecting || Platform.OS === 'web') return row;
+  if (!swipeable || !onSwipe) return row;
   const action = (kind: 'archive' | 'favourite') => {
     const archive = kind === 'archive';
     const color = archive ? theme.colors.accent : theme.colors.warning;

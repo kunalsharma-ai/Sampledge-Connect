@@ -361,7 +361,7 @@ export default function ConversationScreen() {
                 onPress={openInfo}
                 accessibilityRole="button"
                 accessibilityLabel={`${title}, details`}
-                style={{ alignItems: 'center' }}
+                style={{ alignItems: 'center', maxWidth: personal ? 210 : undefined }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
                   {personal ? <PersonalSpaceAvatar size={26} /> : null}
