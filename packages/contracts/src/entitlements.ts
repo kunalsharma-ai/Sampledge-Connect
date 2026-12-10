@@ -1039,3 +1039,12 @@ export interface PlatformDashboard {
     ownerName: string | null;
   }[];
 }
+
+/** GET /v1/admin/entitlements — what a workspace owner sees under Administration → Plan & features. */
+export interface WorkspaceEntitlementsView {
+  plan: { planId: string; name: string; color: string | null } | null;
+  features: FeatureDefinition[];
+  effective: Record<string, EffectiveFeature>;
+  /** The owner's own rules for roles and members (only ever narrower than the plan). */
+  restrictions: EntitlementOverride[];
+}

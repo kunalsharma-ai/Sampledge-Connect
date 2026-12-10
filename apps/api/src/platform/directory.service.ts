@@ -103,10 +103,13 @@ export class PlatformDirectoryService {
     const q = parse(DirectoryQuerySchema, query);
     const netId = await this.network.id();
     const now = Date.now();
+    const consoleId = await this.admins.consoleId();
     const match: Document = {};
-    if (q.tenantId) match.tenantId = q.tenantId;
-    else if (q.space === 'work') match.tenantId = { $ne: netId };
+    // SampConnect Console accounts are staff, listed under Platform admins, not here.
+    if (q.tenantId) match.tenantId = q.tenantId === consoleId ? '-' : q.tenantId;
+    else if (q.space === 'work') match.tenantId = { $nin: [netId, consoleId] };
     else if (q.space === 'personal') match.tenantId = netId;
+    else match.tenantId = { $ne: consoleId };
     if (q.status !== 'any') match.status = q.status;
     if (q.q) {
       const re = new RegExp(escapeRe(q.q), 'i');
@@ -323,13 +326,16 @@ export class PlatformDirectoryService {
     await this.admins.assert(ctx, 'overview.view');
     const raw = this.db.raw;
     const netId = await this.network.id();
+    const consoleId = await this.admins.consoleId();
     const now = Date.now();
     const since30 = new Date(now - 30 * DAY);
     const activeSince = (d: number) =>
       raw
         .collection('devices')
         .aggregate<{ n: number }>([
-          { $match: { lastSeenAt: { $gte: new Date(now - d * DAY) } } },
+          {
+            $match: { tenantId: { $ne: consoleId }, lastSeenAt: { $gte: new Date(now - d * DAY) } },
+          },
           { $group: { _id: { t: '$tenantId', u: '$userId' } } },
           { $count: 'n' },
         ])
@@ -355,7 +361,7 @@ export class PlatformDirectoryService {
     ] = await Promise.all([
       this.db.tenants
         .find(
-          { kind: { $ne: 'network' } },
+          { kind: { $nin: ['network', 'console'] } },
           { projection: { name: 1, status: 1, deletion: 1, createdAt: 1 } },
         )
         .toArray() as Promise<
@@ -364,7 +370,7 @@ export class PlatformDirectoryService {
       raw
         .collection('users')
         .aggregate<{ _id: boolean; n: number; fresh: number }>([
-          { $match: { status: 'active' } },
+          { $match: { status: 'active', tenantId: { $ne: consoleId } } },
           {
             $group: {
               _id: { $eq: ['$tenantId', netId] },
@@ -380,7 +386,7 @@ export class PlatformDirectoryService {
       raw
         .collection('users')
         .aggregate<{ _id: { day: string; personal: boolean }; n: number }>([
-          { $match: { createdAt: { $gte: since30 } } },
+          { $match: { createdAt: { $gte: since30 }, tenantId: { $ne: consoleId } } },
           {
             $group: {
               _id: {
@@ -395,7 +401,7 @@ export class PlatformDirectoryService {
       raw
         .collection('audit_logs')
         .aggregate<{ _id: string | null; n: number }>([
-          { $match: { action: 'auth.login', at: { $gte: since30 } } },
+          { $match: { action: 'auth.login', at: { $gte: since30 }, tenantId: { $ne: consoleId } } },
           { $group: { _id: '$metadata.method', n: { $sum: 1 } } },
         ])
         .toArray(),
@@ -432,7 +438,7 @@ export class PlatformDirectoryService {
       raw
         .collection('memberships')
         .aggregate<{ _id: string; n: number }>([
-          { $match: { tenantId: { $ne: netId } } },
+          { $match: { tenantId: { $nin: [netId, consoleId] } } },
           { $group: { _id: '$tenantId', n: { $sum: 1 } } },
           { $sort: { n: -1 } },
           { $limit: 8 },

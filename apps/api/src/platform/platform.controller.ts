@@ -136,6 +136,27 @@ export class PlatformController {
     return this.platform.create(ctx, body, ip(req));
   }
 
+  @Post('clients')
+  createClient(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.platform.createClient(ctx, body, ip(req));
+  }
+
+  @Post('orgs/:tenantId/owner-invite')
+  @HttpCode(200)
+  ownerInvite(@Ctx() ctx: TenantContext, @Param('tenantId') id: string, @Req() req: Request) {
+    return this.platform.resendOwnerInvite(ctx, id, ip(req));
+  }
+
+  @Get('signup-policy')
+  signupPolicy(@Ctx() ctx: TenantContext) {
+    return this.platform.signupPolicy(ctx);
+  }
+
+  @Put('signup-policy')
+  setSignupPolicy(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.platform.setSignupPolicy(ctx, body, ip(req));
+  }
+
   @Get('orgs/:tenantId')
   org(@Ctx() ctx: TenantContext, @Param('tenantId') id: string) {
     return this.platform.detail(ctx, id);
@@ -203,6 +224,11 @@ export class PlatformController {
   @Get('accounts')
   accounts(@Ctx() ctx: TenantContext, @Query('q') q: string) {
     return this.admins.accounts(ctx, q);
+  }
+
+  @Post('admins/console')
+  createConsoleAdmin(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.admins.createConsoleAdmin(ctx, body);
   }
 
   @Post('admins')

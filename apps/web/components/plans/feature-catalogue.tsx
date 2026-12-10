@@ -37,7 +37,14 @@ import { CATEGORY_ICONS } from './rule-editor';
  * beta or off everywhere), how plans treat it and how many people used it in 30 days.
  * Super admins add their own features here as SampConnect grows.
  */
-export function FeatureCatalogue({ canEdit }: { canEdit: boolean }) {
+export function FeatureCatalogue({
+  canEdit,
+  only,
+}: {
+  canEdit: boolean;
+  /** Show only these categories (a console section such as Communication or AI). */
+  only?: FeatureCategory[];
+}) {
   const api = useEntitlementsApi();
   const { toast } = useToast();
   const [list, setList] = React.useState<CatalogueFeature[] | null>(null);
@@ -65,8 +72,12 @@ export function FeatureCatalogue({ canEdit }: { canEdit: boolean }) {
     );
 
   const maxUsers = Math.max(1, ...list.map((f) => f.usersLast30Days));
+  const cats = only?.length
+    ? FEATURE_CATEGORIES.filter((c) => only.includes(c))
+    : FEATURE_CATEGORIES;
   const shown = list.filter(
     (f) =>
+      cats.includes(f.category) &&
       (cat === 'all' || f.category === cat) &&
       (!q || `${f.label} ${f.key} ${f.description}`.toLowerCase().includes(q.toLowerCase())),
   );
@@ -98,7 +109,7 @@ export function FeatureCatalogue({ canEdit }: { canEdit: boolean }) {
   return (
     <div className="flex flex-col gap-5" data-testid="feature-catalogue">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        {FEATURE_CATEGORIES.map((c, i) => {
+        {cats.map((c, i) => {
           const items = list.filter((f) => f.category === c);
           const Icon = CATEGORY_ICONS[c];
           const color = FEATURE_CATEGORY_INFO[c].color;

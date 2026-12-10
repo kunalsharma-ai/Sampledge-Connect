@@ -73,7 +73,7 @@ import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
 import { IntegrationsScreen } from './integrations-screen';
 import { BillingScreen } from './billing-screen';
-import { PlatformConsole, usePlatformRole } from '../platform/console';
+import { ConsoleMoved, usePlatformRole } from '../platform/console';
 import { UpgradePrompt } from '../plans/usage';
 import { BrandingScreen } from './branding-screen';
 import { NotifyLevelMenu } from './notify-level-menu';
@@ -923,7 +923,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 ) : module === 'admin' && isAdmin ? (
                   <AdminScreen onOpenModule={selectModule} />
                 ) : module === 'platform' && platformRole ? (
-                  <PlatformConsole me={platformRole} online={state.connectivity === 'online'} />
+                  <ConsoleMoved />
                 ) : module === 'search' ? (
                   <SearchScreen
                     conversations={conversations ?? []}

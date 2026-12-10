@@ -14,9 +14,15 @@ type Step =
   | { kind: 'regenerate' };
 
 /** Two-step verification with an authenticator app (TOTP) for the signed-in person. */
-export function TwoStepCard() {
+export function TwoStepCard({ onStatus }: { onStatus?: (s: MfaStatus) => void } = {}) {
   const { getAccessToken } = useAuth();
-  const [status, setStatus] = React.useState<MfaStatus | null>(null);
+  const [status, setStatusState] = React.useState<MfaStatus | null>(null);
+  const onStatusRef = React.useRef(onStatus);
+  onStatusRef.current = onStatus;
+  const setStatus = React.useCallback((s: MfaStatus) => {
+    setStatusState(s);
+    onStatusRef.current?.(s);
+  }, []);
   const [step, setStep] = React.useState<Step>({ kind: 'idle' });
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);

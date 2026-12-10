@@ -1,8 +1,12 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { workspaceSignupPolicy } from '../platform/signup-policy.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import argon2 from 'argon2';
 import { MongoServerError } from 'mongodb';
 import {
+  CONSOLE_TENANT_SLUG,
+  type SignupOptions,
   dndActive,
   type UserStatus,
   ChangePasswordRequestSchema,
@@ -131,10 +135,21 @@ export class AuthService {
     private readonly mfa: MfaService,
     private readonly settings: IntegrationSettingsService,
     @Optional() private readonly realtime?: RealtimePublisher,
+    @Optional() @Inject(APP_CONFIG) private readonly cfg?: AppConfig,
   ) {}
+
+  /** Public: whether /register may create a workspace (docs/super-admin.md → New clients). */
+  async signupOptions(): Promise<SignupOptions> {
+    return { workspaceSignup: (await workspaceSignupPolicy(this.db, this.cfg)).open };
+  }
 
   async registerTenant(input: unknown, meta: RequestMeta): Promise<Session> {
     const req = parse(RegisterTenantRequestSchema, input);
+    if (!(await workspaceSignupPolicy(this.db, this.cfg)).open)
+      throw new AppError(
+        'FORBIDDEN',
+        'New workspaces are set up by the SampConnect team. Contact SampConnect to get started, or create a free personal account.',
+      );
     await this.rateLimit.consume('register_ip', meta.ip ?? 'unknown');
     const p = await this.provisionTenant({
       slug: req.tenantSlug,
@@ -278,7 +293,20 @@ export class AuthService {
     const limitKey = req.email;
     await this.rateLimit.assertNotBlocked('login_account', limitKey);
 
-    const found = await this.findAccount(req.tenantSlug, req.email, req.password);
+    // Console accounts sign in only at /console, and only console accounts sign in there.
+    const consoleId =
+      (await this.db.tenants.findOne({ slug: CONSOLE_TENANT_SLUG }, { projection: { _id: 1 } }))
+        ?._id ?? null;
+    const found = await this.findAccount(
+      req.console
+        ? CONSOLE_TENANT_SLUG
+        : req.tenantSlug === CONSOLE_TENANT_SLUG
+          ? undefined
+          : req.tenantSlug,
+      req.email,
+      req.password,
+      req.console ? { only: consoleId ?? '-' } : { exclude: consoleId },
+    );
     if (!found.ok) {
       if (found.penalize) await this.rateLimit.penalize('login_account', limitKey);
       for (const f of found.audit)
@@ -362,6 +390,7 @@ export class AuthService {
     slug: string | undefined,
     identifier: string,
     password: string,
+    scope: { only?: string; exclude?: string | null } = {},
   ): Promise<
     | { ok: true; tenant: TenantDoc; user: UserDoc; membership: MembershipDoc }
     | {
@@ -389,6 +418,8 @@ export class AuthService {
       const u = profile ? await this.db.for(net!._id).users.findOne({ _id: profile.userId }) : null;
       candidates = u ? [u] : [];
     }
+    if (scope.only) candidates = candidates.filter((u) => u.tenantId === scope.only);
+    else if (scope.exclude) candidates = candidates.filter((u) => u.tenantId !== scope.exclude);
     // The typed workspace first.
     if (requested)
       candidates.sort(

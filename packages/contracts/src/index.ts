@@ -68,3 +68,4 @@ export * from './celebrations.js';
 export * from './chat-spaces.js';
 export * from './entitlements.js';
 export * from './platform-directory.js';
+export * from './platform-clients.js';

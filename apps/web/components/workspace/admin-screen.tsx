@@ -44,6 +44,7 @@ import { GreetingsAdmin } from './greetings';
 import { SessionPolicyAdmin } from './session-policy-admin';
 import { CelebrationsAdmin } from '../celebrations/celebrations-admin';
 import { FeatureHelp } from '../feature-help';
+import { WorkspacePlanAdmin } from '../plans/workspace-plan';
 
 type Tab =
   | 'overview'
@@ -54,7 +55,8 @@ type Tab =
   | 'audit'
   | 'network'
   | 'greetings'
-  | 'celebrations';
+  | 'celebrations'
+  | 'plan';
 interface Device {
   sessionId: string;
   userId: string;
@@ -131,6 +133,7 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
     { id: 'network', label: 'SampConnect Network' },
     { id: 'greetings', label: 'Greeting cards' },
     { id: 'celebrations', label: 'Celebrations' },
+    { id: 'plan', label: 'Plan & features' },
   ];
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="admin-screen">
@@ -181,6 +184,8 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
             <GreetingsAdmin />
           ) : tab === 'celebrations' ? (
             <CelebrationsAdmin />
+          ) : tab === 'plan' ? (
+            <WorkspacePlanAdmin canEdit />
           ) : (
             <AuditTab actorId={auditActor} onClearActor={() => setAuditActor(null)} />
           )}

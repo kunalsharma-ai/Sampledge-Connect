@@ -102,6 +102,34 @@ A refusal is `403 FORBIDDEN` with `details: PlanBlockDetails` (`reason: 'plan'`,
 `kind: locked|limit`, the limit and who can upgrade). The web shows the upgrade prompt for any
 such error; the phone shows an alert that opens Plan & usage.
 
+## Console layout
+
+The console (`/console`, docs/super-admin.md) is grouped into Kunal's sections A–H, with the
+earlier product-area groups merged into **Features & modules**; every earlier tab is still
+there, inside its section. Each section has its own colour and 3D icon tile.
+
+| Section                 | Holds                                                                         |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| Overview                | Command centre (real counts only), people and growth, charts                  |
+| Organizations           | Client workspaces (New client), Who creates workspaces                        |
+| Users & access          | Users & identity, Console admins, Permissions                                 |
+| Subscriptions & billing | Plans & billing (studio, add-ons, prices, payments), Features                 |
+| Features & modules      | Social, chat/calls/alerts, professional, workspace, AI, looks features        |
+| Platform configuration  | Integrations, Content rules, storage and uploads                              |
+| Security & compliance   | Audit log, Activity, Moderation (legal hold and compliance screens join here) |
+| System management       | System health: database, cache and live updates, migrations, requests         |
+| Support & notifications | Help requests from workspaces                                                 |
+
+The feature sections are the feature catalogue filtered to those categories (rollout, plans,
+adoption), so a feature is managed in one place whichever section you open it from.
+
+## Workspace owners: Administration → Plan & features
+
+Owners (and admins with workspace management) see their plan, live usage against every limit,
+and **Who can use what**: pick Admins, Members, Guests or one member and turn features off or
+set lower limits. The server only lets these narrow the plan (`/v1/admin/entitlements`); to
+get more, the workspace changes plan.
+
 ## Dashboard and Users & identity
 
 - **Super admin → Overview** now opens with _People on SampConnect_: work vs personal accounts,

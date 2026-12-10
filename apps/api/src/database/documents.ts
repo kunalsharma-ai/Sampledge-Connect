@@ -31,6 +31,22 @@ export interface TenantDoc {
   name: string;
   status: 'active' | 'suspended';
   plan: 'trial' | 'starter' | 'professional' | 'business' | 'enterprise';
+  /** Client record captured by SampConnect's team when they created this workspace. */
+  client?: {
+    legalName: string | null;
+    industry: string | null;
+    size: string | null;
+    country: string | null;
+    website: string | null;
+    address: string | null;
+    taxId: string | null;
+    notes: string | null;
+    billingContact: { name: string | null; email: string | null; phone: string | null };
+    owner: { name: string; email: string; phone: string | null; title: string | null };
+    createdBy: string | null;
+    createdByName: string | null;
+    createdAt: Date;
+  } | null;
   /** White-label settings (see BrandingInputSchema); older tenants may have none. */
   branding: Record<string, unknown> | null;
   /** Birthdays and achievements (CelebrationPolicySchema): Administration → Celebrations. */
@@ -47,7 +63,7 @@ export interface TenantDoc {
   dataPlacement: string;
   createdAt: Date;
   /** 'network' marks the one reserved SampConnect Network tenant (docs/network.md). */
-  kind?: 'organization' | 'network';
+  kind?: 'organization' | 'network' | 'console';
   /** Set by a super admin (docs/super-admin.md); nobody in it can sign in meanwhile. */
   suspension?: { at: Date; reason: string; byName: string } | null;
   /** Deletion requested by a super admin: erased at `scheduledFor` unless cancelled. */
@@ -70,7 +86,9 @@ export interface TenantDoc {
 
 /** Global: platform-wide settings kept by super admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
-  _id: 'permissions' | 'activity' | 'content';
+  _id: 'permissions' | 'activity' | 'content' | 'signup';
+  /** signup: may companies create their own workspace at /register (absent = env default). */
+  workspaceSignup?: boolean;
   /** permissions: the default policy for every organization. */
   policy?: Record<string, string[]> | null;
   /** activity: keep audit entries this many days (null = forever). */

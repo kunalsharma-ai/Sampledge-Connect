@@ -84,7 +84,12 @@ export interface PlatformMe {
   permissions: PlatformPermission[];
   /** You were added from the PLATFORM_ADMIN_EMAILS bootstrap setting, not in the console. */
   bootstrap: boolean;
+  /** Two-step verification is off: the console asks you to turn it on before anything else. */
+  twoStepRequired?: boolean;
 }
+
+/** 403 details.reason when a console account hasn't turned on two-step verification yet. */
+export const TWO_STEP_REQUIRED = 'two_step_required';
 
 // ─── overview, usage and health ─────────────────────────────────────────────
 
@@ -125,6 +130,21 @@ export interface PlatformOverview {
   monthlyRevenue: { currency: string; amount: number }[];
   moderation: { openReports: number };
   health: PlatformHealth;
+  /** Real counts across client workspaces (SampConnect Network and the console left out). */
+  activity?: {
+    /** Chats that aren't archived: direct chats, groups and channels. */
+    conversations: number;
+    /** Groups and channels (everything but one-to-one chats). */
+    groups: number;
+    /** Chats with a message in the last 7 days. */
+    activeConversations7Days: number;
+    meetings: { upcoming: number; last30Days: number };
+    callsLast7Days: number;
+    /** Deactivated or invited-but-not-joined accounts. */
+    inactivePeople: number;
+    /** Subscriptions that ended (cancelled or expired). */
+    canceledSubscriptions: number;
+  };
 }
 
 // ─── organizations ──────────────────────────────────────────────────────────
@@ -182,6 +202,8 @@ export interface PlatformOrgDetail {
   invoices: Invoice[];
   /** What super admins did to this organization, newest first. */
   history: PlatformAuditEntry[];
+  /** Company and owner details captured when SampConnect created this client (null for older ones). */
+  client?: import('./platform-clients.js').ClientAccountProfile | null;
 }
 
 /**
@@ -291,6 +313,19 @@ export type AddPlatformAdminRequest = z.infer<typeof AddPlatformAdminSchema>;
 
 export const UpdatePlatformAdminSchema = z.object({ role: z.enum(PLATFORM_ROLES) });
 
+/** POST /v1/platform/admins/console — a new SampConnect Console account (SampConnect team only). */
+export const CreateConsoleAdminSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  email: z.string().trim().toLowerCase().email().max(254),
+  role: z.enum(PLATFORM_ROLES),
+});
+export type CreateConsoleAdminRequest = z.infer<typeof CreateConsoleAdminSchema>;
+export interface CreatedConsoleAdmin {
+  admin: PlatformAdmin;
+  /** One-time "choose your password" link (also emailed when email is set up). */
+  invite: { link: string; expiresAt: string; emailed: boolean };
+}
+
 // ─── audit ──────────────────────────────────────────────────────────────────
 
 export const PLATFORM_AUDIT_AREAS = [
@@ -341,6 +376,8 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.org_deletion_scheduled': 'Scheduled an organization for deletion',
   'platform.org_deletion_cancelled': 'Cancelled an organization’s deletion',
   'platform.org_purged': 'Erased an organization',
+  'platform.org_owner_invited': 'Sent a workspace owner their sign-in link',
+  'platform.org_signup_policy_changed': 'Changed whether companies can create their own workspace',
   'platform.plan_assigned': 'Changed an organization’s plan',
   'platform.plan_created': 'Added a plan',
   'platform.plan_updated': 'Edited a plan',

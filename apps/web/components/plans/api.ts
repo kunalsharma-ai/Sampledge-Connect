@@ -10,6 +10,7 @@ import type {
   MyEntitlements,
   PlanEntitlementsInput,
   StudioPlan,
+  WorkspaceEntitlementsView,
 } from '@sampledge/contracts';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -23,6 +24,13 @@ export function useEntitlementsApi() {
     const e = encodeURIComponent;
     return {
       mine: () => req<MyEntitlements>('GET', '/v1/me/entitlements'),
+      workspace: () => req<WorkspaceEntitlementsView>('GET', '/v1/admin/entitlements'),
+      restrict: (subject: 'role' | 'member', id: string, rules: FeatureRules, note: string) =>
+        req<WorkspaceEntitlementsView>(
+          'PUT',
+          `/v1/admin/entitlements/${subject === 'role' ? 'roles' : 'members'}/${e(id)}`,
+          { rules, note },
+        ),
       features: () => req<CatalogueFeature[]>('GET', '/v1/platform/features'),
       addFeature: (body: FeatureInput & { key: string }) =>
         req<CatalogueFeature>('POST', '/v1/platform/features', body),

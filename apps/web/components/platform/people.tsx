@@ -6,7 +6,6 @@ import {
   PLATFORM_ROLES,
   PLATFORM_ROLE_INFO,
   platformCan,
-  type PlatformAccount,
   type PlatformAdmin,
   type PlatformAuditArea,
   type PlatformAuditEntry,
@@ -26,6 +25,8 @@ import {
 } from '@sampledge/ui';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { day, when } from './console';
+import { InviteLinkCard } from './clients';
+import type { CreatedConsoleAdmin } from '@sampledge/contracts';
 
 // ─── platform admins ────────────────────────────────────────────────────────
 
@@ -62,12 +63,13 @@ export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
     <div className="flex flex-col gap-5" data-testid="platform-admins">
       <div className="flex flex-wrap items-start gap-3">
         <p className="min-w-0 flex-1 text-meta text-text-muted">
-          People who run SampConnect itself. Each is a work account in an organization, with one
-          role. There is always at least one super admin.
+          The SampConnect team. Each person has their own console sign-in (separate from any
+          workspace), one role, and must use two-step verification. There is always at least one
+          super admin.
         </p>
         {manage ? (
           <Button onClick={() => setAdding(true)}>
-            <UserPlus /> Add platform admin
+            <UserPlus /> Add console admin
           </Button>
         ) : null}
       </div>
@@ -92,7 +94,7 @@ export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
                   )}
                 </span>
                 <span className="block text-meta text-text-subtle">
-                  {a.email} · {a.orgName} · added {day(a.addedAt)}
+                  {a.email} · added {day(a.addedAt)}
                   {a.bootstrap
                     ? ' from server settings'
                     : a.addedByName
@@ -150,140 +152,12 @@ export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
           ))}
         </dl>
       </section>
-      <AddAdminDialog
+      <ConsoleAdminDialog
         open={adding}
         onClose={() => setAdding(false)}
         onAdded={() => (setAdding(false), load())}
       />
     </div>
-  );
-}
-
-function AddAdminDialog({
-  open,
-  onClose,
-  onAdded,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onAdded: () => void;
-}) {
-  const api = usePlatformApi();
-  const { toast } = useToast();
-  const [q, setQ] = React.useState('');
-  const [found, setFound] = React.useState<PlatformAccount[]>([]);
-  const [pick, setPick] = React.useState<PlatformAccount | null>(null);
-  const [role, setRole] = React.useState<PlatformRole>('support');
-  const [busy, setBusy] = React.useState(false);
-  React.useEffect(() => {
-    if (!open) return;
-    setQ('');
-    setFound([]);
-    setPick(null);
-    setRole('support');
-  }, [open]);
-  React.useEffect(() => {
-    if (q.trim().length < 2) return setFound([]);
-    const t = setTimeout(
-      () =>
-        void api
-          .accounts(q)
-          .then(setFound)
-          .catch(() => setFound([])),
-      250,
-    );
-    return () => clearTimeout(t);
-  }, [api, q]);
-  return (
-    <Dialog open={open} onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent
-        title="Add a platform admin"
-        description="Find their work account by email or name, in any organization."
-      >
-        <div className="flex flex-col gap-4">
-          <label className="relative block">
-            <span className="sr-only">Search accounts</span>
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
-            <Input
-              autoFocus
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="name@company.com"
-              className="pl-9"
-            />
-          </label>
-          <ul className="max-h-56 overflow-y-auto rounded-md border border-border">
-            {found.length === 0 ? (
-              <li className="px-3 py-3 text-meta text-text-subtle">
-                {q.trim().length < 2 ? 'Type at least two characters.' : 'No matching accounts.'}
-              </li>
-            ) : (
-              found.map((a) => (
-                <li key={`${a.tenantId}:${a.userId}`}>
-                  <button
-                    onClick={() => setPick(a)}
-                    aria-pressed={pick?.userId === a.userId && pick.tenantId === a.tenantId}
-                    className={cn(
-                      'flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-raised',
-                      pick?.userId === a.userId && pick.tenantId === a.tenantId && 'bg-accent-soft',
-                    )}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-label text-text">{a.name}</span>
-                      <span className="block truncate text-meta text-text-subtle">
-                        {a.email} · {a.orgName}
-                      </span>
-                    </span>
-                    {a.role ? <Badge>{PLATFORM_ROLE_INFO[a.role].label}</Badge> : null}
-                  </button>
-                </li>
-              ))
-            )}
-          </ul>
-          <Field label="Role" htmlFor="aa-role" hint={PLATFORM_ROLE_INFO[role].description}>
-            <select
-              id="aa-role"
-              value={role}
-              onChange={(e) => setRole(e.target.value as PlatformRole)}
-              className="h-10 w-full rounded-md border border-border bg-surface-sunken px-3 text-label text-text"
-            >
-              {PLATFORM_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {PLATFORM_ROLE_INFO[r].label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button
-              disabled={!pick}
-              loading={busy}
-              onClick={async () => {
-                if (!pick) return;
-                setBusy(true);
-                try {
-                  await api.addAdmin({ tenantId: pick.tenantId, userId: pick.userId, role });
-                  toast({
-                    title: `${pick.name} is now ${PLATFORM_ROLE_INFO[role].label}`,
-                    tone: 'success',
-                  });
-                  onAdded();
-                } catch (e) {
-                  toast({ title: 'Couldn’t add them', description: errorText(e), tone: 'danger' });
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              Add
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -421,5 +295,110 @@ export function AuditTab({ onOpenOrg }: { onOpenOrg: (tenantId: string) => void 
         </Button>
       ) : null}
     </div>
+  );
+}
+
+/** A colleague gets their own console account; they choose a password from the invitation. */
+function ConsoleAdminDialog({
+  open,
+  onClose,
+  onAdded,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onAdded: () => void;
+}) {
+  const api = usePlatformApi();
+  const [name, setName] = React.useState('');
+  const [email, setEmail] = React.useState('');
+  const [role, setRole] = React.useState<PlatformRole>('support');
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [done, setDone] = React.useState<CreatedConsoleAdmin | null>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    setName('');
+    setEmail('');
+    setRole('support');
+    setError(null);
+    setDone(null);
+  }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={(o) => (!o ? (done ? onAdded() : onClose()) : undefined)}>
+      <DialogContent
+        title={done ? `${done.admin.name} is invited` : 'Add a console admin'}
+        description={
+          done
+            ? 'They choose a password from the invitation, then turn on two-step verification at their first sign-in.'
+            : 'Creates a console-only account. It can’t open any workspace, and workspace accounts can’t open the console.'
+        }
+        className="w-[min(520px,calc(100vw-2rem))]"
+      >
+        {done ? (
+          <div className="flex flex-col gap-4">
+            <InviteLinkCard invite={done.invite} email={done.admin.email} />
+            <div className="flex justify-end">
+              <Button onClick={onAdded}>Done</Button>
+            </div>
+          </div>
+        ) : (
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy(true);
+              setError(null);
+              try {
+                setDone(await api.createConsoleAdmin({ name, email, role }));
+              } catch (err) {
+                setError(errorText(err));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <Field label="Name" htmlFor="ca-name">
+              <Input id="ca-name" required value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <Field label="Email" htmlFor="ca-email">
+              <Input
+                id="ca-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </Field>
+            <Field label="Role" htmlFor="ca-role" hint={PLATFORM_ROLE_INFO[role].description}>
+              <select
+                id="ca-role"
+                value={role}
+                onChange={(e) => setRole(e.target.value as PlatformRole)}
+                className="h-10 w-full rounded-md border border-border bg-surface-sunken px-3 text-label text-text"
+              >
+                {PLATFORM_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {PLATFORM_ROLE_INFO[r].label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {error ? (
+              <p role="alert" className="text-label font-normal text-danger">
+                {error}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={busy}>
+                <UserPlus /> Send invitation
+              </Button>
+            </div>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

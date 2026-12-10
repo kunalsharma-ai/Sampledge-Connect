@@ -17,6 +17,7 @@ import {
   type EntitlementOverride,
   type FeatureRules,
   type StudioPlan,
+  type WorkspaceEntitlementsView,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -595,7 +596,7 @@ export class EntitlementsAdminService {
   // ─── workspace owners ─────────────────────────────────────────────────────
 
   /** Administration → Plan & features: the workspace's plan and the owner's restrictions. */
-  async workspace(ctx: TenantContext) {
+  async workspace(ctx: TenantContext): Promise<WorkspaceEntitlementsView> {
     if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
     const t = this.db.for(ctx.tenantId);
     const owner = await t.memberships.findOne({ role: 'owner' }, { projection: { userId: 1 } });

@@ -14,6 +14,7 @@ import {
   registerTenant,
   startHarness,
   type Harness,
+  grantPlatformRole,
 } from './harness.js';
 
 /** Fake Expo endpoint: accepts the access token "good-token" only. */
@@ -76,6 +77,8 @@ beforeAll(async () => {
     },
   });
   operator = reg.body;
+  // Platform roles belong to SampConnect Console accounts only.
+  await grantPlatformRole(h, operator);
 });
 
 afterAll(async () => {

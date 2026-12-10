@@ -139,7 +139,12 @@ export function EngineProvider({
       const signOut = async () => {
         engine.stop();
         // Both spaces (organization and SampConnect Network) live on this device: wipe them all.
-        const others = (await Promise.all([loadSession('current'), loadSession('network')]))
+        const others = (
+          await Promise.all([
+            loadSession('current', auth.scope),
+            loadSession('network', auth.scope),
+          ])
+        )
           .filter((s) => !!s)
           .flatMap((s) => [
             dbNameFor(s.tenant.tenantId, s.user.userId),
