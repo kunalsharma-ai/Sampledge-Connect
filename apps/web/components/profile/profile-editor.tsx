@@ -13,7 +13,14 @@ import {
   EMPTY_PROFILE_SECTIONS,
   type ProfileSections,
 } from '@sampledge/contracts';
-import { EducationTab, MoreTab, WorkTab, sectionsPatch } from './profile-sections-editor';
+import {
+  EducationTab,
+  MoreTab,
+  PlaceFields,
+  WorkTab,
+  sectionsPatch,
+} from './profile-sections-editor';
+import { NetworkListingCard } from '../network/discover';
 import {
   Avatar,
   Button,
@@ -341,6 +348,14 @@ export function ProfileEditor({
                     onChange={(e) => set('location', e.target.value)}
                   />
                 </Field>
+                <div className="sm:col-span-2">
+                  <PlaceFields
+                    value={draft.sections.place}
+                    onChange={(place) =>
+                      setDraft((d) => (d ? { ...d, sections: { ...d.sections, place } } : d))
+                    }
+                  />
+                </div>
                 <div className="sm:col-span-2">
                   <p className="text-label text-text">Birthday</p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -719,6 +734,7 @@ function PrivacyTab({ me, online }: { me: Me; online: boolean }) {
   const vis = p.visibility;
   return (
     <div className="flex flex-col gap-4" aria-busy={busy}>
+      <NetworkListingCard />
       <section className="rounded-2xl border border-border bg-surface-raised p-4">
         <p className="text-label text-text">Who can see your full profile</p>
         <p className="text-meta text-text-muted">

@@ -168,13 +168,17 @@ export default function SignIn() {
   }, [serverUrl, tenantSlug, personal]);
 
   // Leave this screen once the account's local database is open (it opens after sign-in).
+  // Also when nothing needs signing in: switching between work and SampConnect Network closes
+  // one space's database before the other opens, and the protected screens drop to here
+  // meanwhile. Only an expired session (re-sign-in) keeps this screen open.
+  const nothingToDo = sessionState === 'active';
   useEffect(() => {
-    if (!signedIn || !workspace) return;
+    if (!(signedIn || nothingToDo) || !workspace) return;
     // Signed in with a password after "I already have an account": link that social sign-in.
     void sessions.primaryToken().then(claimPendingSocial);
     if (router.canGoBack()) router.back();
     else router.replace('/');
-  }, [signedIn, workspace]);
+  }, [signedIn, nothingToDo, workspace]);
 
   // Personal accounts can also sign in with their Connect ID (@handle).
   const idOk =

@@ -263,6 +263,8 @@ export class TenantDb {
       network_follow_requests: c('network_follow_requests'),
       network_reports: c('network_reports'),
       network_invites: c('network_invites'),
+      network_prospects: c('network_prospects'),
+      network_suggestion_dismissals: c('network_suggestion_dismissals'),
       network_statuses: c('network_statuses'),
       network_status_views: c('network_status_views'),
       network_status_comments: c('network_status_comments'),

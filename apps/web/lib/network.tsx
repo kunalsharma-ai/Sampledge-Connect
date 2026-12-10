@@ -78,9 +78,10 @@ export function useNetwork() {
 
 /** Which cached paths belong to a scope (refetched when it changes). */
 const SCOPE_PATHS: Record<Scope, RegExp> = {
-  profile: /^\/v1\/network\/(me|people)/,
-  requests: /^\/v1\/network\/(requests|search|people)/,
-  connections: /^\/v1\/network\/(connections|search|people|requests|statuses)/,
+  profile: /^\/v1\/network\/(me|people|suggestions)/,
+  requests: /^\/v1\/network\/(requests|search|people|suggestions)/,
+  connections:
+    /^\/v1\/network\/(connections|search|people|requests|statuses|suggestions|prospects|invites\/personal)/,
   follows: /^\/v1\/network\/(follows|search|people|statuses)/,
   blocks: /^\/v1\/network\/(blocks|search|people|connections|follows)/,
   statuses: /^\/v1\/network\/statuses/,
@@ -90,6 +91,8 @@ const SCOPE_PATHS: Record<Scope, RegExp> = {
   reports: /^\/v1\/network\/communities\/[^/]+\/reports/,
   insights: /^\/v1\/network\/insights/,
   posts: /^\/v1\/network\/posts/,
+  /** Your To invite list and who joined from your invites (docs/discovery.md). */
+  prospects: /^\/v1\/network\/(prospects|invites\/personal)/,
 };
 
 export function NetworkProvider({ children }: { children: React.ReactNode }) {

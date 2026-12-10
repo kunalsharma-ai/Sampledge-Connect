@@ -615,6 +615,8 @@ export class NotificationsService {
       | 'follow'
       | 'follow_request'
       | 'follow_accepted'
+      | 'invite_joined'
+      | 'prospect_reminder'
       | import('@sampledge/contracts').PostNotificationKind,
     actor: { userId: string; displayName: string; avatarUrl?: string | null },
     targetId: string,

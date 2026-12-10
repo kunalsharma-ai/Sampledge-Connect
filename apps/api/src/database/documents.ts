@@ -165,6 +165,8 @@ export interface UserDoc extends TenantOwned {
   createdAt: Date;
   /** Profile (edited by the person on PATCH /v1/me/profile). */
   department?: string | null;
+  /** Work accounts: don't list me in SampConnect Network even when my organization lists members. */
+  networkUnlisted?: boolean;
   /** E.164 since sign-up asks with the country picker; older profiles may hold free text. */
   phone?: string | null;
   /** ISO 3166-1 alpha-2 country, e.g. "IN". */
@@ -1426,6 +1428,8 @@ export interface TenantCollections {
   network_follow_requests: NetworkFollowRequestDoc;
   network_reports: NetworkReportDoc;
   network_invites: NetworkInviteDoc;
+  network_prospects: NetworkProspectDoc;
+  network_suggestion_dismissals: NetworkSuggestionDismissalDoc;
   network_statuses: NetworkStatusDoc;
   network_status_views: NetworkStatusViewDoc;
   network_status_comments: NetworkStatusCommentDoc;
@@ -1475,6 +1479,10 @@ export interface NetworkProfileDoc extends TenantOwned {
   /** Set by a platform operator: the person can't use SampConnect Network until restored. */
   suspendedAt?: Date | null;
   suspendedReason?: string;
+  /** People search index (docs/discovery.md), rebuilt whenever the profile changes. */
+  discovery?: import('../network/discovery-index.js').DiscoveryDoc;
+  /** Made by the organization's "List members in SampConnect Network" switch. */
+  autoListed?: boolean;
 }
 
 export interface NetworkRequestDoc extends TenantOwned {
@@ -1552,6 +1560,41 @@ export interface NetworkInviteDoc extends TenantOwned {
   acceptedBy: string[];
   createdAt: Date;
   expiresAt: Date;
+  /** Your personal invite link (one per person, never expires); `token` is kept to show it again. */
+  personal?: boolean;
+  token?: string;
+  /** Made for someone on your To invite list. */
+  prospectId?: string | null;
+  /** Who joined or connected through it. */
+  joins?: { userId: string; at: Date; newAccount: boolean }[];
+}
+
+/** Someone on your private To invite list (docs/discovery.md). Only you see it. */
+export interface NetworkProspectDoc extends TenantOwned {
+  ownerId: string;
+  clientActionId: string;
+  name: string;
+  linkedinUrl: string | null;
+  email: string | null;
+  phone: string | null;
+  company: string | null;
+  title: string | null;
+  note: string | null;
+  status: 'to_invite' | 'invited';
+  remindAt: Date | null;
+  remindedAt: Date | null;
+  invitedAt: Date | null;
+  /** Their SampConnect account once they joined. */
+  joinedUserId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** "Not interested" on a People you may know card. */
+export interface NetworkSuggestionDismissalDoc extends TenantOwned {
+  userId: string;
+  dismissedUserId: string;
+  createdAt: Date;
 }
 
 export interface NetworkStatusDoc extends TenantOwned {

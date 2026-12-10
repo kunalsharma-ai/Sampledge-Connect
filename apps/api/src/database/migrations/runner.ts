@@ -45,6 +45,7 @@ import { contentPolicyMigration } from './073-content-policy.js';
 import { messageLifecycleMigration } from './074-message-lifecycle.js';
 import { socialLoginMigration } from './074-social-login.js';
 import { contactsMigration } from './074-contacts.js';
+import { discoveryMigration } from './077-discovery.js';
 
 export interface Migration {
   id: string;
@@ -101,6 +102,7 @@ export const MIGRATIONS: Migration[] = [
   messageLifecycleMigration,
   socialLoginMigration,
   contactsMigration,
+  discoveryMigration,
 ];
 
 /**

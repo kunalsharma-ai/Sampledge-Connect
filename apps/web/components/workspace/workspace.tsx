@@ -462,7 +462,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
         ? 'requests'
         : n.kind === 'follow' || n.kind === 'follow_accepted'
           ? 'follows'
-          : 'connections',
+          : n.kind === 'prospect_reminder'
+            ? 'toinvite'
+            : n.kind === 'invite_joined'
+              ? 'invite'
+              : 'connections',
     );
     setModule('people');
   };

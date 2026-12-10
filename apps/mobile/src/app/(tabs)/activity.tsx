@@ -58,6 +58,9 @@ const VERB: Record<LocalNotification['kind'], string> = {
   post_mention: 'mentioned you in a post',
   post_published: 'Your scheduled post is live',
   post_failed: 'Your scheduled post couldn’t be posted',
+  // People discovery (docs/discovery.md)
+  invite_joined: 'joined through your invite',
+  prospect_reminder: 'is on your To invite list',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
@@ -79,6 +82,8 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   birthday_wish: 'balloon',
   achievement: 'trophy',
   reminder: 'alarm',
+  invite_joined: 'sparkles',
+  prospect_reminder: 'alarm',
 };
 
 /** Activity: mentions of you and replies to your messages, from the server feed cached on this device. */
@@ -112,6 +117,8 @@ export default function Activity() {
         params: { userId: n.kind === 'status' ? n.actorId : 'me' },
       });
     if (openCelebrationNotification(n, selfId)) return;
+    if (n.kind === 'prospect_reminder') return router.push('/network/to-invite');
+    if (n.kind === 'invite_joined') return router.push('/network/invite');
     // Network requests, accepts and follows have no conversation: open People instead.
     if (!n.conversationId)
       return router.push({

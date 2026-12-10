@@ -76,3 +76,4 @@ export * from './home.js';
 export * from './social-login.js';
 export * from './sign-in-glyphs.js';
 export * from './contacts.js';
+export * from './discovery.js';

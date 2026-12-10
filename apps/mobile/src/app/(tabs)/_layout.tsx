@@ -12,7 +12,8 @@ import { useT } from '@sampledge/i18n/react';
 /**
  * Mobile-first navigation: five destinations (Home, Connect, Create, Notifications, Profile)
  * on a custom bar. Other tab routes (Calls, Inbox, People, More) stay reachable by link from
- * Profile, Connect and Home but are not on the bar.
+ * Profile, Connect and Home but are not on the bar. The bar draws only TAB_ORDER, so they need
+ * no `href: null`, which on the web made links to them fall back to Home.
  */
 export default function TabsLayout() {
   const t = useT();
@@ -46,10 +47,10 @@ export default function TabsLayout() {
           }}
         />
         <Tabs.Screen name="profile" options={{ title: t('Profile') }} />
-        <Tabs.Screen name="calls" options={{ title: 'Calls', href: null }} />
-        <Tabs.Screen name="inbox" options={{ title: 'Client Inbox', href: null }} />
-        <Tabs.Screen name="people" options={{ title: 'People', href: null }} />
-        <Tabs.Screen name="more" options={{ title: 'More', href: null }} />
+        <Tabs.Screen name="calls" options={{ title: 'Calls' }} />
+        <Tabs.Screen name="inbox" options={{ title: 'Client Inbox' }} />
+        <Tabs.Screen name="people" options={{ title: 'People' }} />
+        <Tabs.Screen name="more" options={{ title: 'More' }} />
       </Tabs>
       <CreateSheet />
     </View>

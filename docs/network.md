@@ -145,9 +145,11 @@ SampConnect follows the LinkedIn model:
   `mutualConnections`. 1st = connected; 2nd = connected to one of your connections; 3rd =
   connected to a 2nd-degree person; anyone further is out of network. Shown as 1st/2nd/3rd
   badges in search, lists, People you may know and on profiles (`RichProfile.degree`).
-- **People you may know.** `GET /v1/network/suggestions` returns up to 20 2nd-degree people,
-  most shared connections first, excluding blocked, suspended and already-requested people.
-  It shows in Find before you type.
+- **People you may know.** `GET /v1/network/suggestions` returns up to 20 people with a reason
+  on each card (mutual connections, same company, school, industry, title or city, invited
+  you), excluding blocked, suspended, hidden and already-requested people. It shows in Find
+  before you type. Search filters, invite tools and the To invite list are in
+  [discovery.md](discovery.md).
 
 Degrees are computed on read from `network_connections` with bounded lookups, so they are
 always current after a connect, remove or block on any device.

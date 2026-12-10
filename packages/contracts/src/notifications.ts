@@ -59,6 +59,11 @@ export const NOTIFICATION_KINDS = [
   'birthday_wish',
   'achievement',
   'reminder',
+  // People discovery (docs/discovery.md). invite_joined: someone joined or connected through your
+  // invite (`actorId` is them). prospect_reminder: time to invite someone on your To invite list
+  // (`actorId` is you, `messageId` the list entry).
+  'invite_joined',
+  'prospect_reminder',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

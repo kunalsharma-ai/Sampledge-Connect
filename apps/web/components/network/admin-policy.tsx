@@ -140,6 +140,16 @@ export function NetworkPolicyTab() {
         {draft.enabled ? (
           <>
             <Row
+              title="List members in SampConnect Network"
+              detail="Every full member gets a Network profile, so people in other organizations can find, follow and connect with them by name, company, designation and department. Guests are never listed, and each member can hide themselves in Settings."
+            >
+              <Switch
+                label="List members in SampConnect Network"
+                checked={!!draft.listMembers}
+                onChange={(v) => set('listMembers', v)}
+              />
+            </Row>
+            <Row
               title="Only connect with these domains"
               detail="When on, members can only connect with people whose email domain is listed below."
             >

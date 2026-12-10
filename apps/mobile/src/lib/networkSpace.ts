@@ -59,13 +59,15 @@ export const NETWORK_SCOPES: NetworkScope[] = [
   'reports',
   'insights',
   'posts',
+  'prospects',
 ];
 
 /** Which cached network lists belong to a scope (refetched when the server says it changed). */
 const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
-  profile: /^\/v1\/network\/(me|people|home)/,
-  requests: /^\/v1\/network\/(requests|search|people|home)/,
-  connections: /^\/v1\/network\/(connections|search|people|requests|statuses|home)/,
+  profile: /^\/v1\/network\/(me|people|home|suggestions)/,
+  requests: /^\/v1\/network\/(requests|search|people|home|suggestions)/,
+  connections:
+    /^\/v1\/network\/(connections|search|people|requests|statuses|home|suggestions|prospects|invites\/personal)/,
   follows: /^\/v1\/network\/(follows|search|people|statuses|home)/,
   blocks: /^\/v1\/network\/(blocks|search|people|connections|follows|home)/,
   statuses: /^\/v1\/network\/(statuses|home)/,
@@ -78,6 +80,8 @@ const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
   insights: /^\/v1\/network\/(insights|home)/,
   /** Posts, the feed and My content (docs/posts.md). */
   posts: /^\/v1\/network\/(posts|home)/,
+  /** Your To invite list and who joined from your invites (docs/discovery.md). */
+  prospects: /^\/v1\/network\/(prospects|invites\/personal)/,
 };
 
 export const pathInScopes = (path: string, scopes: readonly NetworkScope[]): boolean =>
