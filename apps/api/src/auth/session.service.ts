@@ -1,7 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
 import type { Redis } from 'ioredis';
-import type { TenantRole } from '@sampledge/contracts';
+import { DEFAULT_SESSION_POLICY, type SessionPolicy, type TenantRole } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -10,7 +16,63 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import { TokenService } from './token.service.js';
 import { PermissionPolicy } from '../platform/permission-policy.service.js';
 
+/** Grace entries kept per session (several tabs refreshing at once). */
+const MAX_GRACE = 5;
+/** Retired token hashes kept for theft detection. */
+const MAX_RETIRED = 10;
+
+interface RotateResult {
+  accessToken: string;
+  accessTokenExpiresIn: number;
+  refreshToken: string;
+  sessionId: string;
+  userId: string;
+  tenantId: string;
+}
+
 const sha256 = (s: string) => createHash('sha256').update(s).digest('base64url');
+
+/** The secret that replaced `secret`, readable only by someone holding `secret`. */
+function seal(secret: string, next: string): string {
+  const key = createHash('sha256').update(`refresh-grace:${secret}`).digest();
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  const body = Buffer.concat([c.update(next, 'utf8'), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64url');
+}
+
+function unseal(secret: string, sealed: string): string | null {
+  try {
+    const buf = Buffer.from(sealed, 'base64url');
+    const key = createHash('sha256').update(`refresh-grace:${secret}`).digest();
+    const d = createDecipheriv('aes-256-gcm', key, buf.subarray(0, 12));
+    d.setAuthTag(buf.subarray(12, 28));
+    return Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * From a token still in its grace, follows the chain of replacements to the current secret
+ * (a tab may be several rotations behind). null when it is not in grace.
+ */
+export function followGrace(
+  secret: string,
+  grace: { hash: string; next?: string }[],
+  currentHash: string,
+): string | null {
+  let s = secret;
+  for (let i = 0; i <= grace.length; i++) {
+    const h = sha256(s);
+    if (safeEqual(h, currentHash)) return i === 0 ? null : s;
+    const g = grace.find((x) => safeEqual(h, x.hash));
+    const next = g?.next ? unseal(s, g.next) : null;
+    if (!next) return null;
+    s = next;
+  }
+  return null;
+}
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -49,8 +111,45 @@ export class SessionService {
     private readonly policy: PermissionPolicy,
   ) {}
 
-  private refreshExpiry() {
-    return new Date(Date.now() + this.cfg.REFRESH_TOKEN_TTL_DAYS * 86_400_000);
+  /** The organization's session policy (Administration › Devices), cached briefly. */
+  async sessionPolicy(tenantId: string): Promise<SessionPolicy> {
+    const key = `session-policy:${tenantId}`;
+    const hit = await this.redis.get(key).catch(() => null);
+    if (hit) return JSON.parse(hit) as SessionPolicy;
+    const s = await this.db
+      .for(tenantId)
+      .tenant_settings.findOne({}, { projection: { sessionPolicy: 1 } });
+    const p: SessionPolicy = { ...DEFAULT_SESSION_POLICY, ...(s?.sessionPolicy ?? {}) };
+    await this.redis.set(key, JSON.stringify(p), 'EX', 60).catch(() => undefined);
+    return p;
+  }
+
+  /**
+   * Saves the policy. Signed-in devices pick it up at their next refresh (within minutes);
+   * a shorter fixed limit also applies to sessions that are already older.
+   */
+  async setPolicy(tenantId: string, actorId: string, policy: SessionPolicy) {
+    await this.db.for(tenantId).tenant_settings.updateOne(
+      {},
+      {
+        $set: { sessionPolicy: policy, updatedAt: new Date(), updatedBy: actorId },
+        $setOnInsert: { recordingRetentionDays: null, callRecordingEnabled: true } as never,
+      },
+      { upsert: true },
+    );
+    await this.redis.del(`session-policy:${tenantId}`);
+    return this.sessionPolicy(tenantId);
+  }
+
+  /**
+   * When the refresh token stops working if the device is not used: the organization's idle
+   * limit, capped by its fixed limit counted from sign-in. Every refresh moves it forward.
+   */
+  private async refreshExpiry(tenantId: string, createdAt: Date) {
+    const p = await this.sessionPolicy(tenantId);
+    const idle = Date.now() + p.idleDays * 86_400_000;
+    const max = p.maxAgeDays ? createdAt.getTime() + p.maxAgeDays * 86_400_000 : Infinity;
+    return new Date(Math.min(idle, max));
   }
 
   async create(params: {
@@ -79,7 +178,9 @@ export class SessionService {
       platform: params.device.platform,
       refreshTokenHash: sha256(secret),
       previousRefreshTokenHash: null,
-      refreshExpiresAt: this.refreshExpiry(),
+      refreshExpiresAt: await this.refreshExpiry(params.tenantId, now),
+      graceRefreshTokens: [],
+      retiredRefreshTokenHashes: [],
       createdAt: now,
       lastSeenAt: now,
       revokedAt: null,
@@ -109,22 +210,48 @@ export class SessionService {
     };
   }
 
-  async rotate(refreshToken: string) {
+  /**
+   * Swaps a refresh token for a new pair. Tokens rotate on every use. The token just replaced
+   * stays usable for a short grace: another tab, or a retry after an answer lost on a bad
+   * connection, presents it and gets the same current token back (no second branch). After the
+   * grace, presenting it again means it was copied, and the whole session is revoked.
+   */
+  async rotate(refreshToken: string, attempt = 0): Promise<RotateResult> {
     const { tenantId, sessionId, secret } = parseRefresh(refreshToken);
     const t = this.db.for(tenantId);
     const session = await t.devices.findOne({ _id: sessionId });
     if (!session || session.revokedAt) throw new AppError('UNAUTHENTICATED', 'Session revoked');
     const presented = sha256(secret);
-    if (
-      session.previousRefreshTokenHash &&
-      safeEqual(presented, session.previousRefreshTokenHash)
-    ) {
-      await this.revoke(tenantId, sessionId, 'refresh_token_reuse');
-      throw new AppError('UNAUTHENTICATED', 'Session revoked');
-    }
-    if (!safeEqual(presented, session.refreshTokenHash))
+    const now = new Date();
+    const grace = (session.graceRefreshTokens ?? []).filter((g) => g.until > now);
+
+    if (!safeEqual(presented, session.refreshTokenHash)) {
+      const current = followGrace(secret, grace, session.refreshTokenHash);
+      if (current) {
+        if (session.refreshExpiresAt < now)
+          throw new AppError('UNAUTHENTICATED', 'Refresh token expired');
+        await this.assertTenantActive(tenantId);
+        const member = await this.loadMember(tenantId, session.userId);
+        if (member.status !== 'active')
+          throw new AppError('UNAUTHENTICATED', 'Account deactivated');
+        return {
+          ...(await this.issue(tenantId, sessionId, session.userId, member.role, current)),
+          userId: session.userId,
+          tenantId,
+        };
+      }
+      const retired = [
+        ...(session.retiredRefreshTokenHashes ?? []),
+        ...(session.graceRefreshTokens ?? []).map((g) => g.hash),
+        ...(session.previousRefreshTokenHash ? [session.previousRefreshTokenHash] : []),
+      ];
+      if (retired.some((h) => safeEqual(presented, h))) {
+        await this.revoke(tenantId, sessionId, 'refresh_token_reuse');
+        throw new AppError('UNAUTHENTICATED', 'Session revoked');
+      }
       throw new AppError('UNAUTHENTICATED', 'Invalid refresh token');
-    if (session.refreshExpiresAt < new Date())
+    }
+    if (session.refreshExpiresAt < now)
       throw new AppError('UNAUTHENTICATED', 'Refresh token expired');
 
     await this.assertTenantActive(tenantId);
@@ -132,6 +259,16 @@ export class SessionService {
     if (member.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Account deactivated');
 
     const nextSecret = randomBytes(32).toString('base64url');
+    const until = new Date(now.getTime() + this.cfg.REFRESH_REUSE_GRACE_SECONDS * 1000);
+    // The outgoing token joins the grace list, carrying the new secret sealed with itself.
+    const nextGrace = [
+      ...grace,
+      { hash: session.refreshTokenHash, until, next: seal(secret, nextSecret) },
+    ].slice(-MAX_GRACE);
+    const retired = [
+      ...(session.retiredRefreshTokenHashes ?? []),
+      ...(session.graceRefreshTokens ?? []).filter((g) => g.until <= now).map((g) => g.hash),
+    ].slice(-MAX_RETIRED);
     // Compare-and-swap on the current hash so two concurrent refreshes cannot both win.
     const res = await t.devices.updateOne(
       { _id: sessionId, refreshTokenHash: session.refreshTokenHash, revokedAt: null },
@@ -139,13 +276,18 @@ export class SessionService {
         $set: {
           refreshTokenHash: sha256(nextSecret),
           previousRefreshTokenHash: session.refreshTokenHash,
-          refreshExpiresAt: this.refreshExpiry(),
-          lastSeenAt: new Date(),
+          graceRefreshTokens: nextGrace,
+          retiredRefreshTokenHashes: retired,
+          refreshExpiresAt: await this.refreshExpiry(tenantId, session.createdAt),
+          lastSeenAt: now,
         },
       },
     );
-    if (res.modifiedCount !== 1)
+    if (res.modifiedCount !== 1) {
+      // Another refresh of this session won the race: ours is now in its grace list.
+      if (attempt < 2) return this.rotate(refreshToken, attempt + 1);
       throw new AppError('UNAUTHENTICATED', 'Refresh token already used');
+    }
     return {
       ...(await this.issue(tenantId, sessionId, session.userId, member.role, nextSecret)),
       userId: session.userId,

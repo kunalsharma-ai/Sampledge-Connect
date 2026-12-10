@@ -269,6 +269,49 @@ describe('SessionManager', () => {
     expect(await m.getAccessToken()).toBe('p1');
   });
 
+  it('stays signed in when a refresh fails for network or server reasons', async () => {
+    let now = 0;
+    let fail: TransportError | null = null;
+    const api = {
+      login: async () => session('a1'),
+      refresh: async () => {
+        if (fail) throw fail;
+        return session('a2');
+      },
+    } as unknown as ApiTransport;
+    const m = new SessionManager(
+      memorySecrets(),
+      () => api,
+      () => now,
+    );
+    await m.load();
+    await m.signIn({
+      serverUrl: 'connect.acme.com',
+      tenantSlug: '',
+      email: 'dana@example.com',
+      password: 'pw',
+      deviceName: 'Phone',
+      platform: 'ios',
+    });
+    now = 900_000;
+    for (const e of [
+      new TransportError('offline', 'network'),
+      new TransportError('HTTP 502', 'api', 'INTERNAL'),
+      new TransportError('busy', 'api', 'UNAVAILABLE'),
+      new TransportError('slow down', 'api', 'RATE_LIMITED'),
+    ]) {
+      fail = e;
+      await m.refresh();
+      expect(m.state).toBe('active');
+    }
+    fail = null;
+    expect(await m.refresh()).toBe('a2');
+    // Only the server turning the session down asks for a new sign-in.
+    fail = new TransportError('Session revoked', 'api', 'UNAUTHENTICATED');
+    expect(await m.refresh()).toBeUndefined();
+    expect(m.state).toBe('expired');
+  });
+
   it('keeps a stable device id', async () => {
     const secrets = memorySecrets();
     const m = new SessionManager(secrets, () => ({}) as ApiTransport);

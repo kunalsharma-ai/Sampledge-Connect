@@ -12,6 +12,11 @@ import {
   ResetMemberPasswordSchema,
   tenantCan,
   RegisterTenantRequestSchema,
+  LOGIN_MESSAGES,
+  NETWORK_TENANT_SLUG,
+  type LoginFailureDetails,
+  type LoginFailureReason,
+  type LoginWorkspaceChoice,
   type LoginResponse,
   type Session,
   type UserSummary,
@@ -19,7 +24,7 @@ import {
 import { AppError, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
-import type { UserDoc, TenantDoc } from '../database/documents.js';
+import type { MembershipDoc, UserDoc, TenantDoc } from '../database/documents.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { MfaService } from './mfa.service.js';
@@ -68,6 +73,26 @@ export function statusOf(u: Pick<UserDoc, 'userStatus'>, at = new Date()): UserS
 /** Do-not-disturb right now: no push notifications or call rings by push. */
 export function isDnd(u: Pick<UserDoc, 'userStatus' | 'dndSchedule'>, at = new Date()): boolean {
   return dndActive(statusOf(u, at), u.dndSchedule ?? null, at);
+}
+
+/** Loose email check: anything else typed is treated as a Connect ID. */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Spaces one email is checked in per sign-in (each costs a password hash check). */
+const MAX_CANDIDATES = 6;
+
+/** A failed sign-in with a reason every client turns into the same words (contracts/login.ts). */
+export function loginFailure(reason: LoginFailureReason, workspaces?: LoginWorkspaceChoice[]) {
+  const code =
+    reason === 'choose_workspace'
+      ? 'CONFLICT'
+      : reason === 'account_deactivated' ||
+          reason === 'organization_suspended' ||
+          reason === 'sso_required' ||
+          reason === 'verification_required'
+        ? 'FORBIDDEN'
+        : 'UNAUTHENTICATED';
+  const details: LoginFailureDetails = { reason, ...(workspaces ? { workspaces } : {}) };
+  return new AppError(code, LOGIN_MESSAGES[reason], details);
 }
 
 @Injectable()
@@ -223,34 +248,28 @@ export class AuthService {
   async login(input: unknown, meta: RequestMeta): Promise<LoginResponse> {
     const req = parse(LoginRequestSchema, input);
     await this.rateLimit.consume('login_ip', meta.ip ?? 'unknown');
-    await this.rateLimit.consume('login_account', `${req.tenantSlug}:${req.email}`);
+    // Failed attempts per identifier, whatever workspace was typed; a success clears them.
+    const limitKey = req.email;
+    await this.rateLimit.assertNotBlocked('login_account', limitKey);
 
-    const invalid = new AppError('UNAUTHENTICATED', 'Incorrect workspace, email or password');
-    const tenant = await this.db.tenants.findOne({ slug: req.tenantSlug });
-    const user = tenant ? await this.db.for(tenant._id).users.findOne({ email: req.email }) : null;
-    const ok = await argon2.verify(user?.passwordHash ?? (await this.dummyHash), req.password);
-    if (!tenant || !user || !ok) {
-      if (tenant) {
+    const found = await this.findAccount(req.tenantSlug, req.email, req.password);
+    if (!found.ok) {
+      if (found.penalize) await this.rateLimit.penalize('login_account', limitKey);
+      for (const f of found.audit)
         await this.audit.record({
-          tenantId: tenant._id,
-          actorId: user?._id ?? null,
+          tenantId: f.tenantId,
+          actorId: f.userId,
           action: 'auth.login_failed',
-          metadata: { email: req.email },
+          metadata: { reason: found.reason },
           ...meta,
         });
-      }
-      throw invalid;
+      throw loginFailure(found.reason, found.workspaces);
     }
-    if (user.status !== 'active') throw invalid;
-    if (tenant.status !== 'active') throw new AppError('FORBIDDEN', SUSPENDED_MESSAGE);
+    await this.rateLimit.clear('login_account', limitKey);
+    const { tenant, user, membership } = found;
     const t = this.db.for(tenant._id);
-    const membership = await t.memberships.findOne({ userId: user._id });
-    if (!membership) throw invalid;
     if (!(await passwordLoginAllowed(this.settings, tenant._id, membership.role)))
-      throw new AppError(
-        'FORBIDDEN',
-        'This workspace uses single sign-on. Use the sign-on button instead of a password.',
-      );
+      throw loginFailure('sso_required');
 
     if (user.mustChangePassword) {
       if (!req.newPassword) {
@@ -306,6 +325,126 @@ export class AuthService {
     return this.finishLogin(tenant._id, user._id, req.device, meta, 'password');
   }
 
+  /**
+   * Finds the account a sign-in is for. The identifier is looked up in every space (each
+   * organization and the personal SampConnect Network), not just the workspace typed: people
+   * mistype or forget the workspace, or pick "Personal account" for a work login, and used to get
+   * "incorrect password" for a correct password. A space other than the one typed is only used
+   * once the password matches there, so nothing about other spaces leaks to a wrong password.
+   */
+  private async findAccount(
+    slug: string | undefined,
+    identifier: string,
+    password: string,
+  ): Promise<
+    | { ok: true; tenant: TenantDoc; user: UserDoc; membership: MembershipDoc }
+    | {
+        ok: false;
+        reason: LoginFailureReason;
+        penalize: boolean;
+        workspaces?: LoginWorkspaceChoice[];
+        audit: { tenantId: string; userId: string | null }[];
+      }
+  > {
+    const requested = slug ? await this.db.tenants.findOne({ slug }) : null;
+    const users = this.db.raw.collection<UserDoc>('users');
+    let candidates: UserDoc[];
+    if (EMAIL_RE.test(identifier)) {
+      candidates = await users.find({ email: identifier }).limit(MAX_CANDIDATES).toArray();
+    } else {
+      // A Connect ID (@handle) signs in to a personal SampConnect Network account.
+      const net = await this.db.tenants.findOne({ slug: NETWORK_TENANT_SLUG });
+      const profile = net
+        ? await this.db.for(net._id).network_profiles.findOne({
+            handle: identifier.replace(/^@/, ''),
+            kind: 'personal',
+          })
+        : null;
+      const u = profile ? await this.db.for(net!._id).users.findOne({ _id: profile.userId }) : null;
+      candidates = u ? [u] : [];
+    }
+    // The typed workspace first.
+    if (requested)
+      candidates.sort(
+        (a, b) => Number(b.tenantId === requested._id) - Number(a.tenantId === requested._id),
+      );
+
+    if (!candidates.length) {
+      await argon2.verify(await this.dummyHash, password).catch(() => false);
+      return {
+        ok: false,
+        reason: slug && !requested ? 'workspace_not_found' : 'account_not_found',
+        penalize: true,
+        audit: requested ? [{ tenantId: requested._id, userId: null }] : [],
+      };
+    }
+
+    const matched: UserDoc[] = [];
+    for (const u of candidates) {
+      if (await argon2.verify(u.passwordHash, password).catch(() => false)) matched.push(u);
+    }
+    if (!matched.length)
+      return {
+        ok: false,
+        reason: 'wrong_password',
+        penalize: true,
+        audit: candidates.map((u) => ({ tenantId: u.tenantId, userId: u._id })),
+      };
+
+    const tenants = new Map(
+      (await this.db.tenants.find({ _id: { $in: matched.map((u) => u.tenantId) } }).toArray()).map(
+        (x) => [x._id, x],
+      ),
+    );
+    const resolved = await Promise.all(
+      matched.map(async (user) => ({
+        user,
+        tenant: tenants.get(user.tenantId) ?? null,
+        membership: await this.db.for(user.tenantId).memberships.findOne({ userId: user._id }),
+      })),
+    );
+    const usable = resolved.filter(
+      (r): r is { user: UserDoc; tenant: TenantDoc; membership: MembershipDoc } =>
+        !!r.tenant && !!r.membership && r.user.status === 'active' && r.tenant.status === 'active',
+    );
+    const inRequested = requested ? resolved.find((r) => r.tenant?._id === requested._id) : null;
+    const pick =
+      inRequested && usable.includes(inRequested as never)
+        ? inRequested
+        : !inRequested && usable.length === 1
+          ? usable[0]
+          : null;
+    if (pick) return { ok: true, ...(pick as (typeof usable)[number]) };
+
+    if (!inRequested && usable.length > 1)
+      return {
+        ok: false,
+        reason: 'choose_workspace',
+        penalize: false,
+        audit: [],
+        workspaces: usable.map((r) => ({
+          slug: r.tenant.slug,
+          name: r.tenant.slug === NETWORK_TENANT_SLUG ? 'SampConnect Network' : r.tenant.name,
+          personal: r.tenant.slug === NETWORK_TENANT_SLUG,
+        })),
+      };
+    // The password is right but the account can't be used: say why.
+    const r = inRequested ?? resolved[0]!;
+    const reason: LoginFailureReason = !r.tenant
+      ? 'account_not_found'
+      : r.tenant.status !== 'active'
+        ? 'organization_suspended'
+        : r.user.status !== 'active'
+          ? 'account_deactivated'
+          : 'account_not_found';
+    return {
+      ok: false,
+      reason,
+      penalize: false,
+      audit: r.tenant ? [{ tenantId: r.tenant._id, userId: r.user._id }] : [],
+    };
+  }
+
   /** Second step of a login with two-step verification. */
   async verifyMfa(input: unknown, meta: RequestMeta): Promise<Session> {
     const req = parse(MfaVerifyRequestSchema, input);
@@ -329,7 +468,7 @@ export class AuthService {
       t.memberships.findOne({ userId }),
     ]);
     if (!tenant || !user || user.status !== 'active' || !membership)
-      throw new AppError('UNAUTHENTICATED', 'Incorrect workspace, email or password');
+      throw loginFailure('account_not_found');
     const issued = await this.sessions.create({
       tenantId,
       userId,

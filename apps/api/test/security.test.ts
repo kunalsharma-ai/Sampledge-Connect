@@ -232,7 +232,9 @@ describe('request hardening', () => {
     expect(await open(undefined)).toBe('ok'); // phones send no Origin
   });
 
-  it('gives the same answer for a wrong password and an unknown email', async () => {
+  // Kunal asked (2026-12-10) for distinct "wrong password" and "no account" messages; guessing
+  // is held back by the per-identifier failure limit instead (see 'rate limits').
+  it('says whether the password was wrong or the account unknown, both as 401', async () => {
     const owner = await registerTenant(h, 'Enumeration Co');
     const login = (email: string) =>
       fetch(h.url + '/v1/auth/login', {
@@ -248,7 +250,9 @@ describe('request hardening', () => {
     const known = await login(`priya@${owner.slug}.test`);
     const unknown = await login(`nobody@${owner.slug}.test`);
     expect(known.status).toBe(401);
-    expect(unknown).toEqual(known);
+    expect(unknown.status).toBe(401);
+    expect(JSON.parse(known.body).error.details.reason).toBe('wrong_password');
+    expect(JSON.parse(unknown.body).error.details.reason).toBe('account_not_found');
   });
 });
 

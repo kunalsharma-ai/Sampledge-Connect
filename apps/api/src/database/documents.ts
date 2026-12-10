@@ -274,8 +274,15 @@ export interface DeviceDoc extends TenantOwned {
   name: string;
   platform: string;
   refreshTokenHash: string;
-  /** Hash of the token this one replaced; presenting it again means theft. */
+  /** Hash of the token this one replaced; presenting it again after its grace means theft. */
   previousRefreshTokenHash: string | null;
+  /**
+   * Tokens replaced in the last few seconds, still accepted once more: another tab, or a
+   * refresh whose answer was lost on a bad connection, may present one (docs/auth.md).
+   */
+  graceRefreshTokens?: { hash: string; until: Date; next?: string }[];
+  /** Recently retired token hashes; presenting one means the token was copied. */
+  retiredRefreshTokenHashes?: string[];
   refreshExpiresAt: Date;
   createdAt: Date;
   lastSeenAt: Date;
@@ -426,6 +433,8 @@ export interface TenantSettingsDoc extends TenantOwned {
   callRecordingEnabled: boolean;
   /** Private AI assistant on/off for the organization. Absent means on. */
   aiEnabled?: boolean;
+  /** How long devices stay signed in (Administration › Devices). Absent: defaults. */
+  sessionPolicy?: import('@sampledge/contracts').SessionPolicy;
   /** SampConnect Network policy for this organization's members (absent = defaults). */
   networkPolicy?: import('@sampledge/contracts').NetworkPolicy;
   /** Minutes and chat export (Administration › Minutes and export). Absent: defaults. */

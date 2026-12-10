@@ -441,6 +441,8 @@ export class ConnectEngine {
     this.outbox.stop();
     this.realtime?.disconnect();
     if (this.syncTimer) clearTimeout(this.syncTimer);
+    if (this.authTimer) clearTimeout(this.authTimer);
+    this.authTimer = null;
   }
 
   /** Feed from NetInfo. */
@@ -2985,13 +2987,25 @@ export class ConnectEngine {
   }
 
   private async handleAuthError(_err: TransportError): Promise<void> {
+    if (this.authTimer) return; // a retry is already waiting
+    const before = this.session.current?.accessToken;
     const token = await this.session.refresh();
-    if (token) {
+    if (token && token !== before) {
+      this.authAttempt = 0;
       this.realtime?.reconnect();
       void this.resume();
+    } else if (this.session.state === 'active') {
+      // The refresh didn't get through (offline, server busy): keep the session, try again.
+      this.authAttempt++;
+      this.authTimer = setTimeout(() => {
+        this.authTimer = null;
+        void this.handleAuthError(_err);
+      }, backoffDelay(this.authAttempt));
     }
     this.recompute();
   }
+  private authAttempt = 0;
+  private authTimer: ReturnType<typeof setTimeout> | null = null;
 
   private async refreshPending(): Promise<void> {
     this.patch({ pending: await this.store.pendingCount() });

@@ -13,8 +13,9 @@ export const REDIS = Symbol('REDIS');
 
 /** Rate-limit policies. Values are deliberately conservative defaults. */
 const POLICIES = {
-  login_ip: { points: 20, duration: 60 },
-  login_account: { points: 8, duration: 300 },
+  login_ip: { points: 30, duration: 60 },
+  /** Failed sign-ins per identifier (email or Connect ID); a success clears it. */
+  login_account: { points: 10, duration: 900 },
   register_ip: { points: 5, duration: 3600 },
   message_send: { points: 30, duration: 10 },
   reaction: { points: 60, duration: 10 },
@@ -73,6 +74,42 @@ export class RateLimitService {
         }),
       );
     }
+  }
+
+  /**
+   * Throws RATE_LIMITED when the key has used up its points, without using one. With
+   * {@link penalize} and {@link clear} this counts only failures (sign-in attempts).
+   */
+  async assertNotBlocked(policy: RateLimitPolicy, key: string): Promise<void> {
+    if (this.cfg.RATE_LIMIT_DISABLED) return;
+    const res = await this.limiters
+      .get(policy)!
+      .get(key)
+      .catch(() => null);
+    if (res && res.consumedPoints >= POLICIES[policy].points)
+      throw new AppError(
+        'RATE_LIMITED',
+        'Too many attempts. Wait a moment and try again.',
+        undefined,
+        res.msBeforeNext,
+      );
+  }
+
+  /** Counts one failure against the key (never throws). */
+  async penalize(policy: RateLimitPolicy, key: string): Promise<void> {
+    if (this.cfg.RATE_LIMIT_DISABLED) return;
+    await this.limiters
+      .get(policy)!
+      .consume(key)
+      .catch(() => undefined);
+  }
+
+  /** Forgets the key's failures (after a successful sign-in). */
+  async clear(policy: RateLimitPolicy, key: string): Promise<void> {
+    await this.limiters
+      .get(policy)!
+      .delete(key)
+      .catch(() => undefined);
   }
 
   /** Consumes one point or throws RATE_LIMITED with retryAfterMs. */

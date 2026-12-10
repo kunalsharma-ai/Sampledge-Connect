@@ -32,8 +32,17 @@ export const RegisterTenantRequestSchema = z.object({
 export type RegisterTenantRequest = z.input<typeof RegisterTenantRequestSchema>;
 
 export const LoginRequestSchema = z.object({
-  tenantSlug: TenantSlugSchema,
-  email: Email,
+  /**
+   * The organization's workspace. Optional: left out (or wrong), the server looks for the
+   * account in every space and signs in where the password matches (docs/auth.md).
+   * NETWORK_TENANT_SLUG means a personal SampConnect Network account.
+   */
+  tenantSlug: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    TenantSlugSchema.optional(),
+  ),
+  /** An email address, or a SampConnect Network Connect ID (`@handle`) for personal accounts. */
+  email: z.string().trim().toLowerCase().min(1).max(254),
   password: z.string().min(1).max(256),
   device: DeviceInfoSchema,
   /**

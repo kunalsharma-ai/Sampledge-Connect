@@ -25,6 +25,11 @@ import {
   type PublicBranding,
   type SsoInfo,
   PASSWORD_CHANGE_REQUIRED,
+  apiBaseFor,
+  apiUrl,
+  loginErrorMessage,
+  loginFailureReason,
+  type LoginWorkspaceChoice,
 } from '@sampledge/contracts';
 import { Chips } from '../components/Chips';
 import { runSso } from '../auth/ssoFlow';
@@ -35,18 +40,14 @@ import { fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
 function errorText(e: unknown): string {
-  if (e instanceof TransportError) {
-    if (e.kind === 'network')
-      return 'Could not reach the server. Check the address and your connection.';
-    if (e.code === 'UNAUTHENTICATED' || e.code === 'SESSION_EXPIRED')
-      return 'Email, password or workspace is incorrect.';
-    if (e.code === 'VALIDATION_FAILED')
-      return e.message.startsWith('Choose') ? e.message : 'Check the details and try again.';
-    if (e.code === 'RATE_LIMITED') return 'Too many attempts. Wait a moment and try again.';
-    // Single sign-on only workspaces say so.
-    if (e.code === 'FORBIDDEN' && e.message) return e.message;
-  }
-  return e instanceof Error ? e.message : 'Sign-in failed.';
+  if (e instanceof TransportError)
+    return loginErrorMessage({
+      status: e.kind === 'network' ? 0 : undefined,
+      code: e.code ?? null,
+      message: e.message,
+      details: e.details,
+    });
+  return e instanceof Error && e.message ? e.message : loginErrorMessage({ code: 'INTERNAL' });
 }
 
 /** The second step's errors come from the server, which says what to do next. */
@@ -74,6 +75,8 @@ export default function SignIn() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  /** Several workspaces fit this email and password: the person picks one. */
+  const [choices, setChoices] = useState<LoginWorkspaceChoice[] | null>(null);
   const [mfa, setMfa] = useState<PendingMfa | null>(null);
   const [code, setCode] = useState('');
   const [useRecovery, setUseRecovery] = useState(false);
@@ -112,12 +115,12 @@ export default function SignIn() {
     }
     let alive = true;
     const t = setTimeout(() => {
-      fetch(`${base}/v1/branding/public/${slug}`)
+      fetch(apiUrl(apiBaseFor(base), `/v1/branding/public/${slug}`))
         .then((r) => (r.ok ? (r.json() as Promise<PublicBranding>) : null))
         .then((b) => alive && setBrand(b))
         .catch(() => alive && setBrand(null));
       // Whether this workspace signs in through its identity provider.
-      fetch(`${base}/v1/auth/sso/${slug}`)
+      fetch(apiUrl(apiBaseFor(base), `/v1/auth/sso/${slug}`))
         .then((r) => (r.ok ? (r.json() as Promise<SsoInfo>) : null))
         .then((x) => alive && setSso(x?.enabled ? x : null))
         .catch(() => alive && setSso(null));
@@ -137,7 +140,6 @@ export default function SignIn() {
 
   const canSubmit =
     serverUrl.trim() &&
-    (personal || tenantSlug.trim()) &&
     email.trim() &&
     (signup ? password.length >= 12 && displayName.trim() : password) &&
     (!mustChange || newPassword.length >= 12) &&
@@ -168,14 +170,16 @@ export default function SignIn() {
     }
   };
 
-  const submit = async () => {
+  const submit = async (pickSlug?: string) => {
+    if (busy) return; // one sign-in at a time
     setBusy(true);
     setError(null);
     setSsoError(null);
+    setChoices(null);
     try {
       const pending = await sessions.signIn({
         serverUrl,
-        tenantSlug: slug,
+        tenantSlug: pickSlug ?? slug,
         email: email.trim(),
         password,
         ...(mustChange ? { newPassword } : {}),
@@ -194,6 +198,8 @@ export default function SignIn() {
         (e.details as { reason?: string } | undefined)?.reason === PASSWORD_CHANGE_REQUIRED
       )
         setMustChange(true);
+      if (e instanceof TransportError && loginFailureReason(e.details) === 'choose_workspace')
+        setChoices((e.details as { workspaces?: LoginWorkspaceChoice[] }).workspaces ?? null);
       setError(errorText(e));
       setBusy(false);
     }
@@ -462,7 +468,7 @@ export default function SignIn() {
                       label: 'Workspace',
                       value: tenantSlug,
                       onChangeText: setTenantSlug,
-                      placeholder: 'your-workspace',
+                      placeholder: 'Optional: we’ll find it',
                       editable: !reauth,
                     })}
                 {personal && signup ? (
@@ -576,6 +582,23 @@ export default function SignIn() {
                     {error}
                   </Text>
                 ) : null}
+                {choices?.map((w) => (
+                  <Pressable
+                    key={w.slug}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      if (w.personal) setKind('personal');
+                      else setTenantSlug(w.slug);
+                      void submit(w.slug);
+                    }}
+                    style={[styles.choice, { borderColor: theme.colors.border }]}
+                  >
+                    <Text variant="bodyStrong">{w.name}</Text>
+                    <Text variant="meta" tone="muted">
+                      {w.personal ? 'Personal account' : w.slug}
+                    </Text>
+                  </Pressable>
+                ))}
                 {passwordForm ? (
                   <Pressable
                     onPress={() => void (signup ? createAccount() : submit())}
@@ -644,6 +667,7 @@ export default function SignIn() {
 
 const styles = StyleSheet.create({
   scroll: { flexGrow: 1, justifyContent: 'center', padding: space.xl },
+  choice: { borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: 2 },
   logo: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   input: {
     fontFamily: fonts.regular,

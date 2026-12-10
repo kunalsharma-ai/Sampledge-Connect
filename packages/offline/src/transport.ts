@@ -191,7 +191,13 @@ export class HttpSocketTransport implements Transport {
       clearTimeout(timer);
     }
     const text = await res.text().catch(() => '');
-    const json = text ? (JSON.parse(text) as unknown) : undefined;
+    let json: unknown;
+    try {
+      json = text ? (JSON.parse(text) as unknown) : undefined;
+    } catch {
+      // A proxy or gateway page (HTML) instead of the API's JSON.
+      json = undefined;
+    }
     if (!res.ok) {
       const err = (json as { error?: ApiError } | undefined)?.error;
       if (err && err.code in ERROR_CODES) throw new ServerError(err);

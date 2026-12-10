@@ -163,6 +163,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
     const offApp = AppState.addEventListener('change', (st) => {
       if (st === 'active') {
+        // Renew the session quietly on return, before anything needs it.
+        void sessions.getAccessToken().catch(() => undefined);
         workspace.engine.setForeground(true);
         void registerPush(workspace.engine);
       } else if (st === 'background') workspace.engine.setForeground(false);

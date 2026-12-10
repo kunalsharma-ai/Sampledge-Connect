@@ -5,18 +5,33 @@ export class ApiFailure extends Error {
   constructor(
     readonly status: number,
     readonly error: ApiError,
+    /** The request was cut off waiting for an answer. */
+    readonly timedOut = false,
   ) {
     super(error.message);
   }
+  /** The server said this sign-in or session is not valid (not a network or server problem). */
+  get isAuth(): boolean {
+    return this.status === 401;
+  }
+  /** Worth trying again later: no answer, a timeout, rate limiting or a server/gateway error. */
+  get transient(): boolean {
+    return this.status === 0 || this.status === 408 || this.status === 429 || this.status >= 500;
+  }
 }
+
+/** Requests that get no answer in this long fail as "taking too long" instead of hanging. */
+const TIMEOUT_MS = 30_000;
 
 /** JSON request. A network failure surfaces as UNAVAILABLE so screens can show their offline state. */
 export async function apiRequest<T>(
   method: string,
   path: string,
-  opts: { token?: string | null; body?: unknown } = {},
+  opts: { token?: string | null; body?: unknown; timeoutMs?: number } = {},
 ): Promise<T> {
   let res: Response;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? TIMEOUT_MS);
   try {
     res = await fetch(API_URL + path, {
       method,
@@ -25,19 +40,43 @@ export async function apiRequest<T>(
         ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}),
       },
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      signal: ctrl.signal,
     });
   } catch {
-    throw new ApiFailure(0, {
-      code: 'UNAVAILABLE',
-      message: "Can't reach SampConnect. Check your connection.",
-    });
+    clearTimeout(timer);
+    const timedOut = ctrl.signal.aborted;
+    throw new ApiFailure(
+      0,
+      {
+        code: 'UNAVAILABLE',
+        message: timedOut
+          ? 'SampConnect is taking too long to answer. Please try again.'
+          : "Can't reach SampConnect. Check your connection.",
+      },
+      timedOut,
+    );
   }
-  const text = await res.text();
-  const json = text ? JSON.parse(text) : undefined;
+  let text = '';
+  try {
+    text = await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+  let json: { error?: ApiError } | undefined;
+  try {
+    json = text ? JSON.parse(text) : undefined;
+  } catch {
+    // A proxy or gateway page (HTML) instead of the API's JSON: report the status, not a crash.
+    json = undefined;
+  }
   if (!res.ok) {
     throw new ApiFailure(
       res.status,
-      json?.error ?? { code: 'INTERNAL', message: `HTTP ${res.status}` },
+      json?.error ?? {
+        code:
+          res.status >= 500 ? 'UNAVAILABLE' : res.status === 401 ? 'UNAUTHENTICATED' : 'INTERNAL',
+        message: `HTTP ${res.status}`,
+      },
     );
   }
   return json as T;

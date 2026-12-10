@@ -8,8 +8,10 @@ import { AuthShell } from '@/components/auth-shell';
 import { ApiFailure } from '@/lib/api';
 import { apiRequest } from '@/lib/api';
 import { ssoStartUrl, useAuth } from '@/lib/auth';
+import { signInErrorText, workspaceChoices } from '@/lib/login-errors';
 import {
   NETWORK_TENANT_SLUG,
+  type LoginWorkspaceChoice,
   type MfaChallenge,
   type PublicBranding,
   type SsoInfo,
@@ -62,7 +64,7 @@ export default function LoginPage() {
       .completeSso(code!)
       .then(() => router.replace('/app'))
       .catch((err: unknown) => {
-        setError(err instanceof ApiFailure ? err.error.message : 'Something went wrong');
+        setError(signInErrorText(err));
         setPending(false);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -100,23 +102,30 @@ export default function LoginPage() {
   };
   const ssoOnly = !personal && !!sso && !sso.passwordLogin && !showPassword;
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
+  /** Several workspaces fit this email and password: the person picks one. */
+  const [choices, setChoices] = React.useState<LoginWorkspaceChoice[] | null>(null);
+  const submitting = React.useRef(false);
+  const lastForm = React.useRef<{ email: string; password: string; newPassword?: string } | null>(
+    null,
+  );
+
+  async function signIn(form: {
+    workspace: string;
+    email: string;
+    password: string;
+    newPassword?: string;
+  }) {
+    // One sign-in at a time, however often the button is pressed.
+    if (submitting.current) return;
+    submitting.current = true;
     setPending(true);
     setError(null);
-    if (!personal) rememberSlug();
-    const newPassword = mustChange ? String(f.get('newPassword') ?? '') : undefined;
-    if (mustChange && newPassword !== String(f.get('newPasswordAgain') ?? '')) {
-      setPending(false);
-      return setError('The two new passwords don’t match.');
-    }
     try {
       const ch = await auth.login({
-        tenantSlug: personal ? NETWORK_TENANT_SLUG : String(f.get('workspace')),
-        email: String(f.get('email')),
-        password: String(f.get('password')),
-        ...(newPassword ? { newPassword } : {}),
+        tenantSlug: personal ? NETWORK_TENANT_SLUG : form.workspace.trim().toLowerCase(),
+        email: form.email.trim(),
+        password: form.password,
+        ...(form.newPassword ? { newPassword: form.newPassword } : {}),
       });
       if (ch) {
         setChallenge(ch);
@@ -129,10 +138,38 @@ export default function LoginPage() {
         (err.error.details as { reason?: string } | undefined)?.reason === PASSWORD_CHANGE_REQUIRED
       )
         setMustChange(true);
-      setError(err instanceof ApiFailure ? err.error.message : 'Something went wrong');
+      const list = workspaceChoices(err);
+      setChoices(list);
+      setError(signInErrorText(err));
     } finally {
+      submitting.current = false;
       setPending(false);
     }
+  }
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    if (!personal) rememberSlug();
+    const newPassword = mustChange ? String(f.get('newPassword') ?? '') : undefined;
+    if (mustChange && newPassword !== String(f.get('newPasswordAgain') ?? '')) {
+      return setError('The two new passwords don’t match.');
+    }
+    lastForm.current = {
+      email: String(f.get('email') ?? ''),
+      password: String(f.get('password') ?? ''),
+      newPassword,
+    };
+    await signIn({ workspace: String(f.get('workspace') ?? ''), ...lastForm.current });
+  }
+
+  /** Signs in to the workspace picked from the list. */
+  function chooseWorkspace(w: LoginWorkspaceChoice) {
+    if (!lastForm.current) return;
+    setChoices(null);
+    setPersonal(w.personal);
+    if (!w.personal) setSlug(w.slug);
+    void signIn({ workspace: w.slug, ...lastForm.current });
   }
 
   async function onVerify(e: React.FormEvent<HTMLFormElement>) {
@@ -145,7 +182,8 @@ export default function LoginPage() {
       await auth.verifyMfa(challenge.challengeId, code);
       router.replace('/app');
     } catch (err) {
-      const msg = err instanceof ApiFailure ? err.error.message : 'Something went wrong';
+      const msg =
+        err instanceof ApiFailure && !err.transient ? err.error.message : signInErrorText(err);
       setError(msg);
       // The challenge is gone (expired or too many tries): back to the password step.
       if (/password again/.test(msg)) setChallenge(null);
@@ -277,13 +315,12 @@ export default function LoginPage() {
           <Field
             label="Workspace"
             htmlFor="workspace"
-            hint="The workspace URL your admin shared, e.g. acme-research"
+            hint="Optional. Leave it empty and we’ll find your workspace."
           >
             <Input
               id="workspace"
               name="workspace"
               autoComplete="organization"
-              required
               placeholder="acme-research"
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
@@ -383,10 +420,31 @@ export default function LoginPage() {
         {error ? (
           <p
             role="alert"
+            data-testid="login-error"
             className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-label font-normal text-danger"
           >
             {error}
           </p>
+        ) : null}
+        {choices?.length ? (
+          <ul className="grid gap-2" data-testid="workspace-choices">
+            {choices.map((w) => (
+              <li key={w.slug}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="w-full justify-between"
+                  disabled={pending}
+                  onClick={() => chooseWorkspace(w)}
+                >
+                  <span>{w.name}</span>
+                  <span className="text-meta text-text-subtle">
+                    {w.personal ? 'Personal account' : w.slug}
+                  </span>
+                </Button>
+              </li>
+            ))}
+          </ul>
         ) : null}
       </form>
     </AuthShell>
