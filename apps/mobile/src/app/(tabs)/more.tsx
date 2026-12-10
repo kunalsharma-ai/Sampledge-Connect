@@ -25,6 +25,7 @@ import { usePlatformMe } from '../../components/PlatformBits';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useT } from '@sampledge/i18n/react';
+import { isWorkspaceOwner } from '@sampledge/contracts';
 
 /** Context drawer for everything that does not fit in the bottom bar. */
 export default function More() {
@@ -35,6 +36,7 @@ export default function More() {
   const me = useProfile(selfId);
   const network = useInNetwork();
   const platform = usePlatformMe();
+  const owner = !network && sessionState !== 'demo' && isWorkspaceOwner(session?.user.role);
   const [opening, setOpening] = useState(false);
   const [spaceError, setSpaceError] = useState<string | null>(null);
   const work = sessionState !== 'demo' && !sessions.isPersonal ? sessions.primary : null;
@@ -96,8 +98,19 @@ export default function More() {
             'tasks',
           ],
         },
-        { title: 'Discover', keys: ['search', 'ai', 'insights', 'analytics'] },
-        { title: 'Workspace', keys: ['integrations', 'admin', ...(platform ? ['platform'] : [])] },
+        { title: 'Discover', keys: ['search', ...(owner ? ['ai'] : []), 'insights'] },
+        // Admin areas are the workspace owner's only (the server refuses everyone else too).
+        ...(owner || platform
+          ? [
+              {
+                title: 'Workspace admin',
+                keys: [
+                  ...(owner ? ['admin', 'integrations', 'branding'] : []),
+                  ...(platform ? ['platform'] : []),
+                ],
+              },
+            ]
+          : []),
       ];
 
   return (
@@ -193,13 +206,13 @@ export default function More() {
         {network ? (
           <View style={{ gap: space.sm }}>
             <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
-              SampConnect Network
+              People and communities
             </Text>
             <Glass>
               <Row icon="people-outline" title="People" onPress={() => router.push('/people')} />
               <Row
                 icon="trending-up-outline"
-                title="Analytics & Insights"
+                title="Insights"
                 onPress={() => router.push('/insights')}
                 divider
               />

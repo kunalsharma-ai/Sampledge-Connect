@@ -30,6 +30,7 @@ export const TENANT_PERMISSIONS = [
   'inbox.supervise', // all inbox teams, SLA and escalation settings, supervisor dashboard
   'connectors.manage', // connect external messaging channels and manage their credentials
   'ai.manage', // turn the private AI assistant on or off for the organization
+  'ai.use', // use the AI assistant (summaries, replies, ask, digest)
   'analytics.org', // organization-wide analytics
   'themes.manage', // chat theme rules for everyone
   'work.manage', // see and manage everyone's tasks and approvals
@@ -61,9 +62,35 @@ export type ConversationPermission = (typeof CONVERSATION_PERMISSIONS)[number];
 
 const ALL_TENANT = [...TENANT_PERMISSIONS];
 
+/**
+ * Workspace governance: only the workspace owner (the person SampConnect's console created the
+ * workspace for) has these. No saved policy can give them to another role, so a member or admin
+ * never sees Billing, Branding, Integrations, AI settings or Administration, and the API refuses
+ * them too (docs/navigation.md → Who sees what).
+ */
+export const OWNER_ONLY_PERMISSIONS: readonly TenantPermission[] = [
+  'tenant.manage',
+  'integrations.manage',
+  'connectors.manage',
+  'ai.manage',
+  'members.invite',
+  'members.manage',
+  'devices.revoke.any',
+  'audit.read',
+  'analytics.org',
+  'themes.manage',
+  'messages.manage',
+];
+const OWNER_ONLY = new Set<TenantPermission>(OWNER_ONLY_PERMISSIONS);
+export const isOwnerOnlyPermission = (p: TenantPermission): boolean => OWNER_ONLY.has(p);
+
+/** The workspace owner: the only role that sees the workspace admin areas. */
+export const isWorkspaceOwner = (role: TenantRole | null | undefined): boolean => role === 'owner';
+
 export const TENANT_ROLE_GRANTS: Record<TenantRole, readonly TenantPermission[]> = {
   owner: ALL_TENANT,
-  admin: ALL_TENANT.filter((p) => p !== 'tenant.manage'),
+  // Admins keep moderation and day-to-day oversight; governance stays with the owner.
+  admin: ALL_TENANT.filter((p) => !OWNER_ONLY.has(p) && p !== 'ai.use'),
   member: [
     'messages.edit',
     'directory.read',
@@ -125,7 +152,9 @@ export const TenantPermissionPolicySchema = z.object({
  * policy, so it gets the built-in grant instead of being taken away from everyone.
  */
 export const TENANT_PERMISSIONS_BEFORE_KNOWN_LIST: readonly TenantPermission[] =
-  TENANT_PERMISSIONS.filter((p) => p !== 'messages.edit' && p !== 'messages.manage');
+  TENANT_PERMISSIONS.filter(
+    (p) => p !== 'messages.edit' && p !== 'messages.manage' && p !== 'ai.use',
+  );
 
 /** The built-in policy, used until a super admin changes it. */
 export const DEFAULT_TENANT_POLICY: TenantPermissionPolicy = Object.fromEntries(
@@ -136,6 +165,8 @@ export const DEFAULT_TENANT_POLICY: TenantPermissionPolicy = Object.fromEntries(
 export type TenantSubject = TenantRole | { role: TenantRole; grants?: readonly TenantPermission[] };
 
 export function tenantCan(subject: TenantSubject, permission: TenantPermission): boolean {
+  const role = typeof subject === 'string' ? subject : subject.role;
+  if (role !== 'owner' && OWNER_ONLY.has(permission)) return false;
   if (typeof subject === 'string') return TENANT_ROLE_GRANTS[subject].includes(permission);
   return (subject.grants ?? TENANT_ROLE_GRANTS[subject.role]).includes(permission);
 }
@@ -156,6 +187,7 @@ export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; g
   'inbox.supervise': { label: 'Supervise the Client Inbox (teams, SLAs)', group: 'Client Inbox' },
   'connectors.manage': { label: 'Connect messaging channels', group: 'Client Inbox' },
   'ai.manage': { label: 'Turn the AI assistant on or off', group: 'Organization' },
+  'ai.use': { label: 'Use the AI assistant', group: 'Organization' },
   'analytics.org': { label: 'See organization-wide analytics', group: 'Organization' },
   'themes.manage': {
     label: 'Set chat theme and greeting card rules for everyone',

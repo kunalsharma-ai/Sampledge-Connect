@@ -214,7 +214,9 @@ describe('editing rules', () => {
     const legacy = { owner: ['tenant.manage'], admin: [], member: ['directory.read'], guest: [] };
     const p = cleanPolicy(legacy)!;
     expect(p.member).toEqual(['messages.edit', 'directory.read']);
-    expect(p.admin).toContain('messages.manage');
+    expect(p.owner).toContain('messages.manage');
+    // Message editing rules are owner-only now: no policy gives them to admins.
+    expect(p.admin).not.toContain('messages.manage');
     // A policy saved knowing the permission keeps the super admin's choice.
     const known = cleanPolicy({ ...legacy, _known: [...TENANT_PERMISSIONS] })!;
     expect(known.member).toEqual(['directory.read']);

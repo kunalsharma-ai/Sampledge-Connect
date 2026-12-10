@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { MyNetworkProfile } from '@sampledge/contracts';
+import { isWorkspaceOwner, type MyNetworkProfile } from '@sampledge/contracts';
 import { BRAND_GRADIENTS, type SectionId } from '@sampledge/design-tokens';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -71,6 +71,7 @@ export default function ProfileTab() {
   const publicUrl = net.data?.publicUrl ?? null;
   const rich = useRichProfile(demo ? null : selfId);
   const openMe = () => router.push({ pathname: '/person/[id]', params: { id: selfId } });
+  const owner = !network && isWorkspaceOwner(session?.user.role);
 
   const tiles: Tile[] = [
     { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
@@ -101,8 +102,11 @@ export default function ProfileTab() {
             ['files', 'Files', 'folder', 'files'],
             ['recordings', 'Recordings', 'recording', 'calls'],
             ['ai', 'Assistant', 'sparkles', 'ai'],
+            ['admin', 'Admin', 'shield-checkmark', 'settings'],
           ] as const
         ).flatMap(([key, title, icon, section]): Tile[] => {
+          // AI and admin are the workspace owner's only (the server refuses everyone else).
+          if ((key === 'ai' || key === 'admin') && !owner) return [];
           const href = moduleHref(key);
           return href ? [{ key, title, icon, section, href }] : [];
         })),
@@ -186,6 +190,12 @@ export default function ProfileTab() {
                 />
               ) : null}
               <HeaderButton
+                icon="create-outline"
+                label="Edit profile"
+                onDark
+                onPress={() => router.push('/profile/edit')}
+              />
+              <HeaderButton
                 icon="settings-outline"
                 label="All settings and tools"
                 onDark
@@ -216,6 +226,12 @@ export default function ProfileTab() {
                 onPress={() => void share()}
               />
             ) : null}
+            <HeaderButton
+              icon="create-outline"
+              label="Edit profile"
+              onDark
+              onPress={() => router.push('/profile/edit')}
+            />
             <HeaderButton
               icon="settings-outline"
               label="All settings and tools"
@@ -251,7 +267,9 @@ export default function ProfileTab() {
             {handle}
           </Text>
         ) : null}
-        {!network ? <StatusLine status={me?.userStatus} schedule={me?.dndSchedule} /> : null}
+        {!network ? (
+          <StatusLine userId={selfId} status={me?.userStatus} schedule={me?.dndSchedule} />
+        ) : null}
         {counts ? (
           <View style={styles.counts}>
             {(
@@ -285,33 +303,45 @@ export default function ProfileTab() {
             ))}
           </View>
         ) : null}
+        {/* Your account in one place: profile, Scan Profile and availability */}
         <View style={styles.buttons}>
-          <PressableScale
-            onPress={() => router.push('/profile/edit')}
-            haptic
-            accessibilityRole="button"
-            style={[styles.btn, { backgroundColor: c.accent }]}
-          >
-            <Ionicons name="create-outline" size={17} color={c.onAccent} />
-            <Text variant="label" style={{ color: c.onAccent }}>
-              Edit profile
-            </Text>
-          </PressableScale>
-          <PressableScale
-            onPress={() => router.push(network ? '/network/status/new' : '/settings/status')}
-            haptic
-            accessibilityRole="button"
-            style={[styles.btn, { backgroundColor: alpha(c.accent, 0.12) }]}
-          >
-            <Ionicons
-              name={network ? 'radio-outline' : 'happy-outline'}
-              size={17}
-              color={c.accent}
-            />
-            <Text variant="label" tone="accent">
-              {network ? 'Post status' : 'Set status'}
-            </Text>
-          </PressableScale>
+          {(
+            [
+              ['View profile', 'person-circle-outline', openMe, 'me-view-profile', true],
+              [
+                'Scan Profile',
+                'qr-code-outline',
+                () => router.push('/scan-profile'),
+                'me-scan-profile',
+                false,
+              ],
+              [
+                'Availability',
+                'radio-button-on-outline',
+                () => router.push('/settings/status'),
+                'me-availability',
+                false,
+              ],
+            ] as const
+          ).map(([label, icon, onPress, testID, primary]) => (
+            <PressableScale
+              key={label}
+              onPress={onPress}
+              haptic
+              testID={testID}
+              accessibilityRole="button"
+              style={[styles.btn, { backgroundColor: primary ? c.accent : alpha(c.accent, 0.12) }]}
+            >
+              <Ionicons name={icon} size={16} color={primary ? c.onAccent : c.accent} />
+              <Text
+                variant="label"
+                tone={primary ? undefined : 'accent'}
+                style={primary ? { color: c.onAccent } : undefined}
+              >
+                {label}
+              </Text>
+            </PressableScale>
+          ))}
         </View>
         {shared ? (
           <Text variant="meta" tone="accent">
@@ -438,14 +468,20 @@ const styles = StyleSheet.create({
   avatarRing: { padding: 4, borderRadius: 60 },
   counts: { flexDirection: 'row', gap: space.xl, marginTop: space.md },
   count: { alignItems: 'center', minWidth: 72 },
-  buttons: { flexDirection: 'row', gap: space.sm, marginTop: space.md },
+  buttons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: space.sm,
+    marginTop: space.md,
+  },
   btn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    height: 40,
-    paddingHorizontal: 18,
-    borderRadius: 20,
+    gap: 5,
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 19,
   },
   section: { paddingHorizontal: space.lg, marginTop: space.xl, gap: space.sm },
   switch: {

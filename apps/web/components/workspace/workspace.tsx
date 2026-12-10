@@ -23,6 +23,10 @@ import {
   Users,
   BookOpen,
   LayoutList,
+  QrCode,
+  Bookmark,
+  Settings,
+  LifeBuoy,
 } from 'lucide-react';
 import {
   Avatar,
@@ -68,7 +72,16 @@ import { ConversationList } from './conversation-list';
 import { NewConversationDialog, SettingsDialog, SyncCenterDialog } from './dialogs';
 import { AdminScreen } from './admin-screen';
 import { avatarOf, conversationTitle, nameOf, senderNameOf } from './helpers';
-import { MODULES, NETWORK_MODULES, type ModuleId } from './modules';
+import {
+  MODULES,
+  NETWORK_MODULES,
+  navEntryOf,
+  tabsOf,
+  type ModuleDef,
+  type ModuleId,
+} from './modules';
+import { SectionTabs } from './section-tabs';
+import { isWorkspaceOwner } from '@sampledge/contracts';
 import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
 import { IntegrationsScreen } from './integrations-screen';
@@ -222,7 +235,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setTimeout(() => void callsRef.current.join(callId), 800);
   };
   const me = session!.user.userId;
-  const isAdmin = session!.user.role === 'owner' || session!.user.role === 'admin';
+  // Admin areas (AI, Integrations, Billing, Branding, Administration, org rules) are the
+  // workspace owner's only; the API refuses everyone else too (docs/navigation.md).
+  const isOwner = !network && isWorkspaceOwner(session!.user.role);
+  const isAdmin = isOwner;
   useAppIconFavicon();
   useMoveDevicePicturesToAccount();
   const conversations = useConversations();
@@ -235,10 +251,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [openPostId, setOpenPostId] = React.useState<string | null>(null);
   const platformRole = usePlatformRole(!network);
   const orgModules = React.useMemo(
-    () => MODULES.filter((m) => !m.platformOnly || !!platformRole),
-    [platformRole],
+    () => MODULES.filter((m) => (!m.platformOnly || !!platformRole) && (!m.ownerOnly || isOwner)),
+    [platformRole, isOwner],
   );
   const navModules = network ? NETWORK_MODULES : orgModules;
+  // A link or event can still ask for an owner-only screen: send everyone else Home.
+  React.useEffect(() => {
+    if (!navModules.some((m) => m.id === module)) setModule(network ? 'network-home' : 'home');
+  }, [module, navModules, network]);
+  const allowedTab = React.useCallback((m: ModuleDef) => navModules.includes(m), [navModules]);
+  const sectionTabs = tabsOf(module, navModules, allowedTab);
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [railExpanded, setRailExpanded] = useStoredBool(LS_RAIL, true);
   const [panelOpen, setPanelOpen] = useStoredBool(LS_PANEL, true);
@@ -586,34 +608,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const id = await dmWith(userId);
     if (id) openConversation(id);
   };
-  /** One-tap voice or video call from Contacts: joins a call already running in your DM. */
-  const callPerson = async (userId: string, media: 'audio' | 'video') => {
+  /**
+   * One-tap voice or video call (Contacts, profiles): opens your DM with them (created if
+   * needed) and joins a call already running there, else starts one.
+   */
+  const callPerson = async (userId: string, media: CallMedia) => {
     const id = await dmWith(userId);
     if (!id) return;
+    openConversation(id);
     const live = callsApi.live.get(id);
     if (live) return void callsApi.join(live.callId, { video: media === 'video' });
     void callsApi.start(id, media);
-  };
-
-  /** Voice or video call someone from their profile (your DM with them, created if needed). */
-  const callPerson = async (userId: string, media: CallMedia) => {
-    let conv = conversations?.find(
-      (c) => c.kind === 'dm' && c.memberIds.includes(userId) && c.memberIds.includes(me),
-    );
-    try {
-      if (!conv) {
-        conv = await apiRequest<Conversation>('POST', '/v1/conversations', {
-          token: await getAccessToken(),
-          body: { kind: 'dm', memberIds: [userId] },
-        });
-        await db.conversations.put(conv);
-        void engine.syncNow();
-      }
-      openConversation(conv.conversationId);
-      await callsRef.current.start(conv.conversationId, media);
-    } catch {
-      toast({ title: 'Calling needs a connection', tone: 'danger' });
-    }
   };
 
   const openNetwork = async () => {
@@ -759,7 +764,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         <AiTaskContext.Provider value={aiTasks}>
           <div className="flex h-dvh overflow-hidden">
             <NavRail
-              active={module}
+              active={navEntryOf(module, navModules)}
               onSelect={selectModule}
               expanded={railExpanded}
               onToggle={() => setRailExpanded(!railExpanded)}
@@ -781,7 +786,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
 
             <div className="flex min-w-0 flex-1 flex-col">
               <TopBar
-                section={mod?.label ?? 'Home'}
+                section={
+                  navModules.find((m) => m.id === navEntryOf(module, navModules))?.label ??
+                  mod?.label ??
+                  'Home'
+                }
                 onSearch={() => setPalette(true)}
                 notifications={notifications}
                 conversations={conversations ?? []}
@@ -797,6 +806,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 }}
                 onSeeAllNotifications={() => setModule('notifications')}
               />
+              {sectionTabs.length ? (
+                <SectionTabs tabs={sectionTabs} active={module} onSelect={setModule} />
+              ) : null}
               <div className="relative flex min-h-0 flex-1 overflow-hidden">
                 {module === 'profile' || module === 'scan-profile' ? (
                   // Scan Profile lives inside your profile (its own tab), not as a section.
@@ -956,7 +968,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     directory={directory}
                     onOpenConversation={openConversation}
                   />
-                ) : module === 'ai' ? (
+                ) : module === 'ai' && isOwner ? (
                   <AiScreen
                     ai={ai}
                     conversations={conversations ?? []}
@@ -965,13 +977,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     directory={directory}
                     onOpenConversation={openConversation}
                   />
-                ) : module === 'integrations' ? (
+                ) : module === 'integrations' && isOwner ? (
                   <IntegrationsScreen online={state.connectivity === 'online'} />
-                ) : module === 'billing' ? (
+                ) : module === 'billing' && isOwner ? (
                   <BillingScreen />
-                ) : module === 'branding' ? (
+                ) : module === 'branding' && isOwner ? (
                   <BrandingScreen />
-                ) : module === 'admin' && isAdmin ? (
+                ) : module === 'admin' && isOwner ? (
                   <AdminScreen onOpenModule={selectModule} />
                 ) : module === 'platform' && platformRole ? (
                   <PlatformConsole me={platformRole} online={state.connectivity === 'online'} />
@@ -1820,17 +1832,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   icon: Palette,
                   run: () => openAppearanceStudio({ section: 'icon' }),
                 },
-                {
-                  id: 'a:ai',
-                  label: 'Ask the AI assistant',
-                  icon: Bot,
-                  run: () => setModule('ai'),
-                },
-                ...(isAdmin
+                ...(isOwner
                   ? [
                       {
+                        id: 'a:ai',
+                        label: 'Ask the AI assistant',
+                        icon: Bot,
+                        run: () => setModule('ai'),
+                      },
+                      {
                         id: 'a:admin',
-                        label: 'Administration',
+                        label: 'Workspace admin',
                         icon: ShieldCheck,
                         run: () => setModule('admin'),
                       },
@@ -1854,7 +1866,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
 const MOBILE: ModuleId[] = ['messages', 'calls', 'meetings', 'notifications'];
 const MOBILE_NETWORK: ModuleId[] = ['network-home', 'messages', 'calls', 'people'];
 
-/** Phone layout: four main tabs and a More sheet with every other module (admin ones too). */
+/** Phone layout: four main tabs and a More sheet: your account first, then every other entry. */
 function MobileNav({
   network,
   active,
@@ -1887,7 +1899,7 @@ function MobileNav({
       !ids.includes(m.id) &&
       m.built &&
       !m.hidden &&
-      (!m.adminOnly || isAdmin) &&
+      (!m.ownerOnly || isAdmin) &&
       (!m.platformOnly || platform),
   );
   const moreActive = !ids.includes(active);
@@ -1923,11 +1935,30 @@ function MobileNav({
                 <span className="block truncate text-label font-semibold text-text">
                   {userName}
                 </span>
-                <span className="block text-meta text-accent">
-                  {t('View and edit your profile')}
-                </span>
+                <span className="block text-meta text-accent">{t('View profile')}</span>
               </span>
             </button>
+            {(
+              [
+                ['scan-profile', t('Scan Profile'), QrCode],
+                ['saved', t('Saved'), Bookmark],
+                ['settings', t('Settings'), Settings],
+                ['help', t('Help'), LifeBuoy],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                onClick={() => {
+                  setMore(false);
+                  onSelect(id);
+                }}
+                data-testid={`mobile-account-${id}`}
+                className="flex min-h-12 items-center justify-center gap-1.5 rounded-lg px-1 text-[12px] text-text hover:bg-surface"
+              >
+                <Icon className="size-4 text-text-muted" aria-hidden />
+                {label}
+              </button>
+            ))}
             {rest.map((m) => (
               <button
                 key={m.id}

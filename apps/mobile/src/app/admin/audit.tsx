@@ -17,6 +17,7 @@ import { auditLine, memberChange } from '../../lib/admin';
 import { useWorkspace } from '../../state/AppProvider';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { OwnerOnly } from '../../components/OwnerOnly';
 
 const CATEGORY_LABEL: Record<AuditCategory, string> = {
   'sign-in': 'Sign-in',
@@ -30,7 +31,7 @@ const CATEGORY_LABEL: Record<AuditCategory, string> = {
 };
 
 /** The organization's audit log: who did what and when, newest first, 50 at a time. */
-export default function Audit() {
+function AuditScreen() {
   const { actorId, actorName } = useLocalSearchParams<{ actorId?: string; actorName?: string }>();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -262,3 +263,12 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   cat: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill },
 });
+
+/** Owner only: members and admins can't open it by a link either. */
+export default function Audit() {
+  return (
+    <OwnerOnly>
+      <AuditScreen />
+    </OwnerOnly>
+  );
+}

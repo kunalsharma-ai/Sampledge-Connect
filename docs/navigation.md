@@ -1,0 +1,108 @@
+# Navigation and who sees what
+
+SampConnect brings chat, calls, meetings, social posts and workplace tools together, so the
+menus stay short on purpose. This page is the map: what each space shows, where everything
+else lives, and which areas only the workspace owner can open.
+
+## Rules
+
+- **One entry per thing.** A feature has one place in the menu. Related screens are tabs of one
+  entry instead of separate items.
+- **Your account lives at the bottom of the side bar.** Your photo, name and availability open
+  the account menu. There are no Profile or Scan Profile items in the menu, in Work or Network.
+- **The header does Search and Notifications.** The search bar and the bell are always there,
+  so neither has a menu item.
+- **Work and Network share the everyday places.** Home, Messages, Calls, Contacts, Feed,
+  Celebrations and Insights look and work the same in both. Contacts is one section in both
+  spaces, and a contact's details are the same wherever they appear.
+- **No "SampConnect Network" item.** The Work ⇄ Network switch under the logo (phone: the switch
+  in the Me tab) moves between your organization and your personal network.
+- **Admin areas are the workspace owner's.** See [Who sees what](#who-sees-what).
+
+## Web
+
+### Work space
+
+| Entry               | Tabs inside it                                                 |
+| ------------------- | -------------------------------------------------------------- |
+| Home                |                                                                |
+| Messages            | Chats, filters, archived chats, personal space                 |
+| Calls               |                                                                |
+| Contacts            |                                                                |
+| Feed                | Feed · My content                                              |
+| Teams & Channels    |                                                                |
+| Calendar & Meetings |                                                                |
+| Projects            |                                                                |
+| Tasks & Approvals   |                                                                |
+| Client Inbox        | Shown only to people whose role can use it                     |
+| Files               | Files · Recordings                                             |
+| Celebrations        |                                                                |
+| Insights            | Insights · Work analytics                                      |
+| AI Assistant        | Owner only                                                     |
+| Workspace admin     | Owner only: Administration · Integrations · Branding · Billing |
+| Super admin         | SampConnect console admins only                                |
+
+### Network space
+
+Home, Messages, Calls, Contacts, Feed (Feed · My content), People, Communities, Celebrations,
+Insights.
+
+### Account menu (your name at the bottom left)
+
+View profile · Scan Profile · status message · Availability (with "keep it for", reset, quiet
+hours) · Clear status · Saved · Settings · Help & feedback · Sign out.
+
+On a narrow browser window the same items sit at the top of the **More** sheet.
+
+## Phone
+
+Bottom bar: **Home · Connect · Create (+) · Notifications · Me**. The Me tab shows your own photo
+with your availability dot. It opens your account hub:
+
+- **View profile**, **Scan Profile** and **Availability** buttons under your name, and an Edit
+  button on the cover.
+- The Work ⇄ Network switch.
+- Your tools as tiles (Your day, Meetings, Tasks, Inbox, Channels, Files, Recordings, Contacts,
+  Saved, Help; the owner also gets Assistant and Admin).
+- The settings people open most, and **All settings and tools** for the rest.
+
+## Who sees what
+
+The workspace owner is the person SampConnect's console created the workspace for (role
+`owner`). Only the owner sees and can open:
+
+- AI Assistant (using it and its settings)
+- Integrations (module keys, SMTP, calls, push, Stripe, SampForce calendar, messaging channels)
+- Branding
+- Billing and plans
+- Administration (members and roles, devices, audit log, sign-in rules)
+- Organization rules: chat themes and greeting cards, message editing, call backgrounds,
+  recording and minutes retention, bulk recording backups, organization-wide analytics
+
+Admins keep moderation and day-to-day oversight (end calls, delete any recording, supervise the
+Client Inbox, manage everyone's tasks). Members and guests see only what they use.
+
+### How it is enforced
+
+- `OWNER_ONLY_PERMISSIONS` in `packages/contracts/src/permissions.ts` lists the owner's
+  permissions. `tenantCan()` refuses them for any other role, whatever a saved permission policy
+  says, and `cleanPolicy()` drops them from other roles when a policy is read. In Super admin →
+  Permissions those cells are locked and say "Owner only".
+- Every API route behind those areas checks one of them, so a direct URL or API call from a
+  member or admin gets `403 FORBIDDEN`. `GET /v1/billing` and the organization recording and
+  minutes settings are included.
+- `ai.use` is a separate permission, granted to the owner by default. A super admin can grant it
+  to other roles in Permissions; without it, `GET /v1/ai/status` reports the assistant as off and
+  every assistant call is refused.
+- Web: entries marked `ownerOnly` in `apps/web/components/workspace/modules.ts` are left out of
+  the menu, the More sheet and the command palette, and the workspace sends anyone else who
+  reaches one (an old link, an event) back to Home.
+- Phone: admin screens and the assistant render `OwnerOnly` (`apps/mobile/src/components/OwnerOnly.tsx`)
+  for anyone else, and their tiles and More rows are hidden.
+- SampConnect's console admins keep every platform control in Super admin.
+
+## Adding a feature
+
+Before adding a menu item, see if it is a tab of an existing entry (`parent` in `modules.ts`)
+or belongs in the account menu, the header or Settings. Mark admin areas `ownerOnly` and check
+an owner-only permission on the server.

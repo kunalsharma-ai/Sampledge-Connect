@@ -81,6 +81,9 @@ export class BillingService implements OnModuleInit {
   // ---------- tenant ----------
 
   async overview(ctx: TenantContext): Promise<BillingOverview> {
+    // Billing is the workspace owner's (and SampConnect's billing operators').
+    if (!tenantCan(ctx, 'tenant.manage') && !(await this.operators.can(ctx, 'billing.manage')))
+      throw forbidden('Only the workspace owner can see billing');
     const [sub, usage, plans, stripe, invoices, operator] = await Promise.all([
       this.subscription(ctx.tenantId),
       this.usage(ctx.tenantId),

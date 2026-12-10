@@ -5,6 +5,7 @@ import {
   TENANT_PERMISSIONS,
   TENANT_PERMISSIONS_BEFORE_KNOWN_LIST,
   TENANT_ROLES,
+  isOwnerOnlyPermission,
   type TenantPermission,
   type TenantPermissionPolicy,
   type TenantRole,
@@ -18,7 +19,7 @@ const VERSION_KEY = 'tenant-perms:ver';
 /**
  * Keeps only known permissions and fills missing roles from the built-in rules. A permission
  * the saved policy didn't know about yet (added to SampConnect after it was saved, see
- * `_known`) keeps its built-in grant.
+ * `_known`) keeps its built-in grant. Owner-only permissions are dropped from every other role.
  */
 export function cleanPolicy(
   raw: Record<string, string[]> | null | undefined,
@@ -31,8 +32,11 @@ export function cleanPolicy(
     TENANT_ROLES.map((r) => [
       r,
       Array.isArray(raw[r])
-        ? TENANT_PERMISSIONS.filter((p) =>
-            savedWith.has(p) ? raw[r]!.includes(p) : DEFAULT_TENANT_POLICY[r].includes(p),
+        ? TENANT_PERMISSIONS.filter(
+            (p) =>
+              // Governance never goes to anyone but the owner (OWNER_ONLY_PERMISSIONS).
+              (r === 'owner' || !isOwnerOnlyPermission(p)) &&
+              (savedWith.has(p) ? raw[r]!.includes(p) : DEFAULT_TENANT_POLICY[r].includes(p)),
           )
         : [...DEFAULT_TENANT_POLICY[r]],
     ]),

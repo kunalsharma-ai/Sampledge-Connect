@@ -5,6 +5,7 @@ import {
   AUDIT_CATEGORIES,
   TENANT_PERMISSIONS,
   TENANT_PERMISSION_INFO,
+  isOwnerOnlyPermission,
   TENANT_ROLES,
   platformCan,
   type ActivityRetention,
@@ -79,7 +80,8 @@ export function PermissionMatrix({
               <tr key={p} className="hover:bg-surface-raised/40">
                 <td className="px-5 py-1.5 text-text">{TENANT_PERMISSION_INFO[p].label}</td>
                 {TENANT_ROLES.map((r) => {
-                  const on = value[r].includes(p);
+                  const locked = r !== 'owner' && isOwnerOnlyPermission(p);
+                  const on = !locked && value[r].includes(p);
                   const changed = base ? on !== base[r].includes(p) : false;
                   return (
                     <td key={r} className="px-3 py-1.5 text-center">
@@ -93,9 +95,10 @@ export function PermissionMatrix({
                           type="checkbox"
                           className="size-4 accent-[var(--sc-color-accent)]"
                           checked={on}
-                          disabled={disabled || !onChange}
+                          disabled={disabled || !onChange || locked}
+                          title={locked ? 'Owner only' : undefined}
                           onChange={(e) => toggle(r, p, e.target.checked)}
-                          aria-label={`${ROLE_LABEL[r]}: ${TENANT_PERMISSION_INFO[p].label}`}
+                          aria-label={`${ROLE_LABEL[r]}: ${TENANT_PERMISSION_INFO[p].label}${locked ? ' (owner only)' : ''}`}
                         />
                       </label>
                     </td>

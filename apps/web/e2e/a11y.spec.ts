@@ -69,7 +69,7 @@ async function signIn(page: Page) {
   await page.waitForTimeout(1200);
 }
 
-async function openModule(page: Page, name: RegExp) {
+async function openModule(page: Page, name: RegExp, tab?: string) {
   const rail = page.getByRole('navigation', { name: 'Modules' }).getByRole('button', { name });
   if (await rail.first().isVisible()) {
     await rail.first().click();
@@ -79,6 +79,28 @@ async function openModule(page: Page, name: RegExp) {
     const sheet = page.getByRole('navigation', { name: 'More modules' });
     await audit(page, 'more sheet');
     await sheet.getByRole('button', { name }).first().click();
+  }
+  await page.waitForTimeout(800);
+  // Related screens are tabs of one menu entry (Files · Recordings, Workspace admin · Billing…).
+  if (tab) {
+    await page.getByTestId('section-tabs').getByRole('tab', { name: tab }).click();
+    await page.waitForTimeout(800);
+  }
+}
+
+/** Saved, Settings, Help… live in the account menu (your name at the bottom of the side bar). */
+async function openFromAccount(page: Page, name: string) {
+  const account = page.getByTestId('account-button');
+  if (await account.isVisible()) {
+    await account.click();
+    await audit(page, 'account menu');
+    await page.getByRole('menu', { name: 'Your account' }).getByRole('menuitem', { name }).click();
+  } else {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page
+      .getByRole('navigation', { name: 'More modules' })
+      .getByRole('button', { name })
+      .click();
   }
   await page.waitForTimeout(800);
 }
@@ -104,27 +126,31 @@ for (const theme of THEMES) {
     test('workspace screens', async ({ page }) => {
       await signIn(page);
       await audit(page, 'home');
-      for (const m of [
-        /^Messages/,
-        /^Universal Search/,
-        /^Files/,
-        /^Analytics/,
-        /^Administration/,
-        /^Integrations/,
-        /^Billing/,
-        /^Branding/,
-        /^Notifications/,
-        /^Tasks/,
-        /^Projects/,
-        /^Calendar & Meetings/,
-        /^Recordings/,
-        /^AI Assistant/,
-        /^Saved/,
-        /^Teams/,
-      ]) {
-        await openModule(page, m);
-        await audit(page, String(m));
+      for (const [m, tab] of [
+        [/^Messages/],
+        [/^Files/],
+        [/^Files/, 'Recordings'],
+        [/^Insights/],
+        [/^Insights/, 'Work analytics'],
+        [/^Workspace admin/],
+        [/^Workspace admin/, 'Integrations'],
+        [/^Workspace admin/, 'Billing'],
+        [/^Workspace admin/, 'Branding'],
+        [/^Tasks/],
+        [/^Projects/],
+        [/^Calendar & Meetings/],
+        [/^AI Assistant/],
+        [/^Teams/],
+      ] as [RegExp, string?][]) {
+        await openModule(page, m, tab);
+        await audit(page, `${String(m)}${tab ? ` › ${tab}` : ''}`);
       }
+      await openFromAccount(page, 'Saved');
+      await audit(page, 'saved');
+      await page.getByTestId('notification-bell').click();
+      await page.getByRole('button', { name: 'See all notifications' }).click();
+      await page.waitForTimeout(800);
+      await audit(page, 'notifications');
     });
   });
 }

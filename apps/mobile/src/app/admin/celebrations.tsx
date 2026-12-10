@@ -20,13 +20,14 @@ import { useWorkspace } from '../../state/AppProvider';
 import { useCelebrationActions, useCelebrations } from '../../state/useCelebrations';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { OwnerOnly } from '../../components/OwnerOnly';
 
 /**
  * Administration → Celebrations: birthdays, reminders, takeover, wall, card templates,
  * achievement categories, automatic milestones and reported wishes. Custom templates and
  * categories are added on the web; they show here and can be hidden.
  */
-export default function CelebrationsAdmin() {
+function CelebrationsAdminScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -229,3 +230,12 @@ export default function CelebrationsAdmin() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
 });
+
+/** Owner only: members and admins can't open it by a link either. */
+export default function CelebrationsAdmin() {
+  return (
+    <OwnerOnly>
+      <CelebrationsAdminScreen />
+    </OwnerOnly>
+  );
+}

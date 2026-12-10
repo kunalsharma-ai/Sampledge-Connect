@@ -108,10 +108,8 @@ describe('billing', () => {
       subscription: { status: 'none', planId: null },
       usage: { members: 2 },
     });
-    expect((await overview(ravi)).body).toMatchObject({
-      canManage: false,
-      canManageCatalog: false,
-    });
+    // Billing is the workspace owner's: members can't even read it.
+    expect((await overview(ravi)).status).toBe(403);
   });
 
   it('only operators edit the catalog; prices are whatever they enter', async () => {

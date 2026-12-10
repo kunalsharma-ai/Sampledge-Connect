@@ -20,6 +20,9 @@ import { openCreateSheet } from '../lib/createActions';
 import { alpha, fonts } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PressableScale } from './PressableScale';
+import { PersonAvatar } from '../components/Avatar';
+import { useApp, useWorkspace } from '../state/AppProvider';
+import { useProfile } from '../state/hooks';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -131,11 +134,15 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
               accessibilityLabel={`${label}${badge ? `, ${badge} new` : ''}`}
               style={styles.item}
             >
-              <TabIcon
-                name={focused ? on : off}
-                focused={focused}
-                color={focused ? c.accent : c.textSubtle}
-              />
+              {route.name === 'profile' ? (
+                <MeIcon focused={focused} color={focused ? c.accent : c.textSubtle} />
+              ) : (
+                <TabIcon
+                  name={focused ? on : off}
+                  focused={focused}
+                  color={focused ? c.accent : c.textSubtle}
+                />
+              )}
               <Text
                 style={[
                   styles.label,
@@ -174,6 +181,31 @@ function TabIcon({ name, focused, color }: { name: IconName; focused: boolean; c
     <Animated.View style={st}>
       <Ionicons name={name} size={24} color={color} />
     </Animated.View>
+  );
+}
+
+/**
+ * The Me tab shows your own photo with your availability dot (like LinkedIn's "Me" and
+ * Instagram's profile tab): it opens your account hub (profile, Scan Profile, availability,
+ * settings). There is no separate Profile or Scan Profile entry anywhere else.
+ */
+function MeIcon({ focused, color }: { focused: boolean; color: string }) {
+  const { selfId } = useWorkspace();
+  const { session } = useApp();
+  const me = useProfile(selfId);
+  const name = me?.displayName ?? session?.user.displayName ?? 'You';
+  return (
+    <View
+      testID="tab-me-avatar"
+      style={{
+        borderRadius: 16,
+        borderWidth: 2,
+        borderColor: focused ? color : 'transparent',
+        padding: 1,
+      }}
+    >
+      <PersonAvatar userId={selfId} name={name} size={24} />
+    </View>
   );
 }
 

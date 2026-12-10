@@ -11,7 +11,6 @@ import {
   CheckSquare,
   FolderKanban,
   FolderOpen,
-  Globe,
   UsersRound,
   UserRoundPlus,
   Hash,
@@ -76,7 +75,8 @@ export interface ModuleDef {
   /** false = shown as Planned, not presented as functional. */
   built: boolean;
   phase?: string;
-  adminOnly?: boolean;
+  /** Workspace governance: only the workspace owner sees it (and the API refuses everyone else). */
+  ownerOnly?: boolean;
   /** Only platform admins (the super admin console). */
   platformOnly?: boolean;
   /** Drawn as a coloured, eye-catching entry (Calls, Contacts). */
@@ -86,58 +86,142 @@ export interface ModuleDef {
    * name in the side bar, like WhatsApp, Instagram, Facebook and X).
    */
   hidden?: boolean;
+  /**
+   * Shown as a tab inside another entry instead of its own menu item (My content inside Feed,
+   * Recordings inside Files, Billing inside Workspace admin...). The menu highlights the parent.
+   */
+  parent?: ModuleId;
 }
 
-/** The navigation modules from the product spec, honestly flagged. */
+/**
+ * Work space navigation (docs/navigation.md). Everyday places only; the rest is one tap away:
+ * your profile, Scan Profile, status, Saved, Settings and Help sit in the account menu at the
+ * bottom of the side bar; Notifications and Search are the header's bell and search bar;
+ * related screens are tabs of one entry (`parent`). Admin areas are the workspace owner's.
+ */
 export const MODULES: ModuleDef[] = [
   { id: 'home', label: 'Home', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
-  { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
-  { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
   { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
-  { id: 'network', label: 'SampConnect Network', icon: Globe, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
-  { id: 'content', label: 'My content', icon: LayoutGrid, built: true },
   { id: 'channels', label: 'Teams & Channels', icon: Hash, built: true },
-  { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
-  { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true },
   { id: 'meetings', label: 'Calendar & Meetings', icon: CalendarClock, built: true },
-  { id: 'recordings', label: 'Recordings', icon: Clapperboard, built: true },
-  { id: 'files', label: 'Files', icon: FolderOpen, built: true },
+  { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
   { id: 'tasks', label: 'Tasks & Approvals', icon: CheckSquare, built: true },
-  { id: 'notifications', label: 'Notifications', icon: Bell, built: true },
+  { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true },
+  { id: 'files', label: 'Files', icon: FolderOpen, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
-  { id: 'saved', label: 'Saved', icon: Bookmark, built: true },
-  { id: 'search', label: 'Universal Search', icon: Search, built: true },
-  { id: 'ai', label: 'AI Assistant', icon: Bot, built: true },
-  { id: 'analytics', label: 'Analytics', icon: ChartNoAxesCombined, built: true },
-  { id: 'insights', label: 'Analytics & Insights', icon: TrendingUp, built: true },
-  { id: 'integrations', label: 'Integrations', icon: Plug, built: true, adminOnly: true },
-  { id: 'branding', label: 'Branding', icon: Palette, built: true, adminOnly: true },
-  { id: 'billing', label: 'Billing', icon: CreditCard, built: true, adminOnly: true },
-  { id: 'admin', label: 'Administration', icon: ShieldCheck, built: true, adminOnly: true },
+  { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
+  { id: 'ai', label: 'AI Assistant', icon: Bot, built: true, ownerOnly: true },
+  { id: 'admin', label: 'Workspace admin', icon: ShieldCheck, built: true, ownerOnly: true },
   { id: 'platform', label: 'Super admin', icon: Crown, built: true, platformOnly: true },
-  { id: 'help', label: 'Help', icon: LifeBuoy, built: true },
-  { id: 'settings', label: 'Settings', icon: Settings, built: true },
+  // Tabs of the entries above.
+  {
+    id: 'content',
+    label: 'My content',
+    icon: LayoutGrid,
+    built: true,
+    hidden: true,
+    parent: 'feed',
+  },
+  {
+    id: 'recordings',
+    label: 'Recordings',
+    icon: Clapperboard,
+    built: true,
+    hidden: true,
+    parent: 'files',
+  },
+  {
+    id: 'analytics',
+    label: 'Work analytics',
+    icon: ChartNoAxesCombined,
+    built: true,
+    hidden: true,
+    parent: 'insights',
+  },
+  {
+    id: 'integrations',
+    label: 'Integrations',
+    icon: Plug,
+    built: true,
+    ownerOnly: true,
+    hidden: true,
+    parent: 'admin',
+  },
+  {
+    id: 'branding',
+    label: 'Branding',
+    icon: Palette,
+    built: true,
+    ownerOnly: true,
+    hidden: true,
+    parent: 'admin',
+  },
+  {
+    id: 'billing',
+    label: 'Billing',
+    icon: CreditCard,
+    built: true,
+    ownerOnly: true,
+    hidden: true,
+    parent: 'admin',
+  },
+  // Reached from the account menu or the header, not listed.
+  { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
+  { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
+  { id: 'notifications', label: 'Notifications', icon: Bell, built: true, hidden: true },
+  { id: 'search', label: 'Search', icon: Search, built: true, hidden: true },
+  { id: 'saved', label: 'Saved', icon: Bookmark, built: true, hidden: true },
+  { id: 'help', label: 'Help', icon: LifeBuoy, built: true, hidden: true },
+  { id: 'settings', label: 'Settings', icon: Settings, built: true, hidden: true },
 ];
 
-/** SampConnect Network space: no organization modules, only what crosses organizations. */
+/**
+ * Network space: the same everyday places plus People and Communities. No organization modules.
+ * There is no separate "SampConnect Network" entry: the Work ⇄ Network switch does that.
+ */
 export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'network-home', label: 'Home', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
-  { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
-  { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
   { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
-  { id: 'content', label: 'My content', icon: LayoutGrid, built: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
-  { id: 'insights', label: 'Analytics & Insights', icon: TrendingUp, built: true },
-  { id: 'notifications', label: 'Notifications', icon: Bell, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
-  { id: 'saved', label: 'Saved', icon: Bookmark, built: true },
-  { id: 'help', label: 'Help', icon: LifeBuoy, built: true },
-  { id: 'settings', label: 'Settings', icon: Settings, built: true },
+  { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
+  {
+    id: 'content',
+    label: 'My content',
+    icon: LayoutGrid,
+    built: true,
+    hidden: true,
+    parent: 'feed',
+  },
+  { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
+  { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
+  { id: 'notifications', label: 'Notifications', icon: Bell, built: true, hidden: true },
+  { id: 'saved', label: 'Saved', icon: Bookmark, built: true, hidden: true },
+  { id: 'help', label: 'Help', icon: LifeBuoy, built: true, hidden: true },
+  { id: 'settings', label: 'Settings', icon: Settings, built: true, hidden: true },
 ];
+
+/** The menu entry a screen belongs to (a tab's parent, else itself). */
+export function navEntryOf(id: ModuleId, list: ModuleDef[] = MODULES): ModuleId {
+  return list.find((m) => m.id === id)?.parent ?? id;
+}
+
+/** The tabs shown on top of an entry: the entry itself plus every module that names it as parent. */
+export function tabsOf(
+  id: ModuleId,
+  list: ModuleDef[],
+  allowed: (m: ModuleDef) => boolean,
+): ModuleDef[] {
+  const entry = navEntryOf(id, list);
+  const parent = list.find((m) => m.id === entry);
+  if (!parent) return [];
+  const kids = list.filter((m) => m.parent === entry && allowed(m));
+  return kids.length ? [parent, ...kids] : [];
+}

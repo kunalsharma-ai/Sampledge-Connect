@@ -2,7 +2,7 @@
 import type * as React from 'react';
 import { StatusMenu } from './status';
 import { motion } from 'motion/react';
-import { ChevronsLeft, ChevronsRight, LogOut } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { Avatar, Badge, Tooltip, cn } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import { LogoMark } from '../brand';
@@ -36,6 +36,7 @@ export function NavRail({
   userName: string;
   /** Profile photo URL, or null for initials. */
   userAvatar?: string | null;
+  /** The workspace owner: sees the owner-only admin entries. */
   isAdmin: boolean;
   unreadTotal: number;
   notificationCount?: number;
@@ -52,7 +53,7 @@ export function NavRail({
   inCall?: boolean;
 }) {
   const t = useT();
-  const modules = (override ?? MODULES).filter((m) => !m.hidden && (!m.adminOnly || isAdmin));
+  const modules = (override ?? MODULES).filter((m) => !m.hidden && (!m.ownerOnly || isAdmin));
   return (
     <motion.nav
       aria-label={t('Modules')}
@@ -85,7 +86,7 @@ export function NavRail({
                 ? unreadTotal
                 : m.id === 'notifications'
                   ? notificationCount
-                  : m.id === 'network' || m.id === 'people'
+                  : m.id === 'people'
                     ? networkBadge
                     : m.id === 'calls'
                       ? missedCalls
@@ -209,20 +210,11 @@ export function NavRail({
             expanded={expanded}
             onOpenSettings={() => onSelect('settings')}
             onOpenProfile={() => onSelect('profile')}
+            onOpenScanProfile={() => onSelect('scan-profile')}
+            onOpenSaved={() => onSelect('saved')}
+            onOpenHelp={() => onSelect('help')}
+            onSignOut={onSignOut}
           />
-          {expanded ? (
-            <>
-              <Tooltip content={t('Sign out')}>
-                <button
-                  onClick={onSignOut}
-                  aria-label={t('Sign out')}
-                  className="rounded-sm p-1.5 text-text-subtle hover:bg-surface-raised hover:text-text"
-                >
-                  <LogOut className="size-4" />
-                </button>
-              </Tooltip>
-            </>
-          ) : null}
         </div>
         <button
           onClick={onToggle}
