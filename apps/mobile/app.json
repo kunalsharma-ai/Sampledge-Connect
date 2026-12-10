@@ -47,9 +47,9 @@
         {
           "image": "./assets/splash-icon.png",
           "imageWidth": 120,
-          "backgroundColor": "#F6F8FC",
+          "backgroundColor": "#1A35A8",
           "dark": {
-            "backgroundColor": "#080F1F"
+            "backgroundColor": "#1A35A8"
           }
         }
       ],
@@ -82,6 +82,12 @@
           "cameraPermission": "SampConnect uses your camera to scan QR profile codes, for video calls and video messages.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "SampConnect uses Face ID to unlock the app when you turn on App lock."
         }
       ]
     ],

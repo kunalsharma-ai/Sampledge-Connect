@@ -13,6 +13,8 @@ import { useConversations, usePeople } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
+import { AppHeader, HeaderButton } from '../../ui/AppHeader';
+import { ConnectShortcuts } from '../../ui/ConnectShortcuts';
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -51,32 +53,26 @@ export default function Messages() {
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Text variant="title">Messages</Text>
-          <FeatureHelp id="messages" />
-        </View>
-        <View style={{ flexDirection: 'row', gap: space.xs }}>
-          <Pressable
-            onPress={() => router.push('/channels')}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Browse channels"
-            style={[styles.iconBtn, { backgroundColor: theme.colors.surfaceRaised }]}
-          >
-            <Ionicons name="compass-outline" size={20} color={theme.colors.accent} />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push('/new-conversation')}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="New conversation"
-            style={[styles.iconBtn, { backgroundColor: theme.colors.accent }]}
-          >
-            <Ionicons name="create-outline" size={20} color={theme.colors.onAccent} />
-          </Pressable>
-        </View>
-      </View>
+      <AppHeader
+        title="Connect"
+        right={
+          <>
+            <FeatureHelp id="messages" />
+            <HeaderButton
+              icon="compass-outline"
+              label="Browse channels"
+              onPress={() => router.push('/channels')}
+            />
+            <HeaderButton
+              icon="create-outline"
+              label="New conversation"
+              filled
+              onPress={() => router.push('/new-conversation')}
+            />
+          </>
+        }
+      />
+      <ConnectShortcuts />
       <ConnectivityBanner />
       <View style={styles.filters}>
         {FILTERS.map((f) => {
@@ -151,21 +147,6 @@ export default function Messages() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: space.lg,
-    paddingTop: space.lg,
-    paddingBottom: space.md,
-  },
-  iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   browse: {
     flexDirection: 'row',
     alignItems: 'center',

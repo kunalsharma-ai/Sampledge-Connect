@@ -64,7 +64,7 @@ export function NetworkHome() {
     .reduce((n, x) => n + x.unread, 0);
 
   return (
-    <Screen>
+    <Screen edges={[]}>
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 120 }}>
         <HomeHero
           name={profile?.displayName ?? 'there'}

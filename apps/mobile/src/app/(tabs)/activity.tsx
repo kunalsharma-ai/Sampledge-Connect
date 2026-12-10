@@ -107,7 +107,7 @@ export default function Activity() {
       <View style={styles.header}>
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Text variant="title">Activity</Text>
+            <Text variant="title">Notifications</Text>
             <FeatureHelp id="notifications" />
           </View>
           <Text tone="muted">
