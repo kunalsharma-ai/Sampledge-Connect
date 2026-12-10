@@ -56,6 +56,7 @@ import {
 } from '@sampledge/ui';
 import { useNet, useNetwork } from '@/lib/network';
 import { useAuth } from '@/lib/auth';
+import { AchievementsTimeline } from '../celebrations/achievements';
 import type { NetworkLinkStatus } from '@sampledge/contracts';
 import {
   useContentInsights,
@@ -1541,6 +1542,7 @@ const TIER: Record<InsightAchievement['tier'], string> = {
 };
 
 function AchievementsTab({ d }: { d: InsightsDashboard }) {
+  const { session } = useAuth();
   const earned = d.achievements.filter((a) => a.earnedAt);
   const next = d.achievements.filter((a) => !a.earnedAt);
   const r = d.records;
@@ -1552,6 +1554,10 @@ function AchievementsTab({ d }: { d: InsightsDashboard }) {
     });
   return (
     <>
+      {/* Your own achievements (added by you, milestones, birthdays): docs/celebrations.md */}
+      <div className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+        <AchievementsTimeline userId={session!.user.userId} />
+      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         {(
           [

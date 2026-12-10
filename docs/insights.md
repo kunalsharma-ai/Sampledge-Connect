@@ -46,6 +46,14 @@ presets (`GET /v1/network/insights/report?format=pdf|xlsx|csv&…`).
 - Times are bucketed in the viewer's IANA time zone (`tz` query).
 - Privacy: visitors and viewers are never named; anonymous public-page visits use a salted daily hash (no IP stored); city groups under 3 people fold into "Other"; blocked and suspended people's client events are dropped.
 
+## Sources wired in
+
+- Network: follows, connections, requests, search appearances, profile visits (signed-in and anonymous public pages).
+- Statuses: published, views, replies, likes and emoji reactions (a take-back records -1, so totals stay right), comments by others, shares to direct messages (one per person it reached).
+- Scan Profile QR cards: visits (`profile.visit`, `meta.network` qr/link/app), shares and saved contacts (`profile.link_click`), via `ScanInsightsBridge`.
+- Posts: `post.*` events from the posts feed.
+- The Achievements tab also shows your own achievements (added by you, milestones, birthdays) from Celebrations (`GET /v1/celebrations/achievements`).
+
 ## Live sync
 
 Every recorded event pings `network:changed { scope: 'insights' }` (at most every 3 s per owner)

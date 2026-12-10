@@ -591,9 +591,18 @@ export class StatusService {
       throw new AppError('VALIDATION_FAILED', "You can't like your own status");
     await this.markViewed(s, ctx.userId);
     const net = await this.network.net();
+    const before = await net.network_status_views.findOne({ statusId, viewerId: ctx.userId });
     await net.network_status_views.updateOne(
       { statusId, viewerId: ctx.userId },
       { $set: { liked } },
+    );
+    void this.insights.record(
+      insight.statusReactionChange(
+        s,
+        ctx.userId,
+        before?.liked ? 'like' : null,
+        liked ? 'like' : null,
+      ),
     );
     await this.afterEngagement(ctx, s);
     return this.one(ctx, statusId);
@@ -607,9 +616,13 @@ export class StatusService {
       throw new AppError('VALIDATION_FAILED', "You can't react to your own status");
     await this.markViewed(s, ctx.userId);
     const net = await this.network.net();
+    const before = await net.network_status_views.findOne({ statusId, viewerId: ctx.userId });
     await net.network_status_views.updateOne(
       { statusId, viewerId: ctx.userId },
       { $set: { reaction: emoji, reactedAt: emoji ? new Date() : null } },
+    );
+    void this.insights.record(
+      insight.statusReactionChange(s, ctx.userId, before?.reaction ?? null, emoji),
     );
     await this.afterEngagement(ctx, s);
     return this.one(ctx, statusId);
@@ -711,7 +724,10 @@ export class StatusService {
       }
       throw e;
     }
-    if (s.authorId !== ctx.userId) await this.markViewed(s, ctx.userId);
+    if (s.authorId !== ctx.userId) {
+      await this.markViewed(s, ctx.userId);
+      void this.insights.record(insight.statusComment(s, ctx.userId, c._id));
+    }
     // The author hears about it; so does everyone else who commented, when the author answers.
     const others =
       s.authorId === ctx.userId
@@ -795,6 +811,10 @@ export class StatusService {
           skipped.push(userId);
         }
       }
+      if (sent.length && s.authorId !== ctx.userId)
+        void this.insights.record(
+          insight.statusShare(s, ctx.userId, req.clientActionId, sent.length),
+        );
       return { sent, skipped };
     });
   }

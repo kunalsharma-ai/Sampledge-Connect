@@ -14,9 +14,10 @@ import {
   type InsightTotals,
   type InsightsDashboard,
   type NetworkLinkStatus,
+  type AchievementList,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -36,6 +37,8 @@ import { dayLabel, insightsQuery, localZone } from '../lib/insights';
 import { shareDocument } from '../lib/localFiles';
 import { devicePlatform, useApp, useWorkspace } from '../state/AppProvider';
 import { Button } from '../components/Button';
+import { AchievementItem } from '../components/Celebrations';
+import { useCelebrationState, useCelebrations } from '../state/useCelebrations';
 import { netErrorText } from '../components/NetworkBits';
 import Constants from 'expo-constants';
 import { useInNetwork, useNet } from '../state/useNetwork';
@@ -907,6 +910,36 @@ const TIER_COLORS: Record<string, [string, string]> = {
   platinum: ['#6d5bd0', '#7ee8fa'],
 };
 
+/** Your own achievements (added by you, milestones, birthdays; docs/celebrations.md). */
+function MyAchievements() {
+  const { policy } = useCelebrationState();
+  const { data } = useCelebrations<AchievementList>('/v1/celebrations/achievements', [
+    'achievements',
+  ]);
+  if (!policy.achievementsEnabled) return null;
+  const items = data?.items ?? [];
+  return (
+    <Card title="Your achievements" sub={`${items.length} on your profile`}>
+      {items.slice(0, 6).map((a) => (
+        <AchievementItem
+          key={a.id}
+          a={a}
+          policy={policy}
+          onPress={() =>
+            router.push({ pathname: '/celebrations/achievement', params: { id: a.id } })
+          }
+        />
+      ))}
+      <Button
+        title={items.length ? 'See all and add' : 'Add an achievement'}
+        kind="quiet"
+        icon="add"
+        onPress={() => router.push(items.length ? '/celebrations' : '/celebrations/achievement')}
+      />
+    </Card>
+  );
+}
+
 function Badges({ d }: { d: InsightsDashboard }) {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -914,6 +947,7 @@ function Badges({ d }: { d: InsightsDashboard }) {
   const next = d.achievements.filter((a) => !a.earnedAt);
   return (
     <>
+      <MyAchievements />
       <Card title="Earned" sub={`${earned.length} achievements`}>
         {earned.length ? (
           earned.map((a) => (
