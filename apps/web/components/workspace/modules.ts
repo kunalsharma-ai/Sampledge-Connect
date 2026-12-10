@@ -1,5 +1,6 @@
 import {
   Bell,
+  BookUser,
   CakeSlice,
   Bookmark,
   Bot,
@@ -37,6 +38,7 @@ export type ModuleId =
   | 'home'
   | 'messages'
   | 'calls'
+  | 'contacts'
   | 'channels'
   | 'projects'
   | 'client-inbox'
@@ -77,7 +79,7 @@ export interface ModuleDef {
   adminOnly?: boolean;
   /** Only platform admins (the super admin console). */
   platformOnly?: boolean;
-  /** Drawn as a coloured, eye-catching entry (Calls). */
+  /** Drawn as a coloured, eye-catching entry (Calls, Contacts). */
   highlight?: boolean;
   /**
    * Not listed in the navigation: reached another way (your profile opens from your photo or
@@ -93,6 +95,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
   { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
+  { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
   { id: 'network', label: 'SampConnect Network', icon: Globe, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   { id: 'content', label: 'My content', icon: LayoutGrid, built: true },
@@ -126,6 +129,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
   { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
+  { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   { id: 'content', label: 'My content', icon: LayoutGrid, built: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },

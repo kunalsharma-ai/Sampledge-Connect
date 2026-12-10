@@ -6,6 +6,7 @@ import type { LanguageCode } from './language.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
 import type { Call, CallRingingEvent } from './calls.js';
 import type { CallLogChangedEvent } from './call-log.js';
+import type { ContactsChangedEvent } from './contacts.js';
 import type { Ack } from './errors.js';
 import type { Meeting, MeetingReminderEvent } from './meetings.js';
 import type { Conversation } from './conversations.js';
@@ -83,6 +84,8 @@ export interface ServerToClientEvents {
   'call:ended': (call: Call) => void;
   /** Your call history changed (a call you're in started/changed/ended, or you opened, removed or cleared Calls on a device). */
   'calllog:changed': (e: CallLogChangedEvent) => void;
+  /** Your Contacts changed on one of your devices (favourites, your number's privacy). */
+  'contacts:changed': (e: ContactsChangedEvent) => void;
   /** A meeting you're invited to was created, changed, cancelled, or someone RSVP'd. */
   'meeting:upsert': (meeting: Meeting) => void;
   /** A meeting you're attending starts soon. */

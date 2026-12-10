@@ -27,6 +27,7 @@ import {
   type PersonWithRelationship,
   type Relationship,
   type Session,
+  toE164,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -547,8 +548,10 @@ export class NetworkService {
     if (req.handle && req.handle !== p.handle)
       await this.assertHandleFree(net, req.handle, ctx.userId);
     const $set: Record<string, unknown> = { updatedAt: new Date() };
-    for (const k of ['handle', 'displayName', 'headline', 'bio', 'phone'] as const)
+    for (const k of ['handle', 'displayName', 'headline', 'bio'] as const)
       if (req[k] !== undefined) $set[k] = req[k];
+    // E.164 so Contacts and phone search compare like with like (docs/contacts.md).
+    if (req.phone !== undefined) $set.phone = req.phone ? (toE164(req.phone) ?? req.phone) : null;
     if (req.privacy) $set.privacy = { ...p.privacy, ...req.privacy };
     try {
       await net.network_profiles.updateOne({ userId: ctx.userId }, { $set });
@@ -775,7 +778,10 @@ export class NetworkService {
       or.push({ email: q.toLowerCase(), 'privacy.findableByEmail': true });
     const digits = q.replace(/[^\d+]/g, '');
     if (/^\+?\d{7,15}$/.test(digits) && /^[\d\s+().-]+$/.test(q))
-      or.push({ phone: digits, 'privacy.findableByPhone': true });
+      or.push({
+        phone: { $in: [...new Set([toE164(q) ?? digits, digits])] },
+        'privacy.findableByPhone': true,
+      });
     if (term.length >= 2 && !q.includes('@')) {
       const re = new RegExp(`(^|\\s)${escapeRe(q.trim())}`, 'i');
       or.push({ displayName: re, 'privacy.discoverableByName': true });

@@ -71,10 +71,12 @@ Each part has its own audience: **Everyone**, **Connections** or **Only me**.
 | Profile photo, cover photo, headline and bio, location, social accounts | Everyone    |
 | Work (experience, certifications, featured, open to work), education    | Everyone    |
 | Websites, skills, languages, interests                                  | Everyone    |
-| Email and phone, birthday, personal details                             | Connections |
+| Email, phone number, birthday, personal details                         | Connections |
 
 "Connections" are your accepted connections in SampConnect Network, and full members of your
-organization in a workspace (guests are not connections). The birth year shows only when you
+organization in a workspace (guests are not connections). The phone number has its own audience
+(it also decides who sees your number in [Contacts](contacts.md)); profiles saved before it
+existed keep their "Email and phone" choice for it. The birth year shows only when you
 tick **Show the year**. Your mood emoji shows beside your name for everyone who sees your name.
 
 On top of that, **Who can see your full profile** is Everyone, My connections or Selected

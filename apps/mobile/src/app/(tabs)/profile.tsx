@@ -106,6 +106,13 @@ export default function ProfileTab() {
           const href = moduleHref(key);
           return href ? [{ key, title, icon, section, href }] : [];
         })),
+    {
+      key: 'contacts',
+      title: 'Contacts',
+      icon: 'book',
+      section: 'calls',
+      href: '/contacts' as Href,
+    },
     { key: 'saved', title: 'Saved', icon: 'bookmark', section: 'files', href: '/saved' },
     { key: 'help', title: 'Help', icon: 'help-buoy', section: 'settings', href: '/help' },
   ];

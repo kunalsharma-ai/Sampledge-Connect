@@ -207,6 +207,14 @@ export type ActionInput =
       body?: unknown;
       label: string;
     }
+  /** A Contacts favourite star (in order, offline too). */
+  | {
+      kind: 'contacts.act';
+      method: 'PUT';
+      path: string;
+      body?: unknown;
+      label: string;
+    }
   | {
       kind: 'net.act';
       method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -326,7 +334,8 @@ type CacheKind =
   | 'network'
   | 'inbox'
   | 'support'
-  | 'celebrations';
+  | 'celebrations'
+  | 'contacts';
 /** Things that can be created on this device before the server knows them. */
 export type LocalKind = 'task' | 'approval' | 'scheduled' | 'poll' | 'booking';
 
@@ -428,6 +437,8 @@ const targetOf = (a: ActionInput): string => {
       return 'support';
     case 'celebrations.act':
       return 'celebrations';
+    case 'contacts.act':
+      return 'contacts';
     case 'chat.act':
       return 'chatspaces';
     case 'inbox.reply':
@@ -680,6 +691,7 @@ export class WorkStore {
         case 'net.act':
         case 'support.act':
         case 'celebrations.act':
+        case 'contacts.act':
         case 'inbox.reply':
         case 'inbox.note':
           await insert(input);
@@ -1560,6 +1572,17 @@ export class WorkStore {
     )
       .map(toAction)
       .flatMap((a) => (a.input.kind === 'support.act' ? [a.input] : []));
+  }
+
+  /** Contacts stars made here and not sent yet. */
+  async pendingContacts(): Promise<Extract<ActionInput, { kind: 'contacts.act' }>[]> {
+    return (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'contacts' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    )
+      .map(toAction)
+      .flatMap((a) => (a.input.kind === 'contacts.act' ? [a.input] : []));
   }
 
   /** Wishes, reactions and other celebration changes made here and not sent yet. */

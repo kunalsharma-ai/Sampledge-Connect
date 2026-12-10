@@ -46,6 +46,13 @@ export function ConnectShortcuts() {
       href: '/calls' as Href,
       count: missedCalls,
     },
+    {
+      key: 'contacts',
+      label: 'Contacts',
+      icon: 'book',
+      section: 'calls',
+      href: '/contacts' as Href,
+    },
     ...(network
       ? [
           {
