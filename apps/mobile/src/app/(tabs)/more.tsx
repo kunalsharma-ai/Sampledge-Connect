@@ -24,10 +24,12 @@ import { MODULES } from '../../state/modules';
 import { usePlatformMe } from '../../components/PlatformBits';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { useT } from '@sampledge/i18n/react';
 
 /** Context drawer for everything that does not fit in the bottom bar. */
 export default function More() {
   const { theme } = useTheme();
+  const t = useT();
   const { session, sessionState, engineState, signOut, sessions } = useApp();
   const { selfId } = useWorkspace();
   const me = useProfile(selfId);
@@ -270,6 +272,12 @@ export default function More() {
               icon="color-palette-outline"
               title="Appearance"
               onPress={() => router.push('/settings/appearance')}
+              divider
+            />
+            <Row
+              icon="language-outline"
+              title={t('Language')}
+              onPress={() => router.push('/settings/language')}
               divider={!network}
             />
             <Row

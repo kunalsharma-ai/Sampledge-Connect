@@ -5,6 +5,7 @@ import { CheckCheck, CloudOff, ShieldCheck, Workflow } from 'lucide-react';
 import type { PublicBranding } from '@sampledge/contracts';
 import { createBrandTheme, themeToCssVars } from '@sampledge/design-tokens';
 import { Wordmark } from './brand';
+import { LanguagePicker } from './language-picker';
 
 /** The organization's name and logo in place of the product wordmark (white-label). */
 function BrandMark({ brand }: { brand: PublicBranding }) {
@@ -105,7 +106,8 @@ export function AuthShell({
           the server confirms it.
         </div>
       </section>
-      <section className="flex items-center justify-center px-5 py-12 sm:px-10">
+      <section className="relative flex items-center justify-center px-5 py-12 sm:px-10">
+        <LanguagePicker variant="pill" className="absolute end-4 top-4" />
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}

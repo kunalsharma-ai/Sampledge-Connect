@@ -14,13 +14,16 @@ import {
 import type { Conversation, Notification } from '@sampledge/contracts';
 import { PALETTES, PALETTE_IDS, THEMES, getTheme, paletteTheme } from '@sampledge/design-tokens';
 import { Avatar, Tooltip, cn, useTheme, type AppearanceChoice } from '@sampledge/ui';
+import { useT } from '@sampledge/i18n/react';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { NotificationsApi } from '@/lib/notifications';
 import { useAppearance } from '@/lib/appearance';
+import { useLanguageSync } from '@/lib/language-sync';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { LogoMark } from '../brand';
 import { conversationTitle, relativeShort } from './helpers';
 import { NOTIFICATION_KIND, actorOf } from './notifications-screen';
+import { LanguagePicker } from '../language-picker';
 
 /** A small anchored panel: closes on outside click and Escape, and returns focus. */
 function Popover({
@@ -73,7 +76,7 @@ function Popover({
           exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
           transition={{ duration: 0.16 }}
           className={cn(
-            'absolute right-0 top-full z-50 mt-2 origin-top-right rounded-xl border border-border bg-surface-raised shadow-lg outline-none',
+            'absolute end-0 top-full z-50 mt-2 origin-top-right rounded-xl border border-border bg-surface-raised shadow-lg outline-none',
             className,
           )}
         >
@@ -94,11 +97,12 @@ const MODES: { id: AppearanceChoice['mode']; label: string; icon: typeof Sun }[]
 function ModeToggle() {
   const { appearance, choose, locked } = useAppearance();
   const { theme } = useTheme();
+  const t = useT();
   const dark = theme.mode === 'dark';
-  const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  const label = dark ? t('Switch to light mode') : t('Switch to dark mode');
   if (appearance.palette === 'brand') return null;
   return (
-    <Tooltip content={locked ? 'Your organization sets the theme' : label} side="bottom">
+    <Tooltip content={locked ? t('Your organization sets the theme') : label} side="bottom">
       <button
         type="button"
         data-testid="mode-toggle"
@@ -128,20 +132,23 @@ function ThemeSwitcher() {
   const { appearance, choose, locked } = useAppearance();
   const { theme, brand } = useTheme();
   const { branding } = useOrgBranding();
+  const t = useT();
   const [open, setOpen] = React.useState(false);
   const anchor = React.useRef<HTMLButtonElement>(null);
   const shownMode = theme.mode;
   const palettes = [
     ...PALETTE_IDS.map((p) => ({
       id: p as AppearanceChoice['palette'],
-      name: PALETTES[p].name,
+      name: t(PALETTES[p].name),
       colors: THEMES[paletteTheme(p, shownMode)].colors,
     })),
     ...(brand || branding
       ? [
           {
             id: 'brand' as const,
-            name: branding?.displayName ? `${branding.displayName} brand` : 'Organization brand',
+            name: branding?.displayName
+              ? t('{name} brand', { name: branding.displayName })
+              : t('Organization brand'),
             colors: getTheme('custom-brand', brand ?? undefined).colors,
           },
         ]
@@ -150,12 +157,12 @@ function ThemeSwitcher() {
   const close = React.useCallback(() => setOpen(false), []);
   return (
     <div className="relative">
-      <Tooltip content="Theme and colours" side="bottom">
+      <Tooltip content={t('Theme and colours')} side="bottom">
         <button
           ref={anchor}
           type="button"
           data-testid="theme-switcher"
-          aria-label="Theme and colours"
+          aria-label={t('Theme and colours')}
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
           className={cn(
@@ -170,18 +177,18 @@ function ThemeSwitcher() {
         open={open}
         onClose={close}
         anchor={anchor}
-        label="Theme"
+        label={t('Theme')}
         className="w-[min(400px,calc(100vw-24px))] p-4"
       >
-        <p className="font-display text-h4 text-text">Appearance</p>
+        <p className="font-display text-h4 text-text">{t('Appearance')}</p>
         <p className="mt-0.5 text-meta text-text-subtle">
           {locked
-            ? 'Your organization sets the theme for everyone.'
-            : 'Saved to your account and synced to all your devices.'}
+            ? t('Your organization sets the theme for everyone.')
+            : t('Saved to your account and synced to all your devices.')}
         </p>
         <div
           role="radiogroup"
-          aria-label="Mode"
+          aria-label={t('Mode')}
           className="mt-3 grid grid-cols-3 gap-1 rounded-lg border border-border bg-surface-sunken p-1"
         >
           {MODES.map((m) => {
@@ -200,18 +207,20 @@ function ThemeSwitcher() {
                 )}
               >
                 <m.icon className="size-3.5" />
-                {m.label}
+                {t(m.label)}
               </button>
             );
           })}
         </div>
         <p className="mt-4 flex items-baseline justify-between text-overline uppercase text-text-subtle">
-          Colour palette
-          <span className="normal-case tracking-normal">{palettes.length} to choose from</span>
+          {t('Colour palette')}
+          <span className="normal-case tracking-normal">
+            {t('{count} to choose from', { count: palettes.length })}
+          </span>
         </p>
         <div
           role="radiogroup"
-          aria-label="Colour palette"
+          aria-label={t('Colour palette')}
           className="-mx-1 mt-2 grid max-h-[min(380px,55dvh)] grid-cols-4 gap-2 overflow-y-auto px-1 pb-1"
         >
           {palettes.map((p) => {
@@ -247,14 +256,14 @@ function ThemeSwitcher() {
                       style={{ background: c.bubbleOther }}
                     />
                     <span
-                      className="ml-auto h-1.5 w-1/2 rounded-full"
+                      className="ms-auto h-1.5 w-1/2 rounded-full"
                       style={{ background: c.accent }}
                     />
                     <span className="h-1.5 w-1/3 rounded-full" style={{ background: c.accent2 }} />
                   </span>
                   {on ? (
                     <span
-                      className="absolute right-1 top-1 flex size-4 items-center justify-center rounded-full"
+                      className="absolute end-1 top-1 flex size-4 items-center justify-center rounded-full"
                       style={{ background: c.accent, color: c.accentFg }}
                     >
                       <Check className="size-3" />
@@ -287,6 +296,7 @@ function NotificationBell({
   onOpen: (n: Notification) => void;
   onSeeAll: () => void;
 }) {
+  const t = useT();
   const [open, setOpen] = React.useState(false);
   const [filter, setFilter] = React.useState<'all' | 'unread'>('all');
   const anchor = React.useRef<HTMLButtonElement>(null);
@@ -307,16 +317,16 @@ function NotificationBell({
   );
   const where = (id: string) => {
     const c = byId.get(id);
-    if (!c) return 'a conversation';
+    if (!c) return t('a conversation');
     const title = conversationTitle(c, me, directory);
-    return c.kind === 'dm' ? 'a direct message' : c.kind === 'group' ? title : `#${title}`;
+    return c.kind === 'dm' ? t('a direct message') : c.kind === 'group' ? title : `#${title}`;
   };
   const items = (api.items ?? []).filter((n) => filter === 'all' || !n.readAt).slice(0, 12);
-  const label = count > 0 ? `Notifications, ${count} unread` : 'Notifications';
+  const label = count > 0 ? t('Notifications, {count} unread', { count }) : t('Notifications');
 
   return (
     <div className="relative">
-      <Tooltip content="Notifications" side="bottom">
+      <Tooltip content={t('Notifications')} side="bottom">
         <button
           ref={anchor}
           type="button"
@@ -342,7 +352,7 @@ function NotificationBell({
               key={`b${count}`}
               initial={reduce ? false : { scale: 0.4 }}
               animate={{ scale: 1 }}
-              className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-bg bg-danger px-1 text-[10px] font-bold leading-none text-white"
+              className="absolute -end-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-bg bg-danger px-1 text-[10px] font-bold leading-none text-white"
               aria-hidden
             >
               {count > 99 ? '99+' : count}
@@ -354,26 +364,26 @@ function NotificationBell({
         open={open}
         onClose={close}
         anchor={anchor}
-        label="Notifications"
+        label={t('Notifications')}
         className="flex max-h-[min(560px,80dvh)] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden"
       >
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-          <p className="font-display text-h4 text-text">Notifications</p>
+          <p className="font-display text-h4 text-text">{t('Notifications')}</p>
           {count > 0 ? (
             <span className="rounded-full bg-accent px-2 text-meta font-semibold text-accent-fg">
-              {count} new
+              {t('{count} new', { count })}
             </span>
           ) : null}
           <button
             type="button"
             disabled={count === 0 || !api.online}
             onClick={() => void api.markRead({ all: true })}
-            className="ml-auto flex items-center gap-1 rounded-md px-2 py-1 text-meta text-text-muted hover:bg-surface hover:text-text disabled:opacity-40"
+            className="ms-auto flex items-center gap-1 rounded-md px-2 py-1 text-meta text-text-muted hover:bg-surface hover:text-text disabled:opacity-40"
           >
-            <CheckCheck className="size-3.5" /> Mark all read
+            <CheckCheck className="size-3.5" /> {t('Mark all read')}
           </button>
         </div>
-        <div role="tablist" aria-label="Filter" className="flex gap-1 px-3 pt-2">
+        <div role="tablist" aria-label={t('Filter')} className="flex gap-1 px-3 pt-2">
           {(['all', 'unread'] as const).map((f) => (
             <button
               key={f}
@@ -386,7 +396,7 @@ function NotificationBell({
                 filter === f ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
               )}
             >
-              {f}
+              {f === 'all' ? t('All') : t('Unread')}
             </button>
           ))}
         </div>
@@ -395,11 +405,12 @@ function NotificationBell({
             <li className="px-4 py-10 text-center">
               <Bell className="mx-auto size-6 text-text-subtle" />
               <p className="mt-2 text-label text-text">
-                {filter === 'unread' ? 'You’re all caught up' : 'No notifications yet'}
+                {filter === 'unread' ? t('You’re all caught up') : t('No notifications yet')}
               </p>
               <p className="mt-1 text-meta text-text-subtle">
-                Mentions, replies, messages, connection requests, follows, tasks and approvals show
-                up here.
+                {t(
+                  'Mentions, replies, messages, connection requests, follows, tasks and approvals show up here.',
+                )}
               </p>
             </li>
           ) : (
@@ -416,19 +427,19 @@ function NotificationBell({
                       onOpen(n);
                     }}
                     className={cn(
-                      'flex w-full items-start gap-3 rounded-lg px-2.5 py-2.5 text-left transition-colors hover:bg-surface',
+                      'flex w-full items-start gap-3 rounded-lg px-2.5 py-2.5 text-start transition-colors hover:bg-surface',
                       !n.readAt && 'bg-accent-soft',
                     )}
                   >
                     <span className="relative shrink-0">
                       <Avatar name={who.name} src={who.avatar} size="sm" />
-                      <span className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full border-2 border-surface-raised bg-accent text-accent-fg">
+                      <span className="absolute -bottom-1 -end-1 flex size-4 items-center justify-center rounded-full border-2 border-surface-raised bg-accent text-accent-fg">
                         <Icon className="size-2.5" />
                       </span>
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-meta text-text-muted">
-                        <span className="font-semibold text-text">{who.name}</span> {k.verb}
+                        <span className="font-semibold text-text">{who.name}</span> {t(k.verb)}
                         {n.conversationId ? (
                           <>
                             {' '}
@@ -450,7 +461,7 @@ function NotificationBell({
                     {!n.readAt ? (
                       <span
                         className="mt-1.5 size-2 shrink-0 rounded-full bg-accent"
-                        aria-label="Unread"
+                        aria-label={t('Unread')}
                       />
                     ) : null}
                   </button>
@@ -467,7 +478,7 @@ function NotificationBell({
           }}
           className="border-t border-border px-4 py-2.5 text-label text-accent hover:bg-surface"
         >
-          See all notifications
+          {t('See all notifications')}
         </button>
       </Popover>
     </div>
@@ -498,6 +509,9 @@ export function TopBar({
   onSeeAllNotifications: () => void;
 }) {
   const { displayName } = useOrgBranding();
+  const t = useT();
+  // The language follows the account (work and personal) across devices.
+  useLanguageSync();
   return (
     <div
       role="banner"
@@ -515,28 +529,29 @@ export function TopBar({
         <span className="mx-1.5 text-text-subtle" aria-hidden>
           /
         </span>
-        <span className="text-text-muted">{section}</span>
+        <span className="text-text-muted">{t(section)}</span>
       </p>
       <button
         type="button"
         onClick={onSearch}
-        className="ml-auto hidden h-9 w-full max-w-[280px] items-center gap-2 rounded-full border border-border bg-surface-sunken px-3 text-meta text-text-subtle transition-colors hover:border-border-strong hover:text-text-muted sm:flex"
+        className="ms-auto hidden h-9 w-full max-w-[280px] items-center gap-2 rounded-full border border-border bg-surface-sunken px-3 text-meta text-text-subtle transition-colors hover:border-border-strong hover:text-text-muted sm:flex"
       >
         <Search className="size-3.5" />
-        <span className="flex-1 text-left">Search or jump to…</span>
+        <span className="flex-1 text-start">{t('Search or jump to…')}</span>
         <kbd className="rounded border border-border px-1.5 text-[10px]">⌘K</kbd>
       </button>
       <button
         type="button"
         onClick={onSearch}
-        aria-label="Search"
-        className="ml-auto flex size-9 items-center justify-center rounded-full text-text-muted hover:bg-surface-raised sm:hidden"
+        aria-label={t('Search')}
+        className="ms-auto flex size-9 items-center justify-center rounded-full text-text-muted hover:bg-surface-raised sm:hidden"
       >
         <Search className="size-[18px]" />
       </button>
       <div className="flex items-center gap-0.5">
         <ModeToggle />
         <ThemeSwitcher />
+        <LanguagePicker />
         <NotificationBell
           api={notifications}
           conversations={conversations}

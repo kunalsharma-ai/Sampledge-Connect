@@ -7,6 +7,7 @@ import { useConversations, useNotifications } from '../../state/hooks';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { alpha, fonts } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { useT } from '@sampledge/i18n/react';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 const icon =
@@ -18,6 +19,7 @@ const icon =
 /** Bottom navigation: the five destinations used most on a phone. Everything else lives under More. */
 export default function TabsLayout() {
   const { theme } = useTheme();
+  const t = useT();
   const { conversations } = useConversations();
   const unread = conversations.reduce((n, c) => n + c.unread, 0);
   const { unread: activity } = useNotifications();
@@ -71,12 +73,12 @@ export default function TabsLayout() {
       >
         <Tabs.Screen
           name="index"
-          options={{ title: 'Home', tabBarIcon: icon('home', 'home-outline') }}
+          options={{ title: t('Home'), tabBarIcon: icon('home', 'home-outline') }}
         />
         <Tabs.Screen
           name="messages"
           options={{
-            title: 'Messages',
+            title: t('Messages'),
             tabBarIcon: icon('chatbubbles', 'chatbubbles-outline'),
             tabBarBadge: badge(unread),
           }}
@@ -84,7 +86,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="inbox"
           options={{
-            title: 'Client Inbox',
+            title: t('Client Inbox'),
             tabBarIcon: icon('mail', 'mail-outline'),
             href: network ? null : undefined,
           }}
@@ -92,7 +94,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="people"
           options={{
-            title: 'People',
+            title: t('People'),
             tabBarIcon: icon('people', 'people-outline'),
             tabBarBadge: badge(requests.data?.incoming.length ?? 0),
             href: network ? undefined : null,
@@ -101,14 +103,14 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="activity"
           options={{
-            title: 'Activity',
+            title: t('Activity'),
             tabBarIcon: icon('notifications', 'notifications-outline'),
             tabBarBadge: badge(activity),
           }}
         />
         <Tabs.Screen
           name="more"
-          options={{ title: 'More', tabBarIcon: icon('grid', 'grid-outline') }}
+          options={{ title: t('More'), tabBarIcon: icon('grid', 'grid-outline') }}
         />
       </Tabs>
     </TopInsetHandled.Provider>

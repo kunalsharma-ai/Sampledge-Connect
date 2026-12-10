@@ -4,6 +4,8 @@ import {
   ERROR_CODES,
   type Appearance,
   type AppearanceState,
+  type LanguageCode,
+  type LanguageState,
   type NetworkSignupRequest,
   type AdminOverview,
   type AuditPage,
@@ -261,6 +263,9 @@ export interface ApiTransport {
   /** Your app palette and light/dark mode, synced across devices (null until chosen). */
   getAppearance(): Promise<AppearanceState>;
   setAppearance(a: Appearance): Promise<AppearanceState>;
+  /** Your app language, synced across devices (null: follow each device). */
+  getLanguage(): Promise<LanguageState>;
+  setLanguage(language: LanguageCode | null): Promise<LanguageState>;
   /** Owners and admins: the default theme and which themes people may choose. */
   setChatThemePolicy(policy: ChatThemePolicy): Promise<ChatThemeState>;
   /** The organization's message editing rules and what they mean for you. */
@@ -769,6 +774,14 @@ export class HttpTransport implements ApiTransport {
 
   setAppearance(a: Appearance): Promise<AppearanceState> {
     return this.request('PUT', '/v1/me/appearance', a);
+  }
+
+  getLanguage(): Promise<LanguageState> {
+    return this.request('GET', '/v1/me/language', undefined);
+  }
+
+  setLanguage(language: LanguageCode | null): Promise<LanguageState> {
+    return this.request('PUT', '/v1/me/language', { language });
   }
 
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState> {
@@ -1754,6 +1767,8 @@ export class NoServerTransport implements ApiTransport {
   getChatTheme = async (): Promise<ChatThemeState> => this.fail();
   getAppearance = async (): Promise<AppearanceState> => this.fail();
   setAppearance = async (): Promise<AppearanceState> => this.fail();
+  getLanguage = async (): Promise<LanguageState> => this.fail();
+  setLanguage = async (): Promise<LanguageState> => this.fail();
   setChatTheme = async (): Promise<ChatThemeState> => this.fail();
   setChatThemePolicy = async (): Promise<ChatThemeState> => this.fail();
   getMessageEditing = async (): Promise<MessageEditingState> => this.fail();

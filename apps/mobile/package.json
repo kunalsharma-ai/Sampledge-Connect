@@ -13,6 +13,7 @@
     "@react-native-community/netinfo": "12.0.1",
     "@sampledge/contracts": "workspace:*",
     "@sampledge/design-tokens": "workspace:*",
+    "@sampledge/i18n": "workspace:*",
     "expo": "~58.0.26",
     "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",

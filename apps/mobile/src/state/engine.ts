@@ -23,6 +23,7 @@ import {
   type ChatThemePolicy,
   type ChatThemeState,
   type Appearance,
+  type LanguageCode,
   DEFAULT_MESSAGE_EDITING_STATE,
   type EditPollRequest,
   type UpdateApprovalRequest,
@@ -200,6 +201,7 @@ const HOURS_KEY = 'workingHours';
 const THEME_KEY = 'chatTheme';
 /** Settings key for the server's copy of your app palette and light/dark mode. */
 const APPEARANCE_KEY = 'appearance';
+const LANGUAGE_KEY = 'language';
 /** Settings key for the organization's message editing rules (docs/editing.md). */
 const EDITING_KEY = 'messageEditing';
 const GREETING_KEY = 'greetingPolicy';
@@ -265,6 +267,11 @@ export class ConnectEngine {
     chatTheme: ChatThemeState;
     /** Your app palette or light/dark mode changed here or on another device. */
     appearance: Appearance | null;
+    /**
+     * The account's app language: `live` when picked on another device just now (null there
+     * means "follow each device"); otherwise the saved copy read at sign-in or reconnect.
+     */
+    language: { language: LanguageCode | null; live: boolean };
     /** The organization's message editing rules, or what your role may do, changed. */
     messageEditing: MessageEditingState;
     /** The organization's greeting card rules changed. */
@@ -400,6 +407,7 @@ export class ConnectEngine {
           () => void this.refreshChatTheme().catch(() => undefined),
         ),
         this.realtime.events.on('appearance', (e) => void this.receiveAppearance(e.appearance)),
+        this.realtime.events.on('language', (e) => void this.receiveLanguage(e.language, true)),
         this.realtime.events.on('meetingsChanged', (e) => {
           if (e.area === 'working_hours') void this.refreshWorkingHours().catch(() => undefined);
           if (e.area === 'call_background')
@@ -1515,6 +1523,12 @@ export class ConnectEngine {
           JSON.stringify((await this.api.setAppearance(i.appearance)).appearance),
         );
         break;
+      case 'language.set':
+        await this.store.setSetting(
+          LANGUAGE_KEY,
+          JSON.stringify((await this.api.setLanguage(i.language)).language),
+        );
+        break;
       case 'theme.set':
         await this.store.setSetting(
           THEME_KEY,
@@ -1721,6 +1735,7 @@ export class ConnectEngine {
   refreshWork(): Promise<void> {
     if (!this.online) return Promise.resolve();
     void this.refreshAppearance().catch(() => undefined);
+    void this.refreshLanguage().catch(() => undefined);
     if (this.inNetwork)
       // Only saved messages exist in the network; the rest is organization-only.
       return this.listBookmarks().then(
@@ -2592,6 +2607,39 @@ export class ConnectEngine {
 
   private async emitAppearance(): Promise<void> {
     this.events.emit('appearance', await this.getAppearance());
+  }
+
+  /**
+   * Your app language on the account: what you picked here and haven't sent yet wins.
+   * undefined = never chosen on the account (null = chosen to follow each device).
+   */
+  async getLanguage(): Promise<LanguageCode | null | undefined> {
+    const pending = await this.store.work.pendingLanguage();
+    if (pending) return pending.language;
+    const raw = await this.store.getSetting(LANGUAGE_KEY);
+    try {
+      return raw ? (JSON.parse(raw) as LanguageCode | null) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Saves a language to the account. Works offline; follows you to every device. */
+  async setLanguage(language: LanguageCode | null): Promise<void> {
+    if (this.session.state === 'demo')
+      await this.store.setSetting(LANGUAGE_KEY, JSON.stringify(language));
+    else await this.queue({ kind: 'language.set', language });
+  }
+
+  private async refreshLanguage(): Promise<void> {
+    if (await this.store.work.pendingLanguage()) return;
+    const r = await this.api.getLanguage();
+    await this.receiveLanguage(r.language, false);
+  }
+
+  private async receiveLanguage(language: LanguageCode | null, live: boolean): Promise<void> {
+    await this.store.setSetting(LANGUAGE_KEY, JSON.stringify(language));
+    this.events.emit('language', { language, live });
   }
 
   private async refreshChatTheme(): Promise<void> {

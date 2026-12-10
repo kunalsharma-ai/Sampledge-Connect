@@ -8,6 +8,7 @@ import { motion as tokens } from '@sampledge/design-tokens';
 import { LogoMark } from '../brand';
 import { OrgLogo } from '@/lib/org-branding';
 import { MODULES, type ModuleDef, type ModuleId } from './modules';
+import { useT } from '@sampledge/i18n/react';
 
 export function NavRail({
   active,
@@ -44,13 +45,14 @@ export function NavRail({
   /** Requests waiting in the network (shown on its entry). */
   networkBadge?: number;
 }) {
+  const t = useT();
   const modules = (override ?? MODULES).filter((m) => !m.adminOnly || isAdmin);
   return (
     <motion.nav
-      aria-label="Modules"
+      aria-label={t('Modules')}
       animate={{ width: expanded ? 240 : 72 }}
       transition={tokens.spring.gentle}
-      className="relative z-20 hidden h-full shrink-0 flex-col border-r border-border bg-surface-glass backdrop-blur-xl md:flex"
+      className="relative z-20 hidden h-full shrink-0 flex-col border-e border-border bg-surface-glass backdrop-blur-xl md:flex"
     >
       <div className="flex h-[60px] items-center gap-3 px-[18px]">
         <OrgLogo
@@ -61,7 +63,7 @@ export function NavRail({
           <div className="min-w-0">
             <p className="truncate text-label text-text">{tenantName}</p>
             <p className="text-meta text-text-subtle">
-              {override ? 'Across organizations' : 'Workspace'}
+              {override ? t('Across organizations') : t('Workspace')}
             </p>
           </div>
         ) : null}
@@ -94,7 +96,7 @@ export function NavRail({
                 {isActive ? (
                   <motion.span
                     layoutId="nav-active"
-                    className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-accent"
+                    className="absolute start-0 top-2 bottom-2 w-[3px] rounded-full bg-accent"
                     transition={tokens.spring.gentle}
                   />
                 ) : null}
@@ -107,8 +109,8 @@ export function NavRail({
                 />
                 {expanded ? (
                   <>
-                    <span className={cn('flex-1 truncate text-left', !m.built && 'opacity-70')}>
-                      {m.label}
+                    <span className={cn('flex-1 truncate text-start', !m.built && 'opacity-70')}>
+                      {t(m.label)}
                     </span>
                     {count > 0 ? (
                       <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-fg">
@@ -116,12 +118,12 @@ export function NavRail({
                       </span>
                     ) : !m.built ? (
                       <Badge tone="planned" className="px-1.5 text-[10px]">
-                        Planned
+                        {t('Planned')}
                       </Badge>
                     ) : null}
                   </>
                 ) : count > 0 ? (
-                  <span className="absolute right-2 top-2 size-2 rounded-full bg-accent" />
+                  <span className="absolute end-2 top-2 size-2 rounded-full bg-accent" />
                 ) : null}
               </button>
             );
@@ -130,7 +132,9 @@ export function NavRail({
                 {expanded ? (
                   item
                 ) : (
-                  <Tooltip content={m.built ? m.label : `${m.label} · Planned`}>{item}</Tooltip>
+                  <Tooltip content={m.built ? t(m.label) : `${t(m.label)} · ${t('Planned')}`}>
+                    {item}
+                  </Tooltip>
                 )}
               </li>
             );
@@ -147,10 +151,10 @@ export function NavRail({
           />
           {expanded ? (
             <>
-              <Tooltip content="Sign out">
+              <Tooltip content={t('Sign out')}>
                 <button
                   onClick={onSignOut}
-                  aria-label="Sign out"
+                  aria-label={t('Sign out')}
                   className="rounded-sm p-1.5 text-text-subtle hover:bg-surface-raised hover:text-text"
                 >
                   <LogOut className="size-4" />
@@ -161,10 +165,14 @@ export function NavRail({
         </div>
         <button
           onClick={onToggle}
-          aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+          aria-label={expanded ? t('Collapse sidebar') : t('Expand sidebar')}
           className="flex h-8 items-center justify-center rounded-md text-text-subtle hover:bg-surface-raised hover:text-text"
         >
-          {expanded ? <ChevronsLeft className="size-4" /> : <ChevronsRight className="size-4" />}
+          {expanded ? (
+            <ChevronsLeft className="size-4 rtl:-scale-x-100" />
+          ) : (
+            <ChevronsRight className="size-4 rtl:-scale-x-100" />
+          )}
         </button>
       </div>
     </motion.nav>

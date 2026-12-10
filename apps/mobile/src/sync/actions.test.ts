@@ -6,6 +6,7 @@ import {
 } from '@sampledge/contracts';
 import type {
   Appearance,
+  LanguageCode,
   ChatThemeId,
   ChatThemePolicy,
   CallAppearance,
@@ -116,6 +117,7 @@ async function setup(opts: { network?: boolean } = {}) {
       days: [{ day: 1, start: '09:00', end: '17:30' }],
     } as WorkingHours,
     appearance: null as Appearance | null,
+    language: null as LanguageCode | null,
     theme: { themeId: null, policy: { defaultThemeId: 'default', allowed: null } } as {
       themeId: ChatThemeId | null;
       policy: ChatThemePolicy;
@@ -264,6 +266,12 @@ async function setup(opts: { network?: boolean } = {}) {
       step(`setAppearance ${a.palette}/${a.mode}`);
       server.appearance = a;
       return { appearance: a };
+    },
+    getLanguage: async () => ({ language: server.language }),
+    setLanguage: async (language: LanguageCode | null) => {
+      step(`setLanguage ${language}`);
+      server.language = language;
+      return { language };
     },
     getChatTheme: async () => {
       step('listChatTheme');
@@ -1301,6 +1309,26 @@ describe('appearance offline and across devices', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(await t.engine.getAppearance()).toEqual({ palette: 'emerald', mode: 'system' });
     expect(seen).toContainEqual({ palette: 'emerald', mode: 'system' });
+  });
+});
+
+describe('language offline and across devices', () => {
+  it('queues picks offline (latest wins), sends one, and follows other devices live', async () => {
+    const t = await setup();
+    await t.online();
+    expect(await t.engine.getLanguage()).toBeNull(); // the account has none yet
+    t.engine.setNetworkUp(false);
+    await t.engine.setLanguage('ta');
+    await t.engine.setLanguage('hi');
+    expect(await t.engine.getLanguage()).toBe('hi');
+    await t.online();
+    expect(t.calls.filter((c) => c.startsWith('setLanguage'))).toEqual(['setLanguage hi']);
+    const seen: unknown[] = [];
+    t.engine.events.on('language', (e) => seen.push(e));
+    t.rt.events.emit('language', { language: 'ar' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await t.engine.getLanguage()).toBe('ar');
+    expect(seen).toContainEqual({ language: 'ar', live: true });
   });
 });
 

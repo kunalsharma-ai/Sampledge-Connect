@@ -1,6 +1,7 @@
 import type { InboxChangedEvent } from './client-inbox.js';
 import type { ChatThemeId } from './chat-themes.js';
 import type { Appearance } from './appearance.js';
+import type { LanguageCode } from './language.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
 import type { Call, CallRingingEvent } from './calls.js';
 import type { Ack } from './errors.js';
@@ -116,6 +117,8 @@ export interface ServerToClientEvents {
   'chat-theme:changed': (e: { themeId: ChatThemeId | null }) => void;
   /** The person changed their app appearance (palette, light/dark) on another device. */
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
+  /** You picked an app language on one of your devices (null: follow each device). */
+  'language:changed': (e: { language: LanguageCode | null }) => void;
   /**
    * A booking page you host (or hosted until now) was created, changed or deleted, by you on
    * another device or by a co-host. `page` is null when it was deleted; a page whose hostIds no

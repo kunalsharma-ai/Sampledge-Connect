@@ -3,6 +3,7 @@ import * as React from 'react';
 import { MotionConfig } from 'motion/react';
 import { ThemeProvider, ToastProvider, TooltipProvider } from '@sampledge/ui';
 import { AuthProvider } from '@/lib/auth';
+import { WebI18nProvider } from '@/lib/i18n';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
@@ -13,13 +14,15 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, []);
   return (
     <MotionConfig reducedMotion="user">
-      <ThemeProvider>
-        <TooltipProvider delayDuration={250}>
-          <ToastProvider>
-            <AuthProvider>{children}</AuthProvider>
-          </ToastProvider>
-        </TooltipProvider>
-      </ThemeProvider>
+      <WebI18nProvider>
+        <ThemeProvider>
+          <TooltipProvider delayDuration={250}>
+            <ToastProvider>
+              <AuthProvider>{children}</AuthProvider>
+            </ToastProvider>
+          </TooltipProvider>
+        </ThemeProvider>
+      </WebI18nProvider>
     </MotionConfig>
   );
 }
