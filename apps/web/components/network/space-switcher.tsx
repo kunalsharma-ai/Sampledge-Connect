@@ -9,7 +9,14 @@ import { useAuth } from '@/lib/auth';
  * your cross-organization connections, statuses and communities. Each has its own offline
  * cache on this device and keeps syncing.
  */
-export function SpaceSwitcher({ expanded }: { expanded: boolean }) {
+export function SpaceSwitcher({
+  expanded,
+  className,
+}: {
+  expanded: boolean;
+  /** Replaces the side-bar spacing (the phone-size More sheet uses its own). */
+  className?: string;
+}) {
   const auth = useAuth();
   const { toast } = useToast();
   const [busy, setBusy] = React.useState(false);
@@ -42,7 +49,8 @@ export function SpaceSwitcher({ expanded }: { expanded: boolean }) {
   return (
     <div
       className={cn(
-        'mx-3 mb-1 flex rounded-md border border-border bg-surface p-0.5',
+        'flex rounded-md border border-border bg-surface p-0.5',
+        className ?? 'mx-3 mb-1',
         expanded ? '' : 'flex-col',
       )}
     >

@@ -1919,6 +1919,10 @@ function MobileNav({
             className="absolute inset-x-2 bottom-[72px] grid max-h-[70dvh] grid-cols-3 gap-1 overflow-y-auto rounded-xl border border-border bg-surface-raised p-2 shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Below 768 px there is no side bar: the Work ⇄ Network switch lives here. */}
+            <div className="col-span-3 mb-1" data-testid="mobile-space-switcher">
+              <SpaceSwitcher expanded className="py-0.5" />
+            </div>
             <button
               onClick={() => {
                 setMore(false);
