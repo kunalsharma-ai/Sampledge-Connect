@@ -631,6 +631,30 @@ export const FEATURE_HELP = [
     related: ['network-people', 'communities', 'status-updates'],
   },
   {
+    id: 'insights',
+    title: 'Analytics & Insights',
+    category: 'network',
+    audience: 'everyone',
+    summary: 'See how your profile, statuses and posts perform, and how your audience grows.',
+    what: 'Your personal dashboard: followers gained and lost, profile visits, impressions, reach, likes, comments, shares, saves, status views, engagement rate, your best content, where your audience is, achievements, and comparisons with the previous period. Download it as PDF, Excel or CSV.',
+    why: 'Understand what works and when your audience is active, without needing other apps. Every number comes from real activity in SampConnect.',
+    where: {
+      web: 'SampConnect Network > Analytics & Insights in the left navigation.',
+      mobile: 'SampConnect Network > More > Analytics & Insights.',
+    },
+    how: [
+      'Pick a period such as This month or Last 30 days, or set a custom range.',
+      'Each figure shows the change against the previous period: green is up, red is down.',
+      'Open a status or post in Best content to see its own performance over time.',
+      'Use Download to get a PDF, Excel or CSV report for any period.',
+    ],
+    tips: [
+      'Visitors are never named, and locations come only from what people show publicly.',
+      'Open "How we count" to see how each figure is calculated.',
+    ],
+    related: ['network', 'status-updates', 'network-people'],
+  },
+  {
     id: 'network-people',
     title: 'People and connections',
     category: 'network',

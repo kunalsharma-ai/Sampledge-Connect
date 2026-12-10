@@ -3,6 +3,9 @@ import { BlurView } from 'expo-blur';
 import { Tabs } from 'expo-router/tabs';
 import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
 import { useConversations, useNotifications } from '../../state/hooks';
+import { useEffect } from 'react';
+import { setInsightSender } from '../../lib/insights';
+import { useWorkspace } from '../../state/AppProvider';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { alpha, fonts } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -24,6 +27,13 @@ export default function TabsLayout() {
   // SampConnect Network has People in place of the Client Inbox.
   const network = useInNetwork();
   const requests = useNet<{ incoming: unknown[] }>(network ? '/v1/network/requests' : null);
+  // Insights events (what the screen saw) go out with the network session.
+  const { engine } = useWorkspace();
+  useEffect(() => {
+    if (!network) return;
+    setInsightSender((events) => engine.sendInsightEvents(events));
+    return () => setInsightSender(null);
+  }, [engine, network]);
   return (
     <Tabs
       screenOptions={{

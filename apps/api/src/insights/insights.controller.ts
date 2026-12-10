@@ -15,18 +15,14 @@ import { InsightReportQuerySchema } from '@sampledge/contracts';
 import { parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
-import { NetworkTenant } from '../network/network-tenant.js';
 import { InsightsService } from './insights.service.js';
 import { sheetsOf, toCsv, toPdf, toXlsx } from './report.js';
 
-/** Analytics & Insights for the signed-in person (network sessions; docs/insights.md). */
+/** Analytics & Insights for the signed-in person, in personal and work accounts (docs/insights.md). */
 @Controller('v1/network/insights')
 @UseGuards(AuthGuard)
 export class InsightsController {
-  constructor(
-    private readonly insights: InsightsService,
-    private readonly network: NetworkTenant,
-  ) {}
+  constructor(private readonly insights: InsightsService) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
@@ -57,8 +53,8 @@ export class InsightsController {
   async report(@Ctx() ctx: TenantContext, @Query() q: unknown, @Res() res: Response) {
     const { format } = parse(InsightReportQuerySchema, q);
     const d = await this.insights.dashboard(ctx, q);
-    const net = await this.network.scoped();
-    const me = await net.network_profiles.findOne({ userId: ctx.userId });
+    const { net, ownerId } = await this.insights.ownerFor(ctx);
+    const me = await net.network_profiles.findOne({ userId: ownerId });
     const name = me ? `${me.displayName} (@${me.handle})` : 'Me';
     const base = `sampconnect-insights-${d.range.from}-to-${d.range.to}`;
     if (format === 'csv')

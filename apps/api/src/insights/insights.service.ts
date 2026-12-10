@@ -22,7 +22,7 @@ import {
   type InsightTotals,
   type InsightsDashboard,
 } from '@sampledge/contracts';
-import { AppError, forbidden, notFound, parse } from '../common/errors.js';
+import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { InsightEventDoc } from '../database/documents.js';
 import type { ScopedDb } from '../database/tenant-db.js';
@@ -222,21 +222,43 @@ export class InsightsService {
     if (!ownerId || this.pendingEmit.has(ownerId)) return;
     const t = setTimeout(() => {
       this.pendingEmit.delete(ownerId);
-      void this.network
-        .id()
-        .then((tenantId) =>
-          this.realtime.toUser(tenantId, ownerId, 'network:changed', { scope: 'insights' }),
-        )
-        .catch(() => undefined);
+      void (async () => {
+        const tenantId = await this.network.id();
+        const e = { scope: 'insights' as const };
+        this.realtime.toUser(tenantId, ownerId, 'network:changed', e);
+        // The same person signed in with their linked work account sees it live too.
+        const net = await this.network.scoped();
+        const p = await net.network_profiles.findOne(
+          { userId: ownerId },
+          { projection: { homeTenantId: 1, homeUserId: 1 } },
+        );
+        if (p?.homeTenantId && p.homeUserId)
+          this.realtime.toUser(p.homeTenantId, p.homeUserId, 'network:changed', e);
+      })().catch(() => undefined);
     }, EMIT_EVERY_MS);
     t.unref?.();
     this.pendingEmit.set(ownerId, t);
   }
 
-  private async assertNetwork(ctx: TenantContext): Promise<ScopedDb> {
-    if (!(await this.network.isNetwork(ctx.tenantId)))
-      throw forbidden('Open SampConnect Network to see your insights');
-    return this.network.scoped();
+  /**
+   * Insights belong to the person's SampConnect Network identity. A personal (network)
+   * session is that identity; a work session uses the network profile it is linked to,
+   * so the same numbers show in both accounts.
+   */
+  async ownerFor(ctx: TenantContext): Promise<{ net: ScopedDb; ownerId: string }> {
+    const net = await this.network.scoped();
+    if (await this.network.isNetwork(ctx.tenantId)) return { net, ownerId: ctx.userId };
+    const linked = await net.network_profiles.findOne(
+      { homeTenantId: ctx.tenantId, homeUserId: ctx.userId },
+      { projection: { userId: 1, suspendedAt: 1 } },
+    );
+    if (!linked || linked.suspendedAt)
+      throw new AppError(
+        'FORBIDDEN',
+        'Join SampConnect Network from your work account to see your insights',
+        { reason: 'not_linked' },
+      );
+    return { net, ownerId: linked.userId };
   }
 
   /** People blocked either way, and suspended people. */
@@ -258,10 +280,10 @@ export class InsightsService {
     ctx: TenantContext,
     input: unknown,
   ): Promise<{ accepted: number; ignored: number }> {
-    const net = await this.assertNetwork(ctx);
+    const { net, ownerId: meId } = await this.ownerFor(ctx);
     const { events } = parse(ClientInsightBatchSchema, input);
     const now = Date.now();
-    const hidden = await this.hiddenFor(net, ctx.userId);
+    const hidden = await this.hiddenFor(net, meId);
     const owners = new Map<string, { ownerId: string; visible: boolean } | null>();
 
     // Resolve each subject once.
@@ -285,7 +307,7 @@ export class InsightsService {
       }
       const resolver = this.resolvers.get(type);
       if (!resolver) continue;
-      const found = await resolver.load(ids, ctx.userId);
+      const found = await resolver.load(ids, meId);
       for (const [id, info] of found)
         owners.set(`${type}:${id}`, {
           ownerId: info.ownerId,
@@ -302,7 +324,7 @@ export class InsightsService {
         (e.kind.startsWith('status.') && e.subjectType === 'status') ||
         (e.kind.startsWith('profile.') && e.subjectType === 'profile');
       // Your own views of your own things don't count.
-      if (!o || !o.visible || !kindFits || o.ownerId === ctx.userId) {
+      if (!o || !o.visible || !kindFits || o.ownerId === meId) {
         ignored++;
         continue;
       }
@@ -311,10 +333,10 @@ export class InsightsService {
       out.push({
         kind: e.kind,
         ownerId: o.ownerId,
-        actorId: ctx.userId,
+        actorId: meId,
         subjectType: e.subjectType,
         subjectId: e.subjectId,
-        key: `c:${ctx.userId}:${e.clientEventId}`,
+        key: `c:${meId}:${e.clientEventId}`,
         value: e.kind === 'post.video_watch' ? Math.round(e.value ?? 0) : 1,
         meta: e.link ? { link: e.link, ...(e.network ? { network: e.network } : {}) } : null,
         at: clamped,
@@ -340,10 +362,9 @@ export class InsightsService {
   }
 
   async dashboard(ctx: TenantContext, input: unknown): Promise<InsightsDashboard> {
-    const net = await this.assertNetwork(ctx);
+    const { net, ownerId: owner } = await this.ownerFor(ctx);
     const { q, range } = this.query(input);
     const tz = q.tz;
-    const owner = ctx.userId;
     const spanStart = startOfDayIn(range.compareFrom, tz);
     const curStart = startOfDayIn(range.from, tz);
     const end = startOfDayIn(addDays(range.to, 1), tz);
@@ -1000,16 +1021,17 @@ export class InsightsService {
     subjectId: string,
     input: unknown,
   ): Promise<InsightContentDetail> {
-    const net = await this.assertNetwork(ctx);
+    const { net, ownerId: meId } = await this.ownerFor(ctx);
     if (subjectType !== 'post' && subjectType !== 'status') throw notFound('Content');
     const { q } = this.query(input);
     const tz = q.tz;
     const s = await net.insight_subjects.findOne({ subjectType, subjectId });
     // Only the owner sees an item's insights.
-    if (!s || s.ownerId !== ctx.userId) throw notFound('Content');
+    if (!s || s.ownerId !== meId) throw notFound('Content');
     const opts = { maxTimeMS: MAX_MS };
-    const match = { ownerId: ctx.userId, subjectId };
-    const hourly = Date.now() - s.createdAt.getTime() < 3 * 86_400_000;
+    const match = { ownerId: meId, subjectId };
+    // Statuses live a day or a few: always by hour. Posts: by hour while new, then by day.
+    const hourly = subjectType === 'status' || Date.now() - s.createdAt.getTime() < 3 * 86_400_000;
     const fmt = hourly ? '%Y-%m-%dT%H:00' : '%Y-%m-%d';
     const [kinds, timeline, reach, reactions, actors] = await Promise.all([
       net.insight_events
@@ -1067,7 +1089,7 @@ export class InsightsService {
             {
               $match: {
                 ...match,
-                actorId: { $nin: [null, ctx.userId] },
+                actorId: { $nin: [null, meId] },
                 kind: { $in: [...ENGAGEMENT_KINDS, 'post.view', 'status.view'] },
               },
             },
@@ -1088,7 +1110,7 @@ export class InsightsService {
       if ((ENGAGEMENT_KINDS as string[]).includes(r._id.k)) p.engagements += r.v;
       points.set(r._id.t, p);
     }
-    const seg = await this.audience(net, ctx.userId, 0, [], actors);
+    const seg = await this.audience(net, meId, 0, [], actors);
     return {
       tz,
       generatedAt: new Date().toISOString(),
@@ -1168,6 +1190,7 @@ function totalsOf(
     reactions: sum(m, REACTION_KINDS),
     comments: sum(m, COMMENT_KINDS),
     replies: sum(m, REPLY_KINDS),
+    commentsAndReplies: sum(m, [...COMMENT_KINDS, ...REPLY_KINDS]),
     shares: sum(m, SHARE_KINDS),
     reposts: sum(m, ['post.repost', 'post.quote']),
     saves: m.get('post.save') ?? 0,

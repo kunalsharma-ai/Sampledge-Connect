@@ -44,6 +44,7 @@ const SUMMARY: [keyof InsightTotals, string][] = [
   ['reactions', 'Likes & reactions'],
   ['comments', 'Comments'],
   ['replies', 'Replies'],
+  ['commentsAndReplies', 'Comments & replies'],
   ['shares', 'Shares & reposts'],
   ['saves', 'Saves'],
   ['linkClicks', 'Link clicks'],

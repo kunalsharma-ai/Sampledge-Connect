@@ -437,6 +437,8 @@ export interface InsightTotals {
   reactions: number;
   comments: number;
   replies: number;
+  /** Comments plus replies (including private replies to statuses). */
+  commentsAndReplies: number;
   /** Shares, reposts and quote posts. */
   shares: number;
   reposts: number;

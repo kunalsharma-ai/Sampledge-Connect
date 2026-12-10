@@ -53,6 +53,7 @@ let work: Session;
 let ana: Session; // the person whose insights we check
 let ben: Session;
 let cara: Session;
+let dev: Session; // a work account that never joined the network
 let statusId: string;
 
 beforeAll(async () => {
@@ -64,6 +65,7 @@ beforeAll(async () => {
   ana = await link(t.session);
   ben = await link(b);
   cara = await link(c);
+  dev = await inviteAndLogin(h, t.session, t.slug, 'Dev Insight');
 }, 60_000);
 
 afterAll(async () => {
@@ -71,9 +73,14 @@ afterAll(async () => {
 });
 
 describe('Analytics & Insights', () => {
-  it('is only for SampConnect Network sessions', async () => {
-    const r = await api(h, 'GET', '/v1/network/insights', { token: work.accessToken });
+  it('works in the personal space and in a linked work account, not before joining', async () => {
+    const r = await api<{ details?: { reason?: string } }>(h, 'GET', '/v1/network/insights', {
+      token: dev.accessToken,
+    });
     expect(r.status).toBe(403);
+    expect(JSON.stringify(r.body)).toContain('not_linked');
+    // The work account reads the network profile it is linked to.
+    expect((await dash(work)).totals).toEqual((await dash(ana)).totals);
     const empty = await dash(ana);
     expect(empty.totals.followers).toBe(0);
     expect(empty.totals.engagementRate).toBeNull();
@@ -84,6 +91,9 @@ describe('Analytics & Insights', () => {
   it('records followers gained and lost, live on every device', async () => {
     const sock = await connect(h, ana.accessToken);
     const live = nextEvent(sock, 'network:changed', (e) => e.scope === 'insights', 8000);
+    // The same person's work-account devices refresh too.
+    const workSock = await connect(h, work.accessToken);
+    const workLive = nextEvent(workSock, 'network:changed', (e) => e.scope === 'insights', 8000);
     for (const s of [ben, cara])
       expect(
         (
@@ -98,9 +108,12 @@ describe('Analytics & Insights', () => {
       token: cara.accessToken,
     });
     await live;
+    await workLive;
     sock.close();
+    workSock.close();
     await new Promise((r) => setTimeout(r, 200));
     const d = await dash(ana);
+    expect((await dash(work)).totals.followers).toBe(1);
     expect(d.totals).toMatchObject({
       followers: 1,
       followersGained: 2,

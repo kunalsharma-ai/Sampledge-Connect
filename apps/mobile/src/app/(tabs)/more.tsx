@@ -93,7 +93,7 @@ export default function More() {
             'tasks',
           ],
         },
-        { title: 'Discover', keys: ['search', 'ai', 'analytics'] },
+        { title: 'Discover', keys: ['search', 'ai', 'insights', 'analytics'] },
         { title: 'Workspace', keys: ['integrations', 'admin', ...(platform ? ['platform'] : [])] },
       ];
 
@@ -173,6 +173,12 @@ export default function More() {
             </Text>
             <Glass>
               <Row icon="people-outline" title="People" onPress={() => router.push('/people')} />
+              <Row
+                icon="trending-up-outline"
+                title="Analytics & Insights"
+                onPress={() => router.push('/insights')}
+                divider
+              />
               <Row
                 icon="person-add-outline"
                 title="Invite someone"
