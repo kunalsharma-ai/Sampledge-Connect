@@ -188,7 +188,7 @@ export function StatusMenu({
               type="button"
               onClick={openMine}
               data-testid="my-name-button"
-              className="block max-w-full truncate text-left text-label text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="block min-h-[24px] max-w-full truncate text-left text-label text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {userName}
             </button>
@@ -198,7 +198,7 @@ export function StatusMenu({
               aria-expanded={open}
               aria-haspopup="menu"
               data-testid="status-button"
-              className="flex max-w-full items-center gap-1 rounded-sm text-left text-meta text-text-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex min-h-[24px] max-w-full items-center gap-1 rounded-sm text-left text-meta text-text-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <span className="truncate">
                 {custom
