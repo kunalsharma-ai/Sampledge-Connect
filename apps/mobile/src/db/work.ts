@@ -66,6 +66,9 @@ export interface PostMediaLocal {
   height?: number;
   alt?: string;
   caption?: string;
+  /** Colour edits and video trim from the media editor (kept with the post). */
+  look?: import('@sampledge/contracts').MediaLook | null;
+  trim?: import('@sampledge/contracts').MediaTrim | null;
 }
 
 export type ActionInput =

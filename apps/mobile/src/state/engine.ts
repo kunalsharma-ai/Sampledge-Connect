@@ -1955,16 +1955,18 @@ export class ConnectEngine {
           const b = { ...(body as { media?: unknown[] }) };
           const uploaded = [];
           for (const m of i.postMedia ?? []) {
-            const { localUri, alt, caption, ...meta } = m;
+            const { localUri, alt, caption, look, trim, ...meta } = m;
             uploaded.push({
               attachmentId: await this.api.uploadPostMedia(meta, localUri),
               alt: alt ?? '',
               caption: caption ?? '',
+              look: look ?? null,
+              trim: trim ?? null,
             });
           }
           b.media = [...(b.media ?? []), ...uploaded];
           if (i.postCover) {
-            const { localUri, alt: _a, caption: _c, ...meta } = i.postCover;
+            const { localUri, alt: _a, caption: _c, look: _l, trim: _t, ...meta } = i.postCover;
             (b as { coverId?: string }).coverId = await this.api.uploadPostMedia(meta, localUri);
           }
           body = b;

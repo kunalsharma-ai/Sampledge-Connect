@@ -38,6 +38,7 @@ import { usePostActions } from '../../state/usePosts';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Avatar } from '../Avatar';
+import { LookImage } from './LookImage';
 import { Text } from '../Text';
 
 const AUDIENCE_ICON = {
@@ -88,10 +89,29 @@ function Video({
   vertical?: boolean;
   poster?: string;
 }) {
+  const trim = media.trim;
   const player = useVideoPlayer({ uri: media.url }, (p) => {
-    p.loop = !!vertical;
+    p.loop = !!vertical && !trim;
+    if (trim) {
+      p.currentTime = trim.startMs / 1000;
+      p.timeUpdateEventInterval = 0.25;
+    }
   });
   const started = useRef(false);
+  // Keep playback inside the trim: start at its start, stop (reels: loop) at its end.
+  useEffect(() => {
+    if (!trim) return;
+    const start = trim.startMs / 1000;
+    const end = trim.endMs / 1000;
+    const sub = player.addListener('timeUpdate', (e: { currentTime: number }) => {
+      if (e.currentTime < start - 0.3) player.currentTime = start;
+      else if (e.currentTime >= end) {
+        player.currentTime = start;
+        if (!vertical) player.pause();
+      }
+    });
+    return () => sub.remove();
+  }, [player, trim, vertical]);
   useEffect(() => {
     const sub = player.addListener('playingChange', (e: { isPlaying: boolean }) => {
       if (e.isPlaying && !started.current) {
@@ -186,8 +206,9 @@ function Slides({ post }: { post: Post }) {
             {item.mimeType.startsWith('video/') ? (
               <Video media={item} postId={post.postId} />
             ) : (
-              <Image
-                source={{ uri: item.url }}
+              <LookImage
+                uri={item.url}
+                look={item.look}
                 style={{ width: w, aspectRatio: 4 / 5, borderRadius: radius.md }}
                 accessibilityLabel={item.alt || item.caption || 'Photo'}
               />
@@ -223,8 +244,9 @@ function Body({ post, compact }: { post: Post; compact?: boolean }) {
   switch (post.format) {
     case 'photo':
       return post.media.length === 1 && m0 ? (
-        <Image
-          source={{ uri: m0.url }}
+        <LookImage
+          uri={m0.url}
+          look={m0.look}
           style={{
             width: '100%',
             aspectRatio: m0.width && m0.height ? Math.max(0.6, m0.width / m0.height) : 4 / 3,
@@ -343,8 +365,9 @@ function Body({ post, compact }: { post: Post; compact?: boolean }) {
       ) : null;
     default:
       return m0 ? (
-        <Image
-          source={{ uri: m0.url }}
+        <LookImage
+          uri={m0.url}
+          look={m0.look}
           style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: radius.md }}
           accessibilityLabel={m0.alt || ''}
         />
@@ -783,7 +806,7 @@ export function PostThumb({ post, size }: { post: Post; size: number }) {
       style={{ width: size, height: size, backgroundColor: c.surfaceRaised, overflow: 'hidden' }}
     >
       {m ? (
-        <Image source={{ uri: m.url }} style={{ width: size, height: size }} />
+        <LookImage uri={m.url} look={m.look} style={{ width: size, height: size }} />
       ) : (
         <LinearGradient
           colors={[alpha(c.accent, 0.25), c.surface]}

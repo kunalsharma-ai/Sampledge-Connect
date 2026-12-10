@@ -787,3 +787,29 @@ html[data-sidebar='tinted'] [data-app-sidebar] {
     display: none;
   }
 }
+
+/* Posts media editor: two range inputs on one track (start and end of a video trim). */
+.sc-trim-thumb {
+  appearance: none;
+  background: transparent;
+  pointer-events: none;
+}
+.sc-trim-thumb::-webkit-slider-thumb {
+  appearance: none;
+  pointer-events: auto;
+  width: 14px;
+  height: 40px;
+  border-radius: 6px;
+  background: var(--sc-color-accent);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  cursor: ew-resize;
+}
+.sc-trim-thumb::-moz-range-thumb {
+  pointer-events: auto;
+  width: 14px;
+  height: 40px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sc-color-accent);
+  cursor: ew-resize;
+}

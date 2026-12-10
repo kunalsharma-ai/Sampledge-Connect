@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import type { NetworkPerson } from './network.js';
+import {
+  CHAT_BACKGROUND_FILTERS,
+  chatBackgroundColorMatrix,
+  isNeutralChatBackground,
+} from './chat-themes.js';
 
 /**
  * Posts and the Content Studio: the Instagram / Facebook / LinkedIn / X style publishing
@@ -266,8 +271,87 @@ const Url = z
   .url()
   .refine((u) => /^https?:\/\//i.test(u), 'use an http or https link');
 
+/** Formats that can also go to your story. */
+export const STORY_FORMATS: readonly PostFormat[] = ['photo', 'carousel', 'video', 'reel', 'text'];
+
+/**
+ * Profile tabs and feed groups: several formats under one tab (GET .../by/:userId?tab=,
+ * GET .../feed?tab=). `reels` is the full-screen vertical player's source.
+ */
+export const POST_TABS = {
+  posts: { label: 'Posts', formats: null },
+  photos: { label: 'Photos', formats: ['photo', 'carousel'] },
+  videos: { label: 'Videos', formats: ['video', 'reel'] },
+  reels: { label: 'Reels', formats: ['reel'] },
+  articles: { label: 'Articles', formats: ['article'] },
+  events: { label: 'Events', formats: ['event'] },
+} as const satisfies Record<string, { label: string; formats: readonly PostFormat[] | null }>;
+export type PostTab = keyof typeof POST_TABS;
+export const POST_TAB_IDS = Object.keys(POST_TABS) as [PostTab, ...PostTab[]];
+/** The formats a tab shows, or null for all. */
+export const tabFormats = (tab: PostTab | undefined): readonly PostFormat[] | null =>
+  tab ? POST_TABS[tab].formats : null;
+
+// ─── media editor ──────────────────────────────────────────────────────────
+//
+// Crop, rotate and flip are baked into the picture on the device before upload. Colour edits
+// (filter, brightness, contrast, saturation, warmth) and a video's trim are kept with the
+// post and applied when it plays or shows, so the original file stays untouched and the web
+// and phone apps render it the same way (one shared colour matrix, the chat background one).
+
+export const MEDIA_FILTERS = CHAT_BACKGROUND_FILTERS;
+export type MediaFilter = (typeof MEDIA_FILTERS)[number];
+export const MEDIA_FILTER_LABEL: Record<MediaFilter, string> = {
+  none: 'Original',
+  mono: 'Mono',
+  sepia: 'Sepia',
+  vivid: 'Vivid',
+  fade: 'Fade',
+  noir: 'Noir',
+  cool: 'Cool',
+};
+
+export const MediaLookSchema = z.object({
+  filter: z.enum(MEDIA_FILTERS).default('none'),
+  brightness: z.number().min(-1).max(1).default(0),
+  contrast: z.number().min(-1).max(1).default(0),
+  saturation: z.number().min(-1).max(1).default(0),
+  /** Negative is cooler, positive is warmer. */
+  warmth: z.number().min(-1).max(1).default(0),
+});
+export type MediaLook = z.infer<typeof MediaLookSchema>;
+export const NO_LOOK: MediaLook = MediaLookSchema.parse({});
+
+/** The colour edits as one SVG feColorMatrix (20 numbers), or null when there are none. */
+export function mediaLookMatrix(look: MediaLook | null | undefined): number[] | null {
+  return !look || isNeutralChatBackground(look) ? null : chatBackgroundColorMatrix(look);
+}
+
+/** Shortest trimmed video, in milliseconds. */
+export const MIN_TRIM_MS = 1000;
+export const MediaTrimSchema = z
+  .object({
+    startMs: z.number().int().min(0),
+    endMs: z.number().int().min(1),
+  })
+  .refine((t) => t.endMs - t.startMs >= MIN_TRIM_MS, {
+    message: 'Keep at least a second of video',
+  });
+export type MediaTrim = z.infer<typeof MediaTrimSchema>;
+
+/** How long a video plays once trimmed. */
+export function playedMs(durationMs: number | null, trim: MediaTrim | null): number | null {
+  if (!trim) return durationMs;
+  const end = durationMs ? Math.min(trim.endMs, durationMs) : trim.endMs;
+  return Math.max(0, end - trim.startMs);
+}
+
 export const PostMediaInputSchema = z.object({
   attachmentId: ServerIdSchema,
+  /** Colour edits (photos and video). */
+  look: MediaLookSchema.nullable().default(null),
+  /** Video and reels: the part that plays. */
+  trim: MediaTrimSchema.nullable().default(null),
   /** Alternative text for screen readers. */
   alt: z.string().trim().max(300).default(''),
   /** A caption under this slide or photo. */
@@ -333,6 +417,11 @@ const PostBody = z.object({
   controls: PostControlsSchema.default(DEFAULT_POST_CONTROLS),
   /** Quote post: your words on top of someone else's post. */
   quoteOf: ServerIdSchema.nullable().default(null),
+  /**
+   * Also share it to your story (24 hours) when it goes live: photos, carousels (first slide),
+   * videos, reels and text posts. The story follows the post's audience.
+   */
+  story: z.boolean().default(false),
 });
 
 type Body = z.infer<typeof PostBody>;
@@ -354,6 +443,13 @@ export function checkPostBody(p: Body, strict: boolean, add: (path: string, m: s
   if (p.controls.comments === 'selected' && p.controls.commentUserIds.length === 0)
     add('controls', 'Choose who can comment');
   if (p.format !== 'poll' && p.poll) add('poll', 'Only polls have choices');
+  if (p.story && !STORY_FORMATS.includes(p.format))
+    add('story', 'Only photos, carousels, videos, reels and text posts can go to your story');
+  if (p.story && p.audience === 'only_me')
+    add('story', 'Posts only you can see stay off your story');
+  if (p.story && p.quoteOf) add('story', 'Quote posts stay off your story');
+  if (p.media.some((m) => m.trim) && p.format !== 'video' && p.format !== 'reel')
+    add('media', 'Only videos and reels can be trimmed');
   if (p.format !== 'event' && p.event) add('event', 'Only events have a date');
   if (!strict) return;
   if (n < min)
@@ -500,6 +596,8 @@ export const FeedQuerySchema = z.object({
   before: z.string().max(64).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   format: z.enum(POST_FORMATS).optional(),
+  /** A group of formats (POST_TABS); ignored when `format` is given. */
+  tab: z.enum(POST_TAB_IDS).optional(),
 });
 
 /** GET /v1/network/posts/calendar?from&to: everything you planned or posted in a range. */
@@ -520,6 +618,8 @@ export interface PostMedia {
   durationMs: number | null;
   alt: string;
   caption: string;
+  look: MediaLook | null;
+  trim: MediaTrim | null;
   /** Signed, short-lived URL (refetch the post when it expires). */
   url: string;
   expiresAt: string;
@@ -601,6 +701,10 @@ export interface Post {
   quoteUnavailable: boolean;
   /** Your own post. */
   mine: boolean;
+  /** Your own posts: it goes (or went) to your story too. */
+  story: boolean;
+  /** Your own posts: the story it made, while that story is up. */
+  storyStatusId: string | null;
 }
 
 /** A feed entry: a post, or someone's repost of a post. */

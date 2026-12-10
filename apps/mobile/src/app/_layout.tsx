@@ -155,6 +155,8 @@ function RootStack() {
             <Stack.Screen name="recordings" options={{ title: 'Recordings' }} />
             <Stack.Screen name="files" options={{ title: 'Files' }} />
             <Stack.Screen name="posts/index" options={{ title: 'Feed' }} />
+            <Stack.Screen name="posts/calendar" options={{ title: 'Calendar' }} />
+            <Stack.Screen name="posts/reels" options={{ headerShown: false }} />
             <Stack.Screen name="posts/[id]" options={{ title: 'Post' }} />
             <Stack.Screen name="posts/new" options={{ title: 'Create', presentation: 'modal' }} />
             <Stack.Screen name="content" options={{ title: 'My content' }} />

@@ -492,6 +492,122 @@ describe('composer helpers', () => {
     const r = await post(miaNet, { format: 'reel', media: [{ attachmentId: t.body.uploadId }] });
     expect(r.status).toBe(400);
     expect(JSON.stringify(r.body)).toContain('90 seconds');
+    longVideo = t.body.uploadId;
+  });
+});
+
+let longVideo = '';
+
+describe('Content Studio part 2: media edits, stories, tabs, calendar', () => {
+  it('keeps colour edits and a trim; a trimmed long video fits in a reel', async () => {
+    const r = await post(miaNet, {
+      format: 'reel',
+      text: 'Trimmed #reel',
+      media: [{ attachmentId: longVideo, trim: { startMs: 10_000, endMs: 70_000 } }],
+    });
+    expect(r.status).toBe(201);
+    expect(r.body.media[0]!.trim).toEqual({ startMs: 10_000, endMs: 70_000 });
+    const photo = await post(miaNet, {
+      format: 'photo',
+      media: [{ attachmentId: await upload(miaNet), look: { filter: 'vivid', brightness: 0.2 } }],
+    });
+    expect(photo.status).toBe(201);
+    expect(photo.body.media[0]!.look).toMatchObject({ filter: 'vivid', brightness: 0.2 });
+    // A photo can't be trimmed.
+    const bad = await post(miaNet, {
+      format: 'photo',
+      media: [{ attachmentId: await upload(miaNet), trim: { startMs: 0, endMs: 2000 } }],
+    });
+    expect(bad.status).toBe(400);
+  });
+
+  it('shares a post to the story when it goes live, and removes it with the post', async () => {
+    const r = await post(miaNet, {
+      format: 'photo',
+      text: 'Fieldwork day',
+      audience: 'connections',
+      story: true,
+      media: [{ attachmentId: await upload(miaNet) }],
+    });
+    expect(r.status).toBe(201);
+    expect(r.body.story).toBe(true);
+    expect(r.body.storyStatusId).toBeTruthy();
+    const feed = await api<{
+      people: {
+        person: { userId: string };
+        statuses: { statusId: string; kind: string; audience: string }[];
+      }[];
+    }>(h, 'GET', '/v1/network/statuses', { token: ownerNet.accessToken });
+    const hers = feed.body.people.find((p) => p.person.userId === miaNet.user.userId);
+    const st = hers?.statuses.find((x) => x.statusId === r.body.storyStatusId);
+    expect(st).toMatchObject({ kind: 'image', audience: 'connections' });
+    // Not visible to someone outside the audience.
+    const zoe = await api(h, 'GET', `/v1/network/statuses/${r.body.storyStatusId}`, {
+      token: zoeNet.accessToken,
+    });
+    expect(zoe.status).toBe(404);
+    const del = await api(h, 'DELETE', `/v1/network/posts/${r.body.postId}`, {
+      token: miaNet.accessToken,
+    });
+    expect(del.status).toBeLessThan(300);
+    const gone = await api(h, 'GET', `/v1/network/statuses/${r.body.storyStatusId}`, {
+      token: miaNet.accessToken,
+    });
+    expect(gone.status).toBe(404);
+  });
+
+  it('a scheduled post goes to the story only when it publishes; only-me never does', async () => {
+    const at = new Date(Date.now() + 5 * 60_000).toISOString();
+    const r = await post(miaNet, {
+      format: 'text',
+      text: 'Coming up later',
+      story: true,
+      publish: { mode: 'schedule', at },
+    });
+    expect(r.status).toBe(201);
+    expect(r.body.storyStatusId).toBeNull();
+    await h.app.get(PostsService).publishDue(new Date(Date.now() + 6 * 60_000));
+    const live = await get<Post>(miaNet, `/${r.body.postId}`);
+    expect(live.body.status).toBe('published');
+    expect(live.body.storyStatusId).toBeTruthy();
+    const hidden = await post(miaNet, {
+      format: 'text',
+      text: 'x',
+      story: true,
+      audience: 'only_me',
+    });
+    expect(hidden.status).toBe(400);
+  });
+
+  it('filters a person’s posts and the feed by tab', async () => {
+    const page = await get<ProfilePostsPage>(ownerNet, `/by/${miaNet.user.userId}?tab=videos`);
+    expect(page.status).toBe(200);
+    expect(page.body.items.length).toBeGreaterThan(0);
+    expect(page.body.items.every((p) => p.format === 'video' || p.format === 'reel')).toBe(true);
+    const feed = await get<FeedPage>(ownerNet, '/feed?tab=photos');
+    expect(feed.body.items.every((i) => ['photo', 'carousel'].includes(i.post.format))).toBe(true);
+  });
+
+  it('reschedules from the calendar', async () => {
+    const at = new Date(Date.now() + 3 * 86_400_000);
+    const r = await post(miaNet, {
+      format: 'text',
+      text: 'Planned',
+      publish: { mode: 'schedule', at: at.toISOString() },
+    });
+    const later = new Date(at.getTime() + 2 * 86_400_000);
+    const moved = await api<Post>(h, 'PATCH', `/v1/network/posts/${r.body.postId}`, {
+      token: miaNet.accessToken,
+      body: { publish: { mode: 'schedule', at: later.toISOString(), timeZone: 'Asia/Kolkata' } },
+    });
+    expect(moved.status).toBe(200);
+    const from = new Date(Date.now()).toISOString();
+    const to = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    const cal = await get<{ postId: string; at: string }[]>(
+      miaNet,
+      `/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+    );
+    expect(cal.body.find((e) => e.postId === r.body.postId)?.at).toBe(later.toISOString());
   });
 });
 

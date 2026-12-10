@@ -2,8 +2,9 @@
 
 Posts, reels, carousels, articles and more on SampConnect Network profiles, with a Create Post
 studio, a feed and a **My content** manager. Built as phase 1 of Kunal's "Universal Content
-Studio" brief (PR 2 adds the calendar view, media editor, feed layouts, profile tabs and Stories
-from the studio; PR 3 adds admin controls in the database).
+Studio" brief. Part 2 adds the publishing calendar, the media editor, feed layouts (list, grid,
+reels), profile post tabs and sharing a post to your story. Part 3 adds admin controls in the
+database.
 
 Available in **both accounts**. Posts belong to the SampConnect Network profile:
 
@@ -87,6 +88,51 @@ time and link clicks.
   Reactions, saves, reposts and deletes show at once (laid over the cached list) and "Posting…"
   shows until a queued post is sent.
 
+## Media editor
+
+Every picture and video in the studio has an **Edit** button (web dialog
+`components/posts/media-editor.tsx`, phone `components/posts/MediaEditSheet.tsx`):
+
+- **Crop** (Original, 1:1, 4:5, 9:16, 16:9), zoom, pan, rotate, flip, start over. Pictures only.
+  The crop is baked on the device (web canvas, phone `expo-image-manipulator`) and the new file
+  replaces the upload, so every app sees the same picture.
+- **Filters and Adjust** (brightness, contrast, saturation, warmth) are kept as a `look` on the
+  media, not baked in. Apps draw them with the same colour matrix as chat backgrounds
+  (`mediaLookMatrix`, SVG `feColorMatrix`), so the original stays untouched and can be changed
+  later. Neutral looks are dropped by the server.
+- **Trim** (videos and reels): `trim: {startMs, endMs}`, at least 1 second. Players start at
+  `startMs` and stop or loop at `endMs`. A reel's played length must be 90 seconds or less: a
+  longer video gets a 0 to 90 s trim and the editor opens on it. The server checks the trim
+  against the uploaded video's duration.
+- **Cover** (web): "Use this frame" saves the current video frame as the cover picture.
+
+Limitation: the phone plays videos in their own colours (filters on video show on the web and in
+thumbnails). Choosing a video frame as the cover is web-only; on the phone pick a cover picture.
+
+## Share to your story
+
+The studio's _Also share to your story_ switch (`story: true`) works for photo, carousel, video,
+reel and text posts. When the post goes live (now, or when its schedule fires) the first picture
+or video is copied into a 24-hour status with the same audience (`StatusService.fromPost`).
+Deleting the post removes the story. Not allowed with _Only me_ or on quote posts.
+
+## Publishing calendar
+
+My content → _Calendar_ (web) and the calendar button in My content (phone): a month view of
+published, scheduled, draft and failed posts from `GET calendar`. Drag a scheduled post or draft
+to another day on the web (or _Move_ on the phone) to reschedule it. A scheduled post keeps its time of day; a draft is scheduled for 9:00.
+"+" on a day (web) or _Plan a post_ (phone) opens the studio with that date pre-set.
+
+## Feed layouts and profile tabs
+
+- Feed layout toggle: **List**, **Grid** (3 columns) and **Reels** (full-height swipe player,
+  autoplay muted, double-tap to like). Phone: List/Grid toggle and a Reels button
+  (`app/posts/reels.tsx`).
+- Profiles (web profile page, phone network profile) show the person's posts as a grid with tabs
+  Posts, Photos, Videos, Reels, Articles, Events (`POST_TABS`). Empty tabs are hidden; private
+  accounts you don't follow show a lock.
+- `GET feed`, `GET discover`, `GET tags/:tag` and `GET by/:userId` take `?tab=` with those ids.
+
 ## My content
 
 Counts for every status (all, published, scheduled, drafts, archived, private) and every format,
@@ -100,7 +146,7 @@ All under `/v1/network/posts` (allowed for network and work sessions):
 
 | Method and path                                                                      | What                                              |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------- |
-| `GET feed`, `GET discover`, `GET tags/:tag`                                          | Feed pages (`?before&limit&format`)               |
+| `GET feed`, `GET discover`, `GET tags/:tag`                                          | Feed pages (`?before&limit&format&tab`)           |
 | `GET trending`, `GET hashtags/mine`                                                  | Hashtags used in the last 14 days; your top ones  |
 | `GET by/:userId`                                                                     | A person's grid, pinned first, counts per format  |
 | `GET content`, `GET calendar`                                                        | My content (`?tab&sort&q&before`), calendar range |
@@ -132,6 +178,8 @@ report targets. Phone cache: notifications gain a `post_id` column.
 - API: `apps/api/src/posts/` (service, controller); tests `apps/api/test/posts.test.ts`.
 - Web: `apps/web/components/posts/` (post-card, media, composer, feed-screen, content-screen),
   `apps/web/lib/posts.ts`.
-- Phone: `apps/mobile/src/app/posts/` (feed, `[id]`, `new`), `app/content.tsx`,
+- Web part 2: `media-editor.tsx`, `calendar-view.tsx`, `profile-posts.tsx`, `reels.tsx`.
+- Phone: `apps/mobile/src/app/posts/` (feed, `[id]`, `new`, `calendar`, `reels`), `app/content.tsx`,
+  `components/posts/` (`LookImage`, `MediaEditSheet`, `ProfilePosts`),
   `components/posts/PostCard.tsx`, `lib/posts.ts` (`POST_CREATE_ACTIONS` for the Create menu),
   `state/usePosts.ts` (`usePostFeed`, `usePost`, `usePostActions`).
