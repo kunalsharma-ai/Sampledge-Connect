@@ -31,6 +31,10 @@ import { statusOf } from '../auth/auth.service.js';
 export const PRESENCE_TTL_S = 90;
 /** A last-seen time is kept in Redis this long, in case an API node dies before persisting it. */
 const SEEN_TTL_S = 30 * 24 * 3600;
+/** Coming back from Away only counts as "online now" after being away at least this long. */
+export const BACK_AFTER_AWAY_MS = 10 * 60_000;
+/** How long the last published state is remembered (to tell "came online" from a repeat). */
+const PUB_TTL_S = 24 * 3600;
 /** How often expired manual statuses ("Busy for 1 hour") are cleared and republished. */
 const SWEEP_MS = 30_000;
 
@@ -128,6 +132,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
   private readonly offlineTimers = new Map<string, NodeJS.Timeout>();
   private sweepTimer: NodeJS.Timeout | null = null;
   private stopCallListener: (() => void) | null = null;
+  private readonly onlineListeners = new Set<OnlineListener>();
   /** Grace before a vanished device counts as offline. */
   readonly offlineGraceMs: number;
 
@@ -157,6 +162,25 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     if (this.sweepTimer) clearInterval(this.sweepTimer);
     for (const t of this.offlineTimers.values()) clearTimeout(t);
     this.offlineTimers.clear();
+  }
+
+  /** Called when someone signs in or comes back after a long Away (see `cameOnline`). */
+  onCameOnline(fn: OnlineListener): () => void {
+    this.onlineListeners.add(fn);
+    return () => this.onlineListeners.delete(fn);
+  }
+
+  /** May `viewerId` see `userId`'s badge? (Blocks and showOnline applied.) */
+  async canSeeOnline(tenantId: string, userId: string, viewerIds: string[]): Promise<Set<string>> {
+    const isNetwork = await this.network.isNetwork(tenantId);
+    const u = await this.db.for(tenantId).users.findOne({ _id: userId });
+    const out = new Set<string>();
+    if (!u) return out;
+    const settings = this.settingsOf(u, isNetwork);
+    const circle = await this.circle(tenantId, userId, isNetwork);
+    for (const id of viewerIds)
+      if (allowed(settings.showOnline, this.relation(circle, userId, id))) out.add(id);
+    return out;
   }
 
   // ---------- device signals (from the realtime gateway) ----------
@@ -421,8 +445,17 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
         lastSeenAt: base.lastSeenAt?.getTime() ?? null,
         activeAt: base.activeAt?.getTime() ?? null,
       });
-      const prev = await this.redis.set(pubKey(tenantId, userId), sig, 'EX', 3600, 'GET');
+      const prev = await this.redis.set(pubKey(tenantId, userId), sig, 'EX', PUB_TTL_S, 'GET');
       if (prev === sig && !opts.force) return;
+      // No record (expired after a day offline): someone with a last seen was offline.
+      const before = prev ?? (u.lastSeenAt ? JSON.stringify({ status: 'offline' }) : null);
+      const reason = prev === sig ? null : cameOnline(before, base);
+      if (reason && this.onlineListeners.size) {
+        for (const fn of this.onlineListeners)
+          void Promise.resolve(fn(tenantId, u, base, reason)).catch((e: Error) =>
+            this.logger.debug(`online listener failed: ${e.message}`),
+          );
+      }
 
       const s = base.settings;
       const open =
@@ -485,6 +518,36 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 }
+
+/**
+ * Did this change make someone newly reachable? Signed in (from offline) or back after a long
+ * Away. Not after a call or Busy, and not when there's no record of the previous state.
+ */
+export function cameOnline(
+  prevSig: string | null,
+  next: PresenceBase,
+  now = Date.now(),
+): 'login' | 'back' | null {
+  if (!prevSig || next.status !== 'available' || next.inCall) return null;
+  let prev: { status?: string; activeAt?: number | null };
+  try {
+    prev = JSON.parse(prevSig) as typeof prev;
+  } catch {
+    return null;
+  }
+  if (prev.status === 'offline') return 'login';
+  if ((prev.status === 'away' || prev.status === 'brb') && prev.activeAt)
+    return now - prev.activeAt >= BACK_AFTER_AWAY_MS ? 'back' : null;
+  return null;
+}
+
+/** Listener for "someone just became available" (Team status online alerts). */
+export type OnlineListener = (
+  tenantId: string,
+  user: UserDoc,
+  base: PresenceBase,
+  reason: 'login' | 'back',
+) => void | Promise<void>;
 
 const openRelation: Relation = { self: false, blocked: false, connection: true, contact: true };
 const selfRelation: Relation = { self: true, blocked: false, connection: true, contact: true };

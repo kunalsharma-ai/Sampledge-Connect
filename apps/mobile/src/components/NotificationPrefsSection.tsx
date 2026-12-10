@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import {
   NOTIFICATION_CATEGORIES,
   NOTIFICATION_TONES,
+  ONLINE_ALERT_COOLDOWNS,
   toneName,
   type NotificationCategory,
 } from '@sampledge/contracts';
@@ -154,6 +155,41 @@ export function NotificationPrefsSection({ work }: { work: boolean }) {
                   {toggle('In the app', v.inApp, (x) =>
                     save({ categories: { [cat.id]: { inApp: x } } }),
                   )}
+                  {cat.id === 'online' ? (
+                    <View style={{ gap: space.xs }} testID="online-alert-settings">
+                      <Text variant="label">Who</Text>
+                      <View style={styles.chips}>
+                        {(
+                          [
+                            ['everyone', 'Everyone I can see'],
+                            ['favourites', 'Only my favourites (starred)'],
+                          ] as const
+                        ).map(([id, label]) => (
+                          <Chip
+                            key={id}
+                            on={prefs.onlineAlerts.who === id}
+                            label={label}
+                            onPress={() => save({ onlineAlerts: { who: id } })}
+                          />
+                        ))}
+                      </View>
+                      <Text variant="label">Same person at most once every</Text>
+                      <View style={styles.chips}>
+                        {ONLINE_ALERT_COOLDOWNS.map((m) => (
+                          <Chip
+                            key={m}
+                            on={prefs.onlineAlerts.cooldownMinutes === m}
+                            label={m < 60 ? `${m} min` : `${m / 60} hr`}
+                            onPress={() => save({ onlineAlerts: { cooldownMinutes: m } })}
+                          />
+                        ))}
+                      </View>
+                      <Text variant="meta" tone="muted">
+                        Quiet during calls and do not disturb, at most 6 in 10 minutes. Star people
+                        in Team status to make them favourites.
+                      </Text>
+                    </View>
+                  ) : null}
                   {callTone ? (
                     <Text variant="meta" tone="muted">
                       Ringtones are in Settings → Ringtones and calls.
@@ -209,6 +245,26 @@ export function NotificationPrefsSection({ work }: { work: boolean }) {
         </Text>
       ) : null}
     </View>
+  );
+}
+
+function Chip({ on, label, onPress }: { on: boolean; label: string; onPress(): void }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: on }}
+      style={[
+        styles.chip,
+        { borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accent : 'transparent' },
+      ]}
+    >
+      <Text variant="meta" tone={on ? 'onAccent' : 'default'}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 

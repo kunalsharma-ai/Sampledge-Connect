@@ -1,3 +1,4 @@
+import { TeamPulseCard } from '../../components/team/TeamPulseCard';
 import { Ionicons } from '@expo/vector-icons';
 import type { ConnectionRequest, MyNetworkProfile } from '@sampledge/contracts';
 import { SECTION_COLORS, type SectionId } from '@sampledge/design-tokens';
@@ -203,6 +204,7 @@ export default function HomeFeed() {
       </Rise>
 
       <Rise index={2} style={{ paddingHorizontal: space.lg, gap: space.md }}>
+        {demo ? null : <TeamPulseCard />}
         {demo ? null : linked ? (
           <>
             <SocialStats summary={summary.data} />

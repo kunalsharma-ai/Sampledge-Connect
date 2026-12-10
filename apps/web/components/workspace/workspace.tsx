@@ -157,6 +157,8 @@ import { TasksScreen } from './tasks-screen';
 import { SearchScreen } from './search-screen';
 import { HomeScreen } from './home-screen';
 import type { PeopleListKind, QuickTarget } from '../home/social-overview';
+import { TeamStatusScreen } from '../team-status/team-status-screen';
+import { OnlineAlerts } from '../team-status/online-alerts';
 import { FilesScreen } from './files-screen';
 import { AnalyticsScreen } from './analytics-screen';
 import { InsightsScreen } from '../insights/insights-screen';
@@ -496,6 +498,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return;
     }
     if (t.type === 'call.missed') return setModule('calls');
+    // "X is online now" push: open your chat with them.
+    if (t.type === 'presence.online' && typeof t.userId === 'string')
+      return void messagePersonRef.current(t.userId);
     const meetingId = str('meetingId');
     if (meetingId) {
       setModule('meetings');
@@ -731,6 +736,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (live) return void callsApi.join(live.callId, { video: media === 'video' });
     void callsApi.start(id, media);
   };
+
+  const messagePersonRef = React.useRef(messagePerson);
+  messagePersonRef.current = messagePerson;
 
   const openNetwork = async () => {
     try {
@@ -1071,6 +1079,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   <ContactsScreen
                     onMessage={(id) => void messagePerson(id)}
                     onCall={(id, media) => void callPerson(id, media)}
+                  />
+                ) : module === 'team-status' ? (
+                  <TeamStatusScreen
+                    onMessage={(id) => void messagePerson(id)}
+                    onCall={(id) => void callPerson(id, 'audio')}
+                    canCall={state.connectivity === 'online' && callsCtx.config?.enabled !== false}
                   />
                 ) : module === 'calls' ? (
                   <CallsScreen
@@ -1808,6 +1822,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
               onOpen={(t) => openTargetRef.current(t)}
             />
             <PushPrompt />
+            <OnlineAlerts onMessage={(id) => void messagePerson(id)} />
             <CallStage
               conversations={conversations ?? []}
               me={me}

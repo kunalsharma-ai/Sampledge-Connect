@@ -1,4 +1,9 @@
-import type { PresenceActivity, PresenceSettings } from '@sampledge/contracts';
+import type {
+  OnlineAlertEvent,
+  PresenceActivity,
+  PresenceSettings,
+  TeamStatusResponse,
+} from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
   type CallLogEntry,
@@ -283,6 +288,14 @@ const inboxKey = (path: string) => `${INBOX_PREFIX}${path}`;
 const inboxDetailPath = (id: string) => `/v1/inbox/conversations/${encodeURIComponent(id)}`;
 
 const CALL_LOG_CACHE = 'calllog.all';
+const TEAM_STATUS_KEY = 'team.status';
+
+function applyFavourite(r: TeamStatusResponse, userId: string, favourite: boolean) {
+  r.favourites = favourite
+    ? [...new Set([...r.favourites, userId])]
+    : r.favourites.filter((x) => x !== userId);
+  r.members = r.members.map((m) => (m.userId === userId ? { ...m, favourite } : m));
+}
 const CALL_LOG_MISSED = 'calllog.missed';
 const CALL_LOG_SEEN_PENDING = 'calllog.seenPending';
 
@@ -348,6 +361,10 @@ export class ConnectEngine {
     callSounds: CallSoundPrefs;
     /** Your notification settings changed, here or on another device. */
     notificationPrefs: NotificationPrefs;
+    /** "X is online now" pop-up (docs/team-status.md). */
+    onlineAlert: OnlineAlertEvent;
+    /** Team status list or your favourites changed (re-read with getTeamStatus). */
+    teamStatus: TeamStatusResponse | null;
     /** Minutes of a call changed here, on another device or by someone else. */
     minutes: { callId: string; conversationId: string };
     /** A recording transcript was corrected, checked or translated. */
@@ -484,6 +501,11 @@ export class ConnectEngine {
       this.unsubs.push(
         this.realtime.events.on('state', (socket) => this.patch({ socket })),
         this.realtime.events.on('presence', (v) => this.presence.set(v)),
+        this.realtime.events.on('onlineAlert', (a) => this.events.emit('onlineAlert', a)),
+        this.realtime.events.on(
+          'teamFavourites',
+          (e) => void this.receiveTeamFavourites(e.favourites),
+        ),
         this.realtime.events.on('presenceSettings', (v) => {
           this.presence.setSettings(v);
           void this.store.setSetting('presence.settings', JSON.stringify(v));
@@ -1353,6 +1375,51 @@ export class ConnectEngine {
     return this.presence.settings;
   }
 
+  // ---------- Team status (docs/team-status.md) ----------
+
+  /** The cached Team status (shown at once and offline), or null before the first load. */
+  async cachedTeamStatus(): Promise<TeamStatusResponse | null> {
+    const raw = await this.store.getSetting(TEAM_STATUS_KEY);
+    return raw ? (JSON.parse(raw) as TeamStatusResponse) : null;
+  }
+
+  /** Loads Team status from the server, caches it and seeds live presence. */
+  async refreshTeamStatus(): Promise<TeamStatusResponse | null> {
+    try {
+      const r = await this.api.getTeamStatus();
+      // Stars still waiting to be sent win over the server's older copy.
+      for (const a of await this.store.work.pendingTeamFavourites())
+        applyFavourite(r, a.userId, a.favourite);
+      this.presence.setMany(r.members.map((m) => m.presence));
+      await this.store.setSetting(TEAM_STATUS_KEY, JSON.stringify(r));
+      this.events.emit('teamStatus', r);
+      return r;
+    } catch {
+      return this.cachedTeamStatus();
+    }
+  }
+
+  /** Star or unstar someone. Shows at once; queued while offline; synced to your devices. */
+  async setTeamFavourite(userId: string, favourite: boolean): Promise<void> {
+    const cur = await this.cachedTeamStatus();
+    if (cur) {
+      applyFavourite(cur, userId, favourite);
+      await this.store.setSetting(TEAM_STATUS_KEY, JSON.stringify(cur));
+      this.events.emit('teamStatus', cur);
+    }
+    await this.queue({ kind: 'team.favourite', userId, favourite });
+  }
+
+  private async receiveTeamFavourites(favourites: string[]) {
+    const cur = await this.cachedTeamStatus();
+    if (!cur) return;
+    const fav = new Set(favourites);
+    cur.favourites = favourites;
+    cur.members = cur.members.map((m) => ({ ...m, favourite: fav.has(m.userId) }));
+    await this.store.setSetting(TEAM_STATUS_KEY, JSON.stringify(cur));
+    this.events.emit('teamStatus', cur);
+  }
+
   /** Who sees your badge, last seen and activity. Shows at once; queued while offline. */
   async setPresenceSettings(settings: PresenceSettings): Promise<void> {
     this.presence.setSettings(settings);
@@ -1956,6 +2023,11 @@ export class ConnectEngine {
         await this.store.setSetting(
           APPEARANCE_KEY,
           JSON.stringify((await this.api.setAppearance(i.appearance)).appearance),
+        );
+        break;
+      case 'team.favourite':
+        await this.receiveTeamFavourites(
+          (await this.api.setTeamFavourite(i.userId, i.favourite)).favourites,
         );
         break;
       case 'presence.settings': {

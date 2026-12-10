@@ -69,6 +69,7 @@ export const NOTIFICATION_CATEGORY_IDS = [
   'work',
   'celebrations',
   'reminders',
+  'online',
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORY_IDS)[number];
 export const NotificationCategorySchema = z.enum(NOTIFICATION_CATEGORY_IDS);
@@ -171,7 +172,29 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     description: '“Remind me” on a message came due.',
     tone: 'tone-bell',
   },
+  {
+    id: 'online',
+    name: 'Online now alerts',
+    description:
+      'A pop-up when a colleague or friend comes online, so you can chat while they’re around.',
+    tone: 'tone-sparkle',
+    pushOffByDefault: true,
+  },
 ];
+
+/** Who may trigger an "online now" pop-up (Team status, docs/team-status.md). */
+export const ONLINE_ALERT_WHO = ['favourites', 'everyone'] as const;
+export type OnlineAlertWho = (typeof ONLINE_ALERT_WHO)[number];
+/** Minutes before the same person can pop up again. */
+export const ONLINE_ALERT_COOLDOWNS = [15, 30, 60, 120, 240] as const;
+
+export const OnlineAlertPrefsSchema = z.object({
+  /** favourites: only people you starred in Team status; everyone: anyone you can see. */
+  who: z.enum(ONLINE_ALERT_WHO).default('everyone'),
+  /** The same person pops up at most once in this many minutes. */
+  cooldownMinutes: z.number().int().min(5).max(1440).default(60),
+});
+export type OnlineAlertPrefs = z.infer<typeof OnlineAlertPrefsSchema>;
 
 export const CategoryPrefSchema = z.object({
   /** Push to phones and browsers when SampConnect isn't open. */
@@ -214,6 +237,8 @@ export const NotificationPrefsSchema = z.object({
   priorityUserIds: z.array(ServerIdSchema).max(50).default([]),
   /** Calls ring through do not disturb. */
   callsBypassDnd: z.boolean().default(false),
+  /** "Online now" pop-ups: who triggers them and how often (category `online` turns them on). */
+  onlineAlerts: OnlineAlertPrefsSchema.default({ who: 'everyone', cooldownMinutes: 60 }),
 });
 export type NotificationPrefs = z.infer<typeof NotificationPrefsSchema>;
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = NotificationPrefsSchema.parse({});
@@ -232,6 +257,7 @@ export const NotificationPrefsPatchSchema = z
     categories: z.partialRecord(NotificationCategorySchema, CategoryPrefSchema.partial()),
     priorityUserIds: z.array(ServerIdSchema).max(50),
     callsBypassDnd: z.boolean(),
+    onlineAlerts: OnlineAlertPrefsSchema.partial(),
   })
   .partial();
 export type NotificationPrefsPatch = z.infer<typeof NotificationPrefsPatchSchema>;
@@ -252,8 +278,13 @@ export function mergeNotificationPrefs(
     Partial<CategoryPref> | undefined,
   ][])
     if (p) categories[id] = { ...categories[id], ...p };
-  const { categories: _c, ...rest } = patch;
-  return NotificationPrefsSchema.parse({ ...base, ...rest, categories });
+  const { categories: _c, onlineAlerts, ...rest } = patch;
+  return NotificationPrefsSchema.parse({
+    ...base,
+    ...rest,
+    categories,
+    onlineAlerts: { ...base.onlineAlerts, ...(onlineAlerts ?? {}) },
+  });
 }
 
 /** Reads saved prefs leniently: unknown or broken values fall back to defaults. */
@@ -325,6 +356,7 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   support: 'work',
   sampforce: 'work',
   celebration: 'celebrations',
+  'presence.online': 'online',
 };
 
 /** The settings category a notification belongs to. Unknown kinds count as work alerts. */

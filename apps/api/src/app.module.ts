@@ -186,6 +186,8 @@ import { MinutesService } from './minutes/minutes.service.js';
 import type { Db } from 'mongodb';
 import { NetworkTenant } from './network/network-tenant.js';
 import { PresenceService } from './presence/presence.service.js';
+import { TeamStatusService } from './team-status/team-status.service.js';
+import { TeamStatusController } from './team-status/team-status.controller.js';
 import { PresenceController } from './presence/presence.controller.js';
 import { NetworkPolicyService } from './network/network-policy.service.js';
 import { NetworkGate } from './network/network-gate.js';
@@ -274,6 +276,7 @@ export class AppModule {
         CelebrationsController,
         StatusController,
         PresenceController,
+        TeamStatusController,
         ScheduledMessagesController,
         ChatSpacesController,
         CallsController,
@@ -401,6 +404,7 @@ export class AppModule {
         TranscriptsService,
         NetworkTenant,
         PresenceService,
+        TeamStatusService,
         NetworkPolicyService,
         NetworkGate,
         NetworkRules,

@@ -133,6 +133,8 @@ export type ActionInput =
   | { kind: 'dnd.set'; schedule: DndSchedule }
   /** Presence privacy and Away delay, replaced as a whole (the latest wins). */
   | { kind: 'presence.settings'; settings: PresenceSettings }
+  /** Star or unstar someone in Team status (docs/team-status.md); the latest per person wins. */
+  | { kind: 'team.favourite'; userId: string; favourite: boolean }
   /** Your working hours, replaced as a whole (the latest wins). */
   | { kind: 'hours.set'; hours: WorkingHours }
   | { kind: 'theme.set'; themeId: ChatThemeId | null }
@@ -412,6 +414,8 @@ const targetOf = (a: ActionInput): string => {
       return 'dnd:me';
     case 'presence.settings':
       return 'presence:me';
+    case 'team.favourite':
+      return `team-fav:${a.userId}`;
     case 'hours.set':
       return 'hours:me';
     case 'theme.set':
@@ -463,6 +467,7 @@ const kindOfCache = (k: ActionKind): CacheKind =>
   k === 'status.set' ||
   k === 'dnd.set' ||
   k === 'presence.settings' ||
+  k === 'team.favourite' ||
   k === 'hours.set' ||
   k === 'theme.set' ||
   k === 'chatTheme.change' ||
@@ -805,6 +810,7 @@ export class WorkStore {
         }
         case 'scanned.save':
         case 'scanned.forget':
+        case 'team.favourite':
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
           break;
@@ -1695,6 +1701,13 @@ export class WorkStore {
     ).map(toAction);
     const last = rows[rows.length - 1]?.input;
     return last?.kind === 'callsounds.set' ? last.prefs : null;
+  }
+
+  /** Team status stars changed on this device and not on the server yet (oldest first). */
+  async pendingTeamFavourites(): Promise<{ userId: string; favourite: boolean }[]> {
+    return (await this.pendingFor('team-fav'))
+      .filter((a) => a.state !== 'failed')
+      .flatMap((a) => (a.input.kind === 'team.favourite' ? [a.input] : []));
   }
 
   /** Notification settings changed on this device and not on the server yet. */

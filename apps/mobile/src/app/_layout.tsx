@@ -18,6 +18,7 @@ import { IncomingCall } from '../calls/IncomingCall';
 import { ActionRefusedBanner } from '../components/ActionRefusedBanner';
 import { PlanBlockAlert } from '../components/PlanBits';
 import { MeetingReminderBanner } from '../components/MeetingReminderBanner';
+import { OnlineAlertBanner } from '../components/team/OnlineAlertBanner';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
 import { WelcomeGreeting } from '../components/WelcomeGreeting';
@@ -107,6 +108,7 @@ function RootStack() {
               <Stack.Screen name="settings/password" options={{ title: 'Password' }} />
               <Stack.Screen name="settings/profile" options={{ title: 'Profile' }} />
               <Stack.Screen name="person/[id]" options={{ title: '' }} />
+              <Stack.Screen name="team-status" options={{ title: 'Team status' }} />
               <Stack.Screen name="contacts" options={{ title: 'Contacts' }} />
               <Stack.Screen name="profile/edit" options={{ title: 'Edit profile' }} />
               <Stack.Screen name="profile/cover" options={{ title: 'Frame your cover' }} />
@@ -265,6 +267,7 @@ function RootStack() {
         {signedIn ? (
           <>
             <NotificationBanner />
+            <OnlineAlertBanner />
             <MeetingReminderBanner />
             <ActionRefusedBanner />
             <PlanBlockAlert />

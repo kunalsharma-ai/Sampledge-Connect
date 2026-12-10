@@ -169,6 +169,14 @@ export default function More() {
           </View>
         ) : null}
 
+        <Glass>
+          <Row
+            icon="radio-outline"
+            title="Team status: who's available, busy, in a call or offline"
+            onPress={() => router.push('/team-status')}
+          />
+        </Glass>
+
         <View style={{ gap: space.sm }}>
           <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
             Posts

@@ -80,3 +80,4 @@ export * from './discovery.js';
 export * from './entitlements.js';
 export * from './platform-directory.js';
 export * from './platform-clients.js';
+export * from './team-status.js';

@@ -1,3 +1,4 @@
+import type { OnlineAlertEvent, TeamFavouritesEvent } from './team-status.js';
 import type { CelebrationChangedEvent } from './celebrations.js';
 import type { InboxChangedEvent } from './client-inbox.js';
 import type { ChatThemeChoice } from './chat-themes.js';
@@ -67,6 +68,10 @@ export interface ServerToClientEvents {
   'presence:update': (e: PresenceView) => void;
   /** You changed your presence privacy or Away delay on one of your devices. */
   'presence:settings': (s: PresenceSettings) => void;
+  /** "X is online now" pop-up (Team status, docs/team-status.md). */
+  'presence:online': (e: OnlineAlertEvent) => void;
+  /** You starred or unstarred someone in Team status (your other devices). */
+  'team-status:favourites': (e: TeamFavouritesEvent) => void;
   /** The caller was added to a conversation, or its metadata changed. */
   'conversation:upsert': (conversation: Conversation) => void;
   /** The caller lost access (removed / conversation deleted). Purge local copy. */

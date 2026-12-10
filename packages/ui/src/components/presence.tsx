@@ -37,6 +37,30 @@ export function usePresence(userId: string | null | undefined): PresenceView | u
   );
 }
 
+/**
+ * Live presence of many people at once (Team status counts). Re-renders when any of them
+ * changes; people not known yet are asked for through the app's batched lookup.
+ */
+export function usePresenceMany(userIds: readonly string[]): Map<string, PresenceView> {
+  const src = React.useContext(PresenceContext);
+  const [version, setVersion] = React.useState(0);
+  React.useEffect(() => {
+    if (!src) return;
+    if (src.want) for (const id of userIds) if (!src.get(id)) src.want(id);
+    return src.subscribe(() => setVersion((v) => v + 1));
+  }, [src, userIds]);
+  return React.useMemo(() => {
+    const m = new Map<string, PresenceView>();
+    if (src)
+      for (const id of userIds) {
+        const v = src.get(id);
+        if (v) m.set(id, v);
+      }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, userIds, version]);
+}
+
 /** The label a badge reads out ("In a call" while Busy in a call). */
 export function presenceLabelOf(v: Pick<PresenceView, 'status' | 'inCall'>): string | null {
   if (!v.status) return null;
