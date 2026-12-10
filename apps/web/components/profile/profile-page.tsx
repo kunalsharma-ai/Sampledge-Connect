@@ -31,6 +31,8 @@ import { birthdayText } from '@/lib/profile';
 import { SocialIcon, socialTint } from './social-icon';
 
 /** A soft gradient picked from the name, used when there is no cover photo. */
+
+const DEGREE_LABEL = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
 export function bannerGradient(seed: string): string {
   let h = 0;
   for (const ch of seed) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
@@ -212,7 +214,7 @@ export function ProfilePage({
               ) : null}
             </div>
             <div className="flex gap-2 pb-1">
-              {onMessage && !p.isSelf && !p.blockedByMe ? (
+              {onMessage && !p.isSelf && !p.blockedByMe && (!p.handle || p.isConnection) ? (
                 <Button onClick={onMessage}>
                   <MessageCircle /> Message
                 </Button>
@@ -246,6 +248,18 @@ export function ProfilePage({
                 </button>
               ) : null}
               {p.pronouns ? <span>· {p.pronouns}</span> : null}
+              {p.degree ? (
+                <span data-testid="profile-degree" className="font-semibold text-accent">
+                  · {DEGREE_LABEL[p.degree]}
+                  {p.degree === 2 && p.mutualConnections ? (
+                    <span className="font-normal text-text-subtle">
+                      {' '}
+                      · {p.mutualConnections} mutual connection
+                      {p.mutualConnections === 1 ? '' : 's'}
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
               <ProfileBadges p={p} />
             </p>
             {p.headline ? (

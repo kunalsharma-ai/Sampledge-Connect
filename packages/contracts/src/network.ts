@@ -101,6 +101,13 @@ export interface Relationship {
   wantsToFollowYou?: boolean;
   /** Their account is private: follow sends a request. */
   privateAccount?: boolean;
+  /**
+   * LinkedIn-style distance: 1 = connected, 2 = connected to one of your connections, 3 = one
+   * step further. null = outside your network (or yourself).
+   */
+  degree?: 1 | 2 | 3 | null;
+  /** Connections you share (2nd degree: the people who link you). */
+  mutualConnections?: number;
   followsYou: boolean;
   blocked: boolean;
   canRequest: boolean;

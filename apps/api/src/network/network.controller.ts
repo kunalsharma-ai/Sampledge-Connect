@@ -111,6 +111,10 @@ export class NetworkController {
   }
 
   // Follows (idempotent PUT/DELETE)
+  @Get('suggestions')
+  suggestions(@Ctx() ctx: TenantContext) {
+    return this.network.suggestions(ctx);
+  }
   @Get('follow-requests')
   followRequests(@Ctx() ctx: TenantContext) {
     return this.network.followRequests(ctx);

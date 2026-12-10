@@ -71,6 +71,21 @@ export function Tag({ text, accent }: { text: string; accent?: boolean }) {
   );
 }
 
+const DEGREE = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
+
+/** LinkedIn-style distance: 1st (connected), 2nd (via a connection), 3rd (one step further). */
+export function DegreeTags({ degree, mutual }: { degree?: 1 | 2 | 3 | null; mutual?: number }) {
+  if (!degree) return null;
+  return (
+    <>
+      <Tag accent={degree === 1} text={DEGREE[degree]} />
+      {degree === 2 && mutual ? (
+        <Tag text={`${mutual} mutual connection${mutual === 1 ? '' : 's'}`} />
+      ) : null}
+    </>
+  );
+}
+
 /** One person: avatar, name, Connect ID and organization, then whatever fits the list. */
 export function PersonRow({
   person,
