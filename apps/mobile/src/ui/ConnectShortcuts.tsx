@@ -129,7 +129,11 @@ export function ConnectShortcuts() {
             style={styles.item}
           >
             <View>
-              <GradientIcon section={i.section} icon={i.icon} size={50} />
+              <GradientIcon
+                sectionKey={SHORTCUT_SECTION[i.key] ?? i.section}
+                icon={i.icon}
+                size={50}
+              />
               {i.count ? (
                 <View style={[styles.count, { borderColor: c.background }]}>
                   <Text style={styles.countText}>{i.count}</Text>
@@ -173,3 +177,16 @@ const styles = StyleSheet.create({
   },
   countText: { color: '#fff', fontSize: 10, lineHeight: 12, fontWeight: '700' },
 });
+
+/** Each shortcut in the look of the section it opens (design-tokens section-identity.ts). */
+const SHORTCUT_SECTION: Record<string, string> = {
+  new: 'messages',
+  calls: 'calls',
+  contacts: 'contacts',
+  people: 'people',
+  comm: 'communities',
+  invite: 'people',
+  channels: 'channels',
+  meet: 'meetings',
+  saved: 'saved',
+};

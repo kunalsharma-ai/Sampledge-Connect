@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { SECTION_COLORS, type SectionId } from '@sampledge/design-tokens';
+import type { SectionId } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, View } from 'react-native';
 import { useSectionLook } from './section';
@@ -28,10 +28,10 @@ export function GradientIcon({
   /** Explicit stops instead of a section's pair. */
   colors?: readonly string[];
 }) {
-  const look = useSectionLook(sectionKey ?? 'settings');
-  const col = section ? SECTION_COLORS[section] : null;
-  const stops = (colors ??
-    (sectionKey ? look.stops : col ? [col.from, col.to] : ['#2952E3', '#7C5CFF'])) as [
+  // Every tile draws its section identity (legacy `section` ids map onto it too).
+  const key = sectionKey ?? section;
+  const look = useSectionLook(key ?? 'settings');
+  const stops = (colors ?? (key ? look.stops : ['#2952E3', '#7C5CFF'])) as [
     string,
     string,
     ...string[],

@@ -406,7 +406,11 @@ export default function ProfileTab() {
                 accessibilityLabel={t.title}
                 style={styles.tile}
               >
-                <GradientIcon section={t.section} icon={t.icon} size={46} />
+                <GradientIcon
+                  sectionKey={HUB_SECTION[t.key] ?? t.section}
+                  icon={t.icon}
+                  size={46}
+                />
                 <Text variant="meta" numberOfLines={1} style={{ textAlign: 'center' }}>
                   {t.title}
                 </Text>
@@ -504,3 +508,14 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
 });
+
+/** Each hub tile in the look of the section it opens (design-tokens section-identity.ts). */
+const HUB_SECTION: Record<string, string> = {
+  day: 'home',
+  people: 'people',
+  comm: 'communities',
+  invite: 'people',
+  contacts: 'contacts',
+  saved: 'saved',
+  help: 'help',
+};
