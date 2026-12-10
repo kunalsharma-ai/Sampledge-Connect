@@ -321,7 +321,8 @@ docker compose exec samp-connect wget -qO- http://livekit:7880/
 
 **Calls connect, then drop again and again.** Signalling works but media doesn't reach LiveKit:
 
-1. `node_ip` in `environment/livekit.env` must be this server's public IP:
+1. `node_ip` in `environment/livekit.env` must be this server's public IP (Settings → Test calls
+   and `sh scripts/check-ports.sh` both warn when it isn't where your domain points):
    `grep node_ip environment/livekit.env` and `curl -4 -s ifconfig.me` must print the same
    address. After changing it: `docker compose up -d --force-recreate livekit`.
 2. The media ports must be published on `livekit`:

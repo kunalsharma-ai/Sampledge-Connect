@@ -279,8 +279,61 @@ export const CallDiagnosticSessionSchema = z.object({
   url: z.string(),
   token: z.string(),
   expiresAt: z.string().datetime(),
+  /**
+   * The addresses the call URL's host name resolves to, looked up by the API server. Compared
+   * with the address the call server tells devices to send media to (LiveKit's node_ip).
+   */
+  siteAddresses: z.array(z.string()).optional(),
 });
 export type CallDiagnosticSession = z.infer<typeof CallDiagnosticSessionSchema>;
+
+const IP_LITERAL = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+\]|[0-9a-f]*:[0-9a-f:.]+)$/i;
+const PRIVATE_ADDRESS = /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|fc|fd|::1$)/i;
+
+/**
+ * The IP address a LiveKit server tells devices to send media to (its node_ip), read from the
+ * TURN/STUN URLs of its join response (`turn:203.0.113.10:3478?transport=udp`). null when they
+ * name a host name (turn.domain) instead of an address.
+ */
+export function advertisedCallAddress(iceUrls: readonly string[]): string | null {
+  for (const u of iceUrls) {
+    const m = /^(?:turns?|stuns?):(\[[^\]]+\]|[^:?/]+)/i.exec(u.trim());
+    const host = m?.[1]?.replace(/^\[|\]$/g, '');
+    if (host && IP_LITERAL.test(host)) return host;
+  }
+  return null;
+}
+
+/**
+ * Checks that LiveKit's node_ip is where the site's domain points. A wrong node_ip (an old
+ * server's address, say) lets calls signal, then hang on "Connecting" or drop, because devices
+ * send audio and video to the wrong machine. null when there is nothing to compare.
+ */
+export function nodeIpCheck(
+  advertised: string | null,
+  siteAddresses: readonly string[] | undefined,
+  siteHost: string,
+): CallDiagnosticCheck | null {
+  if (!advertised || !siteAddresses?.length) return null;
+  const label = 'Call server address (node_ip)';
+  if (siteAddresses.includes(advertised))
+    return {
+      id: 'node-ip',
+      label,
+      status: 'ok',
+      detail: `The call server sends devices to ${advertised}, the address ${siteHost} points to.`,
+    };
+  // Private node_ip on a public site is reported by the media check already.
+  if (PRIVATE_ADDRESS.test(advertised) && !siteAddresses.some((a) => PRIVATE_ADDRESS.test(a)))
+    return null;
+  return {
+    id: 'node-ip',
+    label,
+    status: 'warn',
+    detail: `The call server tells devices to send audio and video to ${advertised}, but ${siteHost} points to ${siteAddresses.join(', ')}. If ${advertised} isn’t this server (an old or different server), calls connect and then hang or drop.`,
+    fix: `Set node_ip in environment/livekit.env to this server’s public IP (run curl -4 -s ifconfig.me on it, usually ${siteAddresses[0]}), then docker compose up -d --force-recreate livekit. Ignore this if ${siteHost} is behind a CDN proxy such as Cloudflare’s orange cloud.`,
+  };
+}
 
 /**
  * Turns a failed call connection into what went wrong and where to look, instead of a

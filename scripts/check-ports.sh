@@ -3,7 +3,8 @@
 # docker-compose.yml and docker-compose.prod.yml publish only the call media ports, on
 # livekit and jitsi-jvb (docs/deploy.md, "Call media"). The opt-in local file adds one more:
 #   deploy/local/docker-compose.local.yml  http://localhost:8080 for trying it without a proxy
-# It reads COMPOSE_FILE and the port numbers from the environment, then .env.
+# It reads COMPOSE_FILE and the port numbers from the environment, then .env. It also warns
+# when node_ip in environment/livekit.env isn't this server's public IP (needs curl/getent).
 # Linux (ss) or macOS (lsof).
 #   sh scripts/check-ports.sh
 set -eu
@@ -94,6 +95,35 @@ if [ -f environment/livekit.env ]; then
     }
   done
 fi
+# node_ip is where callers send audio and video. If it isn't this server (an old server's
+# address, say), calls connect and then hang or drop. Compare it with where the domain points
+# and with this server's public address. Warnings only: a CDN proxy or NAT can differ on purpose.
+node_ip=$(sed -n 's/^[[:space:]]*node_ip:[[:space:]]*\([^[:space:]"]*\).*/\1/p' environment/livekit.env 2>/dev/null | head -n 1)
+if [ -n "$node_ip" ]; then
+  site=$(sed -n 's/^[[:space:]]*PUBLIC_WEB_URL=["'"'"']\{0,1\}\([^"'"'"']*\).*/\1/p' environment/api.env 2>/dev/null | head -n 1)
+  host=$(printf '%s' "$site" | sed -e 's#^[a-z]*://##' -e 's#[/:].*##')
+  if [ -n "$host" ] && command -v getent >/dev/null 2>&1; then
+    dns=$(getent ahostsv4 "$host" 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ')
+    case " $dns " in
+      "  ") ;;
+      *" $node_ip "*) echo "ok      node_ip $node_ip is where $host points." ;;
+      *) echo "warning node_ip in environment/livekit.env is $node_ip, but $host points to ${dns% }."
+         echo "        Callers would send audio and video to $node_ip. Unless $host is behind a CDN proxy,"
+         echo "        set node_ip to this server's public IP, then: docker compose up -d --force-recreate livekit" ;;
+    esac
+  fi
+  if command -v curl >/dev/null 2>&1; then
+    public=$(curl -4 -fsS --max-time 5 https://ifconfig.me 2>/dev/null || true)
+    if [ -n "$public" ] && [ "$public" != "$node_ip" ]; then
+      echo "warning node_ip in environment/livekit.env is $node_ip, but this server's public IP is $public."
+      echo "        Set node_ip: $public (unless the server sits behind NAT with a different public IP),"
+      echo "        then: docker compose up -d --force-recreate livekit"
+    elif [ -n "$public" ]; then
+      echo "ok      node_ip $node_ip is this server's public IP."
+    fi
+  fi
+fi
+
 if [ -f .env ]; then
   for old in WEB_PORT API_PORT LIVEKIT_HTTP_PORT JITSI_HTTP_PORT HTTP_BIND_IP CORS_ORIGINS LIVEKIT_RTC_PORT_START LIVEKIT_RTC_PORT_END PUBLIC_NETWORK PUBLIC_NETWORK_EXTERNAL; do
     if grep -q "^[[:space:]]*$old=" .env; then

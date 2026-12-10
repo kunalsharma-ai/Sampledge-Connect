@@ -3,10 +3,12 @@
  * checks, then a real connection from this phone and network to a private test room.
  */
 import { Room, RoomEvent } from 'livekit-client';
-import type {
-  CallDiagnosticCheck,
-  CallDiagnosticSession,
-  CallServerDiagnostics,
+import {
+  advertisedCallAddress,
+  nodeIpCheck,
+  type CallDiagnosticCheck,
+  type CallDiagnosticSession,
+  type CallServerDiagnostics,
 } from '@sampledge/contracts';
 
 /**
@@ -70,11 +72,20 @@ async function selectedRoute(room: Room): Promise<Route | null> {
 async function connect(
   s: CallDiagnosticSession,
   policy: RTCIceTransportPolicy,
-): Promise<{ room: Room; signalled: boolean; error: Error | null }> {
+): Promise<{ room: Room; signalled: boolean; error: Error | null; advertised: string | null }> {
   const room = new Room();
   let signalled = false;
+  // The address the call server tells devices to send media to (node_ip), from the TURN URLs
+  // in its join response. Read on signalling, so it is known even when media then fails.
+  let advertised: string | null = null;
   room.on(RoomEvent.SignalConnected, () => {
     signalled = true;
+    const join = (
+      room as unknown as {
+        engine?: { latestJoinResponse?: { iceServers?: { urls?: string[] }[] } };
+      }
+    ).engine?.latestJoinResponse;
+    advertised = advertisedCallAddress((join?.iceServers ?? []).flatMap((s) => s.urls ?? []));
   });
   try {
     await room.connect(s.url, s.token, {
@@ -84,10 +95,15 @@ async function connect(
       maxRetries: 0,
       rtcConfig: { iceTransportPolicy: policy },
     });
-    return { room, signalled: true, error: null };
+    return { room, signalled: true, error: null, advertised };
   } catch (e) {
     await room.disconnect().catch(() => undefined);
-    return { room, signalled, error: e instanceof Error ? e : new Error(String(e)) };
+    return {
+      room,
+      signalled,
+      error: e instanceof Error ? e : new Error(String(e)),
+      advertised,
+    };
   }
 }
 
@@ -231,6 +247,14 @@ export async function runCallTest(api: CallTestApi, update: Update): Promise<Dev
     status: 'ok',
     detail: `Reached the call server at ${session.url}/rtc.`,
   });
+
+  // node_ip must be where the domain points, or media goes to the wrong machine.
+  const nodeIp = nodeIpCheck(
+    first.advertised,
+    session.siteAddresses,
+    new URL(session.url).hostname,
+  );
+  if (nodeIp) set(nodeIp);
 
   step('media', 'Audio and video path');
   if (first.error) {
