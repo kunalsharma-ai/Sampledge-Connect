@@ -173,6 +173,27 @@ describe('people search', () => {
     // Nothing asked: nothing returned.
     expect((await discover(ava, '')).body.items).toEqual([]);
   });
+
+  it('finds a work account by its organization profile when its Network profile is empty', async () => {
+    const t = await registerTenant(h, 'Hotel Co');
+    const work = await inviteAndLogin(h, t.session, t.slug, 'Gina Bose');
+    const r = await api(h, 'PATCH', '/v1/me/profile/full', {
+      token: work.accessToken,
+      body: {
+        experience: [job('Revenue Manager', 'Hotel Co', 'Sales')],
+        place: { country: 'AE', region: 'Dubai', city: 'Dubai' },
+        privacy: { location: 'connections' },
+      },
+    });
+    expect(r.status).toBe(200);
+    await link(work);
+    const found = (await discover(ava, 'title=revenue')).body;
+    expect(names(found)).toEqual(['Gina Bose']);
+    // Work is shared with everyone; location only with connections, so it stays hidden.
+    expect(found.items[0]!.card).toMatchObject({ title: 'Revenue Manager', department: 'Sales' });
+    expect(found.items[0]!.card.city).toBeNull();
+    expect((await discover(ava, 'city=dubai')).body.items).toEqual([]);
+  });
 });
 
 describe('people you may know', () => {

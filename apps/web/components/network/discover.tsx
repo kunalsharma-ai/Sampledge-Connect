@@ -65,7 +65,7 @@ import {
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { newActionId, useNet, useNetwork } from '@/lib/network';
-import { PersonLine, Section, Tabs, errorText, plural } from './ui';
+import { PersonLine, Section, Tabs, errorText } from './ui';
 import { PersonRow } from './people';
 import { Switch } from './profile';
 import { QrCardView } from '../scan-profile/card-profile';
@@ -360,7 +360,7 @@ export function DiscoverPeople({ onMessage }: { onMessage: (userId: string) => v
           title={
             busy && !items.length
               ? 'Searching…'
-              : `${plural(page.total, 'person')}${page.total >= 500 ? '+' : ''}`
+              : `${page.total} ${page.total === 1 ? 'person' : 'people'}${page.total >= 500 ? '+' : ''}`
           }
           action={busy ? <span className="text-meta text-text-subtle">Updating…</span> : null}
         >

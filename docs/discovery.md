@@ -111,3 +111,8 @@ company. New members are listed within the hour.
 Each member decides for themselves in Edit profile → Privacy → **Show me in SampConnect Network**
 (`PUT /v1/network/link/listing {listed}` from the work session). Off hides them from name search,
 people search and suggestions.
+
+A work identity that hasn't filled its own Network profile is found by what its organization
+profile shares (current job, industry, location, skills, education), each part with the
+organization profile's privacy setting, so a member who filled their work profile is findable
+the moment they join the Network. Anything they later fill in their Network profile wins.

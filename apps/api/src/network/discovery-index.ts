@@ -73,9 +73,14 @@ export function buildDiscovery(
     NetworkProfileDoc,
     'displayName' | 'headline' | 'organizationName' | 'privacy' | 'kind'
   >,
-  home: { title?: string | null; department?: string | null } | null = null,
+  home: {
+    title?: string | null;
+    department?: string | null;
+    profileSections?: Record<string, unknown>;
+    profilePrivacy?: Partial<ProfilePrivacy> | null;
+  } | null = null,
 ): DiscoveryDoc {
-  const s = (user.profileSections ?? {}) as {
+  type Sections = {
     experience?: Experience[];
     education?: Education[];
     skills?: string[];
@@ -83,7 +88,39 @@ export function buildDiscovery(
     place?: Place | null;
     industry?: string | null;
   };
-  const privacy = { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) };
+  const own = (user.profileSections ?? {}) as Sections;
+  const org = (home?.profileSections ?? {}) as Sections;
+  const ownPrivacy = { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) };
+  const orgPrivacy = { ...DEFAULT_PROFILE_PRIVACY, ...(home?.profilePrivacy ?? {}) };
+  // A work identity that hasn't filled its Network profile is found by what its organization
+  // profile shares, with that profile's privacy: each part comes whole from one side.
+  const has = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v != null && v !== '');
+  const pick = <K extends keyof Sections>(k: K, field: keyof ProfilePrivacy) =>
+    has(own[k]) || !has(org[k])
+      ? { v: own[k], aud: ownPrivacy[field] }
+      : { v: org[k], aud: orgPrivacy[field] };
+  const exp = pick('experience', 'work');
+  const ind = pick('industry', 'work');
+  const otw = pick('openToWork', 'work');
+  const edu = pick('education', 'education');
+  const skl = pick('skills', 'skills');
+  const plc = pick('place', 'location');
+  const s: Sections = {
+    experience: exp.v as Experience[] | undefined,
+    industry: ind.v as string | null | undefined,
+    openToWork: otw.v as OpenToWork | null | undefined,
+    education: edu.v as Education[] | undefined,
+    skills: skl.v as string[] | undefined,
+    place: plc.v as Place | null | undefined,
+  };
+  const strictest = (...a: ProfileAudience[]): ProfileAudience =>
+    a.includes('nobody') ? 'nobody' : a.includes('connections') ? 'connections' : 'everyone';
+  const privacy = {
+    work: strictest(exp.aud, ind.aud, otw.aud),
+    education: edu.aud,
+    skills: skl.aud,
+    location: plc.aud,
+  };
   const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
   const job = currentJob(s.experience);
   const showOrg = net.privacy.showOrganization !== false;
@@ -212,12 +249,17 @@ export class DiscoveryIndexer {
       if (!user || !profile) return;
       const home =
         profile.homeTenantId && profile.homeUserId
-          ? await this.db
-              .for(profile.homeTenantId)
-              .users.findOne(
-                { _id: profile.homeUserId },
-                { projection: { title: 1, department: 1 } },
-              )
+          ? await this.db.for(profile.homeTenantId).users.findOne(
+              { _id: profile.homeUserId },
+              {
+                projection: {
+                  title: 1,
+                  department: 1,
+                  profileSections: 1,
+                  profilePrivacy: 1,
+                },
+              },
+            )
           : null;
       const discovery = buildDiscovery(user, profile, home);
       await net.network_profiles.updateOne({ userId }, { $set: { discovery } as never });

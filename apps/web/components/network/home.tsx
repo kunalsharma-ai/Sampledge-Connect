@@ -1,6 +1,8 @@
 'use client';
 import * as React from 'react';
 import {
+  AlarmClock,
+  PartyPopper,
   Activity,
   Bell,
   CircleDashed,
@@ -335,6 +337,8 @@ const NET_ICON: Record<string, typeof Users> = {
   message: MessagesSquare,
   mention: MessagesSquare,
   reply: MessagesSquare,
+  invite_joined: PartyPopper,
+  prospect_reminder: AlarmClock,
 };
 const NET_VERB: Record<string, string> = {
   request: 'wants to connect',
@@ -343,6 +347,8 @@ const NET_VERB: Record<string, string> = {
   message: 'messaged you',
   mention: 'mentioned you',
   reply: 'replied to you',
+  invite_joined: 'joined SampConnect from your invite',
+  prospect_reminder: 'set a reminder',
 };
 
 /** What's waiting to be sent from this device (offline queue), with retry and discard. */
