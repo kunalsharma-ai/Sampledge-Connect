@@ -310,6 +310,26 @@ running them at once. Images are pinned to a version tag (`:1.0.0`); to move to 
 compose files, push the new images, and read the release notes first. To roll back, start the previous tag: migrations only add
 collections, fields and indexes, so older API versions keep working against a newer database.
 
+## Troubleshooting calls
+
+**`/rtc` answers 502 with `"error":"livekit_unreachable"`** (calls never connect, the browser
+shows `https://<your domain>/rtc/v1/validate` failing). The gateway proxies `/rtc` to
+`livekit:7880`, and LiveKit lives inside the `samp-connect` container's network. When
+`samp-connect` is recreated on its own (`docker compose up -d samp-connect`, a new gateway
+image, `--force-recreate samp-connect`), Docker leaves LiveKit and the Jitsi bridge in the old,
+now empty network, and `docker compose restart samp-connect` can't fix that. Recreate them:
+
+```bash
+docker compose up -d --force-recreate livekit           # add jitsi-jvb if you run Jitsi
+docker compose exec samp-connect wget -qO- --content-on-error http://127.0.0.1/rtc/v1/validate
+# any answer from LiveKit (even "invalid token") means signalling works again
+```
+
+A plain `docker compose up -d` (no service names) after recreating the gateway does the same.
+If it still fails, check LiveKit itself with `docker compose logs livekit`, and that your
+compose file is current: `livekit` must have `network_mode: service:samp-connect`, and
+`samp-connect` must have the `livekit` alias on the `livekit` network.
+
 ## Backups
 
 - **MongoDB** holds everything except recordings on disk: `mongodump --archive --gzip` nightly,
