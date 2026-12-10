@@ -6,7 +6,10 @@ import {
   Bell,
   CheckCheck,
   CheckSquare,
+  CircleDashed,
   CornerUpLeft,
+  Heart,
+  MessageCircle,
   MessageSquare,
   Stamp,
   UserCheck,
@@ -34,6 +37,10 @@ const KIND: Record<Notification['kind'], { icon: typeof AtSign; verb: string }> 
   connected: { icon: UserCheck, verb: 'accepted your connection request' },
   follow: { icon: UserPlus, verb: 'started following you' },
   message: { icon: MessageSquare, verb: 'sent you a message in' },
+  // Status updates: these open the status viewer.
+  status: { icon: CircleDashed, verb: 'posted a new status' },
+  status_like: { icon: Heart, verb: 'reacted to your status' },
+  status_comment: { icon: MessageCircle, verb: 'commented on a status' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */

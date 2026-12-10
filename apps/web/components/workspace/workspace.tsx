@@ -35,6 +35,7 @@ import { isNetworkSession, useAuth } from '@/lib/auth';
 import { NetworkProvider, useNet } from '@/lib/network';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
 import { NetworkHome } from '../network/home';
+import { openStatus } from '../network/status';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { CommunitiesScreen } from '../network/communities';
 import { SpaceSwitcher } from '../network/space-switcher';
@@ -365,6 +366,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Network notifications without a conversation open the matching People tab (issue #143).
   const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
   const openNetworkNotification = (n: Notification) => {
+    if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment') {
+      setModule('network-home');
+      // New status: theirs. A like: yours. A comment: whoever posted that status.
+      openStatus({
+        authorId: n.kind === 'status' ? n.actorId : me,
+        statusId: n.statusId ?? null,
+      });
+      return;
+    }
     setPeopleTab(
       n.kind === 'request' ? 'requests' : n.kind === 'follow' ? 'follows' : 'connections',
     );

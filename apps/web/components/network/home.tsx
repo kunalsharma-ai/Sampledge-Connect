@@ -9,7 +9,7 @@ import type {
 } from '@sampledge/contracts';
 import { Badge, Button, useToast } from '@sampledge/ui';
 import { useNet, useNetwork, useNetworkOutbox } from '@/lib/network';
-import { StatusComposer, StatusRail, StatusViewer } from './status';
+import { StatusComposer, StatusRail, StatusRingLegend, StatusViewer, onOpenStatus } from './status';
 import { PersonLine, ScreenHeader, Section } from './ui';
 import { FeatureHelp } from '../feature-help';
 
@@ -23,12 +23,28 @@ export function NetworkHome({
 }) {
   const [viewing, setViewing] = React.useState<string | null>(null);
   const [composing, setComposing] = React.useState(false);
+  // A status notification (bell, pop-up) opens the viewer here.
+  const feedRef = React.useRef<StatusFeed | undefined>(undefined);
+  React.useEffect(
+    () =>
+      onOpenStatus(({ authorId, statusId }) => {
+        const f = feedRef.current;
+        const owner = statusId
+          ? f?.mine.some((x) => x.statusId === statusId)
+            ? f.mine[0]!.author.userId
+            : f?.people.find((p) => p.statuses.some((x) => x.statusId === statusId))?.person.userId
+          : undefined;
+        setViewing(owner ?? authorId);
+      }),
+    [],
+  );
   const { data: me } = useNet<MyNetworkProfile>('/v1/network/me', ['profile']);
   const { data: req } = useNet<{ incoming: ConnectionRequest[] }>('/v1/network/requests', [
     'requests',
   ]);
   const { data: communities } = useNet<Community[]>('/v1/network/communities', ['communities']);
   const { data: feed } = useNet<StatusFeed>('/v1/network/statuses', ['statuses']);
+  feedRef.current = feed;
   const { toast } = useToast();
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
@@ -56,6 +72,9 @@ export function NetworkHome({
                 </span>
               </div>
               <StatusRail onOpen={setViewing} onCompose={() => setComposing(true)} />
+              <div className="mt-3 border-t border-border pt-3">
+                <StatusRingLegend />
+              </div>
             </section>
             <Section
               title="Requests waiting for you"
