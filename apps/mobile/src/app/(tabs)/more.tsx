@@ -21,7 +21,6 @@ import { devicePlatform, useApp, useWorkspace } from '../../state/AppProvider';
 import { useInNetwork } from '../../state/useNetwork';
 import { useProfile } from '../../state/hooks';
 import { MODULES } from '../../state/modules';
-import { usePlatformMe } from '../../components/PlatformBits';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useT } from '@sampledge/i18n/react';
@@ -35,7 +34,6 @@ export default function More() {
   const { selfId } = useWorkspace();
   const me = useProfile(selfId);
   const network = useInNetwork();
-  const platform = usePlatformMe();
   const owner = !network && sessionState !== 'demo' && isWorkspaceOwner(session?.user.role);
   const [opening, setOpening] = useState(false);
   const [spaceError, setSpaceError] = useState<string | null>(null);
@@ -100,16 +98,9 @@ export default function More() {
         },
         { title: 'Discover', keys: ['search', ...(owner ? ['ai'] : []), 'insights'] },
         // Admin areas are the workspace owner's only (the server refuses everyone else too).
-        ...(owner || platform
-          ? [
-              {
-                title: 'Workspace admin',
-                keys: [
-                  ...(owner ? ['admin', 'integrations', 'branding'] : []),
-                  ...(platform ? ['platform'] : []),
-                ],
-              },
-            ]
+        // The SampConnect console (Super admin) is a separate app, not part of a workspace.
+        ...(owner
+          ? [{ title: 'Workspace admin', keys: ['admin', 'integrations', 'branding'] }]
           : []),
       ];
 

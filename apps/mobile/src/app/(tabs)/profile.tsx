@@ -369,7 +369,7 @@ export default function ProfileTab() {
             />
             <View style={{ flex: 1 }}>
               <Text variant="bodyStrong">
-                {network ? `Work: ${work.tenant.name}` : 'SampConnect Network'}
+                {network ? `Switch to Work: ${work.tenant.name}` : 'Switch to Network'}
               </Text>
               <Text variant="meta" tone="muted">
                 {network

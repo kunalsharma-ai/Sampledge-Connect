@@ -124,7 +124,6 @@ export const MODULES: ModuleDef[] = [
     built: true,
     ownerOnly: true,
   },
-  { id: 'platform', label: 'Super admin', icon: Crown, built: true, platformOnly: true },
   // Tabs of the entries above.
   {
     id: 'content',
@@ -178,6 +177,16 @@ export const MODULES: ModuleDef[] = [
     parent: 'admin',
   },
   // Reached from the account menu or the header, not listed.
+  // The SampConnect console (Super admin) is its own app at its own address, never part of a
+  // workspace menu (Kunal 2026-12-10); this id only keeps old links working until it moves.
+  {
+    id: 'platform',
+    label: 'Super admin',
+    icon: Crown,
+    built: true,
+    platformOnly: true,
+    hidden: true,
+  },
   { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
   { id: 'notifications', label: 'Notifications', icon: Bell, built: true, hidden: true },
