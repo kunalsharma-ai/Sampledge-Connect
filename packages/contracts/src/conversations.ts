@@ -46,6 +46,14 @@ export const ConversationSchema = z.object({
   myArchivedAt: z.string().datetime().nullable().optional(),
   /** The caller marked this chat as a favourite (private to them). */
   myFavouriteAt: z.string().datetime().nullable().optional(),
+  /**
+   * The caller deleted this chat (for themselves): messages up to this serverSequence are gone
+   * from their devices, and the chat stays out of their list until a newer message arrives.
+   */
+  myClearedThrough: z.number().int().nonnegative().optional(),
+  myDeletedAt: z.string().datetime().nullable().optional(),
+  /** Disappearing messages: new messages vanish this many seconds after sending. Absent = off. */
+  disappearingSeconds: z.number().int().positive().nullable().optional(),
   /** Highest changeSequence assigned in this conversation. */
   lastChangeSequence: z.number().int().nonnegative(),
   lastMessageAt: z.string().datetime().nullable(),

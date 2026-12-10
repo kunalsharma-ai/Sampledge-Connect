@@ -28,6 +28,9 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/push' },
   { prefix: '/v1/bookmarks' },
   { prefix: '/v1/link-preview', methods: ['GET'] },
+  // Recently Deleted and the delete/undo rules (docs/messaging.md).
+  { prefix: '/v1/recently-deleted' },
+  { prefix: '/v1/message-editing', methods: ['GET'] },
   // Scan Profile: open a scanned card (your own card lives under /v1/me).
   { prefix: '/v1/scan' },
   // Birthdays and achievements work in both accounts (docs/celebrations.md). Organization

@@ -19,6 +19,7 @@ import {
 import { Avatar, MessageStatusIcon, Skeleton, StateView, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
+import { DisappearingNotice, ExpiresMark } from './message-lifecycle';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { LinkPreviewCard } from './link-preview';
 import { GreetingCardView } from './greetings';
@@ -266,6 +267,8 @@ export function Timeline({
                         : undefined
                     }
                   />
+                ) : m.messageType === 'system' && m.metadata?.disappearing && !m.deletedAt ? (
+                  <DisappearingNotice message={m} me={me} directory={directory} />
                 ) : m.messageType === 'system' && m.metadata?.call && !m.deletedAt ? (
                   <CallCard message={m} me={me} directory={directory} offline={offline} />
                 ) : (
@@ -331,6 +334,9 @@ export function Timeline({
                           <span className="text-meta text-text-subtle">
                             {formatTime(m.createdAt)}
                           </span>
+                          {m.deletedAt || own ? null : (
+                            <ExpiresMark expiresAt={m.metadata?.expiresAt} />
+                          )}
                         </div>
                       ) : null}
                       {m.pinned && !m.deletedAt ? (
@@ -518,6 +524,7 @@ export function Timeline({
                               {formatTime(m.createdAt)}
                             </span>
                           ) : null}
+                          {m.deletedAt ? null : <ExpiresMark expiresAt={m.metadata?.expiresAt} />}
                           <MessageStatusIcon status={status!} />
                           {m.status === 'queued' ? (
                             <span className="text-warning">Queued</span>

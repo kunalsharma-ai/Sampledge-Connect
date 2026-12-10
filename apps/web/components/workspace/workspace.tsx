@@ -60,7 +60,14 @@ import {
   useUnreadCounts,
 } from '@/lib/engine';
 import { overlayMessage, type LocalMessage } from '@sampledge/offline';
-import { DeleteMessageDialog, EditHistoryDialog, EditMessageDialog } from './message-edit';
+import { EditHistoryDialog, EditMessageDialog } from './message-edit';
+import {
+  ChatMoreMenu,
+  DeleteMessageDialog,
+  DisappearingBadge,
+  MessageLifecycleDialogs,
+} from './message-lifecycle';
+import { useDeleteMessages } from '@/lib/message-lifecycle';
 import { useMessageEditing } from '@/lib/message-editing';
 import { EditConversationDialog } from './edit-dialogs';
 import { editBlockedReason } from '@sampledge/contracts';
@@ -83,7 +90,6 @@ import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio'
 import { useAppIconFavicon } from './appearance/icon-section';
 import { useMoveDevicePicturesToAccount } from '@/lib/chat-background';
 import {
-  ArchiveButton,
   LabelsDialog,
   PERSONAL_SPACE_SUBTITLE,
   PersonalSpaceIcon,
@@ -305,17 +311,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const byMessage = new Map<string, typeof pendingMessageActions>();
     for (const a of pendingMessageActions)
       if (a.messageId) byMessage.set(a.messageId, [...(byMessage.get(a.messageId) ?? []), a]);
-    return rawMessages.map((m) =>
-      m.messageId && byMessage.has(m.messageId)
-        ? overlayMessage(m, byMessage.get(m.messageId)!, me)
-        : m,
-    );
+    return rawMessages
+      .map((m) =>
+        m.messageId && byMessage.has(m.messageId)
+          ? overlayMessage(m, byMessage.get(m.messageId)!, me)
+          : m,
+      )
+      .filter((m) => !m.hiddenForMe); // deleted for me, still on its way
   }, [rawMessages, pendingMessageActions, me]);
   const [editing, setEditing] = React.useState<LocalMessage | null>(null);
   const [historyOf, setHistoryOf] = React.useState<string | null>(null);
   const [editingConversation, setEditingConversation] = React.useState<Conversation | null>(null);
   const editRules = useMessageEditing();
-  const [deleting, setDeleting] = React.useState<LocalMessage | null>(null);
+  const [deleting, setDeleting] = React.useState<LocalMessage[] | null>(null);
   const [forwarding, setForwarding] = React.useState<LocalMessage | null>(null);
   const [reporting, setReporting] = React.useState<LocalMessage | null>(null);
   // Archived Chats and My Personal Space (docs/chat-spaces.md).
@@ -370,16 +378,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       messageId: m.messageId!,
       intent: { kind: 'edit', text },
     });
-  const deleteMessage = (m: LocalMessage) =>
-    void engine.queueAction({
-      key: `delete|${m.messageId}`,
-      method: 'DELETE',
-      path: `/v1/messages/${m.messageId}`,
-      label: 'Delete message',
-      conversationId: m.conversationId,
-      messageId: m.messageId!,
-      intent: { kind: 'delete' },
-    });
+  const deleteMessages = useDeleteMessages();
   // A queued change the server refused: say so, and point at the Sync Center.
   useEngineChange(['action'], (e) => {
     if (e.type === 'action' && !e.ok && e.error)
@@ -640,6 +639,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
       blockedDm ||
       !!active.myReadOnly
     : false;
+  // Delete chat (for me): leave it once it's gone from the list.
+  React.useEffect(() => {
+    if (active?.myDeletedAt) setActiveId(null);
+  }, [active?.myDeletedAt]);
   const [chatSearch, setChatSearch] = React.useState(false);
   React.useEffect(() => setChatSearch(false), [activeId]);
   const jumpToMessage = React.useCallback((id: string) => setHighlightId(id), []);
@@ -671,9 +674,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
           ? () => setHistoryOf(m.messageId!)
           : undefined,
       onDelete:
-        (own || canModerate) && m.messageType !== 'system' && !m.deletedAt && !readOnly
-          ? () => setDeleting(m)
-          : undefined,
+        // Delete for me is always possible; the dialog says when "for everyone" isn't.
+        m.messageId ? () => setDeleting([m]) : undefined,
       onForward:
         m.messageType === 'text' && !m.poll && active?.allowForwarding !== false
           ? () => setForwarding(m)
@@ -1077,7 +1079,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             )}
                             <div
                               className={cn(
-                                'min-w-0 flex-1',
+                                'min-w-[7.5rem] flex-1',
                                 dmOther && 'cursor-pointer rounded-md transition hover:opacity-85',
                               )}
                               role={dmOther ? 'button' : undefined}
@@ -1124,6 +1126,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 )}
                               </div>
                             </div>
+                            <DisappearingBadge conversation={active} />
                             <Tooltip content="Search in this chat" side="bottom">
                               <button
                                 type="button"
@@ -1213,7 +1216,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               </button>
                             </Tooltip>
                             <NotifyLevelMenu conversation={active} offline={offline} />
-                            <ArchiveButton conversation={active} />
+                            <ChatMoreMenu conversation={active} />
                             <ChatExportButton
                               conversation={active}
                               title={
@@ -1732,10 +1735,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
               />
             ) : null}
             <DeleteMessageDialog
-              message={deleting}
+              messages={deleting}
+              me={me}
+              canModerate={canModerate && !readOnly}
               onOpenChange={(o) => !o && setDeleting(null)}
-              onConfirm={deleteMessage}
+              onConfirm={deleteMessages}
             />
+            <MessageLifecycleDialogs me={me} />
             <SyncCenterDialog
               open={dialog === 'sync'}
               onOpenChange={(o) => setDialog(o ? 'sync' : null)}

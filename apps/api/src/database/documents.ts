@@ -246,6 +246,8 @@ export interface ConversationDoc extends TenantOwned {
     setBy: string;
     updatedAt: Date;
   } | null;
+  /** Disappearing messages: new messages vanish this many seconds after sending (absent/null = off). */
+  disappearingSeconds?: number | null;
 }
 
 export interface ConversationMemberDoc extends TenantOwned {
@@ -261,6 +263,12 @@ export interface ConversationMemberDoc extends TenantOwned {
   archivedAt?: Date | null;
   /** Favourites filter: this person starred the conversation (private to them). */
   favouriteAt?: Date | null;
+  /** Delete chat (for me): messages up to this serverSequence are hidden from this person. */
+  clearedThrough?: number;
+  /** Delete chat (for me): hidden from this person's list until a newer message arrives. */
+  deletedAt?: Date | null;
+  /** The last "Delete chat", kept so Recently Deleted can restore it. */
+  deletedChat?: { at: Date; clearedThrough: number; prevClearedThrough: number } | null;
 }
 
 export interface AttachmentSnapshot {
@@ -298,6 +306,29 @@ export interface MessageDoc extends TenantOwned {
   pinned?: { pinnedBy: string; pinnedAt: Date } | null;
   /** Poll messages only. Votes live inline so tallies change atomically under the conversation lock. */
   poll?: PollDoc;
+}
+
+/** "Delete for me": one person hid one message from their own devices (docs/messaging.md). */
+export interface MessageHideDoc extends TenantOwned {
+  userId: string;
+  conversationId: string;
+  messageId: string;
+  hiddenAt: Date;
+  /** Recently Deleted can restore it until then (set to the hide time when emptied). */
+  restoreUntil: Date;
+}
+
+/**
+ * "Delete for everyone": what the message held, kept only for the Undo seconds so the person
+ * who deleted it can take it back. The sweeper drops it (and the edit history) after that.
+ */
+export interface MessageTrashDoc extends TenantOwned {
+  messageId: string;
+  conversationId: string;
+  deletedBy: string;
+  deletedAt: Date;
+  restoreUntil: Date;
+  original: Pick<MessageDoc, 'content' | 'metadata' | 'pinned'>;
 }
 
 /** An earlier version of a message's text, kept when it is edited (docs/editing.md). */
@@ -1330,6 +1361,8 @@ export interface TenantCollections {
   post_saves: PostSaveDoc;
   post_poll_votes: PostPollVoteDoc;
   post_hashtag_sets: PostHashtagSetDoc;
+  message_hides: MessageHideDoc;
+  message_trash: MessageTrashDoc;
 }
 
 // ─── SampConnect Network (only ever stored in the network tenant) ──────────────

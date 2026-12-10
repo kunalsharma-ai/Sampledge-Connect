@@ -267,6 +267,8 @@ export class TenantDb {
       post_saves: c('post_saves'),
       post_poll_votes: c('post_poll_votes'),
       post_hashtag_sets: c('post_hashtag_sets'),
+      message_hides: c('message_hides'),
+      message_trash: c('message_trash'),
     };
   }
 }

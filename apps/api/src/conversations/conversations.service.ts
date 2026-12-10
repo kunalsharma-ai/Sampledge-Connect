@@ -100,7 +100,13 @@ export class ConversationsService {
     memberIds?: string[],
     me?: Pick<
       ConversationMemberDoc,
-      'role' | 'notifyLevel' | 'readOnly' | 'archivedAt' | 'favouriteAt'
+      | 'role'
+      | 'notifyLevel'
+      | 'readOnly'
+      | 'archivedAt'
+      | 'favouriteAt'
+      | 'clearedThrough'
+      | 'deletedAt'
     > | null,
   ): Promise<Conversation> {
     const ids = memberIds ?? (await this.memberIds(ctx.tenantId, c._id));
@@ -127,6 +133,9 @@ export class ConversationsService {
       myNotifyLevel: mine?.notifyLevel ?? 'all',
       myArchivedAt: mine?.archivedAt?.toISOString() ?? null,
       myFavouriteAt: mine?.favouriteAt?.toISOString() ?? null,
+      ...(mine?.clearedThrough ? { myClearedThrough: mine.clearedThrough } : {}),
+      ...(mine?.deletedAt ? { myDeletedAt: mine.deletedAt.toISOString() } : {}),
+      ...(c.disappearingSeconds ? { disappearingSeconds: c.disappearingSeconds } : {}),
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),
       ...(c.allowForwarding === false ? { allowForwarding: false } : {}),
       ...(mine?.readOnly ? { myReadOnly: true } : {}),
@@ -803,6 +812,32 @@ export class ConversationsService {
         u._id,
         'conversation:upsert',
         await this.toDto(ctx, c, memberIds, membership ?? { ...m, archivedAt: null }),
+      );
+    }
+  }
+
+  /** A new message brings back a chat people deleted for themselves (history stays cleared). */
+  async reviveDeletedChats(tenantId: string, conversationId: string): Promise<void> {
+    const t = this.db.for(tenantId);
+    const gone = await t.conversation_members
+      .find({ conversationId, deletedAt: { $type: 'date' } })
+      .toArray();
+    if (!gone.length) return;
+    const c = await t.conversations.findOne({ _id: conversationId });
+    if (!c) return;
+    const memberIds = await this.memberIds(tenantId, conversationId);
+    for (const m of gone) {
+      const r = await t.conversation_members.updateOne(
+        { conversationId, userId: m.userId, deletedAt: { $type: 'date' } },
+        { $set: { deletedAt: null } },
+      );
+      if (!r.modifiedCount) continue;
+      const ctx = { tenantId, userId: m.userId } as TenantContext;
+      this.realtime.toUser(
+        tenantId,
+        m.userId,
+        'conversation:upsert',
+        await this.toDto(ctx, c, memberIds, { ...m, deletedAt: null }),
       );
     }
   }

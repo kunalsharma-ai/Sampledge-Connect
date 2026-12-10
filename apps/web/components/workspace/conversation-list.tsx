@@ -18,6 +18,8 @@ import {
   Star,
   Users,
   X,
+  RotateCcw,
+  Trash2,
 } from 'lucide-react';
 import {
   CHAT_FILTER_LABEL,
@@ -36,6 +38,7 @@ import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useAuth } from '@/lib/auth';
 import { apiRequest } from '@/lib/api';
 import { useArchive, useFavourite } from '@/lib/chat-spaces';
+import { openLifecycle } from '@/lib/message-lifecycle';
 import { avatarOf, conversationTitle, relativeShort } from './helpers';
 import { FeatureHelp } from '../feature-help';
 import { ArchiveSettingsDialog, PersonalSpaceIcon } from './chat-spaces';
@@ -79,7 +82,8 @@ export function ConversationList({
     setSelected(new Set());
   }, [view, filter]);
 
-  const all = conversations ?? [];
+  // Delete chat (for me) hides it until a new message arrives.
+  const all = (conversations ?? []).filter((c) => !c.myDeletedAt);
   const personal = all.find((c) => c.kind === 'personal') ?? null;
   const archived = all.filter((c) => c.kind !== 'personal' && !!c.myArchivedAt);
   const archivedUnread = archived.reduce((n, c) => n + (unread.get(c.conversationId) ?? 0), 0);
@@ -200,6 +204,16 @@ export function ConversationList({
               </button>
             </Tooltip>
           ) : null}
+          <Tooltip content="Recently Deleted" side="bottom">
+            <button
+              onClick={() => openLifecycle({ kind: 'recently-deleted' })}
+              aria-label="Recently Deleted"
+              data-testid="open-recently-deleted"
+              className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-surface-raised hover:text-text"
+            >
+              <RotateCcw className="size-4" />
+            </button>
+          </Tooltip>
           <Tooltip content={selecting ? 'Cancel selection' : 'Select chats'} side="bottom">
             <button
               onClick={() => {
@@ -679,6 +693,19 @@ function Row({
           >
             <CheckSquare className="size-4" /> Select chats
           </button>
+          {c.kind === 'personal' ? null : (
+            <button
+              role="menuitem"
+              data-testid="row-delete-chat"
+              onClick={() => {
+                setMenu(false);
+                openLifecycle({ kind: 'delete-chat', conversation: c });
+              }}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-danger hover:bg-surface-raised"
+            >
+              <Trash2 className="size-4" /> Delete chat
+            </button>
+          )}
         </div>
       ) : null}
     </li>

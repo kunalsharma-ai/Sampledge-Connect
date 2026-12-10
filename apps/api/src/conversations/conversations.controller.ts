@@ -16,6 +16,7 @@ import { parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { MessagesService } from '../messages/messages.service.js';
+import { MessageLifecycleService } from '../messages/message-lifecycle.service.js';
 import { ConversationsService } from './conversations.service.js';
 
 @Controller('v1/conversations')
@@ -24,7 +25,21 @@ export class ConversationsController {
   constructor(
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
+    private readonly lifecycle: MessageLifecycleService,
   ) {}
+
+  /** Delete chat: clears its history and hides it, for the caller only. */
+  @Post(':id/delete-for-me')
+  @HttpCode(200)
+  deleteForMe(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.lifecycle.deleteChat(ctx, id);
+  }
+
+  /** Disappearing messages timer ({ seconds } or { seconds: null } for off). */
+  @Put(':id/disappearing')
+  setDisappearing(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.lifecycle.setDisappearing(ctx, id, body);
+  }
 
   @Get()
   list(@Ctx() ctx: TenantContext) {
@@ -129,16 +144,31 @@ export class ConversationsController {
 @Controller('v1/messages')
 @UseGuards(AuthGuard)
 export class MessagesController {
-  constructor(private readonly messages: MessagesService) {}
+  constructor(
+    private readonly messages: MessagesService,
+    private readonly lifecycle: MessageLifecycleService,
+  ) {}
+
+  /** Delete several (Select → Delete), for me or for everyone. */
+  @Post('delete')
+  @HttpCode(200)
+  removeMany(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.lifecycle.deleteMany(ctx, body);
+  }
 
   @Patch(':id')
   edit(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.messages.edit(ctx, id, body);
   }
 
+  /** ?scope=me hides it from your own devices; everyone (the default) deletes it for all. */
   @Delete(':id')
-  remove(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.messages.remove(ctx, id);
+  remove(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Query() query: Record<string, string>,
+  ) {
+    return this.lifecycle.deleteOne(ctx, id, query);
   }
 
   /** Add a reaction. Idempotent. The emoji is URL-encoded in the path. */

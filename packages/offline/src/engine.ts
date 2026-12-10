@@ -3,6 +3,8 @@ import {
   backoffDelay,
   deriveConfirmedStatus,
   isRetryable,
+  isExpired,
+  shouldDropLocally,
   uuidv7,
   type ApiError,
   type Attachment,
@@ -321,7 +323,18 @@ export class SyncEngine {
       onTyping: (e) => this.applyTyping(e),
       onPresence: (view) => this.emitPresence({ type: 'view', view }),
       onPresenceSettings: (settings) => this.emitPresence({ type: 'settings', settings }),
-      onConversation: (c) => void this.db.conversations.put(c).then(() => this.scheduleSync(0)),
+      onConversation: (c) =>
+        void this.db
+          .transaction(
+            'rw',
+            [this.db.messages, this.db.conversations, this.db.cursors],
+            async () => {
+              await this.reconcileCleared([c]);
+              await this.db.conversations.put(c);
+            },
+          )
+          .then(() => this.refreshCounts())
+          .then(() => this.scheduleSync(0)),
       onRevoked: (id) => void this.purgeConversation(id),
       onConnectionChange: (c) => this.onSocketChange(c),
       onSessionExpired: () => this.handleSessionExpired(),
@@ -792,6 +805,12 @@ export class SyncEngine {
   private async upsertServerMessage(m: Message) {
     const existing = await this.db.messages.get(m.clientMessageId);
     if (existing?.changeSequence && existing.changeSequence >= m.changeSequence) return;
+    // Deleted for me, or a disappearing message whose time is up: keep nothing on this device.
+    if (shouldDropLocally(m, this.now())) {
+      await this.db.messages.delete(m.clientMessageId);
+      await this.db.outbox.delete(m.clientMessageId);
+      return;
+    }
     await this.db.messages.put({
       ...m,
       status: 'sent',
@@ -885,6 +904,7 @@ export class SyncEngine {
       'rw',
       [this.db.messages, this.db.outbox, this.db.conversations, this.db.cursors, this.db.receipts],
       async () => {
+        await this.reconcileCleared(res.conversations);
         await this.db.conversations.bulkPut(res.conversations);
         for (const r of res.results) {
           for (const m of r.changes) await this.upsertServerMessage(m);
@@ -911,6 +931,32 @@ export class SyncEngine {
       if (top > 0) void this.markDelivered(r.conversationId, top);
     }
     return more;
+  }
+
+  /**
+   * Delete chat (for me): drop local messages up to the cleared mark. When the mark goes back
+   * (restored from Recently Deleted), forget the cursor so the next sync fetches the history again.
+   * Runs inside a transaction over messages, conversations and cursors.
+   */
+  private async reconcileCleared(list: Conversation[]) {
+    for (const c of list) {
+      const prev = await this.db.conversations.get(c.conversationId);
+      const before = prev?.myClearedThrough ?? 0;
+      const now = c.myClearedThrough ?? 0;
+      if (now > before) {
+        const rows = await this.db.messages
+          .where('[conversationId+localCreatedAt]')
+          .between([c.conversationId, Dexie.minKey], [c.conversationId, Dexie.maxKey])
+          .toArray();
+        await this.db.messages.bulkDelete(
+          rows
+            .filter((m) => m.serverSequence != null && m.serverSequence <= now)
+            .map((m) => m.clientMessageId),
+        );
+      } else if (prev && now < before) {
+        await this.db.cursors.delete(c.conversationId);
+      }
+    }
   }
 
   /** Lost access: remove the cached copy. Unsent local drafts are marked failed, not silently dropped. */
@@ -1025,7 +1071,9 @@ export async function listConversationMessages(
     .where('[conversationId+localCreatedAt]')
     .between([conversationId, Dexie.minKey], [conversationId, Dexie.maxKey])
     .toArray();
-  return sortMessages(rows);
+  // Disappearing messages vanish on time even while this device is offline.
+  const now = Date.now();
+  return sortMessages(rows.filter((m) => !m.hiddenForMe && !isExpired(m, now)));
 }
 
 export function sortMessages(rows: LocalMessage[]): LocalMessage[] {
@@ -1104,7 +1152,7 @@ const isMessage = (x: unknown): x is Message =>
  * immediately (and offline) and don't flicker back while they're on their way.
  */
 export function overlayMessage<
-  M extends Pick<LocalMessage, 'content' | 'editedAt' | 'deletedAt' | 'pinned'>,
+  M extends Pick<LocalMessage, 'content' | 'editedAt' | 'deletedAt' | 'pinned' | 'hiddenForMe'>,
 >(
   m: M,
   pending: Pick<PendingAction, 'intent' | 'createdAt' | 'state'>[],
@@ -1123,6 +1171,7 @@ export function overlayMessage<
         pendingChange: true,
       };
     else if (i.kind === 'delete') out = { ...out, deletedAt: at, pendingChange: true };
+    else if (i.kind === 'hide') out = { ...out, hiddenForMe: true, pendingChange: true };
     else
       out = {
         ...out,

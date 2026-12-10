@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { PencilLine } from 'lucide-react';
+import { PencilLine, Trash2 } from 'lucide-react';
 import {
   EDIT_WINDOW_CHOICES,
   editWindowLabel,
@@ -117,6 +117,38 @@ export function MessageEditingAdmin() {
             </label>
           ))}
         </fieldset>
+        <div className="border-t border-border pt-5" data-testid="delete-rules">
+          <h3 className="mb-3 flex items-center gap-2 text-label text-text">
+            <Trash2 className="size-4 text-accent" aria-hidden /> Deleting messages
+          </h3>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Pick
+              label="Delete for everyone"
+              help="How long after sending people can delete a message for everyone. Moderators always can; Delete for me has no limit."
+              value={draft.deleteWindowMinutes}
+              options={[null, ...EDIT_WINDOW_CHOICES.filter((m): m is number => m != null)].map(
+                (m) => [m, m == null ? 'No limit' : `Up to ${editWindowLabel(m)}`],
+              )}
+              onChange={(deleteWindowMinutes) => setDraft({ ...draft, deleteWindowMinutes })}
+            />
+            <Pick
+              label="Undo button"
+              help="How long Undo stays after a delete. After that, a delete for everyone is final."
+              value={draft.undoSeconds}
+              options={[5, 10, 15, 30, 60].map((n) => [n, `${n} seconds`])}
+              onChange={(undoSeconds) => setDraft({ ...draft, undoSeconds: undoSeconds ?? 10 })}
+            />
+            <Pick
+              label="Recently Deleted keeps"
+              help="How long messages and chats deleted “for me” can be restored."
+              value={draft.recentlyDeletedDays}
+              options={[7, 14, 30, 60, 90].map((n) => [n, `${n} days`])}
+              onChange={(recentlyDeletedDays) =>
+                setDraft({ ...draft, recentlyDeletedDays: recentlyDeletedDays ?? 30 })
+              }
+            />
+          </div>
+        </div>
         <p className="text-meta text-text-subtle">
           Every edit is written to the audit log (who, which message and when, never the text).
           SampConnect’s super admins can also turn editing off for a role.
@@ -131,5 +163,38 @@ export function MessageEditingAdmin() {
         </div>
       </div>
     </section>
+  );
+}
+
+function Pick({
+  label,
+  help,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  help: string;
+  value: number | null;
+  options: [number | null, string][];
+  onChange: (v: number | null) => void;
+}) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-label text-text">{label}</span>
+      <select
+        aria-label={label}
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
+        className="h-9 rounded-md border border-border bg-surface px-2 text-label text-text"
+      >
+        {options.map(([v, l]) => (
+          <option key={v ?? 'none'} value={v ?? ''}>
+            {l}
+          </option>
+        ))}
+      </select>
+      <span className="text-meta text-text-subtle">{help}</span>
+    </label>
   );
 }
