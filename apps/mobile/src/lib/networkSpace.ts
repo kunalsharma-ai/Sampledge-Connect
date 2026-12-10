@@ -10,6 +10,7 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/auth' },
   { prefix: '/v1/me' },
   { prefix: '/v1/users', methods: ['GET'] },
+  { prefix: '/v1/profiles', methods: ['GET'] },
   { prefix: '/v1/devices' },
   { prefix: '/v1/conversations' },
   { prefix: '/v1/messages' },

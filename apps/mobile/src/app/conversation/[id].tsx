@@ -37,7 +37,7 @@ import { ChatBackdrop, ChatThemeScope } from '../../components/ChatBackdrop';
 import { useChatTheme } from '../../state/useChatTheme';
 import { useMessageEditing } from '../../state/useMessageEditing';
 import { editBlockedReason } from '@sampledge/contracts';
-import { useInNetwork } from '../../state/useNetwork';
+import { useInNetwork, useNet } from '../../state/useNetwork';
 import { useChatImage } from '../../lib/chatImageStore';
 import { customImagesAllowed } from '@sampledge/contracts';
 import { Button } from '../../components/Button';
@@ -198,6 +198,10 @@ export default function ConversationScreen() {
 
   const title = conv ? conversationTitle(conv, nameOf, selfId) : '';
   const personal = conv?.kind === 'personal';
+  // A DM with someone you blocked: no composer, an Unblock instead (personal space).
+  const blocks = useNet<{ userId: string }[]>(inNetwork ? '/v1/network/blocks' : null);
+  const dmOther = conv?.kind === 'dm' ? conv.memberIds.find((m) => m !== selfId) : undefined;
+  const blockedDm = !!dmOther && !!blocks.data?.some((b) => b.userId === dmOther);
   const peer = useProfile(
     conv?.kind === 'dm' ? (conv.memberIds.find((m) => m !== selfId) ?? '') : '',
   );
@@ -396,7 +400,7 @@ export default function ConversationScreen() {
                       <Ionicons name="albums-outline" size={22} color={theme.colors.accent} />
                     </Pressable>
                   ) : null}
-                  {callsOn && !personal && conv.myRole !== null && !conv.archivedAt
+                  {callsOn && !personal && conv.myRole !== null && !conv.archivedAt && !blockedDm
                     ? (['audio', 'video'] as const).map((m) => (
                         <Pressable
                           key={m}
@@ -652,6 +656,30 @@ export default function ConversationScreen() {
                 onPress={() => void join()}
                 busy={joinBusy}
                 disabled={!!engine.serverActionBlocker()}
+              />
+            </View>
+          ) : blockedDm ? (
+            <View
+              style={[styles.bar, { borderTopColor: theme.colors.border, gap: space.sm }]}
+              testID="blocked-bar"
+            >
+              <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
+                You blocked {title}. They can’t message or call you.
+              </Text>
+              <Button
+                title={`Unblock ${title.split(' ')[0]}`}
+                kind="quiet"
+                icon="lock-open-outline"
+                onPress={() =>
+                  void engine
+                    .netAct({
+                      method: 'DELETE',
+                      path: `/v1/network/blocks/${dmOther}`,
+                      label: `Unblocking ${title}`,
+                      scopes: ['blocks'],
+                    })
+                    .then(() => blocks.reload())
+                }
               />
             </View>
           ) : conv?.archivedAt ? (

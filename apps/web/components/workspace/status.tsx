@@ -22,6 +22,8 @@ import {
   type ClearAfter,
 } from '@/lib/status';
 import { FeatureHelp } from '../feature-help';
+import { useProfileViewer } from '../profile/profile-viewer';
+import { useAuth } from '@/lib/auth';
 
 const DOT: Record<Availability, string> = {
   auto: 'bg-success',
@@ -70,6 +72,8 @@ export function StatusMenu({
   onOpenSettings: () => void;
 }) {
   const { status, dnd, schedule, setStatus } = useMyStatus();
+  const { openProfile } = useProfileViewer();
+  const me = useAuth().session!.user.userId;
   const [open, setOpen] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
@@ -137,6 +141,21 @@ export function StatusMenu({
             transition={{ duration: 0.12 }}
             className="absolute bottom-full left-0 z-50 mb-2 w-72 rounded-lg border border-border bg-surface p-1 shadow-lg"
           >
+            <button
+              role="menuitem"
+              data-testid="open-my-profile"
+              onClick={() => {
+                setOpen(false);
+                openProfile(me);
+              }}
+              className="mb-1 flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-surface-raised"
+            >
+              <Avatar name={userName} src={userAvatar} size="sm" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-label text-text">{userName}</span>
+                <span className="block text-meta text-accent">View and edit your profile</span>
+              </span>
+            </button>
             <button
               role="menuitem"
               onClick={() => {

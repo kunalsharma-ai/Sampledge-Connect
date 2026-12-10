@@ -247,7 +247,15 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
       'ALTER TABLE conversations ADD COLUMN allow_forwarding INTEGER NOT NULL DEFAULT 1;',
     );
   },
-  // v15: Archived Chats and Favourites, private to you (docs/chat-spaces.md). The server's
+  // v15 (or the next free number): SampConnect Network notifications (connection requests, accepts, follows) name the
+  // person, since they may not be in the directory yet, and have no conversation (stored '').
+  async (tx) => {
+    await tx.exec(`
+      ALTER TABLE notifications ADD COLUMN actor_name TEXT;
+      ALTER TABLE notifications ADD COLUMN actor_avatar_url TEXT;
+    `);
+  },
+  // v16: Archived Chats and Favourites, private to you (docs/chat-spaces.md). The server's
   // value, plus a change made here and not sent yet (1 on, 0 off).
   async (tx) => {
     await tx.exec(`

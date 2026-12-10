@@ -24,6 +24,7 @@ import type {
 import { isDnd } from '../auth/auth.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { NetworkTenant } from '../network/network-tenant.js';
 
 export const toNotification = (n: NotificationDoc): Notification => ({
   notificationId: n._id,
@@ -31,6 +32,8 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   conversationId: n.conversationId,
   messageId: n.messageId,
   actorId: n.actorId,
+  ...(n.actorName !== undefined ? { actorName: n.actorName } : {}),
+  ...(n.actorAvatarUrl !== undefined ? { actorAvatarUrl: n.actorAvatarUrl } : {}),
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
@@ -66,6 +69,7 @@ export class NotificationsService {
     private readonly realtime: RealtimePublisher,
     private readonly pushProviders: PushProviders,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly network: NetworkTenant,
   ) {}
 
   /**
@@ -103,10 +107,16 @@ export class NotificationsService {
       else if (level === 'all' && conversation.kind === 'dm') targets.set(m.userId, 'dm');
     }
     if (targets.size === 0) return;
+    // In SampConnect Network direct messages are listed in the inbox too: there the
+    // Notifications tab is where people look for what's new (issue #143).
+    const dmInApp =
+      [...targets.values()].includes('dm') && (await this.network.isNetwork(tenantId));
 
     const preview = previewOf(message);
     const now = new Date();
-    const inApp = [...targets].filter((x): x is [string, NotificationDoc['kind']] => x[1] !== 'dm');
+    const inApp = [...targets].flatMap((x): [string, NotificationDoc['kind']][] =>
+      x[1] !== 'dm' ? [[x[0], x[1]]] : dmInApp ? [[x[0], 'message']] : [],
+    );
     let created: NotificationDoc[] = [];
     if (inApp.length) {
       try {
@@ -477,6 +487,63 @@ export class NotificationsService {
     );
   }
 
+  /**
+   * A SampConnect Network event for one person (issue #143): a connection request, an accepted
+   * request or a new follower. In-app notification, live event and push. `targetId` (the
+   * request or follow) makes it idempotent: the same event never notifies twice.
+   */
+  async notifyNetwork(
+    tenantId: string,
+    userId: string,
+    kind: 'request' | 'connected' | 'follow' | 'follow_request' | 'follow_accepted',
+    actor: { userId: string; displayName: string; avatarUrl?: string | null },
+    targetId: string,
+    preview: string,
+    pushBody: string,
+  ): Promise<void> {
+    const actorId = actor.userId;
+    if (userId === actorId) return;
+    const t = this.db.for(tenantId);
+    let d: NotificationDoc;
+    try {
+      d = await t.notifications.insertOne({
+        userId,
+        kind,
+        conversationId: null,
+        messageId: targetId,
+        actorId,
+        actorName: actor.displayName,
+        actorAvatarUrl: actor.avatarUrl ?? null,
+        preview: preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
+        createdAt: new Date(),
+        readAt: null,
+      });
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) return;
+      throw e;
+    }
+    this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+    void this.pushToUsers(tenantId, [userId], actor.displayName, pushBody, {
+      type: 'network',
+      kind,
+      notificationId: d._id,
+    }).catch((e) => this.log.warn(`network push failed: ${String(e)}`));
+  }
+
+  /** A network request was answered: its "wants to connect" notification is no longer new. */
+  async markNetworkTargetRead(userId: string, targetId: string): Promise<void> {
+    const tenantId = await this.network.id();
+    const t = this.db.for(tenantId);
+    const r = await t.notifications.updateMany(
+      { userId, messageId: targetId, conversationId: null, readAt: null },
+      { $set: { readAt: new Date() } },
+    );
+    if (r.modifiedCount) {
+      const unreadCount = await this.unreadCount({ tenantId, userId } as TenantContext);
+      this.realtime.toUser(tenantId, userId, 'notification:read', { unreadCount });
+    }
+  }
+
   /** A deleted message no longer notifies anyone. */
   async onMessageDeleted(tenantId: string, messageId: string): Promise<void> {
     await this.db.for(tenantId).notifications.deleteMany({ messageId });
@@ -505,9 +572,9 @@ export class NotificationsService {
       .toArray();
     const ok = await this.stillMember(
       ctx,
-      unread.map((n) => n.conversationId),
+      unread.flatMap((n) => (n.conversationId ? [n.conversationId] : [])),
     );
-    return unread.filter((n) => ok.has(n.conversationId)).length;
+    return unread.filter((n) => !n.conversationId || ok.has(n.conversationId)).length;
   }
 
   async list(ctx: TenantContext, query: unknown): Promise<NotificationPage> {
@@ -527,10 +594,11 @@ export class NotificationsService {
     const page = rows.slice(0, q.limit);
     const ok = await this.stillMember(
       ctx,
-      page.map((n) => n.conversationId),
+      page.flatMap((n) => (n.conversationId ? [n.conversationId] : [])),
     );
     return {
-      items: page.filter((n) => ok.has(n.conversationId)).map(toNotification),
+      // Network notifications (requests, follows) have no conversation and always show.
+      items: page.filter((n) => !n.conversationId || ok.has(n.conversationId)).map(toNotification),
       unreadCount: await this.unreadCount(ctx),
       nextBefore: more ? page.at(-1)!._id : null,
     };

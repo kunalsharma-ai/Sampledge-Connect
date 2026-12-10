@@ -33,8 +33,10 @@ export function NotificationBanner() {
   useEffect(
     () =>
       engine.events.on('notification', (n) => {
-        if (path.current === `/conversation/${n.conversationId}`) return;
-        void store.getConversation(n.conversationId).then((conv) => {
+        if (n.conversationId && path.current === `/conversation/${n.conversationId}`) return;
+        void (
+          n.conversationId ? store.getConversation(n.conversationId) : Promise.resolve(null)
+        ).then((conv) => {
           setShown({ n, where: conv ? conversationTitle(conv, nameOf, selfId) : '' });
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => setShown(null), SHOW_MS);
@@ -50,7 +52,15 @@ export function NotificationBanner() {
 
   if (!shown) return null;
   const { n, where } = shown;
-  const verb = n.kind === 'mention' ? 'mentioned you' : 'replied to you';
+  const verb =
+    {
+      mention: 'mentioned you',
+      request: 'wants to connect with you',
+      connected: 'accepted your connection request',
+      follow: 'started following you',
+      message: 'sent you a message',
+    }[n.kind as string] ?? 'replied to you';
+  const who = n.actorName ?? nameOf(n.actorId);
   return (
     <Animated.View
       entering={motion.base ? FadeInUp.duration(motion.base) : undefined}
@@ -62,20 +72,22 @@ export function NotificationBanner() {
         onPress={() => {
           setShown(null);
           void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
-          router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
+          if (n.conversationId)
+            router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
+          else router.push('/activity');
         }}
         accessibilityRole="button"
         accessibilityLiveRegion="polite"
-        accessibilityLabel={`${nameOf(n.actorId)} ${verb}${where ? ` in ${where}` : ''}: ${n.preview}`}
+        accessibilityLabel={`${who} ${verb}${where ? ` in ${where}` : ''}${n.preview ? `: ${n.preview}` : ''}`}
         style={[
           styles.card,
           { backgroundColor: c.surfaceRaised, borderColor: c.border, shadowColor: '#000' },
         ]}
       >
-        <PersonAvatar userId={n.actorId} name={nameOf(n.actorId)} size={36} />
+        <PersonAvatar userId={n.actorId} name={who} size={36} />
         <View style={{ flex: 1, gap: 1 }}>
           <Text variant="label" numberOfLines={1}>
-            {nameOf(n.actorId)}
+            {who}
             <Text variant="label" tone="muted">
               {' '}
               {verb}

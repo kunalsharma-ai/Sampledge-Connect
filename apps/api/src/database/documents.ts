@@ -118,6 +118,11 @@ export interface UserDoc extends TenantOwned {
   timeZone?: string | null;
   /** Key of the current row in `user_avatars`; a new key per photo. */
   avatarKey?: string | null;
+  /**
+   * SampConnect Network work identities: the organization account's photo
+   * (`/v1/avatars/<home tenant>/<key>`), shown while the network account has none (issue #143).
+   */
+  linkedAvatarUrl?: string | null;
   /** Availability and custom status (PUT /v1/me/status). */
   userStatus?: {
     availability: 'auto' | 'busy' | 'away' | 'dnd';
@@ -135,10 +140,25 @@ export interface UserDoc extends TenantOwned {
   } | null;
   /** Chosen chat theme (PUT /v1/me/chat-theme); absent = organization default. */
   chatTheme?: string | null;
+  /** App appearance from the header switcher, synced across devices. */
+  appearance?: { palette: string; mode: string } | null;
+  /** Profile sections (work, education, skills, websites…): docs/profiles.md. */
+  profileSections?: Record<string, unknown>;
   /** Archived Chats setting (PUT /v1/me/chat-prefs); absent = keep chats archived. */
   chatPrefs?: { keepArchived: boolean } | null;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
+  /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */
+  headline?: string | null;
+  mood?: { emoji: string; text: string | null } | null;
+  pronouns?: string | null;
+  birthday?: { day: number; month: number; year: number | null; showYear: boolean } | null;
+  location?: string | null;
+  socials?: { network: string; value: string }[];
+  /** Key of the cover photo row in `user_avatars` (banners share that collection). */
+  bannerKey?: string | null;
+  profilePrivacy?: import('@sampledge/contracts').ProfilePrivacy;
+  profileVisibility?: import('@sampledge/contracts').ProfileVisibility;
 }
 
 export interface UserMfaDoc {
@@ -350,10 +370,15 @@ export interface AttachmentDoc extends TenantOwned {
 
 export interface NotificationDoc extends TenantOwned {
   userId: string;
-  kind: 'mention' | 'reply' | 'alert' | 'task' | 'approval' | 'reminder';
-  conversationId: string;
+  kind: import('@sampledge/contracts').NotificationKind;
+  /** Null for SampConnect Network events (requests, follows) that have no conversation. */
+  conversationId: string | null;
+  /** The message, or for network events the request or follow it is about. */
   messageId: string;
   actorId: string;
+  /** Network events: the actor's name and photo when it was sent. */
+  actorName?: string | null;
+  actorAvatarUrl?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
@@ -1041,6 +1066,7 @@ export interface TenantCollections {
   network_connections: NetworkConnectionDoc;
   network_follows: NetworkFollowDoc;
   network_blocks: NetworkBlockDoc;
+  network_follow_requests: NetworkFollowRequestDoc;
   network_reports: NetworkReportDoc;
   network_invites: NetworkInviteDoc;
   network_statuses: NetworkStatusDoc;
@@ -1071,6 +1097,8 @@ export interface NetworkProfileDoc extends TenantOwned {
   phone: string | null;
   privacy: import('@sampledge/contracts').NetworkPrivacy;
   avatarColor: string;
+  /** `/v1/avatars/...`: the network account's photo, else its organization photo. */
+  avatarUrl?: string | null;
   createdAt: Date;
   updatedAt: Date;
   /** Set by a platform operator: the person can't use SampConnect Network until restored. */
@@ -1101,6 +1129,13 @@ export interface NetworkConnectionDoc extends TenantOwned {
 export interface NetworkFollowDoc extends TenantOwned {
   followerId: string;
   targetType: 'user' | 'community';
+  targetId: string;
+  createdAt: Date;
+}
+
+/** A request to follow a private account, until the owner approves (becomes a follow) or declines. */
+export interface NetworkFollowRequestDoc extends TenantOwned {
+  followerId: string;
   targetId: string;
   createdAt: Date;
 }
@@ -1163,6 +1198,11 @@ export interface NetworkStatusDoc extends TenantOwned {
   editedAt?: Date | null;
   /** A TTL index removes the status at this time. */
   expiresAt: Date;
+  /**
+   * When the author first opened their own status. Until then their ring shows green like an
+   * unseen one (issue #141). Kept apart from network_status_views so it never counts as a view.
+   */
+  authorViewedAt?: Date | null;
 }
 
 export interface NetworkStatusViewDoc extends TenantOwned {

@@ -4,6 +4,7 @@ import { Building2, CloudOff, User } from 'lucide-react';
 import type { FeatureHelpId, NetworkPerson } from '@sampledge/contracts';
 import { Avatar, Badge, cn } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
+import { toApiUrl } from '@/lib/config';
 import { useNetworkOutbox } from '@/lib/network';
 import { FeatureHelp } from '../feature-help';
 
@@ -87,7 +88,11 @@ export function PersonLine({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <Avatar name={person.displayName} size={size} />
+      <Avatar
+        name={person.displayName}
+        src={person.avatarUrl ? toApiUrl(person.avatarUrl) : null}
+        size={size}
+      />
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 truncate text-label text-text">
           {person.displayName}

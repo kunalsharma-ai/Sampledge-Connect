@@ -3,11 +3,12 @@ import { date, ensureCollection, int, nullable, str, tenantScoped } from './001-
 
 /**
  * Archived Chats and My Personal Space (docs/chat-spaces.md): conversations gain the 'personal'
- * kind, notifications gain 'reminder', and "Remind me" reminders get their own collection.
+ * kind and "Remind me" reminders get their own collection.
+ * The 'reminder' notification kind needs no change (066 checks kinds in the contract).
  * The per-person archive is a field on conversation_members (no validator change needed).
  */
 export const chatSpacesMigration: Migration = {
-  id: '065-chat-spaces',
+  id: '067-chat-spaces',
   async up(db) {
     await ensureCollection(
       db,
@@ -24,23 +25,6 @@ export const chatSpacesMigration: Migration = {
         lastChangeSequence: { ...int, minimum: 0 },
         lastMessageAt: nullable(date),
       }),
-    );
-    await ensureCollection(
-      db,
-      'notifications',
-      tenantScoped(
-        ['userId', 'kind', 'conversationId', 'messageId', 'actorId', 'preview', 'createdAt'],
-        {
-          userId: str,
-          kind: { enum: ['mention', 'reply', 'alert', 'task', 'approval', 'reminder'] },
-          conversationId: str,
-          messageId: str,
-          actorId: str,
-          preview: { bsonType: 'string', maxLength: 200 },
-          createdAt: date,
-          readAt: nullable(date),
-        },
-      ),
     );
     await ensureCollection(
       db,

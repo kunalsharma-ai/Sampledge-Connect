@@ -30,6 +30,8 @@ import { PlatformController } from './platform/platform.controller.js';
 import { OrgPurgeWorker } from './platform/org-purge.worker.js';
 import { DirectoryController } from './directory/directory.controller.js';
 import { AvatarsController, ProfileController } from './directory/profile.controller.js';
+import { RichProfileController } from './directory/rich-profile.controller.js';
+import { AppearanceController } from './directory/appearance.controller.js';
 import { ConversationsService } from './conversations/conversations.service.js';
 import {
   ConversationsController,
@@ -172,6 +174,8 @@ export class AppModule {
         RecordingsController,
         DirectoryController,
         ProfileController,
+        RichProfileController,
+        AppearanceController,
         AvatarsController,
         ConversationsController,
         MessagesController,

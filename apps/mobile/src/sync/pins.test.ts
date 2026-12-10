@@ -73,6 +73,8 @@ describe('pins on the device', () => {
       'created_by',
     ])
       await db.exec(`ALTER TABLE conversations DROP COLUMN ${col}`);
+    await db.exec('ALTER TABLE notifications DROP COLUMN actor_name');
+    await db.exec('ALTER TABLE notifications DROP COLUMN actor_avatar_url');
     await migrate(db);
     expect(await store.cursors()).toEqual([{ conversationId: 'c1', afterChangeSequence: 0 }]);
     // Same change as before (pinned before the upgrade), so it only applies after the reset.

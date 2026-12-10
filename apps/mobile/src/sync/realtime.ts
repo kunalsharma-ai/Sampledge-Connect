@@ -1,5 +1,11 @@
+import { withAbsoluteMedia } from './transport';
 import { io, type Socket } from 'socket.io-client';
-import { apiBaseFor, socketTarget, type SupportChangedEvent } from '@sampledge/contracts';
+import {
+  apiBaseFor,
+  socketTarget,
+  type Appearance,
+  type SupportChangedEvent,
+} from '@sampledge/contracts';
 import type {
   InboxChangedEvent,
   MinutesChangedEvent,
@@ -72,6 +78,8 @@ type RealtimeEvents = {
   chatTheme: { themeId: ChatThemeId | null };
   /** Archived Chats setting or one of your reminders changed (docs/chat-spaces.md). */
   chatSpaces: { area: 'prefs' | 'reminders' };
+  /** You picked an app palette or light/dark mode on one of your devices. */
+  appearance: { appearance: Appearance | null };
   /** Your recent searches changed on one of your devices. */
   searchRecent: { recent: string[] };
   /** Your booking pages or working hours changed (on any of your devices). */
@@ -150,7 +158,9 @@ export class RealtimeClient {
       ({ conversationId }) => void this.store.purgeConversations([conversationId]),
     );
     socket.on('typing:update', (t) => this.events.emit('typing', t));
-    socket.on('notification:new', (n) => this.events.emit('notification', n));
+    socket.on('notification:new', (n) =>
+      this.events.emit('notification', withAbsoluteMedia(n, apiBaseFor(this.url))),
+    );
     socket.on('notification:read', (r) => this.events.emit('notificationsRead', r));
     socket.on('call:ringing', (e) => this.events.emit('callRinging', e));
     socket.on('call:updated', (c) => this.events.emit('callUpdated', c));
@@ -175,6 +185,7 @@ export class RealtimeClient {
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
     socket.on('chat-prefs:changed', () => this.events.emit('chatSpaces', { area: 'prefs' }));
     socket.on('reminder:updated', () => this.events.emit('chatSpaces', { area: 'reminders' }));
+    socket.on('appearance:changed', (e) => this.events.emit('appearance', e));
     socket.on('meetings:changed', (e) => this.events.emit('meetingsChanged', e));
     socket.on('minutes:changed', (e) => this.events.emit('minutes', e));
     socket.on('transcript:changed', (e) => this.events.emit('transcript', e));

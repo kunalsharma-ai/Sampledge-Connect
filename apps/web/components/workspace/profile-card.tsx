@@ -314,16 +314,43 @@ export function ProfileCard() {
   );
 }
 
-/** Square crop with drag to move and a zoom slider (arrow keys move too). */
-function CropDialog({
+export interface CropShape {
+  /** Crop window on screen, px. */
+  viewW: number;
+  viewH: number;
+  /** Output image, px. */
+  outW: number;
+  outH: number;
+  maxBytes: number;
+  /** Show the round preview mask (profile photos). */
+  round: boolean;
+  title: string;
+}
+
+const PHOTO_SHAPE: CropShape = {
+  viewW: VIEW,
+  viewH: VIEW,
+  outW: OUT,
+  outH: OUT,
+  maxBytes: MAX_AVATAR_BYTES,
+  round: true,
+  title: 'Crop your photo',
+};
+
+/** Crop with drag to move and a zoom slider (arrow keys move too). Square photo by default. */
+export function CropDialog({
   src,
   onClose,
   onDone,
+  shape = PHOTO_SHAPE,
 }: {
   src: string | null;
   onClose: () => void;
   onDone: (dataUrl: string) => void;
+  shape?: CropShape;
 }) {
+  const VW = shape.viewW;
+  const VH = shape.viewH;
   const [img, setImg] = React.useState<HTMLImageElement | null>(null);
   const [zoom, setZoom] = React.useState(1);
   const [pos, setPos] = React.useState({ x: 0, y: 0 });
@@ -344,15 +371,15 @@ function CropDialog({
   }, [src]);
 
   // The image covers the crop window at zoom 1; offsets are clamped so no gap shows.
-  const base = img ? VIEW / Math.min(img.naturalWidth, img.naturalHeight) : 1;
-  const w = img ? img.naturalWidth * base * zoom : VIEW;
-  const h = img ? img.naturalHeight * base * zoom : VIEW;
+  const base = img ? Math.max(VW / img.naturalWidth, VH / img.naturalHeight) : 1;
+  const w = img ? img.naturalWidth * base * zoom : VW;
+  const h = img ? img.naturalHeight * base * zoom : VH;
   const clamp = React.useCallback(
     (p: { x: number; y: number }) => ({
-      x: Math.min(0, Math.max(VIEW - w, p.x)),
-      y: Math.min(0, Math.max(VIEW - h, p.y)),
+      x: Math.min(0, Math.max(VW - w, p.x)),
+      y: Math.min(0, Math.max(VH - h, p.y)),
     }),
-    [w, h],
+    [w, h, VW, VH],
   );
   // Centre on open and keep the centre when zooming.
   const prev = React.useRef({ w: 0, h: 0 });
@@ -360,12 +387,12 @@ function CropDialog({
     if (!img) return;
     setPos((p) => {
       // Where the crop centre sits in the image, as a fraction (0.5 = middle on first open).
-      const cx = prev.current.w ? (VIEW / 2 - p.x) / prev.current.w : 0.5;
-      const cy = prev.current.h ? (VIEW / 2 - p.y) / prev.current.h : 0.5;
+      const cx = prev.current.w ? (VW / 2 - p.x) / prev.current.w : 0.5;
+      const cy = prev.current.h ? (VH / 2 - p.y) / prev.current.h : 0.5;
       prev.current = { w, h };
-      return clamp({ x: VIEW / 2 - cx * w, y: VIEW / 2 - cy * h });
+      return clamp({ x: VW / 2 - cx * w, y: VH / 2 - cy * h });
     });
-  }, [img, w, h, clamp]);
+  }, [img, w, h, clamp, VW, VH]);
   React.useEffect(() => {
     if (!src) prev.current = { w: 0, h: 0 };
   }, [src]);
@@ -374,10 +401,10 @@ function CropDialog({
     if (!img) return;
     setBusy(true);
     const c = document.createElement('canvas');
-    c.width = OUT;
-    c.height = OUT;
+    c.width = shape.outW;
+    c.height = shape.outH;
     const ctx = c.getContext('2d')!;
-    const s = OUT / VIEW;
+    const s = shape.outW / VW;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, pos.x * s, pos.y * s, w * s, h * s);
     let out = '';
@@ -389,7 +416,7 @@ function CropDialog({
     ] as const) {
       out = c.toDataURL(type, q);
       if (!out.startsWith(`data:${type}`)) continue; // browser can't encode this type
-      if ((out.length - out.indexOf(',') - 1) * 0.75 <= MAX_AVATAR_BYTES) break;
+      if ((out.length - out.indexOf(',') - 1) * 0.75 <= shape.maxBytes) break;
     }
     setBusy(false);
     onDone(out);
@@ -401,8 +428,9 @@ function CropDialog({
   return (
     <Dialog open={!!src} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        title="Crop your photo"
+        title={shape.title}
         description="Drag to position it. Use the slider to zoom."
+        className={VW > 400 ? 'w-[min(720px,calc(100vw-2rem))]' : undefined}
       >
         <div className="flex flex-col items-center gap-4">
           <div
@@ -433,7 +461,7 @@ function CropDialog({
             onPointerUp={() => (drag.current = null)}
             onWheel={(e) => setZoom((z) => Math.min(4, Math.max(1, z - e.deltaY / 500)))}
             className="relative cursor-grab touch-none select-none overflow-hidden rounded-xl bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:cursor-grabbing"
-            style={{ width: VIEW, height: VIEW }}
+            style={{ width: VW, height: VH, maxWidth: '100%' }}
           >
             {img ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -446,13 +474,15 @@ function CropDialog({
               />
             ) : null}
             {/* Round preview mask: what others see. */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-white/70"
-              style={{ boxShadow: `0 0 0 ${VIEW}px rgb(0 0 0 / 0.5)` }}
-            />
+            {shape.round ? (
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-white/70"
+                style={{ boxShadow: `0 0 0 ${VW}px rgb(0 0 0 / 0.5)` }}
+              />
+            ) : null}
           </div>
-          <label className="flex w-full max-w-[288px] items-center gap-3 text-meta text-text-muted">
+          <label className="flex w-full max-w-[420px] items-center gap-3 text-meta text-text-muted">
             <ZoomIn className="size-4 shrink-0" aria-hidden />
             <span className="sr-only">Zoom</span>
             <input
