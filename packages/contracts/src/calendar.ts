@@ -526,7 +526,7 @@ export const SampforceEventPutSchema = z
     start: z.string().datetime({ offset: true }),
     end: z.string().datetime({ offset: true }),
     timeZone: z.string().max(64).nullish(),
-    status: z.enum(['tentative', 'confirmed']).nullish(),
+    status: z.enum(['tentative', 'confirmed', 'cancelled', 'declined']).nullish(),
     attendees: z.array(SampforceAttendeeSchema).max(300).nullish(),
     link: z.string().max(2000).nullish(),
     url: z.string().max(2000).nullish(),

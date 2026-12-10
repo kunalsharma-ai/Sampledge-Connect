@@ -262,6 +262,29 @@ describe('meetings booked in SampForce', () => {
     await deliver();
     expect(received).toEqual([]);
   });
+
+  it('a PUT with status "cancelled" cancels too', async () => {
+    const start = at(9, 10);
+    const r = await sf<{ id: string }>('PUT', '/v1/calendar/events/mtg_0009', {
+      title: 'Short-lived',
+      start,
+      end: plus(start, 30),
+      revision: 1,
+    });
+    expect(r.status).toBe(200);
+    const c = await sf('PUT', '/v1/calendar/events/mtg_0009', {
+      title: 'Short-lived',
+      start,
+      end: plus(start, 30),
+      status: 'cancelled',
+      revision: 2,
+    });
+    expect(c.status).toBe(200);
+    const m = (await feed(owner)).events.find((e) => e.meetingId === r.body.id)!;
+    expect(m.status).toBe('cancelled');
+    await deliver();
+    expect(received).toEqual([]);
+  });
 });
 
 describe('blocks from SampForce', () => {
@@ -625,7 +648,7 @@ describe('availability, booking links and the calendar', () => {
       { token: owner.accessToken },
     );
     expect(stats.status).toBe(200);
-    expect(stats.body.cancelled).toBe(2);
+    expect(stats.body.cancelled).toBe(3); // includes the one cancelled by a PUT with status "cancelled"
     expect(stats.body.availableSlots).toBeGreaterThan(0);
     expect(stats.body.sync.connected).toBe(true);
     expect(stats.body.bySource.length).toBeGreaterThanOrEqual(0);
