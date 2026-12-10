@@ -124,6 +124,8 @@ for (const theme of THEMES) {
     });
 
     test('workspace screens', async ({ page }) => {
+      // Phone size opens every module through the More sheet and audits it too.
+      test.setTimeout(180_000);
       await signIn(page);
       await audit(page, 'home');
       for (const [m, tab] of [
