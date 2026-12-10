@@ -131,9 +131,9 @@ export function MoodHero({
           <button
             onClick={onOpenProfile}
             className="group relative w-fit shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-            aria-label="Open my profile"
             data-testid="home-avatar"
           >
+            <span className="sr-only">Open my profile</span>
             <span
               aria-hidden
               className="sc-home-ring absolute -inset-[5px] rounded-full"
@@ -141,7 +141,10 @@ export function MoodHero({
                 background: `conic-gradient(from 0deg, ${t.accent}, ${t.accent2}, #ffffff, ${t.accent})`,
               }}
             />
-            <span className="relative block rounded-full bg-black/30 p-[3px] transition-transform duration-300 group-hover:scale-105">
+            <span
+              aria-hidden
+              className="relative block rounded-full bg-black/30 p-[3px] transition-transform duration-300 group-hover:scale-105"
+            >
               <Avatar
                 name={name}
                 src={photo ? toApiUrl(photo) : null}
