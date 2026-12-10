@@ -24,7 +24,14 @@ import {
   StaticSettingsSource,
   type SwappableSettingsSource,
 } from '../src/ai/settings.js';
-import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
+import {
+  api,
+  inviteAndLogin,
+  registerTenant,
+  startHarness,
+  type Harness,
+  letEveryoneUseAi,
+} from './harness.js';
 
 let h: Harness;
 let owner: Session;
@@ -48,6 +55,7 @@ const ai = <T>(s: Session, method: string, path: string, body?: unknown) =>
 
 beforeAll(async () => {
   h = await startHarness();
+  await letEveryoneUseAi(h);
   const t = await registerTenant(h, 'Northwind Research');
   slug = t.slug;
   owner = t.session;

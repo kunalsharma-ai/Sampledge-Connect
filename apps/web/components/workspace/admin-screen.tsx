@@ -631,7 +631,7 @@ function DevicesTab() {
   const active = devices.filter((d) => !d.revokedAt);
   return (
     <div className="grid gap-3">
-      <SessionPolicyAdmin canEdit={role === 'owner' || role === 'admin'} />
+      <SessionPolicyAdmin canEdit={role === 'owner'} />
       <p className="text-meta text-text-muted">
         {active.length} signed-in device{active.length === 1 ? '' : 's'}. Signing a device out ends
         its session at once; messages already on it stay there until the app next opens.

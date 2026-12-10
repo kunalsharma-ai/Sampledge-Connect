@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_TENANT_POLICY,
+  TENANT_PERMISSIONS,
   PASSWORD_CHANGE_REQUIRED,
   type ActivityRetention,
   type ForcedPasswordReset,
@@ -110,7 +111,7 @@ describe('permissions set by the super admin', () => {
   it('the platform default applies to every organization without its own rules', async () => {
     const policy: TenantPermissionPolicy = {
       ...DEFAULT_TENANT_POLICY,
-      admin: DEFAULT_TENANT_POLICY.admin.filter((p) => p !== 'members.invite'),
+      member: DEFAULT_TENANT_POLICY.member.filter((p) => p !== 'channel.public.create'),
     };
     const d = await as<PlatformPermissionDefaults>(superAdmin, 'PUT', '/v1/platform/permissions', {
       policy,
@@ -118,14 +119,8 @@ describe('permissions set by the super admin', () => {
     expect(d.status).toBe(200);
     expect(d.body.customized).toBe(true);
     expect(d.body.customOrganizations).toBe(1);
-    const betaAdmin = await inviteAndLogin(h, beta.session, beta.slug, 'Bo Admin', 'admin');
-    const inv = await as(betaAdmin, 'POST', '/v1/users', {
-      email: `x@${beta.slug}.test`,
-      displayName: 'X',
-      role: 'member',
-      temporaryPassword: TEMP,
-    });
-    expect(inv.status).toBe(403);
+    const betaMember = await inviteAndLogin(h, beta.session, beta.slug, 'Bo Member', 'member');
+    expect((await channel(betaMember, 'not-allowed')).status).toBe(403);
     // Back to the built-in rules for everyone; Acme goes back to the default too.
     await as(superAdmin, 'PUT', '/v1/platform/permissions', { policy: null });
     const back = await as<PlatformOrgPermissions>(
@@ -136,6 +131,38 @@ describe('permissions set by the super admin', () => {
     );
     expect(back.body.inherits).toBe(true);
     expect((await channel(ravi, 'allowed-again')).status).toBe(201);
+  });
+});
+
+describe('owner-only governance', () => {
+  it('no saved policy can give an admin the owner’s areas', async () => {
+    const all = [...TENANT_PERMISSIONS];
+    const r = await as<PlatformPermissionDefaults>(superAdmin, 'PUT', '/v1/platform/permissions', {
+      policy: { owner: all, admin: all, member: all, guest: all },
+    });
+    expect(r.status).toBe(200);
+    const betaAdmin = await inviteAndLogin(h, beta.session, beta.slug, 'Bea Admin', 'admin');
+    for (const [method, path, body] of [
+      ['PUT', '/v1/branding', { name: 'Hijacked' }],
+      ['GET', '/v1/billing', undefined],
+      ['GET', '/v1/admin/overview', undefined],
+      ['GET', '/v1/admin/integrations', undefined],
+      ['PUT', '/v1/ai/settings', { enabled: false }],
+      ['GET', '/v1/admin/recording-settings', undefined],
+    ] as const)
+      expect((await as(betaAdmin, method, path, body)).status, `${method} ${path}`).toBe(403);
+    // ai.use is not owner-only: a super admin may hand the assistant to everyone.
+    expect((await as<{ canUse: boolean }>(betaAdmin, 'GET', '/v1/ai/status')).body.canUse).toBe(
+      true,
+    );
+    await as(superAdmin, 'PUT', '/v1/platform/permissions', { policy: null });
+    const member = await inviteAndLogin(h, beta.session, beta.slug, 'Mo Member', 'member');
+    const st = await as<{ canUse: boolean; enabled: boolean }>(member, 'GET', '/v1/ai/status');
+    expect(st.body).toMatchObject({ canUse: false, enabled: false });
+    expect((await as(member, 'POST', '/v1/ai/ask', { question: 'hi' })).status).toBe(403);
+    // The owner still has every area.
+    expect((await as(beta.session, 'GET', '/v1/billing')).status).toBe(200);
+    expect((await as(beta.session, 'GET', '/v1/admin/overview')).status).toBe(200);
   });
 });
 

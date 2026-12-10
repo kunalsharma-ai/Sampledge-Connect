@@ -148,7 +148,7 @@ export const MODULES: ModuleEntry[] = [
   },
   {
     key: 'insights',
-    title: 'Analytics & Insights',
+    title: 'Insights',
     icon: 'trending-up-outline',
     status: 'available',
     href: '/insights',

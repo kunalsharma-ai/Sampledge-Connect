@@ -28,6 +28,7 @@ import {
   registerTenant,
   startHarness,
   type Harness,
+  letEveryoneUseAi,
 } from './harness.js';
 
 let h: Harness;
@@ -241,6 +242,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => ai.listen(0, '127.0.0.1', r));
   aiUrl = `http://127.0.0.1:${(ai.address() as AddressInfo).port}`;
   h = await startHarness();
+  await letEveryoneUseAi(h);
   const t = await registerTenant(h, 'Northwind Minutes');
   owner = t.session;
   tenantId = owner.tenant.tenantId;

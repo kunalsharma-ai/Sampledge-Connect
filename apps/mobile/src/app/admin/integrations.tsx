@@ -33,13 +33,14 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useTenantRole } from '../../state/hooks';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { OwnerOnly } from '../../components/OwnerOnly';
 
 /**
  * Administration, Integrations: every connection (email, calls, push, AI, modules) is stored
  * in the server's database and takes effect at once, no restart or env change. Secrets are
  * write-only: the phone can replace or remove them but never sees them.
  */
-export default function Integrations() {
+function IntegrationsScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -520,3 +521,12 @@ const styles = StyleSheet.create({
   },
   actions: { flexDirection: 'row', gap: space.sm, justifyContent: 'flex-end', flexWrap: 'wrap' },
 });
+
+/** Owner only: members and admins can't open it by a link either. */
+export default function Integrations() {
+  return (
+    <OwnerOnly>
+      <IntegrationsScreen />
+    </OwnerOnly>
+  );
+}

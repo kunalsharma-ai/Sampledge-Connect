@@ -1,10 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { conversationCan, tenantCan } from './permissions.js';
+import {
+  OWNER_ONLY_PERMISSIONS,
+  TENANT_PERMISSIONS,
+  conversationCan,
+  tenantCan,
+} from './permissions.js';
 
 describe('tenant permissions', () => {
   it('only owners manage the tenant', () => {
     expect(tenantCan('owner', 'tenant.manage')).toBe(true);
     expect(tenantCan('admin', 'tenant.manage')).toBe(false);
+  });
+  it('workspace governance is owner-only, whatever a saved policy grants', () => {
+    for (const p of OWNER_ONLY_PERMISSIONS) {
+      expect(tenantCan('owner', p)).toBe(true);
+      for (const role of ['admin', 'member', 'guest'] as const) {
+        expect(tenantCan(role, p)).toBe(false);
+        expect(tenantCan({ role, grants: [...TENANT_PERMISSIONS] }, p)).toBe(false);
+      }
+    }
+    expect(tenantCan('admin', 'recordings.manage')).toBe(true);
+  });
+  it('the AI assistant is the owner’s by default, and can be granted', () => {
+    expect(tenantCan('owner', 'ai.use')).toBe(true);
+    expect(tenantCan('member', 'ai.use')).toBe(false);
+    expect(tenantCan({ role: 'member', grants: ['ai.use'] }, 'ai.use')).toBe(true);
   });
   it('guests cannot browse the directory or create channels', () => {
     expect(tenantCan('guest', 'directory.read')).toBe(false);

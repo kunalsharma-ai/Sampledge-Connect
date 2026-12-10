@@ -1,6 +1,7 @@
 import {
   TENANT_PERMISSIONS,
   TENANT_PERMISSION_INFO,
+  isOwnerOnlyPermission,
   TENANT_ROLES,
   platformCan,
   type TenantPermission,
@@ -136,7 +137,8 @@ export default function PlatformPermissions() {
         {GROUPS.map((g) => (
           <Section key={g} title={g}>
             {TENANT_PERMISSIONS.filter((p) => TENANT_PERMISSION_INFO[p].group === g).map((p, i) => {
-              const on = shown[role].includes(p);
+              const locked = role !== 'owner' && isOwnerOnlyPermission(p);
+              const on = !locked && shown[role].includes(p);
               const changed = on !== base[role].includes(p);
               return (
                 <View
@@ -150,9 +152,10 @@ export default function PlatformPermissions() {
                     {TENANT_PERMISSION_INFO[p].label}
                   </Text>
                   {changed ? <Pill text="Changed" tone="warn" /> : null}
+                  {locked ? <Pill text="Owner only" /> : null}
                   <Switch
                     value={on}
-                    disabled={!editing || busy}
+                    disabled={!editing || busy || locked}
                     onValueChange={(v) => toggle(p, v)}
                     accessibilityLabel={`${ROLE_TEXT[role]}: ${TENANT_PERMISSION_INFO[p].label}`}
                   />
