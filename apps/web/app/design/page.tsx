@@ -115,7 +115,7 @@ export default function DesignPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           <Card className="space-y-4 p-6">
             <div className="flex gap-3">
-              <Avatar name="Priya Raman" size="sm" presence="online" />
+              <Avatar name="Priya Raman" size="sm" presence="available" />
               <div className="rounded-xl rounded-tl-sm border border-border bg-bubble-other px-3.5 py-2.5 text-message text-text shadow-sm">
                 Supplier quotes for the Pune study are in. Can you check the incidence rates?
               </div>

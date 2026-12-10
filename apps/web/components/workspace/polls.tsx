@@ -207,6 +207,7 @@ export function PollCard({
                             src={avatarOf(v, directory)}
                             size="xs"
                             className="ring-2 ring-surface"
+                            userId={v}
                           />
                         ))}
                       </span>

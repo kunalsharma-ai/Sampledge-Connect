@@ -138,6 +138,8 @@ import { MinutesController } from './minutes/minutes.controller.js';
 import { MinutesService } from './minutes/minutes.service.js';
 import type { Db } from 'mongodb';
 import { NetworkTenant } from './network/network-tenant.js';
+import { PresenceService } from './presence/presence.service.js';
+import { PresenceController } from './presence/presence.controller.js';
 import { NetworkPolicyService } from './network/network-policy.service.js';
 import { NetworkGate } from './network/network-gate.js';
 import { NetworkRules } from './network/network-rules.js';
@@ -207,6 +209,7 @@ export class AppModule {
         ChatThemesController,
         GreetingsController,
         StatusController,
+        PresenceController,
         ScheduledMessagesController,
         CallsController,
         JitsiBrandingController,
@@ -301,6 +304,7 @@ export class AppModule {
         AiIntegration,
         TranscriptsService,
         NetworkTenant,
+        PresenceService,
         NetworkPolicyService,
         NetworkGate,
         NetworkRules,

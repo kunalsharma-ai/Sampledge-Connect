@@ -45,6 +45,7 @@ const WHAT: Record<ActionKind, string> = {
   'search.recent': 'Saving your recent searches',
   'status.set': 'Changing your status',
   'dnd.set': 'Changing your quiet hours',
+  'presence.settings': 'Changing who sees your presence',
   'hours.set': 'Saving your working hours',
   'theme.set': 'Changing your chat theme',
   'appearance.set': 'Changing your theme and colours',

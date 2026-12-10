@@ -176,7 +176,7 @@ export function NotificationsScreen({
                           )}
                         >
                           <span className="relative shrink-0">
-                            <Avatar name={actor} src={who.avatar} size="md" />
+                            <Avatar name={actor} src={who.avatar} size="md" userId={n.actorId} />
                             <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-bg bg-accent text-accent-fg">
                               <Icon className="size-3" />
                             </span>

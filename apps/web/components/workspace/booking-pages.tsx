@@ -177,7 +177,12 @@ export function BookingPagesDialog({
                     key={id}
                     className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-raised py-0.5 pl-1 pr-2 text-meta text-text"
                   >
-                    <Avatar name={nameOf(id, directory)} src={avatarOf(id, directory)} size="xs" />
+                    <Avatar
+                      name={nameOf(id, directory)}
+                      src={avatarOf(id, directory)}
+                      size="xs"
+                      userId={id}
+                    />
                     {id === me ? 'You' : nameOf(id, directory)}
                     {draft.hostIds.length > 1 ? (
                       <button
@@ -213,7 +218,12 @@ export function BookingPagesDialog({
                           setQ('');
                         }}
                       >
-                        <Avatar name={u.displayName} src={avatarUrl(u.avatarUrl)} size="xs" />
+                        <Avatar
+                          name={u.displayName}
+                          src={avatarUrl(u.avatarUrl)}
+                          size="xs"
+                          userId={u.userId}
+                        />
                         <span className="text-label text-text">{u.displayName}</span>
                       </button>
                     </li>

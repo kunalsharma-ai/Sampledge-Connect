@@ -7,6 +7,7 @@ import { WelcomeGreeting } from '@/components/welcome-greeting';
 import { Workspace } from '@/components/workspace/workspace';
 import { useAuth } from '@/lib/auth';
 import { EngineProvider } from '@/lib/engine';
+import { PresenceLayer } from '@/lib/presence';
 import { CallsProvider } from '@/lib/calls';
 import { OrgBrandingProvider } from '@/lib/org-branding';
 import { browserSessionEnded } from '@/lib/remember-me';
@@ -38,11 +39,13 @@ export default function AppPage() {
       ) : null}
       <WelcomeGreeting />
       <EngineProvider fallback={<BrandLoader label="Loading messages from this device…" />}>
+        <PresenceLayer>
         <CallsProvider>
           <OrgBrandingProvider>
             <Workspace />
           </OrgBrandingProvider>
         </CallsProvider>
+        </PresenceLayer>
       </EngineProvider>
     </>
   );

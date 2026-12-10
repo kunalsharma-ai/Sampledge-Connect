@@ -38,6 +38,7 @@ export * from './booking.js';
 export * from './search.js';
 export * from './files.js';
 export * from './status.js';
+export * from './presence.js';
 export * from './analytics.js';
 export * from './insights.js';
 export * from './chat-themes.js';

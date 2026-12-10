@@ -29,6 +29,7 @@ import {
   type AiProposal,
 } from '@sampledge/contracts';
 import type { NetworkChangedEvent, PlatformChangedEvent } from '@sampledge/contracts';
+import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
 
 /** Raised for transport-level failures (no response). Always retryable. */
 export class NetworkError extends Error {
@@ -46,7 +47,9 @@ export interface RealtimeHandlers {
   onMessage(m: Message): void;
   onReceipt(r: Receipt): void;
   onTyping(e: { conversationId: string; userId: string; typing: boolean }): void;
-  onPresence(e: { userId: string; status: string }): void;
+  onPresence(e: PresenceView): void;
+  /** You changed your presence privacy or Away delay on another device (optional). */
+  onPresenceSettings?(s: PresenceSettings): void;
   onConversation(c: Conversation): void;
   onRevoked(conversationId: string): void;
   onConnectionChange(connected: boolean): void;
@@ -145,6 +148,8 @@ export interface Transport {
   ackReceipt(req: AckReceiptRequest): Promise<Receipt>;
   react?(req: SetReactionRequest): Promise<Message>;
   setTyping?(conversationId: string, typing: boolean): void;
+  /** Tell the server whether this app is being used (presence; docs/presence.md). */
+  setActivity?(state: PresenceActivity): void;
   /** Any authenticated REST call (used by the action queue). */
   request?<T>(method: string, path: string, body?: unknown): Promise<T>;
   connect?(handlers: RealtimeHandlers): void;
@@ -267,6 +272,10 @@ export class HttpSocketTransport implements Transport {
     this.socket?.emit('typing:set', { conversationId, typing });
   }
 
+  setActivity(state: PresenceActivity) {
+    if (this.socket?.connected) this.socket.emit('presence:activity', { state });
+  }
+
   connect(handlers: RealtimeHandlers) {
     this.handlers = handlers;
     if (this.socket) {
@@ -300,6 +309,7 @@ export class HttpSocketTransport implements Transport {
     s.on('receipt:updated', (r) => this.handlers?.onReceipt(r));
     s.on('typing:update', (e) => this.handlers?.onTyping(e));
     s.on('presence:update', (e) => this.handlers?.onPresence(e));
+    s.on('presence:settings', (e) => this.handlers?.onPresenceSettings?.(e));
     s.on('conversation:upsert', (c) => this.handlers?.onConversation(c));
     s.on('conversation:revoked', (e) => this.handlers?.onRevoked(e.conversationId));
     s.on('session:expired', () => this.handlers?.onSessionExpired());

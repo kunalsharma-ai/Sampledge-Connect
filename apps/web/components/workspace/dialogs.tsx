@@ -1,5 +1,5 @@
 'use client';
-import { QuietHoursCard, StatusCard } from './status';
+import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
 import { ChatThemesCard } from './chat-themes';
 import * as React from 'react';
 import { ProfileCard } from './profile-card';
@@ -205,7 +205,12 @@ export function NewConversationDialog({
                       on ? 'bg-accent-soft' : 'hover:bg-surface-raised',
                     )}
                   >
-                    <Avatar name={u.displayName} src={avatarUrl(u.avatarUrl)} size="sm" />
+                    <Avatar
+                      name={u.displayName}
+                      src={avatarUrl(u.avatarUrl)}
+                      size="sm"
+                      userId={u.userId}
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-label text-text">{u.displayName}</span>
                       <span className="block truncate text-meta text-text-subtle">
@@ -441,6 +446,7 @@ export function SettingsDialog({
         <BrowserNotificationsCard />
         <StatusCard />
         <QuietHoursCard />
+        <PresencePrivacyCard />
         <PasswordCard />
         <TwoStepCard />
         <button

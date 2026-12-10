@@ -272,6 +272,7 @@ export function FilesScreen({
                       name={nameOf(f.uploaderId, directory)}
                       src={avatarOf(f.uploaderId, directory)}
                       size="xs"
+                      userId={f.uploaderId}
                     />
                     <span className="min-w-0 flex-1 truncate text-meta text-text-subtle">
                       {where(f.conversationId)}

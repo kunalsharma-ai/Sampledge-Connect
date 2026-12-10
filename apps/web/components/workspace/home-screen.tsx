@@ -317,6 +317,7 @@ export function HomeScreen(p: HomeScreenProps) {
                               name={other ? nameOf(other, p.directory) : '?'}
                               src={avatarOf(other, p.directory)}
                               size="sm"
+                              userId={other}
                             />
                           )}
                           <span className="min-w-0 flex-1">

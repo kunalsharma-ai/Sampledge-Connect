@@ -1,3 +1,4 @@
+import { PresenceViewSchema } from './presence.js';
 import { z } from 'zod';
 import { DndScheduleSchema, UserStatusSchema } from './status.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
@@ -125,6 +126,11 @@ export const UserSummarySchema = z.object({
   dndSchedule: DndScheduleSchema.nullable().optional(),
   /** Mood emoji shown beside the name (rich profile). Visible to anyone who sees the name. */
   mood: z.object({ emoji: z.string(), text: z.string().nullable() }).nullable().optional(),
+  /**
+   * Live presence as the caller may see it (directory and search only; docs/presence.md).
+   * null = hidden from you.
+   */
+  presence: PresenceViewSchema.nullable().optional(),
 });
 export type UserSummary = z.infer<typeof UserSummarySchema>;
 

@@ -141,6 +141,7 @@ export function PeopleStack({
             src={avatarOf(id, directory)}
             size="sm"
             className="ring-2 ring-surface"
+            userId={id}
           />
         ))}
       </span>
@@ -208,7 +209,12 @@ export function PeoplePicker({
                   on ? 'bg-accent-soft' : 'hover:bg-surface-raised',
                 )}
               >
-                <Avatar name={u.displayName} src={avatarUrl(u.avatarUrl)} size="sm" />
+                <Avatar
+                  name={u.displayName}
+                  src={avatarUrl(u.avatarUrl)}
+                  size="sm"
+                  userId={u.userId}
+                />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label text-text">{u.displayName}</span>
                   <span className="block truncate text-meta text-text-subtle">

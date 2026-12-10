@@ -627,6 +627,7 @@ function TopPeople({
                 name={nameOf(p.userId, directory)}
                 src={avatarOf(p.userId, directory)}
                 size="sm"
+                userId={p.userId}
               />
               <span className="min-w-0 flex-1 truncate text-label text-text">
                 {nameOf(p.userId, directory)}

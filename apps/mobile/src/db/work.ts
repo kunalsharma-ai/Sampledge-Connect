@@ -33,6 +33,7 @@ import {
   type MeetingMinutes,
   type UpdateInboxConversationRequest,
   type InboxSettings,
+  type PresenceSettings,
 } from '@sampledge/contracts';
 import type { PendingInbox, PendingInboxPost } from '../lib/inbox';
 import { Emitter } from '../lib/emitter';
@@ -101,6 +102,8 @@ export type ActionInput =
   | { kind: 'status.set'; status: UserStatus }
   /** Quiet hours, replaced as a whole (the latest wins). */
   | { kind: 'dnd.set'; schedule: DndSchedule }
+  /** Presence privacy and Away delay, replaced as a whole (the latest wins). */
+  | { kind: 'presence.settings'; settings: PresenceSettings }
   /** Your working hours, replaced as a whole (the latest wins). */
   | { kind: 'hours.set'; hours: WorkingHours }
   | { kind: 'theme.set'; themeId: ChatThemeId | null }
@@ -333,6 +336,8 @@ const targetOf = (a: ActionInput): string => {
       return 'status:me';
     case 'dnd.set':
       return 'dnd:me';
+    case 'presence.settings':
+      return 'presence:me';
     case 'hours.set':
       return 'hours:me';
     case 'theme.set':
@@ -370,6 +375,7 @@ const kindOfCache = (k: ActionKind): CacheKind =>
   k.startsWith('avatar.') ||
   k === 'status.set' ||
   k === 'dnd.set' ||
+  k === 'presence.settings' ||
   k === 'hours.set' ||
   k === 'theme.set' ||
   k === 'appearance.set' ||
@@ -698,6 +704,7 @@ export class WorkStore {
         case 'inbox.settings':
         case 'status.set':
         case 'dnd.set':
+        case 'presence.settings':
         case 'hours.set':
         case 'theme.set':
         case 'appearance.set':

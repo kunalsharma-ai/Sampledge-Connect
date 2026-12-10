@@ -1,3 +1,4 @@
+import { StatusLine } from '../../../components/StatusLine';
 import {
   REPORT_REASONS,
   uuidv7,
@@ -8,9 +9,9 @@ import {
 } from '@sampledge/contracts';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Avatar } from '../../../components/Avatar';
+import { Ionicons } from "@expo/vector-icons";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Avatar, PersonAvatar } from "../../../components/Avatar";
 import { Button } from '../../../components/Button';
 import { Chips } from '../../../components/Chips';
 import { Glass } from '../../../components/Glass';
@@ -130,10 +131,11 @@ export default function NetworkPerson() {
         ) : (
           <>
             <View style={styles.hero}>
-              <Avatar name={p.displayName} size={104} />
+          <PersonAvatar userId={p.userId} name={p.displayName} size={104} />
               <Text variant="title" style={{ textAlign: 'center' }}>
                 {p.displayName}
               </Text>
+          <StatusLine userId={p.userId} status={null} schedule={null} center />
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 {personLine(p)}
               </Text>

@@ -128,7 +128,7 @@ export interface UserDoc extends TenantOwned {
   linkedAvatarUrl?: string | null;
   /** Availability and custom status (PUT /v1/me/status). */
   userStatus?: {
-    availability: 'auto' | 'busy' | 'away' | 'dnd';
+    availability: 'auto' | 'available' | 'busy' | 'dnd' | 'away' | 'brb' | 'offline';
     emoji: string | null;
     text: string | null;
     expiresAt: Date | null;
@@ -147,6 +147,18 @@ export interface UserDoc extends TenantOwned {
   appearance?: { palette: string; mode: string } | null;
   /** Profile sections (work, education, skills, websites…): docs/profiles.md. */
   profileSections?: Record<string, unknown>;
+  /**
+   * Presence (docs/presence.md). Written only when the person's last device goes offline (after
+   * a short grace period, so a network blip doesn't move it), never on every activity.
+   */
+  lastSeenAt?: Date | null;
+  /** Who sees your presence badge, last seen and activity; your Away delay. Absent = defaults. */
+  presenceSettings?: {
+    showOnline: 'everyone' | 'connections' | 'contacts' | 'nobody';
+    showLastSeen: 'everyone' | 'connections' | 'contacts' | 'nobody';
+    showActive: 'everyone' | 'connections' | 'contacts' | 'nobody';
+    awayAfterMinutes: number;
+  } | null;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
   /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */

@@ -22,6 +22,7 @@ import type { MinutesChangedEvent } from './minutes.js';
 import type { PlatformChangedEvent } from './platform.js';
 import type { BookingPage } from './booking.js';
 import type { SupportChangedEvent } from './support.js';
+import type { PresenceActivity, PresenceSettings, PresenceView } from './presence.js';
 
 /**
  * Socket.IO event contracts (namespace "/", path "/socket.io").
@@ -40,11 +41,12 @@ export interface ClientToServerEvents {
   'reaction:set': (req: SetReactionRequest, ack: (res: Ack<Message>) => void) => void;
   'receipt:ack': (req: AckReceiptRequest, ack: (res: Ack<Receipt>) => void) => void;
   'typing:set': (req: { conversationId: string; typing: boolean }) => void;
-  'presence:set': (req: { status: PresenceStatus }) => void;
+  /**
+   * This app instance is being used ('active'), has had no input for your Away delay ('idle'),
+   * or is hidden / in the background ('background'). Send on change only; the server dedupes.
+   */
+  'presence:activity': (req: { state: PresenceActivity }) => void;
 }
-
-export const PRESENCE_STATUSES = ['online', 'away', 'dnd', 'offline'] as const;
-export type PresenceStatus = (typeof PRESENCE_STATUSES)[number];
 
 export interface ServerToClientEvents {
   /** A message was created. Also sent to the sender's other devices. */
@@ -53,7 +55,13 @@ export interface ServerToClientEvents {
   'message:updated': (message: Message) => void;
   'receipt:updated': (receipt: Receipt) => void;
   'typing:update': (e: { conversationId: string; userId: string; typing: boolean }) => void;
-  'presence:update': (e: { userId: string; status: PresenceStatus }) => void;
+  /**
+   * Someone's presence changed, as you may see it (their privacy settings already applied).
+   * Sent only to people allowed to see something; `status` null = hidden from you now.
+   */
+  'presence:update': (e: PresenceView) => void;
+  /** You changed your presence privacy or Away delay on one of your devices. */
+  'presence:settings': (s: PresenceSettings) => void;
   /** The caller was added to a conversation, or its metadata changed. */
   'conversation:upsert': (conversation: Conversation) => void;
   /** The caller lost access (removed / conversation deleted). Purge local copy. */

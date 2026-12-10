@@ -717,7 +717,7 @@ function PeopleRow(p: ResultsProps & { items: SearchResponse['people']['items'] 
             <Avatar
               name={u.displayName}
               src={d?.avatarUrl ?? undefined}
-              presence={d?.presence as never}
+              userId={u.userId}
               size="md"
             />
             <span className="min-w-0 flex-1">

@@ -395,7 +395,10 @@ export class NetworkService {
     const summary = toUserSummary(netUser, 'guest');
     return {
       ...issued,
-      user: { ...summary, avatarUrl: summary.avatarUrl ?? profile.avatarUrl ?? null },
+      user: (() => {
+        const self = toUserSummary(netUser, "guest", { self: true });
+        return { ...self, avatarUrl: self.avatarUrl ?? profile.avatarUrl ?? null };
+      })(),
       tenant: {
         tenantId: netId,
         slug: (await this.db.tenants.findOne({ _id: netId }))!.slug,
@@ -486,7 +489,7 @@ export class NetworkService {
     if (req.follow) await this.follow(ctx, req.follow.type, req.follow.id).catch(() => undefined);
     return {
       ...issued,
-      user: toUserSummary(user, 'guest'),
+      user: toUserSummary(user, 'guest', { self: true }),
       tenant: {
         tenantId: netId,
         slug: (await this.db.tenants.findOne({ _id: netId }))!.slug,
@@ -1452,7 +1455,7 @@ export class NetworkService {
     return users.map((u) => {
       const p = byId.get(u._id);
       return {
-        ...toUserSummary(u, 'member'),
+        ...toUserSummary(u, 'member', { self: u._id === ctx.userId }),
         displayName: p?.displayName ?? u.displayName,
         email: u._id === ctx.userId ? (p?.email ?? '') : '',
         title: p ? p.headline || (p.privacy.showOrganization ? p.organizationName : null) : u.title,

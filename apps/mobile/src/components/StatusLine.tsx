@@ -1,8 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
-import { dndActive, type DndSchedule, type UserStatus } from '@sampledge/contracts';
+import {
+  dndActive,
+  effectiveStatus,
+  presenceLine,
+  type DndSchedule,
+  type PresenceView,
+  type UserStatus,
+} from '@sampledge/contracts';
+import { presenceLabelOf } from '../lib/presence';
+import { PresenceBadge } from './PresenceBadge';
 import { StyleSheet, View } from 'react-native';
 import { availabilityTone, statusLine } from '../lib/status';
-import { useNow } from '../state/hooks';
+import { useNow, usePresence } from '../state/hooks';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
 
@@ -11,11 +20,14 @@ import { Text } from './Text';
  * plus a note while their notifications are paused. Renders nothing when nothing is set.
  */
 export function StatusLine({
+  userId,
   status,
   schedule,
   center,
   fallback,
 }: {
+  /** Show this person's live presence ("Available now", "Offline · Last seen …") too. */
+  userId?: string | null;
   status: UserStatus | null | undefined;
   schedule: DndSchedule | null | undefined;
   center?: boolean;
@@ -25,6 +37,17 @@ export function StatusLine({
   const { theme } = useTheme();
   const c = theme.colors;
   const now = new Date(useNow());
+  const view = usePresence(userId);
+  if (userId)
+    return (
+      <PresenceStatusLine
+        view={view}
+        status={status}
+        center={center}
+        now={now}
+        fallback={fallback}
+      />
+    );
   const line = statusLine(status, now);
   const quiet = dndActive(status, schedule, now);
   if (!line && !quiet && !fallback) return null;
@@ -57,3 +80,41 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' },
   dot: { width: 8, height: 8, borderRadius: 4 },
 });
+
+/**
+ * Live presence plus the custom status message: "Busy · 📅 Client workshop",
+ * "Offline · Last seen today at 10:45 AM". Never both online and an old last-seen time.
+ */
+function PresenceStatusLine({
+  view,
+  status,
+  center,
+  now,
+  fallback,
+}: {
+  view: PresenceView | undefined;
+  status: UserStatus | null | undefined;
+  center?: boolean;
+  now: Date;
+  fallback?: string;
+}) {
+  const e = effectiveStatus(status, now);
+  const custom = [e.emoji, e.text].filter(Boolean).join(' ');
+  const line = [presenceLine(view, now), custom].filter(Boolean).join(' · ') || fallback;
+  if (!line) return null;
+  return (
+    <View style={[styles.wrap, center && { justifyContent: 'center' }]} testID="presence-line">
+      {view?.status ? (
+        <PresenceBadge status={view.status} size={10} ring={false} label={presenceLabelOf(view)} />
+      ) : null}
+      <Text
+        variant="meta"
+        tone="default"
+        numberOfLines={2}
+        style={center ? { textAlign: 'center' } : { flexShrink: 1 }}
+      >
+        {line}
+      </Text>
+    </View>
+  );
+}

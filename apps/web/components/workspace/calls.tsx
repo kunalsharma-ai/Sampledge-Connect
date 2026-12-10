@@ -133,6 +133,7 @@ export function LiveCallBanner({
             src={avatarOf(p.userId, directory)}
             size="xs"
             className="ring-2 ring-bg rounded-full"
+            userId={p.userId}
           />
         ))}
       </div>
@@ -221,7 +222,12 @@ export function IncomingCall({
           <div className="flex items-center gap-3 p-4">
             <span className="relative">
               <span className="absolute -inset-1 animate-ping rounded-full bg-success/30 motion-reduce:animate-none" />
-              <Avatar name={caller} src={avatarOf(ring?.callerId, directory)} size="lg" />
+              <Avatar
+                name={caller}
+                src={avatarOf(ring?.callerId, directory)}
+                size="lg"
+                userId={ring?.callerId}
+              />
             </span>
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-meta text-success">
@@ -363,6 +369,7 @@ export function Tile({
             name={p.name || nameOf(p.identity, directory)}
             src={avatarOf(p.identity, directory)}
             size="lg"
+            userId={p.identity}
           />
           {!compact ? <span className="text-meta text-text-subtle">Camera off</span> : null}
         </div>

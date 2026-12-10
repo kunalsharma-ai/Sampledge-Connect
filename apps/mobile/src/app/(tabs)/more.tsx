@@ -11,7 +11,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { Avatar } from '../../components/Avatar';
+import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { StatusLine } from '../../components/StatusLine';
@@ -107,13 +107,13 @@ export default function More() {
           accessibilityLabel={`${name}. View and edit your profile`}
         >
           <Glass style={styles.profile}>
-            <Avatar name={name} size={52} uri={me?.avatarUrl} />
+            <PersonAvatar userId={selfId} name={name} size={52} />
             <View style={{ flex: 1 }}>
               <Text variant="heading">{name}</Text>
               <Text variant="meta" tone="muted" numberOfLines={1}>
                 {me?.title && !network ? `${me.title} · ${session?.tenant.name ?? ''}` : sub}
               </Text>
-              <StatusLine status={me?.userStatus} schedule={me?.dndSchedule} />
+              <StatusLine userId={selfId} status={me?.userStatus} schedule={me?.dndSchedule} />
             </View>
             <Ionicons name="chevron-forward" size={18} color={theme.colors.textSubtle} />
           </Glass>
