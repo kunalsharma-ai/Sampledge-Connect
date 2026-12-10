@@ -95,9 +95,7 @@ function ConsoleGate() {
       </CenterCard>
     );
   if (me.twoStepRequired) return <TwoStepSetup onDone={load} onSignOut={account.onSignOut} />;
-  return (
-    <PlatformConsole me={me} online={state.connectivity === 'online'} account={account} />
-  );
+  return <PlatformConsole me={me} online={state.connectivity === 'online'} account={account} />;
 }
 
 function CenterCard({ children }: { children: React.ReactNode }) {
@@ -129,8 +127,8 @@ function TwoStepSetup({ onDone, onSignOut }: { onDone: () => void; onSignOut: ()
       </p>
       <h1 className="mt-2 font-display text-h2 text-text">Turn on two-step verification</h1>
       <p className="mt-2 text-label font-normal text-text-muted">
-        The console controls every client workspace, so every console account needs a code from
-        an authenticator app as well as a password. Scan the QR code, enter the code, and keep your
+        The console controls every client workspace, so every console account needs a code from an
+        authenticator app as well as a password. Scan the QR code, enter the code, and keep your
         recovery codes somewhere safe.
       </p>
       <div data-testid="console-two-step">

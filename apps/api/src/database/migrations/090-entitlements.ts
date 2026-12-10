@@ -17,15 +17,13 @@ export const entitlementsMigration: Migration = {
       { key: { expiresAt: 1 }, name: 'ttl', expireAfterSeconds: 0 },
       { key: { feature: 1, window: 1 }, name: 'adoption' },
     ]);
-    await db
-      .collection('entitlement_overrides')
-      .createIndexes([
-        {
-          key: { tenantId: 1, subject: 1, subjectId: 1, by: 1 },
-          name: 'one_per_subject',
-          unique: true,
-        },
-      ]);
+    await db.collection('entitlement_overrides').createIndexes([
+      {
+        key: { tenantId: 1, subject: 1, subjectId: 1, by: 1 },
+        name: 'one_per_subject',
+        unique: true,
+      },
+    ]);
     await db.collection('personal_plans').createIndexes([
       { key: { tenantId: 1, userId: 1 }, name: 'one_per_person', unique: true },
       { key: { planId: 1 }, name: 'by_plan' },

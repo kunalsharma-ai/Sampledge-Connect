@@ -58,7 +58,10 @@ function Scene() {
         className="sc-console-cube bottom-[10%] left-[38%] size-20"
         style={{ animationDelay: '-5s' }}
       />
-      <div className="sc-console-cube right-[8%] top-[8%] size-16" style={{ animationDelay: '-7s' }} />
+      <div
+        className="sc-console-cube right-[8%] top-[8%] size-16"
+        style={{ animationDelay: '-7s' }}
+      />
       <div className="sc-noise absolute inset-0" />
     </div>
   );
@@ -71,7 +74,11 @@ function OrbitLogo() {
       <div className="sc-console-ring inset-0" style={{ ['--dot' as string]: '#fbbf24' }} />
       <div
         className="sc-console-ring inset-5"
-        style={{ ['--dot' as string]: '#34d399', animationDirection: 'reverse', animationDuration: '26s' }}
+        style={{
+          ['--dot' as string]: '#34d399',
+          animationDirection: 'reverse',
+          animationDuration: '26s',
+        }}
       />
       <div className="absolute inset-10 rounded-full bg-emerald-400/20 blur-2xl" />
       <LogoMark className="relative size-16 drop-shadow-[0_12px_30px_rgba(16,185,129,0.55)]" />
@@ -332,9 +339,7 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
                       autoComplete="new-password"
                       value={nextAgain}
                       onChange={(e) => setNextAgain(e.target.value)}
-                      state={
-                        nextAgain ? (nextAgain === next ? 'valid' : 'invalid') : 'idle'
-                      }
+                      state={nextAgain ? (nextAgain === next ? 'valid' : 'invalid') : 'idle'}
                       error="The passwords don’t match"
                     />
                   </>
@@ -358,7 +363,9 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
                       onClick={() => (setRecovery(!recovery), setCode(''))}
                       className="w-fit text-label text-accent hover:underline"
                     >
-                      {recovery ? 'Use the authenticator app' : 'Lost your phone? Use a recovery code'}
+                      {recovery
+                        ? 'Use the authenticator app'
+                        : 'Lost your phone? Use a recovery code'}
                     </button>
                   </>
                 ) : null}
