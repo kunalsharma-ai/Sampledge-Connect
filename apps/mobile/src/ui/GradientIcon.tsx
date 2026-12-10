@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SECTION_COLORS, type SectionId } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, View } from 'react-native';
+import { useSectionLook } from './section';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -11,18 +12,26 @@ type IconName = keyof typeof Ionicons.glyphMap;
  */
 export function GradientIcon({
   section,
+  sectionKey,
   icon,
   size = 44,
   colors,
 }: {
   section?: SectionId;
+  /**
+   * A section identity (tab, route or module id, see design-tokens section-identity.ts): its
+   * three-stop palette for the current space, or your accent when section colours are off.
+   */
+  sectionKey?: string;
   icon: IconName;
   size?: number;
   /** Explicit stops instead of a section's pair. */
   colors?: readonly string[];
 }) {
+  const look = useSectionLook(sectionKey ?? 'settings');
   const col = section ? SECTION_COLORS[section] : null;
-  const stops = (colors ?? (col ? [col.from, col.to] : ['#2952E3', '#7C5CFF'])) as [
+  const stops = (colors ??
+    (sectionKey ? look.stops : col ? [col.from, col.to] : ['#2952E3', '#7C5CFF'])) as [
     string,
     string,
     ...string[],
@@ -45,7 +54,15 @@ export function GradientIcon({
           style={[StyleSheet.absoluteFill, { borderRadius: r }]}
           pointerEvents="none"
         />
-        <Ionicons name={icon} size={size * 0.5} color="#fff" />
+        {/* Inner shade at the bottom: gives the tile its depth. */}
+        <LinearGradient
+          colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.22)']}
+          start={{ x: 0.5, y: 0.55 }}
+          end={{ x: 0.5, y: 1 }}
+          style={[StyleSheet.absoluteFill, { borderRadius: r }]}
+          pointerEvents="none"
+        />
+        <Ionicons name={icon} size={size * 0.5} color="#fff" style={styles.glyph} />
       </LinearGradient>
     </View>
   );
@@ -58,5 +75,17 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 4,
   },
-  tile: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  glyph: {
+    textShadowColor: 'rgba(0,0,0,0.3)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 1,
+  },
+  tile: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.5)',
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
 });

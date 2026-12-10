@@ -4,6 +4,7 @@
 @import '@sampledge/ui/styles.css';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/plus-jakarta-sans';
+@import './sections.css';
 
 @source '../node_modules/@sampledge/ui/dist';
 

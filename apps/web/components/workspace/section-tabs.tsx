@@ -47,7 +47,7 @@ export function SectionTabs({
             {on ? (
               <motion.span
                 layoutId="section-tab-underline"
-                className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-accent"
+                className="sc-gradient-bar absolute inset-x-2 bottom-0 h-[2px] rounded-full"
                 transition={tokens.spring.gentle}
               />
             ) : null}
