@@ -59,6 +59,7 @@ export * from './social-icons.js';
 export * from './scan-profile.js';
 export * from './formatting.js';
 export * from './emoji.js';
+export * from './emoji-keywords.js';
 export * from './phone.js';
 export * from './welcome.js';
 export * from './language.js';
