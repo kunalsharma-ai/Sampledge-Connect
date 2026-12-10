@@ -87,6 +87,7 @@ export type ChangeEvent =
   /** I dismissed or restored a suggested task (on any of my devices). */
   | { type: 'aiSuggestion'; suggestionId: string; dismissed: boolean }
   | { type: 'meetings'; area: MeetingsArea }
+  | { type: 'calendar'; area: 'blocks' | 'prefs' | 'sync' }
   | { type: 'recording'; recordingId: string; conversationId: string; deleted: boolean }
   /** Minutes of a call in this conversation were made, edited, shared or deleted. */
   | {
@@ -318,6 +319,7 @@ export class HttpSocketTransport implements Transport {
     s.on('ai:proposal', (proposal) => this.handlers?.onChange?.({ type: 'aiProposal', proposal }));
     s.on('ai:suggestion', (e) => this.handlers?.onChange?.({ type: 'aiSuggestion', ...e }));
     s.on('meetings:changed', (e) => this.handlers?.onChange?.({ type: 'meetings', ...e }));
+    s.on('calendar:changed', (e) => this.handlers?.onChange?.({ type: 'calendar', ...e }));
     s.on('recording:changed', (e) => this.handlers?.onChange?.({ type: 'recording', ...e }));
     s.on('record:changed', (e) => this.handlers?.onChange?.({ type: 'records', ...e }));
     s.on('minutes:changed', (e) => this.handlers?.onChange?.({ type: 'minutes', ...e }));

@@ -33,6 +33,7 @@ export * from './branding.js';
 export * from './admin.js';
 export * from './network.js';
 export * from './booking.js';
+export * from './calendar.js';
 export * from './search.js';
 export * from './files.js';
 export * from './status.js';

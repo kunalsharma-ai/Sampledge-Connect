@@ -74,7 +74,8 @@ import { PinsMenu, SavedScreen, ThreadPanel } from './threads';
 import { CreatePollDialog, ScheduledBar } from './polls';
 import { GreetingComposerDialog } from './greetings';
 import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
-import { MeetingReminderToast, MeetingsScreen, NewMeetingDialog } from './meetings';
+import { MeetingReminderToast, NewMeetingDialog } from './meetings';
+import { CalendarScreen } from './calendar/calendar-screen';
 import { RecordingsScreen } from './recordings-screen';
 import { ClientInboxScreen } from './inbox/inbox-screen';
 import { AiScreen } from './ai-screen';
@@ -92,6 +93,7 @@ import {
 import { aiSuggestionId, resolveDueHint } from '@sampledge/contracts';
 import type {
   Conversation,
+  Meeting,
   PresenceStatus,
   ForwardedSnapshot,
   MeetingSystemMetadata,
@@ -389,6 +391,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const q = new URLSearchParams(window.location.search);
     // Back from the payment page: the Billing screen reads `billing` itself.
     if (q.get('billing')) return setModule('billing');
+    // /app?meeting=<id>: a meeting's room link opened by someone with an account.
+    const meetingId = q.get('meeting');
+    if (meetingId) {
+      setModule('meetings');
+      window.history.replaceState(null, '', window.location.pathname);
+      void getAccessToken()
+        .then((token) => apiRequest<Meeting>('GET', `/v1/meetings/${meetingId}`, { token }))
+        .then((m) => setFocusMeeting({ meetingId: m.meetingId, startsAt: m.startsAt }))
+        .catch(() => undefined);
+      return;
+    }
     const c = q.get('c');
     if (!c) return;
     setModule('messages');
@@ -632,10 +645,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
               onNewTask={() => setWorkDialog({ kind: 'task', source: null })}
             />
           ) : module === 'meetings' ? (
-            <MeetingsScreen
+            <CalendarScreen
               me={me}
               directory={directory}
               conversations={conversations ?? []}
+              isAdmin={isAdmin}
               onOpenConversation={openConversation}
               focus={focusMeeting}
             />

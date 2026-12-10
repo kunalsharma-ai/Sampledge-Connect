@@ -73,7 +73,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'channels', label: 'Teams & Channels', icon: Hash, built: true },
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
   { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true },
-  { id: 'meetings', label: 'Meetings', icon: CalendarClock, built: true },
+  { id: 'meetings', label: 'Calendar & Meetings', icon: CalendarClock, built: true },
   { id: 'recordings', label: 'Recordings', icon: Clapperboard, built: true },
   { id: 'files', label: 'Files', icon: FolderOpen, built: true },
   { id: 'tasks', label: 'Tasks & Approvals', icon: CheckSquare, built: true },

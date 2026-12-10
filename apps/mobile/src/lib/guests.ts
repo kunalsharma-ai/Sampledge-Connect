@@ -30,6 +30,7 @@ export const INVITE_LABEL: Record<InviteEmailStatus, string> = {
   sent: 'Invite emailed',
   failed: 'Invite failed',
   not_configured: "Not emailed (email isn't set up)",
+  external: 'Invited by SampForce',
 };
 
 export const GUEST_RESPONSE_LABEL: Record<MeetingGuest['response'], string> = {

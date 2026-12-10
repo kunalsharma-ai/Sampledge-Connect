@@ -128,6 +128,11 @@ export interface ServerToClientEvents {
    * to every host of a booking page). Refetch that area.
    */
   'meetings:changed': (e: { area: MeetingsArea }) => void;
+  /**
+   * Calendar & Meetings: busy blocks, availability preferences or the SampForce sync status
+   * changed (sent to every device of the people affected). Refetch that area.
+   */
+  'calendar:changed': (e: { area: 'blocks' | 'prefs' | 'sync' }) => void;
   /** A recording in one of your conversations was added or deleted; refetch the library. */
   'recording:changed': (e: {
     recordingId: string;
