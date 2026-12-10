@@ -1,55 +1,51 @@
-# Profiles and photos
+# Profiles
 
-Every member edits their own profile in **Settings → Profile** (also from the command palette:
-"Edit profile and settings"). Changes show for everyone at once: the server emits
-`directory:updated` to the whole organization, and every app refetches the directory.
+Every person in SampConnect has a rich profile, in an organization workspace and in
+SampConnect Network alike: cover photo, profile photo, name, headline, bio, mood emoji,
+pronouns, birthday, location, email, phone and social accounts (Instagram, Facebook,
+LinkedIn, X, WhatsApp, GitHub, YouTube, TikTok, Telegram, Snapchat, Behance, Dribbble,
+Medium and a website).
 
-## Fields
+## Opening a profile
 
-| Field      | Limit                                    | API field     |
-| ---------- | ---------------------------------------- | ------------- |
-| Name       | 1–80 characters, required                | `displayName` |
-| Job title  | 80                                       | `title`       |
-| Department | 80                                       | `department`  |
-| Phone      | 32, digits, spaces and `+ ( ) - .`       | `phone`       |
-| About you  | 500                                      | `bio`         |
-| Time zone  | IANA name, e.g. `Asia/Kolkata`           | `timeZone`    |
-| Photo      | PNG, JPEG or WebP, 160 KB after cropping | `avatarUrl`   |
+- Web: click anyone's photo or name in a chat, the chat header or the member list. Your own
+  profile is **My profile** in the side bar, or click your name at the bottom of the side bar.
+- Phone: tap a person; your own profile is the card at the top of **More**.
 
-Role, status and email are changed by admins only, not here.
+Your own profile has **Edit profile** with five tabs: Basics, Photos, Contact & details,
+Social accounts and Privacy.
+
+## Privacy
+
+Each part has its own audience: **Everyone**, **Connections** or **Only me**.
+
+| Part                                                                    | Default     |
+| ----------------------------------------------------------------------- | ----------- |
+| Profile photo, cover photo, headline and bio, location, social accounts | Everyone    |
+| Email and phone, birthday                                               | Connections |
+
+"Connections" are your accepted connections in SampConnect Network, and full members of your
+organization in a workspace (guests are not connections). The birth year shows only when you
+tick **Show the year**. Your mood emoji shows beside your name for everyone who sees your name.
+
+On top of that, **Who can see your full profile** is Everyone, My connections or Selected
+people, and **Hide my profile from** limits chosen people whatever the audience says. A
+limited viewer sees your name (and your photo if its own setting allows) and "This profile is
+private".
 
 ## API
 
-- `PATCH /v1/me/profile` with any of the fields above. Omitted fields stay as they are; `""` or
-  `null` clears a field. Unknown fields (e.g. `role`, `email`) are refused. Returns the
-  updated `UserSummary`.
-- `PUT /v1/me/avatar` with `{ "image": "data:image/webp;base64,..." }`. Apps crop to a 512 px
-  square and compress first. The server checks the file's bytes (not its label) and accepts only
-  PNG, JPEG and WebP, so SVG or HTML can never be served as a photo. Returns the `UserSummary`.
-- `DELETE /v1/me/avatar` removes the photo (initials show again).
-- `GET /v1/users/:id` returns one member's profile card; `GET /v1/users` returns everyone.
-- `GET /v1/avatars/:tenantId/:key` serves the photo **without a session**, so `<img>` tags,
-  notifications and native image caches can load it. The key is 128 random bits and changes with
-  every new photo, so the URL can be cached forever and an old photo stops resolving once
-  replaced or removed.
+| Call                           | What it does                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------- |
+| `GET /v1/profiles/:userId`     | Someone's profile; parts the viewer may not see are null and listed in `hidden` |
+| `GET /v1/me/profile/full`      | Your profile with `privacy` and `visibility`                                    |
+| `PATCH /v1/me/profile/full`    | Change any field; omitted fields stay, `""` or `null` clears                    |
+| `PUT` / `DELETE /v1/me/banner` | Cover photo (PNG, JPEG or WebP data URL, 1500×500, up to 600 KB)                |
+| `PUT /v1/me/email`             | Change the sign-in email (`currentPassword` required)                           |
 
-`UserSummary.avatarUrl` is a path such as `/v1/avatars/<tenantId>/<key>`; resolve it against the
-API base URL. All profile fields are optional in the schema, so older servers and clients keep
-working.
+Profile photos still use `PUT` / `DELETE /v1/me/avatar`. Cover photos are served like profile
+photos (`/v1/avatars/<tenant>/<key>`, a new key per photo).
 
-On the web, editing your profile needs a connection; the web app says so while offline.
-
-## Mobile
-
-**More → your name** (or Settings → Profile and photo) opens the profile editor. A new photo can
-come from the camera or the library: the phone crops it to a square, scales it to 512 px and
-compresses it as JPEG under 160 KB before it is sent. Photos show wherever people appear: direct
-messages, member lists, meeting attendees, calls, notifications, activity and the people picker.
-Tapping a member opens their profile card (title, department, email, phone, local time, about and
-Message).
-
-Profile edits and photo changes work offline. They show at once on the phone and go into the
-action queue (`profile.update`, `avatar.set`, `avatar.remove`). Edits to the same field collapse
-into the newest value, and only the last photo choice is sent. Everyone else sees the change when
-the phone reconnects. A change the server refuses (for example an unknown time zone) is dropped,
-and the saved profile shows again with a short notice. See `apps/mobile/README.md`.
+Every change sends `directory:updated` to everyone who can see it (and `network:changed` with
+scope `profile` in the Network), so web and phones refresh at once. On phones, edits and photos
+are queued offline and sent on reconnect; changing your email needs a connection.

@@ -27,6 +27,8 @@ import { confirmThen } from '../../../lib/confirm';
 import type { NetworkScope } from '../../../lib/networkSpace';
 import { useWorkspace } from '../../../state/AppProvider';
 import { useNet, useNetPending } from '../../../state/useNetwork';
+import { useRichProfile } from '../../../state/hooks';
+import { RichProfileView } from '../../../components/RichProfileView';
 import { space } from '../../../theme/themes';
 
 const REASON_LABEL: Record<(typeof REPORT_REASONS)[number], string> = {
@@ -48,6 +50,7 @@ export default function NetworkPerson() {
     '/v1/network/requests',
   );
   const pending = useNetPending();
+  const rich = useRichProfile(id);
   const { message, busy: opening, error: messageError } = useMessagePerson();
   const [panel, setPanel] = useState<'connect' | 'report' | null>(null);
   const [circle, setCircle] = useState<Circle>('business');
@@ -100,34 +103,58 @@ export default function NetworkPerson() {
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.hero}>
-          <Avatar name={p.displayName} size={104} />
-          <Text variant="title" style={{ textAlign: 'center' }}>
-            {p.displayName}
-          </Text>
-          <Text tone="muted" style={{ textAlign: 'center' }}>
-            {personLine(p)}
-          </Text>
-          {p.headline ? <Text style={{ textAlign: 'center' }}>{p.headline}</Text> : null}
-          <View style={styles.tags}>
-            {r.connection === 'connected' && r.circle ? (
-              <Tag accent text={`Connected · ${CIRCLE_LABEL[r.circle]}`} />
-            ) : null}
-            {r.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
-            {r.followsYou ? <Tag text="Follows you" /> : null}
-            {r.blocked ? <Tag text="Blocked" /> : null}
-            {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
-          </View>
-          <Text variant="meta" tone="subtle">
-            {count(p.counts.connections, 'connection')} · {count(p.counts.followers, 'follower')}
-          </Text>
-        </View>
+        {rich ? (
+          <>
+            <RichProfileView p={rich} />
+            <View style={styles.hero}>
+              <View style={styles.tags}>
+                {r.connection === 'connected' && r.circle ? (
+                  <Tag accent text={`Connected · ${CIRCLE_LABEL[r.circle]}`} />
+                ) : null}
+                {r.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
+                {r.followsYou ? <Tag text="Follows you" /> : null}
+                {r.blocked ? <Tag text="Blocked" /> : null}
+                {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
+              </View>
+              <Text variant="meta" tone="subtle">
+                {count(p.counts.connections, 'connection')} ·{' '}
+                {count(p.counts.followers, 'follower')}
+              </Text>
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={styles.hero}>
+              <Avatar name={p.displayName} size={104} />
+              <Text variant="title" style={{ textAlign: 'center' }}>
+                {p.displayName}
+              </Text>
+              <Text tone="muted" style={{ textAlign: 'center' }}>
+                {personLine(p)}
+              </Text>
+              {p.headline ? <Text style={{ textAlign: 'center' }}>{p.headline}</Text> : null}
+              <View style={styles.tags}>
+                {r.connection === 'connected' && r.circle ? (
+                  <Tag accent text={`Connected · ${CIRCLE_LABEL[r.circle]}`} />
+                ) : null}
+                {r.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
+                {r.followsYou ? <Tag text="Follows you" /> : null}
+                {r.blocked ? <Tag text="Blocked" /> : null}
+                {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
+              </View>
+              <Text variant="meta" tone="subtle">
+                {count(p.counts.connections, 'connection')} ·{' '}
+                {count(p.counts.followers, 'follower')}
+              </Text>
+            </View>
 
-        {p.bio ? (
-          <Glass style={{ padding: space.lg }}>
-            <Text>{p.bio}</Text>
-          </Glass>
-        ) : null}
+            {p.bio ? (
+              <Glass style={{ padding: space.lg }}>
+                <Text>{p.bio}</Text>
+              </Glass>
+            ) : null}
+          </>
+        )}
 
         <View style={{ gap: space.sm }}>
           {r.connection === 'connected' ? (

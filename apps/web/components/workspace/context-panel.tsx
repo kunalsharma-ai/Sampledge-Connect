@@ -9,6 +9,7 @@ import { avatarOf, conversationTitle, nameOf } from './helpers';
 import { WorkContextSection } from './work-context';
 import { ChatBackgroundControl } from './chat-background';
 import { presenceOf } from '@/lib/status';
+import { ProfileButton } from '../profile/profile-viewer';
 
 const KIND_LABEL: Record<Conversation['kind'], string> = {
   dm: 'Direct message',
@@ -98,14 +99,16 @@ export function ContextPanel({
         <div className="rounded-xl border border-border bg-surface-raised p-4 shadow-sm">
           <div className="flex items-center gap-3">
             {conversation.kind === 'dm' ? (
-              <Avatar
-                name={title}
-                src={avatarOf(
-                  conversation.memberIds.find((id) => id !== me),
-                  directory,
-                )}
-                size="lg"
-              />
+              <ProfileButton userId={conversation.memberIds.find((id) => id !== me)}>
+                <Avatar
+                  name={title}
+                  src={avatarOf(
+                    conversation.memberIds.find((id) => id !== me),
+                    directory,
+                  )}
+                  size="lg"
+                />
+              </ProfileButton>
             ) : (
               <span className="flex size-12 items-center justify-center rounded-lg bg-accent-soft text-accent">
                 <Icon className="size-5" />
@@ -212,12 +215,14 @@ export function ContextPanel({
               const p = presenceOf(u, online, new Date());
               return (
                 <li key={id} className="flex items-center gap-3 rounded-md px-2 py-1.5">
-                  <Avatar
-                    name={nameOf(id, directory)}
-                    src={avatarOf(id, directory)}
-                    size="sm"
-                    presence={p.dot}
-                  />
+                  <ProfileButton userId={id}>
+                    <Avatar
+                      name={nameOf(id, directory)}
+                      src={avatarOf(id, directory)}
+                      size="sm"
+                      presence={p.dot}
+                    />
+                  </ProfileButton>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-label text-text">
                       {nameOf(id, directory)}
