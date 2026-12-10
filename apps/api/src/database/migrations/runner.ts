@@ -31,6 +31,7 @@ import { supportMigration } from './054-support.js';
 import { networkNotificationsMigration } from './062-network-notifications.js';
 import { followRequestsMigration } from './066-follow-requests.js';
 import { chatSpacesMigration } from './067-chat-spaces.js';
+import { scanProfileMigration } from './070-scan-profile.js';
 
 export interface Migration {
   id: string;
@@ -71,6 +72,7 @@ export const MIGRATIONS: Migration[] = [
   networkNotificationsMigration,
   followRequestsMigration,
   chatSpacesMigration,
+  scanProfileMigration,
 ];
 
 /**

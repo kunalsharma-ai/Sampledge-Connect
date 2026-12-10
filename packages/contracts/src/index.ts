@@ -47,3 +47,4 @@ export * from './profile.js';
 export * from './appearance.js';
 export * from './social-icons.js';
 export * from './chat-spaces.js';
+export * from './scan-profile.js';

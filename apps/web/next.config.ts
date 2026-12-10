@@ -69,6 +69,11 @@ const config: NextConfig = {
         headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],
       },
       {
+        // Scan Profile cards: shared on purpose, but not for search engines.
+        source: '/p/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
+      },
+      {
         // A guest's link token is in the path: never send it to other sites.
         source: '/join/:path*',
         headers: [

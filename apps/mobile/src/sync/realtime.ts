@@ -80,6 +80,8 @@ type RealtimeEvents = {
   chatSpaces: { area: 'prefs' | 'reminders' };
   /** You picked an app palette or light/dark mode on one of your devices. */
   appearance: { appearance: Appearance | null };
+  /** Scan Profile: your card, the cards you scanned or your card's insights changed. */
+  scanProfile: { area: 'card' | 'scanned' | 'insights' };
   /** Your recent searches changed on one of your devices. */
   searchRecent: { recent: string[] };
   /** Your booking pages or working hours changed (on any of your devices). */
@@ -186,6 +188,7 @@ export class RealtimeClient {
     socket.on('chat-prefs:changed', () => this.events.emit('chatSpaces', { area: 'prefs' }));
     socket.on('reminder:updated', () => this.events.emit('chatSpaces', { area: 'reminders' }));
     socket.on('appearance:changed', (e) => this.events.emit('appearance', e));
+    socket.on('scan-profile:changed', (e) => this.events.emit('scanProfile', e));
     socket.on('meetings:changed', (e) => this.events.emit('meetingsChanged', e));
     socket.on('minutes:changed', (e) => this.events.emit('minutes', e));
     socket.on('transcript:changed', (e) => this.events.emit('transcript', e));

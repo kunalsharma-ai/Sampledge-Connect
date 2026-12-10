@@ -125,6 +125,11 @@ export interface ServerToClientEvents {
   /** The person changed their app appearance (palette, light/dark) on another device. */
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
   /**
+   * Scan Profile: your card (design, link, privacy), the cards you scanned or your card's
+   * insights changed. Sent to all of your devices.
+   */
+  'scan-profile:changed': (e: { area: 'card' | 'scanned' | 'insights' }) => void;
+  /**
    * A booking page you host (or hosted until now) was created, changed or deleted, by you on
    * another device or by a co-host. `page` is null when it was deleted; a page whose hostIds no
    * longer include you was taken off your list. Lists refetch GET /v1/booking-pages on reconnect.

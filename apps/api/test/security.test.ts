@@ -51,6 +51,8 @@ const PUBLIC = new Set([
   'GET /v1/network/public/communities/:slug', // public community page
   'GET /v1/network/public/invites/:token', // invite link token
   'GET /v1/network/public/community-links/:token', // community invite link token
+  'GET /v1/scan/public/:code', // Scan Profile card: only what the owner shows; off/sign-in respected (rate limited)
+  'GET /v1/scan/public/:code/vcard', // the same card as a contact file (rate limited)
   'GET /v1/book/:slug', // public booking page (rate limited)
   'GET /v1/book/:slug/slots',
   'POST /v1/book/:slug',

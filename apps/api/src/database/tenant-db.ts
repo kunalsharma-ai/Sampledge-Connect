@@ -135,6 +135,11 @@ export class TenantDb {
     return this.db.collection<TenantCollections['support_queries']>('support_queries');
   }
 
+  /** Scan Profile: find a card by its public code (any tenant), then use `for(tenantId)`. */
+  get scanCardsByCode(): Collection<TenantCollections['scan_cards']> {
+    return this.db.collection<TenantCollections['scan_cards']>('scan_cards');
+  }
+
   /** Global (non-tenant) collection. Only auth/tenancy bootstrap code uses this. */
   get tenants(): Collection<TenantDoc> {
     return this.db.collection<TenantDoc>('tenants');
@@ -183,6 +188,9 @@ export class TenantDb {
       conversation_members: c('conversation_members'),
       messages: c('messages'),
       message_edits: c('message_edits'),
+      scan_cards: c('scan_cards'),
+      scan_events: c('scan_events'),
+      scan_saved: c('scan_saved'),
       message_receipts: c('message_receipts'),
       devices: c('devices'),
       sync_checkpoints: c('sync_checkpoints'),

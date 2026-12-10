@@ -85,6 +85,8 @@ export type ChangeEvent =
   /** One of your "Remind me" reminders was set, moved, cancelled or fired. */
   | { type: 'reminder'; reminder: Reminder }
   | { type: 'appearance'; appearance: { palette: string; mode: string } | null }
+  /** Scan Profile: your card, the cards you scanned, or your card's insights changed. */
+  | { type: 'scanProfile'; area: 'card' | 'scanned' | 'insights' }
   | { type: 'directory'; userId: string }
   | { type: 'tenant'; area: TenantArea }
   | { type: 'project'; projectId: string }
@@ -322,6 +324,9 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onChange?.({ type: 'reminder', reminder }),
     );
     s.on('appearance:changed', (e) => this.handlers?.onChange?.({ type: 'appearance', ...e }));
+    s.on('scan-profile:changed', (e) =>
+      this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),
+    );
     s.on('poll:myVote', (e) => this.handlers?.onChange?.({ type: 'pollVote', ...e }));
     s.on('directory:updated', (e) => this.handlers?.onChange?.({ type: 'directory', ...e }));
     s.on('tenant:updated', (e) => this.handlers?.onChange?.({ type: 'tenant', ...e }));

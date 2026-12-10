@@ -35,6 +35,7 @@ import {
 import { isNetworkSession, useAuth } from '@/lib/auth';
 import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
+import { ScanProfileScreen } from '../scan-profile/scan-profile-screen';
 import { NetworkHome } from '../network/home';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { CommunitiesScreen } from '../network/communities';
@@ -664,6 +665,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 {module === 'profile' ? (
                   <main className="min-w-0 flex-1 overflow-hidden">
                     <MyProfileScreen />
+                  </main>
+                ) : module === 'scan-profile' ? (
+                  <main className="min-w-0 flex-1 overflow-hidden">
+                    <ScanProfileScreen onMessage={(id) => void messagePerson(id)} />
                   </main>
                 ) : module === 'network-home' && network ? (
                   <NetworkHome onGo={setModule} onMessage={(id) => void messagePerson(id)} />

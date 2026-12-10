@@ -118,6 +118,25 @@ export default function More() {
           </Glass>
         </Pressable>
 
+        <View style={{ gap: space.sm }}>
+          <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
+            Your QR profile
+          </Text>
+          <Glass>
+            <Row
+              icon="qr-code-outline"
+              title="Scan Profile"
+              onPress={() => router.push('/scan-profile')}
+            />
+            <Row
+              icon="scan-outline"
+              title="Scan a QR code"
+              onPress={() => router.push('/scan-profile/scan')}
+              divider
+            />
+          </Glass>
+        </View>
+
         {work ? (
           <View style={{ gap: space.sm }}>
             <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
