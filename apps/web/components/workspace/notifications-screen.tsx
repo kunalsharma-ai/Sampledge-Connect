@@ -159,8 +159,16 @@ export function NotificationsScreen({
                 <ul className="flex flex-col gap-0.5">
                   {g.items.map((n) => {
                     const who = actorOf(n, directory);
-                    const actor = who.name;
-                    const k = KIND[n.kind] ?? KIND.alert;
+                    const self = n.actorId === me;
+                    const actor = self ? 'You' : who.name;
+                    const base = KIND[n.kind] ?? KIND.alert;
+                    // Your own birthday and milestones read "You …".
+                    const k =
+                      self && n.kind === 'birthday_today'
+                        ? { ...base, verb: 'have a birthday today 🎂' }
+                        : self && n.kind === 'achievement'
+                          ? { ...base, verb: 'unlocked an achievement' }
+                          : base;
                     const Icon = k.icon;
                     return (
                       <motion.li

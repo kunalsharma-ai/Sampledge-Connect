@@ -114,13 +114,13 @@ function Hero({ data, live }: { data: BirthdayCelebration; live: boolean }) {
           {data.wishers.length ? (
             <span className="mt-2 flex -space-x-2">
               {data.wishers.slice(0, 6).map((w) => (
-                <Avatar
-                  key={w.userId}
-                  name={w.displayName}
-                  src={w.avatarUrl ? toApiUrl(w.avatarUrl) : null}
-                  size="sm"
-                  className="ring-2 ring-white/70"
-                />
+                <span key={w.userId} className="inline-flex rounded-full ring-2 ring-white/80">
+                  <Avatar
+                    name={w.displayName}
+                    src={w.avatarUrl ? toApiUrl(w.avatarUrl) : null}
+                    size="sm"
+                  />
+                </span>
               ))}
             </span>
           ) : null}

@@ -191,7 +191,7 @@ export function GreetingStudio({
       <DialogContent
         title={`Birthday card for ${person.displayName}`}
         description="Pick a design, make it yours and send it to their birthday wall."
-        className="max-w-5xl"
+        className="w-[min(1000px,calc(100vw-2rem))]"
       >
         <div className="grid max-h-[72vh] gap-5 overflow-y-auto md:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-4">

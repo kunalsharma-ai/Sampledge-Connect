@@ -200,7 +200,15 @@ export function BirthdayHero({ data }: { data: BirthdayCelebration }) {
         <View style={styles.counter}>
           <View style={{ flexDirection: 'row' }}>
             {data.wishers.slice(0, 5).map((w, i) => (
-              <View key={w.userId} style={{ marginLeft: i ? -10 : 0 }}>
+              <View
+                key={w.userId}
+                style={{
+                  marginLeft: i ? -8 : 0,
+                  borderRadius: 16,
+                  borderWidth: 2,
+                  borderColor: 'rgba(255,255,255,0.85)',
+                }}
+              >
                 <Avatar name={w.displayName} uri={w.avatarUrl} size={28} />
               </View>
             ))}
