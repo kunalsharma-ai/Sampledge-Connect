@@ -72,7 +72,11 @@ export function EmojiPicker({
       aria-label="Emoji picker"
       className="absolute bottom-full left-4 z-30 mb-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-border bg-surface shadow-xl sm:left-6"
     >
-      <div role="tablist" aria-label="Emoji groups" className="flex gap-0.5 border-b border-border p-1.5">
+      <div
+        role="tablist"
+        aria-label="Emoji groups"
+        className="flex gap-0.5 border-b border-border p-1.5"
+      >
         {groups.map((x) => (
           <button
             key={x.id}

@@ -232,6 +232,14 @@ export const ProjectSchema = z.object({
   url: z.string().nullable(),
   conversationId: ServerIdSchema.nullable(),
   ownerIds: z.array(ServerIdSchema),
+  /** Everyone in the project and their project role (projects made in SampConnect). */
+  members: z
+    .array(z.object({ userId: ServerIdSchema, role: z.enum(['admin', 'member', 'guest']) }))
+    .default([]),
+  /** The caller's project role, or null when they aren't in it (admins still see it). */
+  myRole: z.enum(['admin', 'member', 'guest']).nullable().default(null),
+  /** The caller may add and remove people and change roles. */
+  canManage: z.boolean().default(false),
   dueAt: z.string().datetime().nullable(),
   milestones: z.array(MilestoneSchema),
   openTasks: z.number().int().nonnegative(),
@@ -250,6 +258,17 @@ export const CreateProjectRequestSchema = z.object({
   private: z.boolean().default(false),
 });
 export type CreateProjectRequest = z.input<typeof CreateProjectRequestSchema>;
+
+/**
+ * Project roles (issue #144). Admins manage the project and its people; members work in it;
+ * guests can read the project channel and its tasks but not post.
+ */
+export const PROJECT_ROLES = ['admin', 'member', 'guest'] as const;
+export const ProjectRoleSchema = z.enum(PROJECT_ROLES);
+export type ProjectRole = z.infer<typeof ProjectRoleSchema>;
+
+/** PUT /v1/projects/:id/members/:userId — adds someone or changes their role. */
+export const SetProjectMemberRequestSchema = z.object({ role: ProjectRoleSchema });
 
 export const PROJECT_STATUSES = ['active', 'on_hold', 'at_risk', 'completed', 'cancelled'] as const;
 

@@ -52,6 +52,8 @@ export const ConversationSchema = z.object({
    * set it). Absent means allowed.
    */
   allowForwarding: z.boolean().optional(),
+  /** The caller can read but not post (a guest in a project). Absent means they can post. */
+  myReadOnly: z.boolean().optional(),
   /**
    * The picture behind this chat, shared by everyone in it (set from the chat's details).
    * Absent means none: each person's own all-chats picture or chat theme shows instead.

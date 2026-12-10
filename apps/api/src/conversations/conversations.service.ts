@@ -74,6 +74,8 @@ export class ConversationsService {
     ) {
       throw forbidden('Only moderators can post in this announcement channel');
     }
+    if (permission === 'message.send' && membership?.readOnly)
+      throw forbidden('Guests can read this project but not post in it');
     if (permission === 'message.send')
       await this.networkRules.assertCanSend(ctx, conversation, () =>
         this.memberIds(ctx.tenantId, conversationId),
@@ -93,7 +95,7 @@ export class ConversationsService {
     ctx: TenantContext,
     c: ConversationDoc,
     memberIds?: string[],
-    me?: Pick<ConversationMemberDoc, 'role' | 'notifyLevel'> | null,
+    me?: Pick<ConversationMemberDoc, 'role' | 'notifyLevel' | 'readOnly'> | null,
   ): Promise<Conversation> {
     const ids = memberIds ?? (await this.memberIds(ctx.tenantId, c._id));
     const mine =
@@ -119,6 +121,7 @@ export class ConversationsService {
       myNotifyLevel: mine?.notifyLevel ?? 'all',
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),
       ...(c.allowForwarding === false ? { allowForwarding: false } : {}),
+      ...(mine?.readOnly ? { myReadOnly: true } : {}),
       ...(c.background
         ? {
             background: {

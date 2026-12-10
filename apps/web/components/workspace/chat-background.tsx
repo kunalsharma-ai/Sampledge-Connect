@@ -409,7 +409,9 @@ export function ChatBackgroundControl({
       toast({
         title: 'Chat background updated',
         description:
-          conversation?.kind === 'dm' ? 'You both see it now.' : 'Everyone in this chat sees it now.',
+          conversation?.kind === 'dm'
+            ? 'You both see it now.'
+            : 'Everyone in this chat sees it now.',
         tone: 'success',
       });
   };

@@ -2,9 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { MongoServerError } from 'mongodb';
 import {
   CreateProjectRequestSchema,
+  SetProjectMemberRequestSchema,
   UpdateProjectRequestSchema,
   tenantCan,
   type Project,
+  type ProjectRole,
   type RecordRef,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -14,6 +16,9 @@ import { WorkStore } from '../integrations/collections.js';
 import type { ProjectDoc } from '../integrations/docs.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { AuditService } from '../audit/audit.service.js';
+import { TenantDb } from '../database/tenant-db.js';
+
+type MemberRow = { userId: string; role: ProjectRole };
 
 const PROJECT_STATUSES = ['active', 'on_hold', 'at_risk', 'completed', 'cancelled'] as const;
 const asStatus = (v: unknown): ProjectDoc['status'] | null =>
@@ -37,7 +42,35 @@ export class ProjectsService {
     private readonly conversations: ConversationsService,
     private readonly realtime: RealtimePublisher,
     private readonly audit: AuditService,
+    private readonly db: TenantDb,
   ) {}
+
+  /** Project roles from the project channel's members (owner = admin, read-only = guest). */
+  private async membersOf(tenantId: string, conversationIds: string[]) {
+    const rows = conversationIds.length
+      ? await this.db
+          .for(tenantId)
+          .conversation_members.find(
+            { conversationId: { $in: conversationIds } },
+            { projection: { conversationId: 1, userId: 1, role: 1, readOnly: 1 } },
+          )
+          .toArray()
+      : [];
+    const by = new Map<string, MemberRow[]>();
+    for (const r of rows) {
+      const role: ProjectRole = r.role === 'owner' ? 'admin' : r.readOnly ? 'guest' : 'member';
+      by.set(r.conversationId, [...(by.get(r.conversationId) ?? []), { userId: r.userId, role }]);
+    }
+    return by;
+  }
+
+  private canManage(ctx: TenantContext, p: ProjectDoc, members: MemberRow[]) {
+    return (
+      tenantCan(ctx, 'work.manage') ||
+      p.ownerIds.includes(ctx.userId) ||
+      members.some((m) => m.userId === ctx.userId && m.role === 'admin')
+    );
+  }
 
   private async counts(tenantId: string, conversationIds: string[]) {
     const w = this.store.for(tenantId);
@@ -77,9 +110,18 @@ export class ProjectsService {
     };
   }
 
-  private toDto(p: ProjectDoc, c: Awaited<ReturnType<ProjectsService['counts']>>): Project {
+  private toDto(
+    p: ProjectDoc,
+    c: Awaited<ReturnType<ProjectsService['counts']>>,
+    ctx?: TenantContext,
+    members: MemberRow[] = [],
+  ): Project {
     const t = p.conversationId ? c.tasks.get(p.conversationId) : undefined;
+    const mine = ctx ? members.find((m) => m.userId === ctx.userId) : undefined;
     return {
+      members,
+      myRole: mine?.role ?? null,
+      canManage: ctx ? p.source === 'connect' && this.canManage(ctx, p, members) : false,
       projectId: p._id,
       name: p.name,
       description: p.description,
@@ -108,19 +150,148 @@ export class ProjectsService {
       .for(ctx.tenantId)
       .projects.find({}, { sort: { updatedAt: -1 }, limit: 500 })
       .toArray();
-    const visible = rows.filter((p) => p.conversationId && readable.has(p.conversationId));
-    const c = await this.counts(
-      ctx.tenantId,
-      visible.map((p) => p.conversationId!),
+    // Members see their projects; admins (work.manage) see every project, to manage people.
+    const admin = tenantCan(ctx, 'work.manage');
+    const visible = rows.filter(
+      (p) => p.conversationId && (readable.has(p.conversationId) || admin),
     );
-    return visible.map((p) => this.toDto(p, c));
+    const ids = visible.map((p) => p.conversationId!);
+    const [c, members] = await Promise.all([
+      this.counts(ctx.tenantId, ids),
+      this.membersOf(ctx.tenantId, ids),
+    ]);
+    return visible.map((p) => this.toDto(p, c, ctx, members.get(p.conversationId!) ?? []));
   }
 
   async get(ctx: TenantContext, id: string): Promise<Project> {
     const p = await this.store.for(ctx.tenantId).projects.findOne({ _id: id });
     if (!p || !p.conversationId) throw notFound('Project');
-    await this.conversations.authorize(ctx, p.conversationId, 'conversation.read');
-    return this.toDto(p, await this.counts(ctx.tenantId, [p.conversationId]));
+    if (!tenantCan(ctx, 'work.manage'))
+      await this.conversations.authorize(ctx, p.conversationId, 'conversation.read');
+    return this.dto(ctx, p);
+  }
+
+  private async dto(ctx: TenantContext, p: ProjectDoc): Promise<Project> {
+    const [c, members] = await Promise.all([
+      this.counts(ctx.tenantId, [p.conversationId!]),
+      this.membersOf(ctx.tenantId, [p.conversationId!]),
+    ]);
+    return this.toDto(p, c, ctx, members.get(p.conversationId!) ?? []);
+  }
+
+  /**
+   * Adds someone to a project or changes their role (issue #144). Project admins and people
+   * with `work.manage`. Admin = channel owner and project owner; member = channel member;
+   * guest = reads the channel but can't post. A project always keeps at least one admin.
+   */
+  async setMember(ctx: TenantContext, id: string, userId: string, body: unknown) {
+    const { role } = parse(SetProjectMemberRequestSchema, body);
+    const { p, members } = await this.manageable(ctx, id);
+    const t = this.db.for(ctx.tenantId);
+    const user = await t.users.findOne(
+      { _id: userId, status: 'active' },
+      { projection: { _id: 1 } },
+    );
+    if (!user) throw new AppError('VALIDATION_FAILED', 'That person isn’t in this organization');
+    const before = members.find((m) => m.userId === userId);
+    if (
+      before?.role === 'admin' &&
+      role !== 'admin' &&
+      !members.some((m) => m.userId !== userId && m.role === 'admin')
+    )
+      throw new AppError('VALIDATION_FAILED', 'Make someone else a project admin first');
+    await t.conversation_members.updateOne(
+      { conversationId: p.conversationId!, userId },
+      {
+        $set: { role: role === 'admin' ? 'owner' : 'member', readOnly: role === 'guest' },
+        $setOnInsert: { conversationId: p.conversationId!, userId, joinedAt: new Date() } as never,
+      },
+      { upsert: true },
+    );
+    const ownerIds =
+      role === 'admin'
+        ? [...new Set([...p.ownerIds, userId])]
+        : p.ownerIds.filter((o) => o !== userId);
+    const updated = (await this.store
+      .for(ctx.tenantId)
+      .projects.findOneAndUpdate(
+        { _id: id },
+        { $set: { ownerIds, updatedAt: new Date() } },
+        { returnDocument: 'after' },
+      ))!;
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: before ? 'project.member_role' : 'project.member_added',
+      target: { type: 'project', id },
+      metadata: { userId, role, previous: before?.role ?? null },
+    });
+    await this.changed(ctx, updated);
+    return this.dto(ctx, updated);
+  }
+
+  /** Removes someone from a project (and its channel). Anyone may also leave on their own. */
+  async removeMember(ctx: TenantContext, id: string, userId: string) {
+    const self = userId === ctx.userId;
+    const { p, members } = self ? await this.loaded(ctx, id) : await this.manageable(ctx, id);
+    const before = members.find((m) => m.userId === userId);
+    if (!before) return this.dto(ctx, p);
+    if (before.role === 'admin' && !members.some((m) => m.userId !== userId && m.role === 'admin'))
+      throw new AppError('VALIDATION_FAILED', 'Make someone else a project admin first');
+    await this.db
+      .for(ctx.tenantId)
+      .conversation_members.deleteMany({ conversationId: p.conversationId!, userId });
+    this.realtime.leaveConversation(ctx.tenantId, userId, p.conversationId!);
+    this.realtime.toUser(ctx.tenantId, userId, 'conversation:revoked', {
+      conversationId: p.conversationId!,
+    });
+    const updated = (await this.store
+      .for(ctx.tenantId)
+      .projects.findOneAndUpdate(
+        { _id: id },
+        { $set: { ownerIds: p.ownerIds.filter((o) => o !== userId), updatedAt: new Date() } },
+        { returnDocument: 'after' },
+      ))!;
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'project.member_removed',
+      target: { type: 'project', id },
+      metadata: { userId, role: before.role },
+    });
+    await this.changed(ctx, updated);
+    return this.dto(ctx, updated);
+  }
+
+  private async loaded(ctx: TenantContext, id: string) {
+    const p = await this.store.for(ctx.tenantId).projects.findOne({ _id: id });
+    if (!p || !p.conversationId) throw notFound('Project');
+    const members =
+      (await this.membersOf(ctx.tenantId, [p.conversationId])).get(p.conversationId) ?? [];
+    if (!members.some((m) => m.userId === ctx.userId) && !tenantCan(ctx, 'work.manage'))
+      throw notFound('Project');
+    return { p, members };
+  }
+
+  private async manageable(ctx: TenantContext, id: string) {
+    const r = await this.loaded(ctx, id);
+    if (r.p.source !== 'connect')
+      throw new AppError('CONFLICT', 'This project comes from Samptrek; manage its people there');
+    if (!this.canManage(ctx, r.p, r.members))
+      throw forbidden('Only the project’s admins can change who is in it');
+    return r;
+  }
+
+  /** Everyone sees the change at once: the project list and the channel (members, access). */
+  private async changed(ctx: TenantContext, p: ProjectDoc) {
+    this.realtime.toTenant(ctx.tenantId, 'project:changed', { projectId: p._id });
+    const c = await this.db.for(ctx.tenantId).conversations.findOne({ _id: p.conversationId! });
+    if (c)
+      await this.conversations.announce(
+        ctx,
+        c,
+        await this.conversations.memberIds(ctx.tenantId, c._id),
+      );
   }
 
   /** Owners of a SampConnect project (or `work.manage`): name, description, status, due date. */
@@ -129,7 +300,8 @@ export class ProjectsService {
     const t = this.store.for(ctx.tenantId);
     const p = await t.projects.findOne({ _id: id });
     if (!p || !p.conversationId) throw notFound('Project');
-    await this.conversations.authorize(ctx, p.conversationId, 'conversation.read');
+    if (!tenantCan(ctx, 'work.manage'))
+      await this.conversations.authorize(ctx, p.conversationId, 'conversation.read');
     if (!p.ownerIds.includes(ctx.userId) && !tenantCan(ctx, 'work.manage'))
       throw forbidden('Only the project’s owners and admins can edit it');
     if (p.source !== 'connect')
@@ -157,13 +329,14 @@ export class ProjectsService {
       metadata: { fields: Object.keys(set).filter((k) => k !== 'updatedAt') },
     });
     this.realtime.toTenant(ctx.tenantId, 'project:changed', { projectId: id });
-    return this.toDto(updated, await this.counts(ctx.tenantId, [p.conversationId]));
+    return this.dto(ctx, updated);
   }
 
   async create(ctx: TenantContext, body: unknown): Promise<Project> {
     const req = parse(CreateProjectRequestSchema, body);
     const c = await this.conversations.create(ctx, {
-      kind: req.private ? 'channel_private' : 'channel_public',
+      // Only the people added to a project see it (issue #144), so its channel is private.
+      kind: 'channel_private',
       name: req.name,
       topic: req.description ? req.description.slice(0, 250) : `Project: ${req.name}`,
       memberIds: req.memberIds,
@@ -185,7 +358,7 @@ export class ProjectsService {
       updatedAt: now,
     });
     this.realtime.toTenant(ctx.tenantId, 'project:changed', { projectId: p._id });
-    return this.toDto(p, await this.counts(ctx.tenantId, [c.conversationId]));
+    return this.dto(ctx, p);
   }
 
   /** project.created / project.updated from Samptrek. */

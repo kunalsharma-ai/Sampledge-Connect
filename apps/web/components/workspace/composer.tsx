@@ -220,15 +220,15 @@ export function Composer({
 
   const candidates =
     query && mentionsEnabled
-    ? members
-        .filter((m) => m.displayName.toLowerCase().includes(query.query.toLowerCase()))
-        .sort(
-          (a, b) =>
-            Number(!a.displayName.toLowerCase().startsWith(query.query.toLowerCase())) -
-            Number(!b.displayName.toLowerCase().startsWith(query.query.toLowerCase())),
-        )
-        .slice(0, 6)
-    : [];
+      ? members
+          .filter((m) => m.displayName.toLowerCase().includes(query.query.toLowerCase()))
+          .sort(
+            (a, b) =>
+              Number(!a.displayName.toLowerCase().startsWith(query.query.toLowerCase())) -
+              Number(!b.displayName.toLowerCase().startsWith(query.query.toLowerCase())),
+          )
+          .slice(0, 6)
+      : [];
 
   React.useLayoutEffect(() => {
     const el = ref.current;
@@ -259,7 +259,12 @@ export function Composer({
   const format = (marker: '**' | '_') => {
     const el = ref.current;
     if (!el) return;
-    const r = toggleFormatting(text, el.selectionStart ?? text.length, el.selectionEnd ?? text.length, marker);
+    const r = toggleFormatting(
+      text,
+      el.selectionStart ?? text.length,
+      el.selectionEnd ?? text.length,
+      marker,
+    );
     pendingSelection.current = [r.start, r.end];
     setText(r.text);
   };
@@ -453,10 +458,9 @@ export function Composer({
           placeholder={placeholder}
           onChange={(e) => {
             setText(e.target.value);
-            const q = !mentionsEnabled ? null : mentionQuery(
-              e.target.value,
-              e.target.selectionStart ?? e.target.value.length,
-            );
+            const q = !mentionsEnabled
+              ? null
+              : mentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length);
             setQuery(q);
             setActive(0);
             if (!typingOn.current) {
@@ -511,28 +515,28 @@ export function Composer({
         <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-1">
           <div className="flex min-w-0 items-center gap-0.5 overflow-hidden [&>*]:shrink-0">
             {mentionsEnabled ? (
-            <Tooltip content="Mention someone" side="top">
-              <button
-                type="button"
-                aria-label="Mention someone"
-                onClick={() => {
-                  const el = ref.current;
-                  if (!el) return;
-                  const caret = el.selectionStart ?? text.length;
-                  const prefix = caret > 0 && !/\s$/.test(text.slice(0, caret)) ? ' @' : '@';
-                  const next = text.slice(0, caret) + prefix + text.slice(caret);
-                  setText(next);
-                  setQuery({ start: caret + prefix.length - 1, query: '' });
-                  requestAnimationFrame(() => {
-                    el.focus();
-                    el.setSelectionRange(caret + prefix.length, caret + prefix.length);
-                  });
-                }}
-                className="flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text"
-              >
-                <AtSign className="size-4" />
-              </button>
-            </Tooltip>
+              <Tooltip content="Mention someone" side="top">
+                <button
+                  type="button"
+                  aria-label="Mention someone"
+                  onClick={() => {
+                    const el = ref.current;
+                    if (!el) return;
+                    const caret = el.selectionStart ?? text.length;
+                    const prefix = caret > 0 && !/\s$/.test(text.slice(0, caret)) ? ' @' : '@';
+                    const next = text.slice(0, caret) + prefix + text.slice(caret);
+                    setText(next);
+                    setQuery({ start: caret + prefix.length - 1, query: '' });
+                    requestAnimationFrame(() => {
+                      el.focus();
+                      el.setSelectionRange(caret + prefix.length, caret + prefix.length);
+                    });
+                  }}
+                  className="flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text"
+                >
+                  <AtSign className="size-4" />
+                </button>
+              </Tooltip>
             ) : null}
             <Tooltip
               content={

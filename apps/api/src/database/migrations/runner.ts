@@ -28,6 +28,7 @@ import { platformAdminsMigration } from './052-platform-admins.js';
 import { platformControlsMigration } from './053-platform-controls.js';
 import { messageEditsMigration } from './060-message-edits.js';
 import { supportMigration } from './054-support.js';
+import { privateProjectsMigration } from './061-private-projects.js';
 
 export interface Migration {
   id: string;
@@ -65,6 +66,7 @@ export const MIGRATIONS: Migration[] = [
   platformControlsMigration,
   messageEditsMigration,
   supportMigration,
+  privateProjectsMigration,
 ];
 
 /**

@@ -199,6 +199,8 @@ export interface ConversationMemberDoc extends TenantOwned {
   userId: string;
   role: ConversationRole;
   joinedAt: Date;
+  /** Can read but not post (a project guest, issue #144). */
+  readOnly?: boolean;
   /** Absent means 'all'. */
   notifyLevel?: 'all' | 'mentions' | 'none';
 }

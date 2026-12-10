@@ -85,7 +85,8 @@ export default function Forward() {
             {from ? ` · ${titleOf(from)}` : ''}
           </Text>
           <Text variant="meta" numberOfLines={3}>
-            {quote.text ||
+            {(source?.poll ? `📊 ${source.poll.question} (sent as a new poll)` : '') ||
+              quote.text ||
               (source?.attachments.length
                 ? source.attachments.map((a) => a.fileName).join(', ')
                 : '')}

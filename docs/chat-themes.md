@@ -51,4 +51,14 @@ Anyone can put a picture from their own device behind their chats. On a computer
 - **Readable:** the dim wash and the area under a faded picture use the chat theme's own colour, and names, times and dates get a soft halo in that colour. Bubble colours still come from the chat theme.
 - **Organization switch:** owners and admins can turn personal pictures off in _Organization rules_ (`allowCustomImages`, missing means on). When off, pictures are hidden but kept on people's devices, and come back if the switch is turned on again.
 
+## Shared picture for one chat
+
+A picture set in a conversation's details (_Background for this chat_) is shared: everyone in that chat sees it, on every device, live.
+
+- **Who can set it:** either person in a one-to-one chat; in groups and channels, people who can rename the conversation (owners and moderators).
+- **API:** `PUT /v1/conversations/:id/background {attachmentId, adjust}` and `DELETE /v1/conversations/:id/background`. The attachment must be a ready image uploaded to that conversation (`POST /v1/uploads`). The conversation carries `background {attachmentId, adjust, setBy, updatedAt}` and every change sends `conversation:upsert` to its members, and is audited.
+- **Order:** shared picture, then an older phone-only picture for that chat, then your all-chats picture. The all-chats picture stays on your device only.
+- **Phone:** the same screen uploads the picture and shares it; edits are sent shortly after you stop moving the sliders. `conversations.background` is stored locally (schema v15) so it shows offline.
+- `allowCustomImages: false` hides shared pictures too.
+
 Video call backgrounds (blur, company logo, office scenes) are part of meetings, not this feature.

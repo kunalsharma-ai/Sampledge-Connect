@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -85,6 +87,26 @@ export class WorkController {
   getProject(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.projects.get(ctx, id);
   }
+  /** Add someone to a project or change their role (admin, member, guest). */
+  @Put('projects/:id/members/:userId')
+  setProjectMember(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+  ) {
+    return this.projects.setMember(ctx, id, userId, body);
+  }
+
+  @Delete('projects/:id/members/:userId')
+  removeProjectMember(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+  ) {
+    return this.projects.removeMember(ctx, id, userId);
+  }
+
   @Patch('projects/:id')
   updateProject(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.projects.update(ctx, id, body);

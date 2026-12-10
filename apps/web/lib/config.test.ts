@@ -15,6 +15,8 @@ describe('toApiUrl', () => {
 
   it('leaves other absolute URLs alone', () => {
     expect(toApiUrl('https://cdn.example.com/x.png')).toBe('https://cdn.example.com/x.png');
-    expect(toApiUrl('https://cloud.example.com/apiary/x')).toBe('https://cloud.example.com/apiary/x');
+    expect(toApiUrl('https://cloud.example.com/apiary/x')).toBe(
+      'https://cloud.example.com/apiary/x',
+    );
   });
 });

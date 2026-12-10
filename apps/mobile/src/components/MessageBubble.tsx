@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { forwardedOf, greetingOf } from '@sampledge/contracts';
+import { forwardedOf, greetingOf, parseFormatting } from '@sampledge/contracts';
 import { GreetingCard } from './GreetingCard';
 import { memo } from 'react';
 import { router } from 'expo-router';
@@ -219,7 +219,22 @@ function MessageBubbleImpl({
                       {s.text}
                     </RNText>
                   ) : (
-                    s.text
+                    // **bold** and _italic_, the same as on the web.
+                    parseFormatting(s.text).map((f, j) =>
+                      f.bold || f.italic ? (
+                        <RNText
+                          key={`${i}-${j}`}
+                          style={{
+                            ...(f.bold ? { fontFamily: fonts.semibold } : null),
+                            ...(f.italic ? { fontStyle: 'italic' as const } : null),
+                          }}
+                        >
+                          {f.text}
+                        </RNText>
+                      ) : (
+                        f.text
+                      ),
+                    )
                   ),
                 )}
           </Text>

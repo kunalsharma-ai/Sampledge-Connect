@@ -24,9 +24,12 @@ export function iconLabel(el: Element): string | null {
  * does without each one being wrapped by hand. Controls with their own Tooltip keep it.
  */
 export function AutoTooltips() {
-  const [tip, setTip] = React.useState<{ text: string; x: number; y: number; below: boolean } | null>(
-    null,
-  );
+  const [tip, setTip] = React.useState<{
+    text: string;
+    x: number;
+    y: number;
+    below: boolean;
+  } | null>(null);
   React.useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let current: Element | null = null;

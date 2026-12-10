@@ -502,7 +502,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       session!.user.role === 'admin');
   const announcementOnly = !!active && active.postingPolicy === 'moderators' && !canModerate;
   const readOnly = active
-    ? active.myRole === null || !!active.archivedAt || announcementOnly
+    ? active.myRole === null || !!active.archivedAt || announcementOnly || !!active.myReadOnly
     : false;
   const messageActions = (m: LocalMessage) => {
     const own = m.senderId === me;
@@ -567,7 +567,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
           });
         }
       } catch (e) {
-        toast({ title: 'Couldn’t forward the poll', description: (e as Error).message, tone: 'danger' });
+        toast({
+          title: 'Couldn’t forward the poll',
+          description: (e as Error).message,
+          tone: 'danger',
+        });
         return;
       }
     } else {
@@ -1016,9 +1020,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       disabledReason={
                         active.archivedAt
                           ? 'This conversation is archived.'
-                          : announcementOnly
-                            ? 'This is an announcement channel. Only moderators can post here.'
-                            : 'Join this channel to send messages.'
+                          : active.myReadOnly
+                            ? 'You’re a guest in this project: you can read but not post.'
+                            : announcementOnly
+                              ? 'This is an announcement channel. Only moderators can post here.'
+                              : 'Join this channel to send messages.'
                       }
                       onCreatePoll={() => setPollOpen(true)}
                       onGreeting={() => setGreetingOpen(true)}

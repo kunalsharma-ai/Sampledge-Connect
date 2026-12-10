@@ -31,6 +31,7 @@ import { useMessageEditing } from '../../state/useMessageEditing';
 import { editBlockedReason } from '@sampledge/contracts';
 import { useInNetwork } from '../../state/useNetwork';
 import { useChatImage } from '../../lib/chatImageStore';
+import { useSharedChatImage } from '../../lib/sharedChatImage';
 import { customImagesAllowed } from '@sampledge/contracts';
 import { Button } from '../../components/Button';
 import { canPostIn, isUnjoinedChannel } from '../../lib/access';
@@ -58,12 +59,16 @@ export default function ConversationScreen() {
   const chat = useChatTheme();
   const editRules = useMessageEditing();
   const storedImage = useChatImage(id);
-  // The organization can turn own pictures off; they stay saved but aren't shown.
-  const chatImage = chat.state && !customImagesAllowed(chat.state.policy) ? null : storedImage;
   const { store, engine, selfId } = useWorkspace();
+  const [conv, setConv] = useState<LocalConversation | undefined>();
+  const signedUrl = useCallback((a: string) => engine.attachmentUrl(a), [engine]);
+  // The chat's shared picture (everyone in it sees it) wins over pictures kept on this phone.
+  const sharedImage = useSharedChatImage(conv, signedUrl);
+  // The organization can turn own pictures off; they stay saved but aren't shown.
+  const chatImage =
+    chat.state && !customImagesAllowed(chat.state.policy) ? null : (sharedImage ?? storedImage);
   const nameOf = usePeople();
   const { messages } = useMessages(id);
-  const [conv, setConv] = useState<LocalConversation | undefined>();
   const [typers, setTypers] = useState<Record<string, number>>({});
   const firstRender = useRef(true);
   const list = useRef<FlatList<LocalMessage>>(null);
@@ -626,6 +631,12 @@ export default function ConversationScreen() {
                 This conversation is archived and read-only.
               </Text>
             </View>
+          ) : conv?.myReadOnly ? (
+            <View style={[styles.bar, { borderTopColor: theme.colors.border }]}>
+              <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
+                You’re a guest in this project: you can read but not post.
+              </Text>
+            </View>
           ) : conv && !canPostIn(conv, tenantRole) ? (
             <View style={[styles.bar, { borderTopColor: theme.colors.border }]}>
               <View style={{ flexDirection: 'row', gap: space.sm, justifyContent: 'center' }}>
@@ -640,7 +651,8 @@ export default function ConversationScreen() {
             <Composer
               conversationId={id}
               placeholder={`Message ${title}`}
-              members={members}
+              // @mentions only where there is a group to mention in (not one-to-one chats).
+              members={conv?.kind === 'dm' ? [] : members}
               mode={mode}
               onCancelMode={() => setMode(null)}
             />
