@@ -276,6 +276,15 @@ export class SessionManager {
     return this.tokenFor(this.activeSlot);
   }
 
+  /**
+   * Token of the linked SampConnect Network session while Work is showing (for network
+   * features such as statuses that also show at work); undefined when it was never opened.
+   */
+  networkToken(): Promise<string | undefined> {
+    if (this.isPersonal || !this.slots.network) return Promise.resolve(undefined);
+    return this.tokenFor('network');
+  }
+
   /** Token of the session you signed in with, whichever space is showing. */
   primaryToken(): Promise<string | undefined> {
     return this.tokenFor('work');

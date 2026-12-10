@@ -134,6 +134,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             baseUrl: s!.serverUrl,
             getAccessToken: () => sessions.getAccessToken(),
             networkSpace: isNetworkTenant(s),
+            getNetworkToken: () => sessions.networkToken(),
           });
       const realtime = demo
         ? null

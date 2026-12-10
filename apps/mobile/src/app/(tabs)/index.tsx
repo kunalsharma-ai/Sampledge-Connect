@@ -391,7 +391,8 @@ export default function HomeFeed() {
                 avatar={
                   <PersonAvatar
                     userId={item.note.actorId}
-                    name={nameOf(item.note.actorId)}
+                    // The person's own name (nameOf says "You" for yourself: a "Y" avatar).
+                    name={item.note.actorName ?? nameOf(item.note.actorId)}
                     size={40}
                   />
                 }

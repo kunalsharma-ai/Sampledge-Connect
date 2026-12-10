@@ -578,6 +578,12 @@ export interface HttpTransportOptions {
   timeoutMs?: number;
   /** A SampConnect Network session: organization-only routes are refused without a request. */
   networkSpace?: boolean;
+  /**
+   * In the Work space: the linked SampConnect Network session's token, for `/v1/network/...`
+   * (statuses, your network profile, people…), which the server refuses with a work token.
+   * undefined when the network was never opened on this device.
+   */
+  getNetworkToken?: () => Promise<string | undefined>;
 }
 
 /** fetch-based client for the SampConnect API (`/v1/...`). */
@@ -716,10 +722,13 @@ export class HttpTransport implements ApiTransport {
   async uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string> {
     const ticket = await this.request<UploadTicket>('POST', '/v1/network/status-media', meta);
     await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
+    // Finished by the same account that started it (the network one, also from Work).
     await this.request(
       'POST',
       `/v1/uploads/${encodeURIComponent(ticket.uploadId)}/complete`,
       undefined,
+      true,
+      await this.networkToken('/v1/network/status-media'),
     );
     return ticket.uploadId;
   }
@@ -1762,6 +1771,13 @@ export class HttpTransport implements ApiTransport {
     return this.request('POST', '/v1/push/token', req);
   }
 
+  /** The network session's token for a `/v1/network/` route asked from the Work space. */
+  private async networkToken(path: string): Promise<string | undefined> {
+    if (this.opts.networkSpace || !this.opts.getNetworkToken) return undefined;
+    if (!path.startsWith('/v1/network/') || path === '/v1/network/link') return undefined;
+    return this.opts.getNetworkToken();
+  }
+
   private async request<T>(
     method: string,
     path: string,
@@ -1778,7 +1794,8 @@ export class HttpTransport implements ApiTransport {
     if (hasBody)
       headers['content-type'] = raw ? body.type || 'application/octet-stream' : 'application/json';
     if (auth) {
-      const token = tokenOverride ?? (await this.opts.getAccessToken());
+      const token =
+        tokenOverride ?? (await this.networkToken(path)) ?? (await this.opts.getAccessToken());
       if (!token) throw new TransportError('Not signed in', 'api', 'UNAUTHENTICATED');
       headers.authorization = `Bearer ${token}`;
     }
