@@ -66,7 +66,8 @@ export const PLATFORM_ROLE_INFO: Record<PlatformRole, { label: string; descripti
   },
   moderator: {
     label: 'Moderator',
-    description: 'Reported content, suspensions and the Content Studio rules on SampConnect Network.',
+    description:
+      'Reported content, suspensions and the Content Studio rules on SampConnect Network.',
   },
 };
 
