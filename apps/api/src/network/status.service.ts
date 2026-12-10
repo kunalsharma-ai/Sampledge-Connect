@@ -65,6 +65,8 @@ interface Extras {
   comments: Map<string, number>;
   mine: Map<string, { liked: boolean; reaction: string | null }>;
   lists: Map<string, string>;
+  /** Signed media links, fetched for all statuses in one go (keyed by attachment id). */
+  media: Map<string, { url: string; expiresAt: string; mimeType: string }>;
 }
 
 const MIME_FOR: Record<Exclude<StatusKind, 'text'>, RegExp> = {
@@ -199,8 +201,18 @@ export class StatusService {
       comments: new Map(),
       mine: new Map(),
       lists: new Map(),
+      media: new Map(),
     };
     if (ids.length === 0) return out;
+    const byTenant = new Map<string, string[]>();
+    for (const s of list)
+      if (s.attachmentId)
+        byTenant.set(s.tenantId, [...(byTenant.get(s.tenantId) ?? []), s.attachmentId]);
+    const media = Promise.all(
+      [...byTenant].map(([tenantId, aIds]) => this.attachments.stableSignedUrls(tenantId, aIds)),
+    ).then((maps) => {
+      for (const m of maps) for (const [k, v] of m) out.media.set(k, v);
+    });
     const [stats, reactions, comments, mine, lists] = await Promise.all([
       own.length
         ? net.network_status_views
@@ -261,7 +273,20 @@ export class StatusService {
     for (const v of mine)
       out.mine.set(v.statusId, { liked: !!v.liked, reaction: v.reaction ?? null });
     for (const l of lists) out.lists.set(l._id, l.name);
+    await media;
     return out;
+  }
+
+  /** Extras for one status, reusing what the caller already loaded. */
+  private async extrasFor(
+    s: NetworkStatusDoc,
+    viewerId: string | null,
+    pre?: Extras,
+  ): Promise<Extras> {
+    if (!pre) return this.extras([s], viewerId);
+    if (!s.attachmentId) return pre;
+    const m = await this.attachments.stableSignedUrls(s.tenantId, [s.attachmentId]);
+    return { ...pre, media: new Map([...pre.media, ...m]) };
   }
 
   async toDto(
@@ -271,24 +296,17 @@ export class StatusService {
     viewed: boolean,
     pre?: Extras,
   ): Promise<NetworkStatus> {
-    const net = await this.network.net();
-    const x = pre ?? (await this.extras([s], viewerId));
+    const x = pre?.media.has(s.attachmentId ?? '') ? pre : await this.extrasFor(s, viewerId, pre);
     let media: NetworkStatus['media'] = null;
-    if (s.attachmentId) {
-      const tenantId = s.tenantId;
-      const [u, a] = await Promise.all([
-        this.attachments.signedUrlUnchecked(tenantId, s.attachmentId),
-        net.attachments.findOne({ _id: s.attachmentId }, { projection: { mimeType: 1 } }),
-      ]);
-      if (u && a)
-        media = {
-          attachmentId: s.attachmentId,
-          mimeType: a.mimeType,
-          url: u.url,
-          expiresAt: u.expiresAt,
-          durationMs: s.durationMs ?? null,
-        };
-    }
+    const u = s.attachmentId ? x.media.get(s.attachmentId) : undefined;
+    if (s.attachmentId && u)
+      media = {
+        attachmentId: s.attachmentId,
+        mimeType: u.mimeType,
+        url: u.url,
+        expiresAt: u.expiresAt,
+        durationMs: s.durationMs ?? null,
+      };
     const own = s.authorId === viewerId;
     const me = x.mine.get(s._id);
     return {

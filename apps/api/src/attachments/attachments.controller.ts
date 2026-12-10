@@ -99,7 +99,10 @@ export class AttachmentsController {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    res.setHeader('Cache-Control', 'private, max-age=600');
+    // A file never changes, and its link stops working at `exp`: cache it until then, so
+    // replaying a status or a video doesn't download it again.
+    const ttl = Math.max(0, Math.min(3600, Math.floor(Number(exp) - Date.now() / 1000)));
+    res.setHeader('Cache-Control', `private, max-age=${ttl}, immutable`);
     const stream = f.open(range);
     stream.on('error', () => res.destroy());
     stream.pipe(res);

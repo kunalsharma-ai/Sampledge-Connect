@@ -36,6 +36,14 @@ export function toAttachment(a: AttachmentDoc): Attachment {
   };
 }
 
+/** Step that stable signed links round their expiry up to (seconds). */
+export const STABLE_LINK_STEP_SECONDS = 5 * 60;
+/** An expiry at least DOWNLOAD_URL_TTL_SECONDS away, the same for every call in one step. */
+export function stableExpiry(nowMs: number): number {
+  const min = Math.floor(nowMs / 1000) + DOWNLOAD_URL_TTL_SECONDS;
+  return Math.ceil(min / STABLE_LINK_STEP_SECONDS) * STABLE_LINK_STEP_SECONDS;
+}
+
 /** Types a browser may render inline; everything else downloads as a file. */
 const INLINE_TYPES =
   /^(image\/(png|jpeg|gif|webp|avif)|application\/pdf|text\/plain|audio\/(webm|ogg|mpeg|mp4|aac|x-m4a|m4a|wav)|video\/(webm|mp4|quicktime))$/;
@@ -357,6 +365,38 @@ export class AttachmentsService {
       url: (this.cfg.PUBLIC_API_URL ?? '') + path,
       expiresAt: new Date(exp * 1000).toISOString(),
     };
+  }
+
+  /**
+   * Signed links for many status files at once (one query). The expiry is rounded up to a
+   * 5-minute step, so every fetch of the feed within that step hands out the same link: the
+   * browser and phone caches keep the bytes, and a player that is already showing a file
+   * isn't reloaded because its link changed. A link still lasts at least the usual TTL.
+   */
+  async stableSignedUrls(
+    tenantId: string,
+    attachmentIds: string[],
+  ): Promise<Map<string, AttachmentUrl & { mimeType: string }>> {
+    const out = new Map<string, AttachmentUrl & { mimeType: string }>();
+    if (!attachmentIds.length) return out;
+    const rows = await this.db
+      .for(tenantId)
+      .attachments.find(
+        { _id: { $in: [...new Set(attachmentIds)] } },
+        { projection: { _id: 1, status: 1, deletedAt: 1, mimeType: 1 } },
+      )
+      .toArray();
+    const exp = stableExpiry(Date.now());
+    for (const a of rows) {
+      if (a.status !== 'ready' || a.deletedAt) continue;
+      const path = `/v1/files/${tenantId}/${a._id}?exp=${exp}&sig=${this.sign(tenantId, a._id, exp)}`;
+      out.set(a._id, {
+        url: (this.cfg.PUBLIC_API_URL ?? '') + path,
+        expiresAt: new Date(exp * 1000).toISOString(),
+        mimeType: a.mimeType,
+      });
+    }
+    return out;
   }
 
   /** Upload ticket for status media: not tied to a conversation (`status:<userId>`). */
