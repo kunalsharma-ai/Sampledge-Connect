@@ -128,7 +128,6 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'insights', label: 'Analytics & Insights', icon: TrendingUp, built: true },
   { id: 'notifications', label: 'Notifications', icon: Bell, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
-  { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'saved', label: 'Saved', icon: Bookmark, built: true },
   { id: 'help', label: 'Help', icon: LifeBuoy, built: true },
   { id: 'settings', label: 'Settings', icon: Settings, built: true },
