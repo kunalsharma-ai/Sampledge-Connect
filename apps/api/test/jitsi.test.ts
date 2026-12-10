@@ -3,6 +3,7 @@ import { jwtVerify } from 'jose';
 import type {
   Call,
   CallJoinResponse,
+  CallServerDiagnostics,
   CallsConfig,
   Conversation,
   IntegrationTestResult,
@@ -168,5 +169,53 @@ describe('Jitsi Meet call engine', () => {
     await saveJitsi(owner, { serverUrl: SERVER, appId: 'sampconnect' }, false);
     const cfg = await api<CallsConfig>(h, 'GET', '/v1/calls/config', { token: owner.accessToken });
     expect(cfg.body).toMatchObject({ enabled: false, provider: null });
+  });
+
+  it('says in the call diagnostics why a saved Jitsi server is not used', async () => {
+    const lk = await api(h, 'PUT', '/v1/admin/integrations/livekit', {
+      token: owner.accessToken,
+      body: {
+        enabled: true,
+        values: {
+          publicUrl: 'wss://connect.example.test',
+          apiUrl: 'http://127.0.0.1:9',
+          apiKey: 'sampledge',
+          apiSecret: 'livekit-test-secret-livekit-test-secret',
+        },
+      },
+    });
+    expect(lk.status).toBe(200);
+    const why = async () => {
+      const d = await api<CallServerDiagnostics>(h, 'GET', '/v1/me/call-diagnostics', {
+        token: owner.accessToken,
+      });
+      const cfg = await api<CallsConfig>(h, 'GET', '/v1/calls/config', {
+        token: owner.accessToken,
+      });
+      return {
+        check: d.body.checks.find((c) => c.id === 'jitsi-engine'),
+        provider: cfg.body.provider,
+      };
+    };
+    const full = { serverUrl: SERVER, appId: 'sampconnect', appSecret: SECRET };
+
+    await saveJitsi(owner, full, false);
+    let r = await why();
+    expect(r.provider).toBe('livekit');
+    expect(r.check).toMatchObject({
+      status: 'warn',
+      detail: expect.stringMatching(/switched off/),
+    });
+    expect(r.check?.fix).toMatch(/Integrations → Calls \(Jitsi Meet\)/);
+
+    await saveJitsi(owner, { ...full, use: 'fallback' });
+    r = await why();
+    expect(r.provider).toBe('livekit');
+    expect(r.check?.detail).toMatch(/Only when LiveKit isn’t set up/);
+
+    await saveJitsi(owner, { ...full, use: 'all' });
+    r = await why();
+    expect(r.provider).toBe('jitsi');
+    expect(r.check).toBeUndefined();
   });
 });

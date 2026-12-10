@@ -17,7 +17,7 @@ services:
     env_file: [environment/samp-connect.env]
     # Publishes no port: web traffic arrives over publicweb, call media goes straight to
     # livekit and jitsi-jvb, which publish their own ports.
-    networks: [samp-connect, publicweb, web, api, livekit, jitsi-web]
+    networks: [samp-connect, publicweb]
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8099/healthz']
       interval: 10s
@@ -28,7 +28,7 @@ services:
     restart: unless-stopped
     env_file: [environment/web.env]
     depends_on: [api]
-    networks: [web]
+    networks: [samp-connect]
 
   api:
     image: registry.sampledge.com/samp-connect/api:1.0.0
@@ -37,15 +37,15 @@ services:
     depends_on:
       mongo: { condition: service_healthy }
       redis: { condition: service_healthy }
-    # Its own network is the one with a route out (SMTP, Stripe, AI and push servers).
-    networks: [api, mongo, redis, livekit]
+    # Needs a route out (SMTP, Stripe, AI and push servers): samp-connect is not internal.
+    networks: [samp-connect]
     volumes: [recordings-spool:/recordings]
 
   mongo:
     image: registry.sampledge.com/samp-connect/mongo:1.0.0
     restart: unless-stopped
     env_file: [environment/mongo.env]
-    networks: [mongo]
+    networks: [samp-connect]
     volumes: [mongo-data:/data/db]
     healthcheck:
       test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.runCommand({ ping: 1 })']
@@ -56,7 +56,7 @@ services:
     image: registry.sampledge.com/samp-connect/redis:1.0.0
     restart: unless-stopped
     env_file: [environment/redis.env]
-    networks: [redis]
+    networks: [samp-connect]
     volumes: [redis-data:/data]
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
@@ -64,7 +64,7 @@ services:
 
   # Self-hosted SFU for voice/video calls and screen sharing (LiveKit, Apache-2.0). No
   # third-party media, STUN or TURN service. Its own container: other services reach it as
-  # livekit:7880 on the `livekit` network, browsers reach signalling at /rtc through the
+  # livekit:7880 on the `samp-connect` network, browsers reach signalling at /rtc through the
   # gateway, and media arrives on the ports it publishes below. Set node_ip in
   # environment/livekit.env to the server's public IP (LAN IP on-premises).
   livekit:
@@ -86,9 +86,11 @@ services:
       # TURN relay range, for callers behind strict NAT. Below 32768, so it stays clear of the
       # ports Linux, macOS and Windows hand out to other programs.
       - '${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30100}:${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30100}/udp'
-    # `livekit` network: the gateway (/rtc), api and egress reach it as livekit:7880.
-    # `api`: its webhooks go to api:4000. `redis`: room state.
-    networks: [livekit, api, redis]
+    # One network only. With several, LiveKit offers callers a candidate per network (all
+    # mapped to node_ip) and may answer from an address Docker didn't publish, so the reply
+    # never reaches the caller: calls signal, then hang on "Connecting" and drop (seen on a
+    # real server, reproduced in a test). On `samp-connect` everyone reaches it as livekit:7880.
+    networks: [samp-connect]
 
   # Self-hosted call/meeting recording (LiveKit Egress, Apache-2.0). Joins a call as a hidden
   # participant and writes an MP4/M4A into the shared spool volume. ~2 CPU cores per recording.
@@ -97,7 +99,7 @@ services:
     restart: unless-stopped
     env_file: [environment/egress.env]
     depends_on: [livekit, redis, recordings-init]
-    networks: [egress, livekit, redis]
+    networks: [samp-connect]
     cap_add: [SYS_ADMIN] # Chrome sandbox
     shm_size: 1g # Chrome needs more than Docker's default 64 MB /dev/shm
     volumes: [recordings-spool:/out]
@@ -119,7 +121,7 @@ services:
     restart: unless-stopped
     env_file: [environment/jitsi-web.env]
     depends_on: [jitsi-prosody]
-    networks: [jitsi-web, jitsi-prosody, jitsi-jvb]
+    networks: [samp-connect]
 
   jitsi-prosody:
     image: registry.sampledge.com/samp-connect/jitsi-prosody:1.0.0
@@ -127,7 +129,7 @@ services:
     restart: unless-stopped
     env_file: [environment/jitsi-prosody.env]
     networks:
-      jitsi-prosody:
+      samp-connect:
         aliases: [xmpp.meet.jitsi]
 
   jitsi-jicofo:
@@ -136,7 +138,7 @@ services:
     restart: unless-stopped
     env_file: [environment/jitsi-jicofo.env]
     depends_on: [jitsi-prosody]
-    networks: [jitsi-jicofo, jitsi-prosody]
+    networks: [samp-connect]
 
   jitsi-jvb:
     image: registry.sampledge.com/samp-connect/jitsi-jvb:1.0.0
@@ -148,24 +150,13 @@ services:
     # environment/jitsi-*.env must match JITSI_JVB_PORT in .env). Open it in the firewall.
     ports:
       - '${JITSI_JVB_PORT:-10000}:${JITSI_JVB_PORT:-10000}/udp'
-    # jitsi-web reaches the bridge's WebSocket as jitsi-jvb; it signs in to jitsi-prosody.
-    networks: [jitsi-jvb, jitsi-prosody]
+    # One network only, like livekit.
+    networks: [samp-connect]
 
 networks:
-  # One private network per service, named after it. MongoDB's and Redis's are `internal`
-  # (no route out of Docker at all); the others need one for outgoing calls (the API to SMTP,
-  # Stripe, AI and push servers; call media back to people).
+  # Every service of this stack. Not `internal`: the API needs a route out (SMTP, Stripe, AI and
+  # push servers), and so do call media replies.
   samp-connect: {}
-  web: {}
-  api: {}
-  mongo: { internal: true }
-  redis: { internal: true }
-  livekit: {}
-  egress: {}
-  jitsi-web: {}
-  jitsi-prosody: {}
-  jitsi-jicofo: {}
-  jitsi-jvb: {}
   # Owned by your edge proxy; this file only joins the gateway to it.
   publicweb:
     external: true

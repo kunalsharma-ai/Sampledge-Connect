@@ -153,6 +153,50 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     return sfu ? 'livekit' : null;
   }
 
+  /**
+   * Why new calls here don't start on Jitsi Meet, in plain words with the fix, or null when
+   * they do (or when Jitsi isn't saved anywhere and this is an organization, the normal case).
+   * Shown by the call diagnostics so a saved-but-unused Jitsi server is never a mystery.
+   */
+  async whyNotJitsi(tenantId: string): Promise<{ detail: string; fix: string } | null> {
+    if ((await this.engineFor(tenantId)) === 'jitsi') return null;
+    const [row, personal] = await Promise.all([
+      this.settings.get(tenantId, 'jitsi'),
+      this.networkTenant.isNetwork(tenantId).catch(() => false),
+    ]);
+    const where =
+      row?.source === 'platform' || personal
+        ? 'Super admin console → Platform integrations → Calls (Jitsi Meet)'
+        : 'Integrations → Calls (Jitsi Meet)';
+    if (!row) {
+      if (!personal) return null;
+      return {
+        detail:
+          'Personal (SampConnect Network) calls use the platform’s call settings, and no Jitsi Meet server is set there. A Jitsi server saved in an organization’s Integrations only applies to that organization’s calls.',
+        fix: `${where}: add the server, set "Use Jitsi Meet for" to "Every call and meeting", switch it on and Save.`,
+      };
+    }
+    if (!row.enabled)
+      return {
+        detail: 'Jitsi Meet is saved but switched off, so new calls use LiveKit.',
+        fix: `${where}: switch on "Enable Calls (Jitsi Meet)" and Save.`,
+      };
+    const j = jitsiFromValues(row.values);
+    if (!j)
+      return {
+        detail:
+          'Jitsi Meet is switched on but its settings are incomplete (server URL, app ID and app secret are all needed) or point at the public meet.jit.si, which can’t be used.',
+        fix: `${where}: fill in your own Jitsi server’s URL, app ID and app secret, press Test connection, then Save.`,
+      };
+    if (j.use === 'fallback')
+      return {
+        detail:
+          'Jitsi Meet is set to "Only when LiveKit isn’t set up", and LiveKit is set up, so new calls use LiveKit.',
+        fix: `${where}: set "Use Jitsi Meet for" to "Every call and meeting" and Save. Calls already in progress keep LiveKit.`,
+      };
+    return null;
+  }
+
   private async requireJitsi(tenantId: string): Promise<JitsiSettings> {
     const j = await this.jitsi(tenantId);
     if (!j)

@@ -54,6 +54,12 @@ already running keep the engine they started on.
    the database (platform admins can set a default for all organizations, an organization can use
    its own server).
 
+**Calls still on LiveKit?** Settings → Test calls says why, under "Jitsi Meet": the server is
+saved but switched off, set to "Only when LiveKit isn't set up", incomplete, or (for personal
+SampConnect Network calls) not set on the platform. Personal calls use the platform's settings
+(Super admin console → Platform integrations → Calls (Jitsi Meet)), not an organization's.
+A new integration now starts with its switch on, so Save uses it straight away.
+
 The public meet.jit.si is refused on purpose: it can't check SampConnect's signed joins (anyone with
 the link could join) and can't show your branding.
 

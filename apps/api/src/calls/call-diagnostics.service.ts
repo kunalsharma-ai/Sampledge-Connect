@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import {
@@ -139,6 +141,10 @@ export class CallDiagnosticsService {
       add(await this.webhooks());
     }
 
+    // A Jitsi server that is saved but not used: say why, so it is never a silent LiveKit call.
+    const notJitsi = await this.calls.whyNotJitsi(ctx.tenantId).catch(() => null);
+    if (notJitsi) add({ id: 'jitsi-engine', label: 'Jitsi Meet', status: 'warn', ...notJitsi });
+
     if (jitsi && (engine === 'jitsi' || jitsi.use === 'all'))
       add(await this.jitsiReachable(jitsi.serverUrl, admin));
 
@@ -193,7 +199,28 @@ export class CallDiagnosticsService {
       grant: { room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true },
       ttlSeconds: 300,
     });
-    return { url: sfu.client.settings.publicUrl, token, expiresAt: expiresAt.toISOString() };
+    const url = sfu.client.settings.publicUrl;
+    return {
+      url,
+      token,
+      expiresAt: expiresAt.toISOString(),
+      siteAddresses: await this.addressesOf(url),
+    };
+  }
+
+  /** What a URL's host name resolves to from this server ([] when it can't be looked up). */
+  private async addressesOf(url: string): Promise<string[]> {
+    try {
+      const host = new URL(url).hostname.replace(/^\[|\]$/g, '');
+      if (isIP(host)) return [host];
+      const found = await Promise.race([
+        lookup(host, { all: true }),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
+      ]);
+      return [...new Set(found.map((a) => a.address))];
+    } catch {
+      return [];
+    }
   }
 
   private async apiLink(apiUrl: string, admin: boolean): Promise<CallDiagnosticCheck> {
