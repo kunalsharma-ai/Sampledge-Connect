@@ -27,6 +27,7 @@ import { confirmThen } from '../../lib/confirm';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useCalls } from '../../state/hooks';
 import { useCallLog, useMissedCalls } from '../../state/useCallLog';
+import { useInNetwork } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -85,6 +86,8 @@ export default function Calls() {
   const [detail, setDetail] = useState<CallLogEntry | null>(null);
   const log = useCallLog(filter);
   const offline = engineState?.connectivity === 'offline';
+  // The Recordings library is organization-only; personal calls aren't recorded there.
+  const network = useInNetwork();
   const canCall = !offline && calls.config?.enabled !== false;
 
   // Being on this tab means missed calls have been seen, also ones that arrive meanwhile.
@@ -363,15 +366,19 @@ export default function Calls() {
           setDetail(null);
           if (e) router.push({ pathname: '/conversation/[id]', params: { id: e.conversationId } });
         }}
-        onRecordings={() => {
-          const e = detail;
-          setDetail(null);
-          if (e)
-            router.push({
-              pathname: '/recordings',
-              params: { conversationId: e.conversationId, title: titleOf(e) },
-            });
-        }}
+        onRecordings={
+          network
+            ? undefined
+            : () => {
+                const e = detail;
+                setDetail(null);
+                if (e)
+                  router.push({
+                    pathname: '/recordings',
+                    params: { conversationId: e.conversationId, title: titleOf(e) },
+                  });
+              }
+        }
         onRemove={() => {
           const e = detail;
           setDetail(null);
@@ -429,7 +436,7 @@ function CallInfo({
   onClose: () => void;
   onCall: (m: 'audio' | 'video') => void;
   onMessage: () => void;
-  onRecordings: () => void;
+  onRecordings?: () => void;
   onRemove: () => void;
 }) {
   const { theme } = useTheme();
@@ -503,7 +510,7 @@ function CallInfo({
               </View>
             ))}
           </ScrollView>
-          {e.recordings.length ? (
+          {e.recordings.length && onRecordings ? (
             <Pressable onPress={onRecordings} accessibilityRole="button" style={styles.linkRow}>
               <Ionicons name="recording-outline" size={18} color={c.accent} />
               <Text tone="accent">

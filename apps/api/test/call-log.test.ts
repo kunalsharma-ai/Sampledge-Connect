@@ -8,8 +8,10 @@ import type {
   Session,
 } from '@sampledge/contracts';
 import { CallsService } from '../src/calls/calls.service.js';
+import { uuidv7 } from '@sampledge/contracts';
 import {
   api,
+  device,
   connect,
   inviteAndLogin,
   nextEvent,
@@ -225,6 +227,44 @@ describe('call history', () => {
     });
     // Organizations never see each other's calls.
     expect((await history(jOwner)).body.items).toHaveLength(1);
+  });
+
+  it('works the same in the personal (SampConnect Network) account', async () => {
+    const link = async (s: Session) =>
+      (
+        await api<Session>(h, 'POST', '/v1/network/link', {
+          token: s.accessToken,
+          body: { device: device() },
+        })
+      ).body;
+    const priyaNet = await link(owner);
+    const miaNet = await link(mia);
+    const req = await api<{ requestId: string }>(h, 'POST', '/v1/network/requests', {
+      token: priyaNet.accessToken,
+      body: { clientActionId: uuidv7(), toUserId: miaNet.user.userId, circle: 'friends' },
+    });
+    await api(h, 'POST', `/v1/network/requests/${req.body.requestId}/respond`, {
+      token: miaNet.accessToken,
+      body: { clientActionId: uuidv7(), accept: true, circle: 'friends' },
+    });
+    const netDm = (
+      await api<Conversation>(h, 'POST', '/v1/conversations', {
+        token: priyaNet.accessToken,
+        body: { kind: 'dm', memberIds: [miaNet.user.userId] },
+      })
+    ).body;
+    const { call } = (await start(priyaNet, netDm.conversationId, 'audio')).body;
+    await post(priyaNet, `/v1/calls/${call.callId}/leave`); // Mia never picks up
+
+    const miasLog = await history(miaNet);
+    expect(miasLog.status).toBe(200);
+    expect(miasLog.body.items.map((i) => i.callId)).toEqual([call.callId]);
+    expect(miasLog.body.items[0]).toMatchObject({ outcome: 'missed', direction: 'incoming' });
+    expect(miasLog.body.missedUnseen).toBe(1);
+    expect((await post(miaNet, '/v1/calls/history/seen')).status).toBe(200);
+    expect((await summary(miaNet)).body.missedUnseen).toBe(0);
+    // Work and personal logs stay apart.
+    expect((await history(mia)).body.items.map((i) => i.callId)).not.toContain(call.callId);
   });
 
   it('needs a signed-in person', async () => {

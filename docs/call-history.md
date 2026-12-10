@@ -48,3 +48,12 @@ Whenever a call's people change (start, join, decline, leave, ring timeout, end)
 own devices. Lists refetch, and refetch again after a reconnect. Offline, web and phone show the
 last first page they saw; the phone also remembers that Calls was opened and clears the badge
 everywhere once it is back online.
+
+## Personal (SampConnect Network) account
+
+Calls and call history work the same in the personal/friends space: web shows Calls under
+Messages in the Network menu, the phone keeps the Calls tab, and `/v1/calls` is on both
+NetworkGate allowlists (server and `apps/mobile/src/lib/networkSpace.ts`). Work and personal logs
+are separate. Calls between friends run on the **platform-wide** call server (Super admin →
+Integrations → Calls, or the `LIVEKIT_*` bootstrap variables), because they don't belong to one
+organization; a call server saved only in an organization's own Integrations doesn't cover them.
