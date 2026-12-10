@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { useT } from '@sampledge/i18n/react';
 import { AnimatePresence } from 'motion/react';
 import {
   ArrowLeft,
@@ -1653,6 +1654,7 @@ function MobileNav({
   isAdmin: boolean;
   platform: boolean;
 }) {
+  const t = useT();
   const [more, setMore] = React.useState(false);
   const ids = network ? MOBILE_NETWORK : MOBILE;
   const all = network ? NETWORK_MODULES : MODULES;
@@ -1672,7 +1674,7 @@ function MobileNav({
         <div className="fixed inset-0 z-30 md:hidden" onClick={() => setMore(false)}>
           <div className="absolute inset-0 bg-black/40" aria-hidden />
           <nav
-            aria-label="More modules"
+            aria-label={t('More modules')}
             id="mobile-more"
             className="absolute inset-x-2 bottom-[72px] grid max-h-[70dvh] grid-cols-3 gap-1 overflow-y-auto rounded-xl border border-border bg-surface-raised p-2 shadow-lg"
             onClick={(e) => e.stopPropagation()}
@@ -1693,14 +1695,14 @@ function MobileNav({
                 )}
               >
                 <m.icon className="size-5" aria-hidden />
-                {m.label}
+                {t(m.label)}
               </button>
             ))}
           </nav>
         </div>
       )}
       <nav
-        aria-label="Modules"
+        aria-label={t('Modules')}
         className="fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-border bg-surface-glass backdrop-blur-xl md:hidden"
       >
         {ids.map((id) => {
@@ -1722,7 +1724,7 @@ function MobileNav({
               className={tab(on)}
             >
               <m.icon className="size-5" />
-              {m.label.split(' ')[0]}
+              <span className="max-w-full truncate px-0.5">{t(m.label).split(' ')[0]}</span>
               {id === 'messages' && unreadTotal > 0 ? (
                 <span className="absolute right-[calc(50%-18px)] top-2 size-2 rounded-full bg-accent" />
               ) : null}
@@ -1746,7 +1748,7 @@ function MobileNav({
           className={tab(more || moreActive)}
         >
           <Menu className="size-5" />
-          More
+          {t('More')}
         </button>
       </nav>
     </>

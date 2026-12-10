@@ -50,6 +50,7 @@ const WHAT: Record<ActionKind, string> = {
   'theme.set': 'Changing your chat theme',
   'chatTheme.change': 'Changing your chat themes',
   'appearance.set': 'Changing your theme and colours',
+  'language.set': 'Changing your language',
   'callbg.set': 'Changing your call background',
   'callbg.image': 'Uploading your call background',
   'callbg.imageRemove': 'Removing your call background',

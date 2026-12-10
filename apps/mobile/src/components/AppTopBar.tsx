@@ -20,6 +20,8 @@ import {
 import { useAppearanceChoice } from '../state/useAppearanceChoice';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
+import { LanguagePicker } from './LanguagePicker';
+import { useT } from '@sampledge/i18n/react';
 
 /** True inside the tabs, where the app bar already covers the top safe area. */
 export const TopInsetHandled = createContext(false);
@@ -95,6 +97,7 @@ function Swatch({
 /** The appearance sheet: light/dark/system and the colour palettes. */
 export function AppearanceSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { theme, appearance, org } = useTheme();
+  const t = useT();
   const choose = useChoose();
   const insets = useSafeAreaInsets();
   const c = theme.colors;
@@ -106,7 +109,7 @@ export function AppearanceSheet({ visible, onClose }: { visible: boolean; onClos
         style={styles.scrim}
         onPress={onClose}
         accessibilityRole="button"
-        accessibilityLabel="Close"
+        accessibilityLabel={t('Close')}
       />
       <Animated.View
         entering={FadeIn.duration(160)}
@@ -117,11 +120,13 @@ export function AppearanceSheet({ visible, onClose }: { visible: boolean; onClos
         accessibilityViewIsModal
       >
         <View style={[styles.grabber, { backgroundColor: c.border }]} />
-        <Text variant="heading">Appearance</Text>
+        <Text variant="heading">{t('Appearance')}</Text>
         <Text variant="meta" tone="muted">
           {locked
-            ? `${org?.organizationName ?? 'Your organization'} sets the theme for everyone.`
-            : 'Saved to your account and synced to all your devices.'}
+            ? org?.organizationName
+              ? t('{name} sets the theme for everyone.', { name: org.organizationName })
+              : t('Your organization sets the theme for everyone.')
+            : t('Saved to your account and synced to all your devices.')}
         </Text>
         <View
           accessibilityRole="radiogroup"
@@ -137,26 +142,26 @@ export function AppearanceSheet({ visible, onClose }: { visible: boolean; onClos
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
                 aria-checked={on}
-                accessibilityLabel={m.label}
+                accessibilityLabel={t(m.label)}
                 style={[styles.mode, on && { backgroundColor: c.accent }]}
               >
                 <Ionicons name={m.icon} size={15} color={on ? c.onAccent : c.textMuted} />
                 <Text variant="label" style={{ color: on ? c.onAccent : c.textMuted }}>
-                  {m.label}
+                  {t(m.label)}
                 </Text>
               </Pressable>
             );
           })}
         </View>
         <Text variant="overline" tone="subtle">
-          Colour palette
+          {t('Colour palette')}
         </Text>
         <ScrollView style={{ maxHeight: 380 }} contentContainerStyle={styles.grid}>
           {PALETTE_IDS.map((p) => (
             <Swatch
               key={p}
               t={THEMES[paletteThemeId(p, shown)]}
-              label={PALETTES[p].name}
+              label={t(PALETTES[p].name)}
               active={appearance.palette === p}
               disabled={locked}
               onPress={() =>
@@ -250,6 +255,7 @@ function IconButton({
  */
 export function AppTopBar({ title }: { title: string }) {
   const { theme, appearance, org } = useTheme();
+  const t = useT();
   const { unread } = useNotifications();
   const insets = useSafeAreaInsets();
   const choose = useChoose();
@@ -281,13 +287,13 @@ export function AppTopBar({ title }: { title: string }) {
           {name}
         </Text>
         <Text variant="meta" tone="subtle" numberOfLines={1}>
-          {title}
+          {t(title)}
         </Text>
       </View>
       {appearance.palette !== 'brand' ? (
         <IconButton
           icon={dark ? 'moon-outline' : 'sunny-outline'}
-          label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+          label={dark ? t('Switch to light mode') : t('Switch to dark mode')}
           testID="mode-toggle"
           disabled={locked}
           onPress={() => choose({ ...appearance, mode: dark ? 'light' : 'dark' })}
@@ -295,13 +301,16 @@ export function AppTopBar({ title }: { title: string }) {
       ) : null}
       <IconButton
         icon="color-palette-outline"
-        label="Theme and colours"
+        label={t('Theme and colours')}
         testID="theme-switcher"
         onPress={() => setSheet(true)}
       />
+      <LanguagePicker />
       <IconButton
         icon="notifications-outline"
-        label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+        label={
+          unread > 0 ? t('Notifications, {count} unread', { count: unread }) : t('Notifications')
+        }
         testID="notification-bell"
         badge={unread}
         onPress={() => router.navigate('/(tabs)/activity')}

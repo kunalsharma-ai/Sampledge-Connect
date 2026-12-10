@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { themeInitScript } from '@sampledge/ui';
 import { Providers } from '@/components/providers';
+import { languageInitScript } from '@/lib/language-init';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" data-theme="midnight-executive" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: languageInitScript }} />
       </head>
       <body className="antialiased">
         <Providers>{children}</Providers>

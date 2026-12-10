@@ -29,6 +29,7 @@ import {
   type DndSchedule,
   type WorkingHours,
   type Appearance,
+  type LanguageCode,
   type ChatThemeId,
   type CallAppearance,
   type CallBackgroundChoice,
@@ -114,6 +115,8 @@ export type ActionInput =
   | { kind: 'chatTheme.change'; change: ChatThemeChange }
   /** App palette and light/dark mode (the latest wins). */
   | { kind: 'appearance.set'; appearance: Appearance }
+  /** App language (the latest wins; null follows the device). */
+  | { kind: 'language.set'; language: LanguageCode | null }
   /** Your background in calls (the latest wins). */
   | { kind: 'callbg.set'; choice: CallBackgroundChoice }
   /** One of your own call backgrounds: a JPEG kept in app storage until it reaches the server. */
@@ -352,6 +355,8 @@ const targetOf = (a: ActionInput): string => {
       return 'my-chat-theme';
     case 'appearance.set':
       return 'appearance:me';
+    case 'language.set':
+      return 'language:me';
     case 'callbg.appearance':
       return 'callappearance:me';
     case 'callsounds.set':
@@ -390,6 +395,7 @@ const kindOfCache = (k: ActionKind): CacheKind =>
   k === 'theme.set' ||
   k === 'chatTheme.change' ||
   k === 'appearance.set' ||
+  k === 'language.set' ||
   k.startsWith('callbg.')
     ? 'profile'
     : k === 'pin' || k === 'poll.create' || k === 'poll.close' || k === 'poll.edit'
@@ -731,6 +737,7 @@ export class WorkStore {
         case 'presence.settings':
         case 'hours.set':
         case 'appearance.set':
+        case 'language.set':
         case 'avatar.set':
         case 'avatar.remove':
         case 'banner.set':
@@ -1406,6 +1413,17 @@ export class WorkStore {
     ).map(toAction);
     const last = rows[rows.length - 1]?.input;
     return last?.kind === 'appearance.set' ? last.appearance : undefined;
+  }
+
+  /** A language picked on this device and not on the server yet (undefined: none). */
+  async pendingLanguage(): Promise<{ language: LanguageCode | null } | undefined> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'language:me' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const last = rows[rows.length - 1]?.input;
+    return last?.kind === 'language.set' ? { language: last.language } : undefined;
   }
 
   /** Edits to these minutes not on the server yet, merged per field (undefined: none). */

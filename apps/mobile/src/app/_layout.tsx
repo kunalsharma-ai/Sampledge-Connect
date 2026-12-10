@@ -22,6 +22,9 @@ import { PushOpenHandler } from '../components/PushOpenHandler';
 import { WelcomeGreeting } from '../components/WelcomeGreeting';
 import { BrandingSync } from '../components/BrandingSync';
 import { AppearanceSync } from '../components/AppearanceSync';
+import { LanguageSync } from '../components/LanguageSync';
+import { MobileI18nProvider } from '../lib/i18n';
+import { useT } from '@sampledge/i18n/react';
 import { HeaderTitleWithHelp } from '../components/FeatureHelp';
 import { ROUTE_HELP } from '../lib/featureHelpRoutes';
 import { AppProvider, useApp } from '../state/AppProvider';
@@ -34,6 +37,7 @@ void SplashScreen.preventAutoHideAsync();
 
 function RootStack() {
   const { theme, motion } = useTheme();
+  const t = useT();
   const { sessionState, workspace } = useApp();
   const hasSession =
     sessionState === 'active' || sessionState === 'expired' || sessionState === 'demo';
@@ -59,6 +63,7 @@ function RootStack() {
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
       <BrandingSync />
       <AppearanceSync />
+      <LanguageSync />
       <Stack
         screenOptions={({ route }) => ({
           // Screens with a feature guide show the gold help mark beside their title.
@@ -89,6 +94,7 @@ function RootStack() {
             options={{ title: "Appearance & Personalisation" }}
           />
           <Stack.Screen name="settings/app-icon" options={{ title: "App icon" }} />
+          <Stack.Screen name="settings/language" options={{ title: t("Language") }} />
           <Stack.Screen name="settings/storage" options={{ title: 'Offline & storage' }} />
           <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
           <Stack.Screen name="settings/devices" options={{ title: 'Devices' }} />
@@ -247,11 +253,13 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        <MobileI18nProvider>
         <ThemeProvider>
           <AppProvider>
             <RootStack />
           </AppProvider>
         </ThemeProvider>
+        </MobileI18nProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

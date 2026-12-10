@@ -15,8 +15,9 @@ import {
 } from 'lucide-react';
 import type { PublicBranding } from '@sampledge/contracts';
 import { createBrandTheme, themeToCssVars } from '@sampledge/design-tokens';
-import { AnimatedLogo, Wordmark } from './brand';
-import { AppearancePicker } from './auth/appearance-picker';
+import { AnimatedLogo, Wordmark } from "./brand";
+import { AppearancePicker } from "./auth/appearance-picker";
+import { LanguagePicker } from "./language-picker";
 
 /** The organization's name and logo in place of the product wordmark (white-label). */
 function BrandMark({ brand }: { brand: PublicBranding }) {
@@ -243,7 +244,10 @@ export function AuthShell({
         >
           {mark}
         </Link>
-        <AppearancePicker />
+        <div className="flex items-center gap-2">
+          <LanguagePicker variant="pill" />
+          <AppearancePicker />
+        </div>
       </header>
       <div className="relative z-10 mx-auto grid min-h-[calc(100dvh-72px)] max-w-7xl grid-cols-1 items-center gap-10 px-5 pb-10 sm:px-8 lg:grid-cols-[1fr_minmax(0,auto)] lg:gap-16">
         <section className="hidden lg:block">

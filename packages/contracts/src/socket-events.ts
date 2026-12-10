@@ -1,6 +1,7 @@
 import type { InboxChangedEvent } from './client-inbox.js';
 import type { ChatThemeChoice } from './chat-themes.js';
 import type { Appearance } from './appearance.js';
+import type { LanguageCode } from './language.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
 import type { Call, CallRingingEvent } from './calls.js';
 import type { CallLogChangedEvent } from './call-log.js';
@@ -131,6 +132,8 @@ export interface ServerToClientEvents {
   }) => void;
   /** The person changed their app appearance (palette, light/dark) on another device. */
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
+  /** You picked an app language on one of your devices (null: follow each device). */
+  'language:changed': (e: { language: LanguageCode | null }) => void;
   /**
    * Scan Profile: your card (design, link, privacy), the cards you scanned or your card's
    * insights changed. Sent to all of your devices.

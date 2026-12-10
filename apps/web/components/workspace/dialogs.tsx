@@ -2,6 +2,8 @@
 import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
 import { ChatThemesCard } from './chat-themes';
 import * as React from 'react';
+import { LanguageCard } from '../language-picker';
+import { useT } from '@sampledge/i18n/react';
 import { ProfileCard } from './profile-card';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Hash, Lock, RotateCcw, Trash2, UserPlus, Users } from 'lucide-react';
@@ -438,12 +440,13 @@ export function SettingsDialog({
     return () => clearTimeout(t);
   }, [open, callTest]);
   const { branding, themeLocked } = useOrgBranding();
+  const t = useT();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="w-[min(880px,calc(100vw-2rem))]"
-        title="Settings"
-        description="Your profile, appearance, notifications and sign-in security."
+        title={t('Settings')}
+        description={t('Your profile, appearance, language, notifications and sign-in security.')}
       >
         <ProfileCard />
         {themeLocked ? (
@@ -451,6 +454,7 @@ export function SettingsDialog({
             {branding?.organizationName ?? 'Your organization'} sets the theme colours for everyone.
           </p>
         ) : null}
+        <LanguageCard />
         <ChatThemesCard />
         <BrowserNotificationsCard />
         <CallSoundsCard />
@@ -467,9 +471,9 @@ export function SettingsDialog({
         >
           <HelpBadge />
           <span className="min-w-0 flex-1">
-            <span className="block text-label text-text">Feature guides</span>
+            <span className="block text-label text-text">{t('Feature guides')}</span>
             <span className="block text-meta text-text-subtle">
-              What each feature does, why it helps, where to find it and how to use it.
+              {t('What each feature does, why it helps, where to find it and how to use it.')}
             </span>
           </span>
         </button>

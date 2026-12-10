@@ -5,8 +5,9 @@ import { setInsightSender } from '../../lib/insights';
 import { useWorkspace } from '../../state/AppProvider';
 import { useConversations, useNotifications } from '../../state/hooks';
 import { useInNetwork, useNet } from '../../state/useNetwork';
-import { CreateSheet } from '../../ui/CreateSheet';
-import { TabBar } from '../../ui/TabBar';
+import { CreateSheet } from "../../ui/CreateSheet";
+import { TabBar } from "../../ui/TabBar";
+import { useT } from "@sampledge/i18n/react";
 
 /**
  * Mobile-first navigation: five destinations (Home, Connect, Create, Notifications, Profile)
@@ -14,6 +15,7 @@ import { TabBar } from '../../ui/TabBar';
  * Profile, Connect and Home but are not on the bar.
  */
 export default function TabsLayout() {
+  const t = useT();
   const { conversations } = useConversations();
   const unread = conversations.reduce((n, c) => n + c.unread, 0);
   const { unread: activity } = useNotifications();
@@ -30,17 +32,17 @@ export default function TabsLayout() {
   return (
     <View style={{ flex: 1 }}>
       <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
-        <Tabs.Screen name="index" options={{ title: 'Home' }} />
-        <Tabs.Screen name="messages" options={{ title: 'Connect', tabBarBadge: badge(unread) }} />
-        <Tabs.Screen name="create" options={{ title: 'Create' }} />
+        <Tabs.Screen name="index" options={{ title: t('Home') }} />
+        <Tabs.Screen name="messages" options={{ title: t('Connect'), tabBarBadge: badge(unread) }} />
+        <Tabs.Screen name="create" options={{ title: t('Create') }} />
         <Tabs.Screen
           name="activity"
           options={{
-            title: 'Notifications',
+            title: t('Notifications'),
             tabBarBadge: badge(activity + (requests.data?.incoming.length ?? 0)),
           }}
         />
-        <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+        <Tabs.Screen name="profile" options={{ title: t('Profile') }} />
         <Tabs.Screen name="calls" options={{ title: 'Calls', href: null }} />
         <Tabs.Screen name="inbox" options={{ title: 'Client Inbox', href: null }} />
         <Tabs.Screen name="people" options={{ title: 'People', href: null }} />

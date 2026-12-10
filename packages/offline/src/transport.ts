@@ -88,6 +88,8 @@ export type ChangeEvent =
     }
   /** Scan Profile: your card, the cards you scanned, or your card insights changed. */
   | { type: "scanProfile"; area: "card" | "scanned" | "insights" }
+  /** Your app language changed on one of your devices (null: follow each device). */
+  | { type: "language"; language: string | null }
   | { type: 'directory'; userId: string }
   | { type: 'tenant'; area: TenantArea }
   | { type: 'project'; projectId: string }
@@ -345,6 +347,7 @@ export class HttpSocketTransport implements Transport {
     s.on('scan-profile:changed', (e) =>
       this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),
     );
+    s.on('language:changed', (e) => this.handlers?.onChange?.({ type: 'language', ...e }));
     s.on('poll:myVote', (e) => this.handlers?.onChange?.({ type: 'pollVote', ...e }));
     s.on('directory:updated', (e) => this.handlers?.onChange?.({ type: 'directory', ...e }));
     s.on('tenant:updated', (e) => this.handlers?.onChange?.({ type: 'tenant', ...e }));

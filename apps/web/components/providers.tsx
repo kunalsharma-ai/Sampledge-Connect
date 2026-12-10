@@ -4,6 +4,7 @@ import { MotionConfig } from 'motion/react';
 import { ThemeProvider, ToastProvider, TooltipProvider } from '@sampledge/ui';
 import { AuthProvider } from '@/lib/auth';
 import { AutoTooltips } from './auto-tooltips';
+import { WebI18nProvider } from '@/lib/i18n';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
@@ -14,6 +15,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, []);
   return (
     <MotionConfig reducedMotion="user">
+      <WebI18nProvider>
       <ThemeProvider>
         <TooltipProvider delayDuration={250}>
           <ToastProvider>
@@ -22,6 +24,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           </ToastProvider>
         </TooltipProvider>
       </ThemeProvider>
+      </WebI18nProvider>
     </MotionConfig>
   );
 }

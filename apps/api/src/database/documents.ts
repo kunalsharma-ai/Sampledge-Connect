@@ -152,6 +152,8 @@ export interface UserDoc extends TenantOwned {
   } | null;
   /** App appearance (header switcher and Settings → Appearance), synced across devices. */
   appearance?: ({ palette: string; mode: string } & Record<string, unknown>) | null;
+  /** App language from the header language picker (null: follow the device). */
+  language?: string | null;
   /** Profile sections (work, education, skills, websites…): docs/profiles.md. */
   profileSections?: Record<string, unknown>;
   /**

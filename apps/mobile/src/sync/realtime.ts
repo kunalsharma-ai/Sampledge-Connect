@@ -4,6 +4,7 @@ import {
   apiBaseFor,
   socketTarget,
   type Appearance,
+  type LanguageCode,
   type SupportChangedEvent,
 } from '@sampledge/contracts';
 import type {
@@ -88,6 +89,8 @@ type RealtimeEvents = {
   appearance: { appearance: Appearance | null };
   /** Scan Profile: your card, the cards you scanned or your card's insights changed. */
   scanProfile: { area: 'card' | 'scanned' | 'insights' };
+  /** You picked an app language on one of your devices (null: follow each device). */
+  language: { language: LanguageCode | null };
   /** Your recent searches changed on one of your devices. */
   searchRecent: { recent: string[] };
   /** Your booking pages or working hours changed (on any of your devices). */
@@ -205,6 +208,7 @@ export class RealtimeClient {
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
     socket.on('appearance:changed', (e) => this.events.emit('appearance', e));
     socket.on('scan-profile:changed', (e) => this.events.emit('scanProfile', e));
+    socket.on('language:changed', (e) => this.events.emit('language', e));
     socket.on('meetings:changed', (e) => this.events.emit('meetingsChanged', e));
     socket.on('calendar:changed', (e) => this.events.emit('calendar', e));
     socket.on('minutes:changed', (e) => this.events.emit('minutes', e));
