@@ -28,6 +28,6 @@
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "jsqr": "^1.4.0",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
