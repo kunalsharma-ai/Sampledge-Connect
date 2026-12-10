@@ -358,6 +358,8 @@ export interface NotificationDoc extends TenantOwned {
   /** Network events: the actor's name and photo when it was sent. */
   actorName?: string | null;
   actorAvatarUrl?: string | null;
+  /** Post notifications: the post the reaction, comment or repost is on. */
+  postId?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
@@ -1036,6 +1038,14 @@ export interface TenantCollections {
   community_links: CommunityLinkDoc;
   insight_events: InsightEventDoc;
   insight_subjects: InsightSubjectDoc;
+  posts: PostDoc;
+  post_reactions: PostReactionDoc;
+  post_comments: PostCommentDoc;
+  post_comment_likes: PostCommentLikeDoc;
+  post_reposts: PostRepostDoc;
+  post_saves: PostSaveDoc;
+  post_poll_votes: PostPollVoteDoc;
+  post_hashtag_sets: PostHashtagSetDoc;
 }
 
 // ─── SampConnect Network (only ever stored in the network tenant) ──────────────
@@ -1102,7 +1112,7 @@ export interface NetworkBlockDoc extends TenantOwned {
 
 export interface NetworkReportDoc extends TenantOwned {
   reporterId: string;
-  targetType: 'user' | 'status' | 'community' | 'message';
+  targetType: 'user' | 'status' | 'community' | 'message' | 'post' | 'comment';
   targetId: string;
   reason: string;
   details: string;
@@ -1297,4 +1307,115 @@ export interface InsightSubjectDoc extends TenantOwned {
   text: string;
   createdAt: Date;
   deletedAt: Date | null;
+}
+
+// ─── Posts (docs/posts.md) — all in the network tenant ──────────────────────
+
+export interface PostDoc extends TenantOwned {
+  authorId: string;
+  clientPostId: string;
+  format: import('@sampledge/contracts').PostFormat;
+  status: import('@sampledge/contracts').PostStatus;
+  title: string;
+  text: string;
+  media: { attachmentId: string; alt: string; caption: string }[];
+  coverId: string | null;
+  link: string | null;
+  cta: { label: string; url: string } | null;
+  location: string;
+  /** From the caption plus the ones added separately, lower-cased. */
+  hashtags: string[];
+  /** Hashtags the author added outside the caption (kept for editing). */
+  extraHashtags: string[];
+  /** Network user ids @mentioned (resolved from Connect IDs at write time). */
+  mentionIds: string[];
+  poll: {
+    options: string[];
+    votes: number[];
+    voters: number;
+    multiple: boolean;
+    closesAt: Date | null;
+    durationHours: number;
+  } | null;
+  event: { startsAt: Date; endsAt: Date | null; where: string; url: string | null } | null;
+  celebration: import('@sampledge/contracts').CelebrationKind | null;
+  audience: import('@sampledge/contracts').PostAudience;
+  userIds: string[];
+  controls: import('@sampledge/contracts').PostControls;
+  quoteOf: string | null;
+  pinnedAt: Date | null;
+  archivedAt: Date | null;
+  pinnedCommentId: string | null;
+  /** When it goes or went live (scheduled and published posts). */
+  publishAt: Date | null;
+  publishTimeZone: string | null;
+  failure: string | null;
+  /**
+   * Feed order: a time-ordered id given when the post goes live, so a scheduled post shows
+   * at its publication time, not when it was written. Null until published.
+   */
+  feedKey: string | null;
+  counts: { reactions: number; comments: number; reposts: number; quotes: number; saves: number };
+  /** Count per reaction kind. */
+  reactionCounts: Record<string, number>;
+  createdAt: Date;
+  updatedAt: Date;
+  editedAt: Date | null;
+}
+
+export interface PostPollVoteDoc extends TenantOwned {
+  postId: string;
+  userId: string;
+  options: number[];
+  createdAt: Date;
+}
+
+export interface PostHashtagSetDoc extends TenantOwned {
+  userId: string;
+  name: string;
+  category: string;
+  tags: string[];
+  updatedAt: Date;
+}
+
+export interface PostReactionDoc extends TenantOwned {
+  postId: string;
+  userId: string;
+  authorId: string;
+  reaction: import('@sampledge/contracts').PostReaction;
+  createdAt: Date;
+}
+
+export interface PostCommentDoc extends TenantOwned {
+  postId: string;
+  postAuthorId: string;
+  clientCommentId: string;
+  parentId: string | null;
+  authorId: string;
+  text: string;
+  mentionIds: string[];
+  likeCount: number;
+  replyCount: number;
+  createdAt: Date;
+  editedAt: Date | null;
+}
+
+export interface PostCommentLikeDoc extends TenantOwned {
+  commentId: string;
+  postId: string;
+  userId: string;
+  createdAt: Date;
+}
+
+export interface PostRepostDoc extends TenantOwned {
+  postId: string;
+  postAuthorId: string;
+  userId: string;
+  createdAt: Date;
+}
+
+export interface PostSaveDoc extends TenantOwned {
+  postId: string;
+  userId: string;
+  createdAt: Date;
 }

@@ -237,6 +237,14 @@ export class TenantDb {
       community_links: c('community_links'),
       insight_events: c('insight_events'),
       insight_subjects: c('insight_subjects'),
+      posts: c('posts'),
+      post_reactions: c('post_reactions'),
+      post_comments: c('post_comments'),
+      post_comment_likes: c('post_comment_likes'),
+      post_reposts: c('post_reposts'),
+      post_saves: c('post_saves'),
+      post_poll_votes: c('post_poll_votes'),
+      post_hashtag_sets: c('post_hashtag_sets'),
     };
   }
 }

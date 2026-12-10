@@ -27,6 +27,17 @@ export const NOTIFICATION_KINDS = [
   'connected',
   'follow',
   'message',
+  // Posts (docs/posts.md): `messageId` is the reaction, comment or repost, `postId` the post.
+  'post_new',
+  'post_reaction',
+  'post_comment',
+  'comment_reply',
+  'comment_reaction',
+  'post_repost',
+  'post_quote',
+  'post_mention',
+  'post_published',
+  'post_failed',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -45,6 +56,8 @@ export const NotificationSchema = z.object({
   actorName: z.string().nullable().optional(),
   /** Their photo (a path on the API) for network events, when they have one. */
   actorAvatarUrl: z.string().nullable().optional(),
+  /** Post notifications: the post to open. */
+  postId: ServerIdSchema.nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
   createdAt: z.string().datetime(),

@@ -24,6 +24,7 @@ import { RateLimitService } from '../redis/redis.module.js';
 import { CommunitiesService } from './communities.service.js';
 import { NetworkGate } from './network-gate.js';
 import { NetworkService, toPerson } from './network.service.js';
+import { PostsService } from '../posts/posts.service.js';
 import { StatusService } from './status.service.js';
 
 const SUSPENDED = { $type: 'date' } as const;
@@ -51,6 +52,7 @@ export class ModerationService {
   constructor(
     private readonly network: NetworkService,
     private readonly statuses: StatusService,
+    private readonly posts: PostsService,
     private readonly communities: CommunitiesService,
     private readonly messages: MessagesService,
     private readonly sessions: SessionService,
@@ -118,6 +120,21 @@ export class ModerationService {
       if (!s) throw notFound('Status');
       const media = s.kind === 'text' ? '' : s.kind === 'image' ? '[Photo] ' : '[Video] ';
       return { subjectUserId: s.authorId, communityId: null, snapshot: clip(media + s.text) };
+    }
+    if (type === 'post') {
+      const p = await this.posts.visibleTo(reporterId, id);
+      if (!p) throw notFound('Post');
+      const media = p.media.length ? `[${p.format}] ` : '';
+      return {
+        subjectUserId: p.authorId,
+        communityId: null,
+        snapshot: clip(media + [p.title, p.text].filter(Boolean).join(' · ')),
+      };
+    }
+    if (type === 'comment') {
+      const c = await this.posts.commentVisibleTo(reporterId, id);
+      if (!c) throw notFound('Comment');
+      return { subjectUserId: c.authorId, communityId: null, snapshot: clip(c.text) };
     }
     if (type === 'community') {
       const c = await net.communities.findOne({ _id: id });
@@ -259,6 +276,14 @@ export class ModerationService {
     const removedMsgs = new Set(msgs.filter((m) => m.deletedAt).map((m) => m._id));
     const liveMsgs = new Set(msgs.map((m) => m._id));
     const liveStatuses = new Set(statuses.map((s) => s._id));
+    const [postRows, commentRows] = await Promise.all([
+      net.posts.find({ _id: { $in: byType('post') } }, { projection: { _id: 1 } }).toArray(),
+      net.post_comments
+        .find({ _id: { $in: byType('comment') } }, { projection: { _id: 1 } })
+        .toArray(),
+    ]);
+    const livePosts = new Set(postRows.map((p) => p._id));
+    const liveComments = new Set(commentRows.map((c) => c._id));
     const openCount = new Map(open.map((o) => [o._id, o.n]));
     return rows.map((r) => {
       const subject = r.subjectUserId ? people.get(r.subjectUserId) : undefined;
@@ -268,6 +293,8 @@ export class ModerationService {
         targetState = 'removed';
       if (r.targetType === 'status' && !liveStatuses.has(r.targetId)) targetState = 'removed';
       if (r.targetType === 'community' && !community) targetState = 'removed';
+      if (r.targetType === 'post' && !livePosts.has(r.targetId)) targetState = 'removed';
+      if (r.targetType === 'comment' && !liveComments.has(r.targetId)) targetState = 'removed';
       if (
         targetState === 'active' &&
         (subject?.suspendedAt || (r.targetType !== 'user' && community?.suspendedAt))
@@ -336,10 +363,14 @@ export class ModerationService {
             );
           } else if (r.targetType === 'status' && mod.kind === 'platform') {
             await this.statuses.removeAsModerator(r.targetId, mod.ctx.userId);
+          } else if (r.targetType === 'post' && mod.kind === 'platform') {
+            await this.posts.removeAsModerator(r.targetId, mod.ctx.userId);
+          } else if (r.targetType === 'comment' && mod.kind === 'platform') {
+            await this.posts.removeCommentAsModerator(r.targetId);
           } else
             throw new AppError(
               'VALIDATION_FAILED',
-              'Only messages and status updates can be removed. Suspend the person or community instead.',
+              'Only messages, status updates, posts and comments can be removed. Suspend the person or community instead.',
             );
           break;
         case 'suspend_user':

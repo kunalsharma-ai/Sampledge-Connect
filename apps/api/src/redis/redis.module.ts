@@ -47,6 +47,8 @@ const POLICIES = {
   network_sms: { points: 3, duration: 86_400 },
   /** Status updates and community creation, per user per hour. */
   network_post: { points: 60, duration: 3600 },
+  /** Post reactions, comments and reposts, per user (anti-spam, generous for real use). */
+  post_engage: { points: 300, duration: 600 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 

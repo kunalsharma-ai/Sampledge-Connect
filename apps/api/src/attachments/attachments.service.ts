@@ -364,9 +364,21 @@ export class AttachmentsService {
     ctx: TenantContext,
     req: { fileName: string; mimeType: string; sizeBytes: number },
   ): Promise<UploadTicket> {
+    return this.createScopedUpload(ctx, `status:${ctx.userId}`, req);
+  }
+
+  /**
+   * Upload ticket for media that belongs to no conversation, tagged with a scope such as
+   * `status:<userId>` or `post:<userId>` that the owning feature checks before using it.
+   */
+  async createScopedUpload(
+    ctx: TenantContext,
+    scope: string,
+    req: { fileName: string; mimeType: string; sizeBytes: number },
+  ): Promise<UploadTicket> {
     await this.rateLimit.consume('upload', `${ctx.tenantId}:${ctx.userId}`);
     const doc = await this.db.for(ctx.tenantId).attachments.insertOne({
-      conversationId: `status:${ctx.userId}`,
+      conversationId: scope,
       uploaderId: ctx.userId,
       fileName: req.fileName,
       mimeType: req.mimeType.toLowerCase(),
