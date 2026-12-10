@@ -1439,17 +1439,15 @@ function BackupsTab() {
                           size="sm"
                           variant="ghost"
                           onClick={() =>
-                            void api
-                              .verifyBackup(b.id)
-                              .then((r) =>
-                                toast({
-                                  title:
-                                    r.verifyResult === 'ok'
-                                      ? 'Backup verified'
-                                      : `Check failed: ${r.verifyError}`,
-                                  tone: r.verifyResult === 'ok' ? 'success' : 'danger',
-                                }),
-                              )
+                            void api.verifyBackup(b.id).then((r) =>
+                              toast({
+                                title:
+                                  r.verifyResult === 'ok'
+                                    ? 'Backup verified'
+                                    : `Check failed: ${r.verifyError}`,
+                                tone: r.verifyResult === 'ok' ? 'success' : 'danger',
+                              }),
+                            )
                           }
                         >
                           Verify
