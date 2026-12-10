@@ -11,7 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
-  MAX_REEL_SECONDS,
+  durationLabel,
   MEDIA_FILTERS,
   MEDIA_FILTER_LABEL,
   MIN_TRIM_MS,
@@ -131,11 +131,14 @@ const fmtTime = (ms: number) => {
 export function MediaEditor({
   media,
   format,
+  maxSeconds = null,
   onClose,
   onApply,
 }: {
   media: EditableMedia | null;
   format: PostFormat;
+  /** Longest played length for this format (admin rules); null = no limit. */
+  maxSeconds?: number | null;
   onClose: () => void;
   onApply: (e: MediaEdit) => void;
 }) {
@@ -155,6 +158,7 @@ export function MediaEditor({
             key={media.url}
             media={media}
             format={format}
+            maxSeconds={maxSeconds}
             onClose={onClose}
             onApply={onApply}
           />
@@ -167,11 +171,13 @@ export function MediaEditor({
 function Editor({
   media,
   format,
+  maxSeconds,
   onClose,
   onApply,
 }: {
   media: EditableMedia;
   format: PostFormat;
+  maxSeconds: number | null;
   onClose: () => void;
   onApply: (e: MediaEdit) => void;
 }) {
@@ -216,7 +222,7 @@ function Editor({
     setTrim(s2 <= 0 && e2 >= d ? null : { startMs: Math.round(s2), endMs: Math.round(e2) });
   };
   const played = end - start;
-  const reelTooLong = format === 'reel' && played > (MAX_REEL_SECONDS + 1) * 1000;
+  const reelTooLong = maxSeconds !== null && played > (maxSeconds + 1) * 1000;
 
   // Drag the picture to move the crop.
   const drag = React.useRef<{ x: number; y: number; fx: number; fy: number } | null>(null);
@@ -425,7 +431,9 @@ function Editor({
             />
             <p className={cn('text-meta', reelTooLong ? 'text-danger' : 'text-text-subtle')}>
               Plays {fmtTime(start)} to {fmtTime(end)} ({fmtTime(played)})
-              {reelTooLong ? `. Reels are up to ${MAX_REEL_SECONDS} seconds.` : ''}
+              {reelTooLong
+                ? `. ${format === 'reel' ? 'Reels' : 'Videos'} are up to ${durationLabel(maxSeconds!)}.`
+                : ''}
             </p>
             {format === 'video' || format === 'reel' ? (
               <div className="flex flex-col gap-2 rounded-lg border border-border p-3">

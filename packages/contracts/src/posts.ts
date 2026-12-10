@@ -155,9 +155,21 @@ export const POST_REACTION_META: Record<PostReaction, { emoji: string; label: st
 
 // ─── limits ────────────────────────────────────────────────────────────────
 
+// Defaults. Platform admins can change most of these in the database (ContentPolicy in
+// content-policy.ts); the schemas below only enforce the hard ceilings (POST_CAPS).
 export const MAX_POST_TEXT = 3000;
 export const MAX_ARTICLE_TEXT = 40_000;
 export const MAX_POST_MEDIA = 10;
+/** Hard ceilings: the most a platform admin can allow. */
+export const POST_CAPS = {
+  text: 10_000,
+  articleText: 100_000,
+  media: 20,
+  hashtags: 60,
+  fileMb: { image: 100, video: 2000, audio: 500, document: 200 },
+  scheduleDays: 730,
+  scheduled: 1000,
+} as const;
 export const MAX_COMMENT_TEXT = 1250;
 /** Reels are short vertical videos. */
 export const MAX_REEL_SECONDS = 90;
@@ -192,8 +204,8 @@ export const POST_MEDIA_TYPES: Partial<Record<PostFormat, RegExp>> = {
 /** How many files each format takes: [min, max]. */
 export const POST_MEDIA_COUNT: Record<PostFormat, [number, number]> = {
   text: [0, 0],
-  photo: [1, MAX_POST_MEDIA],
-  carousel: [2, MAX_POST_MEDIA],
+  photo: [1, POST_CAPS.media],
+  carousel: [2, POST_CAPS.media],
   video: [1, 1],
   reel: [1, 1],
   audio: [1, 1],
@@ -214,7 +226,7 @@ export const PostUploadSchema = z.object({
     .number()
     .int()
     .positive()
-    .max(500 * 1024 * 1024),
+    .max(POST_CAPS.fileMb.video * 1024 * 1024),
   width: z.number().int().positive().max(20000).optional(),
   height: z.number().int().positive().max(20000).optional(),
   /** Videos and audio: length, so reels over 90 seconds are refused before posting. */
@@ -395,9 +407,9 @@ const PostBody = z.object({
   format: z.enum(POST_FORMATS),
   /** Headline for articles, videos, events and celebrations. */
   title: z.string().trim().max(200).default(''),
-  text: z.string().trim().max(MAX_ARTICLE_TEXT).default(''),
+  text: z.string().trim().max(POST_CAPS.articleText).default(''),
   /** Uploaded with POST /v1/network/posts/uploads, in display order. */
-  media: z.array(PostMediaInputSchema).max(MAX_POST_MEDIA).default([]),
+  media: z.array(PostMediaInputSchema).max(POST_CAPS.media).default([]),
   /** A cover picture for a video or reel (uploaded the same way). */
   coverId: ServerIdSchema.nullable().default(null),
   link: Url.nullable().default(null),
@@ -408,7 +420,7 @@ const PostBody = z.object({
     .default(null),
   location: z.string().trim().max(120).default(''),
   /** Hashtags added outside the caption (from a saved set, say). */
-  hashtags: z.array(z.string().max(60)).max(MAX_POST_HASHTAGS).default([]),
+  hashtags: z.array(z.string().max(60)).max(POST_CAPS.hashtags).default([]),
   poll: PollInputSchema.nullable().default(null),
   event: EventInputSchema.nullable().default(null),
   celebration: z.enum(CELEBRATION_KINDS).nullable().default(null),
@@ -437,8 +449,6 @@ export function checkPostBody(p: Body, strict: boolean, add: (path: string, m: s
         ? `A ${POST_FORMAT_LABEL[p.format].one.toLowerCase()} has no files`
         : `Up to ${max} files`,
     );
-  if (p.format !== 'article' && p.text.length > MAX_POST_TEXT)
-    add('text', `Up to ${MAX_POST_TEXT} characters (write an article for longer pieces)`);
   if (p.audience === 'selected' && p.userIds.length === 0) add('userIds', 'Choose who can see it');
   if (p.controls.comments === 'selected' && p.controls.commentUserIds.length === 0)
     add('controls', 'Choose who can comment');

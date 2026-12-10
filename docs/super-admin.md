@@ -17,13 +17,13 @@ what they did. Nothing here needs a server setting or a restart.
 Platform admins are work accounts (an organization + a person) stored in the `platform_admins`
 collection. Each has one role:
 
-| Role                     | Can                                                                                      |
-| ------------------------ | ---------------------------------------------------------------------------------------- |
-| Super admin (`owner`)    | Everything, including permissions, activity retention, platform admins and deleting orgs |
-| Platform admin (`admin`) | Everything except permissions, retention, platform admins and deleting organizations     |
-| Billing (`billing`)      | Overview, organizations (read), plans, plan assignment and payments                      |
-| Support (`support`)      | Overview, organizations (read), the support view, all activity and the audit log         |
-| Moderator (`moderator`)  | Overview and SampConnect Network reported content                                        |
+| Role                     | Can                                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| Super admin (`owner`)    | Everything, including permissions, activity retention, platform admins and deleting orgs    |
+| Platform admin (`admin`) | Everything except permissions, retention, platform admins and deleting organizations        |
+| Billing (`billing`)      | Overview, organizations (read), plans, plan assignment and payments                         |
+| Support (`support`)      | Overview, organizations (read), the support view, all activity and the audit log            |
+| Moderator (`moderator`)  | Overview, SampConnect Network reported content and the Content Studio rules (docs/posts.md) |
 
 The permission list is `PLATFORM_PERMISSIONS` in `packages/contracts/src/platform.ts`, and
 `platformCan(role, permission)` is the single check used by the API, web and mobile.

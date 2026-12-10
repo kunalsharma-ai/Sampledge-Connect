@@ -33,6 +33,7 @@ import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { OrganizationsTab } from './orgs';
 import { AdminsTab, AuditTab } from './people';
 import { ActivityTab, PermissionsTab } from './controls';
+import { ContentPolicyTab } from './content-policy';
 import { FeatureHelp } from '../feature-help';
 import { PlatformSupportTab } from '../workspace/help-center';
 
@@ -45,6 +46,7 @@ type Tab =
   | 'permissions'
   | 'billing'
   | 'moderation'
+  | 'content'
   | 'integrations'
   | 'admins'
   | 'audit'
@@ -57,6 +59,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
   { id: 'support', label: 'Support', needs: 'support.view' },
   { id: 'moderation', label: 'Moderation', needs: 'moderation' },
+  { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
   { id: 'admins', label: 'Platform admins', needs: 'overview.view' },
   { id: 'audit', label: 'Audit log', needs: 'audit.view' },
@@ -151,6 +154,8 @@ export function PlatformConsole({ me, online }: { me: PlatformMe; online: boolea
             <PlatformSupportTab online={online} />
           ) : current === 'moderation' ? (
             <PlatformModeration online={online} />
+          ) : current === 'content' ? (
+            <ContentPolicyTab me={me} online={online} />
           ) : current === 'integrations' ? (
             <div className="flex flex-col gap-3">
               <p className="text-meta text-text-muted">

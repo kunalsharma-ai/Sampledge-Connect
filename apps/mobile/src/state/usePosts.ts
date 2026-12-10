@@ -1,4 +1,11 @@
-import type { FeedItem, FeedPage, NetworkPerson, Post } from '@sampledge/contracts';
+import {
+  DEFAULT_CONTENT_POLICY,
+  type FeedItem,
+  type FeedPage,
+  type NetworkPerson,
+  type Post,
+  type PostingRules,
+} from '@sampledge/contracts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { POSTS, postActions, withPendingItems, withPendingPost } from '../lib/posts';
 import { useWorkspace } from './AppProvider';
@@ -71,4 +78,13 @@ export function usePostActions() {
 /** Your posting identity (the SampConnect Network profile, also from a work account). */
 export function usePostingMe(): NetworkPerson | undefined {
   return useNet<NetworkPerson>(`${POSTS}/me`).data;
+}
+
+/**
+ * The Content Studio rules that apply to you (admin controls, docs/posts.md): formats,
+ * limits, file types, lengths, scheduling and stories. Defaults until loaded.
+ */
+export function usePostingRules(): PostingRules {
+  const { data } = useNet<PostingRules>(`${POSTS}/policy`);
+  return data ?? { policy: DEFAULT_CONTENT_POLICY, canPost: true, reason: null };
 }

@@ -34,6 +34,7 @@ import {
   Wand2,
   X,
   CircleDashed,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   CELEBRATION_KINDS,
@@ -41,15 +42,19 @@ import {
   DEFAULT_POST_CONTROLS,
   ENGAGE_WHO,
   ENGAGE_WHO_LABEL,
-  MAX_ARTICLE_TEXT,
-  MAX_POST_TEXT,
-  MAX_REEL_SECONDS,
+  checkPostFile,
+  postFormatHint,
+  checkPostPolicy,
+  durationLabel,
+  maxPlayedMs,
+  type ContentPolicy,
   POST_AUDIENCES,
   POST_AUDIENCE_LABEL,
   POST_FORMATS,
   POST_FORMAT_LABEL,
   POST_MEDIA_COUNT,
   POST_MEDIA_TYPES,
+  POST_FILE_TYPES,
   STORY_FORMATS,
   cleanHashtag,
   hashtagsOf,
@@ -79,7 +84,7 @@ import {
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
 import { useNet, useNetwork } from '@/lib/network';
-import { POSTS, uploadPostFile, usePostActions } from '@/lib/posts';
+import { POSTS, uploadPostFile, usePostActions, usePostingRules } from '@/lib/posts';
 import { formatBytes } from '@/lib/uploads';
 import { localZone } from '@/lib/insights';
 import { errorText } from '../network/ui';
@@ -228,6 +233,8 @@ function Studio({
   const net = useNetwork();
   const { getAccessToken } = useAuth();
   const { toast } = useToast();
+  const rules = usePostingRules();
+  const policy = rules.policy;
   const [format, setFormat] = React.useState<PostFormat | null>(
     edit?.format ?? (seed?.quote ? 'text' : (seed?.format ?? null)),
   );
@@ -293,6 +300,7 @@ function Studio({
   if (!format)
     return (
       <FormatPicker
+        policy={policy}
         onPick={(f) => {
           setFormat(f);
           if (f === 'reel') setControls((c) => c);
@@ -300,9 +308,18 @@ function Studio({
       />
     );
 
-  const [minMedia, maxMedia] = POST_MEDIA_COUNT[format];
+  const minMedia = POST_MEDIA_COUNT[format][0];
+  const maxMedia = Math.min(
+    POST_MEDIA_COUNT[format][1],
+    POST_MEDIA_COUNT[format][1] > 1 ? policy.limits.media : Infinity,
+  );
   const accept = POST_MEDIA_TYPES[format];
-  const textMax = format === 'article' ? MAX_ARTICLE_TEXT : MAX_POST_TEXT;
+  const textMax = format === 'article' ? policy.limits.articleText : policy.limits.text;
+  // Longest played length for this format's video (reels or videos), in seconds.
+  const maxVideoMs = maxPlayedMs(policy, format, 'video/mp4');
+  const canSchedule = policy.scheduling.enabled;
+  const storyOk = policy.storiesFromPosts && STORY_FORMATS.includes(format);
+  const formatOff = !policy.formats.includes(format);
 
   const upload = (it: Item, setter: (fn: (x: Item) => Item) => void) => {
     const ac = new AbortController();
@@ -332,8 +349,9 @@ function Studio({
         });
         continue;
       }
-      if (f.size > 500 * 1024 * 1024) {
-        toast({ title: `${f.name} is over 500 MB`, tone: 'danger' });
+      const bad = checkPostFile(policy, { mimeType: type, sizeBytes: f.size, fileName: f.name });
+      if (bad) {
+        toast({ title: bad, tone: 'danger' });
         continue;
       }
       const it: Item = {
@@ -357,9 +375,9 @@ function Studio({
         const { mediaDuration } = await import('@/lib/posts');
         const d = await mediaDuration(f);
         it.durationMs = d ?? null;
-        if (format === 'reel' && d && d > (MAX_REEL_SECONDS + 1) * 1000) {
-          // Keep it, starting with the first 90 seconds; the editor opens to pick the part.
-          it.trim = { startMs: 0, endMs: MAX_REEL_SECONDS * 1000 };
+        if (maxVideoMs && d && d > maxVideoMs + 1000) {
+          // Keep it, starting from the beginning; the editor opens to pick the part.
+          it.trim = { startMs: 0, endMs: maxVideoMs };
           tooLong = true;
         }
       }
@@ -367,7 +385,7 @@ function Studio({
       upload(it, (fn) => setItems((xs) => xs.map((x) => (x.key === it.key ? fn(x) : x))));
       if (tooLong) {
         toast({
-          title: `Reels are up to ${MAX_REEL_SECONDS} seconds`,
+          title: `${format === 'reel' ? 'Reels' : 'Videos'} are up to ${durationLabel(maxVideoMs! / 1000)}`,
           description: 'Pick the part to keep.',
           tone: 'info',
         });
@@ -474,7 +492,7 @@ function Studio({
           look: i.look,
           trim: i.trim,
         }));
-      b.story = STORY_FORMATS.includes(format) && audience !== 'only_me' && !seed?.quote && story;
+      b.story = storyOk && audience !== 'only_me' && !seed?.quote && story;
       b.coverId = cover?.attachmentId ?? null;
       b.poll =
         format === 'poll'
@@ -507,13 +525,37 @@ function Studio({
         errs.celebration = 'Choose what you’re celebrating';
       if (audience === 'selected' && !userIds.length) errs.audience = 'Choose who can see it';
       if (
-        format === 'reel' &&
-        items.some((i) => (playedMs(i.durationMs, i.trim) ?? 0) > (MAX_REEL_SECONDS + 1) * 1000)
+        maxVideoMs &&
+        items.some(
+          (i) =>
+            i.mimeType.startsWith('video/') &&
+            (playedMs(i.durationMs, i.trim) ?? 0) > maxVideoMs + 1000,
+        )
       )
-        errs.media = `Reels are up to ${MAX_REEL_SECONDS} seconds. Trim it to fit.`;
+        errs.media = `${format === 'reel' ? 'Reels' : 'Videos'} are up to ${durationLabel(maxVideoMs / 1000)}. Trim it to fit.`;
       if (m === 'schedule' && new Date(when).getTime() < Date.now() + 60_000)
         errs.when = 'Pick a time at least a minute from now';
     }
+    if (!locked)
+      checkPostPolicy(
+        policy,
+        {
+          format,
+          title,
+          text,
+          media: items,
+          hashtags: tags,
+          story: storyOk && story,
+          publish: { mode: m },
+        },
+        (path, msg) => {
+          const k = path === 'publish' ? 'when' : path === 'hashtags' ? 'text' : path;
+          errs[k] ??= msg;
+        },
+      );
+    if (m !== 'draft' && !rules.canPost) errs.when ??= rules.reason ?? 'You can’t post right now';
+    const unseen = errs.format ?? errs.story ?? (m !== 'schedule' ? errs.when : undefined);
+    if (unseen) toast({ title: unseen, tone: 'danger' });
     setErrors(errs);
     if (Object.keys(errs).length) {
       if (errs.audience || errs.when) setPanel('settings');
@@ -781,10 +823,12 @@ function Studio({
                 onEdit={setEditingKey}
                 error={errors.media}
                 max={maxMedia}
+                policy={policy}
               />
             ) : null}
             <MediaEditor
               format={format}
+              maxSeconds={maxVideoMs ? maxVideoMs / 1000 : null}
               media={
                 editing
                   ? {
@@ -871,8 +915,8 @@ function Studio({
                 />
               </Labeled>
             ) : null}
-            <HashtagEditor text={text} tags={tags} setTags={setTags} />
-            {STORY_FORMATS.includes(format) && !seed?.quote && !locked ? (
+            <HashtagEditor text={text} tags={tags} setTags={setTags} max={policy.limits.hashtags} />
+            {storyOk && !seed?.quote && !locked ? (
               <div
                 className={cn(
                   'flex items-center gap-3 rounded-lg border p-3 transition-colors',
@@ -952,21 +996,36 @@ function Studio({
           />
         )}
 
+        {!locked && (!rules.canPost || formatOff) ? (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-meta text-text"
+          >
+            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+            <span>
+              {formatOff
+                ? `${POST_FORMAT_LABEL[format].many} are turned off by your administrator. You can keep this as a draft.`
+                : `${rules.reason ?? 'Posting is turned off'}. You can still save drafts.`}
+            </span>
+          </div>
+        ) : null}
         <div className="sticky bottom-0 -mx-5 -mb-5 flex flex-wrap items-center gap-2 border-t border-border bg-surface px-5 py-3">
           {!locked ? (
             <div className="flex rounded-md border border-border p-0.5">
-              {(['now', 'schedule', 'draft'] as const).map((m) => (
-                <button
-                  key={m}
-                  onClick={() => setMode(m)}
-                  className={cn(
-                    'rounded-sm px-3 py-1 text-meta',
-                    mode === m ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
-                  )}
-                >
-                  {m === 'now' ? 'Post now' : m === 'schedule' ? 'Schedule' : 'Draft'}
-                </button>
-              ))}
+              {(['now', 'schedule', 'draft'] as const)
+                .filter((m) => m !== 'schedule' || canSchedule || mode === 'schedule')
+                .map((m) => (
+                  <button
+                    key={m}
+                    onClick={() => setMode(m)}
+                    className={cn(
+                      'rounded-sm px-3 py-1 text-meta',
+                      mode === m ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
+                    )}
+                  >
+                    {m === 'now' ? 'Post now' : m === 'schedule' ? 'Schedule' : 'Draft'}
+                  </button>
+                ))}
             </div>
           ) : null}
           {mode === 'schedule' && !locked ? (
@@ -1095,10 +1154,16 @@ function Labeled({
   );
 }
 
-function FormatPicker({ onPick }: { onPick: (f: PostFormat) => void }) {
+function FormatPicker({
+  onPick,
+  policy,
+}: {
+  onPick: (f: PostFormat) => void;
+  policy: ContentPolicy;
+}) {
   return (
     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-      {POST_FORMATS.map((f, i) => {
+      {POST_FORMATS.filter((f) => policy.formats.includes(f)).map((f, i) => {
         const Icon = FORMAT_ICON[f];
         return (
           <motion.button
@@ -1118,7 +1183,7 @@ function FormatPicker({ onPick }: { onPick: (f: PostFormat) => void }) {
               <Icon className="size-5" />
             </span>
             <span className="text-label text-text">{POST_FORMAT_LABEL[f].one}</span>
-            <span className="text-meta text-text-subtle">{POST_FORMAT_LABEL[f].hint}</span>
+            <span className="text-meta text-text-subtle">{postFormatHint(policy, f)}</span>
           </motion.button>
         );
       })}
@@ -1179,8 +1244,10 @@ function MediaDrop({
   onEdit,
   error,
   max,
+  policy,
 }: {
   format: PostFormat;
+  policy: ContentPolicy;
   items: Item[];
   setItems: React.Dispatch<React.SetStateAction<Item[]>>;
   onFiles: (f: File[]) => void;
@@ -1236,10 +1303,8 @@ function MediaDrop({
           </p>
           <p className="text-meta text-text-subtle">
             {format === 'reel'
-              ? `Vertical video, up to ${MAX_REEL_SECONDS} seconds`
-              : format === 'document'
-                ? 'PDF, Word, PowerPoint, Excel'
-                : 'Up to 500 MB each'}
+              ? `Vertical video, up to ${durationLabel(policy.durations.reel)}`
+              : fileHint(policy, format)}
           </p>
           <div className="flex gap-2">
             <Button size="sm" onClick={() => input.current?.click()}>
@@ -1374,7 +1439,7 @@ function MediaDrop({
       {recording ? (
         <Recorder
           vertical={format === 'reel'}
-          maxSeconds={format === 'reel' ? MAX_REEL_SECONDS : 600}
+          maxSeconds={(maxPlayedMs(policy, format, 'video/mp4') ?? 600_000) / 1000}
           onClose={() => setRecording(false)}
           onDone={(f) => {
             setRecording(false);
@@ -1682,7 +1747,9 @@ function HashtagEditor({
   text,
   tags,
   setTags,
+  max,
 }: {
+  max: number;
   text: string;
   tags: string[];
   setTags: (t: string[]) => void;
@@ -1703,7 +1770,9 @@ function HashtagEditor({
       .split(/[\s,]+/)
       .map(cleanHashtag)
       .filter((t): t is string => !!t);
-    const next = [...new Set([...tags, ...out])].filter((t) => !inText.includes(t)).slice(0, 30);
+    const next = [...new Set([...tags, ...out])]
+      .filter((t) => !inText.includes(t))
+      .slice(0, Math.max(0, max - inText.length));
     setTags(next);
   };
   const suggestions = [...new Set([...(mine ?? []), ...(trending ?? []).map((t) => t.tag)])]
@@ -1714,7 +1783,9 @@ function HashtagEditor({
       <div className="flex items-center gap-2">
         <Hash className="size-4 text-text-muted" />
         <span className="text-label text-text">Hashtags</span>
-        <span className="ml-auto text-meta text-text-subtle">{all.length}/30</span>
+        <span className="ml-auto text-meta text-text-subtle">
+          {all.length}/{max}
+        </span>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {inText.map((t) => (
@@ -2000,4 +2071,27 @@ function PeoplePicker({ value, onChange }: { value: string[]; onChange: (v: stri
       </div>
     </div>
   );
+}
+
+/** "JPEG, PNG · up to 25 MB" for the drop area, from the admin rules. */
+function fileHint(policy: ContentPolicy, format: PostFormat): string {
+  const kinds = (
+    format === 'document'
+      ? ['document']
+      : format === 'audio'
+        ? ['audio']
+        : format === 'video'
+          ? ['video']
+          : format === 'carousel'
+            ? ['image', 'video']
+            : ['image']
+  ) as (keyof ContentPolicy['fileTypes'])[];
+  return kinds
+    .map((k) => {
+      const types = POST_FILE_TYPES[k]
+        .filter((t) => policy.fileTypes[k].includes(t.id))
+        .map((t) => t.label);
+      return `${types.join(', ')} · up to ${policy.fileMb[k]} MB`;
+    })
+    .join(' · ');
 }

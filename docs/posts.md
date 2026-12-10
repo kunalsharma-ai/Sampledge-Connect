@@ -4,7 +4,7 @@ Posts, reels, carousels, articles and more on SampConnect Network profiles, with
 studio, a feed and a **My content** manager. Built as phase 1 of Kunal's "Universal Content
 Studio" brief. Part 2 adds the publishing calendar, the media editor, feed layouts (list, grid,
 reels), profile post tabs and sharing a post to your story. Part 3 adds admin controls in the
-database.
+database (see Admin controls).
 
 Available in **both accounts**. Posts belong to the SampConnect Network profile:
 
@@ -132,6 +132,41 @@ to another day on the web (or _Move_ on the phone) to reschedule it. A scheduled
   Posts, Photos, Videos, Reels, Articles, Events (`POST_TABS`). Empty tabs are hidden; private
   accounts you don't follow show a lock.
 - `GET feed`, `GET discover`, `GET tags/:tag` and `GET by/:userId` take `?tab=` with those ids.
+
+## Admin controls
+
+Platform admins with `content.manage` (super admins, platform admins and moderators) set the
+Content Studio rules in the super admin console's **Content** tab. They are stored in the
+database (`platform_settings` `content`, migration `073-content-policy`), enforced by the API, and
+read by the studio on web and phone (`GET /v1/network/posts/policy`), so pickers, hints and
+checks match the server. Changes are audited and open studios update live.
+
+| Rule            | Default                          | Range                                   |
+| --------------- | -------------------------------- | --------------------------------------- |
+| Formats         | all 12 on                        | at least one; existing posts stay       |
+| Caption length  | 3,000 characters                 | 100 to 10,000                           |
+| Article length  | 40,000 characters                | 1,000 to 100,000                        |
+| Photos per post | 10                               | 2 to 20                                 |
+| Hashtags        | 30 (caption and extra together)  | 0 to 60                                 |
+| File types      | all (JPEG, PNG, WebP, GIF, ...)  | per kind: pictures, videos, audio, docs |
+| Largest file    | 25 / 500 / 100 / 50 MB           | pictures, videos, audio, documents      |
+| Reels           | 90 seconds                       | 15 to 180 seconds                       |
+| Videos, audio   | no limit                         | 1 minute to 6 hours                     |
+| Scheduling      | on, 365 days ahead, 200 per user | off, or up to 730 days and 1,000 posts  |
+| Share to story  | on                               | on or off                               |
+| Retention       | keep drafts and archived posts   | remove after 30 days to 2 years         |
+
+- Files are checked when the upload starts and again when the post is published. Videos longer
+  than the limit can be trimmed in the studio, which opens the editor on them.
+- A scheduled post whose format was turned off (or whose files no longer fit the rules) fails at
+  its time, and the author is notified.
+- Retention runs hourly: drafts (and failed posts) not edited for the window, and posts archived
+  for longer than it, are deleted with their comments, reactions and files.
+- Each organization can also turn posting off for its members in Administration → SampConnect
+  Network (_Posts, reels and articles_, `NetworkPolicy.allowPosts`). Their drafts still save.
+- API: `GET/PUT /v1/platform/content-policy` (super admin), `GET /v1/network/posts/policy`
+  (anyone posting). Contracts: `packages/contracts/src/content-policy.ts`. Tests:
+  `apps/api/test/posts-admin.test.ts`.
 
 ## My content
 

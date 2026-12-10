@@ -1,6 +1,8 @@
 'use client';
 import * as React from 'react';
 import {
+  DEFAULT_CONTENT_POLICY,
+  type PostingRules,
   uuidv7,
   type FeedItem,
   type FeedPage,
@@ -22,6 +24,15 @@ import { imageSize, putBytes } from './uploads';
  */
 
 export const POSTS = '/v1/network/posts';
+
+/**
+ * The Content Studio rules that apply to you (admin controls, docs/posts.md): formats,
+ * limits, file types, lengths, scheduling, stories. Defaults until loaded; live on change.
+ */
+export function usePostingRules(): PostingRules {
+  const { data } = useNet<PostingRules>(`${POSTS}/policy`, ['posts']);
+  return data ?? { policy: DEFAULT_CONTENT_POLICY, canPost: true, reason: null };
+}
 
 /** A paged list: the first page is cached; "Load more" pages are fetched on demand. */
 export function usePostPages<P extends { nextBefore: string | null }>(

@@ -29,6 +29,8 @@ export const PLATFORM_PERMISSIONS = [
   'admins.manage',
   'permissions.manage',
   'activity.view',
+  /** Content Studio rules: post formats, limits, file types, durations, scheduling, retention. */
+  'content.manage',
 ] as const;
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
 
@@ -40,7 +42,7 @@ const ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermission[]> = {
   ),
   billing: ['overview.view', 'orgs.view', 'billing.manage'],
   support: ['overview.view', 'orgs.view', 'support.view', 'audit.view', 'activity.view'],
-  moderator: ['overview.view', 'moderation'],
+  moderator: ['overview.view', 'moderation', 'content.manage'],
 };
 
 export const PLATFORM_ROLE_INFO: Record<PlatformRole, { label: string; description: string }> = {
@@ -64,7 +66,8 @@ export const PLATFORM_ROLE_INFO: Record<PlatformRole, { label: string; descripti
   },
   moderator: {
     label: 'Moderator',
-    description: 'Reported content and suspensions on SampConnect Network.',
+    description:
+      'Reported content, suspensions and the Content Studio rules on SampConnect Network.',
   },
 };
 
@@ -354,6 +357,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.org_password_reset_forced': 'Forced a password reset',
   'platform.activity_retention_changed': 'Changed how long activity is kept',
   'platform.activity_exported': 'Exported activity',
+  'platform.moderation_content_policy': 'Changed the Content Studio rules',
 };
 
 export function platformAuditLabel(action: string): string {
@@ -384,7 +388,7 @@ export const PLATFORM_AUDIT_AREA_PATTERNS: Record<PlatformAuditArea, RegExp> = {
 
 /** Realtime, to every platform admin: refetch that area of the console. */
 export interface PlatformChangedEvent {
-  area: 'orgs' | 'admins' | 'billing' | 'audit' | 'me' | 'permissions' | 'activity';
+  area: 'orgs' | 'admins' | 'billing' | 'audit' | 'me' | 'permissions' | 'activity' | 'content';
   tenantId?: string;
 }
 

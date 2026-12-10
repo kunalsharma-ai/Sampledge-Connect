@@ -416,6 +416,8 @@ export const NetworkPolicySchema = z.object({
   allowCommunities: z.boolean(),
   /** Members may post status updates. */
   allowStatus: z.boolean(),
+  /** Members may publish posts, reels and articles (docs/posts.md). */
+  allowPosts: z.boolean().default(true),
 });
 export type NetworkPolicy = z.infer<typeof NetworkPolicySchema>;
 
@@ -426,6 +428,7 @@ export const DEFAULT_NETWORK_POLICY: NetworkPolicy = {
   allowPersonalAccounts: true,
   allowCommunities: true,
   allowStatus: true,
+  allowPosts: true,
 };
 
 /** GET /v1/admin/network: the policy plus a usage summary (no message content). */

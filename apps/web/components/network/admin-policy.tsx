@@ -186,6 +186,16 @@ export function NetworkPolicyTab() {
                 onChange={(v) => set('allowStatus', v)}
               />
             </Row>
+            <Row
+              title="Posts, reels and articles"
+              detail="Members can publish and schedule posts. Drafts still save when this is off."
+            >
+              <Switch
+                label="Allow posts"
+                checked={draft.allowPosts}
+                onChange={(v) => set('allowPosts', v)}
+              />
+            </Row>
           </>
         ) : null}
       </section>
