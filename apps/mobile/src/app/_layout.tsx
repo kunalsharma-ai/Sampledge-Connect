@@ -25,6 +25,8 @@ import { ROUTE_HELP } from '../lib/featureHelpRoutes';
 import { AppProvider, useApp } from '../state/AppProvider';
 import { fonts } from '../theme/themes';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
+import { AppLockProvider } from '../ui/AppLock';
+import { BootSplash } from '../ui/BootSplash';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -50,7 +52,7 @@ function RootStack() {
   if (!ready) return null;
 
   return (
-    <>
+    <AppLockProvider active={signedIn}>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
       <BrandingSync />
       <Stack
@@ -76,6 +78,8 @@ function RootStack() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="conversation/[id]" options={{ title: '' }} />
           <Stack.Screen name="search" options={{ title: 'Search', presentation: 'modal' }} />
+          <Stack.Screen name="your-day" options={{ title: 'Your day' }} />
+          <Stack.Screen name="settings/security" options={{ title: 'Privacy and security' }} />
           <Stack.Screen name="settings/appearance" options={{ title: 'Appearance' }} />
           <Stack.Screen name="settings/storage" options={{ title: 'Offline & storage' }} />
           <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
@@ -213,7 +217,8 @@ function RootStack() {
           <WelcomeGreeting />
         </>
       ) : null}
-    </>
+      <BootSplash />
+    </AppLockProvider>
   );
 }
 

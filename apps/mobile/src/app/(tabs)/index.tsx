@@ -1,514 +1,495 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import type { ConnectionRequest, MyNetworkProfile } from '@sampledge/contracts';
+import { SECTION_COLORS, type SectionId } from '@sampledge/design-tokens';
+import { router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Button } from '../../components/Button';
-import { ConnectivityBanner, ConnectivityDot } from '../../components/Connectivity';
-import { ConversationRow, relativeTime } from '../../components/ConversationRow';
-import { Glass } from '../../components/Glass';
-import { NetworkHome } from '../../components/NetworkHome';
-import { MeetingRow } from '../../components/MeetingBits';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { PersonAvatar } from '../../components/Avatar';
+import { ConnectivityBanner } from '../../components/Connectivity';
+import { relativeTime } from '../../components/ConversationRow';
 import { Screen } from '../../components/Screen';
-import { ConversationSkeleton } from '../../components/Skeleton';
+import { StatusStrip } from '../../components/StatusStrip';
 import { Text } from '../../components/Text';
-import { TaskRow } from '../../components/WorkRows';
-import type { LocalNotification } from '../../db/store';
-import type { LocalApproval, LocalTask } from '../../db/work';
+import type { LocalConversation, LocalNotification } from '../../db/store';
 import { isUnjoinedChannel } from '../../lib/access';
-import { homeSummaryParts, sortMyTasks, waitingOnMe } from '../../lib/home';
-import { formatMoney, isOverdue } from '../../lib/work';
+import { createActionsFor, openCreateSheet } from '../../lib/createActions';
+import { withPendingRequests } from '../../lib/network';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import {
   conversationTitle,
-  useCalls,
   useConversations,
   useMeetings,
   useNotifications,
   useNow,
   usePeople,
-  useWorkList,
 } from '../../state/hooks';
-import { useInNetwork } from '../../state/useNetwork';
-import { radius, space } from '../../theme/themes';
+import { useInNetwork, useNet, useNetPending } from '../../state/useNetwork';
+import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
-import { FeatureHelp } from '../../components/FeatureHelp';
-import type { SectionId } from '@sampledge/design-tokens';
-import {
-  DashSection,
-  HomeHero,
-  QuickChip,
-  SectionIcon,
-  Segments,
-  StatTile,
-} from '../../components/home/Dashboard';
+import { AppHeader, HeaderButton } from '../../ui/AppHeader';
+import { EmptyState } from '../../ui/EmptyState';
+import { FeedAction, FeedCard } from '../../ui/FeedCard';
+import { GradientIcon } from '../../ui/GradientIcon';
+import { PressableScale } from '../../ui/PressableScale';
+import { Rise } from '../../components/home/Dashboard';
 
-/** Home: your organization's day, or SampConnect Network when that space is showing. */
-export default function HomeTab() {
-  return useInNetwork() ? <NetworkHome /> : <Home />;
-}
+type FeedItem =
+  | { kind: 'note'; at: string; note: LocalNotification }
+  | { kind: 'chat'; at: string; conv: LocalConversation };
 
-function Home() {
-  const { theme, org } = useTheme();
+const VERB: Record<LocalNotification['kind'], string> = {
+  mention: 'mentioned you',
+  reply: 'replied to you',
+  task: 'gave you a task',
+  approval: 'needs your approval',
+  alert: 'posted an update',
+};
+
+/**
+ * Home: a social feed built for the phone. Stories along the top, a "What's happening?"
+ * prompt, a one-line summary of your day, then compact cards for what is new for you.
+ */
+export default function HomeFeed() {
+  const { theme } = useTheme();
   const c = theme.colors;
-  const { session, sessionState, engineState } = useApp();
+  const { session, sessionState, engineState, space: where } = useApp();
   const { engine, selfId } = useWorkspace();
-  const { conversations, loading } = useConversations();
+  const network = useInNetwork();
+  const demo = sessionState === 'demo';
   const nameOf = usePeople();
+  const { conversations } = useConversations();
   const notes = useNotifications();
-  const firstName = session?.user.displayName.split(' ')[0];
-  const workspaceName =
-    sessionState === 'demo'
-      ? 'Demo workspace'
-      : (org?.organizationName ?? session?.tenant.name ?? 'Workspace');
   const now = useNow();
-  const calls = useCalls();
+  const pending = useNetPending();
+  const me = useNet<MyNetworkProfile>(demo ? null : '/v1/network/me');
+  const req = useNet<{ incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] }>(
+    network ? '/v1/network/requests' : null,
+  );
+  const incoming = req.data ? withPendingRequests(req.data, pending).incoming : [];
   const win = useMemo(
     () => ({
       from: new Date(Date.now() - 60 * 60_000).toISOString(),
-      to: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      to: new Date(Date.now() + 86_400_000).toISOString(),
     }),
     [],
   );
   const { meetings } = useMeetings(win.from, win.to);
-  const tasks = useWorkList<LocalTask>(
-    (fresh) => engine.listTasks({ scope: 'mine', status: 'active' }, { fresh }),
-    [],
-  );
-  const approvals = useWorkList<LocalApproval>(
-    (fresh) => engine.listApprovals({ scope: 'to_decide', status: 'pending' }, { fresh }),
-    [],
-  );
-  const [busy, setBusy] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const unreadConvs = conversations.filter((x) => x.unread > 0 && !isUnjoinedChannel(x));
+  const joined = conversations.filter((x) => !isUnjoinedChannel(x));
+  const unreadConvs = joined.filter((x) => x.unread > 0);
   const unread = unreadConvs.reduce((n, x) => n + x.unread, 0);
-  const forYou = notes.items.filter((n) => !n.readAt);
-  const upcoming = meetings.filter((m) => m.status === 'scheduled' && Date.parse(m.endsAt) > now);
-  const today = upcoming.filter(
-    (m) => new Date(m.startsAt).toDateString() === new Date(now).toDateString(),
-  );
-  const myTasks = tasks.items ? sortMyTasks(tasks.items, now) : null;
-  const overdue = myTasks?.filter((t) => isOverdue(t, now)).length ?? 0;
-  const waiting = approvals.items ? waitingOnMe(approvals.items, selfId) : null;
-  const offline = engineState?.connectivity === 'offline';
-  const [convTab, setConvTab] = useState<'direct' | 'channels'>('direct');
-  const isDirect = (x: (typeof conversations)[number]) => x.kind === 'dm' || x.kind === 'group';
-  const directUnread = unreadConvs.filter(isDirect);
-  const channelUnread = unreadConvs.filter((x) => !isDirect(x));
-  const shownConvs = convTab === 'direct' ? directUnread : channelUnread;
-  const recentNotes = notes.items.slice(0, 6);
-  const pending = engineState?.pending ?? 0;
-
-  const where = (id: string | null) => {
-    if (!id) return 'No conversation';
+  const forYou = notes.items.filter((n) => !n.readAt).length;
+  const meetingsToday = network
+    ? 0
+    : meetings.filter(
+        (m) =>
+          m.status === 'scheduled' &&
+          Date.parse(m.endsAt) > now &&
+          new Date(m.startsAt).toDateString() === new Date(now).toDateString(),
+      ).length;
+  const titleOf = (id: string) => {
     const conv = conversations.find((x) => x.conversationId === id);
-    return conv ? conversationTitle(conv, nameOf, selfId) : 'A conversation';
+    return conv ? conversationTitle(conv, nameOf, selfId) : 'a conversation';
   };
-  const openConversation = (id: string, focus?: string) =>
-    router.push({ pathname: '/conversation/[id]', params: { id, ...(focus ? { focus } : {}) } });
-  const step = async (key: string, run: () => Promise<unknown>) => {
-    setBusy(key);
+
+  // Notifications and conversations with new messages, newest first, one card each.
+  const feed = useMemo<FeedItem[]>(() => {
+    const noted = new Set(notes.items.filter((n) => !n.readAt).map((n) => n.conversationId));
+    const items: FeedItem[] = [
+      ...notes.items.slice(0, 20).map((n) => ({ kind: 'note' as const, at: n.createdAt, note: n })),
+      ...unreadConvs
+        .filter((x) => !noted.has(x.conversationId) && x.lastMessageAt)
+        .map((x) => ({ kind: 'chat' as const, at: x.lastMessageAt!, conv: x })),
+    ];
+    return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);
+  }, [notes.items, unreadConvs]);
+
+  const name = demo ? 'Demo user' : (me.data?.displayName ?? session?.user.displayName ?? 'You');
+  const quick = createActionsFor(where, demo).filter((a) => a.quick);
+  const openChat = (id: string) => router.push({ pathname: '/conversation/[id]', params: { id } });
+  const refresh = async () => {
+    setRefreshing(true);
     try {
-      await run();
+      await Promise.all([engine.refreshNotifications(), req.reload(), me.reload()]);
+    } catch {
+      // Offline: the cached feed stays.
     } finally {
-      setBusy(null);
+      setRefreshing(false);
     }
   };
 
-  return (
-    <Screen>
-      <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
-        <HomeHero
-          name={session?.user.displayName ?? 'there'}
-          userId={selfId}
-          context={`${new Date(now).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })} · ${workspaceName}`}
-          summary={homeSummaryParts({
-            unread,
-            forYou: forYou.length,
-            meetingsToday: today.length,
-            approvals: waiting?.length ?? 0,
-          })}
-          right={
-            <View style={{ alignItems: 'center', gap: space.sm }}>
-              {org?.logo && sessionState !== 'demo' ? (
-                <Image
-                  source={{ uri: org.logo }}
-                  style={styles.orgLogo}
-                  resizeMode="contain"
-                  accessibilityLabel={`${org.displayName} logo`}
-                />
-              ) : (
-                <ConnectivityDot />
-              )}
-              <FeatureHelp id="home" size={22} />
+  const day: {
+    key: string;
+    section: SectionId;
+    icon: keyof typeof Ionicons.glyphMap;
+    n: number;
+    label: string;
+    href: Href;
+  }[] = [
+    {
+      key: 'unread',
+      section: 'messages',
+      icon: 'chatbubbles',
+      n: unread,
+      label: 'Unread',
+      href: '/messages',
+    },
+    {
+      key: 'you',
+      section: 'notifications',
+      icon: 'at',
+      n: forYou,
+      label: 'For you',
+      href: '/activity',
+    },
+    ...(network
+      ? [
+          {
+            key: 'req',
+            section: 'network' as const,
+            icon: 'person-add' as const,
+            n: incoming.length,
+            label: 'Requests',
+            href: '/people' as Href,
+          },
+        ]
+      : [
+          {
+            key: 'meet',
+            section: 'meetings' as const,
+            icon: 'videocam' as const,
+            n: meetingsToday,
+            label: 'Meetings today',
+            href: '/meetings' as Href,
+          },
+        ]),
+  ];
+
+  const header = (
+    <View style={{ gap: space.md }}>
+      <ConnectivityBanner />
+      {!demo ? (
+        <Rise index={0}>
+          <View style={[styles.stories, { borderBottomColor: c.border }]}>
+            <StatusStrip me={me.data ?? null} />
+          </View>
+        </Rise>
+      ) : null}
+
+      <Rise index={1} style={{ paddingHorizontal: space.lg }}>
+        <View style={[styles.compose, { backgroundColor: c.surface, borderColor: c.border }]}>
+          <PressableScale
+            onPress={openCreateSheet}
+            scaleTo={0.98}
+            accessibilityRole="button"
+            accessibilityLabel="Create. What's happening? Share something with your network"
+            style={styles.composeRow}
+          >
+            <PersonAvatar userId={selfId} name={name} size={40} />
+            <View style={[styles.composeField, { backgroundColor: c.surfaceSunken }]}>
+              <Text tone="subtle" numberOfLines={1}>
+                What's happening? Share with your network…
+              </Text>
             </View>
-          }
-        >
+          </PressableScale>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: space.sm }}
+            contentContainerStyle={styles.chips}
           >
-            <QuickChip
-              primary
-              icon="create-outline"
-              label="New message"
-              onPress={() => router.push('/new-conversation')}
-            />
-            <QuickChip
-              icon="calendar-outline"
-              label="Schedule"
-              onPress={() => router.push('/meetings/new')}
-            />
-            <QuickChip
-              icon="checkbox-outline"
-              label="New task"
-              onPress={() => router.push('/task/new')}
-            />
-            <QuickChip
-              icon="happy-outline"
-              label="Set status"
-              onPress={() => router.push('/settings/status')}
-            />
-            <QuickChip icon="search" label="Search" onPress={() => router.push('/search')} />
+            {quick.map((a) => (
+              <PressableScale
+                key={a.id}
+                onPress={() => router.push(a.href as Href)}
+                haptic
+                accessibilityRole="button"
+                accessibilityLabel={a.title}
+                style={[
+                  styles.chip,
+                  { backgroundColor: alpha(SECTION_COLORS[a.section].from, 0.1) },
+                ]}
+              >
+                <Ionicons name={a.icon} size={16} color={SECTION_COLORS[a.section].from} />
+                <Text variant="label">{a.title}</Text>
+              </PressableScale>
+            ))}
+            <PressableScale
+              onPress={openCreateSheet}
+              accessibilityRole="button"
+              accessibilityLabel="More ways to create"
+              style={[styles.chip, { backgroundColor: c.surfaceSunken }]}
+            >
+              <Ionicons name="apps-outline" size={16} color={c.textMuted} />
+              <Text variant="label" tone="muted">
+                More
+              </Text>
+            </PressableScale>
           </ScrollView>
-        </HomeHero>
-        <ConnectivityBanner />
-
-        <View style={styles.stats}>
-          <StatTile
-            index={0}
-            section="messages"
-            icon="chatbubble-ellipses"
-            label="Unread"
-            value={unread}
-            sub={unreadConvs.length ? `in ${unreadConvs.length} chats` : 'All read'}
-            onPress={() => router.push('/messages')}
-          />
-          <StatTile
-            index={1}
-            section="notifications"
-            icon="notifications"
-            label="For you"
-            value={forYou.length}
-            sub={forYou.length ? 'new' : 'None new'}
-            onPress={() => router.push('/activity')}
-          />
         </View>
-        <View style={[styles.stats, { marginTop: space.md }]}>
-          <StatTile
-            index={2}
-            section="meetings"
-            icon="calendar"
-            label="Meetings today"
-            value={today.length}
-            sub={upcoming.length ? `${upcoming.length} this week` : 'Nothing scheduled'}
-            onPress={() => router.push('/meetings')}
-          />
-          <StatTile
-            index={3}
-            section="tasks"
-            icon="checkbox"
-            label="My tasks"
-            value={myTasks ? myTasks.length : null}
-            sub={
-              overdue
-                ? `${overdue} overdue`
-                : waiting?.length
-                  ? `${waiting.length} approvals waiting`
-                  : 'None overdue'
-            }
-            danger={overdue > 0}
-            onPress={() => router.push('/tasks')}
-          />
-        </View>
-        {pending || offline ? (
-          <Text variant="meta" tone="subtle" style={styles.syncNote}>
-            {offline ? 'Offline: showing what is saved on this phone. ' : ''}
-            {pending ? `${pending} change${pending === 1 ? '' : 's'} waiting to send.` : ''}
-          </Text>
-        ) : null}
+      </Rise>
 
-        <DashSection
-          index={4}
-          section="messages"
-          icon="chatbubbles"
-          title="Catch up"
-          count={unread}
-          action="Messages"
-          onAction={() => router.push('/messages')}
+      <Rise index={2}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.dayRow}
         >
-          <Glass style={styles.card}>
-            <Segments
-              value={convTab}
-              onChange={setConvTab}
-              options={[
-                {
-                  id: 'direct',
-                  label: `People${directUnread.length ? ` · ${directUnread.length}` : ''}`,
-                },
-                {
-                  id: 'channels',
-                  label: `Channels${channelUnread.length ? ` · ${channelUnread.length}` : ''}`,
-                },
-              ]}
-            />
-            {loading ? (
-              <ConversationSkeleton />
-            ) : shownConvs.length === 0 ? (
-              <Empty
-                text={convTab === 'direct' ? 'No unread chats with people.' : 'No unread channels.'}
+          {day.map((d) => (
+            <PressableScale
+              key={d.key}
+              onPress={() => router.push(d.href)}
+              accessibilityRole="button"
+              accessibilityLabel={`${d.label}: ${d.n}`}
+              style={[styles.dayChip, { backgroundColor: c.surface, borderColor: c.border }]}
+            >
+              <GradientIcon section={d.section} icon={d.icon} size={30} />
+              <View>
+                <Text variant="heading" style={{ fontVariant: ['tabular-nums'] }}>
+                  {d.n}
+                </Text>
+                <Text variant="meta" tone="muted" numberOfLines={1}>
+                  {d.label}
+                </Text>
+              </View>
+            </PressableScale>
+          ))}
+          <PressableScale
+            onPress={() => router.push('/your-day')}
+            accessibilityRole="button"
+            accessibilityLabel="Open your day"
+            style={[
+              styles.dayChip,
+              { backgroundColor: alpha(c.accent, 0.1), borderColor: alpha(c.accent, 0.3) },
+            ]}
+          >
+            <Ionicons name="sunny-outline" size={22} color={c.accent} />
+            <Text variant="label" tone="accent">
+              Your day
+            </Text>
+            <Ionicons name="chevron-forward" size={14} color={c.accent} />
+          </PressableScale>
+        </ScrollView>
+      </Rise>
+
+      {network && incoming.length ? (
+        <View style={{ paddingHorizontal: space.lg }}>
+          <FeedCard
+            avatar={<GradientIcon section="network" icon="person-add" size={40} />}
+            title={`${incoming.length} connection request${incoming.length === 1 ? '' : 's'}`}
+            meta={incoming
+              .slice(0, 3)
+              .map((r) => r.person.displayName)
+              .join(', ')}
+            unread
+            onPress={() => router.push('/people')}
+            actions={
+              <FeedAction
+                icon="people-outline"
+                label="Review"
+                onPress={() => router.push('/people')}
+                active
               />
-            ) : (
-              shownConvs
-                .slice(0, 5)
-                .map((x) => (
-                  <ConversationRow key={x.conversationId} c={x} nameOf={nameOf} selfId={selfId} />
-                ))
-            )}
-          </Glass>
-        </DashSection>
+            }
+          />
+        </View>
+      ) : null}
 
-        <DashSection
-          index={5}
-          section="notifications"
-          icon="pulse"
-          title="Activity"
-          count={forYou.length}
-          action="All"
-          onAction={() => router.push('/activity')}
+      {feed.length ? (
+        <Text
+          variant="overline"
+          tone="subtle"
+          style={{ paddingHorizontal: space.lg, marginTop: space.xs }}
         >
-          <Glass style={styles.card}>
-            {recentNotes.length === 0 ? (
-              <Empty text="No activity yet today." />
-            ) : (
-              recentNotes.map((n) => (
-                <Pressable
-                  key={n.notificationId}
-                  onPress={() => {
-                    void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
-                    if (n.conversationId) openConversation(n.conversationId, n.messageId);
-                    else router.push('/activity');
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${nameOf(n.actorId)} ${VERB[n.kind] ?? 'notified you'}${n.conversationId ? ` in ${where(n.conversationId)}` : ''}: ${n.preview}`}
-                  style={styles.noteRow}
-                >
-                  <SectionIcon
-                    section={NOTE_SECTION[n.kind] ?? 'notifications'}
-                    icon={NOTE_ICON[n.kind] ?? 'notifications'}
-                    size={34}
+          New for you
+        </Text>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <Screen>
+      <AppHeader
+        brand
+        right={
+          <>
+            <HeaderButton icon="search" label="Search" onPress={() => router.push('/search')} />
+            <HeaderButton
+              icon="paper-plane-outline"
+              label="Chats"
+              count={unread}
+              onPress={() => router.push('/messages')}
+            />
+          </>
+        }
+      />
+      <FlatList
+        data={feed}
+        keyExtractor={(x) =>
+          x.kind === 'note' ? `n:${x.note.notificationId}` : `c:${x.conv.conversationId}`
+        }
+        ListHeaderComponent={header}
+        contentContainerStyle={{ gap: space.md, paddingBottom: 120 }}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.accent} />
+        }
+        initialNumToRender={6}
+        windowSize={7}
+        removeClippedSubviews
+        renderItem={({ item, index }) => (
+          <Rise index={Math.min(index, 6) + 3} style={{ paddingHorizontal: space.lg }}>
+            {item.kind === 'note' ? (
+              <FeedCard
+                avatar={
+                  <PersonAvatar
+                    userId={item.note.actorId}
+                    name={nameOf(item.note.actorId)}
+                    size={40}
                   />
-                  <View style={{ flex: 1, gap: 1 }}>
-                    <Text variant="label" numberOfLines={1}>
-                      {nameOf(n.actorId)}
-                      <Text variant="label" tone="muted">
-                        {' '}
-                        {VERB[n.kind] ?? 'notified you'}
-                        {n.conversationId ? ` in ${where(n.conversationId)}` : ''}
-                      </Text>
-                    </Text>
-                    <Text variant="meta" tone="muted" numberOfLines={2}>
-                      {n.preview}
-                    </Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                    <Text variant="meta" tone="subtle">
-                      {relativeTime(n.createdAt)}
-                    </Text>
-                    {!n.readAt ? (
-                      <View
-                        style={[styles.dot, { backgroundColor: c.accent }]}
-                        accessibilityLabel="New"
+                }
+                tag={{
+                  icon:
+                    item.note.kind === 'mention'
+                      ? 'at'
+                      : item.note.kind === 'reply'
+                        ? 'arrow-undo'
+                        : 'flash',
+                  color: SECTION_COLORS.notifications.from,
+                }}
+                title={nameOf(item.note.actorId)}
+                verb={VERB[item.note.kind]}
+                meta={`in ${titleOf(item.note.conversationId)} · ${relativeTime(item.note.createdAt)}`}
+                body={item.note.preview}
+                unread={!item.note.readAt}
+                onPress={() => {
+                  if (!item.note.readAt)
+                    void engine.markNotificationsRead({
+                      notificationIds: [item.note.notificationId],
+                    });
+                  openChat(item.note.conversationId);
+                }}
+                actions={
+                  <>
+                    <FeedAction
+                      icon="arrow-undo-outline"
+                      label="Reply"
+                      onPress={() => openChat(item.note.conversationId)}
+                    />
+                    {!item.note.readAt ? (
+                      <FeedAction
+                        icon="checkmark-done-outline"
+                        label="Mark read"
+                        onPress={() =>
+                          void engine.markNotificationsRead({
+                            notificationIds: [item.note.notificationId],
+                          })
+                        }
                       />
                     ) : null}
-                  </View>
-                </Pressable>
-              ))
-            )}
-          </Glass>
-        </DashSection>
-
-        <DashSection
-          index={6}
-          section="meetings"
-          icon="calendar"
-          title="Coming up"
-          action="Meetings"
-          onAction={() => router.push('/meetings')}
-        >
-          {upcoming.length === 0 ? (
-            <Glass style={styles.card}>
-              <Empty text="No meetings in the next 7 days." />
-            </Glass>
-          ) : (
-            <View style={{ paddingHorizontal: space.lg, gap: space.sm }}>
-              {upcoming.slice(0, 3).map((m) => (
-                <MeetingRow
-                  key={m.meetingId}
-                  m={m}
-                  now={now}
-                  nameOf={nameOf}
-                  canJoin={!!calls.config?.enabled}
-                />
-              ))}
-            </View>
-          )}
-        </DashSection>
-
-        <DashSection
-          index={7}
-          section="tasks"
-          icon="checkbox"
-          title="My tasks"
-          count={myTasks?.length}
-          action="All tasks"
-          onAction={() => router.push('/tasks')}
-        >
-          {myTasks === null ? (
-            <ActivityIndicator color={c.accent} />
-          ) : myTasks.length === 0 ? (
-            <Glass style={styles.card}>
-              <Empty text="No open tasks assigned to you." />
-            </Glass>
-          ) : (
-            <View style={{ paddingHorizontal: space.lg, gap: space.sm }}>
-              {myTasks.slice(0, 4).map((t) => (
-                <TaskRow
-                  key={t.taskId}
-                  task={t}
-                  context={where(t.conversationId)}
-                  busy={busy === t.taskId}
-                  onOpen={() => router.push({ pathname: '/task/[id]', params: { id: t.taskId } })}
-                  onToggleDone={() =>
-                    void step(t.taskId, () => engine.updateTask(t.taskId, { status: 'done' }))
-                  }
-                />
-              ))}
-            </View>
-          )}
-        </DashSection>
-
-        <DashSection
-          index={8}
-          section="approvals"
-          icon="shield-checkmark"
-          title="Waiting on you"
-          count={waiting?.length}
-        >
-          {waiting === null ? (
-            <ActivityIndicator color={c.accent} />
-          ) : waiting.length === 0 ? (
-            <Glass style={styles.card}>
-              <Empty text="No approvals waiting on your decision." />
-            </Glass>
-          ) : (
-            <View style={{ paddingHorizontal: space.lg, gap: space.sm }}>
-              {waiting.slice(0, 3).map((a) => (
-                <Glass key={a.approvalId} style={{ padding: space.md, gap: space.sm }}>
-                  <Pressable
-                    onPress={() =>
-                      router.push({ pathname: '/approval/[id]', params: { id: a.approvalId } })
+                  </>
+                }
+              />
+            ) : (
+              <FeedCard
+                avatar={
+                  <PersonAvatar
+                    userId={
+                      item.conv.kind === 'dm' ? item.conv.memberIds.find((m) => m !== selfId) : null
                     }
-                    accessibilityRole="button"
-                    accessibilityLabel={`Open approval ${a.title}`}
-                  >
-                    <Text variant="bodyStrong" numberOfLines={1}>
-                      {a.title}
-                    </Text>
-                    <Text variant="meta" tone="muted" numberOfLines={1}>
-                      From {nameOf(a.requesterId)}
-                      {a.amount ? ` · ${formatMoney(a.amount)}` : ''}
-                      {a.conversationId ? ` · ${where(a.conversationId)}` : ''}
-                    </Text>
-                  </Pressable>
-                  <View style={{ flexDirection: 'row', gap: space.sm }}>
-                    <Button
-                      title="Approve"
-                      icon="checkmark"
-                      busy={busy === a.approvalId}
-                      onPress={() =>
-                        void step(a.approvalId, () =>
-                          engine.decideApproval(a.approvalId, { decision: 'approve', comment: '' }),
-                        )
-                      }
-                      accessibilityLabel={`Approve ${a.title}`}
-                      style={{ flex: 1 }}
-                    />
-                    <Button
-                      title="Reject"
-                      icon="close"
-                      kind="quiet"
-                      disabled={busy === a.approvalId}
-                      onPress={() =>
-                        void step(a.approvalId, () =>
-                          engine.decideApproval(a.approvalId, { decision: 'reject', comment: '' }),
-                        )
-                      }
-                      accessibilityLabel={`Reject ${a.title}`}
-                      style={{ flex: 1 }}
-                    />
-                  </View>
-                </Glass>
-              ))}
-            </View>
-          )}
-        </DashSection>
-      </ScrollView>
+                    name={conversationTitle(item.conv, nameOf, selfId)}
+                    size={40}
+                  />
+                }
+                tag={{ icon: 'chatbubble', color: SECTION_COLORS.messages.from }}
+                title={conversationTitle(item.conv, nameOf, selfId)}
+                verb={`· ${item.conv.unread} new`}
+                meta={relativeTime(item.conv.lastMessageAt)}
+                body={item.conv.lastPreview}
+                unread
+                onPress={() => openChat(item.conv.conversationId)}
+                actions={
+                  <FeedAction
+                    icon="chatbubble-outline"
+                    label="Open chat"
+                    onPress={() => openChat(item.conv.conversationId)}
+                  />
+                }
+              />
+            )}
+          </Rise>
+        )}
+        ListEmptyComponent={
+          <EmptyState
+            icon="sparkles"
+            title="You're all caught up"
+            body={
+              engineState?.connectivity === 'offline'
+                ? 'You are offline. New updates appear here when you reconnect.'
+                : 'Mentions, replies and new messages from your people show up here.'
+            }
+          >
+            <PressableScale
+              onPress={openCreateSheet}
+              accessibilityRole="button"
+              style={[styles.cta, { backgroundColor: c.accent }]}
+            >
+              <Ionicons name="add" size={18} color={c.onAccent} />
+              <Text variant="label" style={{ color: c.onAccent }}>
+                Create
+              </Text>
+            </PressableScale>
+          </EmptyState>
+        }
+      />
     </Screen>
   );
 }
 
-const NOTE_SECTION: Partial<Record<string, SectionId>> = {
-  mention: 'messages',
-  reply: 'messages',
-  task: 'tasks',
-  approval: 'approvals',
-  alert: 'notifications',
-};
-const NOTE_ICON: Partial<Record<string, keyof typeof Ionicons.glyphMap>> = {
-  mention: 'at',
-  reply: 'return-up-back',
-  task: 'checkbox',
-  approval: 'shield-checkmark',
-  alert: 'megaphone',
-  request: 'person-add',
-  connected: 'people',
-  follow: 'person-add',
-  message: 'chatbubble',
-};
-
-const VERB: Partial<Record<string, string>> = {
-  mention: 'mentioned you',
-  reply: 'replied',
-  task: 'gave you a task',
-  approval: 'needs your approval',
-  alert: 'posted an update',
-  request: 'wants to connect',
-  connected: 'accepted your request',
-  follow: 'followed you',
-  message: 'messaged you',
-};
-
-function Empty({ text }: { text: string }) {
-  return (
-    <Text tone="muted" style={{ padding: space.lg }}>
-      {text}
-    </Text>
-  );
-}
-
 const styles = StyleSheet.create({
-  orgLogo: { width: 22, height: 22, borderRadius: 5 },
-  stats: { flexDirection: 'row', gap: space.md, paddingHorizontal: space.lg, marginTop: space.sm },
-  card: { marginHorizontal: space.lg, paddingVertical: space.xs },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  syncNote: { paddingHorizontal: space.lg, marginTop: space.md },
-  noteRow: {
+  stories: {
+    paddingHorizontal: space.md,
+    paddingBottom: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  compose: {
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space.md,
+    gap: space.md,
+  },
+  composeRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  composeField: {
+    flex: 1,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    paddingHorizontal: space.md,
+  },
+  chips: { gap: space.sm },
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: 6,
+    paddingHorizontal: 12,
+    height: 32,
+    borderRadius: 16,
+  },
+  dayRow: { gap: space.sm, paddingHorizontal: space.lg },
+  dayChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  cta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 18,
+    height: 40,
+    borderRadius: 20,
   },
 });

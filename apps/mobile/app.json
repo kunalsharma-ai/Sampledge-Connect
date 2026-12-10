@@ -41,9 +41,9 @@
         {
           "image": "./assets/splash-icon.png",
           "imageWidth": 120,
-          "backgroundColor": "#F6F8FC",
+          "backgroundColor": "#1A35A8",
           "dark": {
-            "backgroundColor": "#080F1F"
+            "backgroundColor": "#1A35A8"
           }
         }
       ],
@@ -68,6 +68,12 @@
         {
           "cameraPermission": "SampConnect uses your camera for video calls and video messages.",
           "microphonePermission": "SampConnect uses your microphone for calls, voice messages and video messages."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "SampConnect uses Face ID to unlock the app when you turn on App lock."
         }
       ]
     ],
