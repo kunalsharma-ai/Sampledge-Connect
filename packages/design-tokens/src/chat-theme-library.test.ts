@@ -10,7 +10,7 @@ import {
 import { contrastRatio } from './color.js';
 import { THEME_IDS, getTheme } from './themes.js';
 
-const apps = THEME_IDS.filter((t) => t !== 'custom-brand').map(getTheme);
+const apps = THEME_IDS.filter((t) => t !== 'custom-brand').map((t) => getTheme(t));
 
 describe('chat theme library', () => {
   it('has artwork for every library theme', () => {
