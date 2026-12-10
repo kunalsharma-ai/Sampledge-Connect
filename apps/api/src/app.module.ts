@@ -12,6 +12,7 @@ import { SessionService } from './auth/session.service.js';
 import { MfaService } from './auth/mfa.service.js';
 import { AuthService } from './auth/auth.service.js';
 import { AuthController } from './auth/auth.controller.js';
+import { PasswordResetService } from './auth/password-reset.service.js';
 import { SsoController } from './auth/sso.controller.js';
 import { SsoService } from './auth/sso.service.js';
 import { BillingController, PlatformBillingController } from './billing/billing.controller.js';
@@ -236,6 +237,7 @@ export class AppModule {
         TokenService,
         SessionService,
         AuthService,
+        PasswordResetService,
         MfaService,
         SsoService,
         BillingService,

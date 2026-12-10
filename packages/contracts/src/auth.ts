@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DndScheduleSchema, UserStatusSchema } from './status.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { TenantRoleSchema } from './permissions.js';
+import { CountryCodeSchema, PhoneE164Schema } from './phone.js';
 
 export const TenantSlugSchema = z
   .string()
@@ -27,6 +28,10 @@ export const RegisterTenantRequestSchema = z.object({
   ownerName: z.string().trim().min(1).max(120),
   ownerEmail: Email,
   password: Password,
+  /** Mobile number in E.164 ("+919876543210"), from the country picker. */
+  ownerPhone: PhoneE164Schema.optional(),
+  /** ISO 3166-1 alpha-2 country, e.g. "IN". */
+  ownerCountry: CountryCodeSchema.optional(),
   device: DeviceInfoSchema,
 });
 export type RegisterTenantRequest = z.input<typeof RegisterTenantRequestSchema>;
@@ -67,6 +72,20 @@ export const ChangePasswordRequestSchema = z.object({
 });
 export type ChangePasswordRequest = z.input<typeof ChangePasswordRequestSchema>;
 
+/** POST /v1/auth/password/forgot: emails a reset link if the account exists (always 202). */
+export const ForgotPasswordRequestSchema = z.object({
+  tenantSlug: TenantSlugSchema,
+  email: Email,
+});
+export type ForgotPasswordRequest = z.input<typeof ForgotPasswordRequestSchema>;
+
+/** POST /v1/auth/password/reset: the one-time token from the emailed link and a new password. */
+export const ResetPasswordRequestSchema = z.object({
+  token: z.string().min(32).max(128),
+  newPassword: Password,
+});
+export type ResetPasswordRequest = z.input<typeof ResetPasswordRequestSchema>;
+
 /** POST /v1/users/:userId/password — they must choose their own at next sign-in. */
 export const ResetMemberPasswordSchema = z.object({ temporaryPassword: Password });
 export type ResetMemberPasswordRequest = z.input<typeof ResetMemberPasswordSchema>;
@@ -95,6 +114,8 @@ export const UserSummarySchema = z.object({
   avatarUrl: z.string().nullable().optional(),
   department: z.string().nullable().optional(),
   phone: z.string().nullable().optional(),
+  /** ISO 3166-1 alpha-2 country, e.g. "IN". */
+  country: z.string().nullable().optional(),
   bio: z.string().nullable().optional(),
   /** IANA time zone, e.g. "Asia/Kolkata". */
   timeZone: z.string().nullable().optional(),
@@ -127,6 +148,11 @@ export const UpdateProfileRequestSchema = z
       .trim()
       .max(32)
       .regex(/^[+()\d\s.-]*$/, 'Use digits, spaces and + ( ) - . only')
+      .transform((v) => (v === '' ? null : v))
+      .nullable()
+      .optional(),
+    country: z
+      .union([CountryCodeSchema, z.literal('')])
       .transform((v) => (v === '' ? null : v))
       .nullable()
       .optional(),

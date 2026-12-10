@@ -18,6 +18,7 @@ import { ActionRefusedBanner } from '../components/ActionRefusedBanner';
 import { MeetingReminderBanner } from '../components/MeetingReminderBanner';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
+import { WelcomeGreeting } from '../components/WelcomeGreeting';
 import { BrandingSync } from '../components/BrandingSync';
 import { AppearanceSync } from '../components/AppearanceSync';
 import { HeaderTitleWithHelp } from '../components/FeatureHelp';
@@ -203,6 +204,7 @@ function RootStack() {
           name="sign-in"
           options={{ headerShown: false, presentation: signedIn ? 'modal' : 'card' }}
         />
+        <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
       </Stack>
       {signedIn ? (
         <>
@@ -211,6 +213,7 @@ function RootStack() {
           <ActionRefusedBanner />
           <PushOpenHandler />
           <IncomingCall />
+          <WelcomeGreeting />
         </>
       ) : null}
     </>

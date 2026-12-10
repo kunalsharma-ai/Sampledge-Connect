@@ -129,6 +129,8 @@ const LABELS: Record<string, string> = {
   'auth.password_reset_by_admin': 'Reset someone’s password',
   'auth.password_reset_forced': 'SampConnect required a new password',
   'auth.password_change_required': 'Asked to set a new password',
+  'auth.password_reset_requested': 'Asked for a password reset email',
+  'auth.password_reset_by_email': 'Reset their password from an email link',
   'auth.password_change_failed': 'Wrong current password when changing it',
   'tenant.permissions_changed_by_platform': 'Permissions changed by SampConnect',
   'tenant.created': 'Created the organization',

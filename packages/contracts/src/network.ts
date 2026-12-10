@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { DeviceInfoSchema } from './auth.js';
+import { CountryCodeSchema, PhoneE164Schema } from './phone.js';
 
 /**
  * SampConnect Network: the cross-organization layer (Connect IDs, connections, follows,
@@ -161,6 +162,10 @@ export const NetworkSignupRequestSchema = z.object({
   inviteToken: z.string().min(16).max(128).optional(),
   /** Follow this person or community right after signup (from a public page). */
   follow: z.object({ type: z.enum(['user', 'community']), id: ServerIdSchema }).optional(),
+  /** Mobile number in E.164 ("+919876543210"), from the country picker. */
+  phone: PhoneE164Schema.optional(),
+  /** ISO 3166-1 alpha-2 country, e.g. "IN". */
+  country: CountryCodeSchema.optional(),
   device: DeviceInfoSchema,
 });
 export type NetworkSignupRequest = z.input<typeof NetworkSignupRequestSchema>;

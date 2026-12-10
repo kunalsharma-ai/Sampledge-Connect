@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { PersonAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { ConnectivityBanner, ConnectivityDot } from '../../components/Connectivity';
 import { ConversationRow, relativeTime } from '../../components/ConversationRow';
@@ -16,7 +15,7 @@ import { TaskRow } from '../../components/WorkRows';
 import type { LocalNotification } from '../../db/store';
 import type { LocalApproval, LocalTask } from '../../db/work';
 import { isUnjoinedChannel } from '../../lib/access';
-import { homeSummary, sortMyTasks, waitingOnMe } from '../../lib/home';
+import { homeSummaryParts, sortMyTasks, waitingOnMe } from '../../lib/home';
 import { formatMoney, isOverdue } from '../../lib/work';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import {
@@ -33,11 +32,15 @@ import { useInNetwork } from '../../state/useNetwork';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
-
-function greeting(): string {
-  const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-}
+import type { SectionId } from '@sampledge/design-tokens';
+import {
+  DashSection,
+  HomeHero,
+  QuickChip,
+  SectionIcon,
+  Segments,
+  StatTile,
+} from '../../components/home/Dashboard';
 
 /** Home: your organization's day, or SampConnect Network when that space is showing. */
 export default function HomeTab() {
@@ -88,6 +91,12 @@ function Home() {
   const overdue = myTasks?.filter((t) => isOverdue(t, now)).length ?? 0;
   const waiting = approvals.items ? waitingOnMe(approvals.items, selfId) : null;
   const offline = engineState?.connectivity === 'offline';
+  const [convTab, setConvTab] = useState<'direct' | 'channels'>('direct');
+  const isDirect = (x: (typeof conversations)[number]) => x.kind === 'dm' || x.kind === 'group';
+  const directUnread = unreadConvs.filter(isDirect);
+  const channelUnread = unreadConvs.filter((x) => !isDirect(x));
+  const shownConvs = convTab === 'direct' ? directUnread : channelUnread;
+  const recentNotes = notes.items.slice(0, 6);
   const pending = engineState?.pending ?? 0;
 
   const where = (id: string | null) => {
@@ -109,9 +118,18 @@ function Home() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
-        <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <View style={styles.workspace}>
+        <HomeHero
+          name={session?.user.displayName ?? 'there'}
+          userId={selfId}
+          context={`${new Date(now).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })} · ${workspaceName}`}
+          summary={homeSummaryParts({
+            unread,
+            forYou: forYou.length,
+            meetingsToday: today.length,
+            approvals: waiting?.length ?? 0,
+          })}
+          right={
+            <View style={{ alignItems: 'center', gap: space.sm }}>
               {org?.logo && sessionState !== 'demo' ? (
                 <Image
                   source={{ uri: org.logo }}
@@ -119,108 +137,88 @@ function Home() {
                   resizeMode="contain"
                   accessibilityLabel={`${org.displayName} logo`}
                 />
-              ) : null}
+              ) : (
               <ConnectivityDot />
-              <Text variant="overline" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-                {new Date(now).toLocaleDateString([], {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                })}{' '}
-                · {workspaceName}
-              </Text>
+              )}
+              <FeatureHelp id="home" size={22} />
             </View>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space.sm,
-                marginTop: space.xs,
-              }}
+          }
             >
-              <Text variant="display" style={{ flexShrink: 1 }}>
-                {greeting()}
-                {firstName ? `, ${firstName}` : ''}
-              </Text>
-              <FeatureHelp id="home" size={24} />
-            </View>
-            <Text tone="muted" style={{ marginTop: space.xs }}>
-              {homeSummary({
-                unread,
-                forYou: forYou.length,
-                meetingsToday: today.length,
-                approvals: waiting?.length ?? 0,
-              })}
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => router.push('/search')}
-            style={[styles.iconBtn, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
-            accessibilityRole="button"
-            accessibilityLabel="Search"
-          >
-            <Ionicons name="search" size={20} color={c.text} />
-          </Pressable>
-        </View>
-        <ConnectivityBanner />
-
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.quick}
+            contentContainerStyle={{ gap: space.sm }}
         >
-          <Quick
+            <QuickChip
+              primary
             icon="create-outline"
             label="New message"
             onPress={() => router.push('/new-conversation')}
           />
-          <Quick
+            <QuickChip
             icon="calendar-outline"
             label="Schedule"
             onPress={() => router.push('/meetings/new')}
           />
-          <Quick
+            <QuickChip
             icon="checkbox-outline"
             label="New task"
             onPress={() => router.push('/task/new')}
           />
-          <Quick
+            <QuickChip
             icon="happy-outline"
             label="Set status"
             onPress={() => router.push('/settings/status')}
           />
+            <QuickChip icon="search" label="Search" onPress={() => router.push('/search')} />
         </ScrollView>
+        </HomeHero>
+        <ConnectivityBanner />
 
         <View style={styles.stats}>
-          <Stat
+          <StatTile
+            index={0}
+            section="messages"
+            icon="chatbubble-ellipses"
             label="Unread"
-            value={String(unread)}
+            value={unread}
             sub={unreadConvs.length ? `in ${unreadConvs.length} chats` : 'All read'}
-            icon="chatbubble-ellipses-outline"
             onPress={() => router.push('/messages')}
           />
-          <Stat
+          <StatTile
+            index={1}
+            section="notifications"
+            icon="notifications"
             label="For you"
-            value={String(forYou.length)}
+            value={forYou.length}
             sub={forYou.length ? 'new' : 'None new'}
-            icon="at"
             onPress={() => router.push('/activity')}
           />
         </View>
         <View style={[styles.stats, { marginTop: space.md }]}>
-          <Stat
-            label="My tasks"
-            value={myTasks ? String(myTasks.length) : '…'}
-            sub={overdue ? `${overdue} overdue` : 'None overdue'}
-            danger={overdue > 0}
-            icon="checkbox-outline"
-            onPress={() => router.push('/tasks')}
+          <StatTile
+            index={2}
+            section="meetings"
+            icon="calendar"
+            label="Meetings today"
+            value={today.length}
+            sub={upcoming.length ? `${upcoming.length} this week` : 'Nothing scheduled'}
+            onPress={() => router.push('/meetings')}
           />
-          <Stat
-            label="Approvals"
-            value={waiting ? String(waiting.length) : '…'}
-            sub={waiting?.length ? 'waiting on you' : 'Nothing to decide'}
-            icon="shield-checkmark-outline"
+          <StatTile
+            index={3}
+            section="tasks"
+            icon="checkbox"
+            label="My tasks"
+            value={myTasks ? myTasks.length : null}
+            sub={
+              overdue
+                ? `${overdue} overdue`
+                : waiting?.length
+                  ? `${waiting.length} approvals waiting`
+                  : 'None overdue'
+            }
+            danger={overdue > 0}
             onPress={() => router.push('/tasks')}
           />
         </View>
@@ -231,28 +229,60 @@ function Home() {
           </Text>
         ) : null}
 
-        <Section title="Catch up" action="Messages" onAction={() => router.push('/messages')}>
+        <DashSection
+          index={4}
+          section="messages"
+          icon="chatbubbles"
+          title="Catch up"
+          count={unread}
+          action="Messages"
+          onAction={() => router.push('/messages')}
+        >
           <Glass style={styles.card}>
+            <Segments
+              value={convTab}
+              onChange={setConvTab}
+              options={[
+                {
+                  id: 'direct',
+                  label: `People${directUnread.length ? ` · ${directUnread.length}` : ''}`,
+                },
+                {
+                  id: 'channels',
+                  label: `Channels${channelUnread.length ? ` · ${channelUnread.length}` : ''}`,
+                },
+              ]}
+            />
             {loading ? (
               <ConversationSkeleton />
-            ) : unreadConvs.length === 0 ? (
-              <Empty text="No unread conversations." />
+            ) : shownConvs.length === 0 ? (
+              <Empty
+                text={convTab === 'direct' ? 'No unread chats with people.' : 'No unread channels.'}
+              />
             ) : (
-              unreadConvs
+              shownConvs
                 .slice(0, 5)
                 .map((x) => (
                   <ConversationRow key={x.conversationId} c={x} nameOf={nameOf} selfId={selfId} />
                 ))
             )}
           </Glass>
-        </Section>
+        </DashSection>
 
-        <Section title="For you" action="Activity" onAction={() => router.push('/activity')}>
+        <DashSection
+          index={5}
+          section="notifications"
+          icon="pulse"
+          title="Activity"
+          count={forYou.length}
+          action="All"
+          onAction={() => router.push('/activity')}
+        >
           <Glass style={styles.card}>
-            {forYou.length === 0 ? (
-              <Empty text="Nothing new for you." />
+            {recentNotes.length === 0 ? (
+              <Empty text="No activity yet today." />
             ) : (
-              forYou.slice(0, 4).map((n) => (
+              recentNotes.map((n) => (
                 <Pressable
                   key={n.notificationId}
                   onPress={() => {
@@ -261,12 +291,12 @@ function Home() {
                     else router.push('/activity');
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`${n.actorName ?? nameOf(n.actorId)} ${VERB[n.kind]}${n.conversationId ? ` in ${where(n.conversationId)}` : ''}${n.preview ? `: ${n.preview}` : ''}`}
+                  accessibilityLabel={`${nameOf(n.actorId)} ${VERB[n.kind] ?? 'notified you'}${n.conversationId ? ` in ${where(n.conversationId)}` : ''}: ${n.preview}`}
                   style={styles.noteRow}
                 >
-                  <PersonAvatar
-                    userId={n.actorId}
-                    name={n.actorName ?? nameOf(n.actorId)}
+                  <SectionIcon
+                    section={NOTE_SECTION[n.kind] ?? 'notifications'}
+                    icon={NOTE_ICON[n.kind] ?? 'notifications'}
                     size={34}
                   />
                   <View style={{ flex: 1, gap: 1 }}>
@@ -274,7 +304,7 @@ function Home() {
                       {n.actorName ?? nameOf(n.actorId)}
                       <Text variant="label" tone="muted">
                         {' '}
-                        {VERB[n.kind]}
+                        {VERB[n.kind] ?? 'notified you'}
                         {n.conversationId ? ` in ${where(n.conversationId)}` : ''}
                       </Text>
                     </Text>
@@ -282,16 +312,31 @@ function Home() {
                       {n.preview}
                     </Text>
                   </View>
+                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
                   <Text variant="meta" tone="subtle">
                     {relativeTime(n.createdAt)}
                   </Text>
+                    {!n.readAt ? (
+                      <View
+                        style={[styles.dot, { backgroundColor: c.accent }]}
+                        accessibilityLabel="New"
+                      />
+                    ) : null}
+                  </View>
                 </Pressable>
               ))
             )}
           </Glass>
-        </Section>
+        </DashSection>
 
-        <Section title="Coming up" action="Meetings" onAction={() => router.push('/meetings')}>
+        <DashSection
+          index={6}
+          section="meetings"
+          icon="calendar"
+          title="Coming up"
+          action="Meetings"
+          onAction={() => router.push('/meetings')}
+        >
           {upcoming.length === 0 ? (
             <Glass style={styles.card}>
               <Empty text="No meetings in the next 7 days." />
@@ -309,9 +354,17 @@ function Home() {
               ))}
             </View>
           )}
-        </Section>
+        </DashSection>
 
-        <Section title="My tasks" action="All tasks" onAction={() => router.push('/tasks')}>
+        <DashSection
+          index={7}
+          section="tasks"
+          icon="checkbox"
+          title="My tasks"
+          count={myTasks?.length}
+          action="All tasks"
+          onAction={() => router.push('/tasks')}
+        >
           {myTasks === null ? (
             <ActivityIndicator color={c.accent} />
           ) : myTasks.length === 0 ? (
@@ -334,9 +387,15 @@ function Home() {
               ))}
             </View>
           )}
-        </Section>
+        </DashSection>
 
-        <Section title="Waiting on you">
+        <DashSection
+          index={8}
+          section="approvals"
+          icon="shield-checkmark"
+          title="Waiting on you"
+          count={waiting?.length}
+        >
           {waiting === null ? (
             <ActivityIndicator color={c.accent} />
           ) : waiting.length === 0 ? (
@@ -394,13 +453,32 @@ function Home() {
               ))}
             </View>
           )}
-        </Section>
+        </DashSection>
       </ScrollView>
     </Screen>
   );
 }
 
-const VERB: Record<LocalNotification['kind'], string> = {
+const NOTE_SECTION: Partial<Record<string, SectionId>> = {
+  mention: 'messages',
+  reply: 'messages',
+  task: 'tasks',
+  approval: 'approvals',
+  alert: 'notifications',
+};
+const NOTE_ICON: Partial<Record<string, keyof typeof Ionicons.glyphMap>> = {
+  mention: 'at',
+  reply: 'return-up-back',
+  task: 'checkbox',
+  approval: 'shield-checkmark',
+  alert: 'megaphone',
+  request: 'person-add',
+  connected: 'people',
+  follow: 'person-add',
+  message: 'chatbubble',
+};
+
+const VERB: Partial<Record<string, string>> = {
   mention: 'mentioned you',
   reply: 'replied',
   task: 'gave you a task',
@@ -414,34 +492,6 @@ const VERB: Record<LocalNotification['kind'], string> = {
   message: 'messaged you',
 };
 
-function Section({
-  title,
-  action,
-  onAction,
-  children,
-}: {
-  title: string;
-  action?: string;
-  onAction?: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <View>
-      <View style={styles.sectionHead}>
-        <Text variant="heading">{title}</Text>
-        {action && onAction ? (
-          <Pressable onPress={onAction} hitSlop={8} accessibilityRole="link">
-            <Text variant="label" tone="accent">
-              {action}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-      {children}
-    </View>
-  );
-}
-
 function Empty({ text }: { text: string }) {
   return (
     <Text tone="muted" style={{ padding: space.lg }}>
@@ -450,113 +500,11 @@ function Empty({ text }: { text: string }) {
   );
 }
 
-function Quick({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  onPress: () => void;
-}) {
-  const { theme } = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [
-        styles.quickBtn,
-        {
-          backgroundColor: theme.colors.surfaceRaised,
-          borderColor: theme.colors.border,
-          opacity: pressed ? 0.8 : 1,
-        },
-      ]}
-    >
-      <Ionicons name={icon} size={17} color={theme.colors.accent} />
-      <Text variant="label">{label}</Text>
-    </Pressable>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  sub,
-  icon,
-  danger,
-  onPress,
-}: {
-  label: string;
-  value: string;
-  sub: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  danger?: boolean;
-  onPress: () => void;
-}) {
-  const { theme } = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}, ${sub}`}
-      style={{ flex: 1 }}
-    >
-      <Glass style={styles.stat}>
-        <Ionicons name={icon} size={18} color={theme.colors.accent} />
-        <Text variant="title" style={{ marginTop: space.sm }}>
-          {value}
-        </Text>
-        <Text variant="label">{label}</Text>
-        <Text variant="meta" tone={danger ? 'danger' : 'muted'}>
-          {sub}
-        </Text>
-      </Glass>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingHorizontal: space.lg,
-    paddingTop: space.lg,
-    paddingBottom: space.lg,
-    gap: space.md,
-  },
-  workspace: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   orgLogo: { width: 22, height: 22, borderRadius: 5 },
-  iconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   stats: { flexDirection: 'row', gap: space.md, paddingHorizontal: space.lg, marginTop: space.sm },
-  stat: { flex: 1, padding: space.md, borderRadius: radius.lg },
-  sectionHead: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: space.lg,
-    marginTop: space.xl,
-    marginBottom: space.sm,
-  },
   card: { marginHorizontal: space.lg, paddingVertical: space.xs },
-  quick: { gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.md },
-  quickBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  dot: { width: 8, height: 8, borderRadius: 4 },
   syncNote: { paddingHorizontal: space.lg, marginTop: space.md },
   noteRow: {
     flexDirection: 'row',

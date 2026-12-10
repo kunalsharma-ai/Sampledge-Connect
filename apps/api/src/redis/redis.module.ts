@@ -17,6 +17,9 @@ const POLICIES = {
   /** Failed sign-ins per identifier (email or Connect ID); a success clears it. */
   login_account: { points: 10, duration: 900 },
   register_ip: { points: 5, duration: 3600 },
+  /** Forgot-password emails: per IP and per account, so nobody floods an inbox. */
+  password_reset_ip: { points: 10, duration: 3600 },
+  password_reset_account: { points: 3, duration: 3600 },
   message_send: { points: 30, duration: 10 },
   reaction: { points: 60, duration: 10 },
   upload: { points: 30, duration: 60 },

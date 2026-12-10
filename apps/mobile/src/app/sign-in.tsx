@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -16,7 +16,17 @@ import {
   type TextInputProps,
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
+import { AnimatedLogo } from '../components/AnimatedLogo';
+import { AuthBackdrop } from '../components/auth/AuthBackdrop';
+import { AuthField, CheckRow, EyeToggle, isEmail, passwordOk } from '../components/auth/AuthField';
+import {
+  CountryField,
+  PhoneField,
+  phoneE164,
+  type PhoneValue,
+} from '../components/auth/CountryPicker';
 import { Glass } from '../components/Glass';
+import { requestWelcome } from '../lib/welcome';
 import { Screen } from '../components/Screen';
 import { Text } from '../components/Text';
 import {
@@ -27,6 +37,7 @@ import {
   PASSWORD_CHANGE_REQUIRED,
   apiBaseFor,
   apiUrl,
+  countryFromLocale,
   loginErrorMessage,
   loginFailureReason,
   type LoginWorkspaceChoice,
@@ -61,8 +72,17 @@ function codeErrorText(e: unknown): { text: string; restart: boolean } {
   return { text, restart: /password again/i.test(text) };
 }
 
+/** First guess for the country picker: the phone's region setting. */
+function localCountry() {
+  try {
+    return countryFromLocale(Intl.DateTimeFormat().resolvedOptions().locale, 'IN');
+  } catch {
+    return 'IN';
+  }
+}
+
 export default function SignIn() {
-  const { theme, motion } = useTheme();
+  const { theme, motion, preference, setPreference } = useTheme();
   const { sessions, sessionState, session, workspace } = useApp();
   const reauth = sessionState === 'expired';
   const [serverUrl, setServerUrl] = useState(session?.serverUrl ?? '');
@@ -92,6 +112,13 @@ export default function SignIn() {
   const [signup, setSignup] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [handle, setHandle] = useState('');
+  const [revealPassword, setRevealPassword] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  const [country, setCountry] = useState(localCountry);
+  const [phone, setPhone] = useState<PhoneValue>(() => ({ country: localCountry(), national: '' }));
+  const [terms, setTerms] = useState(false);
+  const [tried, setTried] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
   const personal = kind === 'personal';
   const slug = personal ? NETWORK_TENANT_SLUG : tenantSlug.trim().toLowerCase();
 
@@ -138,12 +165,22 @@ export default function SignIn() {
     else router.replace('/');
   }, [signedIn, workspace]);
 
+  // Personal accounts can also sign in with their Connect ID (@handle).
+  const idOk =
+    isEmail(email) || (personal && !signup && /^@?[a-z0-9][a-z0-9._-]{2,}$/i.test(email.trim()));
+  const signupOk =
+    displayName.trim().length > 0 &&
+    passwordOk(password) &&
+    confirm === password &&
+    !!phoneE164(phone) &&
+    terms;
   const canSubmit =
     serverUrl.trim() &&
-    email.trim() &&
-    (signup ? password.length >= 12 && displayName.trim() : password) &&
+    idOk &&
+    (signup ? signupOk : password) &&
     (!mustChange || newPassword.length >= 12) &&
     !busy;
+  const emailState = idOk ? 'valid' : (emailTouched || tried) && email.trim() ? 'invalid' : 'idle';
 
   const createAccount = async () => {
     setBusy(true);
@@ -155,10 +192,13 @@ export default function SignIn() {
           displayName: displayName.trim(),
           email: email.trim(),
           password,
+          phone: phoneE164(phone)!,
+          country,
           ...(handle.trim() ? { handle: handle.trim().replace(/^@/, '').toLowerCase() } : {}),
         },
         { name: Constants.deviceName ?? `${Platform.OS} device`, platform: devicePlatform },
       );
+      requestWelcome('signup');
       setSignedIn(true);
     } catch (e) {
       setError(
@@ -191,7 +231,10 @@ export default function SignIn() {
         setCode('');
         setUseRecovery(false);
         setBusy(false);
-      } else setSignedIn(true);
+      } else {
+        requestWelcome('login');
+        setSignedIn(true);
+      }
     } catch (e) {
       if (
         e instanceof TransportError &&
@@ -225,6 +268,7 @@ export default function SignIn() {
         return setBusy(false);
       }
       await sessions.signInWithSso(serverBase, r.code, r.codeVerifier);
+      requestWelcome('login');
       setSignedIn(true);
     } catch (e) {
       setSsoError(
@@ -245,6 +289,7 @@ export default function SignIn() {
     setError(null);
     try {
       await sessions.verifyMfa(mfa, code);
+      requestWelcome('login');
       setSignedIn(true);
     } catch (e) {
       const { text, restart } = codeErrorText(e);
@@ -264,31 +309,56 @@ export default function SignIn() {
     setError(null);
   };
 
+  const FIELD_ICONS: Record<string, ComponentProps<typeof Ionicons>['name']> = {
+    'Server address': 'server-outline',
+    Workspace: 'business-outline',
+    'Your name': 'person-outline',
+    'Connect ID (optional)': 'at-outline',
+    'New password': 'key-outline',
+  };
   const field = (props: TextInputProps & { label: string }) => (
-    <View style={{ gap: 6 }}>
-      <Text variant="label" tone="muted">
-        {props.label}
-      </Text>
-      <TextInput
-        placeholderTextColor={theme.colors.textSubtle}
-        autoCapitalize="none"
-        autoCorrect={false}
-        {...props}
-        style={[
-          styles.input,
-          {
-            color: theme.colors.text,
-            backgroundColor: theme.colors.surfaceSunken,
-            borderColor: theme.colors.border,
-          },
-        ]}
-        accessibilityLabel={props.label}
-      />
-    </View>
+    <AuthField icon={FIELD_ICONS[props.label]} {...props} />
   );
 
   return (
     <Screen>
+      <AuthBackdrop />
+      <View style={styles.topBar}>
+        <Pressable
+          onPress={() => setPreference(theme.dark ? 'arctic' : 'midnight')}
+          accessibilityRole="button"
+          accessibilityLabel={theme.dark ? 'Switch to light mode' : 'Switch to dark mode'}
+          style={[
+            styles.modeBtn,
+            { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+          ]}
+        >
+          <Ionicons
+            name={theme.dark ? 'moon' : 'sunny'}
+            size={18}
+            color={theme.dark ? theme.colors.text : '#F59E0B'}
+          />
+        </Pressable>
+        {(['midnight', 'arctic', 'graphite', 'emerald'] as const).map((id) => (
+          <Pressable
+            key={id}
+            onPress={() => setPreference(id)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: preference === id }}
+            accessibilityLabel={`${id} theme`}
+            hitSlop={4}
+            style={[
+              styles.swatch,
+              {
+                backgroundColor: SWATCH[id][0],
+                borderColor: preference === id ? theme.colors.accent : theme.colors.border,
+              },
+            ]}
+          >
+            <View style={[styles.swatchDot, { backgroundColor: SWATCH[id][1] }]} />
+          </Pressable>
+        ))}
+      </View>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
@@ -306,13 +376,9 @@ export default function SignIn() {
                   resizeMode="contain"
                   accessibilityLabel={`${brand.displayName} logo`}
                 />
-              ) : (
+              ) : brand ? (
                 <LinearGradient
-                  colors={
-                    brand
-                      ? [brand.primary, brand.secondary]
-                      : [theme.colors.accent, theme.colors.accentSecondary]
-                  }
+                  colors={[brand.primary, brand.secondary]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={styles.logo}
@@ -320,9 +386,11 @@ export default function SignIn() {
                   <Text
                     style={{ fontFamily: fonts.bold, fontSize: 24, color: theme.colors.onAccent }}
                   >
-                    {(brand?.displayName ?? 'S').slice(0, 1).toUpperCase()}
+                    {brand.displayName.slice(0, 1).toUpperCase()}
                   </Text>
                 </LinearGradient>
+              ) : (
+                <AnimatedLogo size={60} mode="intro" />
               )}
               <Text variant="display">
                 {reauth ? 'Sign in again' : (brand?.displayName ?? DEFAULT_APP_NAME)}
@@ -543,26 +611,108 @@ export default function SignIn() {
                 ) : null}
                 {passwordForm ? (
                   <>
-                    {field({
-                      label: 'Email',
-                      value: email,
-                      onChangeText: setEmail,
-                      placeholder: personal ? 'you@example.com' : 'you@company.com',
-                      keyboardType: 'email-address',
-                      autoComplete: 'email',
-                      textContentType: 'username',
-                    })}
-                    {field({
-                      label: 'Password',
-                      value: password,
-                      onChangeText: setPassword,
-                      secureTextEntry: true,
-                      autoComplete: signup ? 'new-password' : 'password',
-                      textContentType: signup ? 'newPassword' : 'password',
-                      placeholder: signup ? 'At least 12 characters' : undefined,
-                      onSubmitEditing: () =>
-                        canSubmit && void (signup ? createAccount() : submit()),
-                    })}
+                    <AuthField
+                      label={personal && !signup ? 'Email or Connect ID' : 'Email'}
+                      icon="mail-outline"
+                      value={email}
+                      onChangeText={setEmail}
+                      onBlur={() => setEmailTouched(true)}
+                      placeholder={personal ? 'you@example.com' : 'you@company.com'}
+                      keyboardType="email-address"
+                      autoComplete="email"
+                      textContentType="username"
+                      state={emailState}
+                      error="That doesn’t look like an email address."
+                      success="Looks good"
+                    />
+                    {signup ? (
+                      <>
+                        <CountryField
+                          value={country}
+                          onChange={(c) => {
+                            setCountry(c);
+                            if (!phone.national.trim() || phone.country === country)
+                              setPhone((p) => ({ ...p, country: c }));
+                          }}
+                        />
+                        <PhoneField value={phone} onChange={setPhone} showErrors={tried} />
+                      </>
+                    ) : null}
+                    <AuthField
+                      label="Password"
+                      icon="lock-closed-outline"
+                      value={password}
+                      onChangeText={setPassword}
+                      secureTextEntry={!revealPassword}
+                      autoComplete={signup ? 'new-password' : 'password'}
+                      textContentType={signup ? 'newPassword' : 'password'}
+                      placeholder={signup ? 'At least 12 characters' : undefined}
+                      state={
+                        signup
+                          ? passwordOk(password)
+                            ? 'valid'
+                            : password || tried
+                              ? 'invalid'
+                              : 'idle'
+                          : 'idle'
+                      }
+                      error="Use at least 12 characters."
+                      trailing={
+                        <EyeToggle
+                          shown={revealPassword}
+                          onToggle={() => setRevealPassword((v) => !v)}
+                        />
+                      }
+                      right={
+                        signup || reauth ? null : (
+                          <Pressable
+                            onPress={() =>
+                              router.push({
+                                pathname: '/forgot-password',
+                                params: {
+                                  server: serverUrl,
+                                  workspace: personal ? '' : tenantSlug,
+                                  email,
+                                  personal: personal ? '1' : '',
+                                },
+                              })
+                            }
+                            accessibilityRole="link"
+                            hitSlop={8}
+                          >
+                            <Text variant="label" tone="accent">
+                              Forgot password?
+                            </Text>
+                          </Pressable>
+                        )
+                      }
+                      onSubmitEditing={() =>
+                        canSubmit && void (signup ? createAccount() : submit())
+                      }
+                    />
+                    {signup ? (
+                      <>
+                        <AuthField
+                          label="Confirm password"
+                          icon="lock-closed-outline"
+                          value={confirm}
+                          onChangeText={setConfirm}
+                          secureTextEntry={!revealPassword}
+                          autoComplete="new-password"
+                          textContentType="newPassword"
+                          state={
+                            confirm && confirm === password ? 'valid' : confirm ? 'invalid' : 'idle'
+                          }
+                          error="The two passwords don’t match."
+                          success="Passwords match"
+                        />
+                        <CheckRow checked={terms} onChange={setTerms} invalid={tried && !terms}>
+                          <Text variant="label" tone="muted">
+                            I agree to the SampConnect Terms of Service and Privacy Policy.
+                          </Text>
+                        </CheckRow>
+                      </>
+                    ) : null}
                     {mustChange
                       ? field({
                           label: 'New password',
@@ -601,21 +751,31 @@ export default function SignIn() {
                 ))}
                 {passwordForm ? (
                   <Pressable
-                    onPress={() => void (signup ? createAccount() : submit())}
-                    disabled={!canSubmit}
+                    onPress={() => {
+                      setTried(true);
+                      if (canSubmit) void (signup ? createAccount() : submit());
+                    }}
+                    disabled={busy}
                     accessibilityRole="button"
                     style={({ pressed }) => [
                       styles.primary,
+                      styles.gradientBtn,
                       {
-                        backgroundColor: theme.colors.accent,
-                        opacity: !canSubmit ? 0.5 : pressed ? 0.85 : 1,
+                        opacity: !canSubmit ? 0.6 : pressed ? 0.88 : 1,
+                        transform: [{ scale: pressed ? 0.98 : 1 }],
                       },
                     ]}
                   >
+                    <LinearGradient
+                      colors={['#2563EB', '#6D28D9', '#9333EA']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={StyleSheet.absoluteFill}
+                    />
                     {busy ? (
-                      <ActivityIndicator color={theme.colors.onAccent} />
+                      <ActivityIndicator color="#fff" />
                     ) : (
-                      <Text variant="bodyStrong" tone="onAccent">
+                      <Text variant="bodyStrong" style={{ color: '#fff' }}>
                         {signup
                           ? 'Create free account'
                           : mustChange
@@ -665,7 +825,42 @@ export default function SignIn() {
   );
 }
 
+/** Login theme swatches: background and accent of each built-in theme. */
+const SWATCH = {
+  midnight: ['#080F1F', '#5B8CFF'],
+  arctic: ['#F6F8FC', '#2563EB'],
+  graphite: ['#121318', '#9B8CFF'],
+  emerald: ['#071C1A', '#34D399'],
+} as const;
+
 const styles = StyleSheet.create({
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: space.xl,
+    paddingTop: space.sm,
+  },
+  modeBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    marginRight: 4,
+  },
+  swatch: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchDot: { width: 10, height: 10, borderRadius: 5 },
+  gradientBtn: { overflow: 'hidden', borderRadius: radius.lg },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: space.xl },
   choice: { borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: 2 },
   logo: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },

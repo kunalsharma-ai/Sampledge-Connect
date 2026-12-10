@@ -95,6 +95,10 @@ for (const theme of THEMES) {
       await audit(page, 'login');
       await page.goto('/register');
       await audit(page, 'register');
+      await page.goto('/signup');
+      await audit(page, 'signup');
+      await page.goto('/forgot-password');
+      await audit(page, 'forgot password');
     });
 
     test('workspace screens', async ({ page }) => {

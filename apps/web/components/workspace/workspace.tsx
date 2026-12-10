@@ -690,7 +690,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     <ScanProfileScreen onMessage={(id) => void messagePerson(id)} />
                   </main>
                 ) : module === 'network-home' && network ? (
-                  <NetworkHome onGo={setModule} onMessage={(id) => void messagePerson(id)} />
+                  <NetworkHome
+                    onGo={setModule}
+                    onMessage={(id) => void messagePerson(id)}
+                    unreadTotal={unreadTotal}
+                    notifications={notifications.items}
+                    onOpenNotification={(n) => {
+                      if (!n.readAt)
+                        void notifications.markRead({ notificationIds: [n.notificationId] });
+                      if (n.conversationId) {
+                        setModule('messages');
+                        setActiveId(n.conversationId);
+                      } else openNetworkNotification(n);
+                    }}
+                    onOpenMessages={() => setModule('messages')}
+                  />
                 ) : module === 'people' && network ? (
                   <PeopleScreen
                     key={peopleTab}

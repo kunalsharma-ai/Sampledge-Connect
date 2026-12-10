@@ -10,12 +10,15 @@ import type {
   PublicCommunity,
   PublicProfile,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Field, Input, StateView } from '@sampledge/ui';
+import { Avatar, Badge, Button, StateView } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { Wordmark } from '../brand';
+import { PersonalSignupForm } from '../auth/personal-signup-form';
 import { BACKGROUNDS } from './status';
 import { errorText, plural } from './ui';
+
+export { PersonalSignupForm };
 
 function usePublic<T>(path: string) {
   const [data, setData] = React.useState<T | null>(null);
@@ -75,80 +78,6 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
 }
 
 /** Free personal account, optionally finishing an invite or a follow. */
-export function PersonalSignupForm({
-  inviteToken,
-  follow,
-  cta = 'Create free account',
-  onDone,
-}: {
-  inviteToken?: string;
-  follow?: { type: 'user' | 'community'; id: string };
-  cta?: string;
-  onDone?: () => void;
-}) {
-  const auth = useAuth();
-  const router = useRouter();
-  const [error, setError] = React.useState<string | null>(null);
-  const [pending, setPending] = React.useState(false);
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    setPending(true);
-    setError(null);
-    try {
-      await auth.signupPersonal({
-        displayName: String(f.get('name') ?? ''),
-        email: String(f.get('email') ?? ''),
-        password: String(f.get('password') ?? ''),
-        ...(inviteToken ? { inviteToken } : {}),
-        ...(follow ? { follow } : {}),
-      });
-      if (onDone) onDone();
-      else router.push('/app');
-    } catch (err) {
-      setError(errorText(err));
-      setPending(false);
-    }
-  };
-  return (
-    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" noValidate>
-      <Field label="Your name" htmlFor="su-name">
-        <Input id="su-name" name="name" autoComplete="name" required />
-      </Field>
-      <Field label="Email" htmlFor="su-email">
-        <Input id="su-email" name="email" type="email" autoComplete="email" required />
-      </Field>
-      <Field label="Password" htmlFor="su-password" hint="At least 12 characters">
-        <Input
-          id="su-password"
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          minLength={12}
-          required
-        />
-      </Field>
-      {error ? (
-        <p
-          role="alert"
-          className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-label font-normal text-danger"
-        >
-          {error}
-        </p>
-      ) : null}
-      <Button type="submit" loading={pending}>
-        {cta}
-      </Button>
-      <p className="text-center text-meta text-text-subtle">
-        Free forever for personal use. Your company uses SampConnect?{' '}
-        <Link href="/login" className="text-accent hover:underline">
-          Sign in with your work account
-        </Link>
-      </p>
-    </form>
-  );
-}
-
 function SignupCard({
   title,
   body,
