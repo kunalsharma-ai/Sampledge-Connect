@@ -81,14 +81,19 @@ export interface ModuleDef {
   platformOnly?: boolean;
   /** Drawn as a coloured, eye-catching entry (Calls). */
   highlight?: boolean;
+  /**
+   * Not listed in the navigation: reached another way (your profile opens from your photo or
+   * name in the side bar, like WhatsApp, Instagram, Facebook and X).
+   */
+  hidden?: boolean;
 }
 
 /** The navigation modules from the product spec, honestly flagged. */
 export const MODULES: ModuleDef[] = [
   { id: 'home', label: 'Home', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
-  { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true },
-  { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true },
+  { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
+  { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
   { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
   { id: 'network', label: 'SampConnect Network', icon: Globe, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
@@ -121,8 +126,8 @@ export const MODULES: ModuleDef[] = [
 export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'network-home', label: 'Home', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
-  { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true },
-  { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true },
+  { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
+  { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
   { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   { id: 'content', label: 'My content', icon: LayoutGrid, built: true },

@@ -107,8 +107,16 @@ export type ActionInput =
   | { kind: 'avatar.remove' }
   /** Rich profile fields (headline, mood, birthday, socials, privacy…), merged per field. */
   | { kind: 'richprofile.update'; patch: UpdateRichProfile }
-  /** A cropped, compressed cover photo as a data URL (or its removal). */
-  | { kind: 'banner.set'; image: string }
+  /**
+   * A cover photo: older items carry a data URL; new ones a local JPEG file (the whole picture,
+   * shrunk) with its framing and size, uploaded raw. Or its removal.
+   */
+  | {
+      kind: 'banner.set';
+      image: string;
+      framing?: import('@sampledge/contracts').CoverFraming;
+      size?: { width: number; height: number };
+    }
   | { kind: 'banner.remove' }
   /** Scan Profile card settings and design (merged per field; `show` merged per part). */
   | { kind: 'scancard.update'; patch: UpdateCardSettings }
@@ -1393,17 +1401,32 @@ export class WorkStore {
   }
 
   /** Rich profile edits and cover photo made on this phone and not on the server yet. */
-  async pendingRichProfile(): Promise<{ patch: UpdateRichProfile; banner?: string | null }> {
+  async pendingRichProfile(): Promise<{
+    patch: UpdateRichProfile;
+    banner?: string | null;
+    bannerInfo?: import('@sampledge/contracts').CoverInfo | null;
+  }> {
     const rows = (
       await this.db.all<ActionRow>(
         `SELECT * FROM actions WHERE target IN ('richprofile:me', 'banner:me') AND state != 'failed' ORDER BY enqueued_at, rowid`,
       )
     ).map(toAction);
-    const out: { patch: UpdateRichProfile; banner?: string | null } = { patch: {} };
+    const out: {
+      patch: UpdateRichProfile;
+      banner?: string | null;
+      bannerInfo?: import('@sampledge/contracts').CoverInfo | null;
+    } = { patch: {} };
     for (const a of rows) {
       if (a.input.kind === 'richprofile.update') out.patch = { ...out.patch, ...a.input.patch };
-      if (a.input.kind === 'banner.set') out.banner = a.input.image;
-      if (a.input.kind === 'banner.remove') out.banner = null;
+      if (a.input.kind === 'banner.set') {
+        out.banner = a.input.image;
+        out.bannerInfo =
+          a.input.framing && a.input.size ? { ...a.input.framing, ...a.input.size } : null;
+      }
+      if (a.input.kind === 'banner.remove') {
+        out.banner = null;
+        out.bannerInfo = null;
+      }
     }
     return out;
   }

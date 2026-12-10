@@ -104,3 +104,35 @@ export async function postCaptionClip(path: string, clip: Blob, token?: string |
   if (!res.ok) throw new Error(json?.error?.message ?? `Captions failed (HTTP ${res.status})`);
   return json?.text ?? '';
 }
+
+/** PUT/POST a raw binary body (an image) and return the JSON answer, failing with ApiFailure. */
+export async function apiUpload<T>(
+  method: 'PUT' | 'POST',
+  path: string,
+  body: Blob,
+  token?: string | null,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(API_URL + path, {
+      method,
+      headers: {
+        'content-type': body.type || 'application/octet-stream',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body,
+    });
+  } catch {
+    throw new ApiFailure(0, {
+      code: 'UNAVAILABLE',
+      message: "Can't reach SampConnect. Check your connection.",
+    });
+  }
+  const json = (await res.json().catch(() => undefined)) as { error?: ApiError } | undefined;
+  if (!res.ok)
+    throw new ApiFailure(
+      res.status,
+      json?.error ?? { code: 'INTERNAL', message: `Upload failed (HTTP ${res.status})` },
+    );
+  return json as T;
+}

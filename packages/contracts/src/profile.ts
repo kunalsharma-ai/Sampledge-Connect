@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CoverFramingSchema, type CoverInfo } from './profile-cover.js';
 
 /**
  * Rich profiles (banner, mood, birthday, socials, per-field privacy). The same shape works in an
@@ -508,6 +509,8 @@ export interface RichProfile {
   handle: string | null;
   avatarUrl: string | null;
   bannerUrl: string | null;
+  /** How to frame the cover (and its size), so every app shows the same 3:1 view. */
+  bannerFraming: CoverInfo | null;
   headline: string | null;
   bio: string | null;
   mood: Mood | null;
@@ -540,6 +543,16 @@ export interface RichProfile {
   degree?: 1 | 2 | 3 | null;
   /** SampConnect Network: connections you share (2nd degree). */
   mutualConnections?: number;
+  /** Instagram-style counts (SampConnect Network); null in a workspace or when limited. */
+  stats?: ProfileStats | null;
+}
+
+/** Counts shown under a Network profile's name. */
+export interface ProfileStats {
+  posts: number;
+  followers: number;
+  following: number;
+  connections: number;
 }
 
 /** GET /v1/me/profile/full: your own profile with everything, plus its privacy settings. */
@@ -600,6 +613,8 @@ export const UpdateRichProfileSchema = z
     certifications: z.array(CertificationSchema).max(30).optional(),
     featured: z.array(FeaturedSchema).max(6).optional(),
     openToWork: OpenToWorkSchema.nullable().optional(),
+    /** Reframe the current cover photo (point in view, zoom, fill or whole picture). */
+    bannerFraming: CoverFramingSchema.optional(),
     privacy: ProfilePrivacySchema.partial().optional(),
     visibility: ProfileVisibilitySchema.partial().optional(),
   })

@@ -3,9 +3,12 @@ import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useRichProfile } from '@/lib/profile';
+import { useMyProfile, useRichProfile } from '@/lib/profile';
+import type { CallMedia, ProfileEditTab, ProfilePeopleKind } from '@sampledge/contracts';
+import { PeopleListDialog } from './people-list';
+import { useCoverFlow } from './cover-editor';
 import { ProfileEditor } from './profile-editor';
-import { ProfilePage } from './profile-page';
+import { ProfilePage, type ProfileTab } from './profile-page';
 import { useProfileSafety } from './profile-safety';
 import { ProfilePreviewDialog } from './profile-preview';
 
@@ -18,7 +21,11 @@ interface Viewer {
    */
   previewProfile(userId: string): void;
   /** Open the profile editor (optionally on a tab). */
-  editProfile(tab?: 'basics' | 'photos' | 'contact' | 'social' | 'privacy'): void;
+  editProfile(tab?: ProfileEditTab): void;
+  /** Someone's followers, following or connections (a sheet over any screen). */
+  openPeopleList(userId: string, kind: ProfilePeopleKind): void;
+  /** false outside a ProfileViewerProvider (the calls above do nothing there). */
+  available: boolean;
 }
 
 const Ctx = React.createContext<Viewer | null>(null);
@@ -30,20 +37,39 @@ export function useProfileViewer(): Viewer {
       openProfile: () => undefined,
       previewProfile: () => undefined,
       editProfile: () => undefined,
+      openPeopleList: () => undefined,
+      available: false,
     }
   );
 }
+
+/** What a profile's buttons do; the workspace wires these to chats, calls and statuses. */
+interface ProfileHandlers {
+  onMessage?: (userId: string) => void;
+  /** Voice or video call this person (opens or creates your chat with them first). */
+  onCall?: (userId: string, media: CallMedia) => void;
+  /** Open this person's statuses (SampConnect Network). */
+  onOpenStatus?: (userId: string) => void;
+  /** Your own profile's Share button: open Scan Profile. */
+  onShareProfile?: () => void;
+  /** Your own photo or name anywhere: open your full profile screen (where you edit it). */
+  onOpenMine?: () => void;
+  /** Your user id, to tell your own photo from others'. */
+  selfId?: string;
+}
+const HandlersCtx = React.createContext<ProfileHandlers>({});
 
 export function ProfileViewerProvider({
   children,
   onMessage,
   onCall,
+  onOpenStatus,
+  onShareProfile,
+  onOpenMine,
+  selfId,
 }: {
   children: React.ReactNode;
-  onMessage?: (userId: string) => void;
-  /** Voice or video call with this person (opens or starts your chat with them first). */
-  onCall?: (userId: string, media: 'audio' | 'video') => void;
-}) {
+} & ProfileHandlers) {
   const [userId, setUserId] = React.useState<string | null>(null);
   const [previewId, setPreviewId] = React.useState<string | null>(null);
   const { session } = useAuth();
@@ -67,43 +93,70 @@ export function ProfileViewerProvider({
   const [edit, setEdit] = React.useState<{ tab: Parameters<Viewer['editProfile']>[0] } | null>(
     null,
   );
+  const mine = React.useRef({ selfId, onOpenMine });
+  mine.current = { selfId, onOpenMine };
   const value = React.useMemo<Viewer>(
     () => ({
-      openProfile: (id) => setUserId(id),
+      openProfile: (id) => {
+        const m = mine.current;
+        if (id === m.selfId && m.onOpenMine) m.onOpenMine();
+        else setUserId(id);
+      },
       previewProfile: (id) => setPreviewId(id),
       editProfile: (tab) => setEdit({ tab }),
+      openPeopleList: (id, kind) => setList({ userId: id, kind }),
+      available: true,
     }),
     [],
   );
+  const [list, setList] = React.useState<{ userId: string; kind: ProfilePeopleKind } | null>(null);
+  const handlers = React.useMemo<ProfileHandlers>(
+    () => ({ onMessage, onCall, onOpenStatus, onShareProfile }),
+    [onMessage, onCall, onOpenStatus, onShareProfile],
+  );
   return (
     <Ctx.Provider value={value}>
-      {children}
-      <ProfilePreviewDialog
-        userId={previewId}
-        onClose={() => setPreviewId(null)}
-        onMessage={onMessage}
-        onCall={onCall}
-        onFullProfile={(id) => setUserId(id)}
-        onEdit={previewId === session?.user.userId ? () => setEdit({ tab: 'basics' }) : undefined}
-      />
-      <ProfileSheet
-        userId={userId}
-        onClose={() => setUserId(null)}
-        onEdit={() => setEdit({ tab: 'basics' })}
-        onMessage={
-          onMessage
-            ? (id) => {
-                setUserId(null);
-                onMessage(id);
-              }
-            : undefined
-        }
-      />
-      <ProfileEditor
-        open={!!edit}
-        initialTab={edit?.tab ?? 'basics'}
-        onOpenChange={(o) => !o && setEdit(null)}
-      />
+      <HandlersCtx.Provider value={handlers}>
+        {children}
+        <ProfilePreviewDialog
+          userId={previewId}
+          onClose={() => setPreviewId(null)}
+          onMessage={onMessage}
+          onCall={onCall}
+          onFullProfile={(id) => setUserId(id)}
+          onEdit={previewId === session?.user.userId ? () => setEdit({ tab: 'basics' }) : undefined}
+        />
+        <ProfileSheet
+          userId={userId}
+          onClose={() => setUserId(null)}
+          onEdit={(tab) => setEdit({ tab: tab ?? 'basics' })}
+          onMessage={onMessage && ((id) => (setUserId(null), onMessage(id)))}
+          onCall={onCall && ((id, m) => (setUserId(null), onCall(id, m)))}
+          onOpenStatus={onOpenStatus && ((id) => (setUserId(null), onOpenStatus(id)))}
+          onShareProfile={onShareProfile && (() => (setUserId(null), onShareProfile()))}
+        />
+        <ProfileEditor
+          open={!!edit}
+          initialTab={edit?.tab ?? 'basics'}
+          onOpenChange={(o) => !o && setEdit(null)}
+        />
+        <PeopleListDialog
+          target={list}
+          onClose={() => setList(null)}
+          onOpenProfile={(id) => {
+            setList(null);
+            setUserId(id);
+          }}
+          onMessage={
+            onMessage &&
+            ((id) => {
+              setList(null);
+              setUserId(null);
+              onMessage(id);
+            })
+          }
+        />
+      </HandlersCtx.Provider>
     </Ctx.Provider>
   );
 }
@@ -113,15 +166,19 @@ function ProfileSheet({
   onClose,
   onEdit,
   onMessage,
+  onCall,
+  onOpenStatus,
+  onShareProfile,
 }: {
   userId: string | null;
   onClose: () => void;
-  onEdit: () => void;
-  onMessage?: (userId: string) => void;
-}) {
+  onEdit: (tab?: ProfileEditTab) => void;
+} & ProfileHandlers) {
   const { session } = useAuth();
+  const { openPeopleList } = useProfileViewer();
   const { data, error, reload } = useRichProfile(userId);
   const safety = useProfileSafety(data, () => void reload());
+  const self = userId === session!.user.userId;
   return (
     <DialogPrimitive.Root open={!!userId} onOpenChange={(o) => !o && onClose()}>
       <DialogPrimitive.Portal>
@@ -142,13 +199,20 @@ function ProfileSheet({
           {error && !data ? (
             <p className="p-8 text-center text-label text-text-muted">{error}</p>
           ) : (
-            <ProfilePage
-              profile={data}
-              onEdit={userId === session!.user.userId ? onEdit : undefined}
-              onMessage={onMessage && userId ? () => onMessage(userId) : undefined}
-              actions={safety.actions}
-              onUnblock={safety.onUnblock}
-            />
+            <>
+              <ProfilePage
+                profile={data}
+                onEdit={self ? onEdit : undefined}
+                onEditCover={self ? () => onEdit('photos') : undefined}
+                onMessage={onMessage && userId ? () => onMessage(userId) : undefined}
+                onCall={onCall && userId ? (m) => onCall(userId, m) : undefined}
+                onOpenStatus={onOpenStatus && userId ? () => onOpenStatus(userId) : undefined}
+                onShareProfile={self ? onShareProfile : undefined}
+                onOpenList={(kind) => userId && openPeopleList(userId, kind)}
+                actions={safety.actions}
+                onUnblock={safety.onUnblock}
+              />
+            </>
           )}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
@@ -157,13 +221,32 @@ function ProfileSheet({
 }
 
 /** Your own profile as a full screen (the "My profile" section). */
-export function MyProfileScreen() {
+export function MyProfileScreen({
+  scanProfile,
+  initialTab,
+}: {
+  /** Your Scan Profile, shown as a tab of your profile. */
+  scanProfile?: React.ReactNode;
+  initialTab?: ProfileTab;
+} = {}) {
+  const me = useMyProfile();
+  const { editProfile, openPeopleList } = useProfileViewer();
+  const { onOpenStatus, onShareProfile } = React.useContext(HandlersCtx);
   const { session } = useAuth();
-  const { data } = useRichProfile(session!.user.userId);
-  const { editProfile } = useProfileViewer();
+  const cover = useCoverFlow(me);
   return (
-    <div className="h-full overflow-y-auto">
-      <ProfilePage profile={data} onEdit={() => editProfile('basics')} />
+    <div className="h-full overflow-y-auto" data-testid="my-profile-screen">
+      <ProfilePage
+        profile={me.data}
+        onEdit={(tab) => editProfile(tab ?? 'basics')}
+        onEditCover={me.data?.bannerUrl ? cover.reframe : cover.pick}
+        onOpenStatus={onOpenStatus ? () => onOpenStatus(session!.user.userId) : undefined}
+        onShareProfile={onShareProfile}
+        onOpenList={(kind) => openPeopleList(session!.user.userId, kind)}
+        scanProfile={scanProfile}
+        initialTab={initialTab}
+      />
+      {cover.element}
     </div>
   );
 }

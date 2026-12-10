@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { coverInfo } from '../directory/rich-profile.controller.js';
 import { createHash, randomInt } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
 import {
@@ -367,6 +368,7 @@ export class ScanProfileService {
         s.show.cover && may(privacy.banner) && user.bannerKey
           ? `/v1/avatars/${user.tenantId}/${user.bannerKey}`
           : null,
+      bannerFraming: s.show.cover && may(privacy.banner) ? coverInfo(user) : null,
       headline: s.show.headline && may(privacy.about) ? headline : null,
       title: s.show.headline && !net ? (user.title ?? null) : null,
       organizationName: s.show.organization ? org : null,

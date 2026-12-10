@@ -4,6 +4,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
 import nodemailer from 'nodemailer';
 import {
+  type ProfilePeopleKind,
+  type ProfilePeopleList,
   CreateNetworkInviteSchema,
   DEFAULT_NETWORK_PRIVACY,
   LinkNetworkRequestSchema,
@@ -1185,6 +1187,65 @@ export class NetworkService {
       followers: await load(followers.map((f) => f.followerId)),
       following: await load(following.map((f) => f.targetId)),
     };
+  }
+
+  /**
+   * Someone's followers, following or connections (Instagram / LinkedIn lists), newest first,
+   * each with the viewer's own relationship, so the list can say "Follow back", mutuals and
+   * Message. People hidden for the viewer (blocks, suspended) never appear.
+   */
+  async peopleOf(
+    ctx: TenantContext,
+    ownerId: string,
+    kind: ProfilePeopleKind,
+    q: string,
+  ): Promise<ProfilePeopleList> {
+    const net = await this.assertNetwork(ctx);
+    const rows: { id: string; since: Date }[] =
+      kind === 'connections'
+        ? (
+            await net.network_connections
+              .find({ userId: ownerId }, { sort: { connectedAt: -1 }, limit: 5000 })
+              .toArray()
+          ).map((c) => ({ id: c.otherUserId, since: c.connectedAt }))
+        : (
+            await net.network_follows
+              .find(
+                kind === 'followers'
+                  ? { targetType: 'user', targetId: ownerId }
+                  : { followerId: ownerId, targetType: 'user' },
+                { sort: { createdAt: -1 }, limit: 5000 },
+              )
+              .toArray()
+          ).map((f) => ({
+            id: kind === 'followers' ? f.followerId : f.targetId,
+            since: f.createdAt,
+          }));
+    const hidden = await this.hiddenFor(ctx.userId);
+    const since = new Map(rows.map((r) => [r.id, r.since]));
+    let profiles = await net.network_profiles
+      .find({ userId: { $in: rows.map((r) => r.id).filter((id) => !hidden.has(id)) } })
+      .toArray();
+    const term = q.trim().replace(/^@/, '').toLowerCase();
+    if (term)
+      profiles = profiles.filter(
+        (p) =>
+          p.displayName.toLowerCase().includes(term) ||
+          (p.handle ?? '').toLowerCase().includes(term) ||
+          (p.headline ?? '').toLowerCase().includes(term),
+      );
+    const people = await this.withRelationships(ctx.userId, profiles);
+    const items = people
+      .map((x) => ({
+        ...x,
+        since: (since.get(x.person.userId) ?? new Date(0)).toISOString(),
+        mutual:
+          x.person.userId !== ctx.userId &&
+          (x.relationship.connection === 'connected' || x.relationship.following),
+        isSelf: x.person.userId === ctx.userId,
+      }))
+      .sort((a, b) => b.since.localeCompare(a.since));
+    return { kind, total: rows.filter((r) => !hidden.has(r.id)).length, items };
   }
 
   /** People waiting for you to approve them as followers (private accounts). */

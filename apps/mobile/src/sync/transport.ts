@@ -17,6 +17,8 @@ import {
   type UserSummary,
   type UpdateProfileRequest,
   type MyRichProfile,
+  type ProfilePeopleKind,
+  type ProfilePeopleList,
   type RichProfile,
   type LinkPreview,
   type UpdateRichProfile,
@@ -147,6 +149,8 @@ import {
   type RecentlyDeletedActionResult,
   type RecentlyDeletedList,
   type SetSharedChatTheme,
+  coverFramingQuery,
+  type CoverFraming,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -302,9 +306,13 @@ export interface ApiTransport {
     conversationId: string,
     theme: SetSharedChatTheme['theme'],
   ): Promise<Conversation>;
+  /** Followers, following or connections of a profile ('me' for yours). */
+  profilePeople(userId: string | 'me', kind: ProfilePeopleKind): Promise<ProfilePeopleList>;
   updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile>;
   /** A cropped, compressed cover photo as a data URL (PUT /v1/me/banner). */
   setBanner(image: string): Promise<MyRichProfile>;
+  /** The whole cover picture (local JPEG) uploaded raw, with its framing. */
+  uploadCover(localUri: string, framing: CoverFraming): Promise<MyRichProfile>;
   removeBanner(): Promise<MyRichProfile>;
   changeEmail(email: string, currentPassword: string): Promise<MyRichProfile>;
   listNotifications(q?: ListNotificationsQuery): Promise<ListNotificationsResponse>;
@@ -921,6 +929,14 @@ export class HttpTransport implements ApiTransport {
     return this.request<RichProfile>('GET', path, undefined).then((p) => this.withProfileMedia(p));
   }
 
+  profilePeople(userId: string | 'me', kind: ProfilePeopleKind): Promise<ProfilePeopleList> {
+    return this.request<ProfilePeopleList>(
+      'GET',
+      `/v1/profiles/${encodeURIComponent(userId)}/people?kind=${kind}`,
+      undefined,
+    ).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
   updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile> {
     return this.request<MyRichProfile>('PATCH', '/v1/me/profile/full', req).then((p) =>
       this.withProfileMedia(p),
@@ -931,6 +947,15 @@ export class HttpTransport implements ApiTransport {
     return this.request<MyRichProfile>('PUT', '/v1/me/banner', { image }).then((p) =>
       this.withProfileMedia(p),
     );
+  }
+
+  async uploadCover(localUri: string, framing: CoverFraming): Promise<MyRichProfile> {
+    const body = await this.putRaw(
+      `/v1/me/banner/image?${coverFramingQuery(framing)}`,
+      localUri,
+      'image/jpeg',
+    );
+    return this.withProfileMedia(JSON.parse(body) as MyRichProfile);
   }
 
   removeBanner(): Promise<MyRichProfile> {
@@ -2008,9 +2033,11 @@ export class NoServerTransport implements ApiTransport {
   setAvatar = async (): Promise<DirectoryUser> => this.fail();
   removeAvatar = async (): Promise<DirectoryUser> => this.fail();
   richProfile = async (): Promise<RichProfile> => this.fail();
+  profilePeople = async (): Promise<ProfilePeopleList> => this.fail();
   updateRichProfile = async (): Promise<MyRichProfile> => this.fail();
   setBanner = async (): Promise<MyRichProfile> => this.fail();
   removeBanner = async (): Promise<MyRichProfile> => this.fail();
+  uploadCover = async (): Promise<MyRichProfile> => this.fail();
   changeEmail = async (): Promise<MyRichProfile> => this.fail();
   listNotifications = async (): Promise<ListNotificationsResponse> => this.fail();
   markNotificationsRead = async (): Promise<MarkNotificationsReadResponse> => this.fail();

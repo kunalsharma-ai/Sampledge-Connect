@@ -60,6 +60,7 @@ import { useAuth } from '@/lib/auth';
 import { API_URL, toApiUrl } from '@/lib/config';
 import { useNet, useNetwork } from '@/lib/network';
 import { relativeShort } from '../workspace/helpers';
+import { useProfileViewer } from '../profile/profile-viewer';
 import { Switch } from './profile';
 import { errorText } from './ui';
 import { ReportDialog } from './people';
@@ -276,6 +277,7 @@ export function StatusViewer({
   onReplied?: (userId: string) => void;
 }) {
   const { data, reload } = useNet<StatusFeed>('/v1/network/statuses', ['statuses']);
+  const viewer = useProfileViewer();
   const { session, getAccessToken } = useAuth();
   const net = useNetwork();
   const { toast } = useToast();
@@ -610,17 +612,37 @@ export function StatusViewer({
               className="absolute inset-x-3 top-6 z-20 flex items-center gap-2 text-white"
               data-no-tap
             >
-              <StatusRing statuses={[s]} size="sm" badge={false}>
-                <Avatar
-                  name={author.displayName}
-                  src={author.avatarUrl ? toApiUrl(author.avatarUrl) : null}
-                  size="sm"
-                />
-              </StatusRing>
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  viewer.openProfile(author.userId);
+                }}
+                className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                data-testid="status-author-photo"
+              >
+                <span aria-hidden>
+                  <StatusRing statuses={[s]} size="sm" badge={false}>
+                    <Avatar
+                      name={author.displayName}
+                      src={author.avatarUrl ? toApiUrl(author.avatarUrl) : null}
+                      size="sm"
+                    />
+                  </StatusRing>
+                </span>
+                <span className="sr-only">Open {author.displayName}’s profile</span>
+              </button>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-label drop-shadow">
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    viewer.openProfile(author.userId);
+                  }}
+                  className="block max-w-full truncate text-left text-label drop-shadow hover:underline"
+                >
                   {own ? 'My status' : author.displayName}
-                </p>
+                </button>
                 <p className="flex items-center gap-1.5 truncate text-meta text-white/75">
                   {relativeShort(s.createdAt)} ago
                   {s.editedAt ? ' · edited' : ''}

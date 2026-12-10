@@ -1,6 +1,14 @@
 'use client';
 import * as React from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import {
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+} from 'motion/react';
+import { CountUp } from '../home/dashboard';
 import {
   BarChart3,
   Bookmark,
@@ -112,7 +120,14 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Something w
  * Design studio, Share (every channel does its real action), Scan (camera, gallery, saved
  * cards), Insights and Privacy. Works in a workspace and in SampConnect Network.
  */
-export function ScanProfileScreen({ onMessage }: { onMessage?: (userId: string) => void }) {
+export function ScanProfileScreen({
+  onMessage,
+  embedded,
+}: {
+  onMessage?: (userId: string) => void;
+  /** Inside your profile (its Scan Profile tab): no page scroller of its own, card look. */
+  embedded?: boolean;
+}) {
   const [tab, setTab] = React.useState<Tab>('code');
   const { data: card, error, update, newLink, logShare } = useMyCard();
   const [range, setRange] = React.useState<InsightRange>('30d');
@@ -133,7 +148,7 @@ export function ScanProfileScreen({ onMessage }: { onMessage?: (userId: string) 
 
   if (!card)
     return (
-      <div className="flex h-full flex-col gap-4 p-6">
+      <div className={cn('flex flex-col gap-4 p-6', !embedded && 'h-full')}>
         {error ? (
           <StateView state="error" title="Couldn't load your Scan Profile" description={error} />
         ) : (
@@ -146,36 +161,46 @@ export function ScanProfileScreen({ onMessage }: { onMessage?: (userId: string) 
     );
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto">
-      <header className="relative overflow-hidden border-b border-border px-6 pb-0 pt-6">
-        <div
-          className="pointer-events-none absolute inset-0 -z-10 opacity-60"
-          style={{
-            background: `radial-gradient(70% 120% at 0% 0%, ${card.settings.design.canvas.colors[0]}33, transparent 60%), radial-gradient(60% 120% at 100% 0%, ${card.settings.design.canvas.colors[1]}2e, transparent 60%)`,
-          }}
-        />
+    <div
+      className={cn(
+        'flex flex-col',
+        embedded
+          ? 'overflow-hidden rounded-3xl border border-border bg-surface shadow-sm'
+          : 'h-full min-h-0 overflow-y-auto',
+      )}
+      data-testid="scan-profile-screen"
+    >
+      <header className="relative isolate overflow-hidden border-b border-border px-6 pb-4 pt-7">
+        <ScanStage colors={card.settings.design.canvas.colors} />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-meta font-semibold uppercase tracking-[0.18em] text-accent">
-              Digital identity
+            <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-meta font-semibold uppercase tracking-[0.18em] text-accent backdrop-blur">
+              <QrCode className="size-3.5" aria-hidden /> Digital identity
             </p>
-            <h1 className="font-display text-h1 text-text">Scan Profile</h1>
+            <h1 className="mt-2 bg-gradient-to-r from-text via-accent to-accent-2 bg-clip-text font-display text-[34px] font-bold leading-tight tracking-tight text-transparent sm:text-[40px]">
+              Scan Profile
+            </h1>
             <p className="text-label font-normal text-text-muted">
-              Your QR code, your card, shared anywhere.
+              One scan and people have your profile, contacts and links. Share it anywhere.
             </p>
           </div>
           <span
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-meta font-semibold',
+              'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-meta font-semibold backdrop-blur',
               card.settings.active ? 'bg-success/15 text-success' : 'bg-danger/15 text-danger',
             )}
           >
-            <span
-              className={cn(
-                'size-2 rounded-full',
-                card.settings.active ? 'bg-success' : 'bg-danger',
-              )}
-            />
+            <span className="relative flex size-2">
+              {card.settings.active ? (
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-70" />
+              ) : null}
+              <span
+                className={cn(
+                  'relative size-2 rounded-full',
+                  card.settings.active ? 'bg-success' : 'bg-danger',
+                )}
+              />
+            </span>
             {card.settings.active
               ? card.settings.access === 'everyone'
                 ? 'Live for everyone'
@@ -183,7 +208,11 @@ export function ScanProfileScreen({ onMessage }: { onMessage?: (userId: string) 
               : 'QR code turned off'}
           </span>
         </div>
-        <nav className="mt-4 flex gap-1 overflow-x-auto" role="tablist" aria-label="Scan Profile">
+        <nav
+          className="mt-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border border-border bg-surface/70 p-1 shadow-sm backdrop-blur"
+          role="tablist"
+          aria-label="Scan Profile"
+        >
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -192,17 +221,19 @@ export function ScanProfileScreen({ onMessage }: { onMessage?: (userId: string) 
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
               className={cn(
-                'relative flex shrink-0 items-center gap-2 px-3 pb-3 pt-1 text-label transition',
-                tab === t.id ? 'text-text' : 'text-text-muted hover:text-text',
+                'relative flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-label transition',
+                tab === t.id ? 'text-white' : 'text-text-muted hover:text-text',
               )}
             >
-              <t.icon className="size-4" aria-hidden /> {t.label}
               {tab === t.id ? (
                 <motion.span
                   layoutId="scan-tab"
-                  className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-accent"
+                  className="absolute inset-0 -z-0 rounded-xl bg-gradient-to-r from-accent to-accent-2 shadow-md"
+                  transition={{ type: 'spring', stiffness: 380, damping: 30 }}
                 />
               ) : null}
+              <t.icon className="relative size-4" aria-hidden />
+              <span className="relative">{t.label}</span>
             </button>
           ))}
         </nav>
@@ -297,38 +328,107 @@ function MyCodeTab({
 }) {
   const share = useShareActions(card, svg, card.settings.message, onLog, ok);
   const [copied, setCopied] = React.useState(false);
+  const [side, setSide] = React.useState<'code' | 'profile'>('code');
+  const first = card.preview.displayName.split(' ')[0];
+  const tiles: {
+    label: string;
+    hint: string;
+    icon: React.ElementType;
+    tone: string;
+    onClick?: () => void;
+    href?: string;
+    disabled?: boolean;
+    testId: string;
+  }[] = [
+    {
+      label: 'Share my code',
+      hint: 'WhatsApp, email, any app',
+      icon: Share2,
+      tone: 'from-emerald-500 to-green-600',
+      onClick: () => void share('native'),
+      disabled: !ok,
+      testId: 'scan-tile-share',
+    },
+    {
+      label: 'Customize',
+      hint: '19 designs, colours, logo',
+      icon: Palette,
+      tone: 'from-fuchsia-500 to-violet-600',
+      onClick: () => onTab('design'),
+      testId: 'scan-tile-design',
+    },
+    {
+      label: 'Preview',
+      hint: 'What scanners see',
+      icon: Eye,
+      tone: 'from-sky-500 to-blue-600',
+      href: `/p/${card.code}`,
+      testId: 'scan-tile-preview',
+    },
+    {
+      label: 'Scan a code',
+      hint: 'Camera or a picture',
+      icon: ScanLine,
+      tone: 'from-amber-400 to-orange-600',
+      onClick: () => onTab('scan'),
+      testId: 'scan-tile-scan',
+    },
+    {
+      label: 'Insights',
+      hint: 'Scans and visits',
+      icon: BarChart3,
+      tone: 'from-rose-500 to-pink-600',
+      onClick: () => onTab('insights'),
+      testId: 'scan-tile-insights',
+    },
+    {
+      label: 'Privacy',
+      hint: 'What your card shows',
+      icon: ShieldCheck,
+      tone: 'from-slate-500 to-slate-700',
+      onClick: () => onTab('privacy'),
+      testId: 'scan-tile-privacy',
+    },
+  ];
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,430px)_minmax(0,1fr)]">
       <div className="flex flex-col items-center gap-4">
-        <div className="relative w-full max-w-[400px]">
-          <div
-            className="absolute -inset-8 -z-10 animate-[qrglow_6s_ease-in-out_infinite] rounded-[48px] blur-3xl"
-            style={{
-              background: `linear-gradient(135deg, ${card.settings.design.canvas.colors[0]}, ${card.settings.design.canvas.colors[1]})`,
-            }}
-          />
-          <motion.div
-            initial={{ rotateX: 12, y: 20, opacity: 0 }}
-            animate={{ rotateX: 0, y: 0, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 90, damping: 14 }}
-            whileHover={{ y: -4, rotate: -0.6 }}
-            style={{ perspective: 800 }}
-          >
+        <IdentityPass
+          colors={card.settings.design.canvas.colors}
+          side={side}
+          off={!card.settings.active}
+          front={
             <QrCardView
               svg={svg}
               label={`Your QR code. It opens ${card.url}`}
-              className={cn('drop-shadow-2xl', !card.settings.active && 'opacity-40 grayscale')}
+              className={cn(!card.settings.active && 'opacity-40 grayscale')}
             />
-          </motion.div>
-          {!card.settings.active ? (
-            <div className="absolute inset-0 grid place-items-center">
-              <span className="rounded-full bg-danger px-4 py-2 text-label font-semibold text-white shadow-lg">
-                Turned off
-              </span>
-            </div>
-          ) : null}
+          }
+          back={<CardProfile card={card.preview} compact />}
+        />
+        <div
+          className="flex rounded-full border border-border bg-surface p-1 shadow-sm"
+          role="radiogroup"
+          aria-label="Show"
+        >
+          {(['code', 'profile'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={side === v}
+              onClick={() => setSide(v)}
+              className={cn(
+                'rounded-full px-4 py-1.5 text-label transition',
+                side === v ? 'bg-accent text-accent-fg shadow' : 'text-text-muted hover:text-text',
+              )}
+              data-testid={`pass-${v}`}
+            >
+              {v === 'code' ? 'QR code' : 'Profile card'}
+            </button>
+          ))}
         </div>
-        <div className="flex w-full max-w-[400px] items-center gap-2 rounded-2xl border border-border bg-surface p-2 pl-4 shadow-sm">
+        <div className="flex w-full max-w-[420px] items-center gap-2 rounded-2xl border border-border bg-surface p-2 pl-4 shadow-sm">
           <Link2 className="size-4 shrink-0 text-accent" aria-hidden />
           <span className="min-w-0 flex-1 truncate font-mono text-meta text-text" title={card.url}>
             {card.url.replace(/^https?:\/\//, '')}
@@ -348,27 +448,76 @@ function MyCodeTab({
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-5">
-        <div className="flex flex-wrap gap-2">
-          <Button size="lg" onClick={() => void share('native')} disabled={!ok}>
-            <Share2 /> Share my code
-          </Button>
-          <Button size="lg" variant="secondary" onClick={() => onTab('design')}>
-            <Palette /> Customize
-          </Button>
-          <Button size="lg" variant="secondary" asChild>
-            <a href={`/p/${card.code}`} target="_blank" rel="noopener">
-              <Eye /> Preview my profile <ExternalLink className="size-3.5" />
-            </a>
-          </Button>
-        </div>
-        <div>
-          <p className="mb-2 text-meta font-semibold uppercase tracking-wider text-text-subtle">
-            Download in high quality
+      <div className="flex min-w-0 flex-col gap-6">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1 }}
+        >
+          <h2 className="font-display text-h1 text-text">
+            Hi {first}, this is your{' '}
+            <span className="bg-gradient-to-r from-accent to-accent-2 bg-clip-text text-transparent">
+              digital identity
+            </span>
+          </h2>
+          <p className="mt-1 text-label font-normal text-text-muted">
+            Put it on a slide, a visiting card, your email signature or a desk stand. Anyone who
+            scans it gets your profile in one tap, even without SampConnect.
           </p>
-          <DownloadButtons svg={svg} name={card.preview.displayName} ok={ok} onLog={onLog} />
+        </motion.div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {tiles.map((t, i) => {
+            const inner = (
+              <>
+                <span
+                  className={`grid size-11 place-items-center rounded-2xl bg-gradient-to-br ${t.tone} text-white shadow-lg transition group-hover:scale-110 group-hover:rotate-[-6deg]`}
+                >
+                  <t.icon className="size-5" aria-hidden />
+                </span>
+                <span className="mt-3 block text-label font-semibold text-text">{t.label}</span>
+                <span className="block text-meta text-text-muted">{t.hint}</span>
+                <span
+                  aria-hidden
+                  className={`pointer-events-none absolute -bottom-10 -right-10 size-28 rounded-full bg-gradient-to-br ${t.tone} opacity-10 blur-2xl transition group-hover:opacity-25`}
+                />
+              </>
+            );
+            const cls =
+              'group relative overflow-hidden rounded-3xl border border-border bg-surface p-4 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-xl disabled:pointer-events-none disabled:opacity-50';
+            return (
+              <motion.div
+                key={t.label}
+                initial={{ opacity: 0, y: 14, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ delay: 0.12 + i * 0.05, type: 'spring', stiffness: 260, damping: 22 }}
+              >
+                {t.href ? (
+                  <a
+                    href={t.href}
+                    target="_blank"
+                    rel="noopener"
+                    className={cn(cls, 'block')}
+                    data-testid={t.testId}
+                  >
+                    {inner}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={t.onClick}
+                    disabled={t.disabled}
+                    className={cn(cls, 'w-full')}
+                    data-testid={t.testId}
+                  >
+                    {inner}
+                  </button>
+                )}
+              </motion.div>
+            );
+          })}
         </div>
-        <ScanMeter check={check} />
+
         <div className="grid grid-cols-3 gap-3">
           {[
             { label: 'Scans', v: insights?.scans, icon: ScanLine },
@@ -379,21 +528,154 @@ function MyCodeTab({
               key={s.label}
               type="button"
               onClick={() => onTab('insights')}
-              className="rounded-2xl border border-border bg-surface p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+              className="rounded-2xl border border-border bg-gradient-to-b from-surface-raised to-surface p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
             >
               <s.icon className="size-4 text-accent" aria-hidden />
-              <p className="mt-1 font-display text-h2 tabular-nums text-text">{s.v ?? '–'}</p>
+              <p className="mt-1 font-display text-h2 text-text">
+                {s.v === undefined ? '–' : <CountUp value={s.v} />}
+              </p>
               <p className="text-meta text-text-muted">{s.label} · 30 days</p>
             </button>
           ))}
         </div>
+        <ScanMeter check={check} />
         <div>
           <p className="mb-2 text-meta font-semibold uppercase tracking-wider text-text-subtle">
-            How people see you after scanning
+            Download in high quality
           </p>
-          <CardProfile card={card.preview} compact />
+          <DownloadButtons svg={svg} name={card.preview.displayName} ok={ok} onLog={onLog} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Moving colour behind the Scan Profile header, in the card's own colours. */
+function ScanStage({ colors }: { colors: readonly string[] }) {
+  const reduce = useReducedMotion();
+  const [a, b] = [colors[0] ?? '#2952e3', colors[1] ?? colors[0] ?? '#22c55e'];
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+      <motion.div
+        className="absolute -left-20 -top-24 size-80 rounded-full opacity-40 blur-3xl"
+        style={{ background: a }}
+        animate={reduce ? undefined : { x: [0, 60, 0], y: [0, 20, 0] }}
+        transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
+      />
+      <motion.div
+        className="absolute -top-28 right-0 size-96 rounded-full opacity-30 blur-3xl"
+        style={{ background: b }}
+        animate={reduce ? undefined : { x: [0, -50, 0], y: [0, 30, 0] }}
+        transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut' }}
+      />
+      <svg className="absolute inset-0 size-full opacity-[0.07]">
+        <defs>
+          <pattern id="scan-grid" width="26" height="26" patternUnits="userSpaceOnUse">
+            <path d="M26 0H0V26" fill="none" stroke="currentColor" strokeWidth="1" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#scan-grid)" className="text-text" />
+      </svg>
+    </div>
+  );
+}
+
+/**
+ * The QR card as a physical pass: tilts in 3D toward the pointer, a light sweeps across it,
+ * a scan line runs over the code, and it flips to show the profile card on the back.
+ */
+function IdentityPass({
+  colors,
+  side,
+  off,
+  front,
+  back,
+}: {
+  colors: readonly string[];
+  side: 'code' | 'profile';
+  off: boolean;
+  front: React.ReactNode;
+  back: React.ReactNode;
+}) {
+  const reduce = useReducedMotion();
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const rx = useSpring(useTransform(my, [-0.5, 0.5], [10, -10]), { stiffness: 150, damping: 16 });
+  const ry = useSpring(useTransform(mx, [-0.5, 0.5], [-12, 12]), { stiffness: 150, damping: 16 });
+  return (
+    <div
+      className="relative w-full max-w-[420px]"
+      style={{ perspective: 1200 }}
+      onPointerMove={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        mx.set((e.clientX - r.left) / r.width - 0.5);
+        my.set((e.clientY - r.top) / r.height - 0.5);
+      }}
+      onPointerLeave={() => {
+        mx.set(0);
+        my.set(0);
+      }}
+      data-testid="identity-pass"
+    >
+      <div
+        className="absolute -inset-10 -z-10 animate-[qrglow_6s_ease-in-out_infinite] rounded-[56px] opacity-70 blur-3xl"
+        style={{ background: `linear-gradient(135deg, ${colors[0]}, ${colors[1] ?? colors[0]})` }}
+      />
+      <motion.div
+        initial={{ rotateX: 18, y: 30, opacity: 0 }}
+        animate={{ rotateX: 0, y: 0, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 90, damping: 14 }}
+        style={reduce ? undefined : { rotateX: rx, rotateY: ry, transformStyle: 'preserve-3d' }}
+      >
+        <motion.div
+          animate={{ rotateY: side === 'profile' ? 180 : 0 }}
+          transition={{ type: 'spring', stiffness: 120, damping: 18 }}
+          style={{ transformStyle: 'preserve-3d' }}
+          className="relative"
+        >
+          <div
+            className="relative overflow-hidden rounded-[30px] drop-shadow-2xl"
+            style={{ backfaceVisibility: 'hidden' }}
+          >
+            {front}
+            {!reduce && !off ? (
+              <>
+                <motion.span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-[12%] h-[3px] rounded-full bg-gradient-to-r from-transparent via-emerald-300 to-transparent shadow-[0_0_18px_4px_rgba(52,211,153,0.6)]"
+                  animate={{ top: ['18%', '72%', '18%'] }}
+                  transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
+                />
+                <motion.span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-y-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                  animate={{ left: ['-40%', '140%'] }}
+                  transition={{
+                    duration: 2.8,
+                    repeat: Infinity,
+                    repeatDelay: 2.5,
+                    ease: 'easeInOut',
+                  }}
+                />
+              </>
+            ) : null}
+            {off ? (
+              <div className="absolute inset-0 grid place-items-center">
+                <span className="rounded-full bg-danger px-4 py-2 text-label font-semibold text-white shadow-lg">
+                  Turned off
+                </span>
+              </div>
+            ) : null}
+          </div>
+          <div
+            className="absolute inset-0 overflow-y-auto rounded-[30px]"
+            style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+            aria-hidden={side !== 'profile'}
+          >
+            {back}
+          </div>
+        </motion.div>
+      </motion.div>
     </div>
   );
 }

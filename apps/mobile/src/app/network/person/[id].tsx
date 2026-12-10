@@ -7,7 +7,7 @@ import {
   type NetworkProfile,
   type Relationship,
 } from '@sampledge/contracts';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -36,7 +36,8 @@ import { confirmThen } from '../../../lib/confirm';
 import { trackProfileLink } from '../../../lib/insights';
 import type { NetworkScope } from '../../../lib/networkSpace';
 import { useWorkspace } from '../../../state/AppProvider';
-import { useNet, useNetPending } from '../../../state/useNetwork';
+import { useNet, useNetPending, useStatusFeed } from '../../../state/useNetwork';
+import { shareLink } from '../../../lib/shareLink';
 import { useRichProfile } from '../../../state/hooks';
 import { RichProfileView } from '../../../components/RichProfileView';
 import { ProfilePosts } from '../../../components/posts/ProfilePosts';
@@ -64,6 +65,7 @@ export default function NetworkPerson() {
   );
   const pending = useNetPending();
   const rich = useRichProfile(id);
+  const statusFeed = useStatusFeed();
   const { message, busy: opening, error: messageError } = useMessagePerson();
   const [panel, setPanel] = useState<'connect' | 'report' | null>(null);
   const [circle, setCircle] = useState<Circle>('business');
@@ -119,7 +121,18 @@ export default function NetworkPerson() {
       >
         {rich ? (
           <>
-            <RichProfileView p={rich} />
+            <RichProfileView
+              p={rich}
+              statuses={statusFeed.feed?.people.find((x) => x.person.userId === p.userId)?.statuses}
+              onOpenStatus={() =>
+                router.push({ pathname: '/network/status/[userId]', params: { userId: p.userId } })
+              }
+              onShare={
+                p.publicUrl
+                  ? () => void shareLink(p.publicUrl!, `${p.displayName} on SampConnect`)
+                  : undefined
+              }
+            />
             <View style={styles.hero}>
               <View style={styles.tags}>
                 {r.connection === 'connected' && r.circle ? (

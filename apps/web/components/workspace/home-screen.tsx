@@ -31,6 +31,7 @@ import { dueLabel, isActiveTask, sortTasks, useApprovals, useTasks, useWorkApi }
 import type { NotificationsApi } from '@/lib/notifications';
 import { conversationTitle, formatTime, nameOf, relativeShort } from './helpers';
 import { FeatureHelp } from '../feature-help';
+import { useProfileViewer } from '../profile/profile-viewer';
 import {
   DashPanel,
   EmptyLine,
@@ -70,6 +71,7 @@ export interface HomeScreenProps {
  * rest of the app, so it updates as things change on any device and still shows offline.
  */
 export function HomeScreen(p: HomeScreenProps) {
+  const viewer = useProfileViewer();
   const { state } = useEngine();
   const offline = state.connectivity !== 'online';
   const [now] = React.useState(() => new Date());
@@ -195,7 +197,8 @@ export function HomeScreen(p: HomeScreenProps) {
         <Rise>
           <HomeHero
             name={p.myName}
-            avatarSrc={avatarOf(p.me, p.directory)}
+            avatarSrc={avatarOf(p.me, p.directory) ?? undefined}
+            onAvatarClick={() => viewer.openProfile(p.me)}
             context={`${now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · ${p.tenantName}`}
             statusLine={statusLine}
             summary={summary}

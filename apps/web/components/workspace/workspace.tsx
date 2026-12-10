@@ -127,6 +127,7 @@ import {
 } from '@/lib/ai';
 import { aiSuggestionId, resolveDueHint } from '@sampledge/contracts';
 import type {
+  CallMedia,
   Conversation,
   Meeting,
   ForwardedSnapshot,
@@ -681,6 +682,27 @@ function WorkspaceInner({ network }: { network: boolean }) {
     void callsApi.start(id, media);
   };
 
+  /** Voice or video call someone from their profile (your DM with them, created if needed). */
+  const callPerson = async (userId: string, media: CallMedia) => {
+    let conv = conversations?.find(
+      (c) => c.kind === 'dm' && c.memberIds.includes(userId) && c.memberIds.includes(me),
+    );
+    try {
+      if (!conv) {
+        conv = await apiRequest<Conversation>('POST', '/v1/conversations', {
+          token: await getAccessToken(),
+          body: { kind: 'dm', memberIds: [userId] },
+        });
+        await db.conversations.put(conv);
+        void engine.syncNow();
+      }
+      openConversation(conv.conversationId);
+      await callsRef.current.start(conv.conversationId, media);
+    } catch {
+      toast({ title: 'Calling needs a connection', tone: 'danger' });
+    }
+  };
+
   const openNetwork = async () => {
     try {
       await enterNetwork();
@@ -816,6 +838,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
     <ProfileViewerProvider
       onMessage={(id) => void messagePerson(id)}
       onCall={(id, media) => void callPerson(id, media)}
+      onOpenStatus={
+        network
+          ? (id) => {
+              setModule('network-home');
+              openStatus({ authorId: id });
+            }
+          : undefined
+      }
+      onShareProfile={() => setModule('scan-profile')}
+      selfId={me}
+      onOpenMine={() => setModule('profile')}
     >
       <AiContext.Provider value={ai}>
         <AiTaskContext.Provider value={aiTasks}>
@@ -860,13 +893,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 onSeeAllNotifications={() => setModule('notifications')}
               />
               <div className="relative flex min-h-0 flex-1 overflow-hidden">
-                {module === 'profile' ? (
+                {module === 'profile' || module === 'scan-profile' ? (
+                  // Scan Profile lives inside your profile (its own tab), not as a section.
                   <main className="min-w-0 flex-1 overflow-hidden">
-                    <MyProfileScreen />
-                  </main>
-                ) : module === 'scan-profile' ? (
-                  <main className="min-w-0 flex-1 overflow-hidden">
-                    <ScanProfileScreen onMessage={(id) => void messagePerson(id)} />
+                    <MyProfileScreen
+                      key={module}
+                      initialTab={module === 'scan-profile' ? 'qr' : undefined}
+                      scanProfile={
+                        <ScanProfileScreen embedded onMessage={(id) => void messagePerson(id)} />
+                      }
+                    />
                   </main>
                 ) : module === 'network-home' && network ? (
                   <NetworkHome
@@ -1771,6 +1807,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
             />
 
             <MobileNav
+              userName={directory.get(me)?.displayName ?? session!.user.displayName}
+              userAvatar={avatarOf(me, directory) ?? undefined}
               network={network}
               active={module}
               onSelect={selectModule}
@@ -1986,7 +2024,11 @@ function MobileNav({
   missedCalls,
   isAdmin,
   platform,
+  userName,
+  userAvatar,
 }: {
+  userName: string;
+  userAvatar?: string;
   network: boolean;
   active: ModuleId;
   onSelect: (m: ModuleId) => void;
@@ -2002,7 +2044,11 @@ function MobileNav({
   const all = network ? NETWORK_MODULES : MODULES;
   const rest = all.filter(
     (m) =>
-      !ids.includes(m.id) && m.built && (!m.adminOnly || isAdmin) && (!m.platformOnly || platform),
+      !ids.includes(m.id) &&
+      m.built &&
+      !m.hidden &&
+      (!m.adminOnly || isAdmin) &&
+      (!m.platformOnly || platform),
   );
   const moreActive = !ids.includes(active);
   const tab = (on: boolean) =>
@@ -2021,6 +2067,27 @@ function MobileNav({
             className="absolute inset-x-2 bottom-[72px] grid max-h-[70dvh] grid-cols-3 gap-1 overflow-y-auto rounded-xl border border-border bg-surface-raised p-2 shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
+            <button
+              onClick={() => {
+                setMore(false);
+                onSelect('profile');
+              }}
+              data-testid="mobile-more-profile"
+              aria-current={active === 'profile' ? 'page' : undefined}
+              className="col-span-3 mb-1 flex items-center gap-3 rounded-lg border border-border bg-surface p-2.5 text-left hover:bg-surface-raised"
+            >
+              <span aria-hidden>
+                <Avatar name={userName} src={userAvatar} size="md" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-label font-semibold text-text">
+                  {userName}
+                </span>
+                <span className="block text-meta text-accent">
+                  {t('View and edit your profile')}
+                </span>
+              </span>
+            </button>
             {rest.map((m) => (
               <button
                 key={m.id}

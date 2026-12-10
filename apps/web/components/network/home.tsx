@@ -25,7 +25,8 @@ import { useNet, useNetwork, useNetworkOutbox } from '@/lib/network';
 import { sectionGradient } from '@sampledge/design-tokens';
 import { StatusComposer, StatusRail, StatusRingLegend, StatusViewer, onOpenStatus } from './status';
 import { PersonLine, Section } from './ui';
-import { relativeShort } from '../workspace/helpers';
+import { avatarUrl, relativeShort } from '../workspace/helpers';
+import { useProfileViewer } from '../profile/profile-viewer';
 import {
   CountUp,
   DashPanel,
@@ -81,6 +82,7 @@ export function NetworkHome({
     [],
   );
   const { data: me } = useNet<MyNetworkProfile>('/v1/network/me', ['profile']);
+  const viewer = useProfileViewer();
   const { data: req } = useNet<{ incoming: ConnectionRequest[] }>('/v1/network/requests', [
     'requests',
   ]);
@@ -113,6 +115,8 @@ export function NetworkHome({
         <Rise>
           <HomeHero
             name={me?.displayName ?? 'there'}
+            avatarSrc={avatarUrl(me?.avatarUrl) ?? undefined}
+            onAvatarClick={me ? () => viewer.openProfile(me.userId) : undefined}
             context={`${now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${me ? ` · @${me.handle}` : ''}`}
             statusLine={me?.headline || null}
             summary={summary}

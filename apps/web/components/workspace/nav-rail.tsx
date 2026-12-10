@@ -52,7 +52,7 @@ export function NavRail({
   inCall?: boolean;
 }) {
   const t = useT();
-  const modules = (override ?? MODULES).filter((m) => !m.adminOnly || isAdmin);
+  const modules = (override ?? MODULES).filter((m) => !m.hidden && (!m.adminOnly || isAdmin));
   return (
     <motion.nav
       aria-label={t('Modules')}
@@ -204,6 +204,7 @@ export function NavRail({
             userAvatar={userAvatar}
             expanded={expanded}
             onOpenSettings={() => onSelect('settings')}
+            onOpenProfile={() => onSelect('profile')}
           />
           {expanded ? (
             <>
