@@ -213,7 +213,8 @@ export function LanguagePicker({
           ref={anchor}
           type="button"
           data-testid="language-picker"
-          aria-label={label}
+          // The visible mark (EN, हि …) starts the name, as WCAG 2.5.3 asks.
+          aria-label={variant === 'icon' ? `${shortMark(info)}, ${label}` : label}
           aria-expanded={open}
           aria-haspopup="dialog"
           onClick={() => setOpen((o) => !o)}
@@ -231,11 +232,7 @@ export function LanguagePicker({
               {info.native}
             </span>
           ) : (
-            <span
-              lang={info.code}
-              aria-hidden
-              className="text-[11px] font-semibold leading-none tracking-wide"
-            >
+            <span lang={info.code} className="text-[11px] font-semibold leading-none tracking-wide">
               {shortMark(info)}
             </span>
           )}
