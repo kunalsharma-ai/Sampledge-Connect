@@ -80,6 +80,8 @@ export type ChangeEvent =
   | { type: 'searchRecent'; recent: string[] }
   | { type: 'chatTheme'; themeId: string | null }
   | { type: 'appearance'; appearance: { palette: string; mode: string } | null }
+  /** Scan Profile: your card, the cards you scanned, or your card's insights changed. */
+  | { type: 'scanProfile'; area: 'card' | 'scanned' | 'insights' }
   | { type: 'directory'; userId: string }
   | { type: 'tenant'; area: TenantArea }
   | { type: 'project'; projectId: string }
@@ -313,6 +315,9 @@ export class HttpSocketTransport implements Transport {
     s.on('search:recent', (e) => this.handlers?.onChange?.({ type: 'searchRecent', ...e }));
     s.on('chat-theme:changed', (e) => this.handlers?.onChange?.({ type: 'chatTheme', ...e }));
     s.on('appearance:changed', (e) => this.handlers?.onChange?.({ type: 'appearance', ...e }));
+    s.on('scan-profile:changed', (e) =>
+      this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),
+    );
     s.on('poll:myVote', (e) => this.handlers?.onChange?.({ type: 'pollVote', ...e }));
     s.on('directory:updated', (e) => this.handlers?.onChange?.({ type: 'directory', ...e }));
     s.on('tenant:updated', (e) => this.handlers?.onChange?.({ type: 'tenant', ...e }));

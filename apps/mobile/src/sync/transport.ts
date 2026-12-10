@@ -224,6 +224,10 @@ export interface ApiTransport {
   inbox<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Help center queries (`/v1/support/...`). */
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
+  scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Someone's card as a vCard (text), for Save contact. */
+  scanVcard(code: string): Promise<string>;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
   uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string>;
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck>;
@@ -555,6 +559,24 @@ export class HttpTransport implements ApiTransport {
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!path.startsWith('/v1/support/')) throw new Error(`Not a support path: ${path}`);
     return this.request<T>(method, path, body);
+  }
+
+  scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/(me\/scan-card|me\/scanned|scan\/)/.test(path))
+      throw new Error(`Not a Scan Profile path: ${path}`);
+    return this.request<T>(method, path, body).then((r) => withAbsolutePhotos(r, this.base));
+  }
+
+  async scanVcard(code: string): Promise<string> {
+    const token = await this.opts.getAccessToken();
+    const res = await this.fetchImpl(
+      apiUrl(this.base, `/v1/scan/cards/${encodeURIComponent(code)}/vcard`),
+      { headers: token ? { authorization: `Bearer ${token}` } : {} },
+    ).catch((e: Error) => {
+      throw new TransportError(e.message, 'network');
+    });
+    if (!res.ok) throw new TransportError(`HTTP ${res.status}`, 'api', 'NOT_FOUND');
+    return res.text();
   }
 
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck> {
@@ -1641,6 +1663,8 @@ export class NoServerTransport implements ApiTransport {
   network = async <T>(): Promise<T> => this.fail();
   inbox = async <T>(): Promise<T> => this.fail();
   support = async <T>(): Promise<T> => this.fail();
+  scan = async <T>(): Promise<T> => this.fail();
+  scanVcard = async (): Promise<string> => this.fail();
   uploadStatusMedia = async (): Promise<string> => this.fail();
   sendMessage = async (): Promise<SendMessageAck> => this.fail();
   sync = async (): Promise<SyncResponse> => this.fail();
@@ -1802,6 +1826,22 @@ export class NoServerTransport implements ApiTransport {
  * URL set; the phone needs it absolute to show the photo or video. Profile photos of network
  * people (`avatarUrl`, `actorAvatarUrl`) are always paths on the API (issue #143).
  */
+/** Scan Profile answers carry photo paths (`/v1/avatars/...`): make them absolute. */
+export function withAbsolutePhotos<T>(value: T, baseUrl: string): T {
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (!v || typeof v !== 'object') return v;
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>))
+      out[k] =
+        (k === 'avatarUrl' || k === 'bannerUrl') && typeof x === 'string' && x.startsWith('/')
+          ? apiUrl(baseUrl, x)
+          : walk(x);
+    return out;
+  };
+  return walk(value) as T;
+}
+
 export function withAbsoluteMedia<T>(value: T, baseUrl: string): T {
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);

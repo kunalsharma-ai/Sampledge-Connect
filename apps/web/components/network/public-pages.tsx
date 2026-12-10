@@ -40,7 +40,7 @@ function useNetworkAction() {
   };
 }
 
-function PublicShell({ children }: { children: React.ReactNode }) {
+export function PublicShell({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
   return (
     <div className="min-h-dvh bg-bg">
@@ -60,7 +60,10 @@ function PublicShell({ children }: { children: React.ReactNode }) {
                 <Link href="/login">Sign in</Link>
               </Button>
               <Button asChild size="sm">
-                <Link href="/signup">Create free account</Link>
+                <Link href="/signup">
+                  <span className="sm:hidden">Join free</span>
+                  <span className="hidden sm:inline">Create free account</span>
+                </Link>
               </Button>
             </>
           )}

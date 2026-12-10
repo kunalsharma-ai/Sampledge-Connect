@@ -74,6 +74,13 @@ import {
   type MyRichProfile,
   type RichProfile,
   type UpdateRichProfile,
+  type CardInsights,
+  type InsightRange,
+  type MyCard,
+  type PublicCard,
+  type ScannedCard,
+  type ShareChannel,
+  type UpdateCardSettings,
   type Approval,
   type AdminOverview,
   type AuditPage,
@@ -257,6 +264,8 @@ export class ConnectEngine {
     booking: { bookingPageId: string } | null;
     /** Your own profile changed on this phone, or a change of it reached the server. */
     profile: null;
+    /** Scan Profile: your card, scanned cards or insights changed (null: re-read everything). */
+    scanProfile: { area: 'card' | 'scanned' | 'insights' | null };
     /** Your recent searches changed here or on another of your devices. */
     recentSearches: string[];
     /** Your working hours changed here or on another device. */
@@ -395,6 +404,11 @@ export class ConnectEngine {
         this.realtime.events.on('project', (e) => this.events.emit('project', e)),
         this.realtime.events.on('booking', (e) => void this.receiveBooking(e)),
         this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e.recent)),
+        this.realtime.events.on('scanProfile', (e) => this.events.emit('scanProfile', e)),
+        this.realtime.events.on(
+          'state',
+          (st) => st === 'connected' && this.events.emit('scanProfile', { area: null }),
+        ),
         this.realtime.events.on(
           'chatTheme',
           () => void this.refreshChatTheme().catch(() => undefined),
@@ -1203,6 +1217,122 @@ export class ConnectEngine {
     this.events.emit('profile', null);
   }
 
+  // ------------------------------------------------ Scan Profile (QR card, scanned cards, insights)
+
+  /** Your card: cached so it opens offline, with edits this phone has not sent yet applied. */
+  async scanCard(opts: { cachedOnly?: boolean } = {}): Promise<MyCard | null> {
+    let c: MyCard | null = null;
+    if (!opts.cachedOnly && this.online)
+      try {
+        c = await this.api.scan<MyCard>('GET', '/v1/me/scan-card');
+        await this.store.setSetting('scancard:me', JSON.stringify(c));
+      } catch {
+        /* offline: cached copy */
+      }
+    if (!c) {
+      const raw = await this.store.getSetting('scancard:me');
+      c = raw ? (JSON.parse(raw) as MyCard) : null;
+    }
+    if (c) {
+      const p = await this.store.work.pendingScanCard();
+      const { show, ...rest } = p;
+      c = {
+        ...c,
+        settings: {
+          ...c.settings,
+          ...(rest as Partial<MyCard['settings']>),
+          show: { ...c.settings.show, ...show },
+        },
+      };
+    }
+    return c;
+  }
+
+  /** Change your card. Works offline: shown at once, sent when you reconnect. */
+  async updateScanCard(patch: UpdateCardSettings): Promise<void> {
+    await this.queue({ kind: 'scancard.update', patch });
+    this.events.emit('scanProfile', { area: 'card' });
+  }
+
+  /** A new link and QR code (the old ones stop working). Needs a connection. */
+  async newScanLink(): Promise<MyCard> {
+    const c = await this.api.scan<MyCard>('POST', '/v1/me/scan-card/link');
+    await this.store.setSetting('scancard:me', JSON.stringify(c));
+    this.events.emit('scanProfile', { area: 'card' });
+    return c;
+  }
+
+  async logScanShare(channel: ShareChannel): Promise<void> {
+    await this.queue({ kind: 'scancard.share', channel });
+  }
+
+  async scanInsights(range: InsightRange): Promise<CardInsights | null> {
+    const key = `scaninsights:${range}`;
+    if (this.online)
+      try {
+        const v = await this.api.scan<CardInsights>(
+          'GET',
+          `/v1/me/scan-card/insights?range=${range}`,
+        );
+        await this.store.setSetting(key, JSON.stringify(v));
+        return v;
+      } catch {
+        /* cached */
+      }
+    const raw = await this.store.getSetting(key);
+    return raw ? (JSON.parse(raw) as CardInsights) : null;
+  }
+
+  async clearScanInsights(): Promise<void> {
+    await this.api.scan('DELETE', '/v1/me/scan-card/insights');
+    this.events.emit('scanProfile', { area: 'insights' });
+  }
+
+  /** Cards you scanned (bookmarked first), with this phone's unsent changes applied. */
+  async scannedCards(): Promise<ScannedCard[]> {
+    let items: ScannedCard[] | null = null;
+    if (this.online)
+      try {
+        items = (await this.api.scan<{ items: ScannedCard[] }>('GET', '/v1/me/scanned')).items;
+        await this.store.setSetting('scanned:list', JSON.stringify(items));
+      } catch {
+        /* cached */
+      }
+    if (!items) {
+      const raw = await this.store.getSetting('scanned:list');
+      items = raw ? (JSON.parse(raw) as ScannedCard[]) : [];
+    }
+    const pending = await this.store.work.pendingScanned();
+    return items
+      .filter((i) => pending.get(i.code) !== 'forget')
+      .map((i) => {
+        const p = pending.get(i.code);
+        return typeof p === 'boolean' ? { ...i, saved: p } : i;
+      })
+      .sort((a, b) => Number(b.saved) - Number(a.saved) || b.scannedAt.localeCompare(a.scannedAt));
+  }
+
+  async setScannedSaved(code: string, saved: boolean): Promise<void> {
+    await this.queue({ kind: 'scanned.save', code, saved });
+    this.events.emit('scanProfile', { area: 'scanned' });
+  }
+
+  async forgetScanned(code: string): Promise<void> {
+    await this.queue({ kind: 'scanned.forget', code });
+    this.events.emit('scanProfile', { area: 'scanned' });
+  }
+
+  /** Open someone's card (scanner, link or history). Needs a connection. */
+  async viewScanCard(code: string): Promise<PublicCard> {
+    const c = await this.api.scan<PublicCard>('GET', `/v1/scan/cards/${code}`);
+    this.events.emit('scanProfile', { area: 'scanned' });
+    return c;
+  }
+
+  scanVcard(code: string): Promise<string> {
+    return this.api.scanVcard(code);
+  }
+
   async removeAvatar(): Promise<void> {
     await this.queue({ kind: 'avatar.remove' });
     await this.sync.rederiveDirectory();
@@ -1494,6 +1624,26 @@ export class ConnectEngine {
           JSON.stringify(await this.api.setBanner(i.image)),
         );
         break;
+      case 'scancard.update':
+        await this.store.setSetting(
+          'scancard:me',
+          JSON.stringify(await this.api.scan<MyCard>('PATCH', '/v1/me/scan-card', i.patch)),
+        );
+        break;
+      case 'scancard.share':
+        await this.api.scan('POST', '/v1/me/scan-card/shares', { channel: i.channel });
+        break;
+      case 'scanned.save':
+        await this.api
+          .scan('PUT', `/v1/me/scanned/${i.code}`, { saved: i.saved })
+          .catch((e: unknown) => {
+            // Forgotten on another device: nothing left to save.
+            if (!(e instanceof TransportError && e.code === 'NOT_FOUND')) throw e;
+          });
+        break;
+      case 'scanned.forget':
+        await this.api.scan('DELETE', `/v1/me/scanned/${i.code}`);
+        break;
       case 'banner.remove':
         await this.store.setSetting(
           'richprofile:me',
@@ -1705,6 +1855,8 @@ export class ConnectEngine {
         .catch(() => undefined);
     if (i.kind === 'richprofile.update' || i.kind.startsWith('banner.'))
       void this.sync.rederiveDirectory().then(() => this.events.emit('profile', null));
+    if (i.kind === 'scancard.update') this.events.emit('scanProfile', { area: 'card' });
+    if (i.kind.startsWith('scanned.')) this.events.emit('scanProfile', { area: 'scanned' });
     if (
       i.kind === 'profile.update' ||
       i.kind.startsWith('avatar.') ||

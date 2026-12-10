@@ -42,3 +42,31 @@ body {
 [data-chat-picture] [role='log'] .bg-bubble-other {
   text-shadow: none;
 }
+
+/* Scan Profile: the scanner's moving line and the QR card's glow. */
+@keyframes scanline {
+  0%,
+  100% {
+    top: 8%;
+  }
+  50% {
+    top: 90%;
+  }
+}
+@keyframes qrglow {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.02);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[scanline_2\.2s_ease-in-out_infinite\],
+  .animate-\[qrglow_6s_ease-in-out_infinite\] {
+    animation: none;
+  }
+}

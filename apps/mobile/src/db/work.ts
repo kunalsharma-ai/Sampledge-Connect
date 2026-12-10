@@ -1,5 +1,7 @@
 import {
   uuidv7,
+  type ShareChannel,
+  type UpdateCardSettings,
   type Approval,
   type Bookmark,
   type BookingPage,
@@ -86,6 +88,13 @@ export type ActionInput =
   /** A cropped, compressed cover photo as a data URL (or its removal). */
   | { kind: 'banner.set'; image: string }
   | { kind: 'banner.remove' }
+  /** Scan Profile card settings and design (merged per field; `show` merged per part). */
+  | { kind: 'scancard.update'; patch: UpdateCardSettings }
+  /** A share for your card's insights (each one counts). */
+  | { kind: 'scancard.share'; channel: ShareChannel }
+  /** Bookmark or un-bookmark a card you scanned (the latest wins). */
+  | { kind: 'scanned.save'; code: string; saved: boolean }
+  | { kind: 'scanned.forget'; code: string }
   /** Your recent searches as a whole list (synced to all your devices; the latest wins). */
   | { kind: 'search.recent'; recent: string[] }
   /** Availability and custom status, replaced as a whole (the latest wins). */
@@ -311,6 +320,13 @@ const targetOf = (a: ActionInput): string => {
     case 'banner.set':
     case 'banner.remove':
       return 'banner:me';
+    case 'scancard.update':
+      return 'scancard:me';
+    case 'scancard.share':
+      return 'scancard:share';
+    case 'scanned.save':
+    case 'scanned.forget':
+      return `scanned:${a.code}`;
     case 'search.recent':
       return 'search:recent';
     case 'status.set':
@@ -655,6 +671,29 @@ export class WorkStore {
           else await insert(input);
           break;
         }
+        case 'scancard.update': {
+          const prior = waiting.find(
+            (a) => a.input.kind === 'scancard.update' && a.state === 'pending',
+          );
+          if (prior?.input.kind === 'scancard.update')
+            await rewrite(prior, {
+              ...prior.input,
+              patch: {
+                ...prior.input.patch,
+                ...input.patch,
+                ...(prior.input.patch.show || input.patch.show
+                  ? { show: { ...prior.input.patch.show, ...input.patch.show } }
+                  : {}),
+              },
+            });
+          else await insert(input);
+          break;
+        }
+        case 'scanned.save':
+        case 'scanned.forget':
+          await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
+          await insert(input);
+          break;
         case 'search.recent':
         case 'inbox.settings':
         case 'status.set':
@@ -1240,6 +1279,34 @@ export class WorkStore {
       if (a.input.kind === 'banner.set') out.banner = a.input.image;
       if (a.input.kind === 'banner.remove') out.banner = null;
     }
+    return out;
+  }
+
+  /** Scan Profile edits made on this phone and not on the server yet (merged). */
+  async pendingScanCard(): Promise<UpdateCardSettings> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'scancard:me' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    let out: UpdateCardSettings = {};
+    for (const a of rows)
+      if (a.input.kind === 'scancard.update')
+        out = { ...out, ...a.input.patch, show: { ...out.show, ...a.input.patch.show } };
+    return out;
+  }
+
+  /** Bookmarks and removals of scanned cards not on the server yet, by code. */
+  async pendingScanned(): Promise<Map<string, boolean | 'forget'>> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target LIKE 'scanned:%' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const out = new Map<string, boolean | 'forget'>();
+    for (const a of rows)
+      if (a.input.kind === 'scanned.save') out.set(a.input.code, a.input.saved);
+      else if (a.input.kind === 'scanned.forget') out.set(a.input.code, 'forget');
     return out;
   }
 

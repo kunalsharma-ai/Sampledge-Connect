@@ -69,6 +69,14 @@
           "cameraPermission": "SampConnect uses your camera for video calls and video messages.",
           "microphonePermission": "SampConnect uses your microphone for calls, voice messages and video messages."
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "SampConnect uses your camera to scan QR profile codes, for video calls and video messages.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
       ]
     ],
     "experiments": {

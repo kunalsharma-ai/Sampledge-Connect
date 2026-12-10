@@ -992,6 +992,9 @@ export interface BookingPageDoc extends TenantOwned {
 
 export interface TenantCollections {
   users: UserDoc;
+  scan_cards: ScanCardDoc;
+  scan_events: ScanEventDoc;
+  scan_saved: ScanSavedDoc;
   message_edits: MessageEditDoc;
   memberships: MembershipDoc;
   workspaces: WorkspaceDoc;
@@ -1286,4 +1289,51 @@ export interface BillingPlanDoc {
   sortOrder: number;
   updatedAt: Date;
   updatedBy: string | null;
+}
+
+// ─── Scan Profile (docs/scan-profile.md) ──────────────────────────────────────
+
+/** One per person: the stable code behind /p/<code>, what the card shows and its QR design. */
+export interface ScanCardDoc extends TenantOwned {
+  userId: string;
+  /** Globally unique (the public link carries only the code). */
+  code: string;
+  active: boolean;
+  access: import('@sampledge/contracts').CardAccess;
+  show: import('@sampledge/contracts').CardShow;
+  insights: boolean;
+  insightDetails: boolean;
+  message: string;
+  design: import('@sampledge/contracts').QrDesign;
+  revision: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A visit, share or saved contact for the card owner's insights. No IP addresses or names. */
+export interface ScanEventDoc extends TenantOwned {
+  ownerId: string;
+  code: string;
+  kind: 'visit' | 'share' | 'contact';
+  source: 'qr' | 'link' | 'app' | null;
+  channel: import('@sampledge/contracts').ShareChannel | null;
+  /** sha256 of an anonymous visitor id; counts unique visitors. */
+  visitor: string | null;
+  device: 'mobile' | 'tablet' | 'desktop' | null;
+  os: string | null;
+  region: string | null;
+  at: Date;
+}
+
+/** A card someone scanned or opened in the app (stored with the viewer). */
+export interface ScanSavedDoc extends TenantOwned {
+  userId: string;
+  code: string;
+  displayName: string;
+  headline: string | null;
+  organizationName: string | null;
+  avatarUrl: string | null;
+  saved: boolean;
+  scannedAt: Date;
+  count: number;
 }
