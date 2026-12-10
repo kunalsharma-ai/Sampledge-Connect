@@ -7,3 +7,4 @@ export * from './greetings.js';
 export { GREETING_MOTIFS, GREETING_OCCASION_ART } from './greeting-art.js';
 export * from './sections.js';
 export * from './brand.js';
+export * from './app-brand.js';

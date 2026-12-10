@@ -265,6 +265,7 @@ export default function LoginPage() {
     return (
       <AuthShell
         brand={brand}
+        identity={personal ? 'personal' : 'organization'}
         title="Two-step verification"
         subtitle={
           useRecovery
@@ -285,7 +286,7 @@ export default function LoginPage() {
         }
       >
         <form onSubmit={onVerify} className="flex flex-col gap-4" noValidate>
-          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#3B82F6,#7C3AED)] text-white shadow-lg">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#12825C,#0F6B4F)] text-white shadow-lg">
             <ShieldCheck className="size-7" aria-hidden />
           </div>
           <Field label={useRecovery ? 'Recovery code' : 'Code'} htmlFor="code">
@@ -326,7 +327,10 @@ export default function LoginPage() {
   return (
     <AuthShell
       brand={brand}
-      title={brand ? `Welcome to ${brand.displayName}` : 'Welcome back'}
+      identity={personal ? 'personal' : 'organization'}
+      title={
+        brand ? `Welcome to ${brand.displayName}` : personal ? 'Hey, welcome back!' : 'Welcome back'
+      }
       subtitle={
         personal
           ? 'Sign in to your personal SampConnect account.'
@@ -374,13 +378,18 @@ export default function LoginPage() {
               }}
               className={
                 'relative flex h-10 items-center justify-center gap-2 rounded-xl text-label transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ' +
-                (t.on ? 'text-text' : 'text-text-muted hover:text-text')
+                (t.on ? 'text-white' : 'text-text-muted hover:text-text')
               }
             >
               {t.on ? (
                 <motion.span
                   layoutId="login-tab"
-                  className="absolute inset-0 rounded-xl bg-surface shadow-md"
+                  className={
+                    'absolute inset-0 rounded-xl shadow-md ' +
+                    (t.set
+                      ? 'bg-[linear-gradient(110deg,#EC4899,#F97316)]'
+                      : 'bg-[linear-gradient(110deg,#0B2236,#0F6B4F)] ring-1 ring-[#F5B83D]/40')
+                  }
                   transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                 />
               ) : null}
@@ -535,7 +544,7 @@ export default function LoginPage() {
                       className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 text-left transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                     >
                       <span className="flex items-center gap-3">
-                        <span className="flex size-9 items-center justify-center rounded-lg bg-[linear-gradient(135deg,#3B82F6,#7C3AED)] text-label font-semibold text-white">
+                        <span className="flex size-9 items-center justify-center rounded-lg bg-[linear-gradient(135deg,#12825C,#0F6B4F)] text-label font-semibold text-white">
                           {w.name.slice(0, 1).toUpperCase()}
                         </span>
                         <span className="text-label text-text">{w.name}</span>

@@ -17,7 +17,12 @@ import {
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { AnimatedLogo } from '../components/AnimatedLogo';
-import { AuthBackdrop } from '../components/auth/AuthBackdrop';
+import {
+  AuthBackdrop,
+  IDENTITY_COLORS,
+  IdentityBanner,
+  IdentityTabs,
+} from '../components/auth/AuthBackdrop';
 import { AuthField, CheckRow, EyeToggle, isEmail, passwordOk } from '../components/auth/AuthField';
 import {
   CountryField,
@@ -42,7 +47,6 @@ import {
   loginFailureReason,
   type LoginWorkspaceChoice,
 } from '@sampledge/contracts';
-import { Chips } from '../components/Chips';
 import { runSso } from '../auth/ssoFlow';
 import { normaliseUrl, type PendingMfa } from '../auth/session';
 import { devicePlatform, useApp } from '../state/AppProvider';
@@ -322,7 +326,7 @@ export default function SignIn() {
 
   return (
     <Screen>
-      <AuthBackdrop />
+      <AuthBackdrop identity={personal ? 'personal' : 'organization'} />
       <View style={styles.topBar}>
         <Pressable
           onPress={() => setPreference(theme.dark ? 'arctic' : 'midnight')}
@@ -392,6 +396,9 @@ export default function SignIn() {
               ) : (
                 <AnimatedLogo size={60} mode="intro" />
               )}
+              {!brand && !reauth ? (
+                <IdentityBanner identity={personal ? 'personal' : 'organization'} />
+              ) : null}
               <Text variant="display">
                 {reauth ? 'Sign in again' : (brand?.displayName ?? DEFAULT_APP_NAME)}
               </Text>
@@ -406,7 +413,10 @@ export default function SignIn() {
               <Text tone="muted">
                 {reauth
                   ? 'Your session ended. Messages you wrote are still queued on this device and send once you sign in.'
-                  : (brand?.loginMessage ?? 'One Workspace. Every Conversation. Connected.')}
+                  : (brand?.loginMessage ??
+                    (personal
+                      ? 'Your people. Your moments. All in one place.'
+                      : 'Your whole organization, connected.'))}
               </Text>
             </View>
 
@@ -501,15 +511,11 @@ export default function SignIn() {
             ) : (
               <Glass style={{ padding: space.lg, gap: space.lg, borderRadius: radius.xl }}>
                 {!reauth ? (
-                  <Chips
-                    label="Account"
-                    options={[
-                      { key: 'work', label: 'Organization' },
-                      { key: 'personal', label: 'Personal account' },
-                    ]}
-                    selected={[kind]}
-                    onToggle={(k) => {
-                      setKind(k as 'work' | 'personal');
+                  <IdentityTabs
+                    value={personal ? 'personal' : 'organization'}
+                    onChange={(id) => {
+                      const k = id === 'personal' ? 'personal' : 'work';
+                      setKind(k);
                       if (k === 'work') setSignup(false);
                       setError(null);
                     }}
@@ -767,7 +773,7 @@ export default function SignIn() {
                     ]}
                   >
                     <LinearGradient
-                      colors={['#2563EB', '#6D28D9', '#9333EA']}
+                      colors={IDENTITY_COLORS[personal ? 'personal' : 'organization'].button}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
                       style={StyleSheet.absoluteFill}

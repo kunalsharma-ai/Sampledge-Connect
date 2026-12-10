@@ -29,8 +29,8 @@ export interface SectionColor {
 }
 
 export const SECTION_COLORS: Record<SectionId, SectionColor> = {
-  home: { from: '#3B82F6', to: '#7C3AED', label: 'Brand blue to violet' },
-  messages: { from: '#2563EB', to: '#06B6D4', label: 'Ocean blue' },
+  home: { from: '#0F6B4F', to: '#12A37A', label: 'SampConnect green' },
+  messages: { from: '#2563EB', to: '#0891B2', label: 'Ocean blue' },
   calls: { from: '#16A34A', to: '#22C55E', label: 'Call green' },
   meetings: { from: '#7C3AED', to: '#A855F7', label: 'Meeting violet' },
   tasks: { from: '#D97706', to: '#F59E0B', label: 'Task amber' },

@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { BRAND } from '@sampledge/design-tokens';
+import { APP_BRAND } from '@sampledge/design-tokens';
 import { useEffect, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
@@ -57,29 +57,33 @@ export function EmptyState({
           <Defs>
             <RadialGradient id="orb" cx="35%" cy="30%" r="75%">
               <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.9} />
-              <Stop offset="0.35" stopColor={BRAND.sky} stopOpacity={0.55} />
-              <Stop offset="1" stopColor={BRAND.royal} stopOpacity={0.15} />
+              <Stop offset="0.35" stopColor={APP_BRAND.sky} stopOpacity={0.55} />
+              <Stop offset="1" stopColor={APP_BRAND.royal} stopOpacity={0.15} />
             </RadialGradient>
             <RadialGradient id="floor" cx="50%" cy="50%" r="50%">
-              <Stop offset="0" stopColor={BRAND.royalDeep} stopOpacity={theme.dark ? 0.55 : 0.25} />
-              <Stop offset="1" stopColor={BRAND.royalDeep} stopOpacity={0} />
+              <Stop
+                offset="0"
+                stopColor={APP_BRAND.royalDeep}
+                stopOpacity={theme.dark ? 0.55 : 0.25}
+              />
+              <Stop offset="1" stopColor={APP_BRAND.royalDeep} stopOpacity={0} />
             </RadialGradient>
             <LinearGradient id="spark" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor={BRAND.spark} />
+              <Stop offset="0" stopColor={APP_BRAND.spark} />
               <Stop offset="1" stopColor="#F97316" />
             </LinearGradient>
           </Defs>
           <Ellipse cx="80" cy="118" rx="48" ry="8" fill="url(#floor)" />
           <Circle cx="80" cy="62" r="52" fill="url(#orb)" />
           <Circle cx="132" cy="26" r="6" fill="url(#spark)" />
-          <Circle cx="24" cy="40" r="3.5" fill={BRAND.violet} opacity={0.7} />
+          <Circle cx="24" cy="40" r="3.5" fill={APP_BRAND.violet} opacity={0.7} />
           <Rect
             x="118"
             y="88"
             width="9"
             height="9"
             rx="2.5"
-            fill={BRAND.sky}
+            fill={APP_BRAND.sky}
             opacity={0.7}
             transform="rotate(20 122 92)"
           />
@@ -88,9 +92,9 @@ export function EmptyState({
           <Svg width={64} height={64} viewBox="0 0 64 64" style={StyleSheet.absoluteFill}>
             <Defs>
               <LinearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0" stopColor={BRAND.sky} />
-                <Stop offset="0.55" stopColor={BRAND.royal} />
-                <Stop offset="1" stopColor={BRAND.violet} />
+                <Stop offset="0" stopColor={APP_BRAND.sky} />
+                <Stop offset="0.55" stopColor={APP_BRAND.royal} />
+                <Stop offset="1" stopColor={APP_BRAND.violet} />
               </LinearGradient>
               <LinearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor="#fff" stopOpacity={0.5} />
@@ -136,7 +140,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: -8,
-    shadowColor: BRAND.royal,
+    shadowColor: APP_BRAND.royal,
     shadowOpacity: 0.4,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 8 },
