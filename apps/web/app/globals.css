@@ -486,6 +486,9 @@ main[data-identity='organization'] .sc-submit:not(:disabled) {
   }
   .sc-logo__ripple {
     opacity: 0;
+  }
+}
+
 /* Scan Profile: the scanner's moving line and the QR card's glow. */
 @keyframes scanline {
   0%,
