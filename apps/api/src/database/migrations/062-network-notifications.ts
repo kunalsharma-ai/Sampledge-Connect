@@ -8,7 +8,7 @@ import { date, ensureCollection, nullable, str, tenantScoped } from './001-initi
  * (issue #143, "My status" showed initials only).
  */
 export const networkNotificationsMigration: Migration = {
-  id: '061-network-notifications',
+  id: '062-network-notifications',
   async up(db) {
     await ensureCollection(
       db,
