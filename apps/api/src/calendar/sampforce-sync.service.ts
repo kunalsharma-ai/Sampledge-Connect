@@ -452,6 +452,18 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     if (req.eventId) existing = await col.findOne({ _id: req.eventId });
     if (!existing) existing = await col.findOne({ 'cal.sampforce.id': sfId });
 
+    // A PUT with status "cancelled" (or "declined") cancels, the same as DELETE.
+    if (req.status === 'cancelled' || req.status === 'declined') {
+      if (!existing) throw notFound('Event');
+      if (existing.status !== 'cancelled')
+        await this.meetings.cancelExternal(tenantId, existing, cfg?.invitations === 'sampconnect');
+      return {
+        id: existing._id,
+        joinUrl: this.joinUrl(tenantId, existing),
+        message: `Cancelled “${existing.title}” (status ${req.status})`,
+      };
+    }
+
     // Attendees: people with a SampConnect login join as attendees, the rest are guests.
     const emails = [...new Set((req.attendees ?? []).map((a) => a.email.trim().toLowerCase()))];
     const users = emails.length
