@@ -92,7 +92,11 @@ export function AnimatedLogo({
   }));
   const dot = (size * 12) / 64;
   return (
-    <View style={[{ width: size, height: size }, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View
+      style={[{ width: size, height: size }, style]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       <Animated.View
         style={[
           StyleSheet.absoluteFill,

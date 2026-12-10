@@ -129,10 +129,8 @@ export class PasswordResetService {
     const devices = await t.devices
       .find({ userId: user._id, revokedAt: null }, { projection: { _id: 1 } })
       .toArray();
-    for (const d of devices) {
-      await this.sessions.revoke(p.tenantId, d._id, 'password_reset_email');
-      this.realtime?.disconnectSession(p.tenantId, user._id, d._id);
-    }
+    await this.sessions.revokeAllForUser(p.tenantId, user._id, 'password_reset_email');
+    for (const d of devices) this.realtime?.disconnectSession(p.tenantId, user._id, d._id);
     await this.audit.record({
       tenantId: p.tenantId,
       actorId: user._id,

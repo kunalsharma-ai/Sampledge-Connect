@@ -36,11 +36,22 @@ export function CountrySheet({
   const [q, setQ] = useState('');
   const results = useMemo(() => searchCountries(q), [q]);
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} transparent={false}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+      transparent={false}
+    >
       <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['top', 'bottom']}>
         <View style={styles.sheetHead}>
           <Text variant="title">{title}</Text>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            hitSlop={8}
+          >
             <Ionicons name="close" size={24} color={c.text} />
           </Pressable>
         </View>
@@ -78,7 +89,16 @@ export function CountrySheet({
                 accessibilityRole="button"
                 accessibilityLabel={`${item.name}, ${item.code}, ${item.dialCode}`}
                 accessibilityState={{ selected: on }}
-                style={({ pressed }) => [styles.row, { backgroundColor: on ? c.surfaceRaised : pressed ? c.surfaceSunken : 'transparent' }]}
+                style={({ pressed }) => [
+                  styles.row,
+                  {
+                    backgroundColor: on
+                      ? c.surfaceRaised
+                      : pressed
+                        ? c.surfaceSunken
+                        : 'transparent',
+                  },
+                ]}
               >
                 <Text style={styles.flag}>{item.flag}</Text>
                 <Text variant={on ? 'bodyStrong' : 'body'} style={{ flex: 1 }} numberOfLines={1}>
@@ -102,7 +122,15 @@ export function CountrySheet({
 }
 
 /** "Country" field showing flag, name, ISO code and calling code. */
-export function CountryField({ value, onChange, label = 'Country' }: { value: string | null; onChange: (code: string) => void; label?: string }) {
+export function CountryField({
+  value,
+  onChange,
+  label = 'Country',
+}: {
+  value: string | null;
+  onChange: (code: string) => void;
+  label?: string;
+}) {
   const { theme } = useTheme();
   const c = theme.colors;
   const [open, setOpen] = useState(false);
@@ -116,7 +144,10 @@ export function CountryField({ value, onChange, label = 'Country' }: { value: st
         onPress={() => setOpen(true)}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${country ? `${country.name} ${country.dialCode}` : 'choose'}`}
-        style={[styles.countryBox, { borderColor: country ? c.success : c.border, backgroundColor: c.surfaceSunken }]}
+        style={[
+          styles.countryBox,
+          { borderColor: country ? c.success : c.border, backgroundColor: c.surfaceSunken },
+        ]}
       >
         <Text style={styles.flag}>{country?.flag ?? '🌐'}</Text>
         <Text style={{ flex: 1 }} numberOfLines={1}>
@@ -184,13 +215,20 @@ export function PhoneField({
         autoComplete="tel"
         placeholder="Mobile number"
         state={state}
-        error={check.empty ? 'Enter your mobile number.' : `That isn’t a valid ${country?.name ?? ''} number.`}
+        error={
+          check.empty
+            ? 'Enter your mobile number.'
+            : `That isn’t a valid ${country?.name ?? ''} number.`
+        }
         success={check.international}
         onBlur={() => setTouched(true)}
         onChangeText={(raw) => {
           const typed = raw.trim().startsWith('+') ? checkPhone(raw, value.country).country : null;
           const cc = typed ?? value.country;
-          onChange({ country: cc, national: raw.length < value.national.length ? raw : formatPhoneAsYouType(raw, cc) });
+          onChange({
+            country: cc,
+            national: raw.length < value.national.length ? raw : formatPhoneAsYouType(raw, cc),
+          });
         }}
         leading={
           <Pressable
@@ -221,11 +259,47 @@ export function PhoneField({
 }
 
 const styles = StyleSheet.create({
-  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: space.lg },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: space.lg, marginBottom: space.sm, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: space.lg, paddingVertical: 12, minHeight: 52 },
+  sheetHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: space.lg,
+  },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: space.lg,
+    marginBottom: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: space.lg,
+    paddingVertical: 12,
+    minHeight: 52,
+  },
   flag: { fontSize: 22, lineHeight: 28 },
   iso: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
-  countryBox: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, paddingHorizontal: 14, borderRadius: radius.md + 2, borderWidth: 1.5 },
-  code: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, height: '60%', borderRightWidth: StyleSheet.hairlineWidth },
+  countryBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    height: 52,
+    paddingHorizontal: 14,
+    borderRadius: radius.md + 2,
+    borderWidth: 1.5,
+  },
+  code: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    height: '60%',
+    borderRightWidth: StyleSheet.hairlineWidth,
+  },
 });

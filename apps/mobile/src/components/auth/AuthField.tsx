@@ -1,5 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { forwardRef, useState, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
+import {
+  forwardRef,
+  useState,
+  type ComponentProps,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { Text } from '../Text';
@@ -29,12 +35,21 @@ export const AuthField = forwardRef<
     trailing?: ReactNode;
     right?: ReactNode;
   }
->(function AuthField({ label, icon, state = 'idle', error, success, hint, leading, trailing, right, style, ...input }, ref) {
+>(function AuthField(
+  { label, icon, state = 'idle', error, success, hint, leading, trailing, right, style, ...input },
+  ref,
+) {
   const { theme, reducedMotion } = useTheme();
   const c = theme.colors;
   const [focused, setFocused] = useState(false);
   const border =
-    state === 'valid' ? alpha(c.success, 0.7) : state === 'invalid' ? alpha(c.danger, 0.8) : focused ? c.accent : c.border;
+    state === 'valid'
+      ? alpha(c.success, 0.7)
+      : state === 'invalid'
+        ? alpha(c.danger, 0.8)
+        : focused
+          ? c.accent
+          : c.border;
   const msg = state === 'invalid' && error ? error : state === 'valid' && success ? success : hint;
   const tone = state === 'invalid' ? c.danger : state === 'valid' ? c.success : c.textSubtle;
   const enter = reducedMotion ? undefined : ZoomIn.springify().damping(14);
@@ -61,7 +76,15 @@ export const AuthField = forwardRef<
           <Ionicons
             name={icon}
             size={18}
-            color={state === 'valid' ? c.success : state === 'invalid' ? c.danger : focused ? c.accent : c.textSubtle}
+            color={
+              state === 'valid'
+                ? c.success
+                : state === 'invalid'
+                  ? c.danger
+                  : focused
+                    ? c.accent
+                    : c.textSubtle
+            }
             style={{ marginLeft: 14 }}
           />
         ) : null}
@@ -85,19 +108,36 @@ export const AuthField = forwardRef<
         <View style={styles.trail}>
           {state === 'valid' ? (
             <Animated.View key="ok" entering={enter} exiting={reducedMotion ? undefined : ZoomOut}>
-              <Ionicons name="checkmark-circle" size={22} color={c.success} accessibilityLabel="Valid" />
+              <Ionicons
+                name="checkmark-circle"
+                size={22}
+                color={c.success}
+                accessibilityLabel="Valid"
+              />
             </Animated.View>
           ) : state === 'invalid' ? (
             <Animated.View key="bad" entering={enter} exiting={reducedMotion ? undefined : ZoomOut}>
-              <Ionicons name="close-circle" size={22} color={c.danger} accessibilityLabel="Not valid" />
+              <Ionicons
+                name="close-circle"
+                size={22}
+                color={c.danger}
+                accessibilityLabel="Not valid"
+              />
             </Animated.View>
           ) : null}
           {trailing}
         </View>
       </View>
       {msg ? (
-        <Animated.View entering={reducedMotion ? undefined : FadeIn} exiting={reducedMotion ? undefined : FadeOut}>
-          <Text variant="meta" style={{ color: tone }} accessibilityLiveRegion={state === 'invalid' ? 'polite' : 'none'}>
+        <Animated.View
+          entering={reducedMotion ? undefined : FadeIn}
+          exiting={reducedMotion ? undefined : FadeOut}
+        >
+          <Text
+            variant="meta"
+            style={{ color: tone }}
+            accessibilityLiveRegion={state === 'invalid' ? 'polite' : 'none'}
+          >
             {msg}
           </Text>
         </Animated.View>
@@ -116,12 +156,26 @@ export function EyeToggle({ shown, onToggle }: { shown: boolean; onToggle: () =>
       accessibilityLabel={shown ? 'Hide password' : 'Show password'}
       style={{ padding: 4 }}
     >
-      <Ionicons name={shown ? 'eye-off-outline' : 'eye-outline'} size={20} color={theme.colors.textSubtle} />
+      <Ionicons
+        name={shown ? 'eye-off-outline' : 'eye-outline'}
+        size={20}
+        color={theme.colors.textSubtle}
+      />
     </Pressable>
   );
 }
 
-export function CheckRow({ checked, onChange, children, invalid }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; invalid?: boolean }) {
+export function CheckRow({
+  checked,
+  onChange,
+  children,
+  invalid,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  children: ReactNode;
+  invalid?: boolean;
+}) {
   const { theme } = useTheme();
   const c = theme.colors;
   return (
@@ -134,7 +188,10 @@ export function CheckRow({ checked, onChange, children, invalid }: { checked: bo
       <View
         style={[
           styles.box20,
-          { borderColor: invalid ? c.danger : checked ? c.accent : c.textSubtle, backgroundColor: checked ? c.accent : 'transparent' },
+          {
+            borderColor: invalid ? c.danger : checked ? c.accent : c.textSubtle,
+            backgroundColor: checked ? c.accent : 'transparent',
+          },
         ]}
       >
         {checked ? <Ionicons name="checkmark" size={14} color={c.onAccent} /> : null}
@@ -147,8 +204,24 @@ export function CheckRow({ checked, onChange, children, invalid }: { checked: bo
 const styles = StyleSheet.create({
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   box: { flexDirection: 'row', alignItems: 'center', height: 52, borderRadius: radius.md + 2 },
-  input: { flex: 1, height: '100%', paddingHorizontal: space.md, fontFamily: fonts.regular, fontSize: 16 },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
+    height: '100%',
+    paddingHorizontal: space.md,
+    fontFamily: fonts.regular,
+    fontSize: 16,
+  },
   trail: { flexDirection: 'row', alignItems: 'center', gap: 6, marginRight: 12 },
   check: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  box20: { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  box20: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
 });

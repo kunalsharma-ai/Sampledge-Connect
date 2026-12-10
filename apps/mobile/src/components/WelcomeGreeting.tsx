@@ -18,7 +18,12 @@ const SKY = {
   evening: ['#7C3AED', '#EC4899', '#F97316'],
   night: ['#1E3A8A', '#4C1D95', '#7C3AED'],
 } as const;
-const ICON = { morning: 'sunny-outline', afternoon: 'sunny', evening: 'partly-sunny-outline', night: 'moon' } as const;
+const ICON = {
+  morning: 'sunny-outline',
+  afternoon: 'sunny',
+  evening: 'partly-sunny-outline',
+  night: 'moon',
+} as const;
 
 /**
  * "Good morning, Kunal!" over the app right after signing in. The app is already usable
@@ -40,15 +45,31 @@ export function WelcomeGreeting() {
     <Animated.View
       entering={reducedMotion ? undefined : FadeIn}
       exiting={reducedMotion ? undefined : FadeOut.duration(300)}
-      style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: alpha(theme.colors.background, 0.55) }]}
+      style={[
+        StyleSheet.absoluteFill,
+        styles.scrim,
+        { backgroundColor: alpha(theme.colors.background, 0.55) },
+      ]}
     >
-      <Pressable style={StyleSheet.absoluteFill} onPress={clearWelcome} accessibilityLabel="Close greeting" />
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={clearWelcome}
+        accessibilityLabel="Close greeting"
+      />
       <Animated.View
         entering={reducedMotion ? undefined : ZoomIn.springify().damping(15)}
-        style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
+        style={[
+          styles.card,
+          { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+        ]}
         accessibilityLiveRegion="polite"
       >
-        <LinearGradient colors={SKY[g.part]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.sky} />
+        <LinearGradient
+          colors={SKY[g.part]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.sky}
+        />
         <View style={styles.skyRow}>
           <AnimatedLogo size={36} mode="intro" />
           <Ionicons name={ICON[g.part]} size={28} color="#fff" />
@@ -60,7 +81,9 @@ export function WelcomeGreeting() {
           {kind === 'signup' ? `Welcome to SampConnect, ${g.first}!` : g.text}
         </Text>
         <Text tone="muted" style={{ textAlign: 'center', marginTop: space.xs }}>
-          {kind === 'signup' ? 'Your account is ready. Let’s get you connected.' : welcomeLine(g.part)}
+          {kind === 'signup'
+            ? 'Your account is ready. Let’s get you connected.'
+            : welcomeLine(g.part)}
         </Text>
       </Animated.View>
     </Animated.View>
@@ -69,8 +92,21 @@ export function WelcomeGreeting() {
 
 const styles = StyleSheet.create({
   scrim: { alignItems: 'center', justifyContent: 'center', padding: space.xl, zIndex: 100 },
-  card: { width: '100%', maxWidth: 380, borderRadius: radius.xl, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', paddingBottom: space.xl, paddingHorizontal: space.lg },
+  card: {
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: radius.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    paddingBottom: space.xl,
+    paddingHorizontal: space.lg,
+  },
   sky: { position: 'absolute', left: 0, right: 0, top: 0, height: 96 },
-  skyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: space.lg },
+  skyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: space.lg,
+  },
   avatarRing: { alignSelf: 'center', marginTop: space.sm, borderWidth: 4, borderRadius: 999 },
 });

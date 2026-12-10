@@ -24,7 +24,11 @@ function Orb({ color, x, y, s, d }: (typeof ORBS)[number]) {
   const t = useSharedValue(0);
   useEffect(() => {
     if (reducedMotion) return;
-    t.value = withRepeat(withTiming(1, { duration: d, easing: Easing.inOut(Easing.sin) }), -1, true);
+    t.value = withRepeat(
+      withTiming(1, { duration: d, easing: Easing.inOut(Easing.sin) }),
+      -1,
+      true,
+    );
     return () => cancelAnimation(t);
   }, [d, reducedMotion, t]);
   const size = width * 1.1 * s;
@@ -65,7 +69,13 @@ function Orb({ color, x, y, s, d }: (typeof ORBS)[number]) {
 export function AuthBackdrop() {
   const { theme } = useTheme();
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden', backgroundColor: theme.colors.background }]}>
+    <View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        { overflow: 'hidden', backgroundColor: theme.colors.background },
+      ]}
+    >
       {ORBS.map((o) => (
         <Orb key={o.color} {...o} />
       ))}
