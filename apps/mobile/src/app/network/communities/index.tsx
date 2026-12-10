@@ -27,9 +27,10 @@ import {
 import { useNet, useNetPending } from '../../../state/useNetwork';
 import { fonts, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
+import { withSection } from '../../../ui/section';
 
 /** Communities: yours (made offline too) and public ones to discover. */
-export default function Communities() {
+function Communities() {
   const [tab, setTab] = useState<'mine' | 'discover'>('mine');
   const pending = useNetPending();
   return (
@@ -197,3 +198,5 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, fontFamily: fonts.regular, fontSize: 16, paddingVertical: 11 },
 });
+
+export default withSection('communities', Communities);

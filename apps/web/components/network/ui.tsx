@@ -1,7 +1,7 @@
 'use client';
 import { usePresenceLine } from '@/lib/presence';
 import * as React from 'react';
-import { Building2, CloudOff, User } from 'lucide-react';
+import { Building2, CloudOff, User, type LucideIcon } from 'lucide-react';
 import type { FeatureHelpId, NetworkPerson } from '@sampledge/contracts';
 import { Avatar, Badge, cn } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
@@ -9,6 +9,7 @@ import { toApiUrl } from '@/lib/config';
 import { useNetworkOutbox } from '@/lib/network';
 import { FeatureHelp } from '../feature-help';
 import { useProfileViewer } from '../profile/profile-viewer';
+import { SectionIcon } from '../section/section-identity';
 
 export function errorText(e: unknown): string {
   if (e instanceof ApiFailure) return e.error.message;
@@ -20,15 +21,21 @@ export function ScreenHeader({
   subtitle,
   help,
   children,
+  section,
+  icon,
 }: {
   title: string;
   subtitle?: string;
   /** Feature guide shown beside the title. */
   help?: FeatureHelpId;
   children?: React.ReactNode;
+  /** The section's 3D tile before the title (docs/section-looks.md). */
+  section?: string;
+  icon?: LucideIcon;
 }) {
   return (
     <header className="sc-screen-header flex min-h-[60px] shrink-0 flex-wrap items-center gap-3 border-b border-border px-4 py-2 sm:px-6">
+      {section && icon ? <SectionIcon section={section} icon={icon} size={36} interactive /> : null}
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <h1 className="font-display text-h3 text-text">{title}</h1>

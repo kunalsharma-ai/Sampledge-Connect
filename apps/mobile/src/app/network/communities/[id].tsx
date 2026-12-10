@@ -56,6 +56,7 @@ import { useWorkspace } from '../../../state/AppProvider';
 import { useNet, useNetPending } from '../../../state/useNetwork';
 import { alpha, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
+import { withSection } from '../../../ui/section';
 
 type Tab = 'groups' | 'members' | 'invite' | 'reports' | 'settings';
 type Method = 'POST' | 'PUT' | 'DELETE' | 'PATCH';
@@ -78,7 +79,7 @@ async function shareLink(url: string, title: string): Promise<boolean> {
  * A community: join, follow, groups, members, invites and settings. Every change is queued on
  * the phone and shows at once, offline too.
  */
-export default function CommunityPage() {
+function CommunityPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { theme } = useTheme();
   const c0 = theme.colors;
@@ -894,3 +895,5 @@ function Reports({ c }: { c: Community }) {
     </View>
   );
 }
+
+export default withSection('communities', CommunityPage);

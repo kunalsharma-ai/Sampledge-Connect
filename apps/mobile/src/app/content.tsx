@@ -28,6 +28,7 @@ import { POSTS } from '../lib/posts';
 import { usePostActions, usePostFeed } from '../state/usePosts';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { withSection } from '../ui/section';
 
 const TABS: { key: PostContentTab; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -43,7 +44,7 @@ const TABS: { key: PostContentTab; label: string }[] = [
 ];
 
 /** My content: everything you've posted, planned and saved, by status and by type, with bulk actions. */
-export default function Content() {
+function Content() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { width } = useWindowDimensions();
@@ -315,3 +316,5 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
 });
+
+export default withSection('feed', Content);

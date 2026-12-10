@@ -13,6 +13,7 @@ import { usePostActions } from '../../state/usePosts';
 import { useNet } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 const DAY = 86_400_000;
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -38,7 +39,7 @@ function gridOf(month: Date): Date[] {
  * day to see its posts; move a scheduled post or draft to another time, or plan a new post
  * for that day.
  */
-export default function PostCalendar() {
+function PostCalendar() {
   const { theme } = useTheme();
   const c = theme.colors;
   const actions = usePostActions();
@@ -256,3 +257,5 @@ const styles = StyleSheet.create({
   },
   thumb: { width: 44, height: 44, borderRadius: radius.sm },
 });
+
+export default withSection('feed', PostCalendar);
