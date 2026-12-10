@@ -555,7 +555,6 @@ export function NewProjectDialog({
   const [name, setName] = React.useState('');
   const [description, setDescription] = React.useState('');
   const [due, setDue] = React.useState('');
-  const [isPrivate, setPrivate] = React.useState(false);
   const [members, setMembers] = React.useState<string[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
@@ -564,7 +563,6 @@ export function NewProjectDialog({
     setName('');
     setDescription('');
     setDue('');
-    setPrivate(false);
     setMembers([]);
     setError(null);
   }, [open]);
@@ -578,7 +576,6 @@ export function NewProjectDialog({
         description: description.trim(),
         dueAt: dateToIso(due),
         memberIds: members,
-        private: isPrivate,
       });
       toast({ title: 'Project created', description: `#${p.name} is ready.`, tone: 'success' });
       onCreated?.(p);
@@ -634,17 +631,9 @@ export function NewProjectDialog({
                   onChange={(e) => setDue(e.target.value)}
                 />
               </Field>
-              <Field label="Channel" htmlFor="proj-vis">
-                <select
-                  id="proj-vis"
-                  className={selectClass}
-                  value={isPrivate ? 'private' : 'public'}
-                  onChange={(e) => setPrivate(e.target.value === 'private')}
-                >
-                  <option value="public">Public</option>
-                  <option value="private">Private</option>
-                </select>
-              </Field>
+              <p className="self-end pb-2 text-meta text-text-subtle">
+                Only the people you add, and admins, can see this project.
+              </p>
             </div>
             <Field label="Members" htmlFor="proj-members">
               <PeoplePicker

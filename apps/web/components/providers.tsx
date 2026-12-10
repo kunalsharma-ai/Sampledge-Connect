@@ -3,6 +3,7 @@ import * as React from 'react';
 import { MotionConfig } from 'motion/react';
 import { ThemeProvider, ToastProvider, TooltipProvider } from '@sampledge/ui';
 import { AuthProvider } from '@/lib/auth';
+import { AutoTooltips } from './auto-tooltips';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
@@ -17,6 +18,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <TooltipProvider delayDuration={250}>
           <ToastProvider>
             <AuthProvider>{children}</AuthProvider>
+            <AutoTooltips />
           </ToastProvider>
         </TooltipProvider>
       </ThemeProvider>

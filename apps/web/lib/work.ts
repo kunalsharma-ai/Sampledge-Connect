@@ -10,6 +10,7 @@ import type {
   ModuleAction,
   ModuleActionDef,
   Project,
+  ProjectRole,
   Task,
   UpdateTaskRequest,
 } from '@sampledge/contracts';
@@ -66,6 +67,10 @@ export function useWorkApi() {
       cancelApproval: (id: string) => req<Approval>('POST', `/v1/approvals/${id}/cancel`),
       projects: () => req<Project[]>('GET', '/v1/projects'),
       createProject: (b: CreateProjectRequest) => req<Project>('POST', '/v1/projects', b),
+      setProjectMember: (id: string, userId: string, role: ProjectRole) =>
+        req<Project>('PUT', `/v1/projects/${id}/members/${userId}`, { role }),
+      removeProjectMember: (id: string, userId: string) =>
+        req<Project>('DELETE', `/v1/projects/${id}/members/${userId}`),
       records: (conversationId: string) =>
         req<RecordWithActions[]>(
           'GET',

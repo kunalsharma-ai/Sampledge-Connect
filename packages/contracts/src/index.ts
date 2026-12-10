@@ -47,3 +47,5 @@ export * from './profile.js';
 export * from './appearance.js';
 export * from './social-icons.js';
 export * from './scan-profile.js';
+export * from './formatting.js';
+export * from './emoji.js';

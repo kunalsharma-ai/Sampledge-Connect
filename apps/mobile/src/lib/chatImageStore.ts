@@ -43,11 +43,22 @@ export function adjustChatImage(
   if (cur) saveChatImage(conversationId, { ...cur, ...patch });
 }
 
-/** Shrinks a picked picture on the phone and saves it (for all chats, or one conversation). */
+/** The JPEG written on the phone, for uploading a shared chat picture. */
+export interface SavedChatImageFile {
+  uri: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Shrinks a picked picture on the phone and saves it (for all chats, or one conversation).
+ * Returns the JPEG file, so a conversation's picture can be shared with everyone in it.
+ */
 export async function chooseChatImage(
   conversationId: string | null,
   picked: { uri: string; width: number; height: number },
-): Promise<void> {
+): Promise<SavedChatImageFile> {
   const size = fitWithin(picked.width, picked.height);
   const ctx = ImageManipulator.manipulate(picked.uri);
   ctx.resize(size);
@@ -61,7 +72,12 @@ export async function chooseChatImage(
         height: r.height || size.height,
         ...NEW_IMAGE,
       });
-      return;
+      return {
+        uri: r.uri,
+        sizeBytes: base64Bytes(r.base64),
+        width: r.width || size.width,
+        height: r.height || size.height,
+      };
     }
   }
   throw new Error('That picture is too large to use. Try another one.');
@@ -71,9 +87,11 @@ export async function chooseChatImage(
 export async function transformChatImage(
   conversationId: string | null,
   t: { rotate: 90 | -90 } | { flip: 'horizontal' | 'vertical' },
-): Promise<void> {
-  const cur = readChatImage(conversationId);
-  if (!cur) return;
+  /** A picture not kept on this phone (a chat's shared picture) to turn instead. */
+  from?: ChatImage,
+): Promise<SavedChatImageFile | null> {
+  const cur = from ?? readChatImage(conversationId);
+  if (!cur) return null;
   const ctx = ImageManipulator.manipulate(cur.uri);
   if ('rotate' in t) ctx.rotate(t.rotate);
   else ctx.flip(t.flip === 'horizontal' ? FlipType.Horizontal : FlipType.Vertical);
@@ -81,7 +99,7 @@ export async function transformChatImage(
   const r = await image.saveAsync({ base64: true, compress: 0.8, format: SaveFormat.JPEG });
   if (!r.base64) throw new Error('Could not edit that picture.');
   const turned = 'rotate' in t;
-  saveChatImage(conversationId, {
+  const next: ChatImage = {
     ...cur,
     uri: `data:image/jpeg;base64,${r.base64}`,
     width: r.width || (turned ? cur.height : cur.width),
@@ -101,7 +119,9 @@ export async function transformChatImage(
       : t.flip === 'vertical'
         ? 1 - cur.focusY
         : cur.focusY,
-  });
+  };
+  saveChatImage(conversationId, next);
+  return { uri: r.uri, sizeBytes: base64Bytes(r.base64), width: next.width, height: next.height };
 }
 
 /** One slot's picture, kept current. */

@@ -247,12 +247,18 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
       'ALTER TABLE conversations ADD COLUMN allow_forwarding INTEGER NOT NULL DEFAULT 1;',
     );
   },
-  // v15 (or the next free number): SampConnect Network notifications (connection requests, accepts, follows) name the
+  // v15: SampConnect Network notifications (connection requests, accepts, follows) name the
   // person, since they may not be in the directory yet, and have no conversation (stored '').
   async (tx) => {
     await tx.exec(`
       ALTER TABLE notifications ADD COLUMN actor_name TEXT;
       ALTER TABLE notifications ADD COLUMN actor_avatar_url TEXT;
+  // v16: the chat picture shared by everyone in a conversation (JSON), and project guests
+  // who can read but not post (issues #142, #144).
+  async (tx) => {
+    await tx.exec(`
+      ALTER TABLE conversations ADD COLUMN background TEXT;
+      ALTER TABLE conversations ADD COLUMN my_read_only INTEGER NOT NULL DEFAULT 0;
     `);
   },
 ];

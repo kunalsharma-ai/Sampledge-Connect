@@ -119,6 +119,7 @@ export function ThreadPanel({
         offline={offline}
         conversationId={conversation.conversationId}
         members={members}
+        mentions={conversation.kind !== 'dm'}
         replyTo={
           replyTo
             ? {
