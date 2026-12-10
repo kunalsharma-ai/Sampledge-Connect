@@ -4,6 +4,7 @@ packages:
 allowBuilds:
   '@swc/core': true
   argon2: true
+  '@firebase/util': false
 minimumReleaseAgeExclude:
   - '@nestjs/common@12.6.0'
   - '@nestjs/core@12.6.0'
