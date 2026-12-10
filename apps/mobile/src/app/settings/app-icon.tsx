@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  APP_ICON_ANIMATED_GROUPS,
   APP_ICON_GROUP_LABELS,
   APP_ICON_GROUPS,
   APP_ICONS,
@@ -150,6 +151,12 @@ export default function AppIconScreen() {
             <Text variant="overline" tone="subtle">
               {APP_ICON_GROUP_LABELS[g]}
             </Text>
+            {APP_ICON_ANIMATED_GROUPS.includes(g) ? (
+              <Text variant="meta" tone="muted">
+                These colours move inside SampConnect. Phones only allow still home-screen icons, so
+                there it shows its first colours.
+              </Text>
+            ) : null}
             <View style={styles.grid}>
               {APP_ICONS.filter((i) => i.group === g).map((i) => {
                 const on = sel === i.id;

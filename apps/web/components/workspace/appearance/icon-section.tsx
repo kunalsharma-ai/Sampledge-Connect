@@ -1,8 +1,10 @@
 'use client';
 import * as React from 'react';
-import { Check, Info, RotateCcw } from 'lucide-react';
+import { Check, Info, RotateCcw, Sparkles } from 'lucide-react';
+import { useReducedMotion } from 'motion/react';
 import {
   APP_ICONS,
+  APP_ICON_ANIMATED_GROUPS,
   APP_ICON_GROUPS,
   APP_ICON_GROUP_LABELS,
   DEFAULT_APP_ICON,
@@ -15,23 +17,29 @@ import { Button, cn, useToast } from '@sampledge/ui';
 import { useAppearance } from '@/lib/appearance';
 import { Block } from './controls';
 
-const svgUrl = (id: string, size = 64) =>
-  `data:image/svg+xml,${encodeURIComponent(appIconSvg(id, { size }))}`;
+const svgUrl = (id: string, size = 64, animate = false) =>
+  `data:image/svg+xml,${encodeURIComponent(appIconSvg(id, { size, animate }))}`;
 
-/** An icon as an <img> (from the same SVG the phone and web icons are made from). */
+/**
+ * An icon as an <img> (from the same SVG the phone and web icons are made from). Living colours
+ * icons play their colour animation unless reduced motion is on.
+ */
 export function AppIcon({
   id,
   size = 64,
   className,
+  still,
 }: {
   id: string;
   size?: number;
   className?: string;
+  still?: boolean;
 }) {
+  const reduce = useReducedMotion();
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={svgUrl(id, size * 2)}
+      src={svgUrl(id, size * 2, !still && !reduce)}
       width={size}
       height={size}
       alt=""
@@ -162,6 +170,13 @@ export function AppIconSection() {
       </div>
       {APP_ICON_GROUPS.map((g) => (
         <Block key={g} title={APP_ICON_GROUP_LABELS[g]}>
+          {APP_ICON_ANIMATED_GROUPS.includes(g) ? (
+            <p className="mb-3 flex items-center gap-1.5 text-meta text-text-muted">
+              <Sparkles className="size-4 text-accent" aria-hidden />
+              These colours move inside SampConnect. Phones and browsers only allow still
+              home-screen icons, so there it shows its first colours.
+            </p>
+          ) : null}
           <div
             className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6"
             role="radiogroup"

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { appIconBackground, appIconSvg, APP_ICON_DESIGNS } from './app-icons.js';
+import { appIconBackground, appIconFrameCount, appIconSvg, APP_ICON_DESIGNS } from './app-icons.js';
+import { LOGO_GEOMETRY } from './brand.js';
 import {
   chatLayersToCss,
   chatLayersToSvg,
@@ -79,6 +80,25 @@ describe('app icons', () => {
       );
       expect(appIconBackground(id)).toMatch(/^#[0-9A-F]{6}$/i);
     }
-    expect(Object.keys(APP_ICON_DESIGNS).length).toBe(24);
+    expect(Object.keys(APP_ICON_DESIGNS).length).toBe(38);
+  });
+
+  it('draws every icon from the official logo shapes', () => {
+    for (const id of Object.keys(APP_ICON_DESIGNS)) {
+      const svg = appIconSvg(id);
+      expect(svg).toContain(LOGO_GEOMETRY.bubble);
+      expect(svg).toContain(LOGO_GEOMETRY.s);
+    }
+  });
+
+  it('animates living colours icons only when asked', () => {
+    expect(appIconFrameCount('rainbow')).toBe(4);
+    expect(appIconFrameCount('original')).toBe(1);
+    expect(appIconSvg('rainbow', { animate: true })).toContain(
+      '<animate attributeName="stop-color"',
+    );
+    expect(appIconSvg('rainbow')).not.toContain('<animate');
+    expect(appIconSvg('original', { animate: true })).not.toContain('<animate');
+    expect(appIconSvg('rainbow', { frame: 1 })).toContain('#3B82F6');
   });
 });

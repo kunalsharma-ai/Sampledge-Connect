@@ -6,6 +6,8 @@
  *   apps/mobile/assets/app-icons/<id>-foreground.png   1024 Android adaptive foreground (mark in the safe zone)
  *   apps/web/public/app-icons/<id>-{180,192,512}.png   web apple-touch-icon / PWA icons
  *   apps/web/public/app-icons/<id>-maskable-512.png    PWA maskable icon
+ * and the phone app's default home-screen icon from the "original" design:
+ *   apps/mobile/assets/icon.png, android-icon-{foreground,background,monochrome}.png
  * Run after `pnpm build` in packages/design-tokens:
  *   node scripts/generate-app-icons.mjs
  * Needs Playwright (Chromium) on the machine: set PLAYWRIGHT_MODULE if it isn't resolvable.
@@ -57,6 +59,30 @@ for (const icon of contracts.APP_ICONS) {
   );
   console.log('icon', id);
 }
+// The phone app's default icon (the official logo).
+const assets = path.join(root, 'apps/mobile/assets');
+await render(
+  tokens.appIconSvg('original', { rounded: false }),
+  1024,
+  path.join(assets, 'icon.png'),
+);
+await render(
+  tokens.appIconSvg('original', { rounded: false, safe: true, transparent: true }),
+  1024,
+  path.join(assets, 'android-icon-foreground.png'),
+);
+await render(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${tokens.appIconBackground('original')}"/></svg>`,
+  1024,
+  path.join(assets, 'android-icon-background.png'),
+);
+const g = tokens.LOGO_GEOMETRY;
+await render(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><mask id="k"><rect x="-200" y="-200" width="500" height="500" fill="#FFFFFF"/><path d="${g.s}" fill="none" stroke="#000000" stroke-width="${g.sWidth}" stroke-linecap="round"/></mask></defs><g transform="translate(32 32) scale(0.27) translate(-60 -58)"><path d="${g.bubble}" fill="#FFFFFF" mask="url(#k)"/><circle cx="${g.dot.cx}" cy="${g.dot.cy}" r="${g.dot.r}" fill="#FFFFFF"/></g></svg>`,
+  1024,
+  path.join(assets, 'android-icon-monochrome.png'),
+);
+console.log('default icon');
 await browser.close();
 
 // Shrink the files when sharp is available (set SHARP_MODULE to its path if needed): phone icons
@@ -69,6 +95,18 @@ try {
 }
 if (sharp) {
   const { readdirSync, writeFileSync } = await import('node:fs');
+  for (const f of [
+    'icon.png',
+    'android-icon-foreground.png',
+    'android-icon-background.png',
+    'android-icon-monochrome.png',
+  ]) {
+    const file = path.join(assets, f);
+    writeFileSync(
+      file,
+      await sharp(file).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer(),
+    );
+  }
   for (const [dir, opts] of [
     [mobileDir, { compressionLevel: 9, adaptiveFiltering: true }],
     [webDir, { palette: true, quality: 100, colours: 256, dither: 1, compressionLevel: 9 }],

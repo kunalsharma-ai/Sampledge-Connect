@@ -173,7 +173,7 @@ export const APPEARANCE_PRESETS = [
   },
   {
     id: 'midnight-black',
-    name: 'Midnight Black',
+    name: 'Premium Dark Graphite',
     description: 'True dark with quiet greys.',
     palette: 'mono',
     mode: 'dark',
@@ -197,7 +197,7 @@ export const APPEARANCE_PRESETS = [
   },
   {
     id: 'sunset-orange',
-    name: 'Sunset Orange',
+    name: 'Sunset Orange & Pink',
     description: 'Warm coral and amber light.',
     palette: 'sunset',
     mode: 'light',
@@ -282,6 +282,38 @@ export const APPEARANCE_PRESETS = [
     palette: 'ruby',
     mode: 'dark',
     bubbleStyle: 'classic',
+  },
+  {
+    id: 'royal-blue-white',
+    name: 'Royal Blue & White',
+    description: 'Clean white with confident royal blue.',
+    palette: 'sapphire',
+    mode: 'light',
+    bubbleStyle: 'rounded',
+  },
+  {
+    id: 'midnight-electric',
+    name: 'Midnight Black & Electric Blue',
+    description: 'Near-black night with electric blue light.',
+    palette: 'glacier',
+    mode: 'dark',
+    bubbleStyle: 'classic',
+  },
+  {
+    id: 'purple-violet',
+    name: 'Purple & Violet',
+    description: 'Deep purple with glowing violet.',
+    palette: 'violet',
+    mode: 'dark',
+    bubbleStyle: 'soft',
+  },
+  {
+    id: 'teal-aqua',
+    name: 'Teal & Aqua',
+    description: 'Bright aqua and calm teal.',
+    palette: 'tropical',
+    mode: 'light',
+    bubbleStyle: 'rounded',
   },
 ] as const satisfies readonly {
   id: string;

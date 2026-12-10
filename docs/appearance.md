@@ -42,7 +42,7 @@ All themes pass the WCAG AA checks in `themes.test.ts`.
 Settings → Appearance & Personalisation (web studio; phone More → Appearance & Personalisation):
 
 - **Light, dark & automatic:** light, dark, system, or a schedule (`schedule: { light, dark }` as HH:MM; wins over mode while set).
-- **Theme gallery:** 16 presets (`APPEARANCE_PRESETS`: SampConnect Original, Ocean Blue, Midnight Black, Royal Purple, Emerald Green, Sunset Orange, Rose Pink, Minimal Grey, Premium Gold, Cyber Neon, Professional Corporate, Soft Pastel...), each with preview, palette, light/dark tag and Apply.
+- **Theme gallery:** 20 presets (`APPEARANCE_PRESETS`: SampConnect Original, Ocean Blue, Premium Dark Graphite, Royal Purple, Emerald Green, Sunset Orange & Pink, Rose Pink, Minimal Grey, Premium Gold, Cyber Neon, Professional Corporate, Soft Pastel, ... Royal Blue & White, Midnight Black & Electric Blue, Purple & Violet, Teal & Aqua), each with preview, palette, light/dark tag and Apply. Own colours: palette `custom` with `custom: {primary, secondary}`.
 - **Colour schemes:** all 22 palettes. **Your own colours:** primary and secondary (palette `custom`), contrast corrected.
 - **Text, density & bubbles:** text size (S/M/L/XL), comfortable/compact, bubble style (classic, rounded, soft shadow, square), corners, sidebar style (web).
 - **Animations & effects:** follow the device, on, or reduced; background effects on/off.
@@ -52,11 +52,13 @@ The web applies these without a reload as attributes on `<html>` (`data-density`
 
 ## App icon
 
-24 variations of the official logo (`APP_ICONS` in contracts, artwork `appIconSvg` in design-tokens): Original, Dark, White, Black, Minimal, Blue, Purple, Green, Teal, Red, Pink, Orange, Sunset, Ocean, Aurora, Pastel, Gold, Silver, Rose gold, 3D, Neon, Glass, Corporate, Carbon. The choice is saved as `appearance.appIcon`.
+38 variations of the official logo, the green speech bubble with a white S and a gold dot (`BRAND` and `LOGO_GEOMETRY` in design-tokens `brand.ts`, shared with the in-app logo). `APP_ICONS` in contracts, artwork `appIconSvg` in design-tokens. Groups: Classic (Original, Brand green, Dark mode, Mint white, Black, Minimalist, Monochrome), Colour variations (16), Premium designs (Gold, Emerald & gold, Silver, Rose gold, 3D, Neon, Glass, Line art, Sticker, Corporate, Carbon) and Living colours (Rainbow, Heartbeat, Northern lights, Sunrise). The choice is saved as `appearance.appIcon`.
 
-- **iPhone and Android:** real icon switching with `expo-alternate-app-icons` (23 alternate icons in `app.json`, PNGs in `apps/mobile/assets/app-icons`). Needs a new native build (EAS/Xcode/Android Studio). iOS shows a short system message; some Android launchers take a moment. Each phone changes its icon when you pick it on that phone; the screen offers your account's icon with one tap.
+- **Living colours** animate their colours inside the app (web: SMIL in the SVG, `appIconSvg(id, { animate: true })`; phone: `AppIconImage` cross-fades `frame` renders), and stay still with reduced motion. Home-screen icons can't animate on iOS, Android or browsers, so there they show their first colours.
+
+- **iPhone and Android:** real icon switching with `expo-alternate-app-icons` (37 alternate icons in `app.json`, PNGs in `apps/mobile/assets/app-icons`). Needs a new native build (EAS/Xcode/Android Studio). iOS shows a short system message; some Android launchers take a moment. Each phone changes its icon when you pick it on that phone; the screen offers your account's icon with one tap.
 - **Web:** the tab icon, apple-touch-icon and install manifest (`/app-manifest/<id>`) change at once. An already installed web app keeps its icon until the browser refreshes it. Browsers can't change desktop or dock icons.
-- Regenerate the PNGs after changing the artwork: `node scripts/generate-app-icons.mjs` (needs Playwright; uses sharp when found).
+- Regenerate the PNGs after changing the artwork: `node scripts/generate-app-icons.mjs` (needs Playwright; uses sharp when found). It also writes the phone's default icon (`assets/icon.png`, `android-icon-*`) from Original.
 
 ## Sync
 
