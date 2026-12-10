@@ -7,7 +7,10 @@ import { useI18n, useT } from '@sampledge/i18n/react';
 import { Card, Tooltip, cn } from '@sampledge/ui';
 
 /** Short mark for the header button: EN, हि, ع, 中 … */
+const MARKS: Partial<Record<string, string>> = { ar: 'ع', ur: 'اُر', fa: 'فا', he: 'עב' };
 function shortMark(l: AppLanguage): string {
+  const mark = MARKS[l.code];
+  if (mark) return mark;
   if (/^[A-Za-zÀ-ž ]+$/.test(l.native)) return l.code.slice(0, 2).toUpperCase();
   return [...l.native][0] ?? l.code;
 }
