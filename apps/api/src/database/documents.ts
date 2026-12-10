@@ -140,6 +140,8 @@ export interface UserDoc extends TenantOwned {
   } | null;
   /** Chosen chat theme (PUT /v1/me/chat-theme); absent = organization default. */
   chatTheme?: string | null;
+  /** App appearance from the header switcher, synced across devices. */
+  appearance?: { palette: string; mode: string } | null;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
   /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BASE, contrast, customTheme, THEMES } from './themes';
+import {
+  BASE,
+  contrast,
+  customTheme,
+  PALETTE_IDS,
+  paletteOfTheme,
+  paletteThemeId,
+  THEMES,
+} from './themes';
 
 describe('themes', () => {
   it('uses the exact brand values from the spec', () => {
@@ -7,7 +15,19 @@ describe('themes', () => {
     expect(THEMES.arctic.colors.accent).toBe('#2563EB');
     expect(THEMES.graphite.colors.accentSecondary).toBe('#D4B483');
     expect(THEMES.emerald.colors.text).toBe('#ECFDF5');
-    expect(Object.keys(BASE)).toHaveLength(4);
+    // Six palettes, each with a dark and a light theme.
+    expect(Object.keys(BASE)).toHaveLength(12);
+  });
+
+  it('pairs a dark and a light phone theme per palette, matching the web', () => {
+    expect(paletteThemeId('sapphire', 'dark')).toBe('midnight');
+    expect(paletteThemeId('sapphire', 'light')).toBe('arctic');
+    expect(paletteThemeId('rose', 'light')).toBe('rose-blush');
+    for (const p of PALETTE_IDS) {
+      expect(THEMES[paletteThemeId(p, 'dark')].dark).toBe(true);
+      expect(THEMES[paletteThemeId(p, 'light')].dark).toBe(false);
+      expect(paletteOfTheme(paletteThemeId(p, 'light'))).toEqual({ palette: p, mode: 'light' });
+    }
   });
 
   it.each(Object.values(THEMES))('$name keeps text readable (WCAG)', (t) => {

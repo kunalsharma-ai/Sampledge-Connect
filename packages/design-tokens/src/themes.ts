@@ -5,6 +5,14 @@ export const THEME_IDS = [
   'arctic-professional',
   'royal-graphite',
   'emerald-enterprise',
+  'royal-ivory',
+  'emerald-mist',
+  'rose-noir',
+  'rose-blush',
+  'amber-ember',
+  'amber-sand',
+  'ocean-abyss',
+  'ocean-breeze',
   'custom-brand',
 ] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
@@ -140,6 +148,62 @@ export const THEME_SEEDS: Record<Exclude<ThemeId, 'custom-brand'>, ThemeSeed> = 
     accent2: '#5EEAD4',
     text: '#ECFDF5',
   },
+  'royal-ivory': {
+    bg: '#F7F6FA',
+    surface: '#FFFFFF',
+    accent: '#6D5BD0',
+    accent2: '#8A6A2E',
+    text: '#17151F',
+  },
+  'emerald-mist': {
+    bg: '#F2FAF7',
+    surface: '#FFFFFF',
+    accent: '#047857',
+    accent2: '#0F766E',
+    text: '#0B2420',
+  },
+  'rose-noir': {
+    bg: '#1A0E14',
+    surface: '#2A1620',
+    accent: '#FB7185',
+    accent2: '#F0ABFC',
+    text: '#FFF1F4',
+  },
+  'rose-blush': {
+    bg: '#FFF6F8',
+    surface: '#FFFFFF',
+    accent: '#BE185D',
+    accent2: '#9333EA',
+    text: '#2A0E1A',
+  },
+  'amber-ember': {
+    bg: '#17110A',
+    surface: '#261C10',
+    accent: '#F59E0B',
+    accent2: '#FB923C',
+    text: '#FFF8EB',
+  },
+  'amber-sand': {
+    bg: '#FBF7EF',
+    surface: '#FFFFFF',
+    accent: '#B45309',
+    accent2: '#C2410C',
+    text: '#231A0B',
+  },
+  'ocean-abyss': {
+    bg: '#04141C',
+    surface: '#0B2430',
+    accent: '#22D3EE',
+    accent2: '#38BDF8',
+    text: '#ECFEFF',
+  },
+  'ocean-breeze': {
+    bg: '#F1F9FC',
+    surface: '#FFFFFF',
+    accent: '#0E7490',
+    accent2: '#0369A1',
+    text: '#082F3A',
+  },
 };
 
 export const THEMES: Record<Exclude<ThemeId, 'custom-brand'>, Theme> = {
@@ -171,7 +235,97 @@ export const THEMES: Record<Exclude<ThemeId, 'custom-brand'>, Theme> = {
     mode: 'dark',
     colors: buildColors(THEME_SEEDS['emerald-enterprise'], 'dark'),
   },
+  'royal-ivory': {
+    id: 'royal-ivory',
+    name: 'Royal Ivory',
+    description: 'Ivory surfaces with violet and gold accents.',
+    mode: 'light',
+    colors: buildColors(THEME_SEEDS['royal-ivory'], 'light'),
+  },
+  'emerald-mist': {
+    id: 'emerald-mist',
+    name: 'Emerald Mist',
+    description: 'Fresh light workspace with emerald accents.',
+    mode: 'light',
+    colors: buildColors(THEME_SEEDS['emerald-mist'], 'light'),
+  },
+  'rose-noir': {
+    id: 'rose-noir',
+    name: 'Rose Noir',
+    description: 'Deep plum workspace with rose accents.',
+    mode: 'dark',
+    colors: buildColors(THEME_SEEDS['rose-noir'], 'dark'),
+  },
+  'rose-blush': {
+    id: 'rose-blush',
+    name: 'Rose Blush',
+    description: 'Soft blush workspace with rose and violet accents.',
+    mode: 'light',
+    colors: buildColors(THEME_SEEDS['rose-blush'], 'light'),
+  },
+  'amber-ember': {
+    id: 'amber-ember',
+    name: 'Amber Ember',
+    description: 'Warm dark workspace with amber accents.',
+    mode: 'dark',
+    colors: buildColors(THEME_SEEDS['amber-ember'], 'dark'),
+  },
+  'amber-sand': {
+    id: 'amber-sand',
+    name: 'Amber Sand',
+    description: 'Warm light workspace with amber accents.',
+    mode: 'light',
+    colors: buildColors(THEME_SEEDS['amber-sand'], 'light'),
+  },
+  'ocean-abyss': {
+    id: 'ocean-abyss',
+    name: 'Ocean Abyss',
+    description: 'Deep sea workspace with cyan accents.',
+    mode: 'dark',
+    colors: buildColors(THEME_SEEDS['ocean-abyss'], 'dark'),
+  },
+  'ocean-breeze': {
+    id: 'ocean-breeze',
+    name: 'Ocean Breeze',
+    description: 'Airy light workspace with teal accents.',
+    mode: 'light',
+    colors: buildColors(THEME_SEEDS['ocean-breeze'], 'light'),
+  },
 };
+
+/**
+ * Colour palettes for the header switcher: each has a dark and a light theme, so light/dark
+ * mode and the palette are chosen independently. 'brand' is the organization's colours.
+ */
+export const PALETTE_IDS = ['sapphire', 'royal', 'emerald', 'rose', 'amber', 'ocean'] as const;
+export type PaletteId = (typeof PALETTE_IDS)[number];
+export type ColorMode = 'light' | 'dark';
+
+export const PALETTES: Record<
+  PaletteId,
+  { name: string; dark: BuiltInThemeId; light: BuiltInThemeId }
+> = {
+  sapphire: { name: 'Sapphire', dark: 'midnight-executive', light: 'arctic-professional' },
+  royal: { name: 'Royal', dark: 'royal-graphite', light: 'royal-ivory' },
+  emerald: { name: 'Emerald', dark: 'emerald-enterprise', light: 'emerald-mist' },
+  rose: { name: 'Rose', dark: 'rose-noir', light: 'rose-blush' },
+  amber: { name: 'Amber', dark: 'amber-ember', light: 'amber-sand' },
+  ocean: { name: 'Ocean', dark: 'ocean-abyss', light: 'ocean-breeze' },
+};
+
+/** The built-in theme for a palette in a mode. */
+export function paletteTheme(palette: PaletteId, mode: ColorMode): BuiltInThemeId {
+  return (PALETTES[palette] ?? PALETTES.sapphire)[mode];
+}
+
+/** Which palette and mode a built-in theme belongs to (null for the brand theme). */
+export function paletteOf(id: ThemeId): { palette: PaletteId; mode: ColorMode } | null {
+  for (const p of PALETTE_IDS) {
+    if (PALETTES[p].dark === id) return { palette: p, mode: 'dark' };
+    if (PALETTES[p].light === id) return { palette: p, mode: 'light' };
+  }
+  return null;
+}
 
 export interface BrandThemeInput {
   primary: string;

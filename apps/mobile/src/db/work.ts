@@ -23,6 +23,7 @@ import {
   type UserStatus,
   type DndSchedule,
   type WorkingHours,
+  type Appearance,
   type ChatThemeId,
   type CallAppearance,
   type CallBackgroundChoice,
@@ -94,6 +95,8 @@ export type ActionInput =
   /** Your working hours, replaced as a whole (the latest wins). */
   | { kind: 'hours.set'; hours: WorkingHours }
   | { kind: 'theme.set'; themeId: ChatThemeId | null }
+  /** App palette and light/dark mode (the latest wins). */
+  | { kind: 'appearance.set'; appearance: Appearance }
   /** Your background in calls (the latest wins). */
   | { kind: 'callbg.set'; choice: CallBackgroundChoice }
   /** One of your own call backgrounds: a JPEG kept in app storage until it reaches the server. */
@@ -318,6 +321,8 @@ const targetOf = (a: ActionInput): string => {
       return 'hours:me';
     case 'theme.set':
       return 'my-chat-theme';
+    case 'appearance.set':
+      return 'appearance:me';
     case 'callbg.appearance':
       return 'callappearance:me';
     case 'callbg.set':
@@ -351,6 +356,7 @@ const kindOfCache = (k: ActionKind): CacheKind =>
   k === 'dnd.set' ||
   k === 'hours.set' ||
   k === 'theme.set' ||
+  k === 'appearance.set' ||
   k.startsWith('callbg.')
     ? 'profile'
     : k === 'pin' || k === 'poll.create' || k === 'poll.close' || k === 'poll.edit'
@@ -655,6 +661,7 @@ export class WorkStore {
         case 'dnd.set':
         case 'hours.set':
         case 'theme.set':
+        case 'appearance.set':
         case 'avatar.set':
         case 'avatar.remove':
         case 'banner.set':
@@ -1245,6 +1252,17 @@ export class WorkStore {
     ).map(toAction);
     const last = rows[rows.length - 1]?.input;
     return last?.kind === 'theme.set' ? { themeId: last.themeId } : undefined;
+  }
+
+  /** An appearance picked on this device and not on the server yet (undefined: none). */
+  async pendingAppearance(): Promise<Appearance | undefined> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'appearance:me' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const last = rows[rows.length - 1]?.input;
+    return last?.kind === 'appearance.set' ? last.appearance : undefined;
   }
 
   /** Edits to these minutes not on the server yet, merged per field (undefined: none). */

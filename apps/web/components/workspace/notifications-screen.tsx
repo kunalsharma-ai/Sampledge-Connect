@@ -23,7 +23,10 @@ import { FeatureHelp } from '../feature-help';
 
 type Filter = 'all' | 'unread';
 
-const KIND: Record<Notification['kind'], { icon: typeof AtSign; verb: string }> = {
+export const NOTIFICATION_KIND: Record<
+  Notification['kind'],
+  { icon: typeof AtSign; verb: string }
+> = {
   mention: { icon: AtSign, verb: 'mentioned you in' },
   reply: { icon: CornerUpLeft, verb: 'replied to you in' },
   task: { icon: CheckSquare, verb: 'gave you a task in' },
@@ -152,7 +155,7 @@ export function NotificationsScreen({
                   {g.items.map((n) => {
                     const who = actorOf(n, directory);
                     const actor = who.name;
-                    const k = KIND[n.kind] ?? KIND.alert;
+                    const k = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
                     const Icon = k.icon;
                     return (
                       <motion.li

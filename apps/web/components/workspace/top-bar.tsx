@@ -1,0 +1,536 @@
+'use client';
+import * as React from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import {
+  Bell,
+  Check,
+  CheckCheck,
+  Monitor,
+  Moon,
+  Palette as PaletteIcon,
+  Search,
+  Sun,
+} from 'lucide-react';
+import type { Conversation, Notification } from '@sampledge/contracts';
+import { PALETTES, PALETTE_IDS, THEMES, getTheme, paletteTheme } from '@sampledge/design-tokens';
+import { Avatar, Tooltip, cn, useTheme, type AppearanceChoice } from '@sampledge/ui';
+import type { DirectoryEntry } from '@/lib/engine';
+import type { NotificationsApi } from '@/lib/notifications';
+import { useAppearance } from '@/lib/appearance';
+import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
+import { LogoMark } from '../brand';
+import { conversationTitle, relativeShort } from './helpers';
+import { NOTIFICATION_KIND, actorOf } from './notifications-screen';
+
+/** A small anchored panel: closes on outside click and Escape, and returns focus. */
+function Popover({
+  open,
+  onClose,
+  anchor,
+  label,
+  className,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  anchor: React.RefObject<HTMLElement | null>;
+  label: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  React.useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || anchor.current?.contains(t)) return;
+      onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      onClose();
+      anchor.current?.focus();
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    ref.current?.focus();
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open, onClose, anchor]);
+  return (
+    <AnimatePresence>
+      {open ? (
+        <motion.div
+          ref={ref}
+          role="dialog"
+          aria-label={label}
+          tabIndex={-1}
+          initial={reduce ? false : { opacity: 0, y: -6, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+          transition={{ duration: 0.16 }}
+          className={cn(
+            'absolute right-0 top-full z-50 mt-2 origin-top-right rounded-xl border border-border bg-surface-raised shadow-lg outline-none',
+            className,
+          )}
+        >
+          {children}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+const MODES: { id: AppearanceChoice['mode']; label: string; icon: typeof Sun }[] = [
+  { id: 'light', label: 'Light', icon: Sun },
+  { id: 'dark', label: 'Dark', icon: Moon },
+  { id: 'system', label: 'System', icon: Monitor },
+];
+
+/** One click between light and dark, keeping the palette. */
+function ModeToggle() {
+  const { appearance, choose, locked } = useAppearance();
+  const { theme } = useTheme();
+  const dark = theme.mode === 'dark';
+  const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  if (appearance.palette === 'brand') return null;
+  return (
+    <Tooltip content={locked ? 'Your organization sets the theme' : label} side="bottom">
+      <button
+        type="button"
+        data-testid="mode-toggle"
+        disabled={locked}
+        aria-label={label}
+        onClick={() => choose({ ...appearance, mode: dark ? 'light' : 'dark' })}
+        className="relative flex size-9 items-center justify-center overflow-hidden rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={dark ? 'moon' : 'sun'}
+            initial={{ rotate: -90, opacity: 0, scale: 0.6 }}
+            animate={{ rotate: 0, opacity: 1, scale: 1 }}
+            exit={{ rotate: 90, opacity: 0, scale: 0.6 }}
+            transition={{ duration: 0.2 }}
+          >
+            {dark ? <Moon className="size-[18px]" /> : <Sun className="size-[18px]" />}
+          </motion.span>
+        </AnimatePresence>
+      </button>
+    </Tooltip>
+  );
+}
+
+/** Palette and mode chooser. Each swatch previews the palette in the current mode. */
+function ThemeSwitcher() {
+  const { appearance, choose, locked } = useAppearance();
+  const { theme, brand } = useTheme();
+  const { branding } = useOrgBranding();
+  const [open, setOpen] = React.useState(false);
+  const anchor = React.useRef<HTMLButtonElement>(null);
+  const shownMode = theme.mode;
+  const palettes = [
+    ...PALETTE_IDS.map((p) => ({
+      id: p as AppearanceChoice['palette'],
+      name: PALETTES[p].name,
+      colors: THEMES[paletteTheme(p, shownMode)].colors,
+    })),
+    ...(brand || branding
+      ? [
+          {
+            id: 'brand' as const,
+            name: branding?.displayName ? `${branding.displayName} brand` : 'Organization brand',
+            colors: getTheme('custom-brand', brand ?? undefined).colors,
+          },
+        ]
+      : []),
+  ];
+  const close = React.useCallback(() => setOpen(false), []);
+  return (
+    <div className="relative">
+      <Tooltip content="Theme and colours" side="bottom">
+        <button
+          ref={anchor}
+          type="button"
+          data-testid="theme-switcher"
+          aria-label="Theme and colours"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className={cn(
+            'flex size-9 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            open && 'bg-surface-raised text-text',
+          )}
+        >
+          <PaletteIcon className="size-[18px]" />
+        </button>
+      </Tooltip>
+      <Popover open={open} onClose={close} anchor={anchor} label="Theme" className="w-[320px] p-4">
+        <p className="font-display text-h4 text-text">Appearance</p>
+        <p className="mt-0.5 text-meta text-text-subtle">
+          {locked
+            ? 'Your organization sets the theme for everyone.'
+            : 'Saved to your account and synced to all your devices.'}
+        </p>
+        <div
+          role="radiogroup"
+          aria-label="Mode"
+          className="mt-3 grid grid-cols-3 gap-1 rounded-lg border border-border bg-surface-sunken p-1"
+        >
+          {MODES.map((m) => {
+            const on = appearance.mode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={locked || appearance.palette === 'brand'}
+                onClick={() => choose({ ...appearance, mode: m.id })}
+                className={cn(
+                  'flex items-center justify-center gap-1.5 rounded-md py-1.5 text-meta font-medium transition-colors disabled:opacity-50',
+                  on ? 'bg-accent text-accent-fg shadow-sm' : 'text-text-muted hover:text-text',
+                )}
+              >
+                <m.icon className="size-3.5" />
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-4 text-overline uppercase text-text-subtle">Colour palette</p>
+        <div role="radiogroup" aria-label="Colour palette" className="mt-2 grid grid-cols-3 gap-2">
+          {palettes.map((p) => {
+            const on = appearance.palette === p.id;
+            const c = p.colors;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                data-testid={`palette-${p.id}`}
+                disabled={locked}
+                onClick={() =>
+                  choose({ palette: p.id, mode: p.id === 'brand' ? 'dark' : appearance.mode })
+                }
+                className={cn(
+                  'group flex flex-col items-center gap-1.5 rounded-lg border p-2 transition-[border-color,transform] hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+                  on ? 'border-accent' : 'border-border',
+                )}
+              >
+                <span
+                  className="relative flex h-10 w-full items-end gap-1 overflow-hidden rounded-md p-1.5"
+                  style={{ background: c.bg }}
+                  aria-hidden
+                >
+                  <span className="h-full w-2 rounded-sm" style={{ background: c.surface }} />
+                  <span className="flex flex-1 flex-col justify-end gap-0.5">
+                    <span
+                      className="h-1.5 w-3/4 rounded-full"
+                      style={{ background: c.bubbleOther }}
+                    />
+                    <span
+                      className="ml-auto h-1.5 w-1/2 rounded-full"
+                      style={{ background: c.accent }}
+                    />
+                    <span className="h-1.5 w-1/3 rounded-full" style={{ background: c.accent2 }} />
+                  </span>
+                  {on ? (
+                    <span
+                      className="absolute right-1 top-1 flex size-4 items-center justify-center rounded-full"
+                      style={{ background: c.accent, color: c.accentFg }}
+                    >
+                      <Check className="size-3" />
+                    </span>
+                  ) : null}
+                </span>
+                <span className="w-full truncate text-center text-meta text-text">{p.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </Popover>
+    </div>
+  );
+}
+
+/** Every kind of notification in one place, with the newest on top. */
+function NotificationBell({
+  api,
+  conversations,
+  me,
+  directory,
+  onOpen,
+  onSeeAll,
+}: {
+  api: NotificationsApi;
+  conversations: Conversation[];
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+  onOpen: (n: Notification) => void;
+  onSeeAll: () => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const [filter, setFilter] = React.useState<'all' | 'unread'>('all');
+  const anchor = React.useRef<HTMLButtonElement>(null);
+  const reduce = useReducedMotion();
+  const close = React.useCallback(() => setOpen(false), []);
+  const count = api.unreadCount;
+  // Ring the bell when something new arrives.
+  const [ring, setRing] = React.useState(0);
+  const last = React.useRef(count);
+  React.useEffect(() => {
+    if (count > last.current) setRing((r) => r + 1);
+    last.current = count;
+  }, [count]);
+
+  const byId = React.useMemo(
+    () => new Map(conversations.map((c) => [c.conversationId, c])),
+    [conversations],
+  );
+  const where = (id: string) => {
+    const c = byId.get(id);
+    if (!c) return 'a conversation';
+    const title = conversationTitle(c, me, directory);
+    return c.kind === 'dm' ? 'a direct message' : c.kind === 'group' ? title : `#${title}`;
+  };
+  const items = (api.items ?? []).filter((n) => filter === 'all' || !n.readAt).slice(0, 12);
+  const label = count > 0 ? `Notifications, ${count} unread` : 'Notifications';
+
+  return (
+    <div className="relative">
+      <Tooltip content="Notifications" side="bottom">
+        <button
+          ref={anchor}
+          type="button"
+          data-testid="notification-bell"
+          aria-label={label}
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className={cn(
+            'relative flex size-9 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            open && 'bg-surface-raised text-text',
+          )}
+        >
+          <motion.span
+            key={ring}
+            animate={reduce || ring === 0 ? undefined : { rotate: [0, -18, 16, -12, 8, -4, 0] }}
+            transition={{ duration: 0.7 }}
+            style={{ transformOrigin: '50% 10%' }}
+          >
+            <Bell className="size-[18px]" />
+          </motion.span>
+          {count > 0 ? (
+            <motion.span
+              key={`b${count}`}
+              initial={reduce ? false : { scale: 0.4 }}
+              animate={{ scale: 1 }}
+              className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-bg bg-danger px-1 text-[10px] font-bold leading-none text-white"
+              aria-hidden
+            >
+              {count > 99 ? '99+' : count}
+            </motion.span>
+          ) : null}
+        </button>
+      </Tooltip>
+      <Popover
+        open={open}
+        onClose={close}
+        anchor={anchor}
+        label="Notifications"
+        className="flex max-h-[min(560px,80dvh)] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden"
+      >
+        <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+          <p className="font-display text-h4 text-text">Notifications</p>
+          {count > 0 ? (
+            <span className="rounded-full bg-accent px-2 text-meta font-semibold text-accent-fg">
+              {count} new
+            </span>
+          ) : null}
+          <button
+            type="button"
+            disabled={count === 0 || !api.online}
+            onClick={() => void api.markRead({ all: true })}
+            className="ml-auto flex items-center gap-1 rounded-md px-2 py-1 text-meta text-text-muted hover:bg-surface hover:text-text disabled:opacity-40"
+          >
+            <CheckCheck className="size-3.5" /> Mark all read
+          </button>
+        </div>
+        <div role="tablist" aria-label="Filter" className="flex gap-1 px-3 pt-2">
+          {(['all', 'unread'] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              role="tab"
+              aria-selected={filter === f}
+              onClick={() => setFilter(f)}
+              className={cn(
+                'rounded-full px-3 py-1 text-meta capitalize transition-colors',
+                filter === f ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
+              )}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+        <ul className="min-h-0 flex-1 overflow-y-auto p-2">
+          {items.length === 0 ? (
+            <li className="px-4 py-10 text-center">
+              <Bell className="mx-auto size-6 text-text-subtle" />
+              <p className="mt-2 text-label text-text">
+                {filter === 'unread' ? 'You’re all caught up' : 'No notifications yet'}
+              </p>
+              <p className="mt-1 text-meta text-text-subtle">
+                Mentions, replies, messages, connection requests, follows, tasks and approvals show
+                up here.
+              </p>
+            </li>
+          ) : (
+            items.map((n) => {
+              const who = actorOf(n, directory);
+              const k = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
+              const Icon = k.icon;
+              return (
+                <li key={n.notificationId}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      onOpen(n);
+                    }}
+                    className={cn(
+                      'flex w-full items-start gap-3 rounded-lg px-2.5 py-2.5 text-left transition-colors hover:bg-surface',
+                      !n.readAt && 'bg-accent-soft',
+                    )}
+                  >
+                    <span className="relative shrink-0">
+                      <Avatar name={who.name} src={who.avatar} size="sm" />
+                      <span className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full border-2 border-surface-raised bg-accent text-accent-fg">
+                        <Icon className="size-2.5" />
+                      </span>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-meta text-text-muted">
+                        <span className="font-semibold text-text">{who.name}</span> {k.verb}
+                        {n.conversationId ? (
+                          <>
+                            {' '}
+                            <span className="font-semibold text-text">
+                              {where(n.conversationId)}
+                            </span>
+                          </>
+                        ) : null}
+                      </span>
+                      {n.preview ? (
+                        <span className="mt-0.5 line-clamp-1 block text-meta text-text">
+                          {n.preview}
+                        </span>
+                      ) : null}
+                      <span className="mt-0.5 block text-[11px] text-text-subtle">
+                        {relativeShort(n.createdAt)}
+                      </span>
+                    </span>
+                    {!n.readAt ? (
+                      <span
+                        className="mt-1.5 size-2 shrink-0 rounded-full bg-accent"
+                        aria-label="Unread"
+                      />
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })
+          )}
+        </ul>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            onSeeAll();
+          }}
+          className="border-t border-border px-4 py-2.5 text-label text-accent hover:bg-surface"
+        >
+          See all notifications
+        </button>
+      </Popover>
+    </div>
+  );
+}
+
+/**
+ * The app header across every screen: SampConnect (or the organization's) mark, the
+ * current section, search, light/dark, colour palettes and the notification bell.
+ */
+export function TopBar({
+  section,
+  onSearch,
+  notifications,
+  conversations,
+  me,
+  directory,
+  onOpenNotification,
+  onSeeAllNotifications,
+}: {
+  section: string;
+  onSearch: () => void;
+  notifications: NotificationsApi;
+  conversations: Conversation[];
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+  onOpenNotification: (n: Notification) => void;
+  onSeeAllNotifications: () => void;
+}) {
+  const { displayName } = useOrgBranding();
+  return (
+    <div
+      role="banner"
+      data-testid="top-bar"
+      className="relative z-30 flex h-[52px] shrink-0 items-center gap-2 border-b border-border bg-surface-glass px-3 backdrop-blur-xl sm:px-4"
+    >
+      <span className="flex items-center gap-2 md:hidden">
+        <OrgLogo
+          className="size-7 shrink-0 rounded-md object-contain"
+          fallback={<LogoMark className="size-7 shrink-0" />}
+        />
+      </span>
+      <p className="min-w-0 truncate text-label text-text">
+        <span className="font-display font-semibold">{displayName}</span>
+        <span className="mx-1.5 text-text-subtle" aria-hidden>
+          /
+        </span>
+        <span className="text-text-muted">{section}</span>
+      </p>
+      <button
+        type="button"
+        onClick={onSearch}
+        className="ml-auto hidden h-9 w-full max-w-[280px] items-center gap-2 rounded-full border border-border bg-surface-sunken px-3 text-meta text-text-subtle transition-colors hover:border-border-strong hover:text-text-muted sm:flex"
+      >
+        <Search className="size-3.5" />
+        <span className="flex-1 text-left">Search or jump to…</span>
+        <kbd className="rounded border border-border px-1.5 text-[10px]">⌘K</kbd>
+      </button>
+      <button
+        type="button"
+        onClick={onSearch}
+        aria-label="Search"
+        className="ml-auto flex size-9 items-center justify-center rounded-full text-text-muted hover:bg-surface-raised sm:hidden"
+      >
+        <Search className="size-[18px]" />
+      </button>
+      <div className="flex items-center gap-0.5">
+        <ModeToggle />
+        <ThemeSwitcher />
+        <NotificationBell
+          api={notifications}
+          conversations={conversations}
+          me={me}
+          directory={directory}
+          onOpen={onOpenNotification}
+          onSeeAll={onSeeAllNotifications}
+        />
+      </div>
+    </div>
+  );
+}

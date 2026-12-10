@@ -2,6 +2,8 @@ import {
   apiBaseFor,
   apiUrl,
   ERROR_CODES,
+  type Appearance,
+  type AppearanceState,
   type NetworkSignupRequest,
   type AdminOverview,
   type AuditPage,
@@ -256,6 +258,9 @@ export interface ApiTransport {
   /** Your chat theme, the organization's rules and the theme in effect. */
   getChatTheme(): Promise<ChatThemeState>;
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState>;
+  /** Your app palette and light/dark mode, synced across devices (null until chosen). */
+  getAppearance(): Promise<AppearanceState>;
+  setAppearance(a: Appearance): Promise<AppearanceState>;
   /** Owners and admins: the default theme and which themes people may choose. */
   setChatThemePolicy(policy: ChatThemePolicy): Promise<ChatThemeState>;
   /** The organization's message editing rules and what they mean for you. */
@@ -756,6 +761,14 @@ export class HttpTransport implements ApiTransport {
   /** Whether this deployment has a media server (calls are hidden when it does not). */
   getChatTheme(): Promise<ChatThemeState> {
     return this.request('GET', '/v1/me/chat-theme', undefined);
+  }
+
+  getAppearance(): Promise<AppearanceState> {
+    return this.request('GET', '/v1/me/appearance', undefined);
+  }
+
+  setAppearance(a: Appearance): Promise<AppearanceState> {
+    return this.request('PUT', '/v1/me/appearance', a);
   }
 
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState> {
@@ -1739,6 +1752,8 @@ export class NoServerTransport implements ApiTransport {
   stopCallRecording = async (): Promise<Call> => this.fail();
   transcribeCaption = async (): Promise<CallCaptionResponse> => this.fail();
   getChatTheme = async (): Promise<ChatThemeState> => this.fail();
+  getAppearance = async (): Promise<AppearanceState> => this.fail();
+  setAppearance = async (): Promise<AppearanceState> => this.fail();
   setChatTheme = async (): Promise<ChatThemeState> => this.fail();
   setChatThemePolicy = async (): Promise<ChatThemeState> => this.fail();
   getMessageEditing = async (): Promise<MessageEditingState> => this.fail();

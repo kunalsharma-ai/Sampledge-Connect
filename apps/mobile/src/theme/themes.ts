@@ -5,7 +5,30 @@
  * @sampledge/design-tokens package lands, `BASE` should be read from it instead
  * so web and mobile cannot drift.
  */
-export type ThemeId = 'midnight' | 'arctic' | 'graphite' | 'emerald' | 'custom';
+import {
+  PALETTES,
+  PALETTE_IDS,
+  THEMES as WEB_THEMES,
+  THEME_SEEDS,
+  type BuiltInThemeId,
+  type ColorMode,
+  type PaletteId,
+} from '@sampledge/design-tokens';
+
+/** Palette themes added with the header switcher; ids match the web themes. */
+const EXTRA_IDS = [
+  'royal-ivory',
+  'emerald-mist',
+  'rose-noir',
+  'rose-blush',
+  'amber-ember',
+  'amber-sand',
+  'ocean-abyss',
+  'ocean-breeze',
+] as const;
+type ExtraId = (typeof EXTRA_IDS)[number];
+
+export type ThemeId = 'midnight' | 'arctic' | 'graphite' | 'emerald' | ExtraId | 'custom';
 
 export interface Palette {
   background: string;
@@ -83,6 +106,23 @@ export const BASE: Record<Exclude<ThemeId, 'custom'>, BaseSpec> = {
     accentSecondary: '#5EEAD4',
     text: '#ECFDF5',
   },
+  ...(Object.fromEntries(
+    EXTRA_IDS.map((id) => {
+      const seed = THEME_SEEDS[id];
+      return [
+        id,
+        {
+          name: WEB_THEMES[id].name,
+          dark: WEB_THEMES[id].mode === 'dark',
+          background: seed.bg,
+          surface: seed.surface,
+          accent: seed.accent,
+          accentSecondary: seed.accent2,
+          text: seed.text,
+        },
+      ];
+    }),
+  ) as Record<ExtraId, BaseSpec>),
 };
 
 // ---------------------------------------------------------------- colour maths
@@ -204,12 +244,35 @@ export function customTheme(brand: CustomBrand): Theme {
   });
 }
 
-export const THEMES: Record<Exclude<ThemeId, 'custom'>, Theme> = {
-  midnight: buildTheme('midnight', BASE.midnight),
-  arctic: buildTheme('arctic', BASE.arctic),
-  graphite: buildTheme('graphite', BASE.graphite),
-  emerald: buildTheme('emerald', BASE.emerald),
+export const THEMES = Object.fromEntries(
+  (Object.keys(BASE) as Exclude<ThemeId, 'custom'>[]).map((id) => [id, buildTheme(id, BASE[id])]),
+) as Record<Exclude<ThemeId, 'custom'>, Theme>;
+
+/** Web theme ids for the four original themes, which have shorter names on the phone. */
+const FROM_WEB: Partial<Record<BuiltInThemeId, Exclude<ThemeId, 'custom'>>> = {
+  'midnight-executive': 'midnight',
+  'arctic-professional': 'arctic',
+  'royal-graphite': 'graphite',
+  'emerald-enterprise': 'emerald',
 };
+const toPhone = (id: BuiltInThemeId): Exclude<ThemeId, 'custom'> =>
+  FROM_WEB[id] ?? (id as Exclude<ThemeId, 'custom'>);
+
+export { PALETTE_IDS, PALETTES, type ColorMode, type PaletteId };
+
+/** The phone theme for a palette in light or dark. */
+export function paletteThemeId(palette: PaletteId, mode: ColorMode): Exclude<ThemeId, 'custom'> {
+  return toPhone((PALETTES[palette] ?? PALETTES.sapphire)[mode]);
+}
+
+/** Which palette and mode a phone theme belongs to (null for custom). */
+export function paletteOfTheme(id: ThemeId): { palette: PaletteId; mode: ColorMode } | null {
+  for (const p of PALETTE_IDS) {
+    if (paletteThemeId(p, 'dark') === id) return { palette: p, mode: 'dark' };
+    if (paletteThemeId(p, 'light') === id) return { palette: p, mode: 'light' };
+  }
+  return null;
+}
 
 // ---------------------------------------------------------------- scale
 

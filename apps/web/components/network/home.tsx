@@ -45,7 +45,7 @@ export function NetworkHome({
         </Button>
       </ScreenHeader>
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="mx-auto grid max-w-5xl gap-4 lg:grid-cols-[1fr_320px]">
+        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
           <div className="flex min-w-0 flex-col gap-4">
             <section className="rounded-xl border border-border bg-surface-glass p-4 shadow-md backdrop-blur-xl">
               <div className="mb-3 flex items-center">

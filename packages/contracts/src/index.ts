@@ -44,4 +44,5 @@ export * from './feature-help.js';
 export * from './help-faq.js';
 export * from './support.js';
 export * from './profile.js';
+export * from './appearance.js';
 export * from './social-icons.js';
