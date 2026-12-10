@@ -197,8 +197,14 @@ export function ContextPanel({
         ) : null}
         <ChatBackgroundControl
           slot={{ conversationId: conversation.conversationId }}
+          conversation={conversation}
+          canChange={conversation.kind === 'dm' || canManage}
           heading="Background for this chat"
-          hint="A picture from this device, for this chat only."
+          hint={
+            conversation.kind === 'dm'
+              ? 'A picture behind this chat. You both see it.'
+              : 'A picture behind this chat. Everyone in it sees it.'
+          }
         />
 
         {aiCard}

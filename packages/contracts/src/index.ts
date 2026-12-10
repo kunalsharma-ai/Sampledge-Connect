@@ -43,3 +43,5 @@ export * from './greetings.js';
 export * from './feature-help.js';
 export * from './help-faq.js';
 export * from './support.js';
+export * from './formatting.js';
+export * from './emoji.js';

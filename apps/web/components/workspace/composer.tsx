@@ -19,6 +19,7 @@ import {
 import {
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_MESSAGE_LENGTH,
+  toggleFormatting,
   type Attachment,
 } from '@sampledge/contracts';
 import { Avatar, Kbd, Tooltip, cn } from '@sampledge/ui';
@@ -26,7 +27,8 @@ import { schedulePresets } from '@/lib/polls';
 import { GreetingButton } from './greetings';
 import { useAuth } from '@/lib/auth';
 import { rejectReason, uploadFile } from '@/lib/uploads';
-import { canRecord, type ClipKind, type RecordedClip } from '@/lib/recorder';
+import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib/recorder';
+import { EmojiPicker } from './emoji-picker';
 import { DraftAttachments, type DraftAttachment } from './attachments';
 import { RecordClipDialog } from './recordings';
 
@@ -36,10 +38,9 @@ const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'screen', icon: MonitorUp, label: 'Record your screen' },
 ];
 
-const PLANNED_TOOLS = [
-  { icon: Bold, label: 'Bold (rich text is planned)' },
-  { icon: Italic, label: 'Italic (rich text is planned)' },
-  { icon: Smile, label: 'Emoji picker (planned)' },
+const FORMAT_TOOLS = [
+  { marker: '**' as const, icon: Bold, label: 'Bold', keys: 'Ctrl+B' },
+  { marker: '_' as const, icon: Italic, label: 'Italic', keys: 'Ctrl+I' },
 ];
 
 export interface MentionCandidate {
@@ -68,6 +69,7 @@ export function Composer({
   onSend,
   onTyping,
   members = [],
+  mentions: mentionsEnabled = true,
   replyTo,
   onCancelReply,
   conversationId,
@@ -83,6 +85,8 @@ export function Composer({
   onSend: (text: string, mentions: string[], attachments: Attachment[]) => Promise<void> | void;
   onTyping: (typing: boolean) => void;
   members?: MentionCandidate[];
+  /** @mentions (the @ button and the member list). Off in one-to-one chats. */
+  mentions?: boolean;
   replyTo?: { name: string; text: string } | null;
   onCancelReply?: () => void;
   conversationId: string;
@@ -214,7 +218,8 @@ export function Composer({
   const trimmed = text.trim();
   const tooLong = text.length > MAX_MESSAGE_LENGTH;
 
-  const candidates = query
+  const candidates =
+    query && mentionsEnabled
     ? members
         .filter((m) => m.displayName.toLowerCase().includes(query.query.toLowerCase()))
         .sort(
@@ -235,6 +240,38 @@ export function Composer({
   React.useEffect(() => {
     if (replyTo) ref.current?.focus();
   }, [replyTo]);
+
+  const [emojiOpen, setEmojiOpen] = React.useState(false);
+  // Where the caret goes after a programmatic edit; applied right after React renders the new
+  // text (before the next keystroke), so fast typing can't land in the wrong place.
+  const pendingSelection = React.useRef<[number, number] | null>(null);
+  React.useLayoutEffect(() => {
+    const sel = pendingSelection.current;
+    const el = ref.current;
+    if (!sel || !el) return;
+    pendingSelection.current = null;
+    el.focus();
+    el.setSelectionRange(sel[0], sel[1]);
+  }, [text]);
+  const closeEmoji = React.useCallback(() => setEmojiOpen(false), []);
+
+  /** Bold / italic: wraps the selection in markers (shown formatted once sent). */
+  const format = (marker: '**' | '_') => {
+    const el = ref.current;
+    if (!el) return;
+    const r = toggleFormatting(text, el.selectionStart ?? text.length, el.selectionEnd ?? text.length, marker);
+    pendingSelection.current = [r.start, r.end];
+    setText(r.text);
+  };
+
+  /** Inserts at the caret (replacing any selection). */
+  const insertAtCaret = (s: string) => {
+    const el = ref.current;
+    const a = el?.selectionStart ?? text.length;
+    const b = el?.selectionEnd ?? text.length;
+    pendingSelection.current = [a + s.length, a + s.length];
+    setText(text.slice(0, a) + s + text.slice(b));
+  };
 
   const stopTyping = () => {
     if (typingTimer.current) clearTimeout(typingTimer.current);
@@ -309,6 +346,7 @@ export function Composer({
 
   return (
     <div className="relative px-4 pb-4 sm:px-6">
+      {emojiOpen ? <EmojiPicker onPick={insertAtCaret} onClose={closeEmoji} /> : null}
       <AnimatePresence>
         {candidates.length > 0 ? (
           <motion.ul
@@ -415,7 +453,7 @@ export function Composer({
           placeholder={placeholder}
           onChange={(e) => {
             setText(e.target.value);
-            const q = mentionQuery(
+            const q = !mentionsEnabled ? null : mentionQuery(
               e.target.value,
               e.target.selectionStart ?? e.target.value.length,
             );
@@ -453,6 +491,11 @@ export function Composer({
                 return;
               }
             }
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'b' || e.key === 'i')) {
+              e.preventDefault();
+              format(e.key === 'b' ? '**' : '_');
+              return;
+            }
             if (e.key === 'Escape' && replyTo) {
               e.preventDefault();
               onCancelReply?.();
@@ -467,6 +510,7 @@ export function Composer({
         />
         <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-1">
           <div className="flex min-w-0 items-center gap-0.5 overflow-hidden [&>*]:shrink-0">
+            {mentionsEnabled ? (
             <Tooltip content="Mention someone" side="top">
               <button
                 type="button"
@@ -489,13 +533,14 @@ export function Composer({
                 <AtSign className="size-4" />
               </button>
             </Tooltip>
+            ) : null}
             <Tooltip
               content={
                 offline
                   ? 'Attaching files needs a connection'
                   : drafts.length >= MAX_ATTACHMENTS_PER_MESSAGE
                     ? `Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message`
-                    : 'Attach files (up to 100 MB each)'
+                    : 'Attach photos, videos, audio or files (up to 100 MB each)'
               }
               side="top"
             >
@@ -516,7 +561,7 @@ export function Composer({
                 ? 'Recording needs a connection'
                 : drafts.length >= MAX_ATTACHMENTS_PER_MESSAGE
                   ? `Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message`
-                  : null;
+                  : recordUnavailableReason(t.kind);
               return (
                 <Tooltip key={t.kind} content={unavailable ?? t.label} side="top">
                   <span>
@@ -528,10 +573,6 @@ export function Composer({
                       className={cn(
                         'flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent',
                         t.kind !== 'voice' && 'hidden sm:flex',
-                        t.kind === 'screen' &&
-                          typeof window !== 'undefined' &&
-                          !canRecord('screen') &&
-                          '!hidden',
                       )}
                     >
                       <t.icon className="size-4" />
@@ -556,20 +597,35 @@ export function Composer({
               </Tooltip>
             ) : null}
             {onGreeting ? <GreetingButton onClick={onGreeting} /> : null}
-            {PLANNED_TOOLS.map((t) => (
-              <Tooltip key={t.label} content={t.label} side="top">
-                <span>
-                  <button
-                    type="button"
-                    disabled
-                    aria-label={t.label}
-                    className="flex size-8 items-center justify-center rounded-sm text-text-subtle opacity-50"
-                  >
-                    <t.icon className="size-4" />
-                  </button>
-                </span>
+            {FORMAT_TOOLS.map((t) => (
+              <Tooltip key={t.label} content={`${t.label} (${t.keys})`} side="top">
+                <button
+                  type="button"
+                  aria-label={t.label}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => format(t.marker)}
+                  className="flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text"
+                >
+                  <t.icon className="size-4" />
+                </button>
               </Tooltip>
             ))}
+            <Tooltip content="Emoji" side="top">
+              <button
+                type="button"
+                aria-label="Emoji"
+                aria-expanded={emojiOpen}
+                data-emoji-toggle
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setEmojiOpen((o) => !o)}
+                className={cn(
+                  'flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text',
+                  emojiOpen && 'bg-surface text-text',
+                )}
+              >
+                <Smile className="size-4" />
+              </button>
+            </Tooltip>
           </div>
           <div className="flex shrink-0 items-center gap-3">
             <span

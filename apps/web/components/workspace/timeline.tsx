@@ -100,7 +100,7 @@ export function Timeline({
   const reduce = useReducedMotion();
   const { effective: chatThemeId } = useChatTheme();
   const chatStyle = useChatThemeStyle(chatThemeId);
-  const picture = useChatBackground(conversation.conversationId);
+  const picture = useChatBackground(conversation);
   const [translations, setTranslations] = React.useState<
     Map<string, { state: 'loading' | 'done' | 'error'; text?: string; label?: string }>
   >(new Map());

@@ -185,6 +185,13 @@ export interface ConversationDoc extends TenantOwned {
   communityRole?: 'announcements' | 'group';
   /** Private channels and groups; absent = members may forward messages out. */
   allowForwarding?: boolean;
+  /** The chat picture everyone in the conversation sees (an image attachment of it). */
+  background?: {
+    attachmentId: string;
+    adjust: Record<string, unknown>;
+    setBy: string;
+    updatedAt: Date;
+  } | null;
 }
 
 export interface ConversationMemberDoc extends TenantOwned {

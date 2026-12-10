@@ -66,8 +66,12 @@ export function ForwardDialog({
   return (
     <Dialog open={!!message} onOpenChange={onOpenChange}>
       <DialogContent
-        title="Forward message"
-        description={`Pick up to ${MAX_FORWARD_TARGETS} conversations. Files go with it.`}
+        title={message?.poll ? 'Forward poll' : 'Forward message'}
+        description={
+          message?.poll
+            ? `Pick up to ${MAX_FORWARD_TARGETS} conversations. Each gets a fresh copy of the poll, with no votes yet.`
+            : `Pick up to ${MAX_FORWARD_TARGETS} conversations. Files go with it.`
+        }
       >
         <form
           className="flex flex-col gap-4"
@@ -193,7 +197,7 @@ export function forwardPreview(
     messageId: m.messageId!,
     conversationId: m.conversationId,
     senderId: m.senderId,
-    text: m.content.text,
+    text: m.poll ? `📊 ${m.poll.question}` : m.content.text,
     createdAt: m.createdAt,
     from: source ? forwardSource(source, me, directory) : null,
   };

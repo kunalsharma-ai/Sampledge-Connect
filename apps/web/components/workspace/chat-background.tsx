@@ -9,12 +9,16 @@ import {
   isNeutralChatBackground,
   type ChatBackgroundAdjust,
   type ChatBackgroundFilter,
+  type Conversation,
 } from '@sampledge/contracts';
+import { useEngine } from '@/lib/engine';
+import { useAuth } from '@/lib/auth';
 import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
 import { useChatTheme, useChatThemeStyle } from '@/lib/chat-theme';
 import {
   prepareChatBackground,
   useChatBackgroundSlot,
+  useSharedChatBackground,
   type ChatBackgroundSlot,
 } from '@/lib/chat-background';
 
@@ -377,17 +381,55 @@ export function ChatBackgroundEditor({
  */
 export function ChatBackgroundControl({
   slot,
+  conversation,
+  canChange = true,
   heading,
   hint,
 }: {
   slot: ChatBackgroundSlot;
+  /** For a conversation's picture: shared with everyone in it (uploaded to the chat). */
+  conversation?: Conversation;
+  canChange?: boolean;
   heading: string;
   hint: string;
 }) {
   const { policy, effective } = useChatTheme();
   const themeStyle = useChatThemeStyle(effective);
-  const { background, save, remove } = useChatBackgroundSlot(slot);
+  const isShared = slot !== 'all' && !!conversation;
+  const device = useChatBackgroundSlot(isShared ? null : slot);
+  const shared = useSharedChatBackground(isShared ? conversation! : null);
+  const { background, save: rawSave, remove: rawRemove } = isShared ? shared : device;
   const { toast } = useToast();
+  const { directory } = useEngine();
+  const me = useAuth().session?.user.userId;
+  // The editor reports failures itself.
+  const save = async (image: Blob, adjust: ChatBackgroundAdjust) => {
+    await rawSave(image, adjust);
+    if (isShared)
+      toast({
+        title: 'Chat background updated',
+        description:
+          conversation?.kind === 'dm' ? 'You both see it now.' : 'Everyone in this chat sees it now.',
+        tone: 'success',
+      });
+  };
+  const remove = async () => {
+    try {
+      await rawRemove();
+    } catch (e) {
+      toast({
+        title: 'Couldn’t remove the background',
+        description: (e as Error).message,
+        tone: 'danger',
+      });
+    }
+  };
+  const setByLabel =
+    isShared && shared.setBy
+      ? shared.setBy === me
+        ? 'Set by you. Everyone in this chat sees it.'
+        : `Set by ${directory.get(shared.setBy)?.displayName ?? 'someone in this chat'}. Everyone in this chat sees it.`
+      : null;
   const input = React.useRef<HTMLInputElement>(null);
   const [editing, setEditing] = React.useState<{
     image: Blob;
@@ -463,10 +505,10 @@ export function ChatBackgroundControl({
       <span className="min-w-[9rem] flex-1">
         <span className="block text-label text-text">{heading}</span>
         <span className="block text-meta text-text-subtle">
-          {background ? 'Your picture, kept on this device.' : hint}
+          {background ? (setByLabel ?? 'Your picture, kept on this device.') : hint}
         </span>
       </span>
-      <span className="flex flex-wrap gap-2">
+      <span className={cn('flex flex-wrap gap-2', !canChange && 'hidden')}>
         {background ? (
           <>
             <Button

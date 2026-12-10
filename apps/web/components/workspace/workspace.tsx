@@ -533,8 +533,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
         (own || canModerate) && m.messageType !== 'system' && !m.deletedAt && !readOnly
           ? () => setDeleting(m)
           : undefined,
+      // Polls forward as a fresh copy of the poll (see forwardMessage).
       onForward:
-        m.messageType === 'text' && !m.poll && active?.allowForwarding !== false
+        m.messageType === 'text' && !m.deletedAt && active?.allowForwarding !== false
           ? () => setForwarding(m)
           : undefined,
       onReport:
@@ -546,9 +547,34 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const forwardMessage = async (targets: string[], comment: string) => {
     const m = forwarding;
     if (!m?.messageId) return;
-    const forwarded = forwardPreview(m, active, me, directory);
-    for (const target of targets)
-      await engine.compose(target, comment, { mentions: [], forwardOf: m.messageId, forwarded });
+    if (m.poll) {
+      // A poll can't ride along as a quote (votes belong to one conversation), so each target
+      // gets a fresh copy of the question and options. Creating a poll needs a connection.
+      const poll = m.poll;
+      if (offline) {
+        toast({ title: 'Forwarding a poll needs a connection', tone: 'danger' });
+        return;
+      }
+      try {
+        for (const target of targets) {
+          if (comment) await engine.compose(target, comment, { mentions: [] });
+          await pollsApi.create(getAccessToken, target, {
+            question: poll.question,
+            options: poll.options.map((o) => o.text),
+            multiple: poll.multiple,
+            anonymous: poll.anonymous,
+            closesAt: null,
+          });
+        }
+      } catch (e) {
+        toast({ title: 'Couldn’t forward the poll', description: (e as Error).message, tone: 'danger' });
+        return;
+      }
+    } else {
+      const forwarded = forwardPreview(m, active, me, directory);
+      for (const target of targets)
+        await engine.compose(target, comment, { mentions: [], forwardOf: m.messageId, forwarded });
+    }
     toast({
       title:
         targets.length === 1
@@ -1043,6 +1069,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         });
                       }}
                       members={mentionMembers}
+                      mentions={active.kind !== 'dm'}
                       replyTo={
                         replyTo
                           ? {

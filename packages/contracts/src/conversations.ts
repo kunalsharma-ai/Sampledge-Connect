@@ -10,6 +10,7 @@ export const NotifyLevelSchema = z.enum(NOTIFY_LEVELS);
 export type NotifyLevel = z.infer<typeof NotifyLevelSchema>;
 export const SetNotifyLevelRequestSchema = z.object({ level: NotifyLevelSchema });
 import { ServerIdSchema } from './ids.js';
+import { ChatBackgroundAdjustSchema } from './chat-themes.js';
 import { ConversationRoleSchema } from './permissions.js';
 
 /**
@@ -51,8 +52,28 @@ export const ConversationSchema = z.object({
    * set it). Absent means allowed.
    */
   allowForwarding: z.boolean().optional(),
+  /**
+   * The picture behind this chat, shared by everyone in it (set from the chat's details).
+   * Absent means none: each person's own all-chats picture or chat theme shows instead.
+   */
+  background: z
+    .object({
+      /** An image attachment uploaded to this conversation. */
+      attachmentId: ServerIdSchema,
+      adjust: ChatBackgroundAdjustSchema,
+      setBy: ServerIdSchema,
+      updatedAt: z.string().datetime(),
+    })
+    .optional(),
 });
 export type Conversation = z.infer<typeof ConversationSchema>;
+export type ConversationBackground = NonNullable<Conversation['background']>;
+
+/** PUT /v1/conversations/:id/background — sets the shared chat picture. DELETE removes it. */
+export const SetConversationBackgroundRequestSchema = z.object({
+  attachmentId: ServerIdSchema,
+  adjust: ChatBackgroundAdjustSchema,
+});
 
 /** PUT /v1/conversations/:id/posting-policy — channel owners and moderators. */
 export const SetPostingPolicyRequestSchema = z.object({

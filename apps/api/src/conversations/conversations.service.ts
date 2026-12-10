@@ -7,6 +7,8 @@ import {
   SetNotifyLevelRequestSchema,
   SetPostingPolicyRequestSchema,
   SetForwardingRequestSchema,
+  SetConversationBackgroundRequestSchema,
+  type ChatBackgroundAdjust,
   UpdateConversationRequestSchema,
   isValidChannelName,
   conversationCan,
@@ -117,6 +119,16 @@ export class ConversationsService {
       myNotifyLevel: mine?.notifyLevel ?? 'all',
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),
       ...(c.allowForwarding === false ? { allowForwarding: false } : {}),
+      ...(c.background
+        ? {
+            background: {
+              attachmentId: c.background.attachmentId,
+              adjust: c.background.adjust as ChatBackgroundAdjust,
+              setBy: c.background.setBy,
+              updatedAt: c.background.updatedAt.toISOString(),
+            },
+          }
+        : {}),
     };
   }
 
@@ -541,6 +553,55 @@ export class ConversationsService {
       action: 'conversation.forwarding',
       target: { type: 'conversation', id: conversationId },
       metadata: { allowed },
+    });
+    const members = await this.memberIds(ctx.tenantId, conversationId);
+    return this.announce(ctx, updated!, members);
+  }
+
+  /**
+   * The chat picture everyone in the conversation sees. In one-to-one chats either person can
+   * set it; in groups and channels, whoever may rename the conversation. `input` null removes it.
+   */
+  async setBackground(
+    ctx: TenantContext,
+    conversationId: string,
+    input: unknown,
+  ): Promise<Conversation> {
+    const { conversation } = await this.authorize(ctx, conversationId, 'conversation.read');
+    const mine = await this.db
+      .for(ctx.tenantId)
+      .conversation_members.findOne({ conversationId: conversation._id, userId: ctx.userId });
+    if (!mine) throw forbidden('Only people in this chat can change its picture');
+    if (conversation.kind !== 'dm')
+      await this.authorize(ctx, conversationId, 'conversation.rename');
+    let background: ConversationDoc['background'] = null;
+    if (input !== null) {
+      const req = parse(SetConversationBackgroundRequestSchema, input);
+      const a = await this.db
+        .for(ctx.tenantId)
+        .attachments.findOne({ _id: req.attachmentId, conversationId: conversation._id });
+      if (!a || a.deletedAt || a.status !== 'ready' || !a.mimeType.startsWith('image/'))
+        throw new AppError('VALIDATION_FAILED', 'Upload a picture to this chat first');
+      background = {
+        attachmentId: a._id,
+        adjust: req.adjust,
+        setBy: ctx.userId,
+        updatedAt: new Date(),
+      };
+    }
+    const updated = await this.db
+      .for(ctx.tenantId)
+      .conversations.findOneAndUpdate(
+        { _id: conversation._id },
+        { $set: { background } },
+        { returnDocument: 'after' },
+      );
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'conversation.background',
+      target: { type: 'conversation', id: conversationId },
+      metadata: { attachmentId: background?.attachmentId ?? null },
     });
     const members = await this.memberIds(ctx.tenantId, conversationId);
     return this.announce(ctx, updated!, members);
