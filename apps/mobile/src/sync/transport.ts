@@ -2,6 +2,8 @@ import {
   apiBaseFor,
   apiUrl,
   ERROR_CODES,
+  type Appearance,
+  type AppearanceState,
   type NetworkSignupRequest,
   type AdminOverview,
   type AuditPage,
@@ -9,6 +11,9 @@ import {
   type InviteMemberRequest,
   type UserSummary,
   type UpdateProfileRequest,
+  type MyRichProfile,
+  type RichProfile,
+  type UpdateRichProfile,
   type BrandingInput,
   type BrandingView,
   type AiAskRequest,
@@ -244,6 +249,13 @@ export interface ApiTransport {
   /** A cropped, compressed square photo as a data URL (PUT /v1/me/avatar). */
   setAvatar(image: string): Promise<DirectoryUser>;
   removeAvatar(): Promise<DirectoryUser>;
+  /** Rich profile: someone's (GET /v1/profiles/:id) or yours with privacy ('me'). */
+  richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile>;
+  updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile>;
+  /** A cropped, compressed cover photo as a data URL (PUT /v1/me/banner). */
+  setBanner(image: string): Promise<MyRichProfile>;
+  removeBanner(): Promise<MyRichProfile>;
+  changeEmail(email: string, currentPassword: string): Promise<MyRichProfile>;
   listNotifications(q?: ListNotificationsQuery): Promise<ListNotificationsResponse>;
   markNotificationsRead(req: MarkNotificationsReadRequest): Promise<MarkNotificationsReadResponse>;
   setNotifyLevel(conversationId: string, level: NotifyLevel): Promise<Conversation>;
@@ -253,6 +265,9 @@ export interface ApiTransport {
   /** Your chat theme, the organization's rules and the theme in effect. */
   getChatTheme(): Promise<ChatThemeState>;
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState>;
+  /** Your app palette and light/dark mode, synced across devices (null until chosen). */
+  getAppearance(): Promise<AppearanceState>;
+  setAppearance(a: Appearance): Promise<AppearanceState>;
   /** Owners and admins: the default theme and which themes people may choose. */
   setChatThemePolicy(policy: ChatThemePolicy): Promise<ChatThemeState>;
   /** The organization's message editing rules and what they mean for you. */
@@ -691,6 +706,44 @@ export class HttpTransport implements ApiTransport {
     );
   }
 
+  private withProfileMedia<T extends RichProfile>(p: T): T {
+    return {
+      ...p,
+      avatarUrl: p.avatarUrl ? apiUrl(this.base, p.avatarUrl) : null,
+      bannerUrl: p.bannerUrl ? apiUrl(this.base, p.bannerUrl) : null,
+    };
+  }
+
+  richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile> {
+    const path =
+      userId === 'me' ? '/v1/me/profile/full' : `/v1/profiles/${encodeURIComponent(userId)}`;
+    return this.request<RichProfile>('GET', path, undefined).then((p) => this.withProfileMedia(p));
+  }
+
+  updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile> {
+    return this.request<MyRichProfile>('PATCH', '/v1/me/profile/full', req).then((p) =>
+      this.withProfileMedia(p),
+    );
+  }
+
+  setBanner(image: string): Promise<MyRichProfile> {
+    return this.request<MyRichProfile>('PUT', '/v1/me/banner', { image }).then((p) =>
+      this.withProfileMedia(p),
+    );
+  }
+
+  removeBanner(): Promise<MyRichProfile> {
+    return this.request<MyRichProfile>('DELETE', '/v1/me/banner', undefined).then((p) =>
+      this.withProfileMedia(p),
+    );
+  }
+
+  changeEmail(email: string, currentPassword: string): Promise<MyRichProfile> {
+    return this.request<MyRichProfile>('PUT', '/v1/me/email', { email, currentPassword }).then(
+      (p) => this.withProfileMedia(p),
+    );
+  }
+
   /** Mentions and replies addressed to you, newest first. */
   listNotifications(q: ListNotificationsQuery = {}): Promise<ListNotificationsResponse> {
     const params = new URLSearchParams();
@@ -728,6 +781,14 @@ export class HttpTransport implements ApiTransport {
   /** Whether this deployment has a media server (calls are hidden when it does not). */
   getChatTheme(): Promise<ChatThemeState> {
     return this.request('GET', '/v1/me/chat-theme', undefined);
+  }
+
+  getAppearance(): Promise<AppearanceState> {
+    return this.request('GET', '/v1/me/appearance', undefined);
+  }
+
+  setAppearance(a: Appearance): Promise<AppearanceState> {
+    return this.request('PUT', '/v1/me/appearance', a);
   }
 
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState> {
@@ -1618,6 +1679,11 @@ export class NoServerTransport implements ApiTransport {
   updateProfile = async (): Promise<DirectoryUser> => this.fail();
   setAvatar = async (): Promise<DirectoryUser> => this.fail();
   removeAvatar = async (): Promise<DirectoryUser> => this.fail();
+  richProfile = async (): Promise<RichProfile> => this.fail();
+  updateRichProfile = async (): Promise<MyRichProfile> => this.fail();
+  setBanner = async (): Promise<MyRichProfile> => this.fail();
+  removeBanner = async (): Promise<MyRichProfile> => this.fail();
+  changeEmail = async (): Promise<MyRichProfile> => this.fail();
   listNotifications = async (): Promise<ListNotificationsResponse> => this.fail();
   markNotificationsRead = async (): Promise<MarkNotificationsReadResponse> => this.fail();
   setNotifyLevel = async (): Promise<Conversation> => this.fail();
@@ -1711,6 +1777,8 @@ export class NoServerTransport implements ApiTransport {
   stopCallRecording = async (): Promise<Call> => this.fail();
   transcribeCaption = async (): Promise<CallCaptionResponse> => this.fail();
   getChatTheme = async (): Promise<ChatThemeState> => this.fail();
+  getAppearance = async (): Promise<AppearanceState> => this.fail();
+  setAppearance = async (): Promise<AppearanceState> => this.fail();
   setChatTheme = async (): Promise<ChatThemeState> => this.fail();
   setChatThemePolicy = async (): Promise<ChatThemeState> => this.fail();
   getMessageEditing = async (): Promise<MessageEditingState> => this.fail();

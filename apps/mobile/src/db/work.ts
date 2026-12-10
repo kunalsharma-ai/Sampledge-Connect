@@ -19,9 +19,11 @@ import {
   type UpdateApprovalRequest,
   type UpdateConversationRequest,
   type UpdateProfileRequest,
+  type UpdateRichProfile,
   type UserStatus,
   type DndSchedule,
   type WorkingHours,
+  type Appearance,
   type ChatThemeId,
   type CallAppearance,
   type CallBackgroundChoice,
@@ -92,6 +94,11 @@ export type ActionInput =
   /** A cropped, compressed photo as a data URL, kept here until it reaches the server. */
   | { kind: 'avatar.set'; image: string }
   | { kind: 'avatar.remove' }
+  /** Rich profile fields (headline, mood, birthday, socials, privacy…), merged per field. */
+  | { kind: 'richprofile.update'; patch: UpdateRichProfile }
+  /** A cropped, compressed cover photo as a data URL (or its removal). */
+  | { kind: 'banner.set'; image: string }
+  | { kind: 'banner.remove' }
   /** Your recent searches as a whole list (synced to all your devices; the latest wins). */
   | { kind: 'search.recent'; recent: string[] }
   /** Availability and custom status, replaced as a whole (the latest wins). */
@@ -101,6 +108,8 @@ export type ActionInput =
   /** Your working hours, replaced as a whole (the latest wins). */
   | { kind: 'hours.set'; hours: WorkingHours }
   | { kind: 'theme.set'; themeId: ChatThemeId | null }
+  /** App palette and light/dark mode (the latest wins). */
+  | { kind: 'appearance.set'; appearance: Appearance }
   /** Your background in calls (the latest wins). */
   | { kind: 'callbg.set'; choice: CallBackgroundChoice }
   /** One of your own call backgrounds: a JPEG kept in app storage until it reaches the server. */
@@ -316,6 +325,11 @@ const targetOf = (a: ActionInput): string => {
     case 'avatar.set':
     case 'avatar.remove':
       return 'avatar:me';
+    case 'richprofile.update':
+      return 'richprofile:me';
+    case 'banner.set':
+    case 'banner.remove':
+      return 'banner:me';
     case 'search.recent':
       return 'search:recent';
     case 'status.set':
@@ -326,6 +340,8 @@ const targetOf = (a: ActionInput): string => {
       return 'hours:me';
     case 'theme.set':
       return 'my-chat-theme';
+    case 'appearance.set':
+      return 'appearance:me';
     case 'callbg.appearance':
       return 'callappearance:me';
     case 'callbg.set':
@@ -359,6 +375,7 @@ const kindOfCache = (k: ActionKind): CacheKind =>
   k === 'dnd.set' ||
   k === 'hours.set' ||
   k === 'theme.set' ||
+  k === 'appearance.set' ||
   k.startsWith('callbg.')
     ? 'profile'
     : k === 'pin' || k === 'poll.create' || k === 'poll.close' || k === 'poll.edit'
@@ -623,6 +640,27 @@ export class WorkStore {
           else await insert(input);
           break;
         }
+        case 'richprofile.update': {
+          const prior = waiting.find(
+            (a) => a.input.kind === 'richprofile.update' && a.state === 'pending',
+          );
+          if (prior?.input.kind === 'richprofile.update')
+            await rewrite(prior, {
+              ...prior.input,
+              patch: {
+                ...prior.input.patch,
+                ...input.patch,
+                ...(prior.input.patch.privacy || input.patch.privacy
+                  ? { privacy: { ...prior.input.patch.privacy, ...input.patch.privacy } }
+                  : {}),
+                ...(prior.input.patch.visibility || input.patch.visibility
+                  ? { visibility: { ...prior.input.patch.visibility, ...input.patch.visibility } }
+                  : {}),
+              },
+            });
+          else await insert(input);
+          break;
+        }
         case 'profile.update': {
           // Last write wins per field: later edits merge into the one still waiting.
           const prior = waiting.find(
@@ -642,8 +680,11 @@ export class WorkStore {
         case 'dnd.set':
         case 'hours.set':
         case 'theme.set':
+        case 'appearance.set':
         case 'avatar.set':
         case 'avatar.remove':
+        case 'banner.set':
+        case 'banner.remove':
           // Only the latest photo (or its removal, or recent list) matters.
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
@@ -1205,6 +1246,22 @@ export class WorkStore {
     return out;
   }
 
+  /** Rich profile edits and cover photo made on this phone and not on the server yet. */
+  async pendingRichProfile(): Promise<{ patch: UpdateRichProfile; banner?: string | null }> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target IN ('richprofile:me', 'banner:me') AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const out: { patch: UpdateRichProfile; banner?: string | null } = { patch: {} };
+    for (const a of rows) {
+      if (a.input.kind === 'richprofile.update') out.patch = { ...out.patch, ...a.input.patch };
+      if (a.input.kind === 'banner.set') out.banner = a.input.image;
+      if (a.input.kind === 'banner.remove') out.banner = null;
+    }
+    return out;
+  }
+
   /** A chat theme picked on this device and not on the server yet (undefined: none). */
   async pendingChatTheme(): Promise<{ themeId: ChatThemeId | null } | undefined> {
     const rows = (
@@ -1214,6 +1271,17 @@ export class WorkStore {
     ).map(toAction);
     const last = rows[rows.length - 1]?.input;
     return last?.kind === 'theme.set' ? { themeId: last.themeId } : undefined;
+  }
+
+  /** An appearance picked on this device and not on the server yet (undefined: none). */
+  async pendingAppearance(): Promise<Appearance | undefined> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'appearance:me' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const last = rows[rows.length - 1]?.input;
+    return last?.kind === 'appearance.set' ? last.appearance : undefined;
   }
 
   /** Edits to these minutes not on the server yet, merged per field (undefined: none). */

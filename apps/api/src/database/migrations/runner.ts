@@ -29,6 +29,7 @@ import { platformControlsMigration } from './053-platform-controls.js';
 import { messageEditsMigration } from './060-message-edits.js';
 import { supportMigration } from './054-support.js';
 import { networkNotificationsMigration } from './062-network-notifications.js';
+import { followRequestsMigration } from './066-follow-requests.js';
 import { insightsMigration } from './070-insights.js';
 import { postsMigration } from './071-posts.js';
 
@@ -69,6 +70,7 @@ export const MIGRATIONS: Migration[] = [
   messageEditsMigration,
   supportMigration,
   networkNotificationsMigration,
+  followRequestsMigration,
   insightsMigration,
   postsMigration,
 ];

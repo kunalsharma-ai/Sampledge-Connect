@@ -1233,7 +1233,7 @@ export class LocalStore {
         m.createdAt,
         m.createdAt,
         m.deletedAt
-          ? 'Message deleted'
+          ? 'This message was deleted'
           : m.messageType === 'system'
             ? systemText(m.content.text, m.metadata ?? {})
             : m.content.text || filesPreview(m.attachments ?? []),

@@ -1,6 +1,11 @@
 import { withAbsoluteMedia } from './transport';
 import { io, type Socket } from 'socket.io-client';
-import { apiBaseFor, socketTarget, type SupportChangedEvent } from '@sampledge/contracts';
+import {
+  apiBaseFor,
+  socketTarget,
+  type Appearance,
+  type SupportChangedEvent,
+} from '@sampledge/contracts';
 import type {
   InboxChangedEvent,
   MinutesChangedEvent,
@@ -71,6 +76,8 @@ type RealtimeEvents = {
   booking: { bookingPageId: string; page: BookingPage | null };
   /** You picked a chat theme on one of your devices. */
   chatTheme: { themeId: ChatThemeId | null };
+  /** You picked an app palette or light/dark mode on one of your devices. */
+  appearance: { appearance: Appearance | null };
   /** Your recent searches changed on one of your devices. */
   searchRecent: { recent: string[] };
   /** Your booking pages or working hours changed (on any of your devices). */
@@ -174,6 +181,7 @@ export class RealtimeClient {
     socket.on('booking:changed', (e) => this.events.emit('booking', e));
     socket.on('search:recent', (e) => this.events.emit('searchRecent', e));
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
+    socket.on('appearance:changed', (e) => this.events.emit('appearance', e));
     socket.on('meetings:changed', (e) => this.events.emit('meetingsChanged', e));
     socket.on('minutes:changed', (e) => this.events.emit('minutes', e));
     socket.on('transcript:changed', (e) => this.events.emit('transcript', e));

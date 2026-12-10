@@ -35,6 +35,8 @@ const VERB: Record<LocalNotification['kind'], string> = {
   request: 'wants to connect with you',
   connected: 'accepted your connection request',
   follow: 'started following you',
+  follow_request: 'asked to follow you',
+  follow_accepted: 'accepted your follow request',
   message: 'sent you a message',
   post_new: 'shared a new post',
   post_reaction: 'reacted to your post',
@@ -54,6 +56,8 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   request: 'person-add',
   connected: 'people',
   follow: 'heart',
+  follow_request: 'lock-closed',
+  follow_accepted: 'heart',
   message: 'chatbubble',
   task: 'checkbox',
   approval: 'shield-checkmark',
@@ -89,7 +93,11 @@ export default function Activity() {
         pathname: '/(tabs)/people',
         params: {
           tab:
-            n.kind === 'request' ? 'requests' : n.kind === 'follow' ? 'followers' : 'connections',
+            n.kind === 'request' || n.kind === 'follow_request'
+              ? 'requests'
+              : n.kind === 'follow' || n.kind === 'follow_accepted'
+                ? 'followers'
+                : 'connections',
         },
       });
     router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });

@@ -448,7 +448,13 @@ export class NotificationsService {
   async notifyNetwork(
     tenantId: string,
     userId: string,
-    kind: 'request' | 'connected' | 'follow' | import('@sampledge/contracts').PostNotificationKind,
+    kind:
+      | 'request'
+      | 'connected'
+      | 'follow'
+      | 'follow_request'
+      | 'follow_accepted'
+      | import('@sampledge/contracts').PostNotificationKind,
     actor: { userId: string; displayName: string; avatarUrl?: string | null },
     targetId: string,
     preview: string,

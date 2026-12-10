@@ -38,6 +38,10 @@ export const NOTIFICATION_KINDS = [
   'post_mention',
   'post_published',
   'post_failed',
+  /** Someone asked to follow your private account (`messageId` is the request). */
+  'follow_request',
+  /** Your request to follow a private account was approved. */
+  'follow_accepted',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

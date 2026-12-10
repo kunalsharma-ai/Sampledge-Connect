@@ -95,6 +95,14 @@ export class ModerationService {
         { reason: req.reason },
       );
       await this.notify(doc);
+      // "Report and block": the person behind it (not a community's owner) is blocked too.
+      if (
+        req.block &&
+        req.targetType !== 'community' &&
+        t.subjectUserId &&
+        t.subjectUserId !== ctx.userId
+      )
+        await this.network.block(ctx, t.subjectUserId);
       return { reportId: doc._id };
     });
   }

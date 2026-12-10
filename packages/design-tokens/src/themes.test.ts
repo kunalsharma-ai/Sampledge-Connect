@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { contrastRatio, parseHex } from './color.js';
-import { createBrandTheme, THEMES, themeToCssVars } from './themes.js';
+import {
+  createBrandTheme,
+  PALETTE_IDS,
+  PALETTES,
+  paletteOf,
+  paletteTheme,
+  THEMES,
+  themeToCssVars,
+} from './themes.js';
 import { buildThemesCss } from './css.js';
 
 const all = Object.values(THEMES);
@@ -77,5 +85,22 @@ describe('css output', () => {
       for (const [k, v] of Object.entries(themeToCssVars(t))) {
         if (v.startsWith('#')) expect(() => parseHex(v), k).not.toThrow();
       }
+  });
+});
+
+describe('palettes', () => {
+  it('pairs one dark and one light built-in theme per palette', () => {
+    for (const p of PALETTE_IDS) {
+      expect(THEMES[PALETTES[p].dark].mode).toBe('dark');
+      expect(THEMES[PALETTES[p].light].mode).toBe('light');
+      expect(paletteOf(PALETTES[p].dark)).toEqual({ palette: p, mode: 'dark' });
+      expect(paletteTheme(p, 'light')).toBe(PALETTES[p].light);
+    }
+    expect(paletteOf('custom-brand')).toBeNull();
+  });
+  it('every built-in theme belongs to exactly one palette', () => {
+    const used = PALETTE_IDS.flatMap((p) => [PALETTES[p].dark, PALETTES[p].light]);
+    expect(new Set(used).size).toBe(used.length);
+    expect(used.sort()).toEqual(Object.keys(THEMES).sort());
   });
 });

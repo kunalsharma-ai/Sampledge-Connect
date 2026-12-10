@@ -10,7 +10,9 @@ import { StatusLine } from '../../components/StatusLine';
 import { Text } from '../../components/Text';
 import { zoneLabel } from '../../lib/time';
 import { useWorkspace } from '../../state/AppProvider';
-import { useConversations, useNow, useProfile } from '../../state/hooks';
+import { useConversations, useNow, useProfile, useRichProfile } from '../../state/hooks';
+import { RichProfileView } from '../../components/RichProfileView';
+import { useInNetwork } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -21,8 +23,10 @@ export default function Person() {
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
   const u = useProfile(id);
+  const rich = useRichProfile(id);
   const { conversations } = useConversations();
   const now = useNow();
+  const inNetwork = useInNetwork();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -103,72 +107,109 @@ export default function Person() {
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: '' }} />
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}>
-        <View style={styles.hero}>
-          <Avatar name={u.displayName} uri={u.avatarUrl} size={112} />
-          <Text variant="title" style={{ textAlign: 'center' }}>
-            {u.displayName}
-            {self ? ' (you)' : ''}
-          </Text>
-          {u.title ? (
-            <Text tone="muted" style={{ textAlign: 'center' }}>
-              {u.title}
-            </Text>
-          ) : null}
-          <StatusLine status={u.userStatus} schedule={u.dndSchedule} center />
-        </View>
-        {self ? (
-          <Button
-            title="Edit profile and photo"
-            icon="create-outline"
-            kind="quiet"
-            onPress={() => router.push('/settings/profile')}
-          />
+        {rich ? (
+          <>
+            <RichProfileView
+              p={rich}
+              onEdit={self ? () => router.push('/profile/edit') : undefined}
+              onMessage={self ? undefined : () => void message()}
+              messageBusy={busy}
+            />
+            <StatusLine status={u.userStatus} schedule={u.dndSchedule} center />
+            {inNetwork && !self ? (
+              <Button
+                title={rich.blockedByMe ? 'Unblock or report' : 'Block or report'}
+                kind="quiet"
+                icon="shield-outline"
+                onPress={() =>
+                  router.push({ pathname: '/network/person/[id]', params: { id: u.userId } })
+                }
+              />
+            ) : null}
+            {localTime ? (
+              <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
+                {localTime}
+              </Text>
+            ) : null}
+            {error ? (
+              <Text variant="meta" tone="danger">
+                {error}
+              </Text>
+            ) : null}
+          </>
         ) : (
-          <Button
-            title="Message"
-            icon="chatbubble-outline"
-            busy={busy}
-            onPress={() => void message()}
-          />
+          <>
+            <View style={styles.hero}>
+              <Avatar name={u.displayName} uri={u.avatarUrl} size={112} />
+              <Text variant="title" style={{ textAlign: 'center' }}>
+                {u.displayName}
+                {self ? ' (you)' : ''}
+              </Text>
+              {u.title ? (
+                <Text tone="muted" style={{ textAlign: 'center' }}>
+                  {u.title}
+                </Text>
+              ) : null}
+              <StatusLine status={u.userStatus} schedule={u.dndSchedule} center />
+            </View>
+            {self ? (
+              <Button
+                title="Edit profile and photo"
+                icon="create-outline"
+                kind="quiet"
+                onPress={() => router.push('/settings/profile')}
+              />
+            ) : (
+              <Button
+                title="Message"
+                icon="chatbubble-outline"
+                busy={busy}
+                onPress={() => void message()}
+              />
+            )}
+            {error ? (
+              <Text variant="meta" tone="danger">
+                {error}
+              </Text>
+            ) : null}
+            {rows.length ? (
+              <Glass>
+                {rows.map((r, i) => (
+                  <Pressable
+                    key={r.label}
+                    disabled={!r.href}
+                    onPress={() => r.href && void Linking.openURL(r.href)}
+                    accessibilityRole={r.href ? 'link' : undefined}
+                    accessibilityLabel={`${r.label}: ${r.value}`}
+                    style={[
+                      styles.row,
+                      i > 0 && {
+                        borderTopWidth: StyleSheet.hairlineWidth,
+                        borderTopColor: c.border,
+                      },
+                    ]}
+                  >
+                    <Ionicons name={r.icon} size={20} color={c.accent} />
+                    <View style={{ flex: 1 }}>
+                      <Text variant="meta" tone="muted">
+                        {r.label}
+                      </Text>
+                      <Text tone={r.href ? 'accent' : undefined}>{r.value}</Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </Glass>
+            ) : null}
+            {u.bio ? (
+              <View style={{ gap: space.xs }}>
+                <Text variant="label" tone="muted">
+                  About
+                </Text>
+                <Text>{u.bio}</Text>
+              </View>
+            ) : null}
+          </>
         )}
-        {error ? (
-          <Text variant="meta" tone="danger">
-            {error}
-          </Text>
-        ) : null}
-        {rows.length ? (
-          <Glass>
-            {rows.map((r, i) => (
-              <Pressable
-                key={r.label}
-                disabled={!r.href}
-                onPress={() => r.href && void Linking.openURL(r.href)}
-                accessibilityRole={r.href ? 'link' : undefined}
-                accessibilityLabel={`${r.label}: ${r.value}`}
-                style={[
-                  styles.row,
-                  i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-                ]}
-              >
-                <Ionicons name={r.icon} size={20} color={c.accent} />
-                <View style={{ flex: 1 }}>
-                  <Text variant="meta" tone="muted">
-                    {r.label}
-                  </Text>
-                  <Text tone={r.href ? 'accent' : undefined}>{r.value}</Text>
-                </View>
-              </Pressable>
-            ))}
-          </Glass>
-        ) : null}
-        {u.bio ? (
-          <View style={{ gap: space.xs }}>
-            <Text variant="label" tone="muted">
-              About
-            </Text>
-            <Text>{u.bio}</Text>
-          </View>
-        ) : null}
       </ScrollView>
     </Screen>
   );

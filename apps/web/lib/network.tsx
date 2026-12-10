@@ -65,6 +65,11 @@ interface NetworkContextValue {
 
 const NetworkContext = React.createContext<NetworkContextValue | null>(null);
 
+/** The network context, or null outside the personal space (workspace sessions). */
+export function useNetworkOptional() {
+  return React.useContext(NetworkContext);
+}
+
 export function useNetwork() {
   const ctx = React.useContext(NetworkContext);
   if (!ctx) throw new Error('useNetwork outside NetworkProvider');
@@ -271,6 +276,22 @@ export function useNet<T>(
     return net.subscribe(key.split(',') as Scope[], () => void reload());
   }, [path, key, net, reload]);
   return { data: row?.value as T | undefined, loading: loading && !row, reload };
+}
+
+/** People you blocked (personal space; empty in a workspace). Live as you block and unblock. */
+export function useMyBlockedIds(): Set<string> {
+  const net = useNetworkOptional();
+  const path = '/v1/network/blocks';
+  const row = useLiveQuery(() => (net ? net.db.cache.get(path) : undefined), [net?.db]);
+  React.useEffect(() => {
+    if (!net) return;
+    void net.refresh(path);
+    return net.subscribe(['blocks'], () => void net.refresh(path));
+  }, [net]);
+  return React.useMemo(
+    () => new Set(((row?.value as { userId: string }[] | undefined) ?? []).map((p) => p.userId)),
+    [row],
+  );
 }
 
 /** Actions still waiting to be sent (shown as "Queued" next to what they change). */

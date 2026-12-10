@@ -22,6 +22,7 @@ import {
   type ChatThemeId,
   type ChatThemePolicy,
   type ChatThemeState,
+  type Appearance,
   DEFAULT_MESSAGE_EDITING_STATE,
   type EditPollRequest,
   type UpdateApprovalRequest,
@@ -70,6 +71,9 @@ import {
   type CreateBookingPageRequest,
   type UpdateBookingPageRequest,
   type UpdateProfileRequest,
+  type MyRichProfile,
+  type RichProfile,
+  type UpdateRichProfile,
   type Approval,
   type AdminOverview,
   type AuditPage,
@@ -148,6 +152,7 @@ import { OutboxProcessor } from '../sync/outbox';
 import { CallController } from './calls';
 import type { RealtimeClient, SocketState } from '../sync/realtime';
 import { SyncEngine } from '../sync/syncEngine';
+import { applyRichPatch } from '../lib/richProfile';
 import {
   isLocalUpload,
   localUploadUri,
@@ -193,6 +198,8 @@ export interface EngineState {
 const HOURS_KEY = 'workingHours';
 /** Settings key for the server's copy of your chat theme and the organization's rules. */
 const THEME_KEY = 'chatTheme';
+/** Settings key for the server's copy of your app palette and light/dark mode. */
+const APPEARANCE_KEY = 'appearance';
 /** Settings key for the organization's message editing rules (docs/editing.md). */
 const EDITING_KEY = 'messageEditing';
 const GREETING_KEY = 'greetingPolicy';
@@ -256,6 +263,8 @@ export class ConnectEngine {
     workingHours: WorkingHours;
     /** Your chat theme or the organization's rules changed, here or elsewhere. */
     chatTheme: ChatThemeState;
+    /** Your app palette or light/dark mode changed here or on another device. */
+    appearance: Appearance | null;
     /** The organization's message editing rules, or what your role may do, changed. */
     messageEditing: MessageEditingState;
     /** The organization's greeting card rules changed. */
@@ -390,6 +399,7 @@ export class ConnectEngine {
           'chatTheme',
           () => void this.refreshChatTheme().catch(() => undefined),
         ),
+        this.realtime.events.on('appearance', (e) => void this.receiveAppearance(e.appearance)),
         this.realtime.events.on('meetingsChanged', (e) => {
           if (e.area === 'working_hours') void this.refreshWorkingHours().catch(() => undefined);
           if (e.area === 'call_background')
@@ -1134,6 +1144,65 @@ export class ConnectEngine {
     this.events.emit('profile', null);
   }
 
+  // ------------------------------------------------ rich profiles (banner, mood, birthday, socials)
+
+  /**
+   * Someone's rich profile ('me' or your own id: yours, with privacy settings and the edits this
+   * phone has not sent yet). Cached per person so it opens offline; refreshed when online.
+   */
+  async richProfile(
+    userId: string,
+    opts: { cachedOnly?: boolean } = {},
+  ): Promise<RichProfile | null> {
+    const self = userId === 'me' || userId === this.store.selfUserId;
+    const key = `richprofile:${self ? 'me' : userId}`;
+    let p: RichProfile | null = null;
+    if (!opts.cachedOnly)
+      try {
+        p = await this.api.richProfile(self ? 'me' : userId);
+        await this.store.setSetting(key, JSON.stringify(p));
+      } catch {
+        /* offline or refused: use the cached copy */
+      }
+    if (!p) {
+      const raw = await this.store.getSetting(key);
+      p = raw ? (JSON.parse(raw) as RichProfile) : null;
+    }
+    if (p && self) {
+      const pending = await this.store.work.pendingRichProfile();
+      p = applyRichPatch(p as MyRichProfile, pending.patch);
+      if (pending.banner !== undefined) p = { ...p, bannerUrl: pending.banner };
+    }
+    return p;
+  }
+
+  /** Edit your rich profile. Works offline: shown at once here, sent when you reconnect. */
+  async updateRichProfile(patch: UpdateRichProfile): Promise<void> {
+    if (!Object.keys(patch).length) return;
+    await this.queue({ kind: 'richprofile.update', patch });
+    if (patch.displayName !== undefined || patch.phone !== undefined || patch.mood !== undefined)
+      await this.sync.rederiveDirectory();
+    this.events.emit('profile', null);
+  }
+
+  /** A new cover photo (cropped and compressed data URL). Works offline. */
+  async setBanner(image: string): Promise<void> {
+    await this.queue({ kind: 'banner.set', image });
+    this.events.emit('profile', null);
+  }
+
+  async removeBanner(): Promise<void> {
+    await this.queue({ kind: 'banner.remove' });
+    this.events.emit('profile', null);
+  }
+
+  /** Change your sign-in email. Needs a connection (and your password). */
+  async changeEmail(email: string, currentPassword: string): Promise<void> {
+    const p = await this.api.changeEmail(email, currentPassword);
+    await this.store.setSetting('richprofile:me', JSON.stringify(p));
+    this.events.emit('profile', null);
+  }
+
   async removeAvatar(): Promise<void> {
     await this.queue({ kind: 'avatar.remove' });
     await this.sync.rederiveDirectory();
@@ -1413,6 +1482,24 @@ export class ConnectEngine {
       case 'avatar.remove':
         await this.receiveSelf(await this.api.removeAvatar());
         break;
+      case 'richprofile.update':
+        await this.store.setSetting(
+          'richprofile:me',
+          JSON.stringify(await this.api.updateRichProfile(i.patch)),
+        );
+        break;
+      case 'banner.set':
+        await this.store.setSetting(
+          'richprofile:me',
+          JSON.stringify(await this.api.setBanner(i.image)),
+        );
+        break;
+      case 'banner.remove':
+        await this.store.setSetting(
+          'richprofile:me',
+          JSON.stringify(await this.api.removeBanner()),
+        );
+        break;
       case 'status.set': {
         // Queued while offline long enough to have expired: it has cleared itself by now.
         const s = effectiveStatus(i.status, new Date());
@@ -1421,6 +1508,12 @@ export class ConnectEngine {
       }
       case 'dnd.set':
         await this.receivePresence(await this.api.setDndSchedule(i.schedule));
+        break;
+      case 'appearance.set':
+        await this.store.setSetting(
+          APPEARANCE_KEY,
+          JSON.stringify((await this.api.setAppearance(i.appearance)).appearance),
+        );
         break;
       case 'theme.set':
         await this.store.setSetting(
@@ -1616,6 +1709,7 @@ export class ConnectEngine {
     if (i.kind.startsWith('booking.')) this.events.emit('booking', null);
     if (i.kind === 'search.recent') void this.emitRecent();
     if (i.kind === 'theme.set') void this.emitChatTheme();
+    if (i.kind === 'appearance.set') void this.emitAppearance();
     if (i.kind.startsWith('callbg.')) void this.emitCallBackground();
     if (i.kind === 'transcript.update')
       // Saved or refused (someone corrected the same line): show the server's copy either way.
@@ -1629,6 +1723,8 @@ export class ConnectEngine {
       void this.getWorkingHours()
         .then((h) => this.events.emit('workingHours', h))
         .catch(() => undefined);
+    if (i.kind === 'richprofile.update' || i.kind.startsWith('banner.'))
+      void this.sync.rederiveDirectory().then(() => this.events.emit('profile', null));
     if (
       i.kind === 'profile.update' ||
       i.kind.startsWith('avatar.') ||
@@ -1644,6 +1740,7 @@ export class ConnectEngine {
    */
   refreshWork(): Promise<void> {
     if (!this.online) return Promise.resolve();
+    void this.refreshAppearance().catch(() => undefined);
     if (this.inNetwork)
       // Only saved messages exist in the network; the rest is organization-only.
       return this.listBookmarks().then(
@@ -2483,6 +2580,40 @@ export class ConnectEngine {
     const r = await this.api.getGreetingPolicy();
     await this.store.setSetting(GREETING_KEY, JSON.stringify(r.policy));
     this.events.emit('greetingPolicy', r.policy);
+  }
+
+  /** Your app palette and mode: what you picked here and haven't sent yet wins. */
+  async getAppearance(): Promise<Appearance | null> {
+    const pending = await this.store.work.pendingAppearance();
+    if (pending) return pending;
+    const raw = await this.store.getSetting(APPEARANCE_KEY);
+    try {
+      return raw ? (JSON.parse(raw) as Appearance | null) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Picks a palette and light/dark mode. Works offline; follows you to every device. */
+  async setAppearance(appearance: Appearance): Promise<void> {
+    if (this.session.state === 'demo')
+      await this.store.setSetting(APPEARANCE_KEY, JSON.stringify(appearance));
+    else await this.queue({ kind: 'appearance.set', appearance });
+    await this.emitAppearance();
+  }
+
+  private async refreshAppearance(): Promise<void> {
+    const r = await this.api.getAppearance();
+    await this.receiveAppearance(r.appearance);
+  }
+
+  private async receiveAppearance(appearance: Appearance | null): Promise<void> {
+    await this.store.setSetting(APPEARANCE_KEY, JSON.stringify(appearance));
+    await this.emitAppearance();
+  }
+
+  private async emitAppearance(): Promise<void> {
+    this.events.emit('appearance', await this.getAppearance());
   }
 
   private async refreshChatTheme(): Promise<void> {

@@ -452,3 +452,62 @@ describe('reports and moderation', () => {
     expect(post2.status).toBe(200);
   });
 });
+
+describe('report and block', () => {
+  it('blocks the reported person too: they lose your profile, you keep an Unblock', async () => {
+    const a = await link((await registerTenant(h, 'Block Co A')).session);
+    const b = await link((await registerTenant(h, 'Block Co B')).session);
+    await connectPair(a, b);
+    const r = await api<{ reportId: string }>(h, 'POST', '/v1/network/reports', {
+      token: a.accessToken,
+      body: {
+        ...act(),
+        targetType: 'user',
+        targetId: b.user.userId,
+        reason: 'harassment',
+        block: true,
+      },
+    });
+    expect(r.status).toBe(201);
+    const blocks = await api<{ userId: string }[]>(h, 'GET', '/v1/network/blocks', {
+      token: a.accessToken,
+    });
+    expect(blocks.body.map((p) => p.userId)).toContain(b.user.userId);
+    // The blocked person can't open the blocker's profile at all.
+    expect(
+      (await api(h, 'GET', `/v1/profiles/${a.user.userId}`, { token: b.accessToken })).status,
+    ).toBe(404);
+    // The blocker sees only the basics, marked as blocked, so they can undo it.
+    const seen = await api<{ limited: boolean; blockedByMe: boolean; bio: string | null }>(
+      h,
+      'GET',
+      `/v1/profiles/${b.user.userId}`,
+      { token: a.accessToken },
+    );
+    expect(seen.status).toBe(200);
+    expect(seen.body).toMatchObject({ limited: true, blockedByMe: true, bio: null });
+    const card = await api<{ relationship: { blocked: boolean } }>(
+      h,
+      'GET',
+      `/v1/network/people/${b.user.userId}`,
+      { token: a.accessToken },
+    );
+    expect(card.body.relationship.blocked).toBe(true);
+    expect(
+      (await api(h, 'GET', `/v1/network/people/${a.user.userId}`, { token: b.accessToken })).status,
+    ).toBe(404);
+    // Blocking ended the connection, so no new DM either way.
+    const dm = await api(h, 'POST', '/v1/conversations', {
+      token: b.accessToken,
+      body: { ...act(), kind: 'dm', memberIds: [a.user.userId] },
+    });
+    expect(dm.status).toBeGreaterThanOrEqual(400);
+    expect(
+      (await api(h, 'DELETE', `/v1/network/blocks/${b.user.userId}`, { token: a.accessToken }))
+        .status,
+    ).toBe(204);
+    expect(
+      (await api(h, 'GET', `/v1/profiles/${a.user.userId}`, { token: b.accessToken })).status,
+    ).toBe(200);
+  });
+});

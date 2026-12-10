@@ -411,6 +411,8 @@ const VERB: Record<LocalNotification['kind'], string> = {
   request: 'wants to connect',
   connected: 'accepted your request',
   follow: 'followed you',
+  follow_request: 'asked to follow you',
+  follow_accepted: 'accepted your follow request',
   message: 'messaged you',
   post_new: 'shared a new post',
   post_reaction: 'reacted to your post',

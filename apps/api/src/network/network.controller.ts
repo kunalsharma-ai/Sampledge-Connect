@@ -111,6 +111,20 @@ export class NetworkController {
   }
 
   // Follows (idempotent PUT/DELETE)
+  @Get('follow-requests')
+  followRequests(@Ctx() ctx: TenantContext) {
+    return this.network.followRequests(ctx);
+  }
+  @Post('follow-requests/:userId/accept')
+  @HttpCode(204)
+  async acceptFollow(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    await this.network.answerFollowRequest(ctx, userId, true);
+  }
+  @Delete('follow-requests/:userId')
+  @HttpCode(204)
+  async declineFollow(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    await this.network.answerFollowRequest(ctx, userId, false);
+  }
   @Get('follows')
   follows(@Ctx() ctx: TenantContext) {
     return this.network.follows(ctx);

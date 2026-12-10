@@ -140,8 +140,23 @@ export interface UserDoc extends TenantOwned {
   } | null;
   /** Chosen chat theme (PUT /v1/me/chat-theme); absent = organization default. */
   chatTheme?: string | null;
+  /** App appearance from the header switcher, synced across devices. */
+  appearance?: { palette: string; mode: string } | null;
+  /** Profile sections (work, education, skills, websites…): docs/profiles.md. */
+  profileSections?: Record<string, unknown>;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
+  /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */
+  headline?: string | null;
+  mood?: { emoji: string; text: string | null } | null;
+  pronouns?: string | null;
+  birthday?: { day: number; month: number; year: number | null; showYear: boolean } | null;
+  location?: string | null;
+  socials?: { network: string; value: string }[];
+  /** Key of the cover photo row in `user_avatars` (banners share that collection). */
+  bannerKey?: string | null;
+  profilePrivacy?: import('@sampledge/contracts').ProfilePrivacy;
+  profileVisibility?: import('@sampledge/contracts').ProfileVisibility;
 }
 
 export interface UserMfaDoc {
@@ -1028,6 +1043,7 @@ export interface TenantCollections {
   network_connections: NetworkConnectionDoc;
   network_follows: NetworkFollowDoc;
   network_blocks: NetworkBlockDoc;
+  network_follow_requests: NetworkFollowRequestDoc;
   network_reports: NetworkReportDoc;
   network_invites: NetworkInviteDoc;
   network_statuses: NetworkStatusDoc;
@@ -1100,6 +1116,13 @@ export interface NetworkConnectionDoc extends TenantOwned {
 export interface NetworkFollowDoc extends TenantOwned {
   followerId: string;
   targetType: 'user' | 'community';
+  targetId: string;
+  createdAt: Date;
+}
+
+/** A request to follow a private account, until the owner approves (becomes a follow) or declines. */
+export interface NetworkFollowRequestDoc extends TenantOwned {
+  followerId: string;
   targetId: string;
   createdAt: Date;
 }

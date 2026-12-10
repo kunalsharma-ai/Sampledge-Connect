@@ -26,6 +26,7 @@ import {
   LifeBuoy,
   Newspaper,
   LayoutGrid,
+  CircleUserRound,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -57,7 +58,8 @@ export type ModuleId =
   | 'insights'
   | 'feed'
   | 'content'
-  | 'help';
+  | 'help'
+  | 'profile';
 
 export interface ModuleDef {
   id: ModuleId;
@@ -75,6 +77,7 @@ export interface ModuleDef {
 export const MODULES: ModuleDef[] = [
   { id: 'home', label: 'Home', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
+  { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true },
   { id: 'network', label: 'SampConnect Network', icon: Globe, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   { id: 'content', label: 'My content', icon: LayoutGrid, built: true },
@@ -104,6 +107,7 @@ export const MODULES: ModuleDef[] = [
 export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'network-home', label: 'Home', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
+  { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   { id: 'content', label: 'My content', icon: LayoutGrid, built: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },

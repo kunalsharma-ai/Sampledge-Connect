@@ -1,0 +1,405 @@
+import { Body, Controller, Delete, Get, Param, Patch, Put, UseGuards } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import argon2 from 'argon2';
+import {
+  ChangeEmailRequestSchema,
+  DEFAULT_PROFILE_PRIVACY,
+  DEFAULT_PROFILE_VISIBILITY,
+  EMPTY_PROFILE_SECTIONS,
+  MAX_BANNER_BYTES,
+  PROFILE_FIELDS,
+  SECTION_FIELD,
+  SetBannerRequestSchema,
+  UpdateRichProfileSchema,
+  sortExperience,
+  tenantCan,
+  type Experience,
+  type MyRichProfile,
+  type ProfileAudience,
+  type ProfileField,
+  type ProfileSections,
+  type RichProfile,
+  type SocialAccount,
+} from '@sampledge/contracts';
+import { AppError, forbidden, notFound, parse } from '../common/errors.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import { AuditService } from '../audit/audit.service.js';
+import { TenantDb } from '../database/tenant-db.js';
+import type { NetworkProfileDoc, UserAvatarDoc, UserDoc } from '../database/documents.js';
+import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { NetworkTenant } from '../network/network-tenant.js';
+import { NetworkService } from '../network/network.service.js';
+
+/** Recognise the image from its bytes, not from what the client claims. */
+export function sniffImage(b: Buffer): UserAvatarDoc['mimeType'] | null {
+  if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))
+    return 'image/png';
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (
+    b.length > 12 &&
+    b.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    b.subarray(8, 12).toString('ascii') === 'WEBP'
+  )
+    return 'image/webp';
+  return null;
+}
+
+/** Whether a viewer in the given relation may see a part with this audience. */
+export function audienceAllows(
+  audience: ProfileAudience,
+  rel: { self: boolean; connection: boolean },
+): boolean {
+  if (rel.self) return true;
+  if (audience === 'everyone') return true;
+  if (audience === 'connections') return rel.connection;
+  return false;
+}
+
+/**
+ * Rich profiles: cover photo, headline, bio, mood, pronouns, birthday, location, contact,
+ * social accounts and who sees each part. Works in an organization workspace and in
+ * SampConnect Network (where name, headline, bio and phone also live on the network profile,
+ * so search and cards stay in step). Every change emits `directory:updated` (and
+ * `network:changed` in the Network) so every device of everyone who can see it refreshes.
+ */
+@Controller('v1')
+@UseGuards(AuthGuard)
+export class RichProfileController {
+  constructor(
+    private readonly db: TenantDb,
+    private readonly audit: AuditService,
+    private readonly realtime: RealtimePublisher,
+    private readonly networkTenant: NetworkTenant,
+    private readonly network: NetworkService,
+  ) {}
+
+  private async inNetwork(ctx: TenantContext) {
+    return this.networkTenant.isNetwork(ctx.tenantId);
+  }
+
+  /** Viewer → owner relation: connection in the Network, full member in a workspace. */
+  private async relation(ctx: TenantContext, ownerId: string, network: boolean) {
+    const self = ownerId === ctx.userId;
+    if (self) return { self, connection: true, blocked: false, blockedByMe: false };
+    const t = this.db.for(ctx.tenantId);
+    if (network) {
+      const [conn, blocks] = await Promise.all([
+        t.network_connections.findOne({ userId: ownerId, otherUserId: ctx.userId }),
+        t.network_blocks
+          .find({
+            $or: [
+              { userId: ownerId, blockedUserId: ctx.userId },
+              { userId: ctx.userId, blockedUserId: ownerId },
+            ],
+          })
+          .toArray(),
+      ]);
+      return {
+        self,
+        connection: !!conn,
+        blocked: blocks.length > 0,
+        blockedByMe: blocks.some((b) => b.userId === ctx.userId),
+        blockedMe: blocks.some((b) => b.userId === ownerId),
+      };
+    }
+    const m = await t.memberships.findOne({ userId: ctx.userId }, { projection: { role: 1 } });
+    return { self, connection: !!m && m.role !== 'guest', blocked: false, blockedByMe: false };
+  }
+
+  private async build(
+    ctx: TenantContext,
+    user: UserDoc,
+    net: NetworkProfileDoc | null,
+    rel: {
+      self: boolean;
+      connection: boolean;
+      blocked: boolean;
+      blockedByMe?: boolean;
+      /** A private account the viewer doesn't follow and isn't connected to. */
+      privateLocked?: boolean;
+    },
+  ): Promise<RichProfile> {
+    const privacy = { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) };
+    const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
+    let limited = false;
+    if (!rel.self) {
+      if (rel.blocked || rel.privateLocked || vis.hiddenFromUserIds.includes(ctx.userId))
+        limited = true;
+      else if (vis.audience === 'connections') limited = !rel.connection;
+      else if (vis.audience === 'selected') limited = !vis.selectedUserIds.includes(ctx.userId);
+    }
+    const can = (f: ProfileField) => !limited && audienceAllows(privacy[f], rel);
+    // A limited profile still shows the photo when its own audience allows (like a private account).
+    const canPhoto = (!rel.blocked || !!rel.blockedByMe) && audienceAllows(privacy.photo, rel);
+    const hidden = PROFILE_FIELDS.filter((f) => !(f === 'photo' ? canPhoto : can(f)));
+    const tenant = net
+      ? null
+      : await this.db.tenants.findOne({ _id: ctx.tenantId }, { projection: { name: 1 } });
+    const avatarUrl = user.avatarKey
+      ? `/v1/avatars/${user.tenantId}/${user.avatarKey}`
+      : ((user as UserDoc & { linkedAvatarUrl?: string | null }).linkedAvatarUrl ??
+        (net as (NetworkProfileDoc & { avatarUrl?: string | null }) | null)?.avatarUrl ??
+        null);
+    const headline = net ? net.headline || null : (user.headline ?? null);
+    const bio = net ? net.bio || null : (user.bio ?? null);
+    const phone = net ? net.phone : (user.phone ?? null);
+    const email = net ? net.email : user.email;
+    const b = user.birthday ?? null;
+    const showOrg = net ? net.privacy.showOrganization : true;
+    return {
+      userId: user._id,
+      displayName: net?.displayName ?? user.displayName,
+      handle: net?.handle ?? null,
+      avatarUrl: canPhoto ? avatarUrl : null,
+      bannerUrl:
+        can('banner') && user.bannerKey ? `/v1/avatars/${user.tenantId}/${user.bannerKey}` : null,
+      headline: can('about') ? headline : null,
+      bio: can('about') ? bio : null,
+      mood: rel.blocked ? null : (user.mood ?? null),
+      pronouns: limited ? null : (user.pronouns ?? null),
+      birthday:
+        can('birthday') && b ? { ...b, year: b.showYear || rel.self ? b.year : null } : null,
+      location: can('location') ? (user.location ?? null) : null,
+      email: can('contact') ? email : null,
+      phone: can('contact') ? phone : null,
+      socials: can('socials') ? ((user.socials ?? []) as SocialAccount[]) : [],
+      sections: this.sections(user, can),
+      title: net || limited ? null : user.title,
+      department: net || limited ? null : (user.department ?? null),
+      organizationName: net
+        ? showOrg && !limited
+          ? net.organizationName
+          : null
+        : (tenant?.name ?? null),
+      timeZone: limited ? null : (user.timeZone ?? null),
+      joinedAt: limited ? null : (user.createdAt?.toISOString?.() ?? null),
+      limited,
+      hidden,
+      isSelf: rel.self,
+      isConnection: rel.connection,
+      blockedByMe: !!rel.blockedByMe,
+      privateAccount: !!net?.privacy.privateAccount,
+    };
+  }
+
+  /** Profile sections, each withheld (empty) when its privacy part is hidden from the viewer. */
+  private sections(user: UserDoc, can: (f: ProfileField) => boolean): ProfileSections {
+    const out = { ...EMPTY_PROFILE_SECTIONS } as Record<keyof ProfileSections, unknown>;
+    const stored = (user.profileSections ?? {}) as Partial<ProfileSections>;
+    for (const k of Object.keys(EMPTY_PROFILE_SECTIONS) as (keyof ProfileSections)[]) {
+      const v = stored[k];
+      if (v === undefined || !can(SECTION_FIELD[k])) continue;
+      out[k] = k === 'experience' ? sortExperience(v as Experience[]) : v;
+    }
+    return out as unknown as ProfileSections;
+  }
+
+  private async load(ctx: TenantContext, userId: string) {
+    const network = await this.inNetwork(ctx);
+    const t = this.db.for(ctx.tenantId);
+    const [user, net] = await Promise.all([
+      t.users.findOne({ _id: userId }),
+      network ? t.network_profiles.findOne({ userId }) : Promise.resolve(null),
+    ]);
+    if (!user || user.status !== 'active') throw notFound('Person');
+    if (network && (!net || net.suspendedAt)) throw notFound('Person');
+    if (!network && !(await t.memberships.findOne({ userId }, { projection: { _id: 1 } })))
+      throw notFound('Person');
+    return { network, user, net };
+  }
+
+  /** Anyone's profile, with the parts the viewer may not see withheld. */
+  @Get('profiles/:id')
+  async get(@Ctx() ctx: TenantContext, @Param('id') id: string): Promise<RichProfile> {
+    if (!/^[a-f0-9]{24}$/.test(id)) throw notFound('Person');
+    const { network, user, net } = await this.load(ctx, id);
+    if (!network && id !== ctx.userId && !tenantCan(ctx, 'directory.read')) throw forbidden();
+    const rel = await this.relation(ctx, id, network);
+    // Blocked by them: the profile doesn't exist for you (like Instagram). Blocked by you: only
+    // the name and photo show, with Unblock, so you can undo it.
+    if ('blockedMe' in rel && rel.blockedMe) throw notFound('Person');
+    // Private account (Instagram style): only followers and connections see the full profile.
+    const privateLocked =
+      !!net?.privacy.privateAccount &&
+      !rel.self &&
+      !rel.connection &&
+      !(await this.db.for(ctx.tenantId).network_follows.findOne({
+        followerId: ctx.userId,
+        targetType: 'user',
+        targetId: id,
+      }));
+    return this.build(ctx, user, net, { ...rel, privateLocked });
+  }
+
+  @Get('me/profile/full')
+  async mine(@Ctx() ctx: TenantContext): Promise<MyRichProfile> {
+    const { user, net } = await this.load(ctx, ctx.userId);
+    const profile = await this.build(ctx, user, net, {
+      self: true,
+      connection: true,
+      blocked: false,
+    });
+    return {
+      ...profile,
+      privacy: { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) },
+      visibility: { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) },
+    };
+  }
+
+  @Patch('me/profile/full')
+  async update(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<MyRichProfile> {
+    const req = parse(UpdateRichProfileSchema, body);
+    const { network, user, net } = await this.load(ctx, ctx.userId);
+    const t = this.db.for(ctx.tenantId);
+    const $set: Record<string, unknown> = {};
+    const netSet: Record<string, unknown> = {};
+    if (req.displayName !== undefined) {
+      $set.displayName = req.displayName;
+      if (network) netSet.displayName = req.displayName;
+    }
+    for (const k of ['mood', 'pronouns', 'birthday', 'location', 'socials'] as const)
+      if (req[k] !== undefined) $set[k] = req[k];
+    if (req.headline !== undefined) {
+      if (network) netSet.headline = req.headline ?? '';
+      else $set.headline = req.headline;
+    }
+    if (req.bio !== undefined) {
+      if (network) netSet.bio = req.bio ?? '';
+      else $set.bio = req.bio;
+    }
+    if (req.phone !== undefined) {
+      if (network) {
+        const digits = req.phone ? `+${req.phone.replace(/[^\d]/g, '')}` : null;
+        if (digits && !/^\+\d{7,15}$/.test(digits))
+          throw new AppError('VALIDATION_FAILED', 'Use a phone number with country code');
+        netSet.phone = digits;
+      } else $set.phone = req.phone;
+    }
+    for (const k of Object.keys(EMPTY_PROFILE_SECTIONS) as (keyof ProfileSections)[])
+      if (req[k] !== undefined) $set[`profileSections.${k}`] = req[k];
+    if (req.privacy)
+      $set.profilePrivacy = {
+        ...DEFAULT_PROFILE_PRIVACY,
+        ...(user.profilePrivacy ?? {}),
+        ...req.privacy,
+      };
+    if (req.visibility) {
+      const v = {
+        ...DEFAULT_PROFILE_VISIBILITY,
+        ...(user.profileVisibility ?? {}),
+        ...req.visibility,
+      };
+      v.selectedUserIds = [...new Set(v.selectedUserIds)].filter((id) => id !== ctx.userId);
+      v.hiddenFromUserIds = [...new Set(v.hiddenFromUserIds)].filter((id) => id !== ctx.userId);
+      $set.profileVisibility = v;
+    }
+    const fields = [...Object.keys($set), ...Object.keys(netSet)];
+    if (Object.keys($set).length) await t.users.updateOne({ _id: ctx.userId }, { $set });
+    if (net && Object.keys(netSet).length)
+      await t.network_profiles.updateOne(
+        { userId: ctx.userId },
+        { $set: { ...netSet, updatedAt: new Date() } },
+      );
+    if (fields.length) await this.changed(ctx, network, fields);
+    return this.mine(ctx);
+  }
+
+  @Put('me/banner')
+  async setBanner(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<MyRichProfile> {
+    const { image } = parse(SetBannerRequestSchema, body);
+    const data = Buffer.from(image.slice(image.indexOf(',') + 1), 'base64');
+    if (data.length > MAX_BANNER_BYTES)
+      throw new AppError('VALIDATION_FAILED', 'The cover photo must be 600 KB or smaller');
+    const mimeType = sniffImage(data);
+    if (!mimeType) throw new AppError('VALIDATION_FAILED', 'Use a PNG, JPEG or WebP image');
+    const t = this.db.for(ctx.tenantId);
+    const key = randomBytes(16).toString('hex');
+    await t.user_avatars.insertOne({
+      _id: key,
+      userId: ctx.userId,
+      mimeType,
+      data,
+      size: data.length,
+      createdAt: new Date(),
+    });
+    const prev = await t.users.findOne({ _id: ctx.userId }, { projection: { bannerKey: 1 } });
+    await t.users.updateOne({ _id: ctx.userId }, { $set: { bannerKey: key } });
+    if (prev?.bannerKey) await t.user_avatars.deleteMany({ _id: prev.bannerKey });
+    await this.changed(ctx, await this.inNetwork(ctx), ['banner']);
+    return this.mine(ctx);
+  }
+
+  @Delete('me/banner')
+  async removeBanner(@Ctx() ctx: TenantContext): Promise<MyRichProfile> {
+    const t = this.db.for(ctx.tenantId);
+    const prev = await t.users.findOne({ _id: ctx.userId }, { projection: { bannerKey: 1 } });
+    if (prev?.bannerKey) {
+      await t.users.updateOne({ _id: ctx.userId }, { $set: { bannerKey: null } });
+      await t.user_avatars.deleteMany({ _id: prev.bannerKey });
+      await this.changed(ctx, await this.inNetwork(ctx), ['banner']);
+    }
+    return this.mine(ctx);
+  }
+
+  /** Change the sign-in email (password required). */
+  @Put('me/email')
+  async changeEmail(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<MyRichProfile> {
+    const req = parse(ChangeEmailRequestSchema, body);
+    const { network, user, net } = await this.load(ctx, ctx.userId);
+    if (net?.homeTenantId)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'This Network identity uses your organization email. Change it in your organization profile.',
+      );
+    if (!(await argon2.verify(user.passwordHash, req.currentPassword)))
+      throw new AppError('VALIDATION_FAILED', 'Your current password is not right');
+    if (req.email === user.email) return this.mine(ctx);
+    const t = this.db.for(ctx.tenantId);
+    if (await t.users.findOne({ email: req.email }, { projection: { _id: 1 } }))
+      throw new AppError('CONFLICT', 'Another account already uses that email');
+    await t.users.updateOne({ _id: ctx.userId }, { $set: { email: req.email } });
+    if (network && net)
+      await t.network_profiles.updateOne(
+        { userId: ctx.userId },
+        {
+          $set: {
+            email: req.email,
+            emailDomain: req.email.split('@')[1] ?? null,
+            updatedAt: new Date(),
+          },
+        },
+      );
+    void this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'profile.email_changed',
+      target: { type: 'user', id: ctx.userId },
+      metadata: { from: user.email, to: req.email },
+    });
+    await this.changed(ctx, network, ['email']);
+    return this.mine(ctx);
+  }
+
+  private async changed(ctx: TenantContext, network: boolean, fields: string[]) {
+    if (network) {
+      const conns = await this.db
+        .for(ctx.tenantId)
+        .network_connections.find({ userId: ctx.userId }, { projection: { otherUserId: 1 } })
+        .toArray();
+      const ids = [ctx.userId, ...conns.map((c) => c.otherUserId)];
+      for (const id of ids)
+        this.realtime.toUser(ctx.tenantId, id, 'directory:updated', { userId: ctx.userId });
+      await this.network.changed(ids, { scope: 'profile' });
+    } else {
+      this.realtime.toTenant(ctx.tenantId, 'directory:updated', { userId: ctx.userId });
+    }
+    void this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'profile.updated',
+      target: { type: 'user', id: ctx.userId },
+      metadata: { fields },
+    });
+  }
+}

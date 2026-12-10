@@ -5,6 +5,7 @@ import {
   effectiveChatTheme,
 } from '@sampledge/contracts';
 import type {
+  Appearance,
   ChatThemeId,
   ChatThemePolicy,
   CallAppearance,
@@ -114,6 +115,7 @@ async function setup(opts: { network?: boolean } = {}) {
       timeZone: 'Asia/Kolkata',
       days: [{ day: 1, start: '09:00', end: '17:30' }],
     } as WorkingHours,
+    appearance: null as Appearance | null,
     theme: { themeId: null, policy: { defaultThemeId: 'default', allowed: null } } as {
       themeId: ChatThemeId | null;
       policy: ChatThemePolicy;
@@ -253,6 +255,15 @@ async function setup(opts: { network?: boolean } = {}) {
       step(`setWorkingHours ${h.days.map((d) => `${d.day}:${d.start}-${d.end}`).join(',')}`);
       server.hours = h;
       return h;
+    },
+    getAppearance: async () => {
+      step('getAppearance');
+      return { appearance: server.appearance };
+    },
+    setAppearance: async (a: Appearance) => {
+      step(`setAppearance ${a.palette}/${a.mode}`);
+      server.appearance = a;
+      return { appearance: a };
     },
     getChatTheme: async () => {
       step('listChatTheme');
@@ -751,7 +762,7 @@ describe('tasks and approvals offline', () => {
     t.engine.setNetworkUp(true);
     t.setDown(true);
     await t.engine.resume();
-    expect(t.calls.filter((c) => !c.startsWith('list'))).toEqual([
+    expect(t.calls.filter((c) => !c.startsWith('list') && c !== 'getAppearance')).toEqual([
       'updateTask task-1 {"status":"done"}',
     ]);
     expect(await t.store.pendingCount()).toBe(2);
@@ -1272,6 +1283,32 @@ describe('working hours offline and across devices', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect((await t.engine.getWorkingHours()).days[0]!.start).toBe('07:30');
     expect(seen).toContain('07:30');
+  });
+});
+
+describe('appearance offline and across devices', () => {
+  it('picks offline (latest wins), keeps the pick over older server copies, and follows other devices', async () => {
+    const t = await setup();
+    await t.online();
+    t.engine.setNetworkUp(false);
+    await t.engine.setAppearance({ palette: 'rose', mode: 'light' });
+    await t.engine.setAppearance({ palette: 'ocean', mode: 'dark' });
+    expect(await t.engine.getAppearance()).toEqual({ palette: 'ocean', mode: 'dark' });
+    // An older copy from the server while ours is unsent never replaces it.
+    t.rt.events.emit('appearance', { appearance: { palette: 'amber', mode: 'light' } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await t.engine.getAppearance()).toEqual({ palette: 'ocean', mode: 'dark' });
+    await t.online();
+    expect(t.calls.filter((c) => c.startsWith('setAppearance'))).toEqual([
+      'setAppearance ocean/dark',
+    ]);
+    // Another device picks Emerald / system: this phone follows live.
+    const seen: unknown[] = [];
+    t.engine.events.on('appearance', (a) => seen.push(a));
+    t.rt.events.emit('appearance', { appearance: { palette: 'emerald', mode: 'system' } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await t.engine.getAppearance()).toEqual({ palette: 'emerald', mode: 'system' });
+    expect(seen).toContainEqual({ palette: 'emerald', mode: 'system' });
   });
 });
 
