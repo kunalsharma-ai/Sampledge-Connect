@@ -2,6 +2,7 @@ import {
   uuidv7,
   type ShareChannel,
   type UpdateCardSettings,
+  type CallSoundPrefs,
   type Approval,
   type Bookmark,
   type BookingPage,
@@ -117,6 +118,8 @@ export type ActionInput =
   | { kind: 'callbg.imageRemove'; imageId?: string }
   /** How you look on camera (the latest wins). */
   | { kind: 'callbg.appearance'; appearance: CallAppearance }
+  /** Ringtones, volume, vibration and mute for calls (the latest wins). */
+  | { kind: 'callsounds.set'; prefs: CallSoundPrefs }
   /**
    * Edits to minutes of meeting, merged per field while waiting. `baseRevision` is the revision
    * the first edit started from, so the server can tell a field someone else changed meanwhile.
@@ -346,6 +349,8 @@ const targetOf = (a: ActionInput): string => {
       return 'appearance:me';
     case 'callbg.appearance':
       return 'callappearance:me';
+    case 'callsounds.set':
+      return 'callsounds:me';
     case 'callbg.set':
     case 'callbg.image':
     case 'callbg.imageRemove':
@@ -778,6 +783,7 @@ export class WorkStore {
           await insert(input);
           break;
         case 'callbg.appearance':
+        case 'callsounds.set':
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
           break;
@@ -1470,6 +1476,17 @@ export class WorkStore {
     if (!r) return;
     await this.db.run('DELETE FROM actions WHERE id = ?', [id]);
     this.events.emit('changed', { kind: kindOfCache(toAction(r).input.kind) });
+  }
+
+  /** Call sound choices changed on this device and not on the server yet. */
+  async pendingCallSounds(): Promise<CallSoundPrefs | null> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'callsounds:me' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const last = rows[rows.length - 1]?.input;
+    return last?.kind === 'callsounds.set' ? last.prefs : null;
   }
 
   /** How you look on camera, changed on this device and not on the server yet. */

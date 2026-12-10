@@ -128,6 +128,8 @@ function RootStack() {
           <Stack.Screen name="settings/chat-theme" options={{ title: 'Chat theme' }} />
           <Stack.Screen name="settings/call-background" options={{ title: 'Call background' }} />
           <Stack.Screen name="settings/call-appearance" options={{ title: 'How you look' }} />
+          <Stack.Screen name="settings/call-sounds" options={{ title: 'Ringtones and calls' }} />
+          <Stack.Screen name="settings/call-test" options={{ title: 'Test calls' }} />
           <Stack.Screen name="minutes/index" options={{ title: 'Minutes of meetings' }} />
           <Stack.Screen name="minutes/[callId]" options={{ title: 'Minutes' }} />
           <Stack.Screen name="export-chat" options={{ title: 'Export chat' }} />

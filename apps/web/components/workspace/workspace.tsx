@@ -106,7 +106,8 @@ import type {
   Notification,
 } from '@sampledge/contracts';
 import { ForwardDialog, forwardPreview } from './forward';
-import { usePresenceLine } from '@/lib/presence';
+import { usePresenceLine } from "@/lib/presence";
+import { presenceOf } from "@/lib/status";
 import {
   CallButtons,
   CallErrorToast,
@@ -190,6 +191,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const { engine, db, state, directory, signOut } = useEngine();
   const { toast } = useToast();
   const bookmarks = useBookmarks();
+  const callsApi = useCalls();
+  const callsRef = React.useRef(callsApi);
+  callsRef.current = callsApi;
+  const answerFromNotification = (callId: string) => {
+    // Wait for the connection, then answer (the call may still be ringing).
+    setTimeout(() => void callsRef.current.join(callId), 800);
+  };
   const me = session!.user.userId;
   const isAdmin = session!.user.role === 'owner' || session!.user.role === 'admin';
   const conversations = useConversations();
@@ -404,6 +412,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const q = new URLSearchParams(window.location.search);
     // Back from the payment page: the Billing screen reads `billing` itself.
     if (q.get('billing')) return setModule('billing');
+    // Answer pressed on a call notification while no tab was open.
+    const callId = q.get('call');
+    if (callId && q.get('answer') === '1') answerFromNotification(callId);
     const c = q.get('c');
     if (!c) return;
     setModule('messages');
@@ -413,12 +424,25 @@ function WorkspaceInner({ network }: { network: boolean }) {
     window.history.replaceState(null, '', window.location.pathname);
   }, []);
 
+  // "Test calls" from a failed call: open Settings at the call test.
+  const [callTest, setCallTest] = React.useState(false);
+  React.useEffect(() => {
+    const open = () => {
+      setCallTest(true);
+      setDialog('settings');
+    };
+    window.addEventListener('sampconnect:open-call-test', open);
+    return () => window.removeEventListener('sampconnect:open-call-test', open);
+  }, []);
+
   // A click on a browser notification while this tab is open (see public/sw.js).
   React.useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     const onMsg = (e: MessageEvent) => {
       if (e.data?.type !== 'open' || typeof e.data.url !== 'string') return;
       const q = new URL(e.data.url, window.location.origin).searchParams;
+      const callId = q.get('call');
+      if (callId && q.get('answer') === '1') answerFromNotification(callId);
       const c = q.get('c');
       if (!c) return;
       setModule('messages');
@@ -1479,7 +1503,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
             />
             <SettingsDialog
               open={dialog === 'settings'}
-              onOpenChange={(o) => setDialog(o ? 'settings' : null)}
+            onOpenChange={(o) => {
+              setDialog(o ? 'settings' : null);
+              if (!o) setCallTest(false);
+            }}
+            callTest={callTest}
             />
             <CommandPalette
               open={palette}

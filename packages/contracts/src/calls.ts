@@ -218,6 +218,23 @@ export const CallRingingEventSchema = z.object({
   media: CallMediaSchema,
   /** Stop ringing at this time even if no call:updated / call:ended arrives. */
   expiresAt: z.string().datetime(),
+  /** More than two people were invited (picks the group ringtone). Older servers omit it. */
+  group: z.boolean().optional(),
+  /** business: organization workspace; personal: SampConnect Network. Picks the ringtone. */
+  kind: z.enum(['business', 'personal']).optional(),
+  /**
+   * The person is in Do Not Disturb (manual or quiet hours): show the call without sound or
+   * vibration. It becomes a missed call if nobody answers.
+   */
+  quiet: z.boolean().optional(),
+  /** Caller's name and photo, so the incoming screen can show them before the directory loads. */
+  caller: z
+    .object({
+      name: z.string(),
+      avatarUrl: z.string().nullable().optional(),
+      headline: z.string().nullable().optional(),
+    })
+    .optional(),
 });
 export type CallRingingEvent = z.infer<typeof CallRingingEventSchema>;
 
@@ -228,4 +245,68 @@ export function formatCallDuration(seconds: number): string {
   if (h) return `${h}h ${m}m`;
   if (m) return `${m}m ${s.toString().padStart(2, '0')}s`;
   return `${s}s`;
+}
+
+/**
+ * Call diagnostics: GET /v1/calls/diagnostics (server-side checks; admins also see addresses)
+ * and POST /v1/calls/diagnostics/session (a short-lived private test room on the call server,
+ * so an app can check signalling, media over UDP/TCP and the TURN relay from its own network).
+ */
+export const CALL_DIAGNOSTIC_STATUSES = ['ok', 'warn', 'fail', 'skip'] as const;
+export const CallDiagnosticCheckSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  status: z.enum(CALL_DIAGNOSTIC_STATUSES),
+  /** What was found, in plain words. */
+  detail: z.string(),
+  /** What to do about it (admins), when the status isn't ok. */
+  fix: z.string().optional(),
+});
+export type CallDiagnosticCheck = z.infer<typeof CallDiagnosticCheckSchema>;
+
+export const CallServerDiagnosticsSchema = z.object({
+  engine: CallEngineSchema.nullable(),
+  /** Where the call server settings come from. */
+  source: z.enum(['organization', 'platform', 'env']).nullable(),
+  /** The signalling address apps connect to (admins only). */
+  publicUrl: z.string().nullable(),
+  checks: z.array(CallDiagnosticCheckSchema),
+  checkedAt: z.string().datetime(),
+});
+export type CallServerDiagnostics = z.infer<typeof CallServerDiagnosticsSchema>;
+
+export const CallDiagnosticSessionSchema = z.object({
+  url: z.string(),
+  token: z.string(),
+  expiresAt: z.string().datetime(),
+});
+export type CallDiagnosticSession = z.infer<typeof CallDiagnosticSessionSchema>;
+
+/**
+ * Turns a failed call connection into what went wrong and where to look, instead of a
+ * generic "couldn't connect". Signalling (the WebSocket to /rtc through the site's proxy) and
+ * media (UDP/TCP straight to the call server's ports) fail differently.
+ */
+export function explainCallConnectFailure(
+  message: string,
+  url: string,
+  pageIsHttps: boolean,
+  testPath: string,
+): string {
+  const msg = message.toLowerCase();
+  const test = ` ${testPath} shows exactly what is wrong.`;
+  if (pageIsHttps && url.startsWith('ws:'))
+    return `The call server address (${url}) isn't secure, so it was blocked. An admin needs to use wss:// in Integrations → Calls.${test}`;
+  if (msg.includes('pc connection') || msg.includes('ice') || msg.includes('peer connection'))
+    return `Connected to the call server, but audio and video couldn't get through. The server's call ports (UDP 7882, TCP 7881, UDP 3478 and UDP 30000-30100) are probably closed in its firewall, or node_ip in environment/livekit.env isn't the server's public IP.${test}`;
+  if (
+    msg.includes('401') ||
+    msg.includes('unauthorized') ||
+    msg.includes('invalid token') ||
+    msg.includes('permission')
+  )
+    return `The call server refused the sign-in for this call: its key and secret don't match the API's (environment/livekit.env and Integrations → Calls).${test}`;
+  if (msg.includes('signal') || msg.includes('websocket') || msg.includes('failed to fetch'))
+    return `Couldn't open the call connection at ${url}. The site's proxy may not pass WebSockets to /rtc (switch on Websockets Support in Nginx Proxy Manager), or the call server isn't running.${test}`;
+  return `Couldn't connect the call (${message || 'unknown error'}).${test}`;
 }

@@ -8,7 +8,7 @@ export function PushOpenHandler() {
   const { engine } = useWorkspace();
   useEffect(
     () =>
-      onPushOpened((data) => {
+      onPushOpened((data, action) => {
         // Meeting invites, changes and reminders open the meeting.
         if (data.type === 'meeting' && typeof data.meetingId === 'string') {
           void engine.refreshMeetings();
@@ -25,8 +25,25 @@ export function PushOpenHandler() {
         if (!conversationId) return;
         // A ringing call: show the incoming call sheet if it is still ringing for you.
         if (data.type === 'call' && typeof data.callId === 'string') {
+          const callId = data.callId;
           router.push({ pathname: '/conversation/[id]', params: { id: conversationId } });
-          void engine.calls.openFromPush(data.callId);
+          void (async () => {
+            await engine.calls.openFromPush(callId, {
+              kind: data.kind === 'personal' ? 'personal' : 'business',
+              group: data.group === '1',
+            });
+            // Answer / Decline pressed on the notification itself.
+            if (action === 'decline') await engine.calls.decline();
+            else if (action === 'answer') {
+              const cur = await engine.calls.accept();
+              if (cur) router.push({ pathname: '/call/[id]', params: { id: cur.call.callId } });
+            }
+          })();
+          return;
+        }
+        // A missed call opens the conversation, to call back from there.
+        if (data.type === 'call.missed') {
+          router.push({ pathname: '/conversation/[id]', params: { id: conversationId } });
           return;
         }
         if (typeof data.notificationId === 'string')

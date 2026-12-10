@@ -50,6 +50,7 @@ import {
   type EgressInfo,
   type LiveKitWebhookEvent,
 } from './livekit.js';
+import { NetworkTenant } from '../network/network-tenant.js';
 import { jitsiFromValues, jitsiJoin, jitsiTenant, type JitsiSettings } from './jitsi.js';
 
 const JOIN_TOKEN_TTL_S = 10 * 60;
@@ -130,6 +131,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     private readonly settings: IntegrationSettingsService,
     private readonly transcripts: TranscriptsService,
     private readonly callLog: CallLogService,
+    private readonly networkTenant: NetworkTenant,
   ) {
     // Hot reload: a saved change (on any API node) drops the old clients.
     this.stopListening = settings.onChange('livekit', () => this.clients.clear());
@@ -514,6 +516,9 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     this.realtime.toConversation(ctx.tenantId, conversationId, 'call:updated', dto);
     this.callLog.callChanged(doc);
     const invitees = doc.participants.filter((p) => p.state === 'ringing').map((p) => p.userId);
+    // What the ringing screens need: who is calling, which ringtone (group, business or
+    // personal), and who is in Do Not Disturb (their screen shows the call silently).
+    const ring = await this.ringDetails(ctx.tenantId, doc, conversation.kind, invitees);
     for (const userId of invitees)
       this.realtime.toUser(ctx.tenantId, userId, 'call:ringing', {
         call: dto,
@@ -521,9 +526,16 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         conversationId,
         media: doc.media,
         expiresAt: ringUntil.toISOString(),
+        group: ring.group,
+        kind: ring.kind,
+        quiet: ring.quiet.has(userId),
+        caller: ring.caller,
       });
     void this.notifications
-      .pushCallRinging(ctx.tenantId, doc, conversation, invitees, ringUntil)
+      .pushCallRinging(ctx.tenantId, doc, conversation, invitees, ringUntil, {
+        kind: ring.kind,
+        group: ring.group,
+      })
       .catch((e) => this.log.warn(`call push failed for ${callId}: ${String(e)}`));
 
     return { call: dto, join: await this.joinToken(ctx, doc) };
@@ -677,6 +689,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     if (!lk) throw new AppError('UNAUTHENTICATED', 'Invalid webhook signature');
     const event = await lk.verifyWebhook(rawBody, authorization);
     if (!event) throw new AppError('UNAUTHENTICATED', 'Invalid webhook signature');
+    void this.redis.set('calls:livekit:last-webhook', String(Date.now())).catch(() => undefined);
     await this.applySfuEvent(event);
   }
 
@@ -828,6 +841,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       );
       if (!updated) return; // changed underneath us; next sweep will look again
       current = updated;
+      this.notifyMissed(call, updated);
       this.realtime.toConversation(
         call.tenantId,
         call.conversationId,
@@ -1152,6 +1166,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     if (!ended) return null; // another path finished it first
     this.realtime.toConversation(tenantId, ended.conversationId, 'call:ended', toCall(ended));
     this.callLog.callChanged(ended);
+    this.notifyMissed(call, ended);
     if (ended.messageId) {
       const meta = this.systemMetadata(ended);
       const media = ended.media === 'video' ? 'video' : 'voice';
@@ -1196,6 +1211,62 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         : null,
       participantIds: joined.map((p) => p.userId),
     };
+  }
+
+  /** Caller card, ringtone kind and Do Not Disturb for a new call's invitees. */
+  private async ringDetails(
+    tenantId: string,
+    call: CallDoc,
+    conversationKind: string,
+    invitees: string[],
+  ) {
+    const caller = await this.db
+      .for(tenantId)
+      .users.findOne(
+        { _id: call.startedBy },
+        { projection: { displayName: 1, title: 1, avatarKey: 1 } },
+      );
+    const personal = await this.networkTenant.isNetwork(tenantId).catch(() => false);
+    return {
+      group: conversationKind !== 'dm' || invitees.length > 1,
+      kind: personal ? ('personal' as const) : ('business' as const),
+      quiet: await this.notifications.inDnd(tenantId, invitees).catch(() => new Set<string>()),
+      caller: {
+        name: caller?.displayName ?? 'Someone',
+        avatarUrl: caller?.avatarKey ? `/v1/avatars/${tenantId}/${caller.avatarKey}` : null,
+        headline: caller?.title ?? null,
+      },
+    };
+  }
+
+  /**
+   * People whose ring ran out (or whose call ended before they answered) get a "Missed call"
+   * push on devices that aren't open, so they can call back. Open apps show it themselves.
+   */
+  private notifyMissed(before: CallDoc, after: CallDoc) {
+    const was = new Map(before.participants.map((p) => [p.userId, p.state]));
+    const missed = after.participants
+      .filter((p) => p.state === 'missed' && was.get(p.userId) === 'ringing')
+      .map((p) => p.userId);
+    if (!missed.length) return;
+    void (async () => {
+      const caller = await this.db
+        .for(after.tenantId)
+        .users.findOne({ _id: after.startedBy }, { projection: { displayName: 1 } });
+      await this.notifications.pushToUsers(
+        after.tenantId,
+        missed,
+        `Missed ${after.media === 'video' ? 'video' : 'voice'} call`,
+        `${caller?.displayName ?? 'Someone'} called you`,
+        {
+          type: 'call.missed',
+          callId: after._id,
+          conversationId: after.conversationId,
+          media: after.media,
+          callerId: after.startedBy,
+        },
+      );
+    })().catch((e) => this.log.warn(`missed-call push failed: ${String(e)}`));
   }
 
   private async joinToken(ctx: TenantContext, call: CallDoc): Promise<CallJoin> {

@@ -97,6 +97,8 @@ import { BookingService } from './meetings/booking.service.js';
 import { CaptionsService } from './calls/captions.service.js';
 import { CallBackgroundsController } from './calls/call-backgrounds.controller.js';
 import { CallBackgroundsService } from './calls/call-backgrounds.service.js';
+import { CallSettingsController } from './calls/call-settings.controller.js';
+import { CallDiagnosticsService } from './calls/call-diagnostics.service.js';
 import { GuestsService } from './meetings/guests.service.js';
 import { MailerService } from './mail/mailer.service.js';
 import { MeetingsService } from './meetings/meetings.service.js';
@@ -214,6 +216,7 @@ export class AppModule {
         CallsController,
         JitsiBrandingController,
         CallBackgroundsController,
+        CallSettingsController,
         MeetingsController,
         GuestsController,
         ConnectorsController,
@@ -278,6 +281,7 @@ export class AppModule {
         BookingService,
         CaptionsService,
         CallBackgroundsService,
+        CallDiagnosticsService,
         MailerService,
         CredentialVault,
         ConnectorHttp,

@@ -313,6 +313,12 @@ export default function More() {
               />
             )}
             <Row
+              icon="musical-notes-outline"
+              title="Ringtones and calls"
+              onPress={() => router.push('/settings/call-sounds')}
+              divider
+            />
+            <Row
               icon="notifications-outline"
               title="Notifications"
               onPress={() => router.push('/settings/notifications')}

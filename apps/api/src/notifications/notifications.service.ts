@@ -251,6 +251,7 @@ export class NotificationsService {
     conversation: ConversationDoc,
     inviteeIds: string[],
     expiresAt: Date,
+    ring: { kind: 'business' | 'personal'; group: boolean } = { kind: 'business', group: false },
   ): Promise<void> {
     if (inviteeIds.length === 0) return;
     const provider = await this.pushProviders.forTenant(tenantId);
@@ -298,10 +299,18 @@ export class NotificationsService {
         media: call.media,
         callerId: call.startedBy,
         expiresAt: expiresAt.toISOString(),
+        kind: ring.kind,
+        group: ring.group ? '1' : '0',
       };
       messages.push(
         forProvider(
-          { token: d.push!.token, title: callerName, body, data: { ...data } },
+          {
+            token: d.push!.token,
+            title: callerName,
+            body,
+            data: { ...data },
+            call: { ttlSeconds: Math.round((expiresAt.getTime() - Date.now()) / 1000) },
+          },
           d.push!.provider,
         ),
       );

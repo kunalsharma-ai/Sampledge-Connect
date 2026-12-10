@@ -24,6 +24,7 @@ import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useOrgBranding } from '@/lib/org-branding';
 import { useEngine } from '@/lib/engine';
+import { CallDiagnosticsCard, CallSoundsCard } from './call-settings';
 import { BrowserNotificationsCard } from './browser-notifications';
 import { TwoStepCard } from './two-step-card';
 import { PasswordCard } from './password-card';
@@ -418,10 +419,24 @@ export function SyncCenterDialog({
 export function SettingsDialog({
   open,
   onOpenChange,
+  callTest,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  /** Opened from a failed call: jump to Test calls and run it. */
+  callTest?: boolean;
 }) {
+  React.useEffect(() => {
+    if (!open || !callTest) return;
+    const t = setTimeout(
+      () =>
+        document
+          .getElementById('call-test')
+          ?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
+      250,
+    );
+    return () => clearTimeout(t);
+  }, [open, callTest]);
   const { branding, themeLocked } = useOrgBranding();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -444,6 +459,8 @@ export function SettingsDialog({
         </div>
         <ChatThemesCard />
         <BrowserNotificationsCard />
+        <CallSoundsCard />
+        <CallDiagnosticsCard autoRun={open && callTest} />
         <StatusCard />
         <QuietHoursCard />
         <PresencePrivacyCard />

@@ -5,6 +5,9 @@ import {
   type CallLogFilter,
   type CallLogPage,
   effectiveStatus,
+  CallSoundPrefsSchema,
+  DEFAULT_CALL_SOUND_PREFS,
+  type CallSoundPrefs,
   type UserStatus,
   type DndSchedule,
   type PresenceInfo,
@@ -219,6 +222,7 @@ const GREETING_KEY = 'greetingPolicy';
 const RECENT_KEY = 'search.recent';
 /** Settings key for the server's copy of your call background, the rules and the branding. */
 const CALL_BG_KEY = 'callBackground';
+const CALL_SOUNDS_KEY = 'callSounds';
 /** Settings keys for minutes: the organization's options, and the minutes of each call. */
 const MINUTES_CONFIG_KEY = 'minutes.config';
 const TRANSCRIPTION_KEY = 'ai.transcription';
@@ -290,6 +294,8 @@ export class ConnectEngine {
     greetingPolicy: GreetingPolicy;
     /** Your call background, the organization's rules or the branding changed, here or elsewhere. */
     callBackground: CallBackgroundState;
+    /** Your ringtones or call sound settings changed, here or on another device. */
+    callSounds: CallSoundPrefs;
     /** Minutes of a call changed here, on another device or by someone else. */
     minutes: { callId: string; conversationId: string };
     /** A recording transcript was corrected, checked or translated. */
@@ -458,6 +464,7 @@ export class ConnectEngine {
           if (e.area === 'working_hours') void this.refreshWorkingHours().catch(() => undefined);
           if (e.area === 'call_background')
             void this.refreshCallBackground().catch(() => undefined);
+          if (e.area === 'call_sounds') void this.refreshCallSounds().catch(() => undefined);
         }),
         this.realtime.events.on('minutes', (e) => void this.receiveMinutes(e)),
         this.realtime.events.on('transcript', (e) => void this.receiveTranscript(e.attachmentId)),
@@ -1787,6 +1794,12 @@ export class ConnectEngine {
       case 'callbg.appearance':
         await this.saveCallBackground(await this.api.setCallAppearance(i.appearance));
         break;
+      case 'callsounds.set':
+        await this.store.setSetting(
+          CALL_SOUNDS_KEY,
+          JSON.stringify(await this.api.setCallSounds(i.prefs)),
+        );
+        break;
       case 'hours.set':
         await this.store.setSetting(
           HOURS_KEY,
@@ -1928,6 +1941,8 @@ export class ConnectEngine {
     if (i.kind === 'theme.set') void this.emitChatTheme();
     if (i.kind === 'appearance.set') void this.emitAppearance();
     if (i.kind.startsWith('callbg.')) void this.emitCallBackground();
+    if (i.kind === 'callsounds.set')
+      void this.getCallSounds().then((p) => this.events.emit('callSounds', p));
     if (i.kind === 'transcript.update')
       // Saved or refused (someone corrected the same line): show the server's copy either way.
       void this.refreshTranscript(i.attachmentId).catch(() =>
@@ -1982,6 +1997,7 @@ export class ConnectEngine {
           this.refreshMessageEditing(),
           this.refreshGreetingPolicy(),
           this.refreshCallBackground(),
+          this.refreshCallSounds(),
           this.refreshInbox(null),
         ]);
         this.events.emit('work', { kind: 'task' });
@@ -3214,6 +3230,40 @@ export class ConnectEngine {
   private async saveTranscript(t: AiTranscript): Promise<void> {
     await this.store.setSetting(transcriptKey(t.attachmentId), JSON.stringify(t));
     this.events.emit('transcript', { attachmentId: t.attachmentId });
+  }
+
+  // ------------------------------------------------------------ call sounds
+
+  /** My ringtones and call sound settings: the saved copy with changes not sent yet on top. */
+  async getCallSounds(): Promise<CallSoundPrefs> {
+    const pending = await this.store.work.pendingCallSounds();
+    if (pending) return pending;
+    const raw = await this.store.getSetting(CALL_SOUNDS_KEY);
+    const ok = raw ? CallSoundPrefsSchema.safeParse(JSON.parse(raw)) : null;
+    return ok?.success ? ok.data : DEFAULT_CALL_SOUND_PREFS;
+  }
+
+  /** Saves my call sounds. Works offline and follows me to every device. */
+  async setCallSounds(prefs: CallSoundPrefs): Promise<void> {
+    if (this.session.state === 'demo')
+      await this.store.setSetting(CALL_SOUNDS_KEY, JSON.stringify(prefs));
+    else await this.queue({ kind: 'callsounds.set', prefs });
+    this.events.emit('callSounds', await this.getCallSounds());
+  }
+
+  /** "Test calls": the server's checks of the call setup (needs a connection). */
+  callDiagnostics() {
+    return this.api.callDiagnostics();
+  }
+
+  /** A private test room on the call server, for the connection test from this phone. */
+  callDiagnosticSession() {
+    return this.api.callDiagnosticSession();
+  }
+
+  private async refreshCallSounds(): Promise<void> {
+    await this.store.setSetting(CALL_SOUNDS_KEY, JSON.stringify(await this.api.getCallSounds()));
+    this.events.emit('callSounds', await this.getCallSounds());
   }
 
   // ------------------------------------------------------------ call background

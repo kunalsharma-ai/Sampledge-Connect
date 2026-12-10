@@ -10,6 +10,7 @@ import {
 } from 'livekit-client';
 import {
   JITSI_PRESENCE_EVERY_SECONDS,
+  explainCallConnectFailure,
   type Call,
   type CallJoin,
   type CallJoinResponse,
@@ -21,6 +22,7 @@ import { ApiFailure, apiRequest, postCaptionClip } from './api';
 import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
 import { deviceOptions } from './call-devices';
+import { CallSoundsProvider } from './call-sounds';
 
 /** The call this tab is in: the server's record plus the live SFU room. */
 export interface CurrentCall {
@@ -50,6 +52,9 @@ interface CallsContextValue {
   /** Live calls by conversation id (for "Join" banners). */
   live: Map<string, Call>;
   incoming: CallRingingEvent | null;
+  /** A call that rang here and nobody answered (shown as a "Missed call" notice). */
+  missed: CallRingingEvent | null;
+  clearMissed(): void;
   current: CurrentCall | null;
   /** The Jitsi Meet call this tab is in (instead of `current`), if any. */
   jitsi: JitsiCall | null;
@@ -96,6 +101,16 @@ function messageOf(e: unknown): string {
   return 'Something went wrong with the call.';
 }
 
+/** Why a call couldn't connect, in plain words (shared with the phone app). */
+export function explainConnectFailure(e: unknown, url: string): string {
+  return explainCallConnectFailure(
+    e instanceof Error ? e.message : String(e),
+    url,
+    typeof location !== 'undefined' && location.protocol === 'https:',
+    'Settings → Calls and ringtones → Test calls',
+  );
+}
+
 /**
  * Owns calling for the signed-in user: the deployment's call config, live calls in their
  * conversations, incoming rings, and at most one SFU connection per tab.
@@ -107,6 +122,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = React.useState<CallsConfig | null>(null);
   const [live, setLive] = React.useState<Map<string, Call>>(new Map());
   const [incoming, setIncoming] = React.useState<CallRingingEvent | null>(null);
+  const [missed, setMissed] = React.useState<CallRingingEvent | null>(null);
   const [current, setCurrent] = React.useState<CurrentCall | null>(null);
   const [jitsi, setJitsi] = React.useState<JitsiCall | null>(null);
   const jitsiRef = React.useRef<JitsiCall | null>(null);
@@ -246,10 +262,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {
         await disconnectRoom();
         void req('POST', `/v1/calls/${res.call.callId}/leave`).catch(() => undefined);
-        throw new Error(
-          "Couldn't reach the media server. Check that it's running and reachable from this network.",
-          { cause: e },
-        );
+        throw new Error(explainConnectFailure(e, res.join.url), { cause: e });
       }
       // Media is best-effort: a call without a camera (or a blocked mic) still works for listening.
       try {
@@ -363,6 +376,9 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         }
         setIncoming((i) => {
           if (!i || i.call.callId !== e.call.callId) return i;
+          const mineNow = e.call.participants.find((p) => p.userId === me);
+          if (mineNow?.state === 'missed' || (e.type === 'ended' && mineNow?.state === 'ringing'))
+            setMissed(i);
           if (e.type === 'ended') return null;
           // Answered or declined on another of my devices: stop ringing here.
           const mine = e.call.participants.find((p) => p.userId === me);
@@ -376,7 +392,13 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (!incoming) return;
     const ms = Date.parse(incoming.expiresAt) - Date.now();
-    const t = setTimeout(() => setIncoming(null), Math.max(0, ms));
+    const t = setTimeout(
+      () => {
+        setMissed(incoming);
+        setIncoming(null);
+      },
+      Math.max(0, ms),
+    );
     return () => clearTimeout(t);
   }, [incoming]);
 
@@ -473,6 +495,8 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     config,
     live,
     incoming,
+    missed,
+    clearMissed: () => setMissed(null),
     current,
     jitsi,
     inCall: current?.call ?? jitsi?.call ?? null,
@@ -495,7 +519,11 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     decideGuest,
     transcribeCaption,
   };
-  return <CallsContext.Provider value={value}>{children}</CallsContext.Provider>;
+  return (
+    <CallsContext.Provider value={value}>
+      <CallSoundsProvider>{children}</CallSoundsProvider>
+    </CallsContext.Provider>
+  );
 }
 
 export function handRaisedAt(p: Participant): number | null {
