@@ -382,42 +382,44 @@ export function RichProfileView({
               ))}
             </View>
           ) : null}
-          <View style={styles.actions}>
-            {onMessage && canTalk ? (
-              <Button
-                title="Message"
-                icon="chatbubble-ellipses-outline"
-                busy={messageBusy}
-                onPress={onMessage}
-                style={{ flexGrow: 1 }}
-              />
-            ) : null}
-            {onCall && canTalk
-              ? iconBtn(
-                  'call-outline',
-                  `Voice call ${first}`,
-                  () => onCall('audio'),
-                  'profile-voice-call',
-                )
-              : null}
-            {onCall && canTalk
-              ? iconBtn(
-                  'videocam-outline',
-                  `Video call ${first}`,
-                  () => onCall('video'),
-                  'profile-video-call',
-                )
-              : null}
-            {actions}
-            {onShare
-              ? iconBtn(
-                  p.isSelf ? 'qr-code-outline' : 'share-social-outline',
-                  'Share profile',
-                  onShare,
-                  'profile-share',
-                )
-              : null}
-          </View>
+          {canTalk || actions || onShare ? (
+            <View style={styles.actions}>
+              {onMessage && canTalk ? (
+                <Button
+                  title="Message"
+                  icon="chatbubble-ellipses-outline"
+                  busy={messageBusy}
+                  onPress={onMessage}
+                  style={{ flexGrow: 1 }}
+                />
+              ) : null}
+              {onCall && canTalk
+                ? iconBtn(
+                    'call-outline',
+                    `Voice call ${first}`,
+                    () => onCall('audio'),
+                    'profile-voice-call',
+                  )
+                : null}
+              {onCall && canTalk
+                ? iconBtn(
+                    'videocam-outline',
+                    `Video call ${first}`,
+                    () => onCall('video'),
+                    'profile-video-call',
+                  )
+                : null}
+              {actions}
+              {onShare
+                ? iconBtn(
+                    p.isSelf ? 'qr-code-outline' : 'share-social-outline',
+                    'Share profile',
+                    onShare,
+                    'profile-share',
+                  )
+                : null}
+            </View>
+          ) : null}
           {p.socials.length && !p.limited ? (
             <View style={styles.socialStrip} testID="profile-social-strip">
               {p.socials.map((x, i) => {
