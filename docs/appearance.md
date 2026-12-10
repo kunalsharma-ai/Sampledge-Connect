@@ -6,7 +6,7 @@ section, search, a one-tap light/dark toggle, the colour palette picker and the 
 
 ## Palettes and modes
 
-Six palettes, each with a dark and a light theme (`PALETTES` in `@sampledge/design-tokens`):
+Palettes, each with a dark and a light theme (`PALETTES` in `@sampledge/design-tokens`; 22 in total, the first six below):
 
 | Palette  | Dark               | Light               |
 | -------- | ------------------ | ------------------- |
@@ -21,12 +21,33 @@ Mode is light, dark or system (follows the device and switches live). The organi
 theme shows as an extra "brand" palette; when an owner enforces it, the switcher is locked.
 All themes pass the WCAG AA checks in `themes.test.ts`.
 
+## Appearance & Personalisation settings
+
+Settings → Appearance & Personalisation (web studio; phone More → Appearance & Personalisation):
+
+- **Light, dark & automatic:** light, dark, system, or a schedule (`schedule: { light, dark }` as HH:MM; wins over mode while set).
+- **Theme gallery:** 16 presets (`APPEARANCE_PRESETS`: SampConnect Original, Ocean Blue, Midnight Black, Royal Purple, Emerald Green, Sunset Orange, Rose Pink, Minimal Grey, Premium Gold, Cyber Neon, Professional Corporate, Soft Pastel...), each with preview, palette, light/dark tag and Apply.
+- **Colour schemes:** all 22 palettes. **Your own colours:** primary and secondary (palette `custom`), contrast corrected.
+- **Text, density & bubbles:** text size (S/M/L/XL), comfortable/compact, bubble style (classic, rounded, soft shadow, square), corners, sidebar style (web).
+- **Animations & effects:** follow the device, on, or reduced; background effects on/off.
+- **Reset** puts everything back.
+
+The web applies these without a reload as attributes on `<html>` (`data-density`, `data-bubblestyle`, `data-corners`, `data-motion`, `data-sidebar`, `data-effects`) and a root font size. The phone applies text size in `Text`, bubble shapes in `MessageBubble`, reduced motion in `ThemeProvider`.
+
+## App icon
+
+24 variations of the official logo (`APP_ICONS` in contracts, artwork `appIconSvg` in design-tokens): Original, Dark, White, Black, Minimal, Blue, Purple, Green, Teal, Red, Pink, Orange, Sunset, Ocean, Aurora, Pastel, Gold, Silver, Rose gold, 3D, Neon, Glass, Corporate, Carbon. The choice is saved as `appearance.appIcon`.
+
+- **iPhone and Android:** real icon switching with `expo-alternate-app-icons` (23 alternate icons in `app.json`, PNGs in `apps/mobile/assets/app-icons`). Needs a new native build (EAS/Xcode/Android Studio). iOS shows a short system message; some Android launchers take a moment. Each phone changes its icon when you pick it on that phone; the screen offers your account's icon with one tap.
+- **Web:** the tab icon, apple-touch-icon and install manifest (`/app-manifest/<id>`) change at once. An already installed web app keeps its icon until the browser refreshes it. Browsers can't change desktop or dock icons.
+- Regenerate the PNGs after changing the artwork: `node scripts/generate-app-icons.mjs` (needs Playwright; uses sharp when found).
+
 ## Sync
 
 The choice is applied on the device at once, queued offline, and saved to the account:
 
-- `GET /v1/me/appearance` → `{ appearance: { palette, mode } | null }` (null until chosen)
-- `PUT /v1/me/appearance` with `{ palette, mode }` (replaces the whole value)
+- `GET /v1/me/appearance` → `{ appearance: { palette, mode, ...optional settings } | null }` (null until chosen)
+- `PUT /v1/me/appearance` with any of the fields: merged into the saved value; `null` clears a setting
 - Socket `appearance:changed` to all of the person's devices.
 
 Web keeps the resolved theme in `localStorage` (`sampledge.theme`, plus `sampledge.themeMode`

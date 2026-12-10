@@ -62,6 +62,7 @@ export function LookTile({
   onPress,
   onLongPress,
   role = 'radio',
+  fill,
 }: {
   look: ChatLook;
   name: string;
@@ -73,6 +74,8 @@ export function LookTile({
   onPress: () => void;
   onLongPress?: () => void;
   role?: 'radio' | 'checkbox';
+  /** Fill the parent instead of taking half a row. */
+  fill?: boolean;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;

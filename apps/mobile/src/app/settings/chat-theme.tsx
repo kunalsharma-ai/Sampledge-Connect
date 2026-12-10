@@ -1055,8 +1055,9 @@ function MineTab({
         const id = `my:${t.id}` as ChatThemeChoice;
         return (
           <View key={t.id} style={{ width: '48%', gap: 6 }}>
-            <View style={{ flexDirection: 'row' }}>
+            <View>
               <LookTile
+                fill
                 look={lookFor(id)}
                 name={t.name}
                 selected={selected === id}
