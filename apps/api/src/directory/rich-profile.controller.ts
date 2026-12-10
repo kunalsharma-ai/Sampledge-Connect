@@ -30,6 +30,7 @@ import type { NetworkProfileDoc, UserAvatarDoc, UserDoc } from '../database/docu
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NetworkService } from '../network/network.service.js';
+import { DiscoveryIndexer } from '../network/discovery-index.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
 export function sniffImage(b: Buffer): UserAvatarDoc['mimeType'] | null {
@@ -72,6 +73,7 @@ export class RichProfileController {
     private readonly realtime: RealtimePublisher,
     private readonly networkTenant: NetworkTenant,
     private readonly network: NetworkService,
+    private readonly indexer: DiscoveryIndexer,
   ) {}
 
   private async inNetwork(ctx: TenantContext) {
@@ -385,6 +387,9 @@ export class RichProfileController {
   }
 
   private async changed(ctx: TenantContext, network: boolean, fields: string[]) {
+    // People search reads what this person shares (docs/discovery.md).
+    if (network) await this.indexer.reindex(ctx.userId);
+    else void this.indexer.reindexHome(ctx.tenantId, ctx.userId);
     if (network) {
       const conns = await this.db
         .for(ctx.tenantId)

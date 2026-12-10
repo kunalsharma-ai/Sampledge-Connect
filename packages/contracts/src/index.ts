@@ -66,3 +66,4 @@ export * from './welcome.js';
 export * from './language.js';
 export * from './celebrations.js';
 export * from './chat-spaces.js';
+export * from './discovery.js';

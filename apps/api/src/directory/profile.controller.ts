@@ -28,6 +28,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import type { UserAvatarDoc } from '../database/documents.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkService } from '../network/network.service.js';
+import { DiscoveryIndexer } from '../network/discovery-index.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
 function sniff(b: Buffer): UserAvatarDoc['mimeType'] | null {
@@ -56,6 +57,7 @@ export class ProfileController {
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
     private readonly network: NetworkService,
+    private readonly indexer: DiscoveryIndexer,
   ) {}
 
   /** The SampConnect Network profile shows this photo too (issue #143). Best effort. */
@@ -74,6 +76,9 @@ export class ProfileController {
   }
 
   private changed(ctx: TenantContext, fields: string[]) {
+    // Title and department show in people search for listed members (docs/discovery.md).
+    void this.indexer.reindexHome(ctx.tenantId, ctx.userId).catch(() => undefined);
+    void this.indexer.reindex(ctx.userId);
     this.realtime.toTenant(ctx.tenantId, 'directory:updated', { userId: ctx.userId });
     void this.audit.record({
       tenantId: ctx.tenantId,

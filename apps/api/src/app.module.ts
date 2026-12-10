@@ -168,6 +168,9 @@ import { PostsController } from './posts/posts.controller.js';
 import { ContentPolicyController } from './posts/content-policy.controller.js';
 import { ContentPolicyService } from './posts/content-policy.service.js';
 import { ModerationService } from './network/moderation.service.js';
+import { DiscoveryIndexer } from './network/discovery-index.js';
+import { DiscoveryService } from './network/discovery.service.js';
+import { ProspectsService } from './network/prospects.service.js';
 import { StatusService } from './network/status.service.js';
 import { CommunitiesService } from './network/communities.service.js';
 import {
@@ -353,6 +356,9 @@ export class AppModule {
         StatusService,
         CommunitiesService,
         ModerationService,
+        DiscoveryIndexer,
+        DiscoveryService,
+        ProspectsService,
         MinutesService,
         { provide: AI_SETTINGS_SOURCE, useValue: new SwappableSettingsSource() },
         PushProviders,

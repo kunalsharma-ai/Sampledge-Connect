@@ -359,6 +359,8 @@ export const ExperienceSchema = z
     company: req(100),
     employmentType: z.enum(EMPLOYMENT_TYPES).nullable(),
     location: opt(100),
+    /** Team or department, e.g. "Marketing" (people search filters by it). */
+    department: opt(100).optional(),
     workplace: z.enum(WORKPLACE_TYPES).nullable(),
     start: MonthYearSchema,
     /** null: you work here now. */
@@ -424,6 +426,67 @@ const uniqueText = (max: number, n: number) =>
     .max(n)
     .transform((a) => [...new Map(a.map((x) => [x.toLowerCase(), x])).values()]);
 
+/**
+ * Industries people pick from (LinkedIn style), used by people search and "People you may
+ * know". Anything else can be typed in.
+ */
+export const INDUSTRIES = [
+  'Accounting',
+  'Advertising and Marketing',
+  'Agriculture',
+  'Architecture and Planning',
+  'Automotive',
+  'Aviation and Aerospace',
+  'Banking',
+  'Biotechnology',
+  'Chemicals',
+  'Construction',
+  'Consulting',
+  'Consumer Goods',
+  'Design',
+  'E-commerce',
+  'Education',
+  'Energy and Utilities',
+  'Entertainment and Media',
+  'Financial Services',
+  'Fintech',
+  'Food and Beverages',
+  'Government',
+  'Healthcare',
+  'Hospitality and Travel',
+  'Human Resources',
+  'Information Technology',
+  'Insurance',
+  'Legal',
+  'Logistics and Supply Chain',
+  'Manufacturing',
+  'Market Research',
+  'Mining and Metals',
+  'Non-profit',
+  'Pharmaceuticals',
+  'Real Estate',
+  'Retail',
+  'Software',
+  'Sports and Fitness',
+  'Telecommunications',
+  'Textiles and Apparel',
+] as const;
+
+/** Where you are, structured so people can filter by country, state and city. */
+export const PlaceSchema = z.object({
+  /** ISO 3166-1 alpha-2, e.g. "IN". */
+  country: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/, 'Pick a country')
+    .nullable(),
+  /** State, province or region. */
+  region: opt(80),
+  city: opt(80),
+});
+export type Place = z.infer<typeof PlaceSchema>;
+
 /** Everything beyond the basics: Instagram, LinkedIn and Facebook style sections. */
 export interface ProfileSections {
   category: string | null;
@@ -439,6 +502,10 @@ export interface ProfileSections {
   certifications: Certification[];
   featured: Featured[];
   openToWork: OpenToWork | null;
+  /** Country, state and city (privacy: location). */
+  place: Place | null;
+  /** Your industry, from INDUSTRIES or typed (privacy: work). */
+  industry: string | null;
 }
 
 export const EMPTY_PROFILE_SECTIONS: ProfileSections = {
@@ -455,6 +522,8 @@ export const EMPTY_PROFILE_SECTIONS: ProfileSections = {
   certifications: [],
   featured: [],
   openToWork: null,
+  place: null,
+  industry: null,
 };
 
 /** Which privacy part each section belongs to. */
@@ -472,6 +541,8 @@ export const SECTION_FIELD: Record<keyof ProfileSections, ProfileField> = {
   certifications: 'work',
   featured: 'work',
   openToWork: 'work',
+  place: 'location',
+  industry: 'work',
 };
 
 /** Experience newest first: current roles, then by end and start date. */
@@ -600,6 +671,8 @@ export const UpdateRichProfileSchema = z
     certifications: z.array(CertificationSchema).max(30).optional(),
     featured: z.array(FeaturedSchema).max(6).optional(),
     openToWork: OpenToWorkSchema.nullable().optional(),
+    place: PlaceSchema.nullable().optional(),
+    industry: opt(80).optional(),
     privacy: ProfilePrivacySchema.partial().optional(),
     visibility: ProfileVisibilitySchema.partial().optional(),
   })
@@ -672,6 +745,7 @@ export function sectionsPatch(
     certifications: (v) => v.filter((c) => c.name.trim()),
     featured: (v) => v.filter((f) => f.title.trim() || f.url.trim()),
     openToWork: (v) => (v && (v.enabled || v.roles.length) ? v : null),
+    place: (v) => (v && (v.country || v.region?.trim() || v.city?.trim()) ? v : null),
   };
   for (const k of Object.keys(draft) as (keyof ProfileSections)[]) {
     if (JSON.stringify(draft[k]) === JSON.stringify(saved[k])) continue;
@@ -691,6 +765,8 @@ const SECTION_NAMES: Record<string, string> = {
   skills: 'Skills',
   interests: 'Interests',
   openToWork: 'Open to work',
+  place: 'Location',
+  industry: 'Industry',
 };
 
 /** Why a sections patch would be refused, in words, or null when it is fine. */
