@@ -91,6 +91,8 @@ export interface ModuleDef {
    * Recordings inside Files, Billing inside Workspace admin...). The menu highlights the parent.
    */
   parent?: ModuleId;
+  /** The entry's own tab name when it has tabs (e.g. "Overview" for Workspace admin). */
+  tabLabel?: string;
 }
 
 /**
@@ -112,10 +114,16 @@ export const MODULES: ModuleDef[] = [
   { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true },
   { id: 'files', label: 'Files', icon: FolderOpen, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
-  { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
+  { id: 'insights', label: 'Insights', tabLabel: 'Your insights', icon: TrendingUp, built: true },
   { id: 'ai', label: 'AI Assistant', icon: Bot, built: true, ownerOnly: true },
-  { id: 'admin', label: 'Workspace admin', icon: ShieldCheck, built: true, ownerOnly: true },
-  { id: 'platform', label: 'Super admin', icon: Crown, built: true, platformOnly: true },
+  {
+    id: 'admin',
+    label: 'Workspace admin',
+    tabLabel: 'Overview',
+    icon: ShieldCheck,
+    built: true,
+    ownerOnly: true,
+  },
   // Tabs of the entries above.
   {
     id: 'content',
@@ -169,6 +177,16 @@ export const MODULES: ModuleDef[] = [
     parent: 'admin',
   },
   // Reached from the account menu or the header, not listed.
+  // The SampConnect console (Super admin) is its own app at its own address, never part of a
+  // workspace menu (Kunal 2026-12-10); this id only keeps old links working until it moves.
+  {
+    id: 'platform',
+    label: 'Super admin',
+    icon: Crown,
+    built: true,
+    platformOnly: true,
+    hidden: true,
+  },
   { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
   { id: 'notifications', label: 'Notifications', icon: Bell, built: true, hidden: true },

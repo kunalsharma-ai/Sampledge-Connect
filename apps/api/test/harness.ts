@@ -3,6 +3,9 @@ import type { INestApplication } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
 import { io, type Socket } from 'socket.io-client';
 import {
+  DEFAULT_TENANT_POLICY,
+  TENANT_PERMISSIONS,
+  TENANT_ROLES,
   socketTarget,
   uuidv7,
   type ClientToServerEvents,
@@ -16,6 +19,7 @@ export interface Harness {
   app: INestApplication;
   url: string;
   dbName: string;
+  mongoUrl: string;
   close(drop?: boolean): Promise<void>;
 }
 
@@ -42,6 +46,7 @@ export async function startHarness(
     app,
     url,
     dbName,
+    mongoUrl: cfg.MONGO_URL,
     async close(drop = true) {
       await app.close();
       if (!drop) return;
@@ -50,6 +55,32 @@ export async function startHarness(
       await c.close();
     },
   };
+}
+
+/**
+ * The AI assistant is the workspace owner's by default ('ai.use'). Tests that exercise it as
+ * members grant it to every role, as a super admin can in Permissions. Call before any sign-in.
+ */
+export async function letEveryoneUseAi(h: Harness) {
+  const c = await MongoClient.connect(h.mongoUrl);
+  const policy = Object.fromEntries(
+    TENANT_ROLES.map((r) => [r, [...DEFAULT_TENANT_POLICY[r], 'ai.use']]),
+  );
+  await c
+    .db(h.dbName)
+    .collection<{ _id: string }>('platform_settings')
+    .updateOne(
+      { _id: 'permissions' },
+      {
+        $set: {
+          policy: { ...policy, _known: [...TENANT_PERMISSIONS] },
+          updatedAt: new Date(),
+          updatedBy: null,
+        },
+      },
+      { upsert: true },
+    );
+  await c.close();
 }
 
 export async function api<T = unknown>(

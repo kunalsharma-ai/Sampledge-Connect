@@ -43,7 +43,7 @@ export function SectionTabs({
             )}
           >
             <Icon className={cn('size-4', on && 'text-accent')} aria-hidden />
-            {t(m.label)}
+            {t(m.tabLabel ?? m.label)}
             {on ? (
               <motion.span
                 layoutId="section-tab-underline"

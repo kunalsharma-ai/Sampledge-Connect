@@ -99,7 +99,8 @@ Client Inbox, manage everyone's tasks). Members and guests see only what they us
   reaches one (an old link, an event) back to Home.
 - Phone: admin screens and the assistant render `OwnerOnly` (`apps/mobile/src/components/OwnerOnly.tsx`)
   for anyone else, and their tiles and More rows are hidden.
-- SampConnect's console admins keep every platform control in Super admin.
+- SampConnect's console (Super admin) is a separate app at its own address, never an entry in a
+  workspace menu. Console admins keep every platform control there.
 
 ## Adding a feature
 
