@@ -46,6 +46,19 @@ import type { SqlDriver, SqlExecutor } from './driver';
  * unique link plays that part), and everything else sets a state (pinned, saved, my vote,
  * status...) rather than toggling it.
  */
+/** A photo, video, audio clip or document picked for a post, kept on the device until sent. */
+export interface PostMediaLocal {
+  localUri: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  durationMs?: number;
+  width?: number;
+  height?: number;
+  alt?: string;
+  caption?: string;
+}
+
 export type ActionInput =
   | { kind: 'pin'; messageId: string; conversationId: string; pinned: boolean }
   | { kind: 'bookmark'; messageId: string; conversationId: string; saved: boolean }
@@ -144,6 +157,12 @@ export type ActionInput =
        * into `body.attachmentId` (status updates).
        */
       media?: { localUri: string; fileName: string; mimeType: string; sizeBytes: number };
+      /**
+       * Posts: files kept in app storage until sent. They upload in order and go into
+       * `body.media` (after any already-uploaded `body.media`), the cover into `body.coverId`.
+       */
+      postMedia?: PostMediaLocal[];
+      postCover?: PostMediaLocal;
     }
   /**
    * Client Inbox (`inboxId` is the inbox conversation). Replies and notes carry the client id

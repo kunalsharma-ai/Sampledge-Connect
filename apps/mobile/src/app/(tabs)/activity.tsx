@@ -78,6 +78,11 @@ export default function Activity() {
 
   const open = (n: LocalNotification) => {
     if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
+    // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
+    if (n.postId)
+      return n.kind === 'post_failed'
+        ? router.push('/content')
+        : router.push({ pathname: '/posts/[id]', params: { id: n.postId } });
     // Network requests, accepts and follows have no conversation: open People instead.
     if (!n.conversationId)
       return router.push({

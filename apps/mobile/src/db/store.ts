@@ -2095,6 +2095,7 @@ interface NotificationRow {
   actor_id: string;
   actor_name?: string | null;
   actor_avatar_url?: string | null;
+  post_id?: string | null;
   preview: string;
   created_at: string;
   read_at: string | null;
@@ -2109,6 +2110,7 @@ const fromNotificationRow = (r: NotificationRow): LocalNotification => ({
   actorId: r.actor_id,
   actorName: r.actor_name ?? null,
   actorAvatarUrl: r.actor_avatar_url ?? null,
+  postId: r.post_id ?? null,
   preview: r.preview,
   createdAt: r.created_at,
   readAt: r.read_at,
@@ -2117,8 +2119,8 @@ const fromNotificationRow = (r: NotificationRow): LocalNotification => ({
 async function insertNotification(tx: SqlExecutor, n: ServerNotification): Promise<number> {
   return (
     await tx.run(
-      `INSERT OR IGNORE INTO notifications (notification_id, kind, conversation_id, message_id, actor_id, actor_name, actor_avatar_url, preview, created_at, read_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR IGNORE INTO notifications (notification_id, kind, conversation_id, message_id, actor_id, actor_name, actor_avatar_url, post_id, preview, created_at, read_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         n.notificationId,
         n.kind,
@@ -2127,6 +2129,7 @@ async function insertNotification(tx: SqlExecutor, n: ServerNotification): Promi
         n.actorId,
         n.actorName ?? null,
         n.actorAvatarUrl ?? null,
+        n.postId ?? null,
         n.preview,
         n.createdAt,
         n.readAt ?? null,

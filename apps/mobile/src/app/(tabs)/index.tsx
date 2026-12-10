@@ -257,7 +257,9 @@ function Home() {
                   key={n.notificationId}
                   onPress={() => {
                     void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
-                    if (n.conversationId) openConversation(n.conversationId, n.messageId);
+                    if (n.postId)
+                      router.push({ pathname: '/posts/[id]', params: { id: n.postId } });
+                    else if (n.conversationId) openConversation(n.conversationId, n.messageId);
                     else router.push('/activity');
                   }}
                   accessibilityRole="button"

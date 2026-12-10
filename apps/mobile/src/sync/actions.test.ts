@@ -529,6 +529,10 @@ async function setup(opts: { network?: boolean } = {}) {
       step(`uploadStatusMedia ${meta.fileName} ${localUri}`);
       return 'att-1';
     },
+    uploadPostMedia: async (meta: { fileName: string }, localUri: string) => {
+      step(`uploadPostMedia ${meta.fileName} ${localUri}`);
+      return `post-${meta.fileName}`;
+    },
     network: async (method: string, path: string, body?: { toUserId?: string }) => {
       step(`net ${method} ${path}`);
       const n = server.net;
@@ -542,6 +546,10 @@ async function setup(opts: { network?: boolean } = {}) {
         return { requestId: `r${n.requests.length}` };
       }
       if (path === '/v1/network/statuses' && method === 'POST') {
+        n.statuses.push(body as Record<string, unknown>);
+        return {};
+      }
+      if (path === '/v1/network/posts' && method === 'POST') {
         n.statuses.push(body as Record<string, unknown>);
         return {};
       }
@@ -1688,6 +1696,41 @@ describe('SampConnect Network offline', () => {
     expect(t.server.net.statuses).toEqual([
       { clientStatusId: 's1', kind: 'image', text: 'Expo day', attachmentId: 'att-1' },
     ]);
+    expect(await t.engine.netPending()).toEqual([]);
+  });
+
+  it('a post made offline uploads its files in order, then posts once', async () => {
+    const t = await setup({ network: true });
+    t.setDown(true);
+    const file = (n: string) => ({
+      localUri: `file:///${n}`,
+      fileName: n,
+      mimeType: 'image/jpeg',
+      sizeBytes: 10,
+      caption: `cap ${n}`,
+    });
+    await t.engine.netAct({
+      method: 'POST',
+      path: '/v1/network/posts',
+      body: { clientPostId: 'p1', format: 'carousel', text: 'Swipe' },
+      label: 'New carousel',
+      scopes: ['posts'],
+      postMedia: [file('a.jpg'), file('b.jpg')],
+    });
+    expect((await t.engine.netPending())[0]?.postMedia).toHaveLength(2);
+    t.calls.length = 0;
+    await t.online();
+    expect(t.calls.filter((c) => c.startsWith('upload') || c.startsWith('net POST'))).toEqual([
+      'uploadPostMedia a.jpg file:///a.jpg',
+      'uploadPostMedia b.jpg file:///b.jpg',
+      'net POST /v1/network/posts',
+    ]);
+    expect(t.server.net.statuses.at(-1)).toMatchObject({
+      media: [
+        { attachmentId: 'post-a.jpg', alt: '', caption: 'cap a.jpg' },
+        { attachmentId: 'post-b.jpg', alt: '', caption: 'cap b.jpg' },
+      ],
+    });
     expect(await t.engine.netPending()).toEqual([]);
   });
 });

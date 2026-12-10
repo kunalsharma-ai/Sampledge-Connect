@@ -255,6 +255,10 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
       ALTER TABLE notifications ADD COLUMN actor_avatar_url TEXT;
     `);
   },
+  // Next free number: post notifications (likes, comments, reposts...) open the post.
+  async (tx) => {
+    await tx.exec('ALTER TABLE notifications ADD COLUMN post_id TEXT;');
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

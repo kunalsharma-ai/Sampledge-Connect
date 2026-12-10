@@ -397,14 +397,20 @@ export function PostCard({
             <span className="ml-auto flex gap-3">
               {post.counts.comments ? (
                 <button onClick={() => setShowComments(true)} className="hover:underline">
-                  {compactCount(post.counts.comments)} comments
+                  {compactCount(post.counts.comments)}{' '}
+                  {post.counts.comments === 1 ? 'comment' : 'comments'}
                 </button>
               ) : null}
               {post.counts.reposts + post.counts.quotes ? (
-                <span>{compactCount(post.counts.reposts + post.counts.quotes)} reposts</span>
+                <span>
+                  {compactCount(post.counts.reposts + post.counts.quotes)}{' '}
+                  {post.counts.reposts + post.counts.quotes === 1 ? 'repost' : 'reposts'}
+                </span>
               ) : null}
               {post.mine && post.counts.saves ? (
-                <span>{compactCount(post.counts.saves)} saves</span>
+                <span>
+                  {compactCount(post.counts.saves)} {post.counts.saves === 1 ? 'save' : 'saves'}
+                </span>
               ) : null}
             </span>
           </div>

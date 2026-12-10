@@ -194,6 +194,11 @@ export interface StatusMediaMeta {
   mimeType: string;
   sizeBytes: number;
 }
+export interface PostMediaMeta extends StatusMediaMeta {
+  durationMs?: number;
+  width?: number;
+  height?: number;
+}
 export type NetworkMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface DeviceRegistration {
   deviceId: string;
@@ -221,6 +226,8 @@ export interface ApiTransport {
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
   uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string>;
+  /** Uploads a post's photo, video, audio or document (works from a work session too). */
+  uploadPostMedia(meta: PostMediaMeta, localUri: string): Promise<string>;
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck>;
   sync(req: SyncRequest): Promise<SyncResponse>;
   ackReceipt(req: AckReceiptRequest): Promise<Receipt>;
@@ -582,6 +589,17 @@ export class HttpTransport implements ApiTransport {
     await this.request(
       'POST',
       `/v1/uploads/${encodeURIComponent(ticket.uploadId)}/complete`,
+      undefined,
+    );
+    return ticket.uploadId;
+  }
+
+  async uploadPostMedia(meta: PostMediaMeta, localUri: string): Promise<string> {
+    const ticket = await this.request<UploadTicket>('POST', '/v1/network/posts/uploads', meta);
+    await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
+    await this.request(
+      'POST',
+      `/v1/network/posts/uploads/${encodeURIComponent(ticket.uploadId)}/complete`,
       undefined,
     );
     return ticket.uploadId;
@@ -1587,6 +1605,7 @@ export class NoServerTransport implements ApiTransport {
   inbox = async <T>(): Promise<T> => this.fail();
   support = async <T>(): Promise<T> => this.fail();
   uploadStatusMedia = async (): Promise<string> => this.fail();
+  uploadPostMedia = async (): Promise<string> => this.fail();
   sendMessage = async (): Promise<SendMessageAck> => this.fail();
   sync = async (): Promise<SyncResponse> => this.fail();
   ackReceipt = async (): Promise<Receipt> => this.fail();
@@ -1757,6 +1776,9 @@ export function withAbsoluteMedia<T>(value: T, baseUrl: string): T {
         out[k] = { ...m, url: m.url.startsWith('/') ? apiUrl(baseUrl, m.url) : m.url };
       } else if ((k === 'avatarUrl' || k === 'actorAvatarUrl') && typeof x === 'string')
         out[k] = x.startsWith('/') ? apiUrl(baseUrl, x) : x;
+      // Post files (media[], cover, download links): signed API paths.
+      else if (k === 'url' && typeof x === 'string' && x.startsWith('/v1/'))
+        out[k] = apiUrl(baseUrl, x);
       else out[k] = walk(x);
     }
     return out;
