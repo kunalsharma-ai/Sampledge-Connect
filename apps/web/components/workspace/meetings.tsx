@@ -76,6 +76,7 @@ import {
 import { avatarOf, avatarUrl, nameOf } from './helpers';
 import { MeetingAiSummary } from './ai-summary-card';
 import { RepeatPicker } from './repeat-picker';
+import { MeetingGuestLinkCard } from './meeting-guest-link';
 import { BookingPagesDialog } from './booking-pages';
 import { FeatureHelp } from '../feature-help';
 
@@ -724,6 +725,8 @@ export function MeetingDetails({
             ))}
           </ul>
         </div>
+
+        <MeetingGuestLinkCard meeting={m} online={online} />
 
         <GuestsSection meeting={m} organizer={organizer} online={online} onChanged={onChanged} />
 

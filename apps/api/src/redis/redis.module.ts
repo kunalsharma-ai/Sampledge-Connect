@@ -28,6 +28,9 @@ const POLICIES = {
   ai: { points: 40, duration: 60 },
   /** Public guest join page: it polls every few seconds; allows a few guests behind one NAT. */
   guest_link: { points: 240, duration: 60 },
+  /** Guest link one-time codes: emails per address and link, and per IP (no inbox flooding). */
+  guest_code_email: { points: 5, duration: 3600 },
+  guest_code_ip: { points: 30, duration: 3600 },
   /** Inbound provider webhooks, per connector. Providers burst; this stops floods, not traffic. */
   connector_webhook: { points: 1200, duration: 60 },
   inbox_reply: { points: 60, duration: 60 },

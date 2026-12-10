@@ -558,6 +558,8 @@ export interface MeetingDoc extends TenantOwned {
   messageId: string | null;
   /** External guests invited by email. */
   guests?: MeetingGuestDoc[];
+  /** The meeting's shareable guest link (one-off meetings; a series keeps it on the series). */
+  guestLink?: MeetingGuestLinkDoc;
   /** iCalendar SEQUENCE: bumped whenever invite emails carry a change. */
   sequence?: number;
   /** Occurrence of a recurring meeting. */
@@ -675,6 +677,8 @@ export interface MeetingSeriesDoc extends TenantOwned {
   /** Series-wide answers, copied to newly created occurrences. */
   attendees: MeetingDoc['attendees'];
   guests: MeetingGuestDoc[];
+  /** The series' shareable guest link (one link for every meeting of the series). */
+  guestLink?: MeetingGuestLinkDoc;
   status: 'active' | 'cancelled';
   /** Start of the last occurrence created so far. */
   lastStartsAt: Date;
@@ -684,6 +688,15 @@ export interface MeetingSeriesDoc extends TenantOwned {
   messageId: string | null;
   sequence: number;
   createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Settings of a meeting's "anyone with the link" guest link. Absent = on, default nonce. */
+export interface MeetingGuestLinkDoc {
+  /** Part of the link signature; a new nonce makes a new link and kills the old one. */
+  nonce: string;
+  enabled: boolean;
+  verifyEmail: boolean;
   updatedAt: Date;
 }
 
@@ -702,6 +715,9 @@ export interface MeetingGuestDoc {
   };
   invitedBy: string;
   invitedAt: Date;
+  /** link: added themselves through the meeting's guest link. */
+  via?: 'invite' | 'link';
+  emailVerified?: boolean;
 }
 
 export interface UserSettingsDoc extends TenantOwned {

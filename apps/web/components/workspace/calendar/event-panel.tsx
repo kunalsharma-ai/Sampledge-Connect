@@ -43,6 +43,7 @@ import {
 } from '@/lib/calendar';
 import { useMeetingsApi } from '@/lib/meetings';
 import { MeetingDetails } from '../meetings';
+import { useMeetingGuestLink } from '../meeting-guest-link';
 import { nameOf } from '../helpers';
 import { colorOf, fmtTime } from './views';
 
@@ -136,7 +137,10 @@ export function EventPanel({
   };
   const setState = (state: CalendarState | null) =>
     run(() => api.updateEvent(m.meetingId, { state }));
-  const link = c?.joinUrl ?? null;
+  // The link to send people outside the organization: the meeting's guest link (never a
+  // client's personal link or the in-app address, which outsiders can't open).
+  const { link: guestLink } = useMeetingGuestLink(m);
+  const link = guestLink?.enabled ? guestLink.url : null;
 
   if (people)
     return (
@@ -243,7 +247,7 @@ export function EventPanel({
                 setTimeout(() => setCopied(false), 1500);
               }}
             >
-              {copied ? <CheckCircle2 /> : <Copy />} {copied ? 'Copied' : 'Copy meeting link'}
+              {copied ? <CheckCircle2 /> : <Copy />} {copied ? 'Copied' : 'Copy guest link'}
             </Button>
           ) : null}
           <Button variant="secondary" onClick={() => setPeople(true)}>

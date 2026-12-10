@@ -98,6 +98,11 @@ import { CallsService } from './calls/calls.service.js';
 import { CallLogService } from './calls/call-log.service.js';
 import { MeetingsController } from './meetings/meetings.controller.js';
 import { GuestsController } from './meetings/guests.controller.js';
+import {
+  GuestLinkPublicController,
+  MeetingGuestLinkController,
+} from './meetings/guest-links.controller.js';
+import { GuestLinksService } from './meetings/guest-links.service.js';
 import { BookingPagesController, PublicBookingController } from './meetings/booking.controller.js';
 import {
   CalendarAdminController,
@@ -241,6 +246,8 @@ export class AppModule {
         CallSettingsController,
         MeetingsController,
         GuestsController,
+        GuestLinkPublicController,
+        MeetingGuestLinkController,
         ConnectorsController,
         ConnectorWebhooksController,
         InboxController,
@@ -308,6 +315,7 @@ export class AppModule {
         CallLogService,
         MeetingsService,
         GuestsService,
+        GuestLinksService,
         BookingService,
         CalendarBus,
         CalendarService,

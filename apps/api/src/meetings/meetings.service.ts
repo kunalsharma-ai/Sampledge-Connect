@@ -73,6 +73,8 @@ export const toMeeting = (m: MeetingDoc): Meeting => ({
     email: g.email,
     name: g.name,
     response: g.response,
+    ...(g.via ? { via: g.via } : {}),
+    ...(g.emailVerified ? { emailVerified: true } : {}),
     invite: {
       status: g.invite.status,
       at: g.invite.at?.toISOString() ?? null,
@@ -1499,7 +1501,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
 
   // ---------- internals ----------
 
-  private async load(ctx: TenantContext, meetingId: string): Promise<MeetingDoc> {
+  async load(ctx: TenantContext, meetingId: string): Promise<MeetingDoc> {
     const m = await this.db.for(ctx.tenantId).meetings.findOne({ _id: meetingId });
     if (!m) throw notFound('Meeting');
     if (m.attendees.some((a) => a.userId === ctx.userId)) return m;
@@ -1510,7 +1512,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
     return m;
   }
 
-  private broadcast(tenantId: string, m: MeetingDoc) {
+  broadcast(tenantId: string, m: MeetingDoc) {
     const dto = toMeeting(m);
     for (const a of m.attendees) this.realtime.toUser(tenantId, a.userId, 'meeting:upsert', dto);
   }

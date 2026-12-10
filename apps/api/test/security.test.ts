@@ -62,6 +62,9 @@ const PUBLIC = new Set([
   'GET /v1/book/manage/:token', // the client's own booking (guest link token)
   'POST /v1/book/manage/:token/cancel',
   'POST /v1/book/manage/:token/reschedule',
+  'GET /v1/guest-link/:token', // meeting guest link token (signed, can be switched off)
+  'POST /v1/guest-link/:token/code',
+  'POST /v1/guest-link/:token/join',
   'GET /v1/guest/:token', // guest link token
   'GET /v1/guest/:token/calendar.ics',
   'GET /v1/guest/:token/chat',

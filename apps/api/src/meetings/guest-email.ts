@@ -110,3 +110,40 @@ ${button}
 </table></td></tr></table></body></html>`;
   return { subject, text, html };
 }
+
+/** The one-time code someone asked for on a meeting's guest link page. */
+export function guestCodeEmail(i: {
+  code: string;
+  minutes: number;
+  guestName: string;
+  title: string;
+  organizationName: string;
+  poweredBy: string | null;
+}) {
+  const subject = `${i.code} is your code to join ${i.title}`;
+  const lead = `Use this code to join "${i.title}" with ${i.organizationName}. It works for ${i.minutes} minutes.`;
+  const ignore = "If you didn't ask for it, ignore this email: nobody gets in without the code.";
+  const text = [
+    `Hi ${i.guestName},`,
+    '',
+    lead,
+    '',
+    i.code,
+    '',
+    ignore,
+    '',
+    i.poweredBy
+      ? `Sent by ${i.organizationName} with ${i.poweredBy}.`
+      : `Sent by ${i.organizationName}.`,
+  ].join('\n');
+  const html = `<!doctype html><html><body style="margin:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;padding:28px">
+<tr><td style="color:#111827;font-size:15px;line-height:22px">Hi ${esc(i.guestName)},</td></tr>
+<tr><td style="padding:8px 0 16px;color:#374151;font-size:15px;line-height:22px">${esc(lead)}</td></tr>
+<tr><td style="padding:4px 0 16px;color:#111827;font-size:34px;font-weight:700;letter-spacing:8px;font-family:ui-monospace,Menlo,Consolas,monospace">${esc(i.code)}</td></tr>
+<tr><td style="color:#6b7280;font-size:13px;line-height:19px">${esc(ignore)}</td></tr>
+<tr><td style="padding:24px 0 0;color:#9ca3af;font-size:12px">Sent by ${esc(i.organizationName)}${i.poweredBy ? ` with ${esc(i.poweredBy)}` : ''}.</td></tr>
+</table></td></tr></table></body></html>`;
+  return { subject, text, html };
+}

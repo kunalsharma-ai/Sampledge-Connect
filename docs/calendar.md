@@ -17,7 +17,7 @@ Calendar & Meetings (and Home → Calendar).
 - **Busy time**: your own blocks, company-wide blocks (admins), blocks made in SampForce, breaks
   and days off. A colleague's calendar shows busy times only.
 - **Details panel** (web) / **Calendar card** on the meeting screen (phone): Join, Open chat, Copy
-  meeting link, People & RSVP, Reschedule, Cancel; client card; source, SampForce reference, sync
+  guest link (for people outside the organization, see [guests.md](guests.md#guest-link-anyone-with-the-link)), People & RSVP, Reschedule, Cancel; client card; source, SampForce reference, sync
   state with Retry, View CRM record; status; outcome and internal notes (never shown to clients,
   never sent to SampForce); earlier meetings with the same client; Schedule follow-up.
 - **Export**: ICS and CSV for the visible range (`/v1/schedule/export.ics|csv`), PDF via print.

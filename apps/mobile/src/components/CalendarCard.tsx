@@ -5,6 +5,7 @@ import {
   type CalendarHistoryItem,
   type CalendarState,
   type Meeting,
+  type MeetingGuestLink,
 } from '@sampledge/contracts';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -39,6 +40,15 @@ export function CalendarCard({ m, organizer }: { m: Meeting; organizer: boolean 
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<CalendarHistoryItem[]>([]);
+  // The link for people outside the organization (name + email, optional email code, lobby).
+  const [guestLink, setGuestLink] = useState<MeetingGuestLink | null>(null);
+  useEffect(() => {
+    if (m.status === 'cancelled') return;
+    void engine
+      .scheduleLoad<MeetingGuestLink>(`/v1/meetings/${m.meetingId}/guest-link`)
+      .then((l) => setGuestLink(l ?? null))
+      .catch(() => setGuestLink(null));
+  }, [engine, m]);
 
   useEffect(() => {
     setNotes(cal?.notes ?? '');
@@ -159,12 +169,12 @@ export function CalendarCard({ m, organizer }: { m: Meeting; organizer: boolean 
               onPress={() => void Linking.openURL(cal.sampforce!.url!)}
             />
           ) : null}
-          {cal.joinUrl ? (
+          {guestLink?.enabled ? (
             <Button
               kind="quiet"
               icon="link-outline"
-              title="Share meeting link"
-              onPress={() => void shareLink(cal.joinUrl!, m.title)}
+              title="Share guest link"
+              onPress={() => void shareLink(guestLink.url, m.title)}
             />
           ) : null}
         </View>
