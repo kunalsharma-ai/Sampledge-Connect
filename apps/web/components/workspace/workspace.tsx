@@ -86,6 +86,7 @@ import { BillingScreen } from './billing-screen';
 import { PlatformConsole, usePlatformRole } from '../platform/console';
 import { BrandingScreen } from './branding-screen';
 import { NotifyLevelMenu } from './notify-level-menu';
+import { ChatManagementScreen } from './chat-management';
 import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio';
 import { useAppIconFavicon } from './appearance/icon-section';
 import { useMoveDevicePicturesToAccount } from '@/lib/chat-background';
@@ -989,6 +990,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       setActiveId(conversationId);
                       if (messageId) setTimeout(() => setHighlightId(messageId), 300);
                     }}
+                  />
+                ) : module === 'chat-management' ? (
+                  <ChatManagementScreen
+                    conversations={conversations ?? []}
+                    me={me}
+                    directory={directory}
+                    bookmarks={bookmarks}
+                    onOpenChat={(conversationId) => {
+                      setModule('messages');
+                      setActiveId(conversationId);
+                    }}
+                    onOpenModule={(m) => setModule(m)}
                   />
                 ) : module === 'saved' ? (
                   <SavedScreen
