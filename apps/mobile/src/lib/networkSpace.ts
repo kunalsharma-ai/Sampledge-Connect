@@ -34,6 +34,9 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/reminders' },
   // Contacts work in both accounts (docs/contacts.md).
   { prefix: '/v1/contacts' },
+  { prefix: '/v1/message-editing', methods: ['GET'] },
+  { prefix: '/v1/greetings/policy', methods: ['GET'] },
+  { prefix: '/v1/support/queries' },
 ];
 
 export function networkAllows(method: string, path: string): boolean {

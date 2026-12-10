@@ -59,6 +59,8 @@ const SESSION_KEY = 'sampledge.session.v1';
 const NETWORK_SESSION_KEY = 'sampledge.session.network.v1';
 const SPACE_KEY = 'sampledge.space';
 const DEVICE_KEY = 'sampledge.deviceId';
+/** The device name and platform last used to open the network (to open it again). */
+const DEVICE_LABEL_KEY = 'sampledge.deviceLabel';
 const DEMO_KEY = 'sampledge.demo';
 const DB_KEY = 'sampledge.dbKey';
 const REFRESH_MARGIN_MS = 60_000;
@@ -139,6 +141,7 @@ export class SessionManager {
   async openNetwork(device: DeviceLabel): Promise<void> {
     const work = this.slots.work;
     if (!work || this._state !== 'active') throw new Error('Sign in to open SampConnect Network.');
+    await this.secrets.set(DEVICE_LABEL_KEY, JSON.stringify(device));
     if (!this.isPersonal && !this.slots.network) {
       const s = await this.apiFor(work.serverUrl).linkNetwork({
         device: { ...device, deviceId: await this.deviceId() },
@@ -278,6 +281,15 @@ export class SessionManager {
     return this.tokenFor(this.activeSlot);
   }
 
+  /**
+   * Token of the linked SampConnect Network session while Work is showing (for network
+   * features such as statuses that also show at work); undefined when it was never opened.
+   */
+  networkToken(): Promise<string | undefined> {
+    if (this.isPersonal || !this.slots.network) return Promise.resolve(undefined);
+    return this.tokenFor('network');
+  }
+
   /** Token of the session you signed in with, whichever space is showing. */
   primaryToken(): Promise<string | undefined> {
     return this.tokenFor('work');
@@ -315,8 +327,12 @@ export class SessionManager {
       // limiting or a server/gateway error keep it: requests fail as retryable and try again.
       if (!(err instanceof TransportError) || !err.isAuth) return s.accessToken;
       if (slot === 'network') {
-        // The link was revoked (the organization turned the network off, or you left it):
-        // forget it and go back to work, which still signs in.
+        // Only the network session was turned down (signed out from another device, or the
+        // link was revoked). Open it again from the work session, which proves who you are,
+        // so the app stays where you were. Only when that is refused too (the organization
+        // turned the network off) do we go back to Work.
+        const again = await this.relinkNetwork();
+        if (again !== null) return again ?? s.accessToken;
         const before = this.space;
         this.slots.network = null;
         this._space = 'work';
@@ -327,6 +343,28 @@ export class SessionManager {
       }
       this.setState('expired');
       return undefined;
+    }
+  }
+
+  /** A new network session from the work one: its token, undefined when offline, null when refused. */
+  private async relinkNetwork(): Promise<string | undefined | null> {
+    const work = this.slots.work;
+    const raw = await this.secrets.get(DEVICE_LABEL_KEY);
+    if (!work || !raw || this.isPersonal) return null;
+    try {
+      const device = JSON.parse(raw) as DeviceLabel;
+      // The transport signs requests with the showing space's token; use work's for this one.
+      const token = await this.tokenFor('work');
+      if (!token) return null;
+      const s = await this.apiFor(work.serverUrl).linkNetwork(
+        { device: { ...device, deviceId: await this.deviceId() } },
+        token,
+      );
+      await this.persist('network', work.serverUrl, s);
+      return s.accessToken;
+    } catch (err) {
+      if (err instanceof TransportError && !err.isAuth && err.retryable) return undefined;
+      return null;
     }
   }
 

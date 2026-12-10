@@ -1267,7 +1267,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     }}
                   />
                 ) : mod.built ? (
-                  <ConversationWorkProvider conversationId={active?.conversationId ?? null} me={me}>
+                  <ConversationWorkProvider
+                    // Tasks, approvals and module records are organization-only.
+                    conversationId={network ? null : (active?.conversationId ?? null)}
+                    me={me}
+                  >
                     <div
                       className={cn(
                         'h-full min-w-0 pb-16 md:pb-0 lg:block',

@@ -21,6 +21,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/devices' },
   { prefix: '/v1/conversations' },
   { prefix: '/v1/messages' },
+  // The edit/delete time limits that apply to messages (read-only; admins set them at work).
+  { prefix: '/v1/message-editing', methods: ['GET'] },
   { prefix: '/v1/sync' },
   { prefix: '/v1/uploads' },
   { prefix: '/v1/attachments' },
@@ -42,6 +44,10 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/reminders' },
   // Contacts work in both accounts (docs/contacts.md).
   { prefix: '/v1/contacts' },
+  // Greeting cards in chats (the network's own on/off rules, read-only here).
+  { prefix: '/v1/greetings/policy', methods: ['GET'] },
+  // Help center: your own questions (they go to SampConnect support, docs/help-center.md).
+  { prefix: '/v1/support/queries' },
 ];
 
 const TTL_MS = 15_000;

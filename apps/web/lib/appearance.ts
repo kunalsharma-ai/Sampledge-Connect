@@ -12,6 +12,8 @@ import { useEngine, useEngineChange } from './engine';
 import { useOrgBranding } from './org-branding';
 
 const ACTION_KEY = 'my-appearance';
+/** When a look was last chosen on this page (shared by every screen that uses the hook). */
+const lastChoice = { at: 0 };
 
 /**
  * Your app appearance, synced to the account: palette and light/dark from the header, and the
@@ -53,9 +55,13 @@ export function useAppearance() {
         chooseRef.current?.({});
         return;
       }
+      const asked = Date.now();
       const r = await apiRequest<AppearanceState>('GET', '/v1/me/appearance', {
         token: await getAccessToken(),
       });
+      // You changed the look while the answer was on its way, or it is still being sent: your
+      // choice wins over the older copy (it would otherwise flip back, e.g. light → dark).
+      if (lastChoice.at > asked || (await db.actions.get(ACTION_KEY))) return;
       if (r.appearance) apply(r.appearance);
     } catch {
       /* offline: keep this device's choice */
@@ -75,6 +81,7 @@ export function useAppearance() {
     (patch: Partial<AppearanceChoice>) => {
       const next = { ...latest.current, ...patch } as AppearanceChoice;
       latest.current = next;
+      lastChoice.at = Date.now();
       setAppearance(next);
       void engine.queueAction({
         key: ACTION_KEY,

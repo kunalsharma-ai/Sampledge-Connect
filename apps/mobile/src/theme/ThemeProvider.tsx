@@ -136,7 +136,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         return setPreference('custom');
       }
       if (palette === 'brand' || palette === 'custom') return setPreference('org');
-      if (mode === 'system' || a.schedule) {
+      // A schedule keeps the light/dark you picked as the stored mode (it only decides which
+      // shows when); turning it into 'system' would send "follow the device" back to your
+      // account and repaint your other devices.
+      if (mode === 'system') {
         setSystemPalette(palette);
         Storage.setItemSync(SYSTEM_PALETTE_KEY, JSON.stringify(palette));
         return setPreference('system');
