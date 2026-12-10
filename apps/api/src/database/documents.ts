@@ -445,6 +445,8 @@ export interface CallParticipantDoc {
   ringUntil: Date | null;
   /** Jitsi calls: the last "still here" from this person's app. */
   seenAt?: Date | null;
+  /** Added to the call with "Add people" (not a conversation member): who added them. */
+  addedBy?: string | null;
 }
 
 export interface CallDoc extends TenantOwned {
@@ -471,6 +473,8 @@ export interface CallDoc extends TenantOwned {
   guests?: CallGuestDoc[];
   /** People who removed this call from their own call history. */
   hiddenFor?: string[];
+  /** Who last switched the call between voice and video. */
+  mediaChangedBy?: string | null;
 }
 
 /** Call history bookkeeping per person (docs/call-history.md). */

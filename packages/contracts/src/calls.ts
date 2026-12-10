@@ -36,6 +36,11 @@ export const CallParticipantSchema = z.object({
   /** First time this person joined, if ever. */
   joinedAt: z.string().datetime().nullable(),
   leftAt: z.string().datetime().nullable(),
+  /**
+   * Set when someone added this person to the call ("Add people") instead of them being a
+   * member of the conversation. They can join this call only, not read the conversation.
+   */
+  addedBy: ServerIdSchema.nullable().optional(),
 });
 export type CallParticipant = z.infer<typeof CallParticipantSchema>;
 
@@ -55,6 +60,8 @@ export const CallSchema = z.object({
   lobby: z.array(CallLobbyEntrySchema).optional(),
   /** External guests who were admitted or denied. */
   guests: z.array(CallGuestSchema).optional(),
+  /** Set when a voice call was switched to video (or back), by whom and when. */
+  mediaChangedBy: ServerIdSchema.nullable().optional(),
 });
 export type Call = z.infer<typeof CallSchema>;
 

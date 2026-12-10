@@ -85,6 +85,12 @@ describe('Jitsi Meet call engine', () => {
     // Overrides in the hash: no pre-join page or app promotion, audio calls start camera-off.
     const hash = new URLSearchParams(url.hash.slice(1));
     expect(hash.get('config.startWithVideoMuted')).toBe('true');
+    // A voice call is sound only on Jitsi too: audio-only mode, no camera or screen buttons.
+    expect(hash.get('config.startAudioOnly')).toBe('true');
+    const buttons = JSON.parse(hash.get('config.toolbarButtons')!) as string[];
+    expect(buttons).toContain('microphone');
+    expect(buttons).not.toContain('camera');
+    expect(buttons).not.toContain('desktop');
     expect(hash.get('config.disableDeepLinking')).toBe('true');
     expect(hash.get('jitsi_meet_external_api_id')).toBe('0');
 
