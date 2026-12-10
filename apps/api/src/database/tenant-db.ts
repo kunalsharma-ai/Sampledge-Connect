@@ -230,6 +230,8 @@ export class TenantDb {
       network_invites: c('network_invites'),
       network_statuses: c('network_statuses'),
       network_status_views: c('network_status_views'),
+      network_status_comments: c('network_status_comments'),
+      network_status_lists: c('network_status_lists'),
       network_actions: c('network_actions'),
       communities: c('communities'),
       community_members: c('community_members'),

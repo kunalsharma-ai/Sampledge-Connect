@@ -16,6 +16,10 @@ import { ServerIdSchema } from './ids.js';
  * request was accepted), follow (someone followed you) and message (a new direct message).
  * request/connected/follow have no conversation: `conversationId` is null and `messageId` is
  * the request or follow; open the person (`actorId`) instead.
+ *
+ * Status updates add: status (someone you can see posted a status), status_like (someone liked
+ * or reacted to yours; the preview names the emoji) and status_comment. These have no
+ * conversation either; `statusId` says which status to open.
  */
 export const NOTIFICATION_KINDS = [
   'mention',
@@ -27,6 +31,9 @@ export const NOTIFICATION_KINDS = [
   'connected',
   'follow',
   'message',
+  'status',
+  'status_like',
+  'status_comment',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -45,6 +52,8 @@ export const NotificationSchema = z.object({
   actorName: z.string().nullable().optional(),
   /** Their photo (a path on the API) for network events, when they have one. */
   actorAvatarUrl: z.string().nullable().optional(),
+  /** The status a status notification is about. */
+  statusId: ServerIdSchema.nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
   createdAt: z.string().datetime(),
