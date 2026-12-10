@@ -80,11 +80,11 @@ export function StatusRail({
       >
         <span
           className={cn(
-            'relative rounded-full p-[3px]',
+            'relative flex rounded-full p-[3px]',
             mine.length ? (mineUnseen ? RING_UNSEEN : RING_SEEN) : 'bg-border',
           )}
         >
-          <span className="block rounded-full bg-bg p-[2px]">
+          <span className="flex rounded-full bg-bg p-[2px]">
             <Avatar
               name={me?.displayName ?? session!.user.displayName}
               src={myPhoto ? toApiUrl(myPhoto) : null}
@@ -112,8 +112,8 @@ export function StatusRail({
           data-ring={p.unseen ? 'unseen' : 'seen'}
           className="flex w-[72px] shrink-0 flex-col items-center gap-1.5"
         >
-          <span className={cn('rounded-full p-[3px]', p.unseen ? RING_UNSEEN : RING_SEEN)}>
-            <span className="block rounded-full bg-bg p-[2px]">
+          <span className={cn('flex rounded-full p-[3px]', p.unseen ? RING_UNSEEN : RING_SEEN)}>
+            <span className="flex rounded-full bg-bg p-[2px]">
               <Avatar
                 name={p.person.displayName}
                 src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}

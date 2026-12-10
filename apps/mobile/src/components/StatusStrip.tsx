@@ -101,7 +101,7 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
 const styles = StyleSheet.create({
   row: { gap: space.md, paddingHorizontal: space.xs, alignItems: 'flex-start' },
   item: { width: 70, alignItems: 'center', gap: 4 },
-  ring: { borderRadius: 40, padding: 3 },
+  ring: { borderRadius: 40, padding: 3, alignItems: 'center', justifyContent: 'center' },
   plus: {
     position: 'absolute',
     top: 44,
