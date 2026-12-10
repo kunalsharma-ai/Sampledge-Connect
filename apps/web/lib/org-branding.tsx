@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { DEFAULT_APP_NAME, type BrandingView } from '@sampledge/contracts';
-import { useTheme } from '@sampledge/ui';
+import { THEME_STORAGE_KEY, useTheme } from '@sampledge/ui';
 import { apiRequest } from './api';
 import { isNetworkSession, useAuth } from './auth';
 import { useTenantChange } from '@/lib/engine';
@@ -35,6 +35,14 @@ function read<T>(key: string): T | null {
     return null;
   }
 }
+/** True once the person picked a theme on this device (or one came from their account). */
+function hasChosenTheme(): boolean {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
 function write(key: string, v: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(v));
@@ -50,10 +58,17 @@ function write(key: string, v: unknown) {
 export function OrgBrandingProvider({ children }: { children: React.ReactNode }) {
   const { session, getAccessToken } = useAuth();
   const { setBrand, setTheme, themeId } = useTheme();
-  const tenantId = session?.tenant.tenantId ?? '';
+  // SampConnect Network is not an organization: no branding there (it must not repaint the app).
+  const tenantId = session && !isNetworkSession(session) ? session.tenant.tenantId : '';
   const [branding, setBranding] = React.useState<BrandingView | null>(() =>
     tenantId ? read<BrandingView>(cacheKey(tenantId)) : null,
   );
+  // Switching space or account: that organization's cached brand (none in the network).
+  const shownFor = React.useRef(tenantId);
+  if (shownFor.current !== tenantId) {
+    shownFor.current = tenantId;
+    setBranding(tenantId ? read<BrandingView>(cacheKey(tenantId)) : null);
+  }
 
   const replace = React.useCallback(
     (b: BrandingView) => {
@@ -89,10 +104,13 @@ export function OrgBrandingProvider({ children }: { children: React.ReactNode })
       return;
     }
     if (!branding.useBrandTheme) return;
-    const stamp = `${branding.updatedAt}`;
-    if (read<string>(appliedKey(tenantId)) === stamp) return;
-    write(appliedKey(tenantId), stamp);
+    // Offered, not enforced: it is one of the choices in the theme picker. It is put on only
+    // once, for someone who never picked a look; after that nothing changes the theme but you
+    // (an admin saving the branding again must not repaint everyone's app).
     setBrand(brand);
+    if (read<string>(appliedKey(tenantId))) return;
+    write(appliedKey(tenantId), `${branding.updatedAt}`);
+    if (hasChosenTheme()) return;
     setTheme('custom-brand');
   }, [branding, tenantId, themeId, setBrand, setTheme]);
 

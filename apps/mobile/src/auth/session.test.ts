@@ -165,9 +165,14 @@ describe('SessionManager', () => {
     let clock = 0;
     const links: unknown[] = [];
     let networkRefresh: Session | Error = { ...netSession('n2') };
+    let linkResult: Session | Error = netSession('n1');
     const api = {
       login: async () => session('w1'),
-      linkNetwork: async (req: unknown) => (links.push(req), netSession('n1')),
+      linkNetwork: async (req: unknown) => {
+        links.push(req);
+        if (linkResult instanceof Error) throw linkResult;
+        return linkResult;
+      },
       refresh: async (token: string) => {
         if (token.startsWith('refresh-n')) {
           if (networkRefresh instanceof Error) throw networkRefresh;
@@ -226,9 +231,24 @@ describe('SessionManager', () => {
     clock = 900_000 - 30_000;
     expect(await m.getAccessToken()).toBe('n2');
 
-    // The organization turned the network off: the link is forgotten and work stays signed in.
+    // Only the network session ended (signed out elsewhere): it is opened again from the work
+    // session and the app stays in Network.
     clock += 900_000;
     networkRefresh = new TransportError('revoked', 'api', 'UNAUTHENTICATED');
+    linkResult = netSession('n3');
+    expect(await m.getAccessToken()).toBe('n3');
+    expect(m.space).toBe('network');
+    expect(links).toHaveLength(2);
+
+    // Offline while doing that: still in Network, tried again later.
+    clock += 900_000;
+    linkResult = new TransportError('offline', 'network');
+    await m.getAccessToken();
+    expect(m.space).toBe('network');
+
+    // The organization turned the network off: the link is forgotten and work stays signed in.
+    clock += 900_000;
+    linkResult = new TransportError('off', 'api', 'FORBIDDEN');
     expect(await m.getAccessToken()).toBeUndefined();
     expect(m.state).toBe('active');
     expect(m.space).toBe('work');
@@ -237,6 +257,7 @@ describe('SessionManager', () => {
     expect(secrets.data.has('sampledge.session.network.v1')).toBe(false);
 
     // Signing out forgets both.
+    linkResult = netSession('n1');
     await m.openNetwork({ name: 'Pixel', platform: 'android' });
     await m.signOut();
     expect(m.current).toBeNull();

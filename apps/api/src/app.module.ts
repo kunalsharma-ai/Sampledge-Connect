@@ -155,6 +155,7 @@ import { MinutesController } from './minutes/minutes.controller.js';
 import { MinutesService } from './minutes/minutes.service.js';
 import type { Db } from 'mongodb';
 import { NetworkTenant } from './network/network-tenant.js';
+import { LinkedIdentity } from './network/linked-identity.js';
 import { PresenceService } from './presence/presence.service.js';
 import { PresenceController } from './presence/presence.controller.js';
 import { NetworkPolicyService } from './network/network-policy.service.js';
@@ -342,6 +343,7 @@ export class AppModule {
         AiIntegration,
         TranscriptsService,
         NetworkTenant,
+        LinkedIdentity,
         PresenceService,
         NetworkPolicyService,
         NetworkGate,

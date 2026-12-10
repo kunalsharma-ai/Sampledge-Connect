@@ -238,7 +238,8 @@ export interface ApiTransport {
   ssoExchange(code: string, codeVerifier: string): Promise<Session>;
   refresh(refreshToken: string): Promise<Session>;
   /** Work session → its SampConnect Network session (linked once). */
-  linkNetwork(req: { device: DeviceRegistration }): Promise<Session>;
+  /** `token`: the work session's (when the showing space is Network and its session ended). */
+  linkNetwork(req: { device: DeviceRegistration }, token?: string): Promise<Session>;
   /** Free personal SampConnect Network account. */
   signUpPersonal(req: NetworkSignupRequest): Promise<Session>;
   /** Any SampConnect Network call (`/v1/network/...`): the screens read and act through it. */
@@ -606,8 +607,8 @@ export class HttpTransport implements ApiTransport {
     return this.request('POST', '/v1/auth/refresh', { refreshToken }, false);
   }
 
-  linkNetwork(req: { device: DeviceRegistration }): Promise<Session> {
-    return this.request('POST', '/v1/network/link', req);
+  linkNetwork(req: { device: DeviceRegistration }, token?: string): Promise<Session> {
+    return this.request('POST', '/v1/network/link', req, true, token);
   }
 
   signUpPersonal(req: NetworkSignupRequest): Promise<Session> {
@@ -1761,7 +1762,13 @@ export class HttpTransport implements ApiTransport {
     return this.request('POST', '/v1/push/token', req);
   }
 
-  private async request<T>(method: string, path: string, body: unknown, auth = true): Promise<T> {
+  private async request<T>(
+    method: string,
+    path: string,
+    body: unknown,
+    auth = true,
+    tokenOverride?: string,
+  ): Promise<T> {
     if (this.opts.networkSpace && !networkAllows(method, path))
       throw new TransportError('This is not available in SampConnect Network', 'api', 'FORBIDDEN');
     const hasBody = method !== 'GET' && body !== undefined;
@@ -1771,7 +1778,7 @@ export class HttpTransport implements ApiTransport {
     if (hasBody)
       headers['content-type'] = raw ? body.type || 'application/octet-stream' : 'application/json';
     if (auth) {
-      const token = await this.opts.getAccessToken();
+      const token = tokenOverride ?? (await this.opts.getAccessToken());
       if (!token) throw new TransportError('Not signed in', 'api', 'UNAUTHENTICATED');
       headers.authorization = `Bearer ${token}`;
     }

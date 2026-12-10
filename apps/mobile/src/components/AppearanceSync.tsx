@@ -5,8 +5,8 @@ import { useApp } from '../state/AppProvider';
 import { useTheme } from '../theme/ThemeProvider';
 
 /**
- * Follows the palette and light/dark mode you picked on any device: the saved copy at sign-in
- * and on reconnect, and live `appearance:changed`. An enforced organization theme wins.
+ * Follows the palette and light/dark mode you picked on any device: the account's copy on
+ * connect and reconnect, and live `appearance:changed`. An enforced organization theme wins.
  * Renders nothing.
  */
 export function AppearanceSync() {
@@ -26,7 +26,10 @@ export function AppearanceSync() {
     if (Storage.getItemSync(APPEARANCE_UNSYNCED_KEY) === '1') {
       Storage.removeItemSync(APPEARANCE_UNSYNCED_KEY);
       void engine.setAppearance(appearance).catch(() => undefined);
-    } else void engine.getAppearance().then(apply, () => undefined);
+    }
+    // The device already shows the latest look it knows. The copy cached in this space's
+    // store can be older (each space keeps its own store), so only what the server sends on
+    // connect and live changes from your other devices are applied, never that cache.
     const off = engine.events.on('appearance', apply);
     return () => {
       alive = false;
