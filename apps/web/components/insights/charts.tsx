@@ -482,7 +482,7 @@ export function HBars({
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-surface-sunken">
             <div
-              className="h-full rounded-full transition-[width] duration-700 ease-out"
+              className="sc-fill h-full rounded-full transition-[width] duration-700 ease-out"
               style={{ width: `${(it.value / max) * 100}%`, background: color }}
             />
           </div>

@@ -396,7 +396,7 @@ html[data-section-colors='off'] .sc-hero-bg {
 
 /* ---------- Screen headers and empty states inside a section ---------- */
 [data-section] .sc-screen-header {
-  background: linear-gradient(90deg, var(--sec-soft), transparent 65%);
+  background-image: linear-gradient(90deg, var(--sec-soft), transparent 65%);
 }
 [data-section] [data-state='empty'] .sc-state-icon {
   position: relative;
@@ -510,4 +510,108 @@ html[data-section-colors='off'] [data-section] [data-state='empty'] .sc-state-ic
 html[data-section-colors='off'] [data-section] .sc-active-pill {
   background: var(--sc-color-surface-raised);
   box-shadow: inset 3px 0 0 var(--sc-color-accent);
+}
+
+/* Tasks: a tick burst when something is marked done. */
+.sc-tick[data-done] {
+  animation: sc-tick-pop 420ms cubic-bezier(0.2, 0, 0, 1);
+}
+.sc-tick[data-done]::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 9px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, transparent 52%, var(--sec-to, #fde047) 54%, transparent 62%),
+    conic-gradient(
+      from 0deg,
+      var(--sec-via, #f59e0b) 0 6%,
+      transparent 6% 12.5%,
+      var(--sec-to, #fde047) 12.5% 18.5%,
+      transparent 18.5% 25%,
+      var(--sec-via, #f59e0b) 25% 31%,
+      transparent 31% 37.5%,
+      var(--sec-to, #fde047) 37.5% 43.5%,
+      transparent 43.5% 50%,
+      var(--sec-via, #f59e0b) 50% 56%,
+      transparent 56% 62.5%,
+      var(--sec-to, #fde047) 62.5% 68.5%,
+      transparent 68.5% 75%,
+      var(--sec-via, #f59e0b) 75% 81%,
+      transparent 81% 87.5%,
+      var(--sec-to, #fde047) 87.5% 93.5%,
+      transparent 93.5%
+    );
+  -webkit-mask: radial-gradient(circle, transparent 45%, #000 46%);
+  mask: radial-gradient(circle, transparent 45%, #000 46%);
+  opacity: 0;
+  animation: sc-tick-burst 620ms cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes sc-tick-pop {
+  0% {
+    transform: scale(0.7);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes sc-tick-burst {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.5) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6) rotate(25deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-tick[data-done],
+  html:not([data-motion='full']) .sc-tick[data-done]::after {
+    animation: none;
+  }
+}
+
+/* Projects / Insights: progress bars fill in. Add sc-fill to a bar's inner element. */
+[data-section] .sc-fill {
+  transform-origin: left center;
+  animation: sc-fill-x 900ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+@keyframes sc-fill-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-fill {
+    animation: none;
+  }
+}
+
+/* Calendar: the "now" line breathes, and its dot sends a soft pulse. */
+.sc-now-line {
+  box-shadow: 0 0 8px rgb(244 63 94 / 0.6);
+  animation: sc-a-breathe 4s ease-in-out infinite;
+}
+.sc-now-dot {
+  box-shadow: 0 0 0 0 rgb(244 63 94 / 0.5);
+  animation: sc-now-dot 2.4s ease-out infinite;
+}
+@keyframes sc-now-dot {
+  0% {
+    box-shadow: 0 0 0 0 rgb(244 63 94 / 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 9px rgb(244 63 94 / 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-now-line,
+  html:not([data-motion='full']) .sc-now-dot {
+    animation: none;
+  }
 }

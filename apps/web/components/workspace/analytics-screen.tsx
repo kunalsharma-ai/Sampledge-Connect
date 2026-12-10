@@ -22,6 +22,7 @@ import { useAnalytics } from '@/lib/analytics';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, nameOf } from './helpers';
 import { FeatureHelp } from '../feature-help';
+import { SectionIcon } from '../section/section-identity';
 
 const RANGE_LABEL: Record<AnalyticsRange, string> = {
   '7d': 'Last 7 days',
@@ -71,11 +72,9 @@ export function AnalyticsScreen({
       className="flex min-w-0 flex-1 flex-col overflow-y-auto pb-16 md:pb-0"
       data-testid="analytics-screen"
     >
-      <header className="shrink-0 border-b border-border bg-surface/40 backdrop-blur-xl">
+      <header className="sc-screen-header shrink-0 border-b border-border bg-surface/40 backdrop-blur-xl">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-4 py-5 sm:px-6">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-accent-soft text-accent">
-            <BarChart3 className="size-[18px]" aria-hidden />
-          </span>
+          <SectionIcon section="insights" icon={BarChart3} size={38} interactive />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
               <h1 className="font-display text-h3 text-text">Analytics</h1>
@@ -532,7 +531,10 @@ function KindSplit({ data, className }: { data: AnalyticsResponse; className?: s
                 </span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-surface-sunken">
-                <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+                <div
+                  className="sc-fill h-full rounded-full bg-accent"
+                  style={{ width: `${pct}%` }}
+                />
               </div>
             </li>
           );
@@ -577,7 +579,7 @@ function TopConversations({
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-surface-sunken">
                   <div
-                    className="h-full rounded-full bg-accent"
+                    className="sc-fill h-full rounded-full sc-gradient-bar"
                     style={{ width: `${(c.messages / max) * 100}%` }}
                   />
                 </div>

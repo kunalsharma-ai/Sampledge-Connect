@@ -38,6 +38,7 @@ import { useNow, usePeople } from '../../state/hooks';
 import { useInboxConversation, useInboxTemplates } from '../../state/useInbox';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 type Mode = 'reply' | 'note';
 
@@ -46,7 +47,7 @@ type Mode = 'reply' | 'note';
  * notes (amber, never sent to the client) and what changed. Replies and notes are saved on this
  * phone first and sent in order when online; other agents and your devices see them live.
  */
-export default function InboxConversationScreen() {
+function InboxConversationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -705,3 +706,5 @@ const styles = StyleSheet.create({
   },
   send: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
 });
+
+export default withSection('client-inbox', InboxConversationScreen);

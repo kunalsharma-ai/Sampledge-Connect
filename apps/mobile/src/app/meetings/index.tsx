@@ -13,9 +13,10 @@ import { ConnectEngine } from '../../state/engine';
 import { useCalls, useMeetings, useNow, usePeople } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 /** Your meetings, day by day, from the copy on this phone (refreshed when online). */
-export default function Meetings() {
+function Meetings() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -250,3 +251,5 @@ const styles = StyleSheet.create({
   sectionHead: { marginTop: space.md, marginBottom: space.xs, marginLeft: space.xs },
   empty: { alignItems: 'center', gap: space.md, padding: space.xxl },
 });
+
+export default withSection('meetings', Meetings);

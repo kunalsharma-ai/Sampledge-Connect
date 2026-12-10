@@ -21,6 +21,7 @@ import { useDirectory, usePeople, useTenantRole } from '../../state/hooks';
 import { useInboxSettings, useInboxTemplates } from '../../state/useInbox';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 const DUE_SOON = [
   { key: '0.5', label: 'Half way' },
@@ -34,7 +35,7 @@ const DUE_SOON = [
  * Settings save on this phone at once and reach every device when online; templates need a
  * connection (their shortcuts must be unique).
  */
-export default function InboxSettingsScreen() {
+function InboxSettingsScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const role = useTenantRole();
@@ -572,3 +573,5 @@ const styles = StyleSheet.create({
   },
   banner: { padding: space.md, borderRadius: radius.md },
 });
+
+export default withSection('client-inbox', InboxSettingsScreen);

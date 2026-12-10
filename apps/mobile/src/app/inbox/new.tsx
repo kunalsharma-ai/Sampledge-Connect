@@ -18,12 +18,13 @@ import { useWorkspace } from '../../state/AppProvider';
 import { useInboxChannels } from '../../state/useInbox';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 /**
  * Signal and iMessage have no business API: when a client writes there, the agent logs the
  * conversation here, and replies open the client's app with the text ready. Needs a connection.
  */
-export default function NewHandoffConversation() {
+function NewHandoffConversation() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -151,3 +152,5 @@ const styles = StyleSheet.create({
   },
   banner: { padding: space.md, borderRadius: radius.md },
 });
+
+export default withSection('client-inbox', NewHandoffConversation);

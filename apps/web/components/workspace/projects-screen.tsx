@@ -27,6 +27,7 @@ import { EditProjectDialog, canEditProject } from './edit-dialogs';
 import { useAuth } from '@/lib/auth';
 import { PeopleStack } from './work-ui';
 import { FeatureHelp } from '../feature-help';
+import { SectionIcon } from '../section/section-identity';
 
 const STATUS: Record<
   Project['status'],
@@ -112,8 +113,8 @@ export function ProjectsScreen({
       aria-label="Projects"
       data-testid="projects-screen"
     >
-      <header className="flex h-[60px] shrink-0 items-center gap-2 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
-        <FolderKanban className="size-5 text-accent" />
+      <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-2 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+        <SectionIcon section="projects" icon={FolderKanban} size={34} interactive />
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="mr-2 font-display text-h3 text-text">Projects</h1>
           <FeatureHelp id="projects" />
@@ -268,7 +269,7 @@ function Stat({
   tone?: 'danger' | 'warning';
 }) {
   return (
-    <div className="rounded-xl border border-border bg-surface p-4 shadow-sm">
+    <div className="sc-card rounded-xl border border-border bg-surface p-4 shadow-sm">
       <p className="flex items-center gap-2 text-meta text-text-subtle">
         <Icon className="size-4" /> {label}
       </p>
@@ -305,9 +306,9 @@ function ProjectCard({
   const reached = p.milestones.filter((m) => m.status === 'reached').length;
   const nextMs = p.milestones.find((m) => m.status === 'due' || m.status === 'upcoming');
   return (
-    <li className="flex flex-col rounded-xl border border-border bg-surface p-4 shadow-sm transition-shadow hover:shadow-md">
+    <li className="sc-card sc-row-in flex flex-col rounded-xl border border-border bg-surface p-4 shadow-sm transition-shadow hover:shadow-md">
       <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+        <span className="sc-icon3d" style={{ width: 40, height: 40 }}>
           <FolderKanban className="size-5" />
         </span>
         <div className="min-w-0 flex-1">

@@ -13,6 +13,7 @@ import { usePeople } from '../../state/hooks';
 import { useInboxPath } from '../../state/useInbox';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 const RANGES = [
   { key: '1', label: 'Today' },
@@ -21,7 +22,7 @@ const RANGES = [
 ] as const;
 
 /** Owners and admins: how the inbox is doing. The last copy shows offline. */
-export default function InboxDashboard() {
+function InboxDashboard() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { selfId } = useWorkspace();
@@ -217,3 +218,5 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', gap: space.lg },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
 });
+
+export default withSection('client-inbox', InboxDashboard);

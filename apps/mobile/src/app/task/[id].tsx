@@ -21,9 +21,10 @@ import {
 } from '../../state/hooks';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 /** One task: what, who, when, where it came from, and its status. */
-export default function TaskDetail() {
+function TaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -228,3 +229,5 @@ const styles = StyleSheet.create({
   pills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   source: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md },
 });
+
+export default withSection('tasks', TaskDetail);
