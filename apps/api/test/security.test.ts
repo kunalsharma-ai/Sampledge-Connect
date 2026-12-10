@@ -29,6 +29,8 @@ const PUBLIC = new Set([
   'GET /health/metrics', // METRICS_TOKEN bearer; 404 when unset
   'POST /v1/auth/register',
   'POST /v1/auth/login',
+  'POST /v1/auth/password/forgot',
+  'POST /v1/auth/password/reset',
   'POST /v1/auth/refresh',
   'POST /v1/auth/mfa/verify',
   'GET /v1/auth/sso/callback',
