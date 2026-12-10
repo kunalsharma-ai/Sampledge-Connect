@@ -1,3 +1,4 @@
+import { StatusLine } from '../../../components/StatusLine';
 import {
   REPORT_REASONS,
   uuidv7,
@@ -10,11 +11,18 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Avatar } from '../../../components/Avatar';
+import { Avatar, PersonAvatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Chips } from '../../../components/Chips';
 import { Glass } from '../../../components/Glass';
-import { Empty, Field, QueuedTag, Tag, useMessagePerson } from '../../../components/NetworkBits';
+import {
+  DegreeTags,
+  Empty,
+  Field,
+  QueuedTag,
+  Tag,
+  useMessagePerson,
+} from '../../../components/NetworkBits';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
 import {
@@ -25,6 +33,7 @@ import {
   withPendingRelationship,
 } from '../../../lib/network';
 import { confirmThen } from '../../../lib/confirm';
+import { trackProfileLink } from '../../../lib/insights';
 import type { NetworkScope } from '../../../lib/networkSpace';
 import { useWorkspace } from '../../../state/AppProvider';
 import { useNet, useNetPending } from '../../../state/useNetwork';
@@ -116,6 +125,10 @@ export default function NetworkPerson() {
                   <Tag accent text={`Connected · ${CIRCLE_LABEL[r.circle]}`} />
                 ) : null}
                 {r.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
+                <DegreeTags degree={r.degree} mutual={r.mutualConnections} />
+                {r.following && r.connection !== 'connected' ? (
+                  <Tag text="Following · connect to chat" />
+                ) : null}
                 {r.followsYou ? <Tag text="Follows you" /> : null}
                 {r.blocked ? <Tag text="Blocked" /> : null}
                 {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
@@ -129,10 +142,11 @@ export default function NetworkPerson() {
         ) : (
           <>
             <View style={styles.hero}>
-              <Avatar name={p.displayName} size={104} />
+              <PersonAvatar userId={p.userId} name={p.displayName} size={104} />
               <Text variant="title" style={{ textAlign: 'center' }}>
                 {p.displayName}
               </Text>
+              <StatusLine userId={p.userId} status={null} schedule={null} center />
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 {personLine(p)}
               </Text>
@@ -142,6 +156,10 @@ export default function NetworkPerson() {
                   <Tag accent text={`Connected · ${CIRCLE_LABEL[r.circle]}`} />
                 ) : null}
                 {r.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
+                <DegreeTags degree={r.degree} mutual={r.mutualConnections} />
+                {r.following && r.connection !== 'connected' ? (
+                  <Tag text="Following · connect to chat" />
+                ) : null}
                 {r.followsYou ? <Tag text="Follows you" /> : null}
                 {r.blocked ? <Tag text="Blocked" /> : null}
                 {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
@@ -166,7 +184,10 @@ export default function NetworkPerson() {
               title="Message"
               icon="chatbubble-outline"
               busy={opening}
-              onPress={() => void message(p.userId)}
+              onPress={() => {
+                trackProfileLink(p.userId, 'message');
+                void message(p.userId);
+              }}
             />
           ) : null}
           {r.connection === 'incoming' && (r.requestId ?? incoming?.requestId) ? (

@@ -37,6 +37,11 @@ export class BookingPagesController {
     return this.booking.update(ctx, id, body);
   }
 
+  @Post(':id/regenerate')
+  regenerate(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.booking.regenerate(ctx, id, body);
+  }
+
   @Delete(':id')
   remove(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.booking.remove(ctx, id);
@@ -53,6 +58,26 @@ export class PublicBookingController {
 
   private limit(req: Request) {
     return this.rateLimit.consume('guest_link', req.ip ?? 'unknown');
+  }
+
+  // The client's own booking (link in their confirmation): see, move or cancel it.
+  @Get('manage/:token')
+  async manage(@Param('token') token: string, @Req() req: Request) {
+    await this.limit(req);
+    return this.booking.manage(token);
+  }
+
+  @Post('manage/:token/cancel')
+  async cancel(@Param('token') token: string, @Body() body: unknown, @Req() req: Request) {
+    await this.limit(req);
+    return this.booking.cancelByClient(token, body);
+  }
+
+  @Post('manage/:token/reschedule')
+  async reschedule(@Param('token') token: string, @Body() body: unknown, @Req() req: Request) {
+    await this.limit(req);
+    await this.rateLimit.consume('booking_create', req.ip ?? 'unknown');
+    return this.booking.rescheduleByClient(token, body);
   }
 
   @Get(':slug')

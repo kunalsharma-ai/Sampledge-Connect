@@ -1,10 +1,21 @@
 'use client';
+import * as React from 'react';
 import Link from 'next/link';
-import { motion } from 'motion/react';
-import { CheckCheck, CloudOff, ShieldCheck, Workflow } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { PublicBranding } from '@sampledge/contracts';
 import { createBrandTheme, themeToCssVars } from '@sampledge/design-tokens';
-import { Wordmark } from './brand';
+import { AnimatedLogo, Wordmark } from './brand';
+import { SignInThemePicker } from './workspace/appearance/sign-in-theme-picker';
+import { LanguagePicker } from './language-picker';
+import { cn, useTheme } from '@sampledge/ui';
+import {
+  OrgBackdrop,
+  MobileIdentityStrip,
+  OrgHero,
+  PersonalBackdrop,
+  PersonalHero,
+  type AuthIdentity,
+} from './auth/identity-scenes';
 
 /** The organization's name and logo in place of the product wordmark (white-label). */
 function BrandMark({ brand }: { brand: PublicBranding }) {
@@ -21,23 +32,20 @@ function BrandMark({ brand }: { brand: PublicBranding }) {
   );
 }
 
-const POINTS = [
-  {
-    icon: CloudOff,
-    title: 'Works through outages',
-    body: 'Messages are saved on your device first and sync the moment you reconnect.',
-  },
-  {
-    icon: Workflow,
-    title: 'Work-aware conversations',
-    body: 'Built for projects, bids, suppliers and fieldwork across the Sampledge suite.',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Isolated by design',
-    body: 'Every organization is a separate tenant, enforced on the server.',
-  },
-];
+/** Drifting colour orbs, a soft grid and grain (kept for pages outside the two identities). */
+export function AuthBackdrop() {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+      <div className="sc-orb left-[-12%] top-[-18%] size-[46vmax] bg-[#12825C]" />
+      <div
+        className="sc-orb bottom-[-22%] right-[-14%] size-[44vmax] bg-[#0EA5A0]"
+        style={{ animationDelay: '-6s', animationDuration: '22s' }}
+      />
+      <div className="sc-grid-bg absolute inset-0" />
+      <div className="sc-noise absolute inset-0" />
+    </div>
+  );
+}
 
 export function AuthShell({
   title,
@@ -45,83 +53,124 @@ export function AuthShell({
   children,
   footer,
   brand,
+  wide,
+  identity = 'organization',
 }: {
+  /** Which sign-in world to show: premium organization or vibrant personal. */
+  identity?: AuthIdentity;
   title: string;
   subtitle: string;
   children: React.ReactNode;
   footer: React.ReactNode;
   /** Set once the workspace is known and has its own branding. */
   brand?: PublicBranding | null;
+  /** Wider form card (sign-up forms with two columns). */
+  wide?: boolean;
 }) {
   const style = brand
     ? (themeToCssVars(
         createBrandTheme({ primary: brand.primary, secondary: brand.secondary, mode: brand.mode }),
       ) as React.CSSProperties)
     : undefined;
-  const mark = brand ? <BrandMark brand={brand} /> : <Wordmark />;
+  const mark = brand ? <BrandMark brand={brand} /> : <Wordmark animated />;
+  const dark = useTheme().theme.mode === 'dark';
+  const personal = identity === 'personal';
+  const reduce = useReducedMotion();
   return (
     <main
-      className="grid min-h-dvh bg-bg lg:grid-cols-[1.05fr_1fr]"
+      className="relative isolate min-h-dvh overflow-hidden bg-bg"
       style={style}
       data-brand={brand ? 'org' : undefined}
+      data-identity={identity}
     >
-      <section className="sc-noise relative hidden overflow-hidden border-r border-border lg:flex lg:flex-col lg:justify-between lg:p-12">
-        <div className="pointer-events-none absolute -left-40 -top-40 size-[520px] rounded-full bg-accent/20 blur-[120px]" />
-        <div className="pointer-events-none absolute -bottom-48 right-[-120px] size-[480px] rounded-full bg-accent2/20 blur-[120px]" />
-        <Link href="/" className="relative">
+      <AnimatePresence initial={false}>
+        <motion.div
+          key={identity}
+          initial={{ opacity: 0, scale: reduce ? 1 : 1.04 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+          className="absolute inset-0"
+        >
+          {personal ? <PersonalBackdrop dark={dark} /> : <OrgBackdrop dark={dark} />}
+        </motion.div>
+      </AnimatePresence>
+      <header className="relative z-20 flex items-center justify-between px-5 py-4 sm:px-8">
+        <Link
+          href="/"
+          aria-label="SampConnect home"
+          className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           {mark}
         </Link>
-        <div className="relative max-w-md">
-          <p className="text-overline uppercase text-accent">
-            One Workspace. Every Conversation. Connected.
-          </p>
-          <h2 className="mt-4 font-display text-display text-text">
-            Communication that keeps working when the network doesn’t.
-          </h2>
-          <ul className="mt-10 space-y-6">
-            {POINTS.map((p, i) => (
-              <motion.li
-                key={p.title}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.08 * i + 0.1, duration: 0.25 }}
-                className="flex gap-4"
-              >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-surface-glass backdrop-blur">
-                  <p.icon className="size-[18px] text-accent" />
-                </span>
-                <span>
-                  <span className="block text-label text-text">{p.title}</span>
-                  <span className="mt-0.5 block text-label font-normal text-text-muted">
-                    {p.body}
-                  </span>
-                </span>
-              </motion.li>
-            ))}
-          </ul>
+        <div className="flex items-center gap-2">
+          <LanguagePicker variant="pill" />
+          <SignInThemePicker />
         </div>
-        <div className="relative flex items-center gap-2 text-meta text-text-subtle">
-          <CheckCheck className="size-4 text-accent" /> Never shows a message as delivered before
-          the server confirms it.
-        </div>
-      </section>
-      <section className="flex items-center justify-center px-5 py-12 sm:px-10">
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="w-full max-w-[420px]"
-        >
-          <div className="mb-8 lg:hidden">{mark}</div>
-          <h1 className="font-display text-h1 text-text">{title}</h1>
-          <p className="mt-2 text-body text-text-muted">{subtitle}</p>
-          <div className="mt-8">{children}</div>
-          <div className="mt-8 text-label font-normal text-text-muted">{footer}</div>
-          {brand && !brand.hidePoweredBy && brand.displayName !== 'SampConnect' ? (
-            <p className="mt-6 text-meta text-text-subtle">with SampConnect</p>
-          ) : null}
-        </motion.div>
-      </section>
+      </header>
+      <div className="relative z-10 mx-auto grid min-h-[calc(100dvh-72px)] max-w-7xl grid-cols-1 items-center gap-10 px-5 pb-10 sm:px-8 lg:grid-cols-[1fr_minmax(0,auto)] lg:gap-16">
+        <section className="hidden lg:block">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={identity}
+              initial={{ opacity: 0, x: personal ? 30 : -30 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: personal ? -30 : 30 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {personal ? <PersonalHero /> : <OrgHero dark={dark} />}
+            </motion.div>
+          </AnimatePresence>
+        </section>
+        <section className="flex min-w-0 flex-col items-center lg:items-end">
+          {brand ? null : <MobileIdentityStrip identity={identity} />}
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+            className={cn(
+              'relative w-full',
+              wide ? 'max-w-[560px]' : 'max-w-[440px]',
+              personal
+                ? 'sc-personal-border rounded-[34px] p-[2px] shadow-[0_30px_80px_-25px_rgba(236,72,153,0.55)]'
+                : 'rounded-[20px] shadow-[0_40px_90px_-30px_rgba(2,8,18,0.75)]',
+            )}
+            data-testid="auth-card"
+          >
+            <div
+              className={cn(
+                'relative p-6 backdrop-blur-2xl sm:p-8',
+                personal
+                  ? 'rounded-[32px] bg-surface/90'
+                  : 'rounded-[20px] border border-[#F5B83D]/20 bg-surface-glass',
+              )}
+            >
+              {personal ? null : (
+                <div
+                  className="pointer-events-none absolute inset-x-10 -top-px h-px bg-gradient-to-r from-transparent via-[#F5B83D] to-transparent"
+                  aria-hidden
+                />
+              )}
+              {brand ? null : (
+                <div className="mb-5 flex justify-center">
+                  <AnimatedLogo mode="intro" className="size-14" />
+                </div>
+              )}
+              <h1 className="text-center font-display text-h1 text-text">{title}</h1>
+              <p className="mx-auto mt-2 max-w-sm text-center text-body text-text-muted">
+                {subtitle}
+              </p>
+              <div className="mt-7">{children}</div>
+              <div className="mt-7 text-center text-label font-normal text-text-muted">
+                {footer}
+              </div>
+              {brand && !brand.hidePoweredBy && brand.displayName !== 'SampConnect' ? (
+                <p className="mt-6 text-center text-meta text-text-subtle">with SampConnect</p>
+              ) : null}
+            </div>
+          </motion.div>
+        </section>
+      </div>
     </main>
   );
 }

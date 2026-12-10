@@ -2,10 +2,20 @@ import { z } from 'zod';
 
 /**
  * Availability and do-not-disturb. `availability` overrides automatic presence for everyone who
- * sees you; a custom status (emoji + text) can clear itself. While do-not-disturb is on (by hand
- * or by schedule) you get no push notifications; everything still lands in the app.
+ * sees you ('auto' = worked out from your activity, see presence.ts); with `expiresAt` it goes
+ * back to automatic by itself. 'offline' = appear offline. A custom status (emoji + text) can
+ * clear itself too. While do-not-disturb is on (by hand or by schedule) you get no push
+ * notifications; everything still lands in the app.
  */
-export const AVAILABILITIES = ['auto', 'busy', 'away', 'dnd'] as const;
+export const AVAILABILITIES = [
+  'auto',
+  'available',
+  'busy',
+  'dnd',
+  'away',
+  'brb',
+  'offline',
+] as const;
 export const AvailabilitySchema = z.enum(AVAILABILITIES);
 export type Availability = z.infer<typeof AvailabilitySchema>;
 

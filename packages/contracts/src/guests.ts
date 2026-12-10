@@ -29,8 +29,15 @@ export const GUEST_RESPONSES = ['pending', 'accepted', 'tentative', 'declined'] 
 /**
  * sending: queued. sent: the SMTP server accepted it. failed: it didn't (see `error`).
  * not_configured: this server has no SMTP settings, so nothing was sent.
+ * external: another system sends the invitations (a SampForce meeting, see calendar.ts).
  */
-export const INVITE_EMAIL_STATUSES = ['sending', 'sent', 'failed', 'not_configured'] as const;
+export const INVITE_EMAIL_STATUSES = [
+  'sending',
+  'sent',
+  'failed',
+  'not_configured',
+  'external',
+] as const;
 export const InviteEmailStatusSchema = z.enum(INVITE_EMAIL_STATUSES);
 export type InviteEmailStatus = z.infer<typeof InviteEmailStatusSchema>;
 

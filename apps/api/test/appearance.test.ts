@@ -51,4 +51,49 @@ describe('appearance', () => {
       expect(r.status).toBe(400);
     }
   });
+
+  it('merges the extra settings and keeps them when the header only sends palette and mode', async () => {
+    const full = await api<AppearanceState>(h, 'PUT', '/v1/me/appearance', {
+      token: ravi.accessToken,
+      body: {
+        palette: 'custom',
+        mode: 'dark',
+        custom: { primary: '#ff5500', secondary: '#0055ff' },
+        schedule: { light: '07:00', dark: '19:30' },
+        density: 'compact',
+        fontSize: 'large',
+        bubbleStyle: 'square',
+        corners: 'round',
+        motion: 'reduced',
+        sidebar: 'solid',
+        effects: false,
+        appIcon: 'gold',
+      },
+    });
+    expect(full.status).toBe(200);
+    expect(full.body.appearance?.custom).toEqual({ primary: '#FF5500', secondary: '#0055FF' });
+    const header = await api<AppearanceState>(h, 'PUT', '/v1/me/appearance', {
+      token: ravi.accessToken,
+      body: { palette: 'ocean', mode: 'light', schedule: null },
+    });
+    expect(header.body.appearance).toMatchObject({
+      palette: 'ocean',
+      mode: 'light',
+      schedule: null,
+      density: 'compact',
+      fontSize: 'large',
+      appIcon: 'gold',
+    });
+    // Only some fields: also merged.
+    const one = await api<AppearanceState>(h, 'PUT', '/v1/me/appearance', {
+      token: ravi.accessToken,
+      body: { fontSize: 'small' },
+    });
+    expect(one.body.appearance).toMatchObject({ palette: 'ocean', fontSize: 'small' });
+    const bad = await api(h, 'PUT', '/v1/me/appearance', {
+      token: ravi.accessToken,
+      body: { schedule: { light: '25:00', dark: '19:00' } },
+    });
+    expect(bad.status).toBe(400);
+  });
 });

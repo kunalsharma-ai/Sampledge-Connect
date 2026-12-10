@@ -1,7 +1,9 @@
 'use client';
-import { QuietHoursCard, StatusCard } from './status';
+import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
 import { ChatThemesCard } from './chat-themes';
 import * as React from 'react';
+import { LanguageCard } from '../language-picker';
+import { useT } from '@sampledge/i18n/react';
 import { ProfileCard } from './profile-card';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Hash, Lock, RotateCcw, Trash2, UserPlus, Users } from 'lucide-react';
@@ -24,6 +26,7 @@ import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useOrgBranding } from '@/lib/org-branding';
 import { useEngine } from '@/lib/engine';
+import { CallDiagnosticsCard, CallSoundsCard } from './call-settings';
 import { BrowserNotificationsCard } from './browser-notifications';
 import { TwoStepCard } from './two-step-card';
 import { PasswordCard } from './password-card';
@@ -205,7 +208,12 @@ export function NewConversationDialog({
                       on ? 'bg-accent-soft' : 'hover:bg-surface-raised',
                     )}
                   >
-                    <Avatar name={u.displayName} src={avatarUrl(u.avatarUrl)} size="sm" />
+                    <Avatar
+                      name={u.displayName}
+                      src={avatarUrl(u.avatarUrl)}
+                      size="sm"
+                      userId={u.userId}
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-label text-text">{u.displayName}</span>
                       <span className="block truncate text-meta text-text-subtle">
@@ -413,34 +421,47 @@ export function SyncCenterDialog({
 export function SettingsDialog({
   open,
   onOpenChange,
+  callTest,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  /** Opened from a failed call: jump to Test calls and run it. */
+  callTest?: boolean;
 }) {
+  React.useEffect(() => {
+    if (!open || !callTest) return;
+    const t = setTimeout(
+      () =>
+        document
+          .getElementById('call-test')
+          ?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
+      250,
+    );
+    return () => clearTimeout(t);
+  }, [open, callTest]);
   const { branding, themeLocked } = useOrgBranding();
+  const t = useT();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="w-[min(880px,calc(100vw-2rem))]"
-        title="Settings"
-        description="Your profile, appearance, notifications and sign-in security."
+        title={t('Settings')}
+        description={t('Your profile, appearance, language, notifications and sign-in security.')}
       >
         <ProfileCard />
         {themeLocked ? (
           <p className="mb-3 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-meta text-text-muted">
-            {branding?.organizationName ?? 'Your organization'} sets the theme for everyone.
+            {branding?.organizationName ?? 'Your organization'} sets the theme colours for everyone.
           </p>
         ) : null}
-        <div
-          className={themeLocked ? 'pointer-events-none opacity-60' : undefined}
-          aria-disabled={themeLocked || undefined}
-        >
-          <ThemePicker />
-        </div>
+        <LanguageCard />
         <ChatThemesCard />
         <BrowserNotificationsCard />
+        <CallSoundsCard />
+        <CallDiagnosticsCard autoRun={open && callTest} />
         <StatusCard />
         <QuietHoursCard />
+        <PresencePrivacyCard />
         <PasswordCard />
         <TwoStepCard />
         <button
@@ -450,9 +471,9 @@ export function SettingsDialog({
         >
           <HelpBadge />
           <span className="min-w-0 flex-1">
-            <span className="block text-label text-text">Feature guides</span>
+            <span className="block text-label text-text">{t('Feature guides')}</span>
             <span className="block text-meta text-text-subtle">
-              What each feature does, why it helps, where to find it and how to use it.
+              {t('What each feature does, why it helps, where to find it and how to use it.')}
             </span>
           </span>
         </button>

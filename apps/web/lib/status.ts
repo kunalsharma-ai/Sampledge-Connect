@@ -8,15 +8,17 @@ import {
   type DndSchedule,
   type UserStatus,
 } from '@sampledge/contracts';
-import type { PresenceStatus } from '@sampledge/contracts';
 import { useAuth } from './auth';
-import { useEngine, type DirectoryEntry } from './engine';
+import { useEngine } from './engine';
 
 export const AVAILABILITY_LABEL: Record<Availability, string> = {
-  auto: 'Available',
+  auto: 'Automatic',
+  available: 'Available',
   busy: 'Busy',
-  away: 'Appear away',
   dnd: 'Do not disturb',
+  away: 'Appear away',
+  brb: 'Be right back',
+  offline: 'Appear offline',
 };
 
 /** Re-renders once a minute so expiring statuses and DND hours stay current. */
@@ -27,24 +29,6 @@ export function useMinuteClock(): Date {
     return () => clearInterval(t);
   }, []);
   return now;
-}
-
-/**
- * The dot and words people see for someone: offline when no device is connected, otherwise
- * their chosen availability, with scheduled quiet hours reading as do-not-disturb.
- */
-export function presenceOf(
-  u: DirectoryEntry | undefined,
-  connected: boolean,
-  at: Date,
-): { dot: PresenceStatus; label: string; status: UserStatus; dnd: boolean } {
-  const status = effectiveStatus(u?.userStatus, at);
-  const dnd = dndActive(status, u?.dndSchedule, at);
-  if (!connected) return { dot: 'offline', label: 'Offline', status, dnd };
-  if (dnd) return { dot: 'dnd', label: 'Do not disturb', status, dnd };
-  if (status.availability === 'busy') return { dot: 'dnd', label: 'Busy', status, dnd };
-  if (status.availability === 'away') return { dot: 'away', label: 'Away', status, dnd };
-  return { dot: 'online', label: 'Available', status, dnd };
 }
 
 /** "Clear after" choices for a custom status. */

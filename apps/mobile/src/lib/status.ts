@@ -8,9 +8,12 @@ import {
 
 export const AVAILABILITY_LABEL: Record<Availability, string> = {
   auto: 'Automatic',
+  available: 'Available',
   busy: 'Busy',
-  away: 'Away',
   dnd: 'Do not disturb',
+  brb: 'Be right back',
+  away: 'Appear away',
+  offline: 'Appear offline',
 };
 
 export const STATUS_PRESETS: { emoji: string; text: string; clear: ClearAfter }[] = [

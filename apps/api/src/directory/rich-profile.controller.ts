@@ -229,7 +229,10 @@ export class RichProfileController {
         targetType: 'user',
         targetId: id,
       }));
-    return this.build(ctx, user, net, { ...rel, privateLocked });
+    const profile = await this.build(ctx, user, net, { ...rel, privateLocked });
+    if (!network || rel.self) return profile;
+    const d = (await this.network.degrees(ctx.userId, [id])).get(id);
+    return { ...profile, degree: d?.degree ?? null, mutualConnections: d?.mutual ?? 0 };
   }
 
   @Get('me/profile/full')

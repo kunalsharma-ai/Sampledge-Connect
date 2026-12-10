@@ -85,6 +85,17 @@ export class ConversationsController {
     return this.conversations.setForwarding(ctx, id, body);
   }
 
+  /** The chat picture everyone in it sees. */
+  @Put(':id/background')
+  setBackground(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.conversations.setBackground(ctx, id, body ?? {});
+  }
+
+  @Delete(':id/background')
+  clearBackground(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.conversations.setBackground(ctx, id, null);
+  }
+
   /** The caller's notification level for this conversation: all, mentions or none. */
   @Put(':id/notify-level')
   setNotifyLevel(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {

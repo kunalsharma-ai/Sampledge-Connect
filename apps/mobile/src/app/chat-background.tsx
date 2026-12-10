@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../components/Button';
 import { PhotoBackdrop } from '../components/ChatBackdrop';
@@ -20,13 +20,33 @@ import {
 import {
   adjustChatImage,
   chooseChatImage,
+  readChatImage,
   saveChatImage,
   transformChatImage,
   useChatImageSlot,
+  type SavedChatImageFile,
 } from '../lib/chatImageStore';
+import { useSharedChatImage } from '../lib/sharedChatImage';
+import { useWorkspace } from '../state/AppProvider';
+import { useConversation } from '../state/hooks';
 import { confirmThen } from '../lib/confirm';
 import { useChatTheme } from '../state/useChatTheme';
-import { customImagesAllowed } from '@sampledge/contracts';
+import { customImagesAllowed, type ChatBackgroundAdjust } from '@sampledge/contracts';
+
+/** The edits of a picture, as saved with a chat's shared picture. */
+const adjustOf = (i: ChatImage): ChatBackgroundAdjust => ({
+  focusX: i.focusX,
+  focusY: i.focusY,
+  zoom: i.zoom,
+  blur: i.blur,
+  dim: i.dim,
+  opacity: i.opacity,
+  brightness: i.brightness,
+  contrast: i.contrast,
+  saturation: i.saturation,
+  warmth: i.warmth,
+  filter: i.filter,
+});
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -46,7 +66,17 @@ export default function ChatBackgroundScreen() {
   const slot = conversationId ?? null;
   const { theme } = useTheme();
   const c = theme.colors;
-  const image = useChatImageSlot(slot);
+  const local = useChatImageSlot(slot);
+  const { engine } = useWorkspace();
+  const conv = useConversation(slot ?? '');
+  const signedUrl = useCallback((a: string) => engine.attachmentUrl(a), [engine]);
+  // A conversation's picture is shared with everyone in it (issue #142).
+  const shared = useSharedChatImage(slot ? conv : null, signedUrl);
+  // Edits show at once and are sent a moment after the last change.
+  const [draft, setDraft] = useState<Partial<ChatImage>>({});
+  useEffect(() => setDraft({}), [shared?.uri, conv?.background?.updatedAt]);
+  const image = shared ? { ...shared, ...draft } : local;
+  const pushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { look, state } = useChatTheme();
   const allowed = !state || customImagesAllowed(state.policy);
   const [tab, setTab] = useState<Tab>('adjust');
@@ -54,7 +84,28 @@ export default function ChatBackgroundScreen() {
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [box, setBox] = useState({ w: 1, h: 1 });
 
-  const set = (patch: Partial<ChatImage>) => adjustChatImage(slot, patch);
+  /** Shares a picture written on this phone with everyone in the conversation. */
+  const share = async (file: SavedChatImageFile | null, edits: ChatImage | null) => {
+    if (!slot || !file || !edits) return;
+    await engine.setChatBackground(slot, { file, adjust: adjustOf(edits) });
+    // The shared copy now shows here too; the phone-only copy isn't needed.
+    saveChatImage(slot, null);
+    setNote({ ok: true, text: 'Everyone in this chat sees it now.' });
+  };
+  const set = (patch: Partial<ChatImage>) => {
+    if (!(slot && shared && conv?.background)) return adjustChatImage(slot, patch);
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    const attachmentId = conv.background.attachmentId;
+    if (pushTimer.current) clearTimeout(pushTimer.current);
+    pushTimer.current = setTimeout(() => {
+      void engine
+        .setChatBackground(slot, { attachmentId, adjust: adjustOf({ ...shared, ...next }) })
+        .catch((e: unknown) =>
+          setNote({ ok: false, text: e instanceof Error ? e.message : String(e) }),
+        );
+    }, 700);
+  };
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
     setNote(null);
@@ -71,17 +122,26 @@ export default function ChatBackgroundScreen() {
       const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
       if (r.canceled || !r.assets[0]) return;
       const a = r.assets[0];
-      await chooseChatImage(slot, { uri: a.uri, width: a.width, height: a.height });
-      setNote({ ok: true, text: 'Saved on this phone.' });
+      const file = await chooseChatImage(slot, { uri: a.uri, width: a.width, height: a.height });
+      if (slot) await share(file, readChatImage(slot));
+      else setNote({ ok: true, text: 'Saved on this phone.' });
     });
   const remove = () =>
     confirmThen(
       'Remove this picture?',
       slot
-        ? 'This conversation goes back to your picture for all chats, or your chat theme.'
+        ? 'Removes it for everyone in this chat. They go back to their own picture or chat theme.'
         : 'Chats go back to your chat theme.',
       'Remove',
-      () => saveChatImage(slot, null),
+      () => {
+        saveChatImage(slot, null);
+        if (slot && conv?.background)
+          void engine
+            .setChatBackground(slot, null)
+            .catch((e: unknown) =>
+              setNote({ ok: false, text: e instanceof Error ? e.message : String(e) }),
+            );
+      },
     );
 
   const base = look?.base ?? c.background;
@@ -97,9 +157,8 @@ export default function ChatBackgroundScreen() {
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}>
         <Text tone="muted">
           {slot
-            ? 'A picture just for this conversation. It replaces your picture for all chats here.'
-            : 'Your own picture behind every chat. Your chat theme still sets the bubble colors.'}{' '}
-          Kept on this phone only; nothing is uploaded.
+            ? 'A picture for this conversation. Everyone in it sees it, on every device.'
+            : 'Your own picture behind every chat. Your chat theme still sets the bubble colors. Kept on this phone only; nothing is uploaded.'}
         </Text>
 
         {!allowed ? (
@@ -322,7 +381,16 @@ export default function ChatBackgroundScreen() {
                       ).map(([label, icon, t]) => (
                         <Pressable
                           key={label}
-                          onPress={() => void run(() => transformChatImage(slot, t))}
+                          onPress={() =>
+                            void run(async () => {
+                              const file = await transformChatImage(
+                                slot,
+                                t,
+                                shared ? { ...shared, ...draft } : undefined,
+                              );
+                              if (slot) await share(file, readChatImage(slot));
+                            })
+                          }
                           disabled={busy}
                           accessibilityRole="button"
                           accessibilityLabel={label}

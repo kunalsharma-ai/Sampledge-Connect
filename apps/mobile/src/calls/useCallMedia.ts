@@ -1,4 +1,4 @@
-import type { CallJoin, CallMedia } from '@sampledge/contracts';
+import { explainCallConnectFailure, type CallJoin, type CallMedia } from '@sampledge/contracts';
 import {
   ConnectionState,
   LocalVideoTrack,
@@ -151,7 +151,14 @@ export function useCallMedia(
           }
         }
         setStatus('failed');
-        setError(err instanceof Error ? err.message : 'Could not connect to the call');
+        setError(
+          explainCallConnectFailure(
+            err instanceof Error ? err.message : String(err),
+            join.url,
+            false,
+            'More → Ringtones and calls → Test calls',
+          ),
+        );
       }
     })();
 

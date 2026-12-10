@@ -1,11 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { PERSONAL_SPACE_LABEL, PERSONAL_SPACE_SUBTITLE } from '@sampledge/contracts';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { useRef } from 'react';
 import type { LocalConversation } from '../db/store';
 import { conversationTitle } from '../state/hooks';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Avatar, PersonAvatar } from './Avatar';
+import { PersonalSpaceAvatar, Pill } from './ChatSpaces';
+import { alpha } from '../theme/themes';
 import { Text } from './Text';
 import { UnreadBadge } from './UnreadBadge';
 
@@ -25,27 +30,64 @@ export function ConversationRow({
   c,
   nameOf,
   selfId,
+  onLongPress,
+  selecting = false,
+  selected = false,
+  onToggleSelect,
+  onSwipe,
 }: {
   c: LocalConversation;
   nameOf: (id: string) => string;
   selfId: string;
+  /** Opens the chat's menu (archive, favourite, select). */
+  onLongPress?: () => void;
+  /** Multi-select mode: a tap ticks the row instead of opening it. */
+  selecting?: boolean;
+  selected?: boolean;
+  onToggleSelect?: () => void;
+  /** Swipe left to archive or restore, right to (un)favourite. */
+  onSwipe?: (action: 'archive' | 'favourite') => void;
 }) {
   const { theme } = useTheme();
+  const personal = c.kind === 'personal';
   const title = conversationTitle(c, nameOf, selfId);
   const isChannel = c.kind.startsWith('channel');
-  return (
+  const swipe = useRef<SwipeableMethods>(null);
+  const swipeable = !!onSwipe && !selecting && Platform.OS !== 'web';
+  const row = (
     <Pressable
       onPress={() =>
-        router.push({ pathname: '/conversation/[id]', params: { id: c.conversationId } })
+        selecting
+          ? onToggleSelect?.()
+          : router.push({ pathname: '/conversation/[id]', params: { id: c.conversationId } })
       }
+      onLongPress={onLongPress}
+      delayLongPress={350}
       style={({ pressed }) => [
         styles.row,
+        // Solid only where the row slides over its swipe actions.
+        swipeable && { backgroundColor: theme.colors.background },
+        selected && { backgroundColor: alpha(theme.colors.accent, 0.12) },
         pressed && { backgroundColor: theme.colors.surfaceSunken },
       ]}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}${c.unread ? `, ${c.unread} unread` : ''}${c.pending ? `, ${c.pending} queued` : ''}`}
+      accessibilityRole={selecting ? 'checkbox' : 'button'}
+      accessibilityState={selecting ? { checked: selected } : undefined}
+      aria-checked={selecting ? selected : undefined}
+      accessibilityHint={
+        onLongPress ? 'Double tap and hold for archive, favourite and select' : undefined
+      }
+      accessibilityLabel={`${title}${c.myFavourite ? ', favourite' : ''}${c.myArchived ? ', archived' : ''}${c.unread ? `, ${c.unread} unread` : ''}${c.pending ? `, ${c.pending} queued` : ''}`}
     >
-      {c.kind === 'dm' ? (
+      {selecting ? (
+        <Ionicons
+          name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+          size={24}
+          color={selected ? theme.colors.accent : theme.colors.textSubtle}
+        />
+      ) : null}
+      {personal ? (
+        <PersonalSpaceAvatar />
+      ) : c.kind === 'dm' ? (
         <PersonAvatar userId={c.memberIds.find((m) => m !== selfId) ?? selfId} name={title} />
       ) : (
         <Avatar name={title} channel={isChannel} />
@@ -60,6 +102,7 @@ export function ConversationRow({
             >
               {title}
             </Text>
+            {c.myFavourite ? <Ionicons name="star" size={12} color={theme.colors.warning} /> : null}
             {c.kind === 'channel_private' ? (
               <Ionicons name="lock-closed" size={12} color={theme.colors.textSubtle} />
             ) : null}
@@ -77,14 +120,67 @@ export function ConversationRow({
           </Text>
         </View>
         <View style={styles.line}>
+          {personal ? <Pill text={PERSONAL_SPACE_LABEL} icon="lock-closed" /> : null}
           <Text variant="label" tone="muted" numberOfLines={1} style={{ flex: 1 }}>
             {c.pending ? `${c.pending} queued · ` : ''}
-            {c.lastPreview ?? c.topic ?? 'No messages yet'}
+            {c.lastPreview || c.topic || (personal ? PERSONAL_SPACE_SUBTITLE : 'No messages yet')}
           </Text>
           <UnreadBadge count={c.unread} />
         </View>
       </View>
     </Pressable>
+  );
+  if (!swipeable || !onSwipe) return row;
+  const action = (kind: 'archive' | 'favourite') => {
+    const archive = kind === 'archive';
+    const color = archive ? theme.colors.accent : theme.colors.warning;
+    const label = archive
+      ? c.myArchived
+        ? 'Unarchive'
+        : 'Archive'
+      : c.myFavourite
+        ? 'Unfavourite'
+        : 'Favourite';
+    return (
+      <Pressable
+        onPress={() => {
+          swipe.current?.close();
+          onSwipe(kind);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={[styles.swipeAction, { backgroundColor: color }]}
+      >
+        <Ionicons
+          name={
+            archive
+              ? c.myArchived
+                ? 'arrow-undo-outline'
+                : 'archive-outline'
+              : c.myFavourite
+                ? 'star-outline'
+                : 'star'
+          }
+          size={22}
+          color={theme.colors.onAccent}
+        />
+        <Text variant="meta" style={{ color: theme.colors.onAccent }}>
+          {label}
+        </Text>
+      </Pressable>
+    );
+  };
+  return (
+    <Swipeable
+      ref={swipe}
+      friction={2}
+      rightThreshold={48}
+      leftThreshold={48}
+      renderRightActions={personal ? undefined : () => action('archive')}
+      renderLeftActions={() => action('favourite')}
+    >
+      {row}
+    </Swipeable>
   );
 }
 
@@ -104,4 +200,5 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   titleWrap: { flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 },
+  swipeAction: { width: 88, alignItems: 'center', justifyContent: 'center', gap: 2 },
 });

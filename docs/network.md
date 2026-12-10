@@ -33,7 +33,7 @@ and build communities.
 | Chat                | A direct message needs a connection and no block, both to start and on every send. Calls and files reuse the normal chat infrastructure.                                                                                                                                                                                                                                                     |
 | Follow / unfollow   | Follow a person or a community without connecting. Registered users follow in-app. Visitors without an account follow from the public page, which offers a quick signup and then completes the follow.                                                                                                                                                                                       |
 | Invites             | Invite by email (sent through the database `smtp` integration), by shareable link, or by SMS (sent through the database `sms` integration, else the phone's own SMS app sends the link). The invitee gets a lightweight personal account, and accepting connects you automatically.                                                                                                          |
-| Status              | Text with a background, or a photo or video. The audience is connections, connections plus followers, public, or a selected list of people, and replies can be turned off. Statuses expire after 1–168 hours (24 by default). Viewers are recorded, and you can see who viewed yours. A reply goes to the poster's DM with a quote.                                                          |
+| Status              | Text (12 backgrounds, 5 fonts, emoji), a photo, a video or a voice note (up to 3 minutes), for an audience, expiring after 1–168 hours. Rings are coloured by type, with likes, reactions, comments, private replies and sharing. See [Status updates](#status-updates).                                                                                                                     |
 | Communities         | Public (listed, with a shareable page) or private (invite links or approval only), and open or approval-to-join. Each starts with an **Announcements** group (only admins post) and a **General** group. There are roles (owner, admin, moderator, member), invites, invite links with expiry and use limits, join approval, ban and unban, transfer of ownership, extra groups, and follow. |
 | Safety              | Block (which hides each side from the other and removes the connection), report a person, status, community or message (reviewed by platform operators and, for messages in a community, its moderators; see Moderation), and rate limits on search, requests, invites and posts.                                                                                                            |
 | Public pages        | `/n/<handle>` for a profile, `/c/<slug>` for a community, `/join/n/<token>` for an invite, and `/join/c/<token>` for a community link. They show only what the owner made public.                                                                                                                                                                                                            |
@@ -129,6 +129,26 @@ approved followers. API: `GET /follow-requests`, `POST /follow-requests/:userId/
 `privateAccount`. Migration 066 also relaxes the database check on notification `kind` to any
 string, so new kinds need only the contract (`NOTIFICATION_KINDS`).
 
+## Connection degrees and following
+
+SampConnect follows the LinkedIn model:
+
+- **Following is open.** Anyone can follow anyone (a private account approves follow requests
+  first). Following shows you their public statuses and posts. It never opens a chat.
+- **Connecting needs a yes.** Only accepted connections (1st degree) can message or call each
+  other. The server enforces this (`NetworkRules.assertCanDm`), and web and phone hide Message
+  for followers and show "Following · connect to chat" instead.
+- **Degrees.** Every relationship carries `degree` (1, 2, 3 or null) and, for 2nd degree,
+  `mutualConnections`. 1st = connected; 2nd = connected to one of your connections; 3rd =
+  connected to a 2nd-degree person; anyone further is out of network. Shown as 1st/2nd/3rd
+  badges in search, lists, People you may know and on profiles (`RichProfile.degree`).
+- **People you may know.** `GET /v1/network/suggestions` returns up to 20 2nd-degree people,
+  most shared connections first, excluding blocked, suspended and already-requested people.
+  It shows in Find before you type.
+
+Degrees are computed on read from `network_connections` with bounded lookups, so they are
+always current after a connect, remove or block on any device.
+
 ## Block and report
 
 Block and Report sit on every profile (web: the flag and ban buttons beside Message; phone:
@@ -164,6 +184,56 @@ used inside an organization's workspace, where admins manage people.
   organization's). The queue updates live for every operator (`moderation:changed`) and every
   community moderator (`network:changed` scope `reports`), and after a reconnect.
 
+## Status updates
+
+Statuses work the same in work-linked and personal accounts. Both post into the Network.
+
+**Rings.** Each person's ring is coloured by what they posted. The colours are design tokens
+(`packages/design-tokens/src/status-rings.ts`), so web and mobile match:
+
+| Ring    | When                                               | Badge |
+| ------- | -------------------------------------------------- | ----- |
+| Photo   | only photos                                        | image |
+| Video   | only videos                                        | video |
+| Text    | only text                                          | Aa    |
+| Voice   | only voice notes                                   | mic   |
+| Mixed   | more than one type                                 | stack |
+| Private | any status for _Only people I pick_ or _My groups_ | lock  |
+
+There is one arc per status, and an arc turns grey once you have seen that status. A ring with
+something new glows, and a ring with a single new status turns slowly. People who turn on
+reduced motion get no animation. The type badge and the accessible label mean colour is never
+the only cue. A legend under the strip explains the colours.
+
+**Order.** It works like WhatsApp. People with new statuses come first, newest first, and seen
+ones move to the back. Opening someone plays through everyone in the same group (new or seen),
+and then the viewer closes.
+
+**Audiences** are enforced on the server for the feed, single reads, signed media URLs (also
+refused once the status is deleted or expired), comments, likes and notifications:
+
+- _Everyone_ (`public`): also shown on your public page
+- _Connections_ (`connections`)
+- _Connections and followers_ (`followers`)
+- _Only people I pick_ (`selected`): private, never on public pages
+- _My groups_ (`lists`): private. Groups are saved lists like Close friends, managed from the
+  composer. They hold up to 20 groups, and members are your connections or followers.
+- _Connections except…_ (`except`)
+
+Blocks hide statuses in both directions.
+
+**Viewer.** Tap right or left to move between statuses, swipe sideways to change person, swipe
+down to close, and hold to pause. On the web, use the arrow keys, Space and M. Photos show for 6
+seconds, text for 5–12 seconds, and video and voice for their full length. The progress bars use
+the type's colours.
+
+**Engagement.** You can like a status, react with one of 8 quick emoji, comment (if the poster
+allows it), reply privately (which goes to a DM), and share it with connections who are allowed
+to see it (if the poster allows it). The poster sees views, likes, reactions and comments, plus
+the list of viewers with each person's reaction. Each of these sends a notification (bell,
+pop-up and push) of kind `status`, `status_like` or `status_comment`, which carries
+`statusId`. Tapping the notification opens the viewer.
+
 ## API
 
 All routes are under `/v1/network` with a network session, unless noted.
@@ -175,8 +245,11 @@ All routes are under `/v1/network` with a network session, unless noted.
 - `GET /follows`, `PUT|DELETE /follows/:type/:id` (`type` is `user` or `community`)
 - `GET /blocks`, `PUT|DELETE /blocks/:userId`, `POST /reports`
 - `GET|POST /invites`, `POST /invites/:token/accept`
-- `GET /statuses`, `POST /status-media`, `POST /statuses`, `PUT /statuses/:id/view`,
-  `GET /statuses/:id/viewers`, `POST /statuses/:id/reply`, `DELETE /statuses/:id`
+- `GET /statuses`, `POST /status-media`, `POST /statuses`, `GET|PATCH|DELETE /statuses/:id`,
+  `PUT /statuses/:id/view`, `GET /statuses/:id/viewers`, `POST /statuses/:id/reply`,
+  `PUT|DELETE /statuses/:id/like`, `PUT|DELETE /statuses/:id/reaction`,
+  `GET|POST /statuses/:id/comments`, `DELETE /statuses/:id/comments/:commentId`,
+  `POST /statuses/:id/share`, `GET|POST /status-lists`, `PATCH|DELETE /status-lists/:id`
 - `GET|POST /communities`, `GET /communities/discover`, `GET|PATCH /communities/:id`,
   `POST /communities/:id/{join,leave,decline,invite}`, `GET /communities/:id/members`,
   `POST /communities/:id/members/:userId/{approve,deny,owner}`,
@@ -196,7 +269,7 @@ All routes are under `/v1/network` with a network session, unless noted.
   `POST /v1/platform/network/reports/:id/action`, `GET /v1/platform/network/suspensions`,
   `DELETE /v1/platform/network/suspensions/{users,communities}/:id`
 
-Types and schemas are in `packages/contracts/src/network.ts`.
+Types and schemas are in `packages/contracts/src/network.ts` and `network-status.ts`.
 
 ## Planned
 

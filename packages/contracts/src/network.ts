@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { DeviceInfoSchema } from './auth.js';
+import { CountryCodeSchema, PhoneE164Schema } from './phone.js';
+import type { NetworkStatus } from './network-status.js';
 
 /**
  * SampConnect Network: the cross-organization layer (Connect IDs, connections, follows,
@@ -99,6 +101,13 @@ export interface Relationship {
   wantsToFollowYou?: boolean;
   /** Their account is private: follow sends a request. */
   privateAccount?: boolean;
+  /**
+   * LinkedIn-style distance: 1 = connected, 2 = connected to one of your connections, 3 = one
+   * step further. null = outside your network (or yourself).
+   */
+  degree?: 1 | 2 | 3 | null;
+  /** Connections you share (2nd degree: the people who link you). */
+  mutualConnections?: number;
   followsYou: boolean;
   blocked: boolean;
   canRequest: boolean;
@@ -161,6 +170,10 @@ export const NetworkSignupRequestSchema = z.object({
   inviteToken: z.string().min(16).max(128).optional(),
   /** Follow this person or community right after signup (from a public page). */
   follow: z.object({ type: z.enum(['user', 'community']), id: ServerIdSchema }).optional(),
+  /** Mobile number in E.164 ("+919876543210"), from the country picker. */
+  phone: PhoneE164Schema.optional(),
+  /** ISO 3166-1 alpha-2 country, e.g. "IN". */
+  country: CountryCodeSchema.optional(),
   device: DeviceInfoSchema,
 });
 export type NetworkSignupRequest = z.input<typeof NetworkSignupRequestSchema>;
@@ -215,7 +228,7 @@ export const REPORT_REASONS = [
 ] as const;
 export const ReportSchema = z.object({
   ...Action,
-  targetType: z.enum(['user', 'status', 'community', 'message']),
+  targetType: z.enum(['user', 'status', 'community', 'message', 'post', 'comment']),
   targetId: ServerIdSchema,
   reason: z.enum(REPORT_REASONS),
   details: z.string().trim().max(1000).default(''),
@@ -258,98 +271,7 @@ export interface NetworkInvitePreview {
   valid: boolean;
 }
 
-// ─── Status updates ──────────────────────────────────────────────────────────
-
-export const STATUS_BACKGROUNDS = ['ocean', 'violet', 'sunset', 'emerald', 'graphite'] as const;
-export const STATUS_AUDIENCES = ['connections', 'followers', 'public', 'selected'] as const;
-export const MAX_STATUS_HOURS = 24 * 7;
-
-export const CreateStatusSchema = z
-  .object({
-    /** Also the status id key for idempotency. */
-    clientStatusId: ClientIdSchema,
-    kind: z.enum(['text', 'image', 'video']),
-    text: z.string().trim().max(700).default(''),
-    background: z.enum(STATUS_BACKGROUNDS).default('ocean'),
-    /** A ready upload from POST /v1/network/status-media. */
-    attachmentId: ServerIdSchema.nullable().default(null),
-    /**
-     * connections: your connections. followers: connections and followers.
-     * public: anyone, including your public profile page. selected: only `userIds`.
-     */
-    audience: z.enum(STATUS_AUDIENCES).default('connections'),
-    userIds: z.array(ServerIdSchema).max(500).default([]),
-    /** 24 by default; 1 hour to 7 days. */
-    expiresInHours: z.number().int().min(1).max(MAX_STATUS_HOURS).default(24),
-    allowReplies: z.boolean().default(true),
-  })
-  .refine((s) => (s.kind === 'text' ? s.text.length > 0 : !!s.attachmentId), {
-    message: 'a text status needs text; a photo or video status needs a file',
-  })
-  .refine((s) => s.audience !== 'selected' || s.userIds.length > 0, {
-    message: 'choose at least one person',
-    path: ['userIds'],
-  });
-export type CreateStatus = z.input<typeof CreateStatusSchema>;
-
-/**
- * PATCH /v1/network/statuses/:id — fix a status you posted: its words (a photo or video's
- * caption), the background of a text status, and whether people can reply. Who sees it and
- * when it disappears stay as posted.
- */
-export const EditStatusSchema = z
-  .object({
-    text: z.string().trim().max(700),
-    background: z.enum(STATUS_BACKGROUNDS),
-    allowReplies: z.boolean(),
-  })
-  .partial()
-  .refine((r) => Object.keys(r).length > 0, 'nothing to update');
-export type EditStatus = z.input<typeof EditStatusSchema>;
-
-export interface NetworkStatus {
-  statusId: string;
-  clientStatusId: string;
-  author: NetworkPerson;
-  kind: 'text' | 'image' | 'video';
-  text: string;
-  background: (typeof STATUS_BACKGROUNDS)[number];
-  media: { attachmentId: string; mimeType: string; url: string; expiresAt: string } | null;
-  audience: (typeof STATUS_AUDIENCES)[number];
-  allowReplies: boolean;
-  createdAt: string;
-  /** Set when the author changed it after posting. */
-  editedAt?: string | null;
-  expiresAt: string;
-  /**
-   * Whether you have opened it. Also on your own statuses: false until you look at it once,
-   * so your "My status" ring is green until then and grey after (issue #141).
-   */
-  viewedByMe: boolean;
-  /** Only on your own statuses. */
-  viewCount: number | null;
-}
-
-/** GET /v1/network/statuses: grouped by person, unseen first; yours first. */
-export interface StatusFeed {
-  mine: NetworkStatus[];
-  people: { person: NetworkPerson; statuses: NetworkStatus[]; unseen: number }[];
-}
-
-export const StatusReplySchema = z.object({
-  clientMessageId: ClientIdSchema,
-  text: z.string().trim().min(1).max(2000),
-});
-
-export const StatusMediaUploadSchema = z.object({
-  fileName: z.string().trim().min(1).max(200),
-  mimeType: z.string().regex(/^(image\/(png|jpeg|gif|webp)|video\/(mp4|webm|quicktime))$/i),
-  sizeBytes: z
-    .number()
-    .int()
-    .positive()
-    .max(64 * 1024 * 1024),
-});
+// ─── Status updates: see network-status.ts ──────────────────────────────────
 
 // ─── Communities ─────────────────────────────────────────────────────────────
 
@@ -524,16 +446,29 @@ export interface NetworkChangedEvent {
     | 'follows'
     | 'blocks'
     | 'statuses'
+    /** Your custom status groups ("Close friends"). */
+    | 'statusLists'
     | 'communities'
     | 'invites'
     /** Reports waiting in a community you moderate (`id` is the community). */
-    | 'reports';
+    | 'reports'
+    /** Your Analytics & Insights have new data (throttled to one event every few seconds). */
+    | 'insights'
+    /** Posts, reactions, comments or reposts you can see changed (`id` is the post). */
+    | 'posts';
   id?: string;
 }
 
 // ─── moderation ──────────────────────────────────────────────────────────────
 
-export const REPORT_TARGETS = ['user', 'status', 'community', 'message'] as const;
+export const REPORT_TARGETS = [
+  'user',
+  'status',
+  'community',
+  'message',
+  'post',
+  'comment',
+] as const;
 export type ReportTarget = (typeof REPORT_TARGETS)[number];
 export const REPORT_STATUSES = ['open', 'actioned', 'dismissed'] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];

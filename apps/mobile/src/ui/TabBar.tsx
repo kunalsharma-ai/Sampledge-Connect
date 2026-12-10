@@ -1,0 +1,305 @@
+import { Ionicons } from '@expo/vector-icons';
+import { BRAND_GRADIENTS } from '@sampledge/design-tokens';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
+import type { BottomTabBarProps } from 'expo-router/tabs';
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Text } from '../components/Text';
+import { openCreateSheet } from '../lib/createActions';
+import { alpha, fonts } from '../theme/themes';
+import { useTheme } from '../theme/ThemeProvider';
+import { PressableScale } from './PressableScale';
+
+type IconName = keyof typeof Ionicons.glyphMap;
+
+/** The five destinations, in order. Other tab routes exist for links but are not shown. */
+export const TAB_ORDER = ['index', 'messages', 'create', 'activity', 'profile'] as const;
+export type TabName = (typeof TAB_ORDER)[number];
+
+const ICONS: Record<Exclude<TabName, 'create'>, [IconName, IconName]> = {
+  index: ['home', 'home-outline'],
+  messages: ['chatbubbles', 'chatbubbles-outline'],
+  activity: ['notifications', 'notifications-outline'],
+  profile: ['person-circle', 'person-circle-outline'],
+};
+
+export const TAB_BAR_HEIGHT = 58;
+
+/**
+ * Bottom navigation built for thumbs: a sliding pill marks where you are, icons bounce when
+ * chosen, badges pop when they change, and the raised royal-blue Create button opens the
+ * Create sheet instead of a page. Frosted on iOS, solid elsewhere.
+ */
+export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
+  const { theme, reducedMotion } = useTheme();
+  const c = theme.colors;
+  const insets = useSafeAreaInsets();
+  const [width, setWidth] = useState(0);
+  const routes = TAB_ORDER.map((n) => state.routes.find((r) => r.name === n)).filter(
+    (r): r is (typeof state.routes)[number] => !!r,
+  );
+  const focusedName = state.routes[state.index]?.name;
+  const activeSlot = Math.max(
+    0,
+    routes.findIndex((r) => r.name === focusedName),
+  );
+  const slot = routes.length ? width / routes.length : 0;
+  const x = useSharedValue(0);
+  useEffect(() => {
+    const to = activeSlot * slot;
+    x.value = reducedMotion || !slot ? to : withSpring(to, { damping: 20, stiffness: 260 });
+  }, [activeSlot, slot, reducedMotion, x]);
+  const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  const onCreate = focusedName === 'create';
+
+  return (
+    <View
+      style={[
+        styles.bar,
+        {
+          paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 8 : 6),
+          borderTopColor: c.border,
+          backgroundColor: Platform.OS === 'ios' ? 'transparent' : c.surface,
+        },
+      ]}
+    >
+      {Platform.OS === 'ios' ? (
+        <BlurView
+          intensity={70}
+          tint={theme.dark ? 'dark' : 'light'}
+          style={StyleSheet.absoluteFill}
+        >
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(c.surface, 0.72) }]} />
+        </BlurView>
+      ) : null}
+      <View
+        style={styles.row}
+        onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+      >
+        {slot && !onCreate ? (
+          <Animated.View pointerEvents="none" style={[styles.pillTrack, { width: slot }, pill]}>
+            <View style={[styles.pill, { backgroundColor: alpha(c.accent, 0.14) }]} />
+          </Animated.View>
+        ) : null}
+        {routes.map((route) => {
+          const { options } = descriptors[route.key]!;
+          const focused = route.name === focusedName;
+          const label = typeof options.title === 'string' ? options.title : route.name;
+          const badge = options.tabBarBadge;
+          if (route.name === 'create')
+            return (
+              <View key={route.key} style={styles.item}>
+                <CreateButton
+                  onPress={() => openCreateSheet()}
+                  onLongPress={() => navigateToTab(route.key)}
+                />
+              </View>
+            );
+          const onPress = () => {
+            const e = emitter.emit({
+              type: 'tabPress',
+              target: route.key,
+              canPreventDefault: true,
+            });
+            if (!focused && !e.defaultPrevented) navigateToTab(route.key);
+          };
+          const [on, off] = ICONS[route.name as keyof typeof ICONS] ?? [
+            'ellipse',
+            'ellipse-outline',
+          ];
+          return (
+            <PressableScale
+              key={route.key}
+              onPress={onPress}
+              onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
+              haptic
+              scaleTo={0.9}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: focused }}
+              aria-selected={focused}
+              accessibilityLabel={`${label}${badge ? `, ${badge} new` : ''}`}
+              style={styles.item}
+            >
+              <TabIcon
+                name={focused ? on : off}
+                focused={focused}
+                color={focused ? c.accent : c.textSubtle}
+              />
+              <Text
+                style={[
+                  styles.label,
+                  {
+                    color: focused ? c.accent : c.textSubtle,
+                    fontFamily: focused ? fonts.semibold : fonts.medium,
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                {label}
+              </Text>
+              {badge !== undefined && badge !== null && badge !== '' ? (
+                <Badge value={badge} />
+              ) : null}
+            </PressableScale>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function TabIcon({ name, focused, color }: { name: IconName; focused: boolean; color: string }) {
+  const { reducedMotion } = useTheme();
+  const s = useSharedValue(1);
+  useEffect(() => {
+    if (focused && !reducedMotion)
+      s.value = withSequence(
+        withTiming(0.82, { duration: 90 }),
+        withSpring(1, { damping: 7, stiffness: 300 }),
+      );
+  }, [focused, reducedMotion, s]);
+  const st = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
+  return (
+    <Animated.View style={st}>
+      <Ionicons name={name} size={24} color={color} />
+    </Animated.View>
+  );
+}
+
+/** Unread count that pops whenever it changes. */
+function Badge({ value }: { value: string | number }) {
+  const { theme, reducedMotion } = useTheme();
+  const s = useSharedValue(1);
+  useEffect(() => {
+    if (!reducedMotion)
+      s.value = withSequence(withTiming(1.35, { duration: 120 }), withSpring(1, { damping: 6 }));
+  }, [value, reducedMotion, s]);
+  const st = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
+  return (
+    <Animated.View
+      style={[styles.badge, { backgroundColor: '#F43F5E', borderColor: theme.colors.surface }, st]}
+    >
+      <Text style={styles.badgeText}>{value}</Text>
+    </Animated.View>
+  );
+}
+
+/** Raised gradient Create button with a slow breathing glow. */
+function CreateButton({ onPress, onLongPress }: { onPress: () => void; onLongPress: () => void }) {
+  const { reducedMotion } = useTheme();
+  const glow = useSharedValue(0);
+  useEffect(() => {
+    if (reducedMotion) return;
+    glow.value = withRepeat(
+      withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.quad) }),
+      -1,
+      true,
+    );
+  }, [reducedMotion, glow]);
+  const halo = useAnimatedStyle(() => ({
+    opacity: 0.25 + glow.value * 0.25,
+    transform: [{ scale: 1 + glow.value * 0.12 }],
+  }));
+  return (
+    <PressableScale
+      onPress={onPress}
+      onLongPress={onLongPress}
+      haptic="medium"
+      scaleTo={0.88}
+      accessibilityRole="button"
+      accessibilityLabel="Create"
+      accessibilityHint="Opens the list of things you can post or start"
+      style={styles.createWrap}
+    >
+      <Animated.View style={[styles.createHalo, halo]} />
+      <LinearGradient
+        colors={BRAND_GRADIENTS.create as unknown as [string, string, string]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.create}
+      >
+        <LinearGradient
+          colors={['rgba(255,255,255,0.5)', 'rgba(255,255,255,0)']}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 0.55 }}
+          style={[StyleSheet.absoluteFill, { borderRadius: 18 }]}
+          pointerEvents="none"
+        />
+        <Ionicons name="add" size={30} color="#fff" />
+      </LinearGradient>
+    </PressableScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    overflow: 'visible',
+  },
+  row: { flexDirection: 'row', height: TAB_BAR_HEIGHT, alignItems: 'center' },
+  item: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 1 },
+  label: { fontSize: 10.5, lineHeight: 13 },
+  pillTrack: {
+    position: 'absolute',
+    top: 5,
+    left: 0,
+    height: 30,
+    alignItems: 'center',
+  },
+  pill: { width: 54, height: 30, borderRadius: 15 },
+  badge: {
+    position: 'absolute',
+    top: 4,
+    left: '52%',
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { color: '#fff', fontSize: 10, lineHeight: 12, fontFamily: fonts.bold },
+  createWrap: {
+    width: 56,
+    height: 56,
+    marginTop: -18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  createHalo: {
+    position: 'absolute',
+    width: 56,
+    height: 56,
+    borderRadius: 20,
+    backgroundColor: '#2952E3',
+  },
+  create: {
+    width: 52,
+    height: 52,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    shadowColor: '#2952E3',
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
+});

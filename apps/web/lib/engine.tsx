@@ -20,7 +20,7 @@ import { loadSession } from './auth-store';
 import Dexie from 'dexie';
 import { API_URL } from './config';
 
-export type DirectoryEntry = UserSummary & { presence?: string };
+export type DirectoryEntry = UserSummary;
 
 interface EngineContextValue {
   db: ConnectDb;
@@ -66,6 +66,8 @@ export function EngineProvider({
   const getToken = auth.getAccessToken;
   const tokenRef = React.useRef(getToken);
   tokenRef.current = getToken;
+  const forceRef = React.useRef(auth.renewAccessToken);
+  forceRef.current = auth.renewAccessToken;
 
   React.useEffect(() => {
     if (!session) return;
@@ -83,11 +85,17 @@ export function EngineProvider({
         tenantId: session.tenant.tenantId,
         userId: session.user.userId,
         onSessionExpired: () => {
-          // Try a refresh; the engine resumes when it succeeds, otherwise the user is asked to sign in.
-          void tokenRef.current().then(
-            (t) => t && engine.resume(),
-            () => undefined,
-          );
+          // The server turned the access token down: get a new one (never reuse the old one).
+          // Resumes when that works; a network or server problem retries shortly; only a
+          // session the server really ended asks the person to sign in again.
+          const retry = (delay: number) => {
+            if (disposed) return;
+            void forceRef.current().then(
+              (t) => t && engine.resume(),
+              () => setTimeout(() => retry(Math.min(delay * 2, 60_000)), delay),
+            );
+          };
+          retry(2_000);
         },
       });
       await engine.start();

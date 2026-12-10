@@ -1,7 +1,9 @@
+import { PresenceViewSchema } from './presence.js';
 import { z } from 'zod';
 import { DndScheduleSchema, UserStatusSchema } from './status.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { TenantRoleSchema } from './permissions.js';
+import { CountryCodeSchema, PhoneE164Schema } from './phone.js';
 
 export const TenantSlugSchema = z
   .string()
@@ -27,13 +29,26 @@ export const RegisterTenantRequestSchema = z.object({
   ownerName: z.string().trim().min(1).max(120),
   ownerEmail: Email,
   password: Password,
+  /** Mobile number in E.164 ("+919876543210"), from the country picker. */
+  ownerPhone: PhoneE164Schema.optional(),
+  /** ISO 3166-1 alpha-2 country, e.g. "IN". */
+  ownerCountry: CountryCodeSchema.optional(),
   device: DeviceInfoSchema,
 });
 export type RegisterTenantRequest = z.input<typeof RegisterTenantRequestSchema>;
 
 export const LoginRequestSchema = z.object({
-  tenantSlug: TenantSlugSchema,
-  email: Email,
+  /**
+   * The organization's workspace. Optional: left out (or wrong), the server looks for the
+   * account in every space and signs in where the password matches (docs/auth.md).
+   * NETWORK_TENANT_SLUG means a personal SampConnect Network account.
+   */
+  tenantSlug: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    TenantSlugSchema.optional(),
+  ),
+  /** An email address, or a SampConnect Network Connect ID (`@handle`) for personal accounts. */
+  email: z.string().trim().toLowerCase().min(1).max(254),
   password: z.string().min(1).max(256),
   device: DeviceInfoSchema,
   /**
@@ -57,6 +72,20 @@ export const ChangePasswordRequestSchema = z.object({
   newPassword: Password,
 });
 export type ChangePasswordRequest = z.input<typeof ChangePasswordRequestSchema>;
+
+/** POST /v1/auth/password/forgot: emails a reset link if the account exists (always 202). */
+export const ForgotPasswordRequestSchema = z.object({
+  tenantSlug: TenantSlugSchema,
+  email: Email,
+});
+export type ForgotPasswordRequest = z.input<typeof ForgotPasswordRequestSchema>;
+
+/** POST /v1/auth/password/reset: the one-time token from the emailed link and a new password. */
+export const ResetPasswordRequestSchema = z.object({
+  token: z.string().min(32).max(128),
+  newPassword: Password,
+});
+export type ResetPasswordRequest = z.input<typeof ResetPasswordRequestSchema>;
 
 /** POST /v1/users/:userId/password — they must choose their own at next sign-in. */
 export const ResetMemberPasswordSchema = z.object({ temporaryPassword: Password });
@@ -86,6 +115,8 @@ export const UserSummarySchema = z.object({
   avatarUrl: z.string().nullable().optional(),
   department: z.string().nullable().optional(),
   phone: z.string().nullable().optional(),
+  /** ISO 3166-1 alpha-2 country, e.g. "IN". */
+  country: z.string().nullable().optional(),
   bio: z.string().nullable().optional(),
   /** IANA time zone, e.g. "Asia/Kolkata". */
   timeZone: z.string().nullable().optional(),
@@ -95,6 +126,11 @@ export const UserSummarySchema = z.object({
   dndSchedule: DndScheduleSchema.nullable().optional(),
   /** Mood emoji shown beside the name (rich profile). Visible to anyone who sees the name. */
   mood: z.object({ emoji: z.string(), text: z.string().nullable() }).nullable().optional(),
+  /**
+   * Live presence as the caller may see it (directory and search only; docs/presence.md).
+   * null = hidden from you.
+   */
+  presence: PresenceViewSchema.nullable().optional(),
 });
 export type UserSummary = z.infer<typeof UserSummarySchema>;
 
@@ -118,6 +154,11 @@ export const UpdateProfileRequestSchema = z
       .trim()
       .max(32)
       .regex(/^[+()\d\s.-]*$/, 'Use digits, spaces and + ( ) - . only')
+      .transform((v) => (v === '' ? null : v))
+      .nullable()
+      .optional(),
+    country: z
+      .union([CountryCodeSchema, z.literal('')])
       .transform((v) => (v === '' ? null : v))
       .nullable()
       .optional(),

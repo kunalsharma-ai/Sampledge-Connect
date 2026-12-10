@@ -29,6 +29,8 @@ const PUBLIC = new Set([
   'GET /health/metrics', // METRICS_TOKEN bearer; 404 when unset
   'POST /v1/auth/register',
   'POST /v1/auth/login',
+  'POST /v1/auth/password/forgot',
+  'POST /v1/auth/password/reset',
   'POST /v1/auth/refresh',
   'POST /v1/auth/mfa/verify',
   'GET /v1/auth/sso/callback',
@@ -45,6 +47,7 @@ const PUBLIC = new Set([
   'GET /v1/files/:tenantId/:id', // signed, expiring URL
   'GET /v1/avatars/:tenantId/:key', // profile photo, 128-bit random key per photo
   'GET /v1/call-backgrounds/:tenantId/:key', // call background image, 128-bit random key
+  'GET /v1/chat-theme-images/:tenantId/:key', // chat theme picture, unguessable random key
   'GET /v1/recordings/export/:tenantId', // signed, expiring URL
   'POST /v1/network/public/signup', // free personal account (rate limited)
   'GET /v1/network/public/profiles/:handle', // public profile page, only what the owner made public
@@ -56,6 +59,9 @@ const PUBLIC = new Set([
   'GET /v1/book/:slug', // public booking page (rate limited)
   'GET /v1/book/:slug/slots',
   'POST /v1/book/:slug',
+  'GET /v1/book/manage/:token', // the client's own booking (guest link token)
+  'POST /v1/book/manage/:token/cancel',
+  'POST /v1/book/manage/:token/reschedule',
   'GET /v1/guest/:token', // guest link token
   'GET /v1/guest/:token/calendar.ics',
   'GET /v1/guest/:token/chat',
@@ -234,7 +240,9 @@ describe('request hardening', () => {
     expect(await open(undefined)).toBe('ok'); // phones send no Origin
   });
 
-  it('gives the same answer for a wrong password and an unknown email', async () => {
+  // Kunal asked (2026-12-10) for distinct "wrong password" and "no account" messages; guessing
+  // is held back by the per-identifier failure limit instead (see 'rate limits').
+  it('says whether the password was wrong or the account unknown, both as 401', async () => {
     const owner = await registerTenant(h, 'Enumeration Co');
     const login = (email: string) =>
       fetch(h.url + '/v1/auth/login', {
@@ -250,7 +258,9 @@ describe('request hardening', () => {
     const known = await login(`priya@${owner.slug}.test`);
     const unknown = await login(`nobody@${owner.slug}.test`);
     expect(known.status).toBe(401);
-    expect(unknown).toEqual(known);
+    expect(unknown.status).toBe(401);
+    expect(JSON.parse(known.body).error.details.reason).toBe('wrong_password');
+    expect(JSON.parse(unknown.body).error.details.reason).toBe('account_not_found');
   });
 });
 

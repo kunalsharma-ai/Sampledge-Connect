@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Avatar } from '../../components/Avatar';
+import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
@@ -112,7 +112,9 @@ export default function Person() {
             <RichProfileView
               p={rich}
               onEdit={self ? () => router.push('/profile/edit') : undefined}
-              onMessage={self ? undefined : () => void message()}
+              onMessage={
+                self || (rich.handle && !rich.isConnection) ? undefined : () => void message()
+              }
               messageBusy={busy}
             />
             <StatusLine status={u.userStatus} schedule={u.dndSchedule} center />
@@ -140,7 +142,7 @@ export default function Person() {
         ) : (
           <>
             <View style={styles.hero}>
-              <Avatar name={u.displayName} uri={u.avatarUrl} size={112} />
+              <PersonAvatar userId={u.userId} name={u.displayName} size={112} />
               <Text variant="title" style={{ textAlign: 'center' }}>
                 {u.displayName}
                 {self ? ' (you)' : ''}
@@ -150,7 +152,7 @@ export default function Person() {
                   {u.title}
                 </Text>
               ) : null}
-              <StatusLine status={u.userStatus} schedule={u.dndSchedule} center />
+              <StatusLine userId={u.userId} status={u.userStatus} schedule={u.dndSchedule} center />
             </View>
             {self ? (
               <Button

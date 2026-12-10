@@ -59,8 +59,8 @@ describe('themes', () => {
 });
 
 describe('palettes and the account setting', () => {
-  it('offers every palette the server accepts (plus the organization brand)', () => {
-    expect([...APPEARANCE_PALETTES].sort()).toEqual([...PALETTE_IDS, 'brand'].sort());
+  it('offers every palette the server accepts (plus the organization brand and your own colours)', () => {
+    expect([...APPEARANCE_PALETTES].sort()).toEqual([...PALETTE_IDS, 'brand', 'custom'].sort());
     expect(PALETTE_IDS.length).toBeGreaterThanOrEqual(20);
   });
 });

@@ -1,8 +1,11 @@
+import type { CelebrationChangedEvent } from './celebrations.js';
 import type { InboxChangedEvent } from './client-inbox.js';
-import type { ChatThemeId } from './chat-themes.js';
+import type { ChatThemeChoice } from './chat-themes.js';
 import type { Appearance } from './appearance.js';
+import type { LanguageCode } from './language.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
 import type { Call, CallRingingEvent } from './calls.js';
+import type { CallLogChangedEvent } from './call-log.js';
 import type { Ack } from './errors.js';
 import type { Meeting, MeetingReminderEvent } from './meetings.js';
 import type { Conversation } from './conversations.js';
@@ -21,6 +24,8 @@ import type { MinutesChangedEvent } from './minutes.js';
 import type { PlatformChangedEvent } from './platform.js';
 import type { BookingPage } from './booking.js';
 import type { SupportChangedEvent } from './support.js';
+import type { PresenceActivity, PresenceSettings, PresenceView } from './presence.js';
+import type { ChatPrefs, Reminder } from './chat-spaces.js';
 
 /**
  * Socket.IO event contracts (namespace "/", path "/socket.io").
@@ -39,11 +44,12 @@ export interface ClientToServerEvents {
   'reaction:set': (req: SetReactionRequest, ack: (res: Ack<Message>) => void) => void;
   'receipt:ack': (req: AckReceiptRequest, ack: (res: Ack<Receipt>) => void) => void;
   'typing:set': (req: { conversationId: string; typing: boolean }) => void;
-  'presence:set': (req: { status: PresenceStatus }) => void;
+  /**
+   * This app instance is being used ('active'), has had no input for your Away delay ('idle'),
+   * or is hidden / in the background ('background'). Send on change only; the server dedupes.
+   */
+  'presence:activity': (req: { state: PresenceActivity }) => void;
 }
-
-export const PRESENCE_STATUSES = ['online', 'away', 'dnd', 'offline'] as const;
-export type PresenceStatus = (typeof PRESENCE_STATUSES)[number];
 
 export interface ServerToClientEvents {
   /** A message was created. Also sent to the sender's other devices. */
@@ -52,7 +58,13 @@ export interface ServerToClientEvents {
   'message:updated': (message: Message) => void;
   'receipt:updated': (receipt: Receipt) => void;
   'typing:update': (e: { conversationId: string; userId: string; typing: boolean }) => void;
-  'presence:update': (e: { userId: string; status: PresenceStatus }) => void;
+  /**
+   * Someone's presence changed, as you may see it (their privacy settings already applied).
+   * Sent only to people allowed to see something; `status` null = hidden from you now.
+   */
+  'presence:update': (e: PresenceView) => void;
+  /** You changed your presence privacy or Away delay on one of your devices. */
+  'presence:settings': (s: PresenceSettings) => void;
   /** The caller was added to a conversation, or its metadata changed. */
   'conversation:upsert': (conversation: Conversation) => void;
   /** The caller lost access (removed / conversation deleted). Purge local copy. */
@@ -69,6 +81,8 @@ export interface ServerToClientEvents {
   'call:updated': (call: Call) => void;
   /** A call ended; leave the room and stop ringing. */
   'call:ended': (call: Call) => void;
+  /** Your call history changed (a call you're in started/changed/ended, or you opened, removed or cleared Calls on a device). */
+  'calllog:changed': (e: CallLogChangedEvent) => void;
   /** A meeting you're invited to was created, changed, cancelled, or someone RSVP'd. */
   'meeting:upsert': (meeting: Meeting) => void;
   /** A meeting you're attending starts soon. */
@@ -112,10 +126,23 @@ export interface ServerToClientEvents {
   'poll:myVote': (e: { messageId: string; optionIds: string[] }) => void;
   /** Your recent searches changed (sent to all of your devices). */
   'search:recent': (e: { recent: string[] }) => void;
+  /** Your Archived Chats setting changed (sent to all of your devices). */
+  'chat-prefs:changed': (prefs: ChatPrefs) => void;
+  /**
+   * One of your reminders was set, moved, cancelled or fired (sent to all of your devices).
+   * Lists refetch GET /v1/reminders on reconnect.
+   */
+  'reminder:updated': (reminder: Reminder) => void;
   /** You picked another chat theme (sent to all of your devices). null = organization default. */
-  'chat-theme:changed': (e: { themeId: ChatThemeId | null }) => void;
+  'chat-theme:changed': (e: {
+    themeId: ChatThemeChoice | null;
+    /** Set when per-chat themes, My themes or favourites changed too: refetch the state. */
+    refetch?: boolean;
+  }) => void;
   /** The person changed their app appearance (palette, light/dark) on another device. */
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
+  /** You picked an app language on one of your devices (null: follow each device). */
+  'language:changed': (e: { language: LanguageCode | null }) => void;
   /**
    * Scan Profile: your card (design, link, privacy), the cards you scanned or your card's
    * insights changed. Sent to all of your devices.
@@ -131,11 +158,18 @@ export interface ServerToClientEvents {
   'directory:updated': (e: { userId: string }) => void;
   /** An organization-wide setting changed; refetch that area. */
   'tenant:updated': (e: { area: TenantArea }) => void;
+  /** Birthdays, wishes, achievements or your celebration settings changed; refetch that part. */
+  'celebration:changed': (e: CelebrationChangedEvent) => void;
   /**
    * Your working hours or one of your booking pages changed (sent to all of your devices, and
    * to every host of a booking page). Refetch that area.
    */
   'meetings:changed': (e: { area: MeetingsArea }) => void;
+  /**
+   * Calendar & Meetings: busy blocks, availability preferences or the SampForce sync status
+   * changed (sent to every device of the people affected). Refetch that area.
+   */
+  'calendar:changed': (e: { area: 'blocks' | 'prefs' | 'sync' }) => void;
   /** A recording in one of your conversations was added or deleted; refetch the library. */
   'recording:changed': (e: {
     recordingId: string;
@@ -156,7 +190,12 @@ export interface ServerToClientEvents {
   'session:expired': (e: { reason: 'token_expired' | 'revoked' }) => void;
 }
 
-export const MEETINGS_AREAS = ['working_hours', 'booking_pages', 'call_background'] as const;
+export const MEETINGS_AREAS = [
+  'working_hours',
+  'booking_pages',
+  'call_background',
+  'call_sounds',
+] as const;
 export type MeetingsArea = (typeof MEETINGS_AREAS)[number];
 
 export const TENANT_AREAS = [
@@ -174,6 +213,8 @@ export const TENANT_AREAS = [
   'messages',
   /** Greeting card rules (on/off, hidden categories). */
   'greetings',
+  /** Birthday and achievement rules (Administration → Celebrations). */
+  'celebrations',
 ] as const;
 export type TenantArea = (typeof TENANT_AREAS)[number];
 

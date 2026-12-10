@@ -4,15 +4,18 @@ import {
   apiBaseFor,
   socketTarget,
   type Appearance,
+  type LanguageCode,
   type SupportChangedEvent,
 } from '@sampledge/contracts';
 import type {
+  CallLogChangedEvent,
   InboxChangedEvent,
   MinutesChangedEvent,
   TranscriptChangedEvent,
   ModerationChangedEvent,
   PlatformChangedEvent,
   NetworkChangedEvent,
+  CelebrationChangedEvent,
   Ack,
   AckReceiptRequest,
   Call,
@@ -20,7 +23,9 @@ import type {
   MeetingReminderEvent,
   ClientToServerEvents,
   Message,
-  PresenceStatus,
+  PresenceView,
+  PresenceSettings,
+  PresenceActivity,
   Receipt,
   SendMessageAck,
   SendMessageRequest,
@@ -44,7 +49,10 @@ export type SocketState = 'disconnected' | 'connecting' | 'connected';
 type RealtimeEvents = {
   state: SocketState;
   typing: { conversationId: string; userId: string; typing: boolean };
-  presence: { userId: string; status: PresenceStatus };
+  /** Someone's presence as you may see it (docs/presence.md). */
+  presence: PresenceView;
+  /** You changed your presence privacy or Away delay on another device. */
+  presenceSettings: PresenceSettings;
   /** Server says the token is no longer valid. */
   sessionExpired: undefined;
   /** Something arrived that the cursor sync should confirm (missed-event recovery). */
@@ -56,6 +64,8 @@ type RealtimeEvents = {
   callRinging: CallRingingEvent;
   /** A call changed or ended (sent to the conversation's members). */
   callUpdated: Call;
+  /** Your call history changed (a call you're in, or Calls opened/removed/cleared on a device). */
+  callLog: CallLogChangedEvent;
   /** A meeting you attend starts soon. */
   meetingReminder: MeetingReminderEvent;
   /** One of your scheduled messages changed (sent, failed, edited on another device). */
@@ -75,21 +85,30 @@ type RealtimeEvents = {
   /** A booking page you host was created, changed or deleted (page is null when deleted). */
   booking: { bookingPageId: string; page: BookingPage | null };
   /** You picked a chat theme on one of your devices. */
-  chatTheme: { themeId: ChatThemeId | null };
+  chatTheme: { themeId: string | null; refetch?: boolean };
+  /** Archived Chats setting or one of your reminders changed (docs/chat-spaces.md). */
+  chatSpaces: { area: 'prefs' | 'reminders' };
   /** You picked an app palette or light/dark mode on one of your devices. */
   appearance: { appearance: Appearance | null };
   /** Scan Profile: your card, the cards you scanned or your card's insights changed. */
   scanProfile: { area: 'card' | 'scanned' | 'insights' };
+  /** You picked an app language on one of your devices (null: follow each device). */
+  language: { language: LanguageCode | null };
   /** Your recent searches changed on one of your devices. */
   searchRecent: { recent: string[] };
   /** Your booking pages or working hours changed (on any of your devices). */
   meetingsChanged: { area: MeetingsArea };
+  /** Calendar blocks, calendar preferences or SampForce sync state changed. */
+  calendar: { area: 'blocks' | 'prefs' | 'sync' };
+  /** A meeting you can see was created or changed. */
+  meetingUpsert: { meetingId: string };
   /** Minutes of a call in one of your conversations were made, edited, shared or deleted. */
   minutes: MinutesChangedEvent;
   /** A recording transcript was corrected, checked or translated. */
   transcript: TranscriptChangedEvent;
   /** Something in your SampConnect Network changed (on any device, or by someone else). */
   network: NetworkChangedEvent;
+  celebration: CelebrationChangedEvent;
   /** Platform operators: the SampConnect Network report queue or suspensions changed. */
   moderation: ModerationChangedEvent;
   /** Platform admins: an area of the super admin console changed (`me`: your own role). */
@@ -139,6 +158,8 @@ export class RealtimeClient {
     this.socket = socket;
     this.setState('connecting');
     socket.on('connect', () => {
+      // The server assumes a new connection is in use; correct it if this phone isn't.
+      if (this.activity !== 'active') socket.emit('presence:activity', { state: this.activity });
       this.setState('connected');
       this.events.emit('needsSync', undefined);
     });
@@ -158,6 +179,8 @@ export class RealtimeClient {
       ({ conversationId }) => void this.store.purgeConversations([conversationId]),
     );
     socket.on('typing:update', (t) => this.events.emit('typing', t));
+    socket.on('presence:update', (v) => this.events.emit('presence', v));
+    socket.on('presence:settings', (v) => this.events.emit('presenceSettings', v));
     socket.on('notification:new', (n) =>
       this.events.emit('notification', withAbsoluteMedia(n, apiBaseFor(this.url))),
     );
@@ -165,7 +188,11 @@ export class RealtimeClient {
     socket.on('call:ringing', (e) => this.events.emit('callRinging', e));
     socket.on('call:updated', (c) => this.events.emit('callUpdated', c));
     socket.on('call:ended', (c) => this.events.emit('callUpdated', c));
-    socket.on('meeting:upsert', (m) => void this.store.upsertMeetings([m]));
+    socket.on('calllog:changed', (e) => this.events.emit('callLog', e));
+    socket.on('meeting:upsert', (m) => {
+      void this.store.upsertMeetings([m]);
+      this.events.emit('meetingUpsert', { meetingId: m.meetingId });
+    });
     socket.on('meeting:reminder', (e) => {
       void this.store.upsertMeetings([e.meeting]);
       this.events.emit('meetingReminder', e);
@@ -183,12 +210,17 @@ export class RealtimeClient {
     socket.on('booking:changed', (e) => this.events.emit('booking', e));
     socket.on('search:recent', (e) => this.events.emit('searchRecent', e));
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
+    socket.on('chat-prefs:changed', () => this.events.emit('chatSpaces', { area: 'prefs' }));
+    socket.on('reminder:updated', () => this.events.emit('chatSpaces', { area: 'reminders' }));
     socket.on('appearance:changed', (e) => this.events.emit('appearance', e));
     socket.on('scan-profile:changed', (e) => this.events.emit('scanProfile', e));
+    socket.on('language:changed', (e) => this.events.emit('language', e));
     socket.on('meetings:changed', (e) => this.events.emit('meetingsChanged', e));
+    socket.on('calendar:changed', (e) => this.events.emit('calendar', e));
     socket.on('minutes:changed', (e) => this.events.emit('minutes', e));
     socket.on('transcript:changed', (e) => this.events.emit('transcript', e));
     socket.on('network:changed', (e) => this.events.emit('network', e));
+    socket.on('celebration:changed', (e) => this.events.emit('celebration', e));
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
@@ -222,6 +254,14 @@ export class RealtimeClient {
 
   async setReaction(req: SetReactionRequest): Promise<Message> {
     return unwrap(await this.emitWithAck('reaction:set', req));
+  }
+
+  private activity: PresenceActivity = 'active';
+  /** Whether this phone is being used (presence). Sent on change and after each reconnect. */
+  setActivity(state: PresenceActivity): void {
+    if (state === this.activity) return;
+    this.activity = state;
+    if (this.socket?.connected) this.socket.emit('presence:activity', { state });
   }
 
   setTyping(conversationId: string, typing: boolean): void {

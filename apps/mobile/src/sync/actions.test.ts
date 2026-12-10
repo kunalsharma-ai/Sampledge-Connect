@@ -6,6 +6,7 @@ import {
 } from '@sampledge/contracts';
 import type {
   Appearance,
+  LanguageCode,
   ChatThemeId,
   ChatThemePolicy,
   CallAppearance,
@@ -116,6 +117,7 @@ async function setup(opts: { network?: boolean } = {}) {
       days: [{ day: 1, start: '09:00', end: '17:30' }],
     } as WorkingHours,
     appearance: null as Appearance | null,
+    language: null as LanguageCode | null,
     theme: { themeId: null, policy: { defaultThemeId: 'default', allowed: null } } as {
       themeId: ChatThemeId | null;
       policy: ChatThemePolicy;
@@ -257,13 +259,19 @@ async function setup(opts: { network?: boolean } = {}) {
       return h;
     },
     getAppearance: async () => {
-      step('getAppearance');
+      step('listAppearance'); // a read, like the other list* steps
       return { appearance: server.appearance };
     },
     setAppearance: async (a: Appearance) => {
       step(`setAppearance ${a.palette}/${a.mode}`);
       server.appearance = a;
       return { appearance: a };
+    },
+    getLanguage: async () => ({ language: server.language }),
+    setLanguage: async (language: LanguageCode | null) => {
+      step(`setLanguage ${language}`);
+      server.language = language;
+      return { language };
     },
     getChatTheme: async () => {
       step('listChatTheme');
@@ -283,6 +291,17 @@ async function setup(opts: { network?: boolean } = {}) {
         );
       server.theme = { ...server.theme, themeId };
       return { ...server.theme, effective: effectiveChatTheme(themeId, p) };
+    },
+    // The fake server keeps only the all-chats theme; other changes are accepted as they are.
+    changeChatTheme: async (c: { op: string; themeId?: ChatThemeId | null }) => {
+      if (c.op !== 'all') {
+        step(`changeChatTheme ${c.op}`);
+        return {
+          ...server.theme,
+          effective: effectiveChatTheme(server.theme.themeId, server.theme.policy),
+        };
+      }
+      return api.setChatTheme(c.themeId ?? null);
     },
     callMinutes: async (callId: string) => {
       step(`listCallMinutes ${callId}`);
@@ -540,6 +559,10 @@ async function setup(opts: { network?: boolean } = {}) {
       step(`uploadStatusMedia ${meta.fileName} ${localUri}`);
       return 'att-1';
     },
+    uploadPostMedia: async (meta: { fileName: string }, localUri: string) => {
+      step(`uploadPostMedia ${meta.fileName} ${localUri}`);
+      return `post-${meta.fileName}`;
+    },
     network: async (method: string, path: string, body?: { toUserId?: string }) => {
       step(`net ${method} ${path}`);
       const n = server.net;
@@ -553,6 +576,10 @@ async function setup(opts: { network?: boolean } = {}) {
         return { requestId: `r${n.requests.length}` };
       }
       if (path === '/v1/network/statuses' && method === 'POST') {
+        n.statuses.push(body as Record<string, unknown>);
+        return {};
+      }
+      if (path === '/v1/network/posts' && method === 'POST') {
         n.statuses.push(body as Record<string, unknown>);
         return {};
       }
@@ -889,19 +916,22 @@ describe('booking pages offline', () => {
     const t = await setup();
     const local = await t.engine.createBookingPage({ title: 'Intro call', slug: 'intro-call' });
     expect(local.local).toBe(true);
+    // A random ending is added on the phone, so it can't be guessed and stays the same on retries.
+    const slug = local.slug;
+    expect(slug).toMatch(/^intro-call-[a-z0-9]{6}$/);
     await t.engine.updateBookingPage(local.bookingPageId, { durationMinutes: 45, enabled: false });
     const shown = await t.engine.listBookingPages({ fresh: false });
     expect(shown.map((p) => [p.title, p.durationMinutes, p.enabled, p.pending])).toEqual([
       ['Intro call', 45, false, true],
     ]);
     await t.online();
-    expect(t.calls.filter((c) => /Booking /.test(c))).toEqual(['createBooking intro-call']);
+    expect(t.calls.filter((c) => /Booking /.test(c))).toEqual([`createBooking ${slug}`]);
     const [page] = await t.engine.listBookingPages({ fresh: false });
     expect(page).toMatchObject({
       bookingPageId: 'bp-1',
       durationMinutes: 45,
       enabled: false,
-      url: 'https://connect.test/book/intro-call',
+      url: `https://connect.test/book/${slug}`,
     });
     expect(page!.pending).toBeFalsy();
     // Opened with the local id: still found under its server id.
@@ -948,7 +978,11 @@ describe('booking pages offline', () => {
       ),
       hostIds: [PEER],
     });
-    const local = await t.engine.createBookingPage({ title: 'Sales call', slug: 'sales' });
+    const local = await t.engine.createBookingPage({
+      title: 'Sales call',
+      slug: 'sales',
+      secureTail: false,
+    });
     await t.online();
     const kept = await t.engine.getBookingPage(local.bookingPageId);
     expect(kept.syncError).toBe('That link is already taken. Try another.');
@@ -962,7 +996,11 @@ describe('booking pages offline', () => {
 
   it('a lost answer does not make a second page or a false conflict', async () => {
     const t = await setup();
-    const local = await t.engine.createBookingPage({ title: 'Intro', slug: 'intro' });
+    const local = await t.engine.createBookingPage({
+      title: 'Intro',
+      slug: 'intro',
+      secureTail: false,
+    });
     // The first try reached the server, but the answer never arrived.
     t.server.booking.set('bp-1', {
       ...bookingFromRequest(
@@ -1304,6 +1342,26 @@ describe('appearance offline and across devices', () => {
   });
 });
 
+describe('language offline and across devices', () => {
+  it('queues picks offline (latest wins), sends one, and follows other devices live', async () => {
+    const t = await setup();
+    await t.online();
+    expect(await t.engine.getLanguage()).toBeNull(); // the account has none yet
+    t.engine.setNetworkUp(false);
+    await t.engine.setLanguage('ta');
+    await t.engine.setLanguage('hi');
+    expect(await t.engine.getLanguage()).toBe('hi');
+    await t.online();
+    expect(t.calls.filter((c) => c.startsWith('setLanguage'))).toEqual(['setLanguage hi']);
+    const seen: unknown[] = [];
+    t.engine.events.on('language', (e) => seen.push(e));
+    t.rt.events.emit('language', { language: 'ar' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await t.engine.getLanguage()).toBe('ar');
+    expect(seen).toContainEqual({ language: 'ar', live: true });
+  });
+});
+
 describe('chat theme offline and across devices', () => {
   it('picks offline (latest wins), keeps the pick over older server copies, and follows other devices', async () => {
     const t = await setup();
@@ -1345,7 +1403,9 @@ describe('chat theme offline and across devices', () => {
     t.engine.setNetworkUp(false);
     await t.engine.setChatTheme('aurora');
     await t.online();
-    expect(t.refused).toEqual(['theme.set: Your organization doesn’t offer that chat theme']);
+    expect(t.refused).toEqual([
+      'chatTheme.change: Your organization doesn’t offer that chat theme',
+    ]);
     expect((await t.engine.getChatTheme())?.effective).toBe('graphite');
   });
 });
@@ -1725,6 +1785,41 @@ describe('SampConnect Network offline', () => {
     expect(t.server.net.statuses).toEqual([
       { clientStatusId: 's1', kind: 'image', text: 'Expo day', attachmentId: 'att-1' },
     ]);
+    expect(await t.engine.netPending()).toEqual([]);
+  });
+
+  it('a post made offline uploads its files in order, then posts once', async () => {
+    const t = await setup({ network: true });
+    t.setDown(true);
+    const file = (n: string) => ({
+      localUri: `file:///${n}`,
+      fileName: n,
+      mimeType: 'image/jpeg',
+      sizeBytes: 10,
+      caption: `cap ${n}`,
+    });
+    await t.engine.netAct({
+      method: 'POST',
+      path: '/v1/network/posts',
+      body: { clientPostId: 'p1', format: 'carousel', text: 'Swipe' },
+      label: 'New carousel',
+      scopes: ['posts'],
+      postMedia: [file('a.jpg'), file('b.jpg')],
+    });
+    expect((await t.engine.netPending())[0]?.postMedia).toHaveLength(2);
+    t.calls.length = 0;
+    await t.online();
+    expect(t.calls.filter((c) => c.startsWith('upload') || c.startsWith('net POST'))).toEqual([
+      'uploadPostMedia a.jpg file:///a.jpg',
+      'uploadPostMedia b.jpg file:///b.jpg',
+      'net POST /v1/network/posts',
+    ]);
+    expect(t.server.net.statuses.at(-1)).toMatchObject({
+      media: [
+        { attachmentId: 'post-a.jpg', alt: '', caption: 'cap a.jpg' },
+        { attachmentId: 'post-b.jpg', alt: '', caption: 'cap b.jpg' },
+      ],
+    });
     expect(await t.engine.netPending()).toEqual([]);
   });
 });

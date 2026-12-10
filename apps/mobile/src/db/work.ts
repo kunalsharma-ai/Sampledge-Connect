@@ -1,7 +1,10 @@
 import {
+  chatThemeChangeRequest,
+  type ChatThemeChange,
   uuidv7,
   type ShareChannel,
   type UpdateCardSettings,
+  type CallSoundPrefs,
   type Approval,
   type Bookmark,
   type BookingPage,
@@ -26,6 +29,7 @@ import {
   type DndSchedule,
   type WorkingHours,
   type Appearance,
+  type LanguageCode,
   type ChatThemeId,
   type CallAppearance,
   type CallBackgroundChoice,
@@ -33,6 +37,7 @@ import {
   type MeetingMinutes,
   type UpdateInboxConversationRequest,
   type InboxSettings,
+  type PresenceSettings,
 } from '@sampledge/contracts';
 import type { PendingInbox, PendingInboxPost } from '../lib/inbox';
 import { Emitter } from '../lib/emitter';
@@ -50,6 +55,19 @@ import type { SqlDriver, SqlExecutor } from './driver';
  * unique link plays that part), and everything else sets a state (pinned, saved, my vote,
  * status...) rather than toggling it.
  */
+/** A photo, video, audio clip or document picked for a post, kept on the device until sent. */
+export interface PostMediaLocal {
+  localUri: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  durationMs?: number;
+  width?: number;
+  height?: number;
+  alt?: string;
+  caption?: string;
+}
+
 export type ActionInput =
   | { kind: 'pin'; messageId: string; conversationId: string; pinned: boolean }
   | { kind: 'bookmark'; messageId: string; conversationId: string; saved: boolean }
@@ -101,11 +119,17 @@ export type ActionInput =
   | { kind: 'status.set'; status: UserStatus }
   /** Quiet hours, replaced as a whole (the latest wins). */
   | { kind: 'dnd.set'; schedule: DndSchedule }
+  /** Presence privacy and Away delay, replaced as a whole (the latest wins). */
+  | { kind: 'presence.settings'; settings: PresenceSettings }
   /** Your working hours, replaced as a whole (the latest wins). */
   | { kind: 'hours.set'; hours: WorkingHours }
   | { kind: 'theme.set'; themeId: ChatThemeId | null }
+  /** One change to your chat themes (all chats, one chat, My themes, favourites), in order. */
+  | { kind: 'chatTheme.change'; change: ChatThemeChange }
   /** App palette and light/dark mode (the latest wins). */
   | { kind: 'appearance.set'; appearance: Appearance }
+  /** App language (the latest wins; null follows the device). */
+  | { kind: 'language.set'; language: LanguageCode | null }
   /** Your background in calls (the latest wins). */
   | { kind: 'callbg.set'; choice: CallBackgroundChoice }
   /** One of your own call backgrounds: a JPEG kept in app storage until it reaches the server. */
@@ -114,6 +138,8 @@ export type ActionInput =
   | { kind: 'callbg.imageRemove'; imageId?: string }
   /** How you look on camera (the latest wins). */
   | { kind: 'callbg.appearance'; appearance: CallAppearance }
+  /** Ringtones, volume, vibration and mute for calls (the latest wins). */
+  | { kind: 'callsounds.set'; prefs: CallSoundPrefs }
   /**
    * Edits to minutes of meeting, merged per field while waiting. `baseRevision` is the revision
    * the first edit started from, so the server can tell a field someone else changed meanwhile.
@@ -141,12 +167,33 @@ export type ActionInput =
    * shares one queue so they reach the server in the order you made them; each carries an
    * idempotency key (or sets a state), so sending one again never does it twice.
    */
+  /**
+   * Archived Chats and My Personal Space (docs/chat-spaces.md): reminders, labels and the
+   * archive setting. Sent in the order made; each is idempotent (client ids or whole values).
+   */
+  | {
+      kind: 'chat.act';
+      method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+      path: string;
+      body?: unknown;
+      label: string;
+      /** The message's conversation, so it re-renders when the change lands. */
+      conversationId?: string;
+    }
   /** A Help center question, reply or status change (sent in order, offline too). */
   | {
       kind: 'support.act';
       method: 'POST' | 'PATCH';
       path: string;
       body: unknown;
+      label: string;
+    }
+  /** A birthday wish, reaction, reminder, achievement or celebration setting (in order, offline too). */
+  | {
+      kind: 'celebrations.act';
+      method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+      path: string;
+      body?: unknown;
       label: string;
     }
   | {
@@ -162,6 +209,12 @@ export type ActionInput =
        * into `body.attachmentId` (status updates).
        */
       media?: { localUri: string; fileName: string; mimeType: string; sizeBytes: number };
+      /**
+       * Posts: files kept in app storage until sent. They upload in order and go into
+       * `body.media` (after any already-uploaded `body.media`), the cover into `body.coverId`.
+       */
+      postMedia?: PostMediaLocal[];
+      postCover?: PostMediaLocal;
     }
   /**
    * Client Inbox (`inboxId` is the inbox conversation). Replies and notes carry the client id
@@ -261,7 +314,8 @@ type CacheKind =
   | 'transcript'
   | 'network'
   | 'inbox'
-  | 'support';
+  | 'support'
+  | 'celebrations';
 /** Things that can be created on this device before the server knows them. */
 export type LocalKind = 'task' | 'approval' | 'scheduled' | 'poll' | 'booking';
 
@@ -333,14 +387,21 @@ const targetOf = (a: ActionInput): string => {
       return 'status:me';
     case 'dnd.set':
       return 'dnd:me';
+    case 'presence.settings':
+      return 'presence:me';
     case 'hours.set':
       return 'hours:me';
     case 'theme.set':
+    case 'chatTheme.change':
       return 'my-chat-theme';
     case 'appearance.set':
       return 'appearance:me';
+    case 'language.set':
+      return 'language:me';
     case 'callbg.appearance':
       return 'callappearance:me';
+    case 'callsounds.set':
+      return 'callsounds:me';
     case 'callbg.set':
     case 'callbg.image':
     case 'callbg.imageRemove':
@@ -354,6 +415,10 @@ const targetOf = (a: ActionInput): string => {
       return 'network';
     case 'support.act':
       return 'support';
+    case 'celebrations.act':
+      return 'celebrations';
+    case 'chat.act':
+      return 'chatspaces';
     case 'inbox.reply':
     case 'inbox.note':
       return `inbox:${a.inboxId}|post`;
@@ -370,9 +435,12 @@ const kindOfCache = (k: ActionKind): CacheKind =>
   k.startsWith('avatar.') ||
   k === 'status.set' ||
   k === 'dnd.set' ||
+  k === 'presence.settings' ||
   k === 'hours.set' ||
   k === 'theme.set' ||
+  k === 'chatTheme.change' ||
   k === 'appearance.set' ||
+  k === 'language.set' ||
   k.startsWith('callbg.')
     ? 'profile'
     : k === 'pin' || k === 'poll.create' || k === 'poll.close' || k === 'poll.edit'
@@ -383,9 +451,11 @@ const kindOfCache = (k: ActionKind): CacheKind =>
           ? 'vote'
           : k === 'net.act'
             ? 'network'
-            : k === 'conversation.update'
+            : k === 'chat.act'
               ? 'vote'
-              : (k.split('.')[0] as CacheKind); // inbox.* -> 'inbox'
+              : k === 'conversation.update'
+                ? 'vote'
+                : (k.split('.')[0] as CacheKind); // inbox.* -> 'inbox'
 
 interface ActionRow {
   id: string;
@@ -497,7 +567,7 @@ export function bookingFromRequest(
   self: string,
   at: string,
 ): BookingPage {
-  const slug = r.slug.trim().toLowerCase();
+  const slug = (r.slug ?? '').trim().toLowerCase();
   return {
     bookingPageId: id,
     slug,
@@ -511,6 +581,19 @@ export function bookingFromRequest(
     horizonDays: r.horizonDays ?? 30,
     media: r.media ?? 'video',
     enabled: r.enabled ?? true,
+    category: r.category ?? 'discovery',
+    durationOptions: r.durationOptions ?? [],
+    maxPerDay: r.maxPerDay ?? 0,
+    questions: r.questions ?? [
+      { key: 'company', required: false },
+      { key: 'phone', required: false },
+      { key: 'purpose', required: false },
+    ],
+    cancelNoticeMinutes: r.cancelNoticeMinutes ?? 60,
+    rescheduleNoticeMinutes: r.rescheduleNoticeMinutes ?? 60,
+    location: r.location ?? '',
+    color: r.color ?? '#6366F1',
+    requireConfirmation: r.requireConfirmation ?? false,
     createdBy: self,
     // The link's address is known once the server has it; the path part is already fixed.
     url: `/book/${slug}`,
@@ -582,7 +665,10 @@ export class WorkStore {
           break;
         }
         case 'poll.create':
+        case 'chat.act':
         case 'net.act':
+        case 'support.act':
+        case 'celebrations.act':
         case 'inbox.reply':
         case 'inbox.note':
           await insert(input);
@@ -698,9 +784,10 @@ export class WorkStore {
         case 'inbox.settings':
         case 'status.set':
         case 'dnd.set':
+        case 'presence.settings':
         case 'hours.set':
-        case 'theme.set':
         case 'appearance.set':
+        case 'language.set':
         case 'avatar.set':
         case 'avatar.remove':
         case 'banner.set':
@@ -709,6 +796,35 @@ export class WorkStore {
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
           break;
+        case 'theme.set':
+        case 'chatTheme.change': {
+          // One queue for all theme changes, so a new theme is saved before a chat uses it.
+          // A later change to the same thing replaces the one still waiting.
+          const c: ChatThemeChange =
+            input.kind === 'theme.set' ? { op: 'all', themeId: input.themeId } : input.change;
+          const key = chatThemeChangeRequest(c).key;
+          const keyOf = (a: QueuedAction) =>
+            a.input.kind === 'chatTheme.change'
+              ? chatThemeChangeRequest(a.input.change).key
+              : a.input.kind === 'theme.set'
+                ? 'my-chat-theme'
+                : '';
+          const pending = waiting.filter((a) => a.state === 'pending');
+          const gone = pending.filter((a) => {
+            const k = keyOf(a);
+            if (k === key) return true;
+            if (c.op === 'resetChats') return k.startsWith('my-chat-theme:chat:');
+            if (c.op === 'deleteMine' && a.input.kind === 'chatTheme.change') {
+              const o = a.input.change;
+              const ref = `my:${c.id}`;
+              return (o.op === 'all' || o.op === 'chat') && o.themeId === ref;
+            }
+            return false;
+          });
+          await drop(gone.map((a) => a.id));
+          await insert(input);
+          break;
+        }
         case 'minutes.update': {
           // Later edits merge per field into the one still waiting, from the first base revision.
           const prior = waiting.find(
@@ -771,6 +887,7 @@ export class WorkStore {
           await insert(input);
           break;
         case 'callbg.appearance':
+        case 'callsounds.set':
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
           break;
@@ -1310,6 +1427,22 @@ export class WorkStore {
     return out;
   }
 
+  /** Chat theme changes made on this device and not on the server yet, in order. */
+  async pendingChatThemeChanges(): Promise<ChatThemeChange[]> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'my-chat-theme' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    return rows.flatMap((a): ChatThemeChange[] =>
+      a.input.kind === 'chatTheme.change'
+        ? [a.input.change]
+        : a.input.kind === 'theme.set'
+          ? [{ op: 'all', themeId: a.input.themeId }]
+          : [],
+    );
+  }
+
   /** A chat theme picked on this device and not on the server yet (undefined: none). */
   async pendingChatTheme(): Promise<{ themeId: ChatThemeId | null } | undefined> {
     const rows = (
@@ -1330,6 +1463,17 @@ export class WorkStore {
     ).map(toAction);
     const last = rows[rows.length - 1]?.input;
     return last?.kind === 'appearance.set' ? last.appearance : undefined;
+  }
+
+  /** A language picked on this device and not on the server yet (undefined: none). */
+  async pendingLanguage(): Promise<{ language: LanguageCode | null } | undefined> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'language:me' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const last = rows[rows.length - 1]?.input;
+    return last?.kind === 'language.set' ? { language: last.language } : undefined;
   }
 
   /** Edits to these minutes not on the server yet, merged per field (undefined: none). */
@@ -1390,6 +1534,28 @@ export class WorkStore {
     )
       .map(toAction)
       .flatMap((a) => (a.input.kind === 'support.act' ? [a.input] : []));
+  }
+
+  /** Wishes, reactions and other celebration changes made here and not sent yet. */
+  async pendingCelebrations(): Promise<Extract<ActionInput, { kind: 'celebrations.act' }>[]> {
+    return (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'celebrations' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    )
+      .map(toAction)
+      .flatMap((a) => (a.input.kind === 'celebrations.act' ? [a.input] : []));
+  }
+
+  /** Chat spaces changes (reminders, labels, archive setting) not on the server yet. */
+  async pendingChatActs(): Promise<Extract<ActionInput, { kind: 'chat.act' }>[]> {
+    return (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'chatspaces' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    )
+      .map(toAction)
+      .flatMap((a) => (a.input.kind === 'chat.act' ? [a.input] : []));
   }
 
   async pendingNetwork(): Promise<Extract<ActionInput, { kind: 'net.act' }>[]> {
@@ -1463,6 +1629,17 @@ export class WorkStore {
     if (!r) return;
     await this.db.run('DELETE FROM actions WHERE id = ?', [id]);
     this.events.emit('changed', { kind: kindOfCache(toAction(r).input.kind) });
+  }
+
+  /** Call sound choices changed on this device and not on the server yet. */
+  async pendingCallSounds(): Promise<CallSoundPrefs | null> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'callsounds:me' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const last = rows[rows.length - 1]?.input;
+    return last?.kind === 'callsounds.set' ? last.prefs : null;
   }
 
   /** How you look on camera, changed on this device and not on the server yet. */

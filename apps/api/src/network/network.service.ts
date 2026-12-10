@@ -41,6 +41,8 @@ import { SessionService } from '../auth/session.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { InsightsService } from '../insights/insights.service.js';
+import * as insight from '../insights/insight-events.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { sendSms } from '../integration-settings/sms.js';
 import { NetworkTenant } from './network-tenant.js';
@@ -88,6 +90,7 @@ export class NetworkService {
     private readonly settings: IntegrationSettingsService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly notifications: NotificationsService,
+    private readonly insights: InsightsService,
   ) {}
 
   // ─── helpers ────────────────────────────────────────────────────────────────
@@ -392,7 +395,10 @@ export class NetworkService {
     const summary = toUserSummary(netUser, 'guest');
     return {
       ...issued,
-      user: { ...summary, avatarUrl: summary.avatarUrl ?? profile.avatarUrl ?? null },
+      user: (() => {
+        const self = toUserSummary(netUser, 'guest', { self: true });
+        return { ...self, avatarUrl: self.avatarUrl ?? profile.avatarUrl ?? null };
+      })(),
       tenant: {
         tenantId: netId,
         slug: (await this.db.tenants.findOne({ _id: netId }))!.slug,
@@ -422,6 +428,8 @@ export class NetworkService {
         title: null,
         status: 'active',
         createdAt: now,
+        phone: req.phone ?? null,
+        country: req.country ?? null,
       });
     } catch (e) {
       if (e instanceof MongoServerError && e.code === 11000)
@@ -449,7 +457,7 @@ export class NetworkService {
       organizationName: null,
       email: req.email,
       emailDomain: req.email.split('@')[1] ?? null,
-      phone: null,
+      phone: req.phone ?? null,
       privacy: { ...DEFAULT_NETWORK_PRIVACY },
       avatarColor: colorFor(user._id),
       createdAt: now,
@@ -481,7 +489,7 @@ export class NetworkService {
     if (req.follow) await this.follow(ctx, req.follow.type, req.follow.id).catch(() => undefined);
     return {
       ...issued,
-      user: toUserSummary(user, 'guest'),
+      user: toUserSummary(user, 'guest', { self: true }),
       tenant: {
         tenantId: netId,
         slug: (await this.db.tenants.findOne({ _id: netId }))!.slug,
@@ -600,6 +608,7 @@ export class NetworkService {
         })
         .toArray(),
     ]);
+    const degrees = await this.degrees(meId, ids);
     const out = new Map<string, Relationship>();
     for (const o of others) {
       const c = conns.find((x) => x.otherUserId === o.userId);
@@ -621,6 +630,8 @@ export class NetworkService {
         followRequested: followReqs.some((f) => f.followerId === meId && f.targetId === o.userId),
         wantsToFollowYou: followReqs.some((f) => f.followerId === o.userId && f.targetId === meId),
         privateAccount: !!o.privacy.privateAccount,
+        degree: c ? 1 : (degrees.get(o.userId)?.degree ?? null),
+        mutualConnections: degrees.get(o.userId)?.mutual ?? 0,
         followsYou: followMe.some((f) => f.followerId === o.userId),
         blocked,
         canRequest:
@@ -633,6 +644,97 @@ export class NetworkService {
       });
     }
     return out;
+  }
+
+  /**
+   * LinkedIn-style degrees for a set of people: 2nd = connected to one of my connections (with the
+   * number of shared connections), 3rd = connected to a 2nd-degree person. Bounded so a large
+   * network stays fast; anyone further away is out of network (null).
+   */
+  async degrees(
+    meId: string,
+    ids: string[],
+  ): Promise<Map<string, { degree: 1 | 2 | 3; mutual: number }>> {
+    const out = new Map<string, { degree: 1 | 2 | 3; mutual: number }>();
+    const targets = ids.filter((id) => id !== meId);
+    if (!targets.length) return out;
+    const net = await this.net();
+    const mine = (
+      await net.network_connections
+        .find({ userId: meId }, { projection: { otherUserId: 1 }, limit: 5000 })
+        .toArray()
+    ).map((c) => c.otherUserId);
+    if (!mine.length) return out;
+    const firsts = new Set(mine);
+    for (const id of targets) if (firsts.has(id)) out.set(id, { degree: 1, mutual: 0 });
+    const rest = targets.filter((id) => !firsts.has(id));
+    if (!rest.length) return out;
+    const links = await net.network_connections
+      .find(
+        { userId: { $in: rest }, otherUserId: { $in: mine } },
+        { projection: { userId: 1 }, limit: 20000 },
+      )
+      .toArray();
+    for (const l of links) {
+      const cur = out.get(l.userId);
+      out.set(l.userId, { degree: 2, mutual: (cur?.mutual ?? 0) + 1 });
+    }
+    const third = rest.filter((id) => !out.has(id));
+    if (!third.length) return out;
+    const seconds = [
+      ...new Set(
+        (
+          await net.network_connections
+            .find(
+              { userId: { $in: mine }, otherUserId: { $nin: [meId] } },
+              { projection: { otherUserId: 1 }, limit: 20000 },
+            )
+            .toArray()
+        )
+          .map((c) => c.otherUserId)
+          .filter((id) => !firsts.has(id)),
+      ),
+    ];
+    if (!seconds.length) return out;
+    const far = await net.network_connections
+      .find(
+        { userId: { $in: third }, otherUserId: { $in: seconds } },
+        { projection: { userId: 1 }, limit: 20000 },
+      )
+      .toArray();
+    for (const l of far) if (!out.has(l.userId)) out.set(l.userId, { degree: 3, mutual: 0 });
+    return out;
+  }
+
+  /** People you may know: 2nd-degree people, most shared connections first. */
+  async suggestions(ctx: TenantContext): Promise<PersonWithRelationship[]> {
+    const net = await this.assertNetwork(ctx);
+    const mine = (
+      await net.network_connections
+        .find({ userId: ctx.userId }, { projection: { otherUserId: 1 }, limit: 5000 })
+        .toArray()
+    ).map((c) => c.otherUserId);
+    if (!mine.length) return [];
+    const hidden = await this.hiddenFor(ctx.userId);
+    const counts = new Map<string, number>();
+    const rows = await net.network_connections
+      .find({ userId: { $in: mine } }, { projection: { otherUserId: 1 }, limit: 20000 })
+      .toArray();
+    const skip = new Set([ctx.userId, ...mine, ...hidden]);
+    for (const r of rows)
+      if (!skip.has(r.otherUserId)) counts.set(r.otherUserId, (counts.get(r.otherUserId) ?? 0) + 1);
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30);
+    const people = await net.network_profiles
+      .find({
+        userId: { $in: top.map(([id]) => id) },
+        suspendedAt: { $not: { $type: 'date' } },
+      } as never)
+      .toArray();
+    const order = new Map(top.map(([id], i) => [id, i]));
+    people.sort((a, b) => order.get(a.userId)! - order.get(b.userId)!);
+    const withRel = await this.withRelationships(ctx.userId, people);
+    // Already asked either way: not a suggestion.
+    return withRel.filter((p) => p.relationship.connection === 'none').slice(0, 20);
   }
 
   private async withRelationships(
@@ -686,6 +788,7 @@ export class NetworkService {
         Number(b.handle === term) - Number(a.handle === term) ||
         a.displayName.localeCompare(b.displayName),
     );
+    void this.insights.record(rows.map((r) => insight.searchAppearance(r.userId, ctx.userId)));
     return this.withRelationships(ctx.userId, rows);
   }
 
@@ -706,6 +809,8 @@ export class NetworkService {
         !(await net.network_blocks.findOne({ userId: p.userId, blockedUserId: ctx.userId }));
       if (!mine) throw notFound('Person');
     }
+    if (p.userId !== ctx.userId)
+      void this.insights.record(insight.profileVisit(p.userId, ctx.userId));
     const rel = await this.relationships(ctx.userId, [p]);
     return { profile: await this.toProfile(p), relationship: rel.get(p.userId)! };
   }
@@ -772,6 +877,7 @@ export class NetworkService {
         if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
         doc = (await net.network_requests.findOne({ pairKey: key, status: 'pending' }))!;
       }
+      void this.insights.record(insight.requestReceived(doc));
       await this.auditBoth(me, 'network.request_sent', { type: 'user', id: other.userId });
       await this.changed([ctx.userId, other.userId], { scope: 'requests', id: doc._id });
       if (created) await this.notify(other.userId, 'request', me, doc._id, req.message ?? '');
@@ -825,11 +931,13 @@ export class NetworkService {
       [a, b, aCircle],
       [b, a, bCircle],
     ] as const) {
-      await net.network_connections.updateOne(
+      const res = await net.network_connections.updateOne(
         { userId, otherUserId },
         { $setOnInsert: { userId, otherUserId, circle, connectedAt: at } as never },
         { upsert: true },
       );
+      if (res.upsertedCount)
+        void this.insights.record(insight.connectionGained(userId, otherUserId, at));
     }
   }
 
@@ -935,13 +1043,16 @@ export class NetworkService {
 
   async removeConnection(ctx: TenantContext, userId: string): Promise<void> {
     const net = await this.assertNetwork(ctx);
-    const res = await net.network_connections.deleteMany({
+    const pair = {
       $or: [
         { userId: ctx.userId, otherUserId: userId },
         { userId, otherUserId: ctx.userId },
       ],
-    });
+    };
+    const gone = await net.network_connections.find(pair).toArray();
+    const res = await net.network_connections.deleteMany(pair);
     if (res.deletedCount) {
+      void this.insights.record(gone.map(insight.connectionLost));
       await this.auditBoth(await this.requireProfile(ctx.userId), 'network.connection_removed', {
         type: 'user',
         id: userId,
@@ -997,6 +1108,7 @@ export class NetworkService {
       if (m?.status === 'banned' || (c.visibility !== 'public' && m?.status !== 'active'))
         throw notFound('Community');
     }
+    const createdAt = new Date();
     const res = await net.network_follows.updateOne(
       { followerId: ctx.userId, targetType, targetId },
       {
@@ -1004,11 +1116,15 @@ export class NetworkService {
           followerId: ctx.userId,
           targetType,
           targetId,
-          createdAt: new Date(),
+          createdAt,
         } as never,
       },
       { upsert: true },
     );
+    if (res.upsertedCount && targetType === 'user')
+      void this.insights.record(
+        insight.followerGained({ followerId: ctx.userId, targetId, createdAt }),
+      );
     if (res.upsertedCount) {
       await this.changed(targetType === 'user' ? [ctx.userId, targetId] : [ctx.userId], {
         scope: 'follows',
@@ -1030,12 +1146,15 @@ export class NetworkService {
     targetId: string,
   ): Promise<void> {
     const net = await this.assertNetwork(ctx);
+    const filter = { followerId: ctx.userId, targetType, targetId };
+    const gone = targetType === 'user' ? await net.network_follows.find(filter).toArray() : [];
     const [res, req] = await Promise.all([
-      net.network_follows.deleteMany({ followerId: ctx.userId, targetType, targetId }),
+      net.network_follows.deleteMany(filter),
       targetType === 'user'
         ? net.network_follow_requests.deleteMany({ followerId: ctx.userId, targetId })
         : Promise.resolve({ deletedCount: 0 }),
     ]);
+    if (res.deletedCount) void this.insights.record(gone.map(insight.followerLost));
     if (res.deletedCount || req.deletedCount)
       await this.changed(targetType === 'user' ? [ctx.userId, targetId] : [ctx.userId], {
         scope: 'follows',
@@ -1124,6 +1243,25 @@ export class NetworkService {
       { upsert: true },
     );
     // Blocking ends everything between the two: connection, follows both ways, pending requests.
+    const [goneConns, goneFollows] = await Promise.all([
+      net.network_connections
+        .find({
+          $or: [
+            { userId: ctx.userId, otherUserId: userId },
+            { userId, otherUserId: ctx.userId },
+          ],
+        })
+        .toArray(),
+      net.network_follows
+        .find({
+          targetType: 'user',
+          $or: [
+            { followerId: ctx.userId, targetId: userId },
+            { followerId: userId, targetId: ctx.userId },
+          ],
+        })
+        .toArray(),
+    ]);
     await Promise.all([
       net.network_connections.deleteMany({
         $or: [
@@ -1148,6 +1286,10 @@ export class NetworkService {
           { followerId: userId, targetId: ctx.userId },
         ],
       }),
+    ]);
+    void this.insights.record([
+      ...goneConns.map(insight.connectionLost),
+      ...goneFollows.map(insight.followerLost),
     ]);
     await this.auditBoth(await this.requireProfile(ctx.userId), 'network.blocked', {
       type: 'user',
@@ -1407,7 +1549,7 @@ export class NetworkService {
     return users.map((u) => {
       const p = byId.get(u._id);
       return {
-        ...toUserSummary(u, 'member'),
+        ...toUserSummary(u, 'member', { self: u._id === ctx.userId }),
         displayName: p?.displayName ?? u.displayName,
         email: u._id === ctx.userId ? (p?.email ?? '') : '',
         title: p ? p.headline || (p.privacy.showOrganization ? p.organizationName : null) : u.title,

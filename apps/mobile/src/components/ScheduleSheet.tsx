@@ -1,3 +1,4 @@
+import type React from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -23,9 +24,20 @@ export function ScheduleSheet({
   error,
   onPick,
   onClose,
+  subtitle = 'The server sends it as you at that time, even if this phone is off.',
+  quickPicks,
+  pickVerb = 'Schedule for',
+  footer,
 }: {
   visible: boolean;
   title?: string;
+  subtitle?: string;
+  /** Replaces the send-later quick choices (Remind me uses its own). */
+  quickPicks?: (now: Date) => { key: string; label: string; at: Date }[];
+  /** The custom time button reads "<pickVerb> <time>". */
+  pickVerb?: string;
+  /** Extra content under the choices (e.g. "Cancel reminder"). */
+  footer?: React.ReactNode;
   busy?: boolean;
   error?: string | null;
   onPick: (at: Date) => void;
@@ -39,7 +51,7 @@ export function ScheduleSheet({
   const [minutes, setMinutes] = useState(9 * 60);
   const [problem, setProblem] = useState<string | null>(null);
   const now = useMemo(() => new Date(), [visible]);
-  const presets = useMemo(() => schedulePresets(now), [now]);
+  const presets = useMemo(() => (quickPicks ?? schedulePresets)(now), [now, quickPicks]);
   const days = useMemo(() => scheduleDays(now), [now]);
   if (!visible) return null;
 
@@ -73,7 +85,7 @@ export function ScheduleSheet({
         >
           <Text variant="heading">{title}</Text>
           <Text variant="meta" tone="muted">
-            The server sends it as you at that time, even if this phone is off.
+            {subtitle}
           </Text>
           {!custom ? (
             <View style={[styles.list, { borderColor: c.border }]}>
@@ -152,13 +164,14 @@ export function ScheduleSheet({
                 </View>
               </ScrollView>
               <Button
-                title={`Schedule for ${formatSendAt(chosen.toISOString(), now)}`}
+                title={`${pickVerb} ${formatSendAt(chosen.toISOString(), now)}`}
                 icon="time-outline"
                 busy={busy}
                 onPress={() => pick(chosen)}
               />
             </View>
           )}
+          {footer}
           {problem || error ? (
             <Text variant="meta" tone="danger" accessibilityLiveRegion="polite">
               {problem ?? error}

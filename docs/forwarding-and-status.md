@@ -7,9 +7,10 @@
 - API: an ordinary send with `forwardOf: <messageId>` (`POST /v1/conversations/:id/messages`,
   socket `message:send`). `content.text` is the comment and may be empty.
 - The server checks that you can read the source (a 404 otherwise, so private ids never leak),
-  refuses deleted messages and polls, and stores a snapshot in `metadata.forwarded`
+  refuses deleted messages, and stores a snapshot in `metadata.forwarded`
   (`ForwardedSnapshot`: messageId, conversationId, senderId, text, createdAt, from).
   Forwarding a forward keeps the first original.
+- **Polls** can be forwarded too: the app creates a new poll with the same question and options in each target (`POST /v1/polls`), after the optional comment. Votes are not carried over, and it needs a connection on web (queued offline on the phone).
 - Files are copied as new attachment rows in the target conversation (`copyOf` points to the
   original). Bytes are shared and only erased when no live row uses them.
 - **Permissions:** owners and moderators of private channels and groups can turn forwarding off

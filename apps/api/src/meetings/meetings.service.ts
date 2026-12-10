@@ -39,7 +39,11 @@ import { REDIS } from '../redis/redis.module.js';
 import { CallsService } from '../calls/calls.service.js';
 import { GuestsService } from './guests.service.js';
 import { expand, validateRule, type SeriesAnchor } from './recurrence.js';
-import { hhmmToMinutes, localParts, zonedToUtc } from './time.js';
+import { localParts, zonedToUtc } from './time.js';
+import { CalendarBus, type MeetingChangeKind } from '../calendar/calendar-bus.js';
+import { availabilityFor, dateKey, type PersonAvailability } from '../calendar/availability.js';
+import type { CalendarFieldsInput, CalendarPrefs, MeetingCalendarInfo } from '@sampledge/contracts';
+import type { MeetingCalDoc } from '../database/documents.js';
 
 const REMINDER_SWEEP_MS = 30_000;
 const DAY_MS = 86_400_000;
@@ -83,9 +87,115 @@ export const toMeeting = (m: MeetingDoc): Meeting => ({
         detached: m.series.detached,
       }
     : null,
+  calendar: m.cal ? toCalendarInfo(m.cal) : null,
   createdAt: m.createdAt.toISOString(),
   updatedAt: m.updatedAt.toISOString(),
 });
+
+export const toCalendarInfo = (
+  c: MeetingCalDoc,
+  joinUrl: string | null = null,
+): MeetingCalendarInfo => ({
+  category: c.category,
+  state: c.state,
+  rescheduled: !!c.rescheduled,
+  client: c.client,
+  location: c.location ?? '',
+  notes: c.notes ?? '',
+  outcome: c.outcome ?? '',
+  source: c.source,
+  sampforce: c.sampforce
+    ? { id: c.sampforce.id, url: c.sampforce.url, mtgRef: c.sampforce.mtgRef }
+    : null,
+  sync: {
+    state: c.sync?.state ?? 'off',
+    at: c.sync?.at?.toISOString() ?? null,
+    error: c.sync?.error ?? null,
+  },
+  bookingPageId: c.bookingPageId ?? null,
+  followUpOf: c.followUpOf ?? null,
+  joinUrl,
+});
+
+/** Options for meetings made by the system (a booking link, SampForce), not a person's request. */
+export interface CreateMeetingOptions {
+  source?: MeetingCalDoc['source'];
+  /** SampForce appointment this meeting mirrors. */
+  sampforce?: MeetingCalDoc['sampforce'];
+  bookingPageId?: string | null;
+  state?: MeetingCalDoc['state'];
+  /** A meeting with nobody else (SampForce may send one). */
+  allowSolo?: boolean;
+  /** SampForce may send a meeting that already ended (a late update). */
+  allowPast?: boolean;
+  /** false: another system emails the guests (status `external`). */
+  emailGuests?: boolean;
+  /** Who made the change, for the calendar sync (no echo back to SampForce). */
+  changedBy?: 'sampconnect' | 'sampforce';
+}
+
+/** Calendar fields for a new meeting. The first guest is the client unless one is given. */
+export function newCalDoc(
+  input: CalendarFieldsInput | undefined,
+  guests: { name: string; email: string }[],
+  o: CreateMeetingOptions = {},
+): MeetingCalDoc {
+  const g = guests[0];
+  const client =
+    input?.client !== undefined
+      ? input.client
+        ? {
+            name: input.client.name ?? '',
+            email: (input.client.email ?? '').toLowerCase(),
+            phone: input.client.phone ?? '',
+            company: input.client.company ?? '',
+          }
+        : null
+      : g
+        ? { name: g.name, email: g.email, phone: '', company: '' }
+        : null;
+  return {
+    category: input?.category ?? (o.source === 'booking' ? 'discovery' : 'general'),
+    state: input?.state ?? o.state ?? null,
+    stateSetBy: input?.state ? 'person' : null,
+    rescheduled: false,
+    client,
+    location: input?.location ?? '',
+    notes: input?.notes ?? '',
+    outcome: input?.outcome ?? '',
+    source: o.source ?? 'sampconnect',
+    sampforce: o.sampforce ?? null,
+    revision: 1,
+    sync: { state: 'off', at: null, error: null },
+    bookingPageId: o.bookingPageId ?? null,
+    followUpOf: input?.followUpOf ?? null,
+  };
+}
+
+/** $set entries for calendar fields changed on PATCH. */
+export function calPatch(input: CalendarFieldsInput | undefined): Record<string, unknown> {
+  if (!input) return {};
+  const set: Record<string, unknown> = {};
+  if (input.category !== undefined) set['cal.category'] = input.category;
+  if (input.state !== undefined) {
+    set['cal.state'] = input.state;
+    set['cal.stateSetBy'] = input.state ? 'person' : null;
+  }
+  if (input.client !== undefined)
+    set['cal.client'] = input.client
+      ? {
+          name: input.client.name ?? '',
+          email: (input.client.email ?? '').toLowerCase(),
+          phone: input.client.phone ?? '',
+          company: input.client.company ?? '',
+        }
+      : null;
+  if (input.location !== undefined) set['cal.location'] = input.location;
+  if (input.notes !== undefined) set['cal.notes'] = input.notes;
+  if (input.outcome !== undefined) set['cal.outcome'] = input.outcome;
+  if (input.followUpOf !== undefined) set['cal.followUpOf'] = input.followUpOf;
+  return set;
+}
 
 type Interval = { s: number; e: number };
 
@@ -110,7 +220,19 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly guests: GuestsService,
     private readonly calls: CallsService,
+    private readonly bus: CalendarBus,
   ) {}
+
+  /** Tells the calendar sync (and anyone listening) that a meeting changed. */
+  private changed(
+    tenantId: string,
+    kind: MeetingChangeKind,
+    m: MeetingDoc,
+    changedBy: 'sampconnect' | 'sampforce' = 'sampconnect',
+    before?: MeetingDoc,
+  ) {
+    this.bus.emit({ tenantId, kind, meeting: m, changedBy, before });
+  }
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call sendDueReminders() directly
@@ -126,12 +248,20 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
 
   // ---------- meetings ----------
 
-  async create(ctx: TenantContext, input: unknown): Promise<Meeting> {
+  async create(
+    ctx: TenantContext,
+    input: unknown,
+    opts: CreateMeetingOptions = {},
+  ): Promise<Meeting> {
     const req = parse(CreateMeetingRequestSchema, input);
     const startsAt = new Date(req.startsAt);
     const endsAt = new Date(req.endsAt);
-    if (endsAt.getTime() < Date.now())
+    if (endsAt.getTime() < Date.now() && !opts.allowPast)
       throw new AppError('VALIDATION_FAILED', 'This meeting would already be over');
+    if (req.calendar?.followUpOf)
+      await this.load(ctx, req.calendar.followUpOf).catch(() => {
+        throw new AppError('VALIDATION_FAILED', 'The meeting this follows up was not found');
+      });
     const optional = new Set(req.optionalAttendeeIds.filter((id) => id !== ctx.userId));
     const invited = [...new Set([...req.attendeeIds, ...optional])].filter(
       (id) => id !== ctx.userId,
@@ -149,7 +279,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
       conversationId = req.conversationId;
       attendeeIds = [...new Set([...members, ...invited])];
     } else {
-      if (invited.length === 0 && guests.length === 0)
+      if (invited.length === 0 && guests.length === 0 && !opts.allowSolo)
         throw new AppError('VALIDATION_FAILED', 'Invite at least one person');
       const conv = await this.conversations.createMeetingChat(ctx, req.title, invited);
       conversationId = conv.conversationId;
@@ -165,6 +295,8 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
     );
     if (req.recurrence)
       return this.createSeries(ctx, req, req.recurrence, conversationId, attendees, guests);
+    if (opts.emailGuests === false)
+      for (const g of guests) g.invite = { status: 'external', at: null, error: null };
 
     const now = new Date();
     const t = this.db.for(ctx.tenantId);
@@ -184,6 +316,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
       messageId: null,
       guests,
       sequence: 0,
+      cal: newCalDoc(req.calendar, guests, opts),
       createdAt: now,
       updatedAt: now,
     });
@@ -207,7 +340,8 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
       'invite',
       attendeeIds.filter((id) => id !== ctx.userId),
     );
-    this.emailGuests(ctx.tenantId, doc, guests, 'invite');
+    if (opts.emailGuests !== false) this.emailGuests(ctx.tenantId, doc, guests, 'invite');
+    this.changed(ctx.tenantId, 'created', doc, opts.changedBy);
     return toMeeting(doc);
   }
 
@@ -236,6 +370,21 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
     const req = parse(UpdateMeetingRequestSchema, input);
     const m = await this.load(ctx, meetingId);
     if (m.organizerId !== ctx.userId) throw forbidden('Only the organizer can change this meeting');
+    const calOnly =
+      req.calendar &&
+      !req.title &&
+      req.agenda === undefined &&
+      !req.startsAt &&
+      !req.endsAt &&
+      !req.timeZone &&
+      !req.media &&
+      !req.remindMinutes &&
+      !req.addAttendeeIds.length &&
+      !req.addGuests.length &&
+      !req.removeGuestIds.length &&
+      !req.recurrence;
+    // Notes, outcome and state can change after the meeting, or once it was cancelled.
+    if (calOnly) return this.updateCalendar(ctx, m, req.calendar!);
     if (m.series && req.scope === 'series') return this.updateSeries(ctx, m, req);
     if (m.status === 'cancelled') throw new AppError('CONFLICT', 'This meeting was cancelled');
     if (req.recurrence)
@@ -307,12 +456,16 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
           guests,
           sequence,
           ...(m.series && changed ? { 'series.detached': true } : {}),
+          ...(m.cal ? calPatch(req.calendar) : { cal: newCalDoc(req.calendar, guests) }),
+          ...(m.cal && moved ? { 'cal.rescheduled': true } : {}),
           updatedAt: new Date(),
         },
+        ...(m.cal ? { $inc: { 'cal.revision': 1 } } : {}),
       },
       { returnDocument: 'after' },
     );
     if (!updated) throw new AppError('CONFLICT', 'This meeting was cancelled');
+    this.changed(ctx.tenantId, 'updated', updated, 'sampconnect', m);
     const scope: Scope = updated.series ? 'occurrence' : 'series';
     await this.refreshCard(ctx.tenantId, updated, 'updated');
     this.broadcast(ctx.tenantId, updated);
@@ -353,10 +506,11 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
       { _id: m._id },
       {
         $set: { status: 'cancelled', updatedAt: new Date() },
-        $inc: { sequence: 1 },
+        $inc: { sequence: 1, ...(m.cal ? { 'cal.revision': 1 } : {}) },
       },
       { returnDocument: 'after' },
     );
+    this.changed(ctx.tenantId, 'cancelled', updated!);
     await this.refreshCard(ctx.tenantId, updated!, 'cancelled');
     this.broadcast(ctx.tenantId, updated!);
     this.push(
@@ -379,6 +533,12 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
   async notifyBooked(tenantId: string, meetingId: string, organizerId: string) {
     const m = await this.db.for(tenantId).meetings.findOne({ _id: meetingId });
     if (m) this.push(tenantId, m, 'invite', [organizerId]);
+  }
+
+  /** Tells the organizer that the client moved or cancelled their booking. */
+  async notifyHost(tenantId: string, meetingId: string, event: 'updated' | 'cancelled') {
+    const m = await this.db.for(tenantId).meetings.findOne({ _id: meetingId });
+    if (m) this.push(tenantId, m, event, [m.organizerId]);
   }
 
   // ---------- external guests ----------
@@ -559,43 +719,69 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
     if (found !== people.length) throw new AppError('VALIDATION_FAILED', 'Unknown attendee');
     const from = o.from.getTime();
     const to = o.to.getTime();
-    const pad = (o.bufferMinutes ?? 0) * 60_000;
+    const settings = await t.user_settings.find({ userId: { $in: people } }).toArray();
+    const avail = new Map<string, PersonAvailability>(
+      people.map((p) => [p, { hours: DEFAULT_WORKING_HOURS as WorkingHours, prefs: null }]),
+    );
+    for (const s of settings)
+      avail.set(s.userId, { hours: s.workingHours, prefs: (s.calendar as CalendarPrefs) ?? null });
+    // Each person keeps their own buffer (Calendar → Availability) or the page's, whichever is longer.
+    const padOf = new Map(
+      people.map((p) => [
+        p,
+        Math.max(o.bufferMinutes ?? 0, avail.get(p)!.prefs?.bufferMinutes ?? 0) * 60_000,
+      ]),
+    );
+    const maxPad = Math.max(0, ...padOf.values());
 
-    const [settings, meetings] = await Promise.all([
-      t.user_settings.find({ userId: { $in: people } }).toArray(),
+    // A day either side, so "most meetings per day" counts whole local days.
+    const [meetings, blocks] = await Promise.all([
       t.meetings
         .find({
           status: 'scheduled',
           'attendees.userId': { $in: people },
-          startsAt: { $lt: new Date(to + pad) },
-          endsAt: { $gt: new Date(from - pad) },
+          startsAt: { $lt: new Date(to + maxPad + DAY_MS) },
+          endsAt: { $gt: new Date(from - maxPad - DAY_MS) },
           ...(o.ignoreMeetingId ? { _id: { $ne: o.ignoreMeetingId } } : {}),
         })
         .toArray(),
+      t.calendar_blocks
+        .find({
+          $or: [{ userId: { $in: people } }, { userId: null }],
+          startsAt: { $lt: new Date(to + maxPad) },
+          endsAt: { $gt: new Date(from - maxPad) },
+        })
+        .toArray(),
     ]);
-    const hours = new Map(people.map((p) => [p, DEFAULT_WORKING_HOURS as WorkingHours]));
-    for (const s of settings) hours.set(s.userId, s.workingHours);
     const busy = new Map<string, Interval[]>(people.map((p) => [p, []]));
+    const perDay = new Map<string, Map<string, number>>(people.map((p) => [p, new Map()]));
     for (const m of meetings)
       for (const a of m.attendees)
-        if (busy.has(a.userId) && a.response !== 'declined')
+        if (busy.has(a.userId) && a.response !== 'declined') {
           busy.get(a.userId)!.push({ s: m.startsAt.getTime(), e: m.endsAt.getTime() });
+          const key = dateKey(m.startsAt.getTime(), avail.get(a.userId)!.hours.timeZone);
+          const days = perDay.get(a.userId)!;
+          days.set(key, (days.get(key) ?? 0) + 1);
+        }
+    for (const b of blocks)
+      for (const p of b.userId ? [b.userId] : people)
+        busy.get(p)?.push({ s: b.startsAt.getTime(), e: b.endsAt.getTime() });
 
-    const inHours = (who: string, s: number, e: number) => {
-      const wh = hours.get(who)!;
-      const a = localParts(s, wh.timeZone);
-      const b = localParts(e - 1, wh.timeZone);
-      if (a.year !== b.year || a.month !== b.month || a.day !== b.day) return false;
-      const endMin = b.minutes + 1;
-      return wh.days.some(
-        (d) =>
-          d.day === a.weekday &&
-          hhmmToMinutes(d.start) <= a.minutes &&
-          endMin <= hhmmToMinutes(d.end),
+    const inHours = new Map(people.map((p) => [p, availabilityFor(avail.get(p)!)]));
+    const underLimit = (p: string, s: number) => {
+      const max = avail.get(p)!.prefs?.maxPerDay ?? 0;
+      if (!max) return true;
+      return (perDay.get(p)!.get(dateKey(s, avail.get(p)!.hours.timeZone)) ?? 0) < max;
+    };
+    const freeAt = (p: string, s: number, e: number) => {
+      const pad = padOf.get(p)!;
+      // Blocks need no buffer around them; meetings do. Both are in `busy`, so pad all.
+      return (
+        inHours.get(p)!(s, e) &&
+        underLimit(p, s) &&
+        !busy.get(p)!.some((b) => b.s < e + pad && b.e > s - pad)
       );
     };
-    const freeAt = (p: string, s: number, e: number) =>
-      inHours(p, s, e) && !busy.get(p)!.some((b) => b.s < e + pad && b.e > s - pad);
 
     const step = o.stepMinutes * 60_000;
     const dur = o.durationMinutes * 60_000;
@@ -613,7 +799,204 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
         if (slots.length >= o.limit) break;
       }
     }
-    return { slots, busy };
+    return {
+      slots,
+      busy: new Map([...busy].map(([p, list]) => [p, list.filter((b) => b.s < to && b.e > from)])),
+    };
+  }
+
+  // ---------- calendar ----------
+
+  /** Acts as a member (the organizer of a booked or SampForce meeting). */
+  async systemContext(tenantId: string, userId: string): Promise<TenantContext> {
+    const m = await this.db.for(tenantId).memberships.findOne({ userId });
+    if (!m) throw new AppError('UNAVAILABLE', 'That person is not in this organization');
+    return {
+      tenantId,
+      userId,
+      sessionId: 'calendar',
+      deviceId: 'calendar',
+      role: m.role,
+      workspaceId: m.workspaceId,
+    };
+  }
+
+  /**
+   * Calendar details only (notes, outcome, state, category, client). Attendees may write notes
+   * and the outcome; the rest is the organizer's.
+   */
+  async updateCalendar(
+    ctx: TenantContext,
+    mOrId: MeetingDoc | string,
+    input: CalendarFieldsInput,
+  ): Promise<Meeting> {
+    const m = typeof mOrId === 'string' ? await this.load(ctx, mOrId) : mOrId;
+    const organizer = m.organizerId === ctx.userId;
+    const ownerOnly =
+      input.category !== undefined ||
+      input.state !== undefined ||
+      input.client !== undefined ||
+      input.location !== undefined ||
+      input.followUpOf !== undefined;
+    if (ownerOnly && !organizer) throw forbidden('Only the organizer can change these details');
+    if (!m.attendees.some((a) => a.userId === ctx.userId))
+      throw forbidden('Only people in this meeting can add notes');
+    const reportable =
+      input.state !== undefined || input.category !== undefined || input.client !== undefined;
+    const updated = await this.db.for(ctx.tenantId).meetings.findOneAndUpdate(
+      { _id: m._id },
+      m.cal
+        ? {
+            $set: { ...calPatch(input), updatedAt: new Date() },
+            ...(reportable ? { $inc: { 'cal.revision': 1 } } : {}),
+          }
+        : { $set: { cal: newCalDoc(input, m.guests ?? []), updatedAt: new Date() } },
+      { returnDocument: 'after' },
+    );
+    this.broadcast(ctx.tenantId, updated!);
+    if (reportable) this.changed(ctx.tenantId, 'updated', updated!, 'sampconnect', m);
+    return toMeeting(updated!);
+  }
+
+  /**
+   * A change SampForce sent (PUT). Applied as the organizer would, but never reported back.
+   * Moving the meeting resets everyone's answer, like a change made here.
+   */
+  async applyExternal(
+    tenantId: string,
+    m: MeetingDoc,
+    patch: {
+      title: string;
+      agenda: string;
+      startsAt: Date;
+      endsAt: Date;
+      timeZone: string;
+      state: MeetingCalDoc['state'];
+      addAttendeeIds: string[];
+      addGuests: { email: string; name: string }[];
+      sampforce: NonNullable<MeetingCalDoc['sampforce']>;
+      location?: string;
+      client?: MeetingCalDoc['client'];
+    },
+    emailGuests: boolean,
+  ): Promise<MeetingDoc> {
+    const ctx = await this.systemContext(tenantId, m.organizerId);
+    const moved =
+      patch.startsAt.getTime() !== m.startsAt.getTime() ||
+      patch.endsAt.getTime() !== m.endsAt.getTime();
+    const changed = moved || patch.title !== m.title || patch.agenda !== m.agenda;
+    const reinstated = m.status === 'cancelled';
+    const add = patch.addAttendeeIds.filter(
+      (id) => id !== m.organizerId && !m.attendees.some((a) => a.userId === id),
+    );
+    if (add.length) {
+      const members = await this.conversations.memberIds(tenantId, m.conversationId);
+      const missing = add.filter((id) => !members.includes(id));
+      if (missing.length)
+        await this.conversations.addMembers(ctx, m.conversationId, { userIds: missing });
+    }
+    const newGuests = await this.guests.prepare(ctx, patch.addGuests, m.guests ?? []);
+    if (!emailGuests)
+      for (const g of newGuests) g.invite = { status: 'external', at: null, error: null };
+    const attendees = [
+      ...m.attendees.map((a) => ({
+        ...a,
+        response: moved && a.userId !== m.organizerId ? ('pending' as const) : a.response,
+      })),
+      ...add.map((userId) => ({ userId, response: 'pending' as const, optional: false })),
+    ];
+    const guests = [
+      ...(m.guests ?? []).map((g) => ({
+        ...g,
+        response: moved ? ('pending' as const) : g.response,
+      })),
+      ...newGuests,
+    ];
+    const set: Record<string, unknown> = {
+      title: patch.title.slice(0, 120),
+      agenda: patch.agenda.slice(0, 4000),
+      startsAt: patch.startsAt,
+      endsAt: patch.endsAt,
+      timeZone: patch.timeZone,
+      attendees,
+      guests,
+      status: 'scheduled',
+      updatedAt: new Date(),
+      'cal.sampforce': patch.sampforce,
+      'cal.sync': { state: 'synced', at: new Date(), error: null },
+      ...(m.cal?.stateSetBy === 'person' && !patch.state ? {} : { 'cal.state': patch.state }),
+      ...(patch.location !== undefined ? { 'cal.location': patch.location } : {}),
+      ...(patch.client !== undefined && patch.client ? { 'cal.client': patch.client } : {}),
+      ...(moved ? { 'cal.rescheduled': true, remindersSent: [] } : {}),
+    };
+    if (!m.cal) {
+      for (const k of Object.keys(set)) if (k.startsWith('cal.')) delete set[k];
+      set.cal = {
+        ...newCalDoc(undefined, guests, { source: 'sampforce', sampforce: patch.sampforce }),
+        state: patch.state,
+        location: patch.location ?? '',
+        sync: { state: 'synced', at: new Date(), error: null },
+      };
+    }
+    const updated = await this.db
+      .for(tenantId)
+      .meetings.findOneAndUpdate(
+        { _id: m._id },
+        { $set: set, ...(changed || reinstated ? { $inc: { sequence: 1 } } : {}) },
+        { returnDocument: 'after' },
+      );
+    const doc = updated!;
+    await this.refreshCard(tenantId, doc, 'updated');
+    this.broadcast(tenantId, doc);
+    const others = doc.attendees.map((a) => a.userId).filter((id) => !add.includes(id));
+    if (changed || reinstated) this.push(tenantId, doc, reinstated ? 'invite' : 'updated', others);
+    this.push(tenantId, doc, 'invite', add);
+    if (emailGuests) {
+      if (changed || reinstated)
+        this.emailGuests(
+          tenantId,
+          doc,
+          (doc.guests ?? []).filter((g) => !newGuests.some((n) => n.guestId === g.guestId)),
+          reinstated ? 'invite' : 'updated',
+        );
+      this.emailGuests(tenantId, doc, newGuests, 'invite');
+    }
+    this.changed(tenantId, 'updated', doc, 'sampforce', m);
+    return doc;
+  }
+
+  /** SampForce cancelled or declined it (DELETE). */
+  async cancelExternal(tenantId: string, m: MeetingDoc, emailGuests: boolean): Promise<MeetingDoc> {
+    if (m.status === 'cancelled') return m;
+    const updated = await this.db.for(tenantId).meetings.findOneAndUpdate(
+      { _id: m._id },
+      {
+        $set: {
+          status: 'cancelled',
+          updatedAt: new Date(),
+          ...(m.cal ? { 'cal.sync': { state: 'synced', at: new Date(), error: null } } : {}),
+        },
+        $inc: { sequence: 1 },
+      },
+      { returnDocument: 'after' },
+    );
+    const doc = updated!;
+    await this.refreshCard(tenantId, doc, 'cancelled');
+    this.broadcast(tenantId, doc);
+    this.push(
+      tenantId,
+      doc,
+      'cancelled',
+      doc.attendees.map((a) => a.userId),
+    );
+    if (emailGuests) this.emailGuests(tenantId, doc, doc.guests ?? [], 'cancelled');
+    this.changed(tenantId, 'cancelled', doc, 'sampforce', m);
+    return doc;
+  }
+
+  /** Re-sends the meeting to every attendee's devices (after a sync state change). */
+  rebroadcast(tenantId: string, m: MeetingDoc) {
+    this.broadcast(tenantId, m);
   }
 
   // ---------- reminders ----------

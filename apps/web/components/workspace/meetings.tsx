@@ -38,6 +38,13 @@ import type {
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
 import {
+  CALENDAR_REMINDER_CHOICES,
+  MAX_MEETING_REMINDERS,
+  calendarCategories,
+  type CalendarCategory,
+  type CalendarPrefs,
+} from '@sampledge/contracts';
+import {
   Avatar,
   Badge,
   Button,
@@ -488,7 +495,7 @@ function WeekGrid({
 // Details
 // ---------------------------------------------------------------------------
 
-function MeetingDetails({
+export function MeetingDetails({
   meeting: m,
   me,
   directory,
@@ -685,6 +692,7 @@ function MeetingDetails({
                   name={nameOf(a.userId, directory)}
                   src={avatarOf(a.userId, directory)}
                   size="sm"
+                  userId={a.userId}
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label text-text">
@@ -788,6 +796,9 @@ export function NewMeetingDialog({
   conversationId,
   presetAttendees,
   editing,
+  followUp,
+  prefs,
+  categories,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -800,8 +811,21 @@ export function NewMeetingDialog({
   presetAttendees?: string[];
   /** Edit this meeting instead of creating one (organizer). */
   editing?: Meeting;
+  /** Schedule a follow-up of this meeting (same client, category Follow-up). */
+  followUp?: Meeting;
+  /** Calendar preferences (default length and reminders). */
+  prefs?: CalendarPrefs;
+  categories?: CalendarCategory[];
 }) {
   const api = useMeetingsApi();
+  const cats = categories ?? calendarCategories(prefs);
+  const [category, setCategory] = React.useState('general');
+  const [client, setClient] = React.useState({ name: '', email: '', phone: '', company: '' });
+  const [location, setLocation] = React.useState('');
+  const [notes, setNotes] = React.useState('');
+  const [inviteClient, setInviteClient] = React.useState(true);
+  const [reminders, setReminders] = React.useState<number[]>([10]);
+  const [details, setDetails] = React.useState(false);
   const [recurrence, setRecurrence] = React.useState<RecurrenceInput | null>(null);
   const [scope, setScope] = React.useState<SeriesScope>('occurrence');
   const [title, setTitle] = React.useState('');
@@ -809,7 +833,6 @@ export function NewMeetingDialog({
   const [date, setDate] = React.useState('');
   const [time, setTime] = React.useState('');
   const [duration, setDuration] = React.useState(30);
-  const [remind, setRemind] = React.useState(10);
   const [picked, setPicked] = React.useState<string[]>([]);
   const [guests, setGuests] = React.useState<GuestInput[]>([]);
   const [q, setQ] = React.useState('');
@@ -821,18 +844,34 @@ export function NewMeetingDialog({
   React.useEffect(() => {
     if (!open) return;
     const start = editing ? new Date(editing.startsAt) : (initialStart ?? nextHalfHour());
-    setTitle(editing?.title ?? '');
+    setTitle(editing?.title ?? (followUp ? `Follow-up: ${followUp.title}`.slice(0, 120) : ''));
     setAgenda(editing?.agenda ?? '');
     setDate(toDateInput(start));
     setTime(toTimeInput(start));
     setDuration(
-      editing ? (Date.parse(editing.endsAt) - Date.parse(editing.startsAt)) / 60_000 : 30,
+      editing
+        ? (Date.parse(editing.endsAt) - Date.parse(editing.startsAt)) / 60_000
+        : (prefs?.defaultDurationMinutes ?? 30),
     );
-    setRemind(editing ? (editing.remindMinutes.at(-1) ?? -1) : 10);
+    setReminders(editing ? editing.remindMinutes : (prefs?.reminders ?? [10]));
+    const base = editing ?? followUp;
+    setCategory(followUp ? 'follow_up' : (base?.calendar?.category ?? 'general'));
+    setClient({
+      name: base?.calendar?.client?.name ?? '',
+      email: base?.calendar?.client?.email ?? '',
+      phone: base?.calendar?.client?.phone ?? '',
+      company: base?.calendar?.client?.company ?? '',
+    });
+    setLocation(base?.calendar?.location ?? '');
+    setNotes(editing?.calendar?.notes ?? '');
+    setInviteClient(!editing);
+    setDetails(!!followUp || !!editing?.calendar?.client);
     setPicked(
       editing
         ? editing.attendees.map((a) => a.userId).filter((id) => id !== me)
-        : (presetAttendees ?? []),
+        : followUp
+          ? followUp.attendees.map((a) => a.userId).filter((id) => id !== me)
+          : (presetAttendees ?? []),
     );
     setGuests([]);
     setQ('');
@@ -840,7 +879,7 @@ export function NewMeetingDialog({
     setError(null);
     setRecurrence(editing?.series?.recurrence ?? null);
     setScope('occurrence');
-  }, [open, initialStart, presetAttendees, editing, me]);
+  }, [open, initialStart, presetAttendees, editing, followUp, prefs, me]);
 
   // Suggested times for the chosen day (re-run when people, day or length change).
   React.useEffect(() => {
@@ -890,7 +929,31 @@ export function NewMeetingDialog({
     title.trim().length > 0 &&
     !Number.isNaN(start.getTime()) &&
     end.getTime() > Date.now() &&
-    (picked.length > 0 || guests.length > 0 || !!conversationId || !!editing);
+    (picked.length > 0 ||
+      guests.length > 0 ||
+      !!conversationId ||
+      !!editing ||
+      (inviteClient && EMAIL_RE.test(client.email.trim())));
+  const clientGuest =
+    !editing &&
+    inviteClient &&
+    EMAIL_RE.test(client.email.trim()) &&
+    !guests.some((g) => g.email.toLowerCase() === client.email.trim().toLowerCase())
+      ? [{ email: client.email.trim(), name: client.name.trim() || undefined }]
+      : [];
+  const hasClient = !!(
+    client.name.trim() ||
+    client.email.trim() ||
+    client.company.trim() ||
+    client.phone.trim()
+  );
+  const calendarFields = {
+    category,
+    client: hasClient ? client : null,
+    location: location.trim(),
+    notes: notes.trim(),
+    ...(followUp ? { followUpOf: followUp.meetingId } : {}),
+  };
   const existing = new Set(editing?.attendees.map((a) => a.userId) ?? []);
   const seriesEdit = !!editing?.series && scope === 'series';
 
@@ -909,8 +972,9 @@ export function NewMeetingDialog({
           agenda: agenda.trim(),
           startsAt: start.toISOString(),
           endsAt: end.toISOString(),
-          remindMinutes: remind < 0 ? [] : [remind],
+          remindMinutes: reminders,
           addAttendeeIds: picked.filter((id) => !existing.has(id)),
+          calendar: calendarFields,
           ...(ruleChanged ? { recurrence: recurrence! } : {}),
         });
         onCreated(m);
@@ -924,8 +988,9 @@ export function NewMeetingDialog({
         endsAt: end.toISOString(),
         timeZone: LOCAL_TZ,
         attendeeIds: picked,
-        guests,
-        remindMinutes: remind < 0 ? [] : [remind],
+        guests: [...guests, ...clientGuest],
+        remindMinutes: reminders,
+        calendar: calendarFields,
         ...(conversationId ? { conversationId } : {}),
         ...(recurrence ? { recurrence } : {}),
       });
@@ -1001,7 +1066,12 @@ export function NewMeetingDialog({
                   key={id}
                   className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-raised py-0.5 pl-1 pr-2 text-meta text-text"
                 >
-                  <Avatar name={nameOf(id, directory)} src={avatarOf(id, directory)} size="xs" />
+                  <Avatar
+                    name={nameOf(id, directory)}
+                    src={avatarOf(id, directory)}
+                    size="xs"
+                    userId={id}
+                  />
                   {nameOf(id, directory)}
                   {conflicts.includes(id) ? <span className="text-warning">· busy</span> : null}
                   {existing.has(id) ? null : (
@@ -1033,7 +1103,12 @@ export function NewMeetingDialog({
                         setQ('');
                       }}
                     >
-                      <Avatar name={u.displayName} src={avatarUrl(u.avatarUrl)} size="xs" />
+                      <Avatar
+                        name={u.displayName}
+                        src={avatarUrl(u.avatarUrl)}
+                        size="xs"
+                        userId={u.userId}
+                      />
                       <span className="text-label text-text">{u.displayName}</span>
                       {u.title ? (
                         <span className="text-meta text-text-subtle">{u.title}</span>
@@ -1084,22 +1159,131 @@ export function NewMeetingDialog({
                   ))}
               </select>
             </Field>
-            <Field label="Reminder" htmlFor="mt-rem">
-              <select
-                id="mt-rem"
-                className="h-10 w-full rounded-md border border-border bg-surface-sunken px-2 text-body text-text"
-                value={remind}
-                onChange={(e) => setRemind(Number(e.target.value))}
-              >
-                <option value={-1}>None</option>
-                <option value={0}>At start</option>
-                <option value={5}>5 min before</option>
-                <option value={10}>10 min before</option>
-                <option value={15}>15 min before</option>
-                <option value={30}>30 min before</option>
-                <option value={60}>1 h before</option>
-              </select>
-            </Field>
+          </div>
+          <div>
+            <p className="mb-1.5 text-label text-text">Reminders</p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Reminders">
+              {CALENDAR_REMINDER_CHOICES.map((m) => {
+                const on = reminders.includes(m);
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={!on && reminders.length >= MAX_MEETING_REMINDERS}
+                    onClick={() =>
+                      setReminders((r) =>
+                        on ? r.filter((x) => x !== m) : [...r, m].sort((a, b) => b - a),
+                      )
+                    }
+                    className={cn(
+                      'rounded-full border px-2.5 py-0.5 text-meta transition-colors disabled:opacity-40',
+                      on
+                        ? 'border-accent bg-accent text-accent-fg'
+                        : 'border-border text-text-muted hover:border-accent',
+                    )}
+                  >
+                    {m === 0 ? 'At start' : m >= 60 ? `${m / 60} h` : `${m} min`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-border">
+            <button
+              type="button"
+              onClick={() => setDetails((d) => !d)}
+              aria-expanded={details}
+              className="flex w-full items-center justify-between px-3 py-2 text-label text-text"
+            >
+              <span>Client & calendar details</span>
+              <span className="text-meta font-normal text-text-subtle">
+                {cats.find((c) => c.id === category)?.label}
+                {client.company ? ` · ${client.company}` : ''} {details ? '▴' : '▾'}
+              </span>
+            </button>
+            {details ? (
+              <div className="grid gap-3 border-t border-border p-3 sm:grid-cols-2">
+                <Field label="Meeting type" htmlFor="mt-cat">
+                  <select
+                    id="mt-cat"
+                    className="h-10 w-full rounded-md border border-border bg-surface-sunken px-2 text-body text-text"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  >
+                    {cats.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Location (optional)" htmlFor="mt-loc">
+                  <Input
+                    id="mt-loc"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="Video room, or an address"
+                    maxLength={300}
+                  />
+                </Field>
+                <Field label="Client name" htmlFor="mt-cname">
+                  <Input
+                    id="mt-cname"
+                    value={client.name}
+                    onChange={(e) => setClient({ ...client, name: e.target.value })}
+                    maxLength={120}
+                  />
+                </Field>
+                <Field label="Company" htmlFor="mt-ccompany">
+                  <Input
+                    id="mt-ccompany"
+                    value={client.company}
+                    onChange={(e) => setClient({ ...client, company: e.target.value })}
+                    maxLength={120}
+                  />
+                </Field>
+                <Field label="Client email" htmlFor="mt-cemail">
+                  <Input
+                    id="mt-cemail"
+                    type="email"
+                    value={client.email}
+                    onChange={(e) => setClient({ ...client, email: e.target.value })}
+                    maxLength={254}
+                  />
+                </Field>
+                <Field label="Contact number" htmlFor="mt-cphone">
+                  <Input
+                    id="mt-cphone"
+                    value={client.phone}
+                    onChange={(e) => setClient({ ...client, phone: e.target.value })}
+                    maxLength={40}
+                  />
+                </Field>
+                {!editing ? (
+                  <label className="flex items-center gap-2 text-meta text-text-muted sm:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={inviteClient}
+                      onChange={(e) => setInviteClient(e.target.checked)}
+                    />
+                    Invite the client by email with their join link
+                  </label>
+                ) : null}
+                <div className="sm:col-span-2">
+                  <Field label="Internal notes" htmlFor="mt-notes">
+                    <Textarea
+                      id="mt-notes"
+                      rows={2}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Only your team sees these"
+                    />
+                  </Field>
+                </div>
+              </div>
+            ) : null}
           </div>
 
           {!editing || seriesEdit ? (
@@ -1309,6 +1493,7 @@ const inviteLabel: Record<MeetingGuest['invite']['status'], string> = {
   sent: 'Invite emailed',
   failed: 'Email failed',
   not_configured: 'Not emailed (email isn’t set up)',
+  external: 'Invited by SampForce',
 };
 
 function GuestsSection({

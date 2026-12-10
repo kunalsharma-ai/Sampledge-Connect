@@ -6,6 +6,7 @@ import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LocalNotification } from '../db/store';
 import { useWorkspace } from '../state/AppProvider';
+import { openCelebrationNotification } from '../lib/celebrations';
 import { conversationTitle, usePeople } from '../state/hooks';
 import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -59,6 +60,13 @@ export function NotificationBanner() {
       connected: 'accepted your connection request',
       follow: 'started following you',
       message: 'sent you a message',
+      status: 'posted a new status',
+      status_like: 'reacted to your status',
+      status_comment: 'commented on a status',
+      birthday_today: 'has a birthday today 🎉',
+      birthday_tomorrow: 'has a birthday tomorrow 🎂',
+      birthday_wish: 'sent you birthday wishes 🎈',
+      achievement: 'unlocked an achievement 🏆',
     }[n.kind as string] ?? 'replied to you';
   const who = n.actorName ?? nameOf(n.actorId);
   return (
@@ -74,7 +82,12 @@ export function NotificationBanner() {
           void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
           if (n.conversationId)
             router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
-          else router.push('/activity');
+          else if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
+            router.push({
+              pathname: '/network/status/[userId]',
+              params: { userId: n.kind === 'status' ? n.actorId : 'me' },
+            });
+          else if (!openCelebrationNotification(n, selfId)) router.push('/activity');
         }}
         accessibilityRole="button"
         accessibilityLiveRegion="polite"

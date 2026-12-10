@@ -1,7 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import { useAvatarUri } from '../state/hooks';
+import { useAvatarUri, usePresence } from '../state/hooks';
+import { presenceLabelOf } from '../lib/presence';
+import { PresenceBadge } from './PresenceBadge';
 import { fonts, mix } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
@@ -84,16 +86,35 @@ const styles = StyleSheet.create({
   },
 });
 
-/** Avatar for a member: their profile photo, kept current, or initials. */
+/**
+ * Avatar for a member: their profile photo, kept current, or initials, with their live
+ * presence badge bottom-right (when they let you see it). `presence={false}` hides the badge.
+ */
 export function PersonAvatar({
   userId,
   name,
-  size,
+  size = 44,
+  presence = true,
 }: {
   userId: string | null | undefined;
   name: string;
   size?: number;
+  presence?: boolean;
 }) {
   const uri = useAvatarUri(userId);
-  return <Avatar name={name} size={size} uri={uri} />;
+  const view = usePresence(presence ? userId : null);
+  const badge = Math.max(10, Math.round(size * 0.3));
+  return (
+    <View style={{ width: size, height: size }}>
+      <Avatar name={name} size={size} uri={uri} />
+      {view?.status ? (
+        <PresenceBadge
+          status={view.status}
+          size={badge}
+          label={presenceLabelOf(view)}
+          style={{ position: 'absolute', right: -badge * 0.18, bottom: -badge * 0.18 }}
+        />
+      ) : null}
+    </View>
+  );
 }

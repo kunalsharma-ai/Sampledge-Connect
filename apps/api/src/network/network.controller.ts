@@ -26,6 +26,9 @@ import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkGate } from './network-gate.js';
 import { ModerationService } from './moderation.service.js';
 import { PlatformAdmins } from '../common/platform-admins.js';
+import { InsightsService } from '../insights/insights.service.js';
+import * as insight from '../insights/insight-events.js';
+import { anonVisitorKey } from '../insights/anon.js';
 
 const kind = (k: string) => {
   if (k !== 'user' && k !== 'community') throw notFound('Follow target');
@@ -108,6 +111,10 @@ export class NetworkController {
   }
 
   // Follows (idempotent PUT/DELETE)
+  @Get('suggestions')
+  suggestions(@Ctx() ctx: TenantContext) {
+    return this.network.suggestions(ctx);
+  }
   @Get('follow-requests')
   followRequests(@Ctx() ctx: TenantContext) {
     return this.network.followRequests(ctx);
@@ -188,6 +195,65 @@ export class NetworkController {
   @Patch('statuses/:id')
   editStatus(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.statuses.edit(ctx, id, body);
+  }
+  @Get('statuses/:id')
+  oneStatus(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.statuses.one(ctx, id);
+  }
+  @Put('statuses/:id/like')
+  like(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.statuses.like(ctx, id, true);
+  }
+  @Delete('statuses/:id/like')
+  unlike(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.statuses.like(ctx, id, false);
+  }
+  @Put('statuses/:id/reaction')
+  react(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.statuses.react(ctx, id, body ?? {});
+  }
+  @Delete('statuses/:id/reaction')
+  unreact(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.statuses.react(ctx, id, null);
+  }
+  @Get('statuses/:id/comments')
+  comments(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.statuses.comments(ctx, id);
+  }
+  @Post('statuses/:id/comments')
+  comment(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.statuses.comment(ctx, id, body);
+  }
+  @Delete('statuses/:id/comments/:commentId')
+  @HttpCode(204)
+  deleteComment(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+  ) {
+    return this.statuses.deleteComment(ctx, id, commentId);
+  }
+  @Post('statuses/:id/share')
+  @HttpCode(200)
+  share(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.statuses.share(ctx, id, body);
+  }
+  @Get('status-lists')
+  statusLists(@Ctx() ctx: TenantContext) {
+    return this.statuses.lists(ctx);
+  }
+  @Post('status-lists')
+  createStatusList(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.statuses.createList(ctx, body);
+  }
+  @Patch('status-lists/:id')
+  updateStatusList(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.statuses.updateList(ctx, id, body);
+  }
+  @Delete('status-lists/:id')
+  @HttpCode(204)
+  deleteStatusList(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.statuses.deleteList(ctx, id);
   }
   @Put('statuses/:id/view')
   @HttpCode(204)
@@ -376,6 +442,7 @@ export class NetworkPublicController {
     private readonly statuses: StatusService,
     private readonly communities: CommunitiesService,
     private readonly rateLimit: RateLimitService,
+    private readonly insights: InsightsService,
   ) {}
 
   private async limit(req: Request) {
@@ -395,6 +462,10 @@ export class NetworkPublicController {
       handle: handle.toLowerCase().replace(/^@/, ''),
     });
     if (!p || p.privacy.profileVisibility !== 'public' || p.suspendedAt) throw notFound('Profile');
+    // A visit from the public page: the visitor is anonymous, never stored (only a salted hash).
+    void this.insights.record(
+      insight.profileVisit(p.userId, null, anonVisitorKey(req.ip, req.get('user-agent'))),
+    );
     return { profile: await this.network.toProfile(p), statuses: await this.statuses.publicOf(p) };
   }
 

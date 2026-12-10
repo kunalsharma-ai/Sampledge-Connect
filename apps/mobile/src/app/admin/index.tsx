@@ -65,6 +65,7 @@ export default function Admin() {
     { label: 'Integrations', icon: 'extension-puzzle-outline', href: '/admin/integrations' },
     { label: 'Branding', icon: 'color-palette-outline', href: '/admin/branding' },
     { label: 'Greeting cards', icon: 'gift-outline', href: '/admin/greetings' as Href },
+    { label: 'Celebrations', icon: 'balloon-outline', href: '/admin/celebrations' as Href },
     { label: 'Recordings', icon: 'recording-outline', href: '/recordings' },
     ...(canModerate
       ? [

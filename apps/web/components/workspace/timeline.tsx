@@ -22,7 +22,7 @@ import { useProfileViewer } from '../profile/profile-viewer';
 import { GreetingCardView } from './greetings';
 import { MessageAttachments } from './attachments';
 import { ForwardedCard } from './forward';
-import { useChatTheme, useChatThemeStyle } from '@/lib/chat-theme';
+import { useChatLook } from '@/lib/chat-theme';
 import { useChatBackground } from '@/lib/chat-background';
 import { ChatBackdrop } from './chat-background';
 import {
@@ -38,7 +38,8 @@ import { MeetingCard } from './meetings';
 import { CallRecordingCard } from './recordings';
 import { PollCard } from './polls';
 import { ModuleActionCard, ModuleCard, WorkCard } from './work-cards';
-import type { MeetingSystemMetadata } from '@sampledge/contracts';
+import type { MeetingSystemMetadata, Message } from '@sampledge/contracts';
+import { MessageLabels, ReminderCard } from './chat-spaces';
 
 const GROUP_WINDOW_MS = 5 * 60_000;
 
@@ -100,9 +101,10 @@ export function Timeline({
 }) {
   const { openProfile } = useProfileViewer();
   const reduce = useReducedMotion();
-  const { effective: chatThemeId } = useChatTheme();
-  const chatStyle = useChatThemeStyle(chatThemeId);
-  const picture = useChatBackground(conversation.conversationId);
+  const look = useChatLook(conversation.conversationId);
+  const chatThemeId = look.choice;
+  const chatStyle = look.css;
+  const picture = useChatBackground(conversation);
   const [translations, setTranslations] = React.useState<
     Map<string, { state: 'loading' | 'done' | 'error'; text?: string; label?: string }>
   >(new Map());
@@ -193,7 +195,8 @@ export function Timeline({
       className="relative flex min-h-0 flex-1 flex-col"
       style={chatStyle}
       data-chat-theme={chatThemeId}
-      data-chat-picture={picture ? 'on' : undefined}
+      data-chat-picture={picture || look.style.rich ? 'on' : undefined}
+      data-chat-animated={look.style.animated}
     >
       {picture ? <ChatBackdrop url={picture.url} adjust={picture.adjust} /> : null}
       <div
@@ -251,6 +254,16 @@ export function Timeline({
                   <ModuleActionCard message={m} directory={directory} />
                 ) : m.messageType === 'system' && m.metadata?.minutes && !m.deletedAt ? (
                   <MinutesCard message={m} me={me} directory={directory} />
+                ) : m.messageType === 'system' && m.metadata?.reminder && !m.deletedAt ? (
+                  <ReminderCard
+                    message={m as Message}
+                    onOpen={
+                      onOpenForwarded
+                        ? (conversationId, messageId) =>
+                            onOpenForwarded({ conversationId, messageId } as ForwardedSnapshot)
+                        : undefined
+                    }
+                  />
                 ) : m.messageType === 'system' && m.metadata?.call && !m.deletedAt ? (
                   <CallCard message={m} me={me} directory={directory} offline={offline} />
                 ) : (
@@ -279,6 +292,7 @@ export function Timeline({
                             name={own ? nameOf(me, directory) : name}
                             src={avatarOf(m.senderId, directory)}
                             size="sm"
+                            userId={m.senderId}
                           />
                           <span className="sr-only">, open profile</span>
                         </button>
@@ -403,8 +417,8 @@ export function Timeline({
                             className={cn(
                               'whitespace-pre-wrap break-words rounded-xl px-3.5 py-2.5 text-message shadow-sm',
                               own
-                                ? 'rounded-tr-sm bg-bubble-own text-bubble-own-fg'
-                                : 'rounded-tl-sm border border-border bg-bubble-other text-text',
+                                ? 'sc-bubble sc-bubble-own rounded-tr-sm bg-bubble-own text-bubble-own-fg'
+                                : 'sc-bubble sc-bubble-other rounded-tl-sm border border-border bg-bubble-other text-bubble-other-fg',
                               grouped && (own ? 'rounded-tr-xl' : 'rounded-tl-xl'),
                               m.deletedAt && 'italic opacity-60',
                               (m.status === 'queued' || m.status === 'sending') && 'opacity-80',
@@ -481,6 +495,7 @@ export function Timeline({
                           onToggle={(e, add) => onReact?.(m, e, add)}
                         />
                       ) : null}
+                      {!m.deletedAt ? <MessageLabels message={m as Message} /> : null}
                       {m.messageId && replyCounts?.get(m.messageId) && onOpenThread ? (
                         <button
                           onClick={() => onOpenThread(m)}

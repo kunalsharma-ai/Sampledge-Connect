@@ -13,9 +13,13 @@ export const REDIS = Symbol('REDIS');
 
 /** Rate-limit policies. Values are deliberately conservative defaults. */
 const POLICIES = {
-  login_ip: { points: 20, duration: 60 },
-  login_account: { points: 8, duration: 300 },
+  login_ip: { points: 30, duration: 60 },
+  /** Failed sign-ins per identifier (email or Connect ID); a success clears it. */
+  login_account: { points: 10, duration: 900 },
   register_ip: { points: 5, duration: 3600 },
+  /** Forgot-password emails: per IP and per account, so nobody floods an inbox. */
+  password_reset_ip: { points: 10, duration: 3600 },
+  password_reset_account: { points: 3, duration: 3600 },
   message_send: { points: 30, duration: 10 },
   reaction: { points: 60, duration: 10 },
   upload: { points: 30, duration: 60 },
@@ -33,6 +37,8 @@ const POLICIES = {
   caption_clip: { points: 40, duration: 60 },
   /** A Sampledge module's server calling the integration API (per tenant and module). */
   module_api: { points: 600, duration: 60 },
+  /** SampForce calling the calendar API (per API key). */
+  calendar_api: { points: 600, duration: 60 },
   /** Minutes and chat documents (each builds a PDF or Word file in memory). */
   documents: { points: 20, duration: 60 },
   /** Two-step verification codes, per account (login and settings). */
@@ -47,6 +53,8 @@ const POLICIES = {
   network_sms: { points: 3, duration: 86_400 },
   /** Status updates and community creation, per user per hour. */
   network_post: { points: 60, duration: 3600 },
+  /** Post reactions, comments and reposts, per user (anti-spam, generous for real use). */
+  post_engage: { points: 300, duration: 600 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 
@@ -73,6 +81,42 @@ export class RateLimitService {
         }),
       );
     }
+  }
+
+  /**
+   * Throws RATE_LIMITED when the key has used up its points, without using one. With
+   * {@link penalize} and {@link clear} this counts only failures (sign-in attempts).
+   */
+  async assertNotBlocked(policy: RateLimitPolicy, key: string): Promise<void> {
+    if (this.cfg.RATE_LIMIT_DISABLED) return;
+    const res = await this.limiters
+      .get(policy)!
+      .get(key)
+      .catch(() => null);
+    if (res && res.consumedPoints >= POLICIES[policy].points)
+      throw new AppError(
+        'RATE_LIMITED',
+        'Too many attempts. Wait a moment and try again.',
+        undefined,
+        res.msBeforeNext,
+      );
+  }
+
+  /** Counts one failure against the key (never throws). */
+  async penalize(policy: RateLimitPolicy, key: string): Promise<void> {
+    if (this.cfg.RATE_LIMIT_DISABLED) return;
+    await this.limiters
+      .get(policy)!
+      .consume(key)
+      .catch(() => undefined);
+  }
+
+  /** Forgets the key's failures (after a successful sign-in). */
+  async clear(policy: RateLimitPolicy, key: string): Promise<void> {
+    await this.limiters
+      .get(policy)!
+      .delete(key)
+      .catch(() => undefined);
   }
 
   /** Consumes one point or throws RATE_LIMITED with retryAfterMs. */

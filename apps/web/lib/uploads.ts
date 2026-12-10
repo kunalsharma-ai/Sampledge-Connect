@@ -20,7 +20,7 @@ export function rejectReason(file: File): string | null {
   return null;
 }
 
-async function imageSize(file: File): Promise<{ width?: number; height?: number }> {
+export async function imageSize(file: File): Promise<{ width?: number; height?: number }> {
   if (!/^image\/(png|jpe?g|gif|webp|avif)$/.test(file.type)) return {};
   try {
     const bmp = await createImageBitmap(file);
@@ -32,7 +32,7 @@ async function imageSize(file: File): Promise<{ width?: number; height?: number 
   }
 }
 
-function putBytes(
+export function putBytes(
   url: string,
   file: File,
   token: string,

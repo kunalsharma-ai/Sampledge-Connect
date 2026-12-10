@@ -30,7 +30,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
-import { presenceOf } from '../realtime/realtime.gateway.js';
+import { PresenceService } from '../presence/presence.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NetworkService } from '../network/network.service.js';
 
@@ -53,6 +53,7 @@ export class DirectoryController {
     private readonly networkTenant: NetworkTenant,
     private readonly network: NetworkService,
     private readonly auth: AuthService,
+    private readonly presence: PresenceService,
   ) {}
 
   @Get('me')
@@ -64,7 +65,7 @@ export class DirectoryController {
     ]);
     if (!user || !tenant) throw notFound('User');
     return {
-      user: toUserSummary(user, ctx.role),
+      user: toUserSummary(user, ctx.role, { self: true }),
       tenant: {
         tenantId: tenant._id,
         slug: tenant.slug,
@@ -79,29 +80,32 @@ export class DirectoryController {
     };
   }
 
-  /** Employee directory with live presence. */
+  /**
+   * Employee directory with live presence, as the caller may see it: someone who hides their
+   * presence from you comes back with `presence.status` null and no availability or quiet hours.
+   */
   @Get('users')
   async list(@Ctx() ctx: TenantContext) {
     if (await this.networkTenant.isNetwork(ctx.tenantId)) {
       // Network: only you, your connections and people you share a conversation with.
       const rows = await this.network.directory(ctx);
-      const presence = await presenceOf(
-        this.redis,
-        ctx.tenantId,
+      const views = await this.presence.viewsFor(
+        ctx,
         rows.map((r) => r.userId),
       );
-      const conns = new Set(
-        (
-          await this.db.for(ctx.tenantId).network_connections.find({ userId: ctx.userId }).toArray()
-        ).map((c) => c.otherUserId),
-      );
-      return rows.map((r) => ({
-        ...r,
-        presence:
-          r.userId === ctx.userId || conns.has(r.userId)
-            ? (presence[r.userId] ?? 'offline')
-            : 'offline',
-      }));
+      return rows.map((r) => {
+        const presence = views.get(r.userId) ?? null;
+        const self = r.userId === ctx.userId;
+        if (self || presence?.status) return { ...r, presence };
+        const { dndSchedule: _hidden, ...rest } = r;
+        return {
+          ...rest,
+          ...(r.userStatus
+            ? { userStatus: { ...r.userStatus, availability: 'auto' as const } }
+            : {}),
+          presence,
+        };
+      });
     }
     if (!tenantCan(ctx, 'directory.read')) throw forbidden();
     const t = this.db.for(ctx.tenantId);
@@ -110,15 +114,20 @@ export class DirectoryController {
       t.memberships.find({}).toArray(),
     ]);
     const roles = new Map(memberships.map((m) => [m.userId, m.role]));
-    const presence = await presenceOf(
-      this.redis,
-      ctx.tenantId,
+    const views = await this.presence.viewsFor(
+      ctx,
       users.map((u) => u._id),
     );
-    return users.map((u) => ({
-      ...toUserSummary(u, roles.get(u._id) ?? 'member'),
-      presence: presence[u._id] ?? 'offline',
-    }));
+    return users.map((u) => {
+      const presence = views.get(u._id) ?? null;
+      return {
+        ...toUserSummary(u, roles.get(u._id) ?? 'member', {
+          self: u._id === ctx.userId,
+          showAvailability: !!presence?.status,
+        }),
+        presence,
+      };
+    });
   }
 
   @Post('users')

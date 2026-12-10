@@ -1,11 +1,21 @@
-import type { ChatThemeState } from '@sampledge/contracts';
-import { useEffect, useMemo, useState } from 'react';
-import { chatLook, type ChatLook } from '../lib/chatTheme';
+import { resolveChatThemeChoice, type ChatThemeState } from '@sampledge/contracts';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { chatLook, type ChatLook, type LookContext } from '../lib/chatTheme';
 import { useTheme } from '../theme/ThemeProvider';
 import { useWorkspace } from './AppProvider';
 
-/** Your chat theme (kept on the phone, synced) and how it looks over the current app theme. */
-export function useChatTheme(): { state: ChatThemeState | null; look: ChatLook | null } {
+/**
+ * Your chat themes (kept on the phone, synced) and how a conversation looks over the current
+ * app theme: your theme for that chat, else your theme for all chats. Personal: nobody else
+ * sees it. Without a conversation id, the all-chats look.
+ */
+export function useChatTheme(conversationId?: string | null): {
+  state: ChatThemeState | null;
+  look: ChatLook | null;
+  /** Look for any choice (tiles and previews), with your own themes resolved. */
+  lookFor: (choice: string) => ChatLook;
+  ctx: LookContext;
+} {
   const { engine } = useWorkspace();
   const { theme } = useTheme();
   const [state, setState] = useState<ChatThemeState | null>(null);
@@ -18,10 +28,23 @@ export function useChatTheme(): { state: ChatThemeState | null; look: ChatLook |
       off();
     };
   }, [engine]);
-  const effective = state?.effective ?? 'default';
-  const look = useMemo(
-    () => (effective === 'default' ? null : chatLook(effective, theme.colors, theme.dark)),
-    [effective, theme],
+  const ctx = useMemo<LookContext>(
+    () => ({ mine: state?.mine ?? [], imageUrl: (id) => engine.chatThemeImageUrl(id) }),
+    [state?.mine, engine],
   );
-  return { state, look };
+  const choice = state
+    ? resolveChatThemeChoice(
+        { ...state, perChat: state.perChat ?? {}, mine: state.mine ?? [] },
+        conversationId,
+      )
+    : 'default';
+  const look = useMemo(
+    () => (choice === 'default' ? null : chatLook(choice, theme.colors, theme.dark, ctx)),
+    [choice, theme, ctx],
+  );
+  const lookFor = useCallback(
+    (c: string) => chatLook(c as never, theme.colors, theme.dark, ctx),
+    [theme, ctx],
+  );
+  return { state, look, lookFor, ctx };
 }

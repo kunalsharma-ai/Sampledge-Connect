@@ -12,6 +12,7 @@ import { SessionService } from './auth/session.service.js';
 import { MfaService } from './auth/mfa.service.js';
 import { AuthService } from './auth/auth.service.js';
 import { AuthController } from './auth/auth.controller.js';
+import { PasswordResetService } from './auth/password-reset.service.js';
 import { SsoController } from './auth/sso.controller.js';
 import { SsoService } from './auth/sso.service.js';
 import { BillingController, PlatformBillingController } from './billing/billing.controller.js';
@@ -32,6 +33,7 @@ import { DirectoryController } from './directory/directory.controller.js';
 import { AvatarsController, ProfileController } from './directory/profile.controller.js';
 import { RichProfileController } from './directory/rich-profile.controller.js';
 import { AppearanceController } from './directory/appearance.controller.js';
+import { LanguageController } from './directory/language.controller.js';
 import { ConversationsService } from './conversations/conversations.service.js';
 import {
   ConversationsController,
@@ -82,19 +84,36 @@ import { FilesController, FilesService } from './files/files.controller.js';
 import { AnalyticsController, AnalyticsService } from './analytics/analytics.controller.js';
 import { ChatThemesController, ChatThemesService } from './chat-themes/chat-themes.controller.js';
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
+import { CelebrationsController } from './celebrations/celebrations.controller.js';
+import { CelebrationsService } from './celebrations/celebrations.service.js';
+import { AchievementsService } from './celebrations/achievements.service.js';
 import { StatusController } from './directory/status.controller.js';
 import { ScheduledMessagesController } from './scheduled/scheduled-messages.controller.js';
+import { ChatSpacesController } from './chat-spaces/chat-spaces.controller.js';
+import { ChatSpacesService } from './chat-spaces/chat-spaces.service.js';
 import { ScheduledMessagesService } from './scheduled/scheduled-messages.service.js';
 import { CallsController } from './calls/calls.controller.js';
 import { JitsiBrandingController } from './calls/jitsi-branding.controller.js';
 import { CallsService } from './calls/calls.service.js';
+import { CallLogService } from './calls/call-log.service.js';
 import { MeetingsController } from './meetings/meetings.controller.js';
 import { GuestsController } from './meetings/guests.controller.js';
 import { BookingPagesController, PublicBookingController } from './meetings/booking.controller.js';
+import {
+  CalendarAdminController,
+  CalendarKeyGuard,
+  SampforceCalendarController,
+  ScheduleController,
+} from './calendar/calendar.controller.js';
+import { CalendarBus } from './calendar/calendar-bus.js';
+import { CalendarService } from './calendar/calendar.service.js';
+import { SampforceSyncService } from './calendar/sampforce-sync.service.js';
 import { BookingService } from './meetings/booking.service.js';
 import { CaptionsService } from './calls/captions.service.js';
 import { CallBackgroundsController } from './calls/call-backgrounds.controller.js';
 import { CallBackgroundsService } from './calls/call-backgrounds.service.js';
+import { CallSettingsController } from './calls/call-settings.controller.js';
+import { CallDiagnosticsService } from './calls/call-diagnostics.service.js';
 import { GuestsService } from './meetings/guests.service.js';
 import { MailerService } from './mail/mailer.service.js';
 import { MeetingsService } from './meetings/meetings.service.js';
@@ -136,10 +155,16 @@ import { MinutesController } from './minutes/minutes.controller.js';
 import { MinutesService } from './minutes/minutes.service.js';
 import type { Db } from 'mongodb';
 import { NetworkTenant } from './network/network-tenant.js';
+import { PresenceService } from './presence/presence.service.js';
+import { PresenceController } from './presence/presence.controller.js';
 import { NetworkPolicyService } from './network/network-policy.service.js';
 import { NetworkGate } from './network/network-gate.js';
 import { NetworkRules } from './network/network-rules.js';
 import { NetworkService } from './network/network.service.js';
+import { InsightsService } from './insights/insights.service.js';
+import { InsightsController } from './insights/insights.controller.js';
+import { PostsService } from './posts/posts.service.js';
+import { PostsController } from './posts/posts.controller.js';
 import { ModerationService } from './network/moderation.service.js';
 import { StatusService } from './network/status.service.js';
 import { CommunitiesService } from './network/communities.service.js';
@@ -182,6 +207,7 @@ export class AppModule {
         ProfileController,
         RichProfileController,
         AppearanceController,
+        LanguageController,
         AvatarsController,
         ScanCardController,
         ScannedCardsController,
@@ -202,11 +228,15 @@ export class AppModule {
         AnalyticsController,
         ChatThemesController,
         GreetingsController,
+        CelebrationsController,
         StatusController,
+        PresenceController,
         ScheduledMessagesController,
+        ChatSpacesController,
         CallsController,
         JitsiBrandingController,
         CallBackgroundsController,
+        CallSettingsController,
         MeetingsController,
         GuestsController,
         ConnectorsController,
@@ -214,6 +244,9 @@ export class AppModule {
         InboxController,
         BookingPagesController,
         PublicBookingController,
+        SampforceCalendarController,
+        ScheduleController,
+        CalendarAdminController,
         IntegrationApiController,
         IntegrationsController,
         WorkController,
@@ -222,6 +255,8 @@ export class AppModule {
         NetworkAdminController,
         NetworkController,
         NetworkModerationController,
+        InsightsController,
+        PostsController,
         MinutesController,
         PlatformController,
       ],
@@ -235,6 +270,7 @@ export class AppModule {
         TokenService,
         SessionService,
         AuthService,
+        PasswordResetService,
         MfaService,
         SsoService,
         BillingService,
@@ -261,13 +297,22 @@ export class AppModule {
         AnalyticsService,
         ChatThemesService,
         GreetingsService,
+        CelebrationsService,
+        AchievementsService,
         ScheduledMessagesService,
+        ChatSpacesService,
         CallsService,
+        CallLogService,
         MeetingsService,
         GuestsService,
         BookingService,
+        CalendarBus,
+        CalendarService,
+        SampforceSyncService,
+        CalendarKeyGuard,
         CaptionsService,
         CallBackgroundsService,
+        CallDiagnosticsService,
         MailerService,
         CredentialVault,
         ConnectorHttp,
@@ -294,10 +339,13 @@ export class AppModule {
         AiIntegration,
         TranscriptsService,
         NetworkTenant,
+        PresenceService,
         NetworkPolicyService,
         NetworkGate,
         NetworkRules,
         NetworkService,
+        InsightsService,
+        PostsService,
         StatusService,
         CommunitiesService,
         ModerationService,

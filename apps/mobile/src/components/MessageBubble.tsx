@@ -1,9 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
-import { forwardedOf, greetingOf } from '@sampledge/contracts';
+import {
+  forwardedOf,
+  greetingOf,
+  parseFormatting,
+  reminderCardOf,
+  type Appearance,
+} from '@sampledge/contracts';
+import { MessageLabels, ReminderCardView } from './ChatSpaces';
 import { GreetingCard } from './GreetingCard';
 import { memo } from 'react';
 import { router } from 'expo-router';
-import { Pressable, Text as RNText, StyleSheet, View } from 'react-native';
+import { Pressable, Text as RNText, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import type { LocalMessage } from '../db/store';
 import { segmentMentions, type MentionCandidate } from '../lib/mentions';
@@ -70,17 +77,23 @@ function MessageBubbleImpl({
   onToggleReaction,
   nameOf,
 }: Props) {
-  const { theme, motion } = useTheme();
+  const { theme, motion, prefs } = useTheme();
   const halo = useChatHalo();
   const c = theme.colors;
   const unsent = m.status === 'queued' || m.status === 'sending' || m.status === 'failed';
   const deleted = !!m.deletedAt;
   const bubbleColor = own ? c.bubbleOwn : c.bubbleOther;
-  const textColor = own ? c.bubbleOwnText : c.text;
+  const textColor = own ? c.bubbleOwnText : (c.bubbleOtherText ?? c.text);
+  const shape = bubbleShape(prefs.bubbleStyle, prefs.corners, own);
   const mentionsMe = !own && m.mentions.includes(selfId);
   const confirmedError = !unsent && m.error;
 
-  if (m.messageType === 'system') return <SystemEvent message={m} animate={animate} />;
+  if (m.messageType === 'system')
+    return reminderCardOf(m) ? (
+      <ReminderCardView message={m} />
+    ) : (
+      <SystemEvent message={m} animate={animate} />
+    );
   const segments = deleted ? [] : segmentMentions(m.text, mentioned);
   const fwd = forwardedOf(m);
   const greeting = deleted ? null : greetingOf(m);
@@ -108,6 +121,7 @@ function MessageBubbleImpl({
         style={[
           styles.bubble,
           own ? styles.bubbleOwn : styles.bubbleOther,
+          shape,
           {
             backgroundColor: bubbleColor,
             borderColor: mentionsMe ? c.accentSecondary : c.border,
@@ -219,7 +233,22 @@ function MessageBubbleImpl({
                       {s.text}
                     </RNText>
                   ) : (
-                    s.text
+                    // **bold** and _italic_, the same as on the web.
+                    parseFormatting(s.text).map((f, j) =>
+                      f.bold || f.italic ? (
+                        <RNText
+                          key={`${i}-${j}`}
+                          style={{
+                            ...(f.bold ? { fontFamily: fonts.semibold } : null),
+                            ...(f.italic ? { fontStyle: 'italic' as const } : null),
+                          }}
+                        >
+                          {f.text}
+                        </RNText>
+                      ) : (
+                        f.text
+                      ),
+                    )
                   ),
                 )}
           </Text>
@@ -287,6 +316,7 @@ function MessageBubbleImpl({
           })}
         </View>
       ) : null}
+      {!deleted ? <MessageLabels message={m} own={own} /> : null}
       {own && m.status === 'failed' ? (
         <Text variant="meta" tone="danger" style={styles.failNote}>
           Not sent. Tap to retry.
@@ -416,6 +446,35 @@ function SystemEvent({ message: m, animate }: { message: LocalMessage; animate: 
       ) : null}
     </Animated.View>
   );
+}
+
+/** Bubble corners from Settings → Appearance (message bubbles and corners). */
+function bubbleShape(
+  style: Appearance['bubbleStyle'],
+  corners: Appearance['corners'],
+  own: boolean,
+): ViewStyle | null {
+  const base = corners === 'sharp' ? 10 : corners === 'round' ? 22 : radius.lg;
+  const tail = own ? 'borderBottomRightRadius' : 'borderBottomLeftRadius';
+  switch (style) {
+    case 'rounded':
+      return { borderRadius: base + 4, [tail]: base + 4 };
+    case 'square':
+      return { borderRadius: 4, [tail]: 4 };
+    case 'soft':
+      return {
+        borderRadius: base,
+        [tail]: base,
+        borderWidth: 0,
+        shadowColor: '#000',
+        shadowOpacity: 0.12,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 2,
+      };
+    default:
+      return corners && corners !== 'standard' ? { borderRadius: base } : null;
+  }
 }
 
 const styles = StyleSheet.create({

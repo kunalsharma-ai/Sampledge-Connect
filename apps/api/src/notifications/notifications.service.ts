@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { MongoBulkWriteError, MongoServerError } from 'mongodb';
 import {
+  stripFormatting,
   ListNotificationsQuerySchema,
   MarkNotificationsReadRequestSchema,
   NOTIFICATION_PREVIEW_LENGTH,
@@ -34,6 +35,8 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   actorId: n.actorId,
   ...(n.actorName !== undefined ? { actorName: n.actorName } : {}),
   ...(n.actorAvatarUrl !== undefined ? { actorAvatarUrl: n.actorAvatarUrl } : {}),
+  ...(n.statusId ? { statusId: n.statusId } : {}),
+  ...(n.postId ? { postId: n.postId } : {}),
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
@@ -47,7 +50,7 @@ export function previewOf(
   const text = (
     card
       ? greetingPreview(card, m.content.text)
-      : m.content.text || (fwd ? `Forwarded: ${fwd.text ?? ''}` : '')
+      : stripFormatting(m.content.text) || (fwd ? `Forwarded: ${fwd.text ?? ''}` : '')
   )
     .replace(/\s+/g, ' ')
     .trim();
@@ -249,6 +252,7 @@ export class NotificationsService {
     conversation: ConversationDoc,
     inviteeIds: string[],
     expiresAt: Date,
+    ring: { kind: 'business' | 'personal'; group: boolean } = { kind: 'business', group: false },
   ): Promise<void> {
     if (inviteeIds.length === 0) return;
     const provider = await this.pushProviders.forTenant(tenantId);
@@ -296,10 +300,18 @@ export class NotificationsService {
         media: call.media,
         callerId: call.startedBy,
         expiresAt: expiresAt.toISOString(),
+        kind: ring.kind,
+        group: ring.group ? '1' : '0',
       };
       messages.push(
         forProvider(
-          { token: d.push!.token, title: callerName, body, data: { ...data } },
+          {
+            token: d.push!.token,
+            title: callerName,
+            body,
+            data: { ...data },
+            call: { ttlSeconds: Math.round((expiresAt.getTime() - Date.now()) / 1000) },
+          },
           d.push!.provider,
         ),
       );
@@ -440,6 +452,54 @@ export class NotificationsService {
   }
 
   /**
+   * A "Remind me" came due: the reminder card in the person's Personal Space notifies them
+   * (in-app, live event, push). Muting the Personal Space ('none') keeps the card but sends
+   * nothing; do-not-disturb holds the push as for any message. Idempotent per card.
+   */
+  async notifyReminder(
+    tenantId: string,
+    card: Pick<MessageDoc, '_id' | 'conversationId' | 'senderId'>,
+    userId: string,
+    preview: string,
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const member = await t.conversation_members.findOne(
+      { conversationId: card.conversationId, userId },
+      { projection: { notifyLevel: 1 } },
+    );
+    if ((member?.notifyLevel ?? 'all') === 'none') return;
+    let d: NotificationDoc;
+    try {
+      d = await t.notifications.insertOne({
+        userId,
+        kind: 'reminder',
+        conversationId: card.conversationId,
+        messageId: card._id,
+        actorId: userId,
+        preview: preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
+        createdAt: new Date(),
+        readAt: null,
+      });
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) return;
+      throw e;
+    }
+    this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+    const unreadCount = await t.notifications.countDocuments({ userId, readAt: null });
+    const data: PushData = {
+      type: 'message',
+      conversationId: card.conversationId,
+      messageId: card._id,
+      kind: 'reminder',
+      notificationId: d._id,
+      unreadCount,
+    };
+    void this.pushToUsers(tenantId, [userId], 'Reminder', preview, { ...data }).catch((e) =>
+      this.log.warn(`reminder push failed for ${card._id}: ${String(e)}`),
+    );
+  }
+
+  /**
    * A SampConnect Network event for one person (issue #143): a connection request, an accepted
    * request or a new follower. In-app notification, live event and push. `targetId` (the
    * request or follow) makes it idempotent: the same event never notifies twice.
@@ -447,14 +507,21 @@ export class NotificationsService {
   async notifyNetwork(
     tenantId: string,
     userId: string,
-    kind: 'request' | 'connected' | 'follow' | 'follow_request' | 'follow_accepted',
+    kind:
+      | 'request'
+      | 'connected'
+      | 'follow'
+      | 'follow_request'
+      | 'follow_accepted'
+      | import('@sampledge/contracts').PostNotificationKind,
     actor: { userId: string; displayName: string; avatarUrl?: string | null },
     targetId: string,
     preview: string,
     pushBody: string,
+    extra: { postId?: string; self?: boolean } = {},
   ): Promise<void> {
     const actorId = actor.userId;
-    if (userId === actorId) return;
+    if (userId === actorId && !extra.self) return;
     const t = this.db.for(tenantId);
     let d: NotificationDoc;
     try {
@@ -466,6 +533,7 @@ export class NotificationsService {
         actorId,
         actorName: actor.displayName,
         actorAvatarUrl: actor.avatarUrl ?? null,
+        ...(extra.postId ? { postId: extra.postId } : {}),
         preview: preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
         createdAt: new Date(),
         readAt: null,
@@ -479,7 +547,74 @@ export class NotificationsService {
       type: 'network',
       kind,
       notificationId: d._id,
+      ...(extra.postId ? { postId: extra.postId } : {}),
     }).catch((e) => this.log.warn(`network push failed: ${String(e)}`));
+  }
+
+  /**
+   * Status events: someone you can see posted a status (kind `status`, one per status), or
+   * someone liked, reacted to or commented on yours. `key` makes it idempotent and lets a
+   * later change (a like turning into a 🔥) replace the earlier notification instead of adding
+   * one. Callers only pass people allowed to see the status, so nothing leaks to others.
+   */
+  async notifyStatus(
+    userIds: string[],
+    kind: 'status' | 'status_like' | 'status_comment',
+    actor: { userId: string; displayName: string; avatarUrl?: string | null },
+    statusId: string,
+    key: string,
+    preview: string,
+    pushBody: string,
+  ): Promise<void> {
+    const tenantId = await this.network.id();
+    const t = this.db.for(tenantId);
+    const now = new Date();
+    for (const userId of new Set(userIds)) {
+      if (userId === actor.userId) continue;
+      // Replace any earlier one, so the newest version sits at the top of the inbox.
+      await t.notifications.deleteMany({ userId, messageId: key });
+      let d: NotificationDoc;
+      try {
+        d = await t.notifications.insertOne({
+          userId,
+          kind,
+          conversationId: null,
+          messageId: key,
+          actorId: actor.userId,
+          actorName: actor.displayName,
+          actorAvatarUrl: actor.avatarUrl ?? null,
+          statusId,
+          preview: preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
+          createdAt: now,
+          readAt: null,
+        });
+      } catch (e) {
+        if (e instanceof MongoServerError && e.code === 11000) continue;
+        throw e;
+      }
+      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      void this.pushToUsers(tenantId, [userId], actor.displayName, pushBody, {
+        type: 'network',
+        kind,
+        notificationId: d._id,
+        statusId,
+      }).catch((e) => this.log.warn(`status push failed: ${String(e)}`));
+    }
+  }
+
+  /** A status (or a like or comment on it) went away: its notifications go too. */
+  async removeStatusNotifications(filter: { statusId?: string; messageId?: string }) {
+    const tenantId = await this.network.id();
+    const t = this.db.for(tenantId);
+    const rows = await t.notifications
+      .find(filter as never, { projection: { userId: 1, readAt: 1 } })
+      .toArray();
+    if (rows.length === 0) return;
+    await t.notifications.deleteMany(filter as never);
+    for (const userId of new Set(rows.filter((r) => !r.readAt).map((r) => r.userId))) {
+      const unreadCount = await this.unreadCount({ tenantId, userId } as TenantContext);
+      this.realtime.toUser(tenantId, userId, 'notification:read', { unreadCount });
+    }
   }
 
   /** A network request was answered: its "wants to connect" notification is no longer new. */

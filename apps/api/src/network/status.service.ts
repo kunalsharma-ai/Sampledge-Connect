@@ -1,22 +1,46 @@
 import { Injectable } from '@nestjs/common';
 import { MongoServerError } from 'mongodb';
 import {
+  CreateStatusCommentSchema,
+  CreateStatusListSchema,
   CreateStatusSchema,
   EditStatusSchema,
+  MAX_STATUS_LISTS,
+  ShareStatusSchema,
   StatusMediaUploadSchema,
+  StatusReactionSchema,
   StatusReplySchema,
+  UpdateStatusListSchema,
+  isPrivateAudience,
+  sortStatusPeople,
+  statusRingKind,
+  uuidv7,
   type NetworkStatus,
   type SendMessageAck,
+  type ShareStatusResult,
+  type StatusComment,
   type StatusFeed,
+  type StatusFeedPerson,
+  type StatusKind,
+  type StatusList,
+  type StatusViewerEntry,
   type UploadTicket,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
-import type { NetworkProfileDoc, NetworkStatusDoc } from '../database/documents.js';
+import type {
+  NetworkProfileDoc,
+  NetworkStatusCommentDoc,
+  NetworkStatusDoc,
+  NetworkStatusListDoc,
+} from '../database/documents.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MessagesService } from '../messages/messages.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
+import { InsightsService } from '../insights/insights.service.js';
+import * as insight from '../insights/insight-events.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkService, toPerson } from './network.service.js';
 
@@ -27,7 +51,43 @@ interface Viewer {
   hidden: Set<string>;
 }
 
-/** Status updates: text, photo or video; expire after 24 hours by default; private replies. */
+/** Per-status numbers and the viewer's own like/reaction, loaded in one go for a list. */
+interface Extras {
+  views: Map<string, number>;
+  likes: Map<string, number>;
+  reactions: Map<string, { emoji: string; count: number }[]>;
+  comments: Map<string, number>;
+  mine: Map<string, { liked: boolean; reaction: string | null }>;
+  lists: Map<string, string>;
+}
+
+const MIME_FOR: Record<Exclude<StatusKind, 'text'>, RegExp> = {
+  image: /^image\//,
+  video: /^video\//,
+  audio: /^audio\//,
+};
+const KIND_WORD: Record<StatusKind, string> = {
+  text: 'text',
+  image: 'photo',
+  video: 'video',
+  audio: 'voice recording',
+};
+
+/** "📷 Photo · caption": what a notification or reply says about a status, never the media. */
+export function statusLabel(s: Pick<NetworkStatusDoc, 'kind' | 'text'>): string {
+  const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  if (s.kind === 'text') return `“${cut(s.text, 120)}”`;
+  const head = s.kind === 'image' ? '📷 Photo' : s.kind === 'video' ? '🎥 Video' : '🎙️ Voice';
+  return s.text ? `${head} · ${cut(s.text, 100)}` : head;
+}
+
+/**
+ * Status updates: text, photo, video or voice; expire after 24 hours by default. Who can see
+ * one is checked on every read — the feed, a single status, its media link (only handed out
+ * after the check, and refused once the status is gone), engagement and notifications.
+ * Likes and emoji reactions live on the viewer's view record; comments are visible to everyone
+ * who can see the status; replies go privately to the author's direct messages.
+ */
 @Injectable()
 export class StatusService {
   constructor(
@@ -36,8 +96,34 @@ export class StatusService {
     private readonly attachments: AttachmentsService,
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
+    private readonly notifications: NotificationsService,
     private readonly rateLimit: RateLimitService,
-  ) {}
+    private readonly insights: InsightsService,
+  ) {
+    // Insights can check a status's owner and visibility (for shares reported by clients).
+    insights.registerSubject('status', {
+      load: async (ids, viewerId) => {
+        const net = await this.network.net();
+        const [rows, v] = await Promise.all([
+          net.network_statuses.find({ _id: { $in: ids } }).toArray(),
+          this.viewer(viewerId),
+        ]);
+        return new Map(
+          rows.map((r) => [
+            r._id,
+            {
+              ownerId: r.authorId,
+              visible: r.expiresAt > new Date() && StatusService.canView(r, v),
+              format: r.kind,
+              text: r.text,
+              createdAt: r.createdAt,
+              deleted: false,
+            },
+          ]),
+        );
+      },
+    });
+  }
 
   static canView(s: NetworkStatusDoc, v: Viewer): boolean {
     if (s.authorId === v.userId) return true;
@@ -49,8 +135,15 @@ export class StatusService {
         return v.connected.has(s.authorId) || v.following.has(s.authorId);
       case 'connections':
         return v.connected.has(s.authorId);
+      case 'except':
+        return (
+          v.connected.has(s.authorId) && !!v.userId && !(s.exceptUserIds ?? []).includes(v.userId)
+        );
       case 'selected':
+      case 'lists':
         return !!v.userId && s.userIds.includes(v.userId);
+      default:
+        return false;
     }
   }
 
@@ -71,13 +164,91 @@ export class StatusService {
     };
   }
 
+  private async extras(list: NetworkStatusDoc[], viewerId: string | null): Promise<Extras> {
+    const net = await this.network.net();
+    const ids = list.map((s) => s._id);
+    const own = list.filter((s) => s.authorId === viewerId).map((s) => s._id);
+    const out: Extras = {
+      views: new Map(),
+      likes: new Map(),
+      reactions: new Map(),
+      comments: new Map(),
+      mine: new Map(),
+      lists: new Map(),
+    };
+    if (ids.length === 0) return out;
+    const [stats, reactions, comments, mine, lists] = await Promise.all([
+      own.length
+        ? net.network_status_views
+            .aggregate<{ _id: string; views: number; likes: number }>([
+              { $match: { statusId: { $in: own } } },
+              {
+                $group: {
+                  _id: '$statusId',
+                  views: { $sum: 1 },
+                  likes: { $sum: { $cond: [{ $eq: ['$liked', true] }, 1, 0] } },
+                },
+              },
+            ])
+            .toArray()
+        : [],
+      own.length
+        ? net.network_status_views
+            .aggregate<{ _id: { s: string; e: string }; n: number }>([
+              { $match: { statusId: { $in: own }, reaction: { $type: 'string' } } },
+              { $group: { _id: { s: '$statusId', e: '$reaction' }, n: { $sum: 1 } } },
+            ])
+            .toArray()
+        : [],
+      net.network_status_comments
+        .aggregate<{ _id: string; n: number }>([
+          { $match: { statusId: { $in: ids } } },
+          { $group: { _id: '$statusId', n: { $sum: 1 } } },
+        ])
+        .toArray(),
+      viewerId
+        ? net.network_status_views
+            .find(
+              { viewerId, statusId: { $in: ids } },
+              { projection: { statusId: 1, liked: 1, reaction: 1 } },
+            )
+            .toArray()
+        : [],
+      own.length
+        ? net.network_status_lists
+            .find(
+              { _id: { $in: [...new Set(list.flatMap((s) => s.listIds ?? []))] } },
+              { projection: { name: 1 } },
+            )
+            .toArray()
+        : [],
+    ]);
+    for (const r of stats) {
+      out.views.set(r._id, r.views);
+      out.likes.set(r._id, r.likes);
+    }
+    for (const r of reactions) {
+      const arr = out.reactions.get(r._id.s) ?? [];
+      arr.push({ emoji: r._id.e, count: r.n });
+      out.reactions.set(r._id.s, arr);
+    }
+    for (const arr of out.reactions.values()) arr.sort((a, b) => b.count - a.count);
+    for (const r of comments) out.comments.set(r._id, r.n);
+    for (const v of mine)
+      out.mine.set(v.statusId, { liked: !!v.liked, reaction: v.reaction ?? null });
+    for (const l of lists) out.lists.set(l._id, l.name);
+    return out;
+  }
+
   async toDto(
     s: NetworkStatusDoc,
     author: NetworkProfileDoc,
     viewerId: string | null,
     viewed: boolean,
+    pre?: Extras,
   ): Promise<NetworkStatus> {
     const net = await this.network.net();
+    const x = pre ?? (await this.extras([s], viewerId));
     let media: NetworkStatus['media'] = null;
     if (s.attachmentId) {
       const tenantId = s.tenantId;
@@ -91,8 +262,11 @@ export class StatusService {
           mimeType: a.mimeType,
           url: u.url,
           expiresAt: u.expiresAt,
+          durationMs: s.durationMs ?? null,
         };
     }
+    const own = s.authorId === viewerId;
+    const me = x.mine.get(s._id);
     return {
       statusId: s._id,
       clientStatusId: s.clientStatusId,
@@ -100,18 +274,33 @@ export class StatusService {
       kind: s.kind,
       text: s.text,
       background: s.background as NetworkStatus['background'],
+      font: (s.font ?? 'sans') as NetworkStatus['font'],
       media,
       audience: s.audience,
+      private: isPrivateAudience(s.audience),
+      audienceDetail: own
+        ? {
+            listNames: (s.listIds ?? [])
+              .map((id) => x.lists.get(id))
+              .filter((n) => !!n) as string[],
+            userCount: s.audience === 'selected' || s.audience === 'lists' ? s.userIds.length : 0,
+            exceptCount: s.audience === 'except' ? (s.exceptUserIds ?? []).length : 0,
+          }
+        : null,
       allowReplies: s.allowReplies,
+      allowComments: s.allowComments ?? true,
+      allowSharing: s.allowSharing ?? true,
       createdAt: s.createdAt.toISOString(),
       editedAt: s.editedAt?.toISOString() ?? null,
       expiresAt: s.expiresAt.toISOString(),
       // Your own: seen once you've opened it yourself (green until then, issue #141).
-      viewedByMe: s.authorId === viewerId ? !!s.authorViewedAt : viewed,
-      viewCount:
-        s.authorId === viewerId
-          ? await net.network_status_views.countDocuments({ statusId: s._id })
-          : null,
+      viewedByMe: own ? !!s.authorViewedAt : viewed,
+      viewCount: own ? (x.views.get(s._id) ?? 0) : null,
+      likeCount: own ? (x.likes.get(s._id) ?? 0) : null,
+      reactions: own ? (x.reactions.get(s._id) ?? []) : null,
+      commentCount: x.comments.get(s._id) ?? 0,
+      likedByMe: me?.liked ?? false,
+      myReaction: me?.reaction ?? null,
     };
   }
 
@@ -132,21 +321,30 @@ export class StatusService {
     if (me.homeTenantId && !(await this.policy.get(me.homeTenantId)).allowStatus)
       throw forbidden('Your organization turned off status updates');
     await this.rateLimit.consume('network_post', `status:${ctx.userId}`);
-    if (req.attachmentId) {
-      const a = await net.attachments.findOne({ _id: req.attachmentId });
+    if (req.kind !== 'text') {
+      const a = req.attachmentId ? await net.attachments.findOne({ _id: req.attachmentId }) : null;
       if (
         !a ||
         a.uploaderId !== ctx.userId ||
         a.conversationId !== `status:${ctx.userId}` ||
         a.status !== 'ready'
       )
-        throw new AppError('VALIDATION_FAILED', 'Upload the photo or video first');
-      const want = req.kind === 'image' ? /^image\// : /^video\//;
-      if (!want.test(a.mimeType))
-        throw new AppError(
-          'VALIDATION_FAILED',
-          `That file is not a ${req.kind === 'image' ? 'photo' : 'video'}`,
-        );
+        throw new AppError('VALIDATION_FAILED', 'Upload the file first');
+      if (!MIME_FOR[req.kind].test(a.mimeType))
+        throw new AppError('VALIDATION_FAILED', `That file is not a ${KIND_WORD[req.kind]}`);
+    }
+    // Custom groups: everyone in them now can see it; later changes to a group don't widen it.
+    let userIds: string[] = [];
+    if (req.audience === 'selected') userIds = [...new Set(req.userIds)];
+    if (req.audience === 'lists') {
+      const lists = await net.network_status_lists
+        .find({ _id: { $in: req.listIds }, ownerId: ctx.userId })
+        .toArray();
+      if (lists.length !== new Set(req.listIds).size)
+        throw new AppError('VALIDATION_FAILED', 'One of those groups no longer exists');
+      userIds = [...new Set(lists.flatMap((l) => l.userIds))];
+      if (userIds.length === 0)
+        throw new AppError('VALIDATION_FAILED', 'Those groups have nobody in them yet');
     }
     const now = new Date();
     let doc: NetworkStatusDoc;
@@ -157,10 +355,16 @@ export class StatusService {
         kind: req.kind,
         text: req.text,
         background: req.background,
-        attachmentId: req.attachmentId,
+        font: req.font,
+        attachmentId: req.kind === 'text' ? null : req.attachmentId,
+        durationMs: req.kind === 'audio' || req.kind === 'video' ? req.durationMs : null,
         audience: req.audience,
-        userIds: req.audience === 'selected' ? [...new Set(req.userIds)] : [],
+        userIds,
+        listIds: req.audience === 'lists' ? [...new Set(req.listIds)] : [],
+        exceptUserIds: req.audience === 'except' ? [...new Set(req.exceptUserIds)] : [],
         allowReplies: req.allowReplies,
+        allowComments: req.allowComments,
+        allowSharing: req.allowSharing,
         createdAt: now,
         expiresAt: new Date(now.getTime() + req.expiresInHours * 3_600_000),
       });
@@ -171,25 +375,62 @@ export class StatusService {
       }
       throw e;
     }
-    await this.network.changed(await this.audienceOf(doc), { scope: 'statuses', id: doc._id });
+    void this.insights
+      .upsertSubject({
+        subjectType: 'status',
+        subjectId: doc._id,
+        ownerId: doc.authorId,
+        format: doc.kind,
+        text: doc.text,
+        createdAt: doc.createdAt,
+      })
+      .then(() => this.insights.record(insight.statusPublished(doc)));
+    const audience = await this.audienceOf(doc);
+    await this.network.changed([ctx.userId, ...audience], { scope: 'statuses', id: doc._id });
+    // Only people allowed to see it hear about it, and the notification never carries media.
+    void this.notifications
+      .notifyStatus(
+        audience,
+        'status',
+        toPerson(me),
+        doc._id,
+        doc._id,
+        statusLabel(doc),
+        `posted a new ${KIND_WORD[doc.kind]} status`,
+      )
+      .catch(() => undefined);
     return this.toDto(doc, me, ctx.userId, true);
   }
 
-  /** Who should refresh their status feed when this status appears or disappears. */
+  /**
+   * Everyone (but the author) allowed to see this status and who has it in their feed:
+   * connections, plus followers for public/follower statuses, narrowed to the chosen people
+   * for private ones, minus anyone left out or blocked either way.
+   */
   private async audienceOf(s: NetworkStatusDoc): Promise<string[]> {
     const net = await this.network.net();
-    if (s.audience === 'selected') return [s.authorId, ...s.userIds];
-    const [conns, followers] = await Promise.all([
+    const [conns, followers, hidden] = await Promise.all([
       net.network_connections
         .find({ userId: s.authorId }, { projection: { otherUserId: 1 } })
         .toArray(),
-      s.audience === 'connections'
-        ? Promise.resolve([])
-        : net.network_follows
-            .find({ targetType: 'user', targetId: s.authorId }, { projection: { followerId: 1 } })
-            .toArray(),
+      net.network_follows
+        .find({ targetType: 'user', targetId: s.authorId }, { projection: { followerId: 1 } })
+        .toArray(),
+      this.network.hiddenFor(s.authorId),
     ]);
-    return [s.authorId, ...conns.map((c) => c.otherUserId), ...followers.map((f) => f.followerId)];
+    const connected = new Set(conns.map((c) => c.otherUserId));
+    const following = new Set(followers.map((f) => f.followerId));
+    const people = new Set([...connected, ...following]);
+    return [...people].filter(
+      (id) =>
+        id !== s.authorId &&
+        StatusService.canView(s, {
+          userId: id,
+          connected: connected.has(id) ? new Set([s.authorId]) : new Set(),
+          following: following.has(id) ? new Set([s.authorId]) : new Set(),
+          hidden,
+        }),
+    );
   }
 
   async feed(ctx: TenantContext): Promise<StatusFeed> {
@@ -211,39 +452,36 @@ export class StatusService {
         .toArray(),
     ]);
     const visible = theirs.filter((s) => StatusService.canView(s, v));
-    const views = await net.network_status_views
-      .find(
-        { viewerId: ctx.userId, statusId: { $in: visible.map((s) => s._id) } },
-        { projection: { statusId: 1 } },
-      )
-      .toArray();
-    const seen = new Set(views.map((x) => x.statusId));
-    const profiles = await net.network_profiles
-      .find({ userId: { $in: [ctx.userId, ...visible.map((s) => s.authorId)] } })
-      .toArray();
+    const [x, profiles] = await Promise.all([
+      this.extras([...mine, ...visible], ctx.userId),
+      net.network_profiles
+        .find({ userId: { $in: [ctx.userId, ...visible.map((s) => s.authorId)] } })
+        .toArray(),
+    ]);
+    const seen = new Set(x.mine.keys());
     const byId = new Map(profiles.map((p) => [p.userId, p]));
     const me = byId.get(ctx.userId)!;
     const grouped = new Map<string, NetworkStatusDoc[]>();
     for (const s of visible) grouped.set(s.authorId, [...(grouped.get(s.authorId) ?? []), s]);
-    const people = await Promise.all(
+    const people: StatusFeedPerson[] = await Promise.all(
       [...grouped.entries()]
         .filter(([id]) => byId.has(id))
-        .map(async ([id, list]) => ({
-          person: toPerson(byId.get(id)!),
-          statuses: await Promise.all(
-            list.map((s) => this.toDto(s, byId.get(id)!, ctx.userId, seen.has(s._id))),
-          ),
-          unseen: list.filter((s) => !seen.has(s._id)).length,
-        })),
-    );
-    people.sort(
-      (a, b) =>
-        Number(b.unseen > 0) - Number(a.unseen > 0) ||
-        (b.statuses.at(-1)?.createdAt ?? '').localeCompare(a.statuses.at(-1)?.createdAt ?? ''),
+        .map(async ([id, list]) => {
+          const statuses = await Promise.all(
+            list.map((s) => this.toDto(s, byId.get(id)!, ctx.userId, seen.has(s._id), x)),
+          );
+          return {
+            person: toPerson(byId.get(id)!),
+            statuses,
+            unseen: statuses.filter((s) => !s.viewedByMe).length,
+            latestAt: statuses.at(-1)!.createdAt,
+            ring: statusRingKind(statuses)!,
+          };
+        }),
     );
     return {
-      mine: await Promise.all(mine.map((s) => this.toDto(s, me, ctx.userId, true))),
-      people,
+      mine: await Promise.all(mine.map((s) => this.toDto(s, me, ctx.userId, true, x))),
+      people: sortStatusPeople(people),
     };
   }
 
@@ -256,7 +494,8 @@ export class StatusService {
         { sort: { createdAt: -1 }, limit: 20 },
       )
       .toArray();
-    return Promise.all(rows.map((s) => this.toDto(s, profile, null, false)));
+    const x = await this.extras(rows, null);
+    return Promise.all(rows.map((s) => this.toDto(s, profile, null, false, x)));
   }
 
   private async loadVisible(ctx: TenantContext, statusId: string) {
@@ -266,11 +505,21 @@ export class StatusService {
     return s;
   }
 
+  /** GET /v1/network/statuses/:id — one status, if you may see it (for links and notifications). */
+  async one(ctx: TenantContext, statusId: string): Promise<NetworkStatus> {
+    const s = await this.loadVisible(ctx, statusId);
+    const net = await this.network.net();
+    const author = await net.network_profiles.findOne({ userId: s.authorId });
+    if (!author) throw notFound('Status');
+    const x = await this.extras([s], ctx.userId);
+    return this.toDto(s, author, ctx.userId, x.mine.has(s._id), x);
+  }
+
   async view(ctx: TenantContext, statusId: string): Promise<void> {
     const s = await this.loadVisible(ctx, statusId);
     const net = await this.network.net();
     if (s.authorId === ctx.userId) {
-      // Your own status turns from green to grey once you've looked at it, on every device.
+      // Your own status turns from new to seen once you've looked at it, on every device.
       const r = await net.network_statuses.updateOne(
         { _id: statusId, authorViewedAt: null },
         { $set: { authorViewedAt: new Date() } },
@@ -279,44 +528,300 @@ export class StatusService {
         await this.network.changed([ctx.userId], { scope: 'statuses', id: statusId });
       return;
     }
-    const res = await net.network_status_views.updateOne(
-      { statusId, viewerId: ctx.userId },
-      {
-        $setOnInsert: {
-          statusId,
-          authorId: s.authorId,
-          viewerId: ctx.userId,
-          viewedAt: new Date(),
-        } as never,
-      },
-      { upsert: true },
-    );
-    if (res.upsertedCount) {
-      // Your other devices mark it seen; the author's view count goes up.
+    const res = await this.markViewed(s, ctx.userId);
+    // Every view counts for insights (the same person within 30 minutes counts once).
+    void this.insights.record(insight.statusView(s, ctx.userId));
+    if (res) {
+      // Your other devices mark it seen (it moves behind the new ones); the author's count goes up.
       await this.network.changed([ctx.userId, s.authorId], { scope: 'statuses', id: statusId });
     }
   }
 
-  async viewers(ctx: TenantContext, statusId: string) {
+  /** Records a view once. True when this was the first time. */
+  private async markViewed(s: NetworkStatusDoc, viewerId: string): Promise<boolean> {
+    const net = await this.network.net();
+    const res = await net.network_status_views.updateOne(
+      { statusId: s._id, viewerId },
+      {
+        $setOnInsert: {
+          statusId: s._id,
+          authorId: s.authorId,
+          viewerId,
+          viewedAt: new Date(),
+          liked: false,
+          reaction: null,
+        } as never,
+      },
+      { upsert: true },
+    );
+    return res.upsertedCount > 0;
+  }
+
+  /** Who viewed your status, newest first, with each person's like and reaction. */
+  async viewers(ctx: TenantContext, statusId: string): Promise<StatusViewerEntry[]> {
     const net = await this.network.assertNetwork(ctx);
     const s = await net.network_statuses.findOne({ _id: statusId, authorId: ctx.userId });
     if (!s) throw notFound('Status');
-    const views = await net.network_status_views
-      .find({ statusId }, { sort: { viewedAt: -1 }, limit: 1000 })
-      .toArray();
+    const [views, hidden] = await Promise.all([
+      net.network_status_views
+        .find({ statusId }, { sort: { viewedAt: -1 }, limit: 1000 })
+        .toArray(),
+      this.network.hiddenFor(ctx.userId),
+    ]);
     const ps = await net.network_profiles
       .find({ userId: { $in: views.map((x) => x.viewerId) } })
       .toArray();
     const byId = new Map(ps.map((p) => [p.userId, p]));
     return views
-      .filter((x) => byId.has(x.viewerId))
+      .filter((x) => byId.has(x.viewerId) && !hidden.has(x.viewerId))
       .map((x) => ({
         person: toPerson(byId.get(x.viewerId)!),
         viewedAt: x.viewedAt.toISOString(),
+        liked: !!x.liked,
+        reaction: x.reaction ?? null,
       }));
   }
 
-  /** The author fixes a status: words, background, replies on or off. Everyone sees it live. */
+  // ─── likes and reactions ────────────────────────────────────────────────────
+
+  /** Like (true) or unlike (false) someone's status. Liking also counts as viewing it. */
+  async like(ctx: TenantContext, statusId: string, liked: boolean): Promise<NetworkStatus> {
+    const s = await this.loadVisible(ctx, statusId);
+    if (s.authorId === ctx.userId)
+      throw new AppError('VALIDATION_FAILED', "You can't like your own status");
+    await this.markViewed(s, ctx.userId);
+    const net = await this.network.net();
+    const before = await net.network_status_views.findOne({ statusId, viewerId: ctx.userId });
+    await net.network_status_views.updateOne(
+      { statusId, viewerId: ctx.userId },
+      { $set: { liked } },
+    );
+    void this.insights.record(
+      insight.statusReactionChange(
+        s,
+        ctx.userId,
+        before?.liked ? 'like' : null,
+        liked ? 'like' : null,
+      ),
+    );
+    await this.afterEngagement(ctx, s);
+    return this.one(ctx, statusId);
+  }
+
+  /** React with one emoji (replacing an earlier one), or take it back with null. */
+  async react(ctx: TenantContext, statusId: string, input: unknown | null): Promise<NetworkStatus> {
+    const emoji = input === null ? null : parse(StatusReactionSchema, input).emoji;
+    const s = await this.loadVisible(ctx, statusId);
+    if (s.authorId === ctx.userId)
+      throw new AppError('VALIDATION_FAILED', "You can't react to your own status");
+    await this.markViewed(s, ctx.userId);
+    const net = await this.network.net();
+    const before = await net.network_status_views.findOne({ statusId, viewerId: ctx.userId });
+    await net.network_status_views.updateOne(
+      { statusId, viewerId: ctx.userId },
+      { $set: { reaction: emoji, reactedAt: emoji ? new Date() : null } },
+    );
+    void this.insights.record(
+      insight.statusReactionChange(s, ctx.userId, before?.reaction ?? null, emoji),
+    );
+    await this.afterEngagement(ctx, s);
+    return this.one(ctx, statusId);
+  }
+
+  /** Tells the author (bell, pop-up, push) and refreshes both people's devices. */
+  private async afterEngagement(ctx: TenantContext, s: NetworkStatusDoc) {
+    const net = await this.network.net();
+    const v = await net.network_status_views.findOne({ statusId: s._id, viewerId: ctx.userId });
+    const key = `sl.${s._id}.${ctx.userId}`;
+    if (v?.reaction || v?.liked) {
+      const me = await this.network.requireProfile(ctx.userId);
+      const what = v.reaction ? `reacted ${v.reaction} to your status` : 'liked your status';
+      await this.notifications.notifyStatus(
+        [s.authorId],
+        'status_like',
+        toPerson(me),
+        s._id,
+        key,
+        `${v.reaction ? `${v.reaction} ` : '❤️ '}${statusLabel(s)}`,
+        what,
+      );
+    } else {
+      await this.notifications.removeStatusNotifications({ messageId: key });
+    }
+    await this.network.changed([ctx.userId, s.authorId], { scope: 'statuses', id: s._id });
+  }
+
+  // ─── comments ────────────────────────────────────────────────────────────────
+
+  private async commentDto(
+    c: NetworkStatusCommentDoc,
+    byId: Map<string, NetworkProfileDoc>,
+    viewerId: string,
+  ): Promise<StatusComment | null> {
+    const p = byId.get(c.userId);
+    if (!p) return null;
+    return {
+      commentId: c._id,
+      clientCommentId: c.clientCommentId,
+      statusId: c.statusId,
+      author: toPerson(p),
+      text: c.text,
+      createdAt: c.createdAt.toISOString(),
+      canDelete: c.userId === viewerId || c.authorId === viewerId,
+    };
+  }
+
+  /** Comments on a status you can see, oldest first; people blocked either way are left out. */
+  async comments(ctx: TenantContext, statusId: string): Promise<StatusComment[]> {
+    await this.loadVisible(ctx, statusId);
+    const net = await this.network.net();
+    const [rows, hidden] = await Promise.all([
+      net.network_status_comments
+        .find({ statusId }, { sort: { createdAt: 1 }, limit: 500 })
+        .toArray(),
+      this.network.hiddenFor(ctx.userId),
+    ]);
+    const visible = rows.filter((c) => !hidden.has(c.userId));
+    const ps = await net.network_profiles
+      .find({ userId: { $in: [...new Set(visible.map((c) => c.userId))] } })
+      .toArray();
+    const byId = new Map(ps.map((p) => [p.userId, p]));
+    const out = await Promise.all(visible.map((c) => this.commentDto(c, byId, ctx.userId)));
+    return out.filter((c): c is StatusComment => !!c);
+  }
+
+  async comment(ctx: TenantContext, statusId: string, input: unknown): Promise<StatusComment> {
+    const req = parse(CreateStatusCommentSchema, input);
+    const s = await this.loadVisible(ctx, statusId);
+    const net = await this.network.net();
+    const me = await this.network.requireProfile(ctx.userId);
+    const byId = new Map([[me.userId, me]]);
+    const prior = await net.network_status_comments.findOne({
+      userId: ctx.userId,
+      clientCommentId: req.clientCommentId,
+    });
+    if (prior) return (await this.commentDto(prior, byId, ctx.userId))!;
+    if (s.allowComments === false) throw forbidden('Comments are turned off for this status');
+    await this.rateLimit.consume('network_post', `status-comment:${ctx.userId}`);
+    let c: NetworkStatusCommentDoc;
+    try {
+      c = await net.network_status_comments.insertOne({
+        statusId,
+        authorId: s.authorId,
+        userId: ctx.userId,
+        clientCommentId: req.clientCommentId,
+        text: req.text,
+        createdAt: new Date(),
+        expiresAt: s.expiresAt,
+      });
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) {
+        const raced = await net.network_status_comments.findOne({
+          userId: ctx.userId,
+          clientCommentId: req.clientCommentId,
+        });
+        if (raced) return (await this.commentDto(raced, byId, ctx.userId))!;
+      }
+      throw e;
+    }
+    if (s.authorId !== ctx.userId) {
+      await this.markViewed(s, ctx.userId);
+      void this.insights.record(insight.statusComment(s, ctx.userId, c._id));
+    }
+    // The author hears about it; so does everyone else who commented, when the author answers.
+    const others =
+      s.authorId === ctx.userId
+        ? [
+            ...new Set(
+              (
+                await net.network_status_comments
+                  .find({ statusId }, { projection: { userId: 1 } })
+                  .toArray()
+              ).map((x) => x.userId),
+            ),
+          ]
+        : [s.authorId];
+    await this.notifications.notifyStatus(
+      others.filter((id) => id !== ctx.userId),
+      'status_comment',
+      toPerson(me),
+      s._id,
+      `sc.${c._id}`,
+      `💬 ${req.text}`,
+      s.authorId === ctx.userId ? 'answered on their status' : 'commented on your status',
+    );
+    await this.network.changed([ctx.userId, s.authorId, ...(await this.audienceOf(s))], {
+      scope: 'statuses',
+      id: s._id,
+    });
+    return (await this.commentDto(c, byId, ctx.userId))!;
+  }
+
+  /** You can delete your own comments, and any comment on your own status. */
+  async deleteComment(ctx: TenantContext, statusId: string, commentId: string): Promise<void> {
+    const net = await this.network.assertNetwork(ctx);
+    const c = await net.network_status_comments.findOne({ _id: commentId, statusId });
+    if (!c) return;
+    if (c.userId !== ctx.userId && c.authorId !== ctx.userId)
+      throw forbidden('You can only delete your own comments');
+    await net.network_status_comments.deleteMany({ _id: commentId });
+    await this.notifications.removeStatusNotifications({ messageId: `sc.${commentId}` });
+    const s = await net.network_statuses.findOne({ _id: statusId });
+    const audience = s ? await this.audienceOf(s) : [];
+    await this.network.changed([ctx.userId, c.authorId, c.userId, ...audience], {
+      scope: 'statuses',
+      id: statusId,
+    });
+  }
+
+  // ─── sharing ──────────────────────────────────────────────────────────────────
+
+  /**
+   * Sends the status to people's direct messages. Only to people who may see it themselves:
+   * sharing never widens a status's audience. The author can turn sharing off.
+   */
+  async share(ctx: TenantContext, statusId: string, input: unknown): Promise<ShareStatusResult> {
+    const req = parse(ShareStatusSchema, input);
+    const s = await this.loadVisible(ctx, statusId);
+    if (s.authorId !== ctx.userId && s.allowSharing === false)
+      throw forbidden('Sharing is turned off for this status');
+    return this.network.once(ctx, req.clientActionId, async () => {
+      const net = await this.network.net();
+      const author = await net.network_profiles.findOne({ userId: s.authorId });
+      const sent: string[] = [];
+      const skipped: string[] = [];
+      for (const userId of [...new Set(req.userIds)]) {
+        if (userId === ctx.userId || !StatusService.canView(s, await this.viewer(userId))) {
+          skipped.push(userId);
+          continue;
+        }
+        try {
+          const dm = await this.conversations.create(ctx, { kind: 'dm', memberIds: [userId] });
+          const whose = s.authorId === ctx.userId ? 'my' : `${author?.displayName ?? 'a'}’s`;
+          await this.messages.send(ctx, {
+            conversationId: dm.conversationId,
+            clientMessageId: uuidv7(),
+            content: {
+              text: `> Shared ${whose} status: ${statusLabel(s)}${req.note ? `\n\n${req.note}` : ''}`,
+              mentions: [],
+            },
+          });
+          sent.push(userId);
+        } catch {
+          skipped.push(userId);
+        }
+      }
+      if (sent.length && s.authorId !== ctx.userId)
+        void this.insights.record(
+          insight.statusShare(s, ctx.userId, req.clientActionId, sent.length),
+        );
+      return { sent, skipped };
+    });
+  }
+
+  // ─── edit and delete ─────────────────────────────────────────────────────────
+
+  /** The author fixes a status: words, look, what viewers may do. Everyone sees it live. */
   async edit(ctx: TenantContext, statusId: string, input: unknown): Promise<NetworkStatus> {
     const net = await this.network.assertNetwork(ctx);
     const req = parse(EditStatusSchema, input);
@@ -335,7 +840,7 @@ export class StatusService {
       { $set: { ...req, editedAt: new Date() } },
       { returnDocument: 'after' },
     ))!;
-    await this.network.changed(await this.audienceOf(updated), {
+    await this.network.changed([ctx.userId, ...(await this.audienceOf(updated))], {
       scope: 'statuses',
       id: statusId,
     });
@@ -370,12 +875,15 @@ export class StatusService {
     const audience = await this.audienceOf(s);
     await net.network_statuses.deleteMany({ _id: s._id });
     await net.network_status_views.deleteMany({ statusId: s._id });
+    void this.insights.markSubjectDeleted('status', s._id);
+    await net.network_status_comments.deleteMany({ statusId: s._id });
     if (s.attachmentId)
       await net.attachments.updateOne(
         { _id: s.attachmentId },
         { $set: { deletedAt: new Date(), deletedBy: byUserId } },
       );
-    await this.network.changed(audience, { scope: 'statuses', id: s._id });
+    await this.notifications.removeStatusNotifications({ statusId: s._id });
+    await this.network.changed([s.authorId, ...audience], { scope: 'statuses', id: s._id });
   }
 
   /** A private reply: lands in your direct message with the author, quoting the status. */
@@ -386,16 +894,127 @@ export class StatusService {
       throw new AppError('VALIDATION_FAILED', "You can't reply to your own status");
     if (!s.allowReplies) throw forbidden('Replies are turned off for this status');
     const dm = await this.conversations.create(ctx, { kind: 'dm', memberIds: [s.authorId] });
-    const label =
-      s.kind === 'text'
-        ? `“${s.text.slice(0, 120)}${s.text.length > 120 ? '…' : ''}”`
-        : s.kind === 'image'
-          ? 'a photo'
-          : 'a video';
-    return this.messages.send(ctx, {
+    const ack = await this.messages.send(ctx, {
       conversationId: dm.conversationId,
       clientMessageId: req.clientMessageId,
-      content: { text: `> Replying to your status: ${label}\n\n${req.text}`, mentions: [] },
+      content: {
+        text: `> Replying to your status: ${statusLabel(s)}\n\n${req.text}`,
+        mentions: [],
+      },
     });
+    void this.insights.record(insight.statusReply(s, ctx.userId, req.clientMessageId));
+    return ack;
+  }
+
+  // ─── custom groups ("Close friends") ──────────────────────────────────────────
+
+  /** People you may put in a group: your connections and followers, not blocked. */
+  private async eligibleMembers(userId: string): Promise<Set<string>> {
+    const net = await this.network.net();
+    const [conns, followers, hidden] = await Promise.all([
+      net.network_connections.find({ userId }, { projection: { otherUserId: 1 } }).toArray(),
+      net.network_follows
+        .find({ targetType: 'user', targetId: userId }, { projection: { followerId: 1 } })
+        .toArray(),
+      this.network.hiddenFor(userId),
+    ]);
+    return new Set(
+      [...conns.map((c) => c.otherUserId), ...followers.map((f) => f.followerId)].filter(
+        (id) => !hidden.has(id),
+      ),
+    );
+  }
+
+  private async listDtos(lists: NetworkStatusListDoc[], ownerId: string): Promise<StatusList[]> {
+    const net = await this.network.net();
+    const ok = await this.eligibleMembers(ownerId);
+    const ps = await net.network_profiles
+      .find({ userId: { $in: [...new Set(lists.flatMap((l) => l.userIds))] } })
+      .toArray();
+    const byId = new Map(ps.map((p) => [p.userId, p]));
+    return lists.map((l) => ({
+      listId: l._id,
+      clientListId: l.clientListId,
+      name: l.name,
+      emoji: l.emoji,
+      members: l.userIds
+        .filter((id) => ok.has(id) && byId.has(id))
+        .map((id) => toPerson(byId.get(id)!)),
+      createdAt: l.createdAt.toISOString(),
+    }));
+  }
+
+  async lists(ctx: TenantContext): Promise<StatusList[]> {
+    const net = await this.network.assertNetwork(ctx);
+    const rows = await net.network_status_lists
+      .find({ ownerId: ctx.userId }, { sort: { createdAt: 1 } })
+      .toArray();
+    return this.listDtos(rows, ctx.userId);
+  }
+
+  async createList(ctx: TenantContext, input: unknown): Promise<StatusList> {
+    const net = await this.network.assertNetwork(ctx);
+    const req = parse(CreateStatusListSchema, input);
+    const prior = await net.network_status_lists.findOne({
+      ownerId: ctx.userId,
+      clientListId: req.clientListId,
+    });
+    if (prior) return (await this.listDtos([prior], ctx.userId))[0]!;
+    if (
+      (await net.network_status_lists.countDocuments({ ownerId: ctx.userId })) >= MAX_STATUS_LISTS
+    )
+      throw new AppError('VALIDATION_FAILED', `You can have up to ${MAX_STATUS_LISTS} groups`);
+    const ok = await this.eligibleMembers(ctx.userId);
+    const now = new Date();
+    let doc: NetworkStatusListDoc;
+    try {
+      doc = await net.network_status_lists.insertOne({
+        ownerId: ctx.userId,
+        clientListId: req.clientListId,
+        name: req.name,
+        emoji: req.emoji,
+        userIds: [...new Set(req.userIds)].filter((id) => ok.has(id)),
+        createdAt: now,
+        updatedAt: now,
+      });
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) {
+        const raced = await net.network_status_lists.findOne({
+          ownerId: ctx.userId,
+          clientListId: req.clientListId,
+        });
+        if (raced) return (await this.listDtos([raced], ctx.userId))[0]!;
+      }
+      throw e;
+    }
+    await this.network.changed([ctx.userId], { scope: 'statusLists', id: doc._id });
+    return (await this.listDtos([doc], ctx.userId))[0]!;
+  }
+
+  async updateList(ctx: TenantContext, listId: string, input: unknown): Promise<StatusList> {
+    const net = await this.network.assertNetwork(ctx);
+    const req = parse(UpdateStatusListSchema, input);
+    const set: Partial<NetworkStatusListDoc> = { updatedAt: new Date() };
+    if (req.name !== undefined) set.name = req.name;
+    if (req.emoji !== undefined) set.emoji = req.emoji;
+    if (req.userIds !== undefined) {
+      const ok = await this.eligibleMembers(ctx.userId);
+      set.userIds = [...new Set(req.userIds)].filter((id) => ok.has(id));
+    }
+    const doc = await net.network_status_lists.findOneAndUpdate(
+      { _id: listId, ownerId: ctx.userId },
+      { $set: set },
+      { returnDocument: 'after' },
+    );
+    if (!doc) throw notFound('Group');
+    await this.network.changed([ctx.userId], { scope: 'statusLists', id: listId });
+    return (await this.listDtos([doc], ctx.userId))[0]!;
+  }
+
+  async deleteList(ctx: TenantContext, listId: string): Promise<void> {
+    const net = await this.network.assertNetwork(ctx);
+    const r = await net.network_status_lists.deleteMany({ _id: listId, ownerId: ctx.userId });
+    if (r.deletedCount)
+      await this.network.changed([ctx.userId], { scope: 'statusLists', id: listId });
   }
 }

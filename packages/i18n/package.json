@@ -1,0 +1,40 @@
+{
+  "name": "@sampledge/i18n",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SampConnect translations: language list, catalogs, t(), locale-aware formatting and the React provider (web and mobile)",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "extract": "node scripts/extract.mjs",
+    "check": "node scripts/extract.mjs --check"
+  },
+  "dependencies": {
+    "@sampledge/contracts": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "react": "^19.3.1",
+    "vitest": "^5.1.1"
+  }
+}

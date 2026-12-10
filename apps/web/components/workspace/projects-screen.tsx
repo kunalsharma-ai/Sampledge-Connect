@@ -6,16 +6,21 @@ import {
   CheckSquare,
   ExternalLink,
   FolderKanban,
+  Lock,
+  LogIn,
   MessageSquare,
   Pencil,
   Plus,
   Search,
   Stamp,
+  Users,
 } from 'lucide-react';
 import type { Milestone, Project } from '@sampledge/contracts';
 import { Badge, Button, Input, StateView, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
-import { dueLabel, useProjects } from '@/lib/work';
+import { dueLabel, useProjects, useWorkApi } from '@/lib/work';
+import { useToast } from '@sampledge/ui';
+import { PROJECT_ROLE_LABEL, ProjectMembersDialog } from './project-members';
 import { relativeShort } from './helpers';
 import { NewProjectDialog } from './work-dialogs';
 import { EditProjectDialog, canEditProject } from './edit-dialogs';
@@ -68,6 +73,19 @@ export function ProjectsScreen({
   const [q, setQ] = React.useState('');
   const [creating, setCreating] = React.useState(false);
   const [editing, setEditing] = React.useState<Project | null>(null);
+  const [peopleOf, setPeopleOf] = React.useState<string | null>(null);
+  const api = useWorkApi();
+  const { toast } = useToast();
+  // Organization admins see every project; joining one they aren't in makes them its admin.
+  const join = async (p: Project) => {
+    try {
+      await api.setProjectMember(p.projectId, me, 'admin');
+      await refresh();
+      if (p.conversationId) onOpenConversation(p.conversationId);
+    } catch (e) {
+      toast({ title: 'Couldn’t join', description: (e as Error).message, tone: 'danger' });
+    }
+  };
   const { session } = useAuth();
   const isAdmin = session?.user.role === 'owner' || session?.user.role === 'admin';
 
@@ -207,6 +225,8 @@ export function ProjectsScreen({
                 p={p}
                 directory={directory}
                 onEdit={canEditProject(p, me, isAdmin) ? () => setEditing(p) : undefined}
+                onPeople={p.source === 'connect' ? () => setPeopleOf(p.projectId) : undefined}
+                onJoin={p.myRole === null && p.canManage && online ? () => void join(p) : undefined}
                 onOpen={() => p.conversationId && onOpenConversation(p.conversationId)}
               />
             ))}
@@ -215,6 +235,13 @@ export function ProjectsScreen({
       </div>
 
       <EditProjectDialog project={editing} onOpenChange={(o) => !o && setEditing(null)} />
+      <ProjectMembersDialog
+        project={(items ?? []).find((p) => p.projectId === peopleOf) ?? null}
+        me={me}
+        directory={directory}
+        onOpenChange={(o) => !o && setPeopleOf(null)}
+        onChanged={() => void refresh()}
+      />
       <NewProjectDialog
         open={creating}
         onOpenChange={setCreating}
@@ -263,11 +290,15 @@ function ProjectCard({
   directory,
   onOpen,
   onEdit,
+  onPeople,
+  onJoin,
 }: {
   p: Project;
   directory: Map<string, DirectoryEntry>;
   onOpen: () => void;
   onEdit?: () => void;
+  onPeople?: () => void;
+  onJoin?: () => void;
 }) {
   const s = STATUS[p.status];
   const due = p.status === 'completed' || p.status === 'cancelled' ? null : dueLabel(p.dueAt);
@@ -284,6 +315,16 @@ function ProjectCard({
             <h2 className="truncate font-display text-h3 text-text">{p.name}</h2>
             <Badge tone={s.tone}>{s.label}</Badge>
             <Badge tone="neutral">{p.source === 'samptrek' ? 'Samptrek' : 'Connect'}</Badge>
+            {p.source === 'connect' ? (
+              <Badge tone="neutral">
+                <Lock className="size-3" aria-hidden /> Members only
+              </Badge>
+            ) : null}
+            {p.myRole ? (
+              <Badge tone="accent">{PROJECT_ROLE_LABEL[p.myRole]}</Badge>
+            ) : p.source === 'connect' ? (
+              <Badge tone="warning">Not in it</Badge>
+            ) : null}
           </div>
           {p.description ? (
             <p className="mt-1 line-clamp-2 text-meta text-text-muted">{p.description}</p>
@@ -357,7 +398,12 @@ function ProjectCard({
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-3 text-meta text-text-subtle">
-        <PeopleStack ids={p.ownerIds.filter((id) => directory.has(id))} directory={directory} />
+        <PeopleStack
+          ids={(p.members.length ? p.members.map((m) => m.userId) : p.ownerIds).filter((id) =>
+            directory.has(id),
+          )}
+          directory={directory}
+        />
         {due ? <Badge tone={due.overdue ? 'danger' : 'neutral'}>{due.text}</Badge> : null}
         <span>Updated {relativeShort(p.updatedAt)}</span>
         <div className="flex-1" />
@@ -373,7 +419,16 @@ function ProjectCard({
             <Pencil /> Edit
           </Button>
         ) : null}
-        {p.conversationId ? (
+        {onPeople ? (
+          <Button variant="ghost" size="sm" onClick={onPeople}>
+            <Users /> {p.canManage ? 'Manage people' : `People (${p.members.length})`}
+          </Button>
+        ) : null}
+        {onJoin ? (
+          <Button variant="secondary" size="sm" onClick={onJoin}>
+            <LogIn /> Join as admin
+          </Button>
+        ) : p.conversationId && (p.myRole || p.source !== 'connect') ? (
           <Button variant="secondary" size="sm" onClick={onOpen}>
             <MessageSquare /> Open channel
           </Button>

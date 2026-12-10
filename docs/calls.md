@@ -1,6 +1,7 @@
 # Voice and video calls
 
 > Calls can also run on your own Jitsi Meet server, branded as SampConnect: see [jitsi.md](jitsi.md).
+> Every call you make, get or miss is listed in Calls (call history): see [call-history.md](call-history.md).
 
 Calls run entirely on infrastructure you host. There is no third-party media, signalling, STUN or TURN service.
 
@@ -79,6 +80,48 @@ certificate (`turn.tls_port`, `turn.domain`, `turn.cert_file`, `turn.key_file`).
 
 Without a media server (Integrations or `LIVEKIT_*`) the API runs normally, `GET /v1/calls/config`
 reports `enabled: false`, and the call buttons are disabled with an explanation.
+
+## When calls don't connect
+
+Calls never hang silently. If a call can't connect, the call screen says why in plain words and offers
+**Test calls** (web: Settings → Calls and ringtones → Test calls; phone: More → Ringtones and calls →
+Test calls). The test runs every step a real call takes and shows what failed, with the fix for admins:
+
+| Check                 | What it proves                                                                              | Typical fix                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Call server           | An engine is configured (Integrations or env) and not switched off by a saved, disabled row | Integrations → Calls: fill in or switch on, or delete the stale row so env applies                         |
+| Call server address   | `wss://`, your own domain, no `:7880`, not a private IP                                     | Use `wss://<your domain>` (the API also strips a pasted `https://` or `/rtc`)                              |
+| API ↔ call server     | The API can reach LiveKit and the key/secret match                                          | Same key and secret in `environment/api.env`, `livekit.env` and Integrations                               |
+| Signalling            | `https://<domain>/rtc/validate` reaches LiveKit through your proxy                          | Nginx Proxy Manager: switch on **Websockets Support** for the host                                         |
+| Camera and microphone | The browser or phone allows them                                                            | Allow in the browser's site settings / phone settings                                                      |
+| Media path            | Audio/video actually flows; shows UDP, TCP or relay and the server IP the device used       | Open TCP 7881, UDP 7882, UDP 3478, UDP 30000-30100 in the firewall and cloud security group; set `node_ip` |
+| TURN relay            | Callers behind strict NAT can still connect                                                 | Open UDP 3478 and 30000-30100                                                                              |
+
+`GET /v1/me/call-diagnostics` runs the server-side checks; `POST /v1/me/call-diagnostics/session` gives a
+5-minute token for a throwaway room (`sc_<tenant>_diag-…`, at most 2 people) used by the media test.
+Both are under `/v1/me`, so they work in personal (SampConnect Network) accounts too.
+
+## Ringtones and the incoming call screen
+
+SampConnect has its own ringtones, synthesised from scratch by `scripts/make-ringtones.mjs`
+(no samples or third-party audio; `node scripts/make-ringtones.mjs --encode` regenerates the MP3s in
+`apps/web/public/sounds` and `apps/mobile/assets/sounds`, plus `sampconnect_ring.wav` for phone
+notifications): Signature (the SampConnect tone), Aurora, Pulse, Horizon, Crystal, Ensemble,
+Constellation, Boardroom, Classic and Lumen; missed-call sounds Soft, Echo and Droplet; and cues for
+calling (ringback), connected and ended.
+
+Each person picks a ringtone for voice, video, group voice, group video and business (work) calls,
+a missed-call sound, volume, vibration, "mute incoming calls" and the calling tone, with preview and
+**Restore defaults** (`GET`/`PUT /v1/me/call-sounds`, `CallSoundPrefs` in contracts). The choice
+syncs to all their devices (`meetings:changed` area `call_sounds`) and is queued offline on the phone.
+
+The incoming call takes the whole screen: caller photo and name, headline, voice/video and
+Work/Personal labels, animated SampConnect logo, pulse rings, Accept (or "Voice only" for video),
+Decline, and Silence. `call:ringing` carries `caller`, `group`, `kind` and `quiet` (Do not disturb:
+shown without sound). In the background, the web shows a notification with Answer/Decline and
+flashes the tab title; phones get a high-priority push on the `calls` channel (category
+`incoming_call`, Answer/Decline actions, SampConnect ringtone). A missed call shows a notice with
+**Call back** and a `call.missed` push.
 
 ## Built now and planned
 

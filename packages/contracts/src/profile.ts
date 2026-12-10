@@ -536,6 +536,10 @@ export interface RichProfile {
   blockedByMe?: boolean;
   /** A private account (SampConnect Network): follow requests need approval. */
   privateAccount?: boolean;
+  /** SampConnect Network: LinkedIn-style distance from the viewer (1st, 2nd, 3rd) or null. */
+  degree?: 1 | 2 | 3 | null;
+  /** SampConnect Network: connections you share (2nd degree). */
+  mutualConnections?: number;
 }
 
 /** GET /v1/me/profile/full: your own profile with everything, plus its privacy settings. */

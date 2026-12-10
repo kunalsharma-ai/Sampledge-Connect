@@ -188,12 +188,34 @@ describe('SampConnect Network on the phone', () => {
       expiresAt: '',
       viewedByMe,
       viewCount: null,
+      font: 'sans' as const,
+      private: false,
+      audienceDetail: null,
+      allowComments: true,
+      allowSharing: true,
+      likeCount: null,
+      reactions: null,
+      commentCount: 0,
+      likedByMe: false,
+      myReaction: null,
     });
     const feed = {
       mine: [{ ...st('s0', true), author: me, clientStatusId: 'mine-0' }],
       people: [
-        { person: person('j1', 'Jo Kim'), statuses: [st('j', true)], unseen: 0 },
-        { person: m, statuses: [st('a'), st('b')], unseen: 2 },
+        {
+          person: person('j1', 'Jo Kim'),
+          statuses: [st('j', true)],
+          unseen: 0,
+          latestAt: '2026-11-22T09:00:00Z',
+          ring: 'text' as const,
+        },
+        {
+          person: m,
+          statuses: [st('a'), st('b')],
+          unseen: 2,
+          latestAt: '2026-11-22T08:00:00Z',
+          ring: 'text' as const,
+        },
       ],
     };
     const now = Date.parse('2026-11-22T10:00:00Z');

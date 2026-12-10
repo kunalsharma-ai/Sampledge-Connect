@@ -33,6 +33,21 @@ export function canRecord(kind: ClipKind): boolean {
   return !!navigator.mediaDevices?.getUserMedia;
 }
 
+/**
+ * Why this browser can't record, or null when it can. Browsers only expose the camera,
+ * microphone and screen on secure pages (https, or localhost), so a site opened over plain
+ * http gets a clear reason instead of a button that silently fails.
+ */
+export function recordUnavailableReason(kind: ClipKind): string | null {
+  if (typeof window === 'undefined') return null;
+  if (window.isSecureContext === false)
+    return 'Recording needs a secure (https) address. Ask your admin to turn on HTTPS.';
+  if (canRecord(kind)) return null;
+  return kind === 'screen'
+    ? 'This browser can’t record the screen'
+    : 'This browser can’t record audio or video';
+}
+
 function pickMime(kind: ClipKind): string {
   return CANDIDATES[kind].find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
 }

@@ -1,0 +1,230 @@
+'use client';
+import * as React from 'react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import {
+  Brush,
+  Droplet,
+  Gauge,
+  Heart,
+  Image as ImageIcon,
+  LayoutGrid,
+  MessagesSquare,
+  Monitor,
+  Palette,
+  Shapes,
+  Smile,
+  Sparkles,
+  SunMoon,
+  Type,
+  X,
+} from 'lucide-react';
+import type { Conversation } from '@sampledge/contracts';
+import { cn } from '@sampledge/ui';
+import { ChatThemesSection, type ChatTab } from './appearance/chat-section';
+import { AppAppearanceSection, type AppTab } from './appearance/app-section';
+import { AppIcon, AppIconSection } from './appearance/icon-section';
+import { useAppearance } from '@/lib/appearance';
+
+/**
+ * Settings → Appearance & Personalisation: chat themes (library, solid colours, gradients,
+ * emoji, imported pictures, single chats, My themes), app appearance (mode and schedule, theme
+ * gallery, colour schemes, your own colours, interface, motion) and the app icon.
+ *
+ * Open it from anywhere with `openAppearanceStudio()`.
+ */
+export type StudioSection = 'chat' | 'app' | 'icon';
+export interface OpenStudio {
+  section?: StudioSection;
+  tab?: ChatTab | AppTab;
+  /** Open the chat themes for this conversation. */
+  conversationId?: string | null;
+}
+const OPEN = 'sampconnect:open-appearance';
+export function openAppearanceStudio(o: OpenStudio = {}) {
+  window.dispatchEvent(new CustomEvent<OpenStudio>(OPEN, { detail: o }));
+}
+
+type NavItem =
+  | {
+      section: 'chat';
+      tab: ChatTab;
+      label: string;
+      Icon: React.ComponentType<{ className?: string }>;
+    }
+  | {
+      section: 'app';
+      tab: AppTab;
+      label: string;
+      Icon: React.ComponentType<{ className?: string }>;
+    }
+  | {
+      section: 'icon';
+      tab: 'gallery';
+      label: string;
+      Icon: React.ComponentType<{ className?: string }>;
+    };
+
+const NAV: { title: string; items: NavItem[] }[] = [
+  {
+    title: 'Chat themes',
+    items: [
+      { section: 'chat', tab: 'library', label: 'Theme library', Icon: LayoutGrid },
+      { section: 'chat', tab: 'solid', label: 'Solid colours', Icon: Droplet },
+      { section: 'chat', tab: 'gradient', label: 'Gradients', Icon: Sparkles },
+      { section: 'chat', tab: 'emoji', label: 'Emoji themes', Icon: Smile },
+      { section: 'chat', tab: 'import', label: 'Import picture', Icon: ImageIcon },
+      { section: 'chat', tab: 'chats', label: 'Individual chats', Icon: MessagesSquare },
+      { section: 'chat', tab: 'mine', label: 'My themes', Icon: Heart },
+    ],
+  },
+  {
+    title: 'App appearance',
+    items: [
+      { section: 'app', tab: 'mode', label: 'Light, dark & auto', Icon: SunMoon },
+      { section: 'app', tab: 'presets', label: 'Theme gallery', Icon: Shapes },
+      { section: 'app', tab: 'schemes', label: 'Colour schemes', Icon: Palette },
+      { section: 'app', tab: 'custom', label: 'Your own colours', Icon: Brush },
+      { section: 'app', tab: 'interface', label: 'Text, density & bubbles', Icon: Type },
+      { section: 'app', tab: 'motion', label: 'Animations & effects', Icon: Gauge },
+    ],
+  },
+  {
+    title: 'App icon',
+    items: [{ section: 'icon', tab: 'gallery', label: 'Icon gallery', Icon: Monitor }],
+  },
+];
+
+export function AppearanceStudioHost({
+  conversations,
+  titleOf,
+}: {
+  conversations: Conversation[];
+  titleOf: (c: Conversation) => string;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const [section, setSection] = React.useState<StudioSection>('chat');
+  const [chatTab, setChatTab] = React.useState<ChatTab>('library');
+  const [appTab, setAppTab] = React.useState<AppTab>('mode');
+  const [conversationId, setConversationId] = React.useState<string | null>(null);
+  const { appearance } = useAppearance();
+
+  React.useEffect(() => {
+    const on = (e: Event) => {
+      const o = (e as CustomEvent<OpenStudio>).detail ?? {};
+      const s = o.section ?? 'chat';
+      setSection(s);
+      if (s === 'chat') setChatTab((o.tab as ChatTab) ?? 'library');
+      if (s === 'app') setAppTab((o.tab as AppTab) ?? 'mode');
+      setConversationId(o.conversationId ?? null);
+      setOpen(true);
+    };
+    window.addEventListener(OPEN, on);
+    return () => window.removeEventListener(OPEN, on);
+  }, []);
+
+  const isOn = (i: NavItem) =>
+    i.section === section &&
+    (i.section === 'chat' ? i.tab === chatTab : i.section === 'app' ? i.tab === appTab : true);
+  const go = (i: NavItem) => {
+    setSection(i.section);
+    if (i.section === 'chat') setChatTab(i.tab);
+    if (i.section === 'app') setAppTab(i.tab);
+  };
+  const current = NAV.flatMap((g) => g.items).find(isOn);
+
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-[50] bg-black/50 backdrop-blur-sm" />
+        <DialogPrimitive.Content
+          data-testid="appearance-studio"
+          className="fixed inset-0 z-[60] flex flex-col overflow-hidden bg-surface shadow-lg md:inset-[3vh_3vw] md:rounded-2xl md:border md:border-border"
+        >
+          <header className="relative flex items-center gap-3 overflow-hidden border-b border-border px-5 py-4">
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-0 opacity-60"
+              style={{
+                background:
+                  'radial-gradient(600px 120px at 0% 0%, var(--sc-color-accent-soft), transparent), radial-gradient(500px 120px at 100% 0%, var(--sc-color-accent-2-soft), transparent)',
+              }}
+            />
+            <span className="relative flex size-10 items-center justify-center rounded-xl bg-accent text-accent-fg shadow-md">
+              <Palette className="size-5" aria-hidden />
+            </span>
+            <div className="relative min-w-0">
+              <DialogPrimitive.Title className="text-h3 text-text">
+                Appearance &amp; Personalisation
+              </DialogPrimitive.Title>
+              <DialogPrimitive.Description className="text-meta text-text-muted">
+                Your look, saved to your account and synced to all your devices. Only you see it.
+              </DialogPrimitive.Description>
+            </div>
+            <DialogPrimitive.Close
+              className="relative ml-auto rounded-lg p-2 text-text-subtle hover:bg-surface-raised hover:text-text"
+              aria-label="Close"
+            >
+              <X className="size-5" />
+            </DialogPrimitive.Close>
+          </header>
+          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+            <nav
+              aria-label="Appearance sections"
+              className="flex shrink-0 gap-1 overflow-x-auto border-b border-border p-2 md:w-60 md:flex-col md:overflow-y-auto md:border-b-0 md:border-r md:p-3"
+            >
+              {NAV.map((g) => (
+                <div key={g.title} className="flex shrink-0 gap-1 md:mb-3 md:flex-col">
+                  <span className="hidden px-2 pb-1 pt-1 text-overline uppercase text-text-subtle md:block">
+                    {g.title}
+                  </span>
+                  {g.items.map((i) => (
+                    <button
+                      key={`${i.section}-${i.tab}`}
+                      type="button"
+                      onClick={() => go(i)}
+                      aria-current={isOn(i) ? 'page' : undefined}
+                      data-testid={`nav-${i.section}-${i.tab}`}
+                      className={cn(
+                        'flex shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-label transition-colors',
+                        isOn(i)
+                          ? 'bg-accent-soft font-semibold text-text ring-1 ring-accent/40'
+                          : 'text-text-muted hover:bg-surface-raised hover:text-text',
+                      )}
+                    >
+                      {i.section === 'icon' ? (
+                        <AppIcon
+                          id={appearance.appIcon ?? 'original'}
+                          size={18}
+                          className="drop-shadow-none"
+                        />
+                      ) : (
+                        <i.Icon className="size-4 shrink-0" />
+                      )}
+                      {i.label}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </nav>
+            <main className="min-h-0 flex-1 overflow-y-auto p-5 md:p-6" aria-label={current?.label}>
+              {section === 'chat' ? (
+                <ChatThemesSection
+                  tab={chatTab}
+                  setTab={setChatTab}
+                  conversationId={conversationId}
+                  setConversationId={setConversationId}
+                  conversations={conversations}
+                  titleOf={titleOf}
+                />
+              ) : section === 'app' ? (
+                <AppAppearanceSection tab={appTab} />
+              ) : (
+                <AppIconSection />
+              )}
+            </main>
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}

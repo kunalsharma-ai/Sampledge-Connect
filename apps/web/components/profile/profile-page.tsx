@@ -25,12 +25,17 @@ import {
   socialLink,
   type RichProfile,
 } from '@sampledge/contracts';
-import { Avatar, Button, Skeleton, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, Dialog, DialogContent, Skeleton, cn, useToast } from '@sampledge/ui';
+import { AchievementsTimeline } from '../celebrations/achievements';
+import { BirthdayPage } from '../celebrations/birthday-page';
+import { BirthdayBadge } from '../celebrations/effects';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { birthdayText } from '@/lib/profile';
 import { SocialIcon, socialTint } from './social-icon';
 
 /** A soft gradient picked from the name, used when there is no cover photo. */
+
+const DEGREE_LABEL = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
 export function bannerGradient(seed: string): string {
   let h = 0;
   for (const ch of seed) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
@@ -75,6 +80,7 @@ export function ProfilePage({
   compact?: boolean;
 }) {
   const { toast } = useToast();
+  const [celebrating, setCelebrating] = React.useState(false);
   if (!profile)
     return (
       <div className="flex flex-col gap-4 p-4" aria-busy>
@@ -210,9 +216,21 @@ export function ProfilePage({
                   {p.mood.emoji}
                 </motion.span>
               ) : null}
+              {days === 0 ? (
+                <BirthdayBadge className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap" />
+              ) : null}
             </div>
             <div className="flex gap-2 pb-1">
-              {onMessage && !p.isSelf && !p.blockedByMe ? (
+              {days === 0 && !p.isSelf ? (
+                <Button
+                  onClick={() => setCelebrating(true)}
+                  className="bg-gradient-to-r from-pink-500 via-fuchsia-500 to-amber-400 text-white"
+                  data-testid="profile-celebrate"
+                >
+                  🎉 Celebrate
+                </Button>
+              ) : null}
+              {onMessage && !p.isSelf && !p.blockedByMe && (!p.handle || p.isConnection) ? (
                 <Button onClick={onMessage}>
                   <MessageCircle /> Message
                 </Button>
@@ -246,6 +264,18 @@ export function ProfilePage({
                 </button>
               ) : null}
               {p.pronouns ? <span>· {p.pronouns}</span> : null}
+              {p.degree ? (
+                <span data-testid="profile-degree" className="font-semibold text-accent">
+                  · {DEGREE_LABEL[p.degree]}
+                  {p.degree === 2 && p.mutualConnections ? (
+                    <span className="font-normal text-text-subtle">
+                      {' '}
+                      · {p.mutualConnections} mutual connection
+                      {p.mutualConnections === 1 ? '' : 's'}
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
               <ProfileBadges p={p} />
             </p>
             {p.headline ? (
@@ -344,6 +374,15 @@ export function ProfilePage({
             {hiddenNote('birthday')}
             {hiddenNote('location')}
             <ProfileSectionsMain p={p} />
+            <motion.div
+              variants={fade}
+              initial="hidden"
+              animate="show"
+              custom={4}
+              className="rounded-3xl border border-border bg-surface p-5"
+            >
+              <AchievementsTimeline userId={p.userId} compact />
+            </motion.div>
           </div>
 
           <div className="flex flex-col gap-4">
@@ -452,6 +491,18 @@ export function ProfilePage({
             <ProfileSectionsSide p={p} />
           </div>
         </div>
+      ) : null}
+      {days === 0 && !p.isSelf ? (
+        <Dialog open={celebrating} onOpenChange={setCelebrating}>
+          <DialogContent
+            title={`Celebrate ${p.displayName}`}
+            className="w-[min(1000px,calc(100vw-2rem))]"
+          >
+            {celebrating ? (
+              <BirthdayPage userId={p.userId} onMessage={() => onMessage?.()} />
+            ) : null}
+          </DialogContent>
+        </Dialog>
       ) : null}
     </article>
   );

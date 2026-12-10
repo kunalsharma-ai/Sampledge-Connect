@@ -10,6 +10,12 @@ export interface PushMessage {
   body: string;
   data: Record<string, unknown>;
   badge?: number;
+  /**
+   * Incoming-call pushes: phones play SampConnect's ringtone (bundled as sampconnect_ring.wav)
+   * on the high-importance `calls` channel with Answer/Decline actions, and the push expires
+   * when the ringing does.
+   */
+  call?: { ttlSeconds: number };
 }
 
 export interface PushProvider {
@@ -61,7 +67,16 @@ export class ExpoPushProvider implements PushProvider {
             title: m.title,
             body: m.body,
             data: m.data,
-            sound: 'default',
+            sound: m.call ? 'sampconnect_ring.wav' : 'default',
+            ...(m.call
+              ? {
+                  channelId: 'calls',
+                  categoryId: 'incoming_call',
+                  priority: 'high',
+                  ttl: Math.max(1, m.call.ttlSeconds),
+                  interruptionLevel: 'time-sensitive',
+                }
+              : {}),
             ...(m.badge !== undefined ? { badge: m.badge } : {}),
           })),
         ),

@@ -5,6 +5,7 @@ export * from './components/input.js';
 export * from './components/badge.js';
 export * from './components/card.js';
 export * from './components/avatar.js';
+export * from './components/presence.js';
 export * from './components/feedback.js';
 export * from './components/message-status.js';
 export * from './components/realtime.js';

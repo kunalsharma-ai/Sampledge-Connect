@@ -32,9 +32,11 @@ Tasks, approvals and projects are Connect's own records, so they work with no mo
 ## Projects
 
 - **Samptrek projects** are created and kept current by `project.*` and `milestone.*` events. Each has its project channel.
-- **Connect projects** are made on the Projects screen. Creating one creates the channel too, public or private, with the chosen members.
-- **Counts.** Open tasks, overdue tasks and pending approvals are counted from the work in the project's channel. You see only projects whose channel you can read.
-- **API.** `GET` and `POST /v1/projects`, `GET /v1/projects/:id`.
+- **Connect projects** are made on the Projects screen. Creating one creates a private channel with the chosen members. Only its members see the project; people with `work.manage` (owners and admins) see every project and can join one as admin. Migration 061 made older public Connect project channels private.
+- **Roles:** Admin (channel owner: manages people and settings), Member (reads and posts), Guest (reads only; `readOnly` on the membership, posting answers 403). Each project has at least one admin.
+- **People:** _Manage people_ on a project card adds and removes people and changes roles at any time; anyone can leave. Changes send `project:changed` and `conversation:upsert`; removed people get `conversation:revoked` and lose the channel straight away. Every change is audited.
+- **Counts.** Open tasks, overdue tasks and pending approvals are counted from the work in the project's channel.
+- **API.** `GET` and `POST /v1/projects`, `GET /v1/projects/:id`, `PUT /v1/projects/:id/members/:userId {role}` (adds or changes), `DELETE /v1/projects/:id/members/:userId`. Projects carry `members [{userId, role}]`, `myRole` and `canManage`.
 
 ## From AI suggestions
 

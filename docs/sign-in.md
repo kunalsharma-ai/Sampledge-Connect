@@ -1,5 +1,62 @@
 # Sign-in security
 
+## Password sign-in
+
+`POST /v1/auth/login { tenantSlug?, email, password, device }`.
+
+- **Workspace is optional.** The email (or a personal account's Connect ID, `@handle`) is looked
+  up in every space: each organization and the personal SampConnect Network. If the workspace is
+  left empty, mistyped, or "Personal account" was picked for a work login, the sign-in still
+  works once the password matches. Another space is only used after its password matched, so a
+  wrong password learns nothing about other workspaces. If the same email and password fit
+  several workspaces, the answer is `409` with `details.reason: 'choose_workspace'` and
+  `details.workspaces: [{ slug, name, personal }]`; the client shows the list and signs in again
+  with the chosen slug.
+- Emails are trimmed and lowercased before lookup (migration `063-normalize-emails` fixed
+  accounts stored with capitals).
+- **Every failure says why**, in `error.details.reason`. Clients show the shared wording from
+  `loginErrorMessage` (`packages/contracts/src/login.ts`), so web and mobile always agree:
+
+  | `reason`                 | HTTP | Shown                                                     |
+  | ------------------------ | ---- | --------------------------------------------------------- |
+  | `wrong_password`         | 401  | The password you entered is incorrect.                    |
+  | `account_not_found`      | 401  | No account was found with these details.                  |
+  | `workspace_not_found`    | 401  | We couldn’t find that workspace…                          |
+  | `account_deactivated`    | 403  | This account has been deactivated…                        |
+  | `organization_suspended` | 403  | This organization’s access… is suspended…                 |
+  | `sso_required`           | 403  | This workspace uses single sign-on…                       |
+  | `choose_workspace`       | 409  | Your account is in more than one workspace…               |
+  | no answer / timeout      | –    | Unable to connect. Please check your internet connection. |
+  | 5xx / gateway page       | –    | Something went wrong. Please try again.                   |
+
+  A network, timeout or server failure is never reported as a wrong password.
+
+- **Rate limits:** 30 attempts a minute per IP, and 10 _failed_ attempts per email or Connect ID
+  in 15 minutes (a successful sign-in clears the count, so people signing in on many devices are
+  never locked out). Distinct "wrong password" and "no account" messages were asked for by the
+  product owner; the per-identifier failure limit is what holds back guessing.
+
+## Staying signed in
+
+- Access tokens last 15 minutes (`ACCESS_TOKEN_TTL_SECONDS`). Refresh tokens rotate on every use
+  and are stored only as SHA-256 hashes. Clients renew quietly a minute before expiry, every 30
+  seconds while open, and when the app comes back to the screen or back online.
+- **Several tabs or retries:** the refresh token just replaced is accepted for 2 more minutes
+  (`REFRESH_REUSE_GRACE_SECONDS`) and returns the _same_ current token (it is sealed with the old
+  token, so only its holder can read it). Concurrent refreshes no longer revoke each other. After
+  the grace, presenting a replaced token means it was copied, and the whole device session is
+  revoked. In the browser, tabs also take turns with a Web Lock, always use the newest token in
+  IndexedDB, and share new tokens and sign-outs over a BroadcastChannel.
+- **Only the server ending the session signs you out.** Offline, timeouts, rate limiting and
+  server or gateway errors keep the session and retry with backoff. "Your session needs to be
+  renewed" appears only after a 401 from the refresh call (signed out, password changed, device
+  signed out by an admin, account deactivated, or the limits below).
+- **Session policy** (Administration → Devices & sessions, owners and admins; stored in
+  `tenant_settings.sessionPolicy`, never env): sign in again after _N_ days without using
+  SampConnect (30, 90, 180 or 365; default 365), and optionally always after a fixed time from
+  sign-in (default never). `GET/PUT /v1/auth/session-policy`. Changes apply at each device's next
+  refresh. No token is ever permanent.
+
 ## Two-step verification (TOTP)
 
 Anyone who signs in with a password can turn on two-step verification from **Settings → Two-step

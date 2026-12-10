@@ -29,6 +29,14 @@ export const MODULES: ModuleEntry[] = [
     summary: 'Direct and group conversations, offline-first.',
   },
   {
+    key: 'calls',
+    title: 'Calls',
+    icon: 'call-outline',
+    status: 'available',
+    href: '/calls',
+    summary: 'Every voice and video call you made, got or missed, with one-tap call back.',
+  },
+  {
     key: 'channels',
     title: 'Teams & Channels',
     icon: 'people-outline',
@@ -54,12 +62,12 @@ export const MODULES: ModuleEntry[] = [
   },
   {
     key: 'meetings',
-    title: 'Meetings',
-    icon: 'videocam-outline',
+    title: 'Calendar & Meetings',
+    icon: 'calendar-outline',
     status: 'available',
-    href: '/meetings',
+    href: '/calendar',
     summary:
-      'Scheduled meetings with RSVP, suggested free times from working hours, reminders and Join. Guest invites by email are planned.',
+      'Your calendar with client meetings from SampForce and booking links, colour-coded statuses, stats, blocked time, RSVP, reminders and Join.',
   },
   {
     key: 'saved',
@@ -137,6 +145,14 @@ export const MODULES: ModuleEntry[] = [
     icon: 'stats-chart-outline',
     status: 'planned',
     summary: 'Workspace and engagement insights.',
+  },
+  {
+    key: 'insights',
+    title: 'Analytics & Insights',
+    icon: 'trending-up-outline',
+    status: 'available',
+    href: '/insights',
+    summary: 'Your followers, reach and engagement, in both accounts.',
   },
   {
     key: 'integrations',

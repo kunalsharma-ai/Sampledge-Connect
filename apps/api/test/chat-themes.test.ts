@@ -106,4 +106,93 @@ describe('chat themes', () => {
     });
     expect(r.status).toBe(400);
   });
+
+  it('keeps per-chat themes, My themes and favourites personal and synced', async () => {
+    const sock = await connect(h, ravi.accessToken);
+    const live = nextEvent(sock, 'chat-theme:changed', (e) => e.refetch === true);
+    const perChat = await api<ChatThemeState>(h, 'PUT', '/v1/me/chat-theme/chats/conv_abc123', {
+      token: ravi.accessToken,
+      body: { themeId: 'blueprint' },
+    });
+    expect(perChat.status).toBe(200);
+    expect(perChat.body.perChat).toEqual({ conv_abc123: 'blueprint' });
+    await live;
+    // A theme of your own that doesn't exist: refused.
+    const refused = await api(h, 'PUT', '/v1/me/chat-theme/chats/conv_abc123', {
+      token: ravi.accessToken,
+      body: { themeId: 'my:missing12345' },
+    });
+    expect(refused.status).toBe(400);
+    // The other person sees nothing of it.
+    expect((await state(owner)).perChat).toEqual({});
+
+    const mine = await api<ChatThemeState>(h, 'PUT', '/v1/me/chat-themes/abcd1234efgh', {
+      token: ravi.accessToken,
+      body: {
+        name: 'Team green',
+        background: { kind: 'gradient', colors: ['#00aa55', '#005522'], angle: 135 },
+        bubbles: { own: '#112233', other: '#eeeeee' },
+      },
+    });
+    expect(mine.status).toBe(200);
+    expect(mine.body.mine[0]).toMatchObject({ id: 'abcd1234efgh', name: 'Team green' });
+    expect(mine.body.mine[0]!.bubbles.own).toBe('#112233');
+    // Your own themes are always yours to use.
+    const use = await api<ChatThemeState>(h, 'PUT', '/v1/me/chat-theme/chats/conv_xyz789', {
+      token: ravi.accessToken,
+      body: { themeId: 'my:abcd1234efgh' },
+    });
+    expect(use.body.perChat.conv_xyz789).toBe('my:abcd1234efgh');
+    const fav = await api<ChatThemeState>(h, 'PUT', '/v1/me/chat-theme/favourites', {
+      token: ravi.accessToken,
+      body: { favourites: ['my:abcd1234efgh', 'blueprint'] },
+    });
+    expect(fav.body.favourites).toEqual(['my:abcd1234efgh', 'blueprint']);
+
+    // Deleting the theme clears the chats and favourites that used it.
+    const del = await api<ChatThemeState>(h, 'DELETE', '/v1/me/chat-themes/abcd1234efgh', {
+      token: ravi.accessToken,
+    });
+    expect(del.body.mine).toEqual([]);
+    expect(del.body.perChat).toEqual({ conv_abc123: 'blueprint' });
+    expect(del.body.favourites).toEqual(['blueprint']);
+    const reset = await api<ChatThemeState>(h, 'DELETE', '/v1/me/chat-theme/chats', {
+      token: ravi.accessToken,
+    });
+    expect(reset.body.perChat).toEqual({});
+    sock.disconnect();
+  });
+
+  it('stores imported pictures and serves them by an unguessable key', async () => {
+    // A 1x1 PNG.
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const up = await fetch(`${h.url}/v1/me/chat-theme-images`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${ravi.accessToken}`, 'content-type': 'image/png' },
+      body: png,
+    });
+    expect(up.status).toBe(201);
+    const { imageId, url } = (await up.json()) as { imageId: string; url: string };
+    const got = await fetch(`${h.url}${url}`);
+    expect(got.status).toBe(200);
+    expect(got.headers.get('content-type')).toBe('image/png');
+    const saved = await api<ChatThemeState>(h, 'PUT', `/v1/me/chat-themes/photo0001x`, {
+      token: ravi.accessToken,
+      body: { name: 'Holiday', background: { kind: 'image', imageId } },
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body.mine[0]!.background).toMatchObject({ kind: 'image', imageId });
+    const notImage = await fetch(`${h.url}/v1/me/chat-theme-images`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${ravi.accessToken}`, 'content-type': 'image/png' },
+      body: Buffer.from('hello'),
+    });
+    expect(notImage.status).toBe(400);
+    // Deleting the theme deletes the picture.
+    await api(h, 'DELETE', '/v1/me/chat-themes/photo0001x', { token: ravi.accessToken });
+    expect((await fetch(`${h.url}${url}`)).status).toBe(404);
+  });
 });

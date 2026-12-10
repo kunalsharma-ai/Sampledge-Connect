@@ -1,31 +1,48 @@
 import {
   CHAT_THEMES,
+  CHAT_THEME_CATEGORY_LABELS,
+  chatThemeAllowed,
   effectiveChatTheme,
+  isMyChatTheme,
+  myChatTheme,
+  type ChatBackgroundAdjust,
+  type ChatThemeCategory,
+  type ChatThemeChoice,
   type ChatThemeId,
   type ChatThemePolicy,
+  type CustomChatTheme,
 } from '@sampledge/contracts';
 import {
-  CHAT_THEME_VISUALS,
+  chatLayersToSvg,
   chatThemeStyle,
+  customChatThemeStyle,
   parseHex,
   type ThemeColors,
 } from '@sampledge/design-tokens';
 import type { Palette } from '../theme/themes';
 
 /**
- * Chat themes on the phone. Colors come from the same `chatThemeStyle` as the web, so contrast
- * rules hold; the scenes and patterns are drawn with react-native-svg from the same SVG art.
+ * Chat themes on the phone. Colours and art come from the same design tokens as the web
+ * (`chatThemeStyle` / `customChatThemeStyle`), so contrast rules hold; backgrounds are drawn
+ * with react-native-svg from the same layers the web paints with CSS.
  */
 export interface ChatLook {
-  id: ChatThemeId;
+  id: ChatThemeChoice;
   base: string;
   bubbleOwn: string;
   bubbleOwnFg: string;
   bubbleOther: string;
-  /** A whole-area SVG (pattern or glow layers), or null. */
+  bubbleOtherFg: string;
+  accent: string;
+  /** The background has its own art: text outside bubbles gets a halo in `halo`. */
+  rich: boolean;
+  halo: string;
+  /** The whole-area SVG (gradients, glows, patterns, emoji, art), or null. */
   fillXml: string | null;
-  /** An office scene along the bottom, with its aspect ratio, or null. */
+  /** A scene along the bottom, with its aspect ratio, or null. */
   scene: { xml: string; aspect: number } | null;
+  /** A picture from one of your own themes, with its edits. */
+  picture: { url: string; adjust: ChatBackgroundAdjust } | null;
 }
 
 /** The design-token color names chatThemeStyle reads, from the phone's palette. */
@@ -67,87 +84,99 @@ export function rgba(hex: string, alpha: number): string {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
-const inner = (svg: string) => svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
-const viewBox = (svg: string): [number, number] => {
-  const m = /viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/.exec(svg);
-  return m ? [Number(m[1]), Number(m[2])] : [1440, 420];
-};
-const NS = 'xmlns="http://www.w3.org/2000/svg"';
+/** CSS4 `rgb(r g b / a%)` (web art) as `rgba(r,g,b,a)`, which react-native-svg reads. */
+export function svgColors(xml: string): string {
+  return xml.replace(
+    /rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)(%?)\)/g,
+    (_, r: string, g: string, b: string, a: string, pct: string) =>
+      `rgba(${r},${g},${b},${pct ? Number(a) / 100 : Number(a)})`,
+  );
+}
 
-/** How a conversation looks with this chat theme over the given app theme. */
-export function chatLook(id: ChatThemeId, p: Palette, dark: boolean): ChatLook {
-  const s = chatThemeStyle(id, tokenColors(p), dark ? 'dark' : 'light');
-  const v = CHAT_THEME_VISUALS[id] ?? CHAT_THEME_VISUALS.default!;
-  const ink = rgba(p.text, dark ? 0.07 : 0.075);
+/** Your themes and how to reach their pictures (for `my:` choices). */
+export interface LookContext {
+  mine?: readonly CustomChatTheme[];
+  imageUrl?: (imageId: string) => string | null;
+}
+
+/** How a conversation looks with this theme choice over the given app theme. */
+export function chatLook(
+  id: ChatThemeChoice,
+  p: Palette,
+  dark: boolean,
+  ctx: LookContext = {},
+): ChatLook {
+  const mode = dark ? 'dark' : 'light';
+  const custom = isMyChatTheme(id) ? myChatTheme(ctx.mine ?? [], id) : null;
+  const s = custom
+    ? customChatThemeStyle(custom, tokenColors(p), mode)
+    : chatThemeStyle(isMyChatTheme(id) ? 'default' : id, tokenColors(p), mode);
   // Ids are per theme: on the web build every SVG shares one document, so equal ids collide.
-  const layers: string[] = [];
-  const defs: string[] = [];
-  if (v.glow) {
-    const a = rgba(v.glow, dark ? 0.16 : 0.08);
-    const b = rgba(v.tint ?? v.glow, dark ? 0.14 : 0.07);
-    defs.push(
-      `<radialGradient id="g1-${id}" cx="85%" cy="0%" rx="60%" ry="60%" fx="85%" fy="0%"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${a}" stop-opacity="0"/></radialGradient>`,
-      `<radialGradient id="g2-${id}" cx="10%" cy="100%" rx="55%" ry="55%" fx="10%" fy="100%"><stop offset="0" stop-color="${b}"/><stop offset="1" stop-color="${b}" stop-opacity="0"/></radialGradient>`,
-    );
-    layers.push(
-      `<rect width="100%" height="100%" fill="url(#g1-${id})"/>`,
-      `<rect width="100%" height="100%" fill="url(#g2-${id})"/>`,
-    );
-  }
-  if (v.art?.kind === 'tile') {
-    const [w, h] = v.art.size;
-    defs.push(
-      `<pattern id="p-${id}" width="${w}" height="${h}" patternUnits="userSpaceOnUse">${inner(v.art.svg(ink))}</pattern>`,
-    );
-    layers.push(`<rect width="100%" height="100%" fill="url(#p-${id})"/>`);
-  }
-  const fillXml = layers.length
-    ? `<svg ${NS} width="100%" height="100%"><defs>${defs.join('')}</defs>${layers.join('')}</svg>`
-    : null;
-  let scene: ChatLook['scene'] = null;
-  if (v.art?.kind === 'scene') {
-    const xml = v.art.svg(ink);
-    const [w, h] = viewBox(xml);
-    scene = { xml, aspect: w / h };
-  }
+  const svg = chatLayersToSvg(s.layers, `c-${id.replace(':', '-')}`);
+  const fill = svg.fill ? svgColors(svg.fill) : null;
+  const scene = svg.scene ? { ...svg.scene, xml: svgColors(svg.scene.xml) } : null;
+  const picture =
+    custom?.background.kind === 'image'
+      ? (() => {
+          const url = ctx.imageUrl?.((custom.background as { imageId: string }).imageId);
+          return url
+            ? { url, adjust: (custom.background as { adjust: ChatBackgroundAdjust }).adjust }
+            : null;
+        })()
+      : null;
   return {
     id,
     base: s.base,
     bubbleOwn: s.bubbleOwn,
     bubbleOwnFg: s.bubbleOwnFg,
     bubbleOther: s.bubbleOther,
-    fillXml,
-    scene,
+    bubbleOtherFg: s.bubbleOtherFg,
+    accent: s.accent,
+    rich: s.rich || !!picture,
+    halo: s.halo,
+    fillXml: picture ? null : fill,
+    scene: picture ? null : scene,
+    picture,
   };
 }
 
 export type ChatThemeEntry = (typeof CHAT_THEMES)[number];
 
-export const CATEGORY_LABEL = {
-  classic: 'Classic',
-  office: 'Office scenes',
-  pattern: 'Patterns',
-  color: 'Colors',
-} as const;
+export const CATEGORY_LABEL = CHAT_THEME_CATEGORY_LABELS;
+
+/** Picker order: the new artwork first, then the original office, pattern and colour themes. */
+const ORDER: ChatThemeCategory[] = [
+  'classic',
+  'gradient',
+  'nature',
+  'premium',
+  'abstract',
+  'emoji',
+  'minimal',
+  'solid',
+  'office',
+  'pattern',
+  'color',
+];
 
 /** Themes grouped for the picker, with whether the organization lets you choose each. */
 export function themeGroups(policy: ChatThemePolicy) {
-  return (Object.keys(CATEGORY_LABEL) as (keyof typeof CATEGORY_LABEL)[]).map((cat) => ({
+  return ORDER.map((cat) => ({
     category: cat,
     label: CATEGORY_LABEL[cat],
     themes: CHAT_THEMES.filter((t) => t.category === cat).map((t) => ({
       ...t,
-      allowed: !policy.allowed || policy.allowed.includes(t.id) || t.id === policy.defaultThemeId,
+      allowed: chatThemeAllowed(t.id, policy),
     })),
-  }));
+  })).filter((g) => g.themes.length);
 }
 
 /** What a tile saves (as on the web): tapping the default while following it keeps following. */
 export function choiceFor(
-  id: ChatThemeId,
+  id: ChatThemeChoice,
   policy: ChatThemePolicy,
-  current: ChatThemeId | null,
-): ChatThemeId | null {
+  current: ChatThemeChoice | null,
+): ChatThemeChoice | null {
   return id === policy.defaultThemeId && current === null ? null : id;
 }
 

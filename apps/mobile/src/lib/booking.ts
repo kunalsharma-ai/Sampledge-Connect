@@ -38,6 +38,19 @@ export function slugify(s: string): string {
 }
 
 /** Why a link is not usable, or null. */
+const TAIL = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+/**
+ * Adds a short random ending so a link can't be guessed (`priya-intro-x7k2m9`). Made on the phone
+ * (not the server) so a page created offline keeps the same link when it is sent.
+ */
+export function withLinkTail(slug: string, n = 6): string {
+  const bytes = new Uint8Array(n);
+  globalThis.crypto.getRandomValues(bytes);
+  const tail = [...bytes].map((b) => TAIL[b % TAIL.length]).join('');
+  return `${slug.slice(0, 59 - n).replace(/-+$/, '')}-${tail}`;
+}
+
 export function slugProblem(slug: string): string | null {
   if (slug.length < 3) return 'Use at least 3 characters for the link.';
   if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(slug))
