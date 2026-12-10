@@ -2147,11 +2147,13 @@ export class ConnectEngine {
     void this.refreshAppearance().catch(() => undefined);
     void this.refreshLanguage().catch(() => undefined);
     if (this.inNetwork)
-      // Only saved messages exist in the network; the rest is organization-only.
-      return this.listBookmarks().then(
-        () => undefined,
-        () => undefined,
-      );
+      // Saved messages, chat themes and the delete rules exist in the network too; the rest is
+      // organization-only.
+      return Promise.allSettled([
+        this.listBookmarks(),
+        this.refreshChatTheme(),
+        this.refreshMessageEditing(),
+      ]).then(() => undefined);
     this.workRun ??= (async () => {
       try {
         await Promise.allSettled([

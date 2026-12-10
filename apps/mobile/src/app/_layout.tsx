@@ -191,6 +191,7 @@ function RootStack() {
               <Stack.Screen name="pinned/[id]" options={{ title: 'Pinned' }} />
               <Stack.Screen name="saved" options={{ title: 'Saved messages' }} />
               <Stack.Screen name="recently-deleted" options={{ title: 'Recently Deleted' }} />
+              <Stack.Screen name="chat-management" options={{ title: 'Chat management' }} />
               <Stack.Screen name="personal-items" options={{ title: 'Saved items' }} />
               <Stack.Screen name="help/index" options={{ title: 'Help' }} />
               <Stack.Screen

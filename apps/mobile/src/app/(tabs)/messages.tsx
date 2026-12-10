@@ -368,9 +368,9 @@ export default function Messages() {
                   onPress={() => setSelected(new Set())}
                 />
                 <HeaderButton
-                  icon="refresh-circle-outline"
-                  label="Recently Deleted"
-                  onPress={() => router.push('/recently-deleted')}
+                  icon="options-outline"
+                  label="Chat management"
+                  onPress={() => router.push('/chat-management')}
                 />
                 <HeaderButton
                   icon="compass-outline"

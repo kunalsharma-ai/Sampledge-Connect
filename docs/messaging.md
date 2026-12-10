@@ -106,6 +106,38 @@ time (5 minutes to 1 year). New messages and their files vanish for everyone aft
   will disappear shows a small timer.
 - Messages sent before the change keep their old setting.
 
+## Theme for both
+
+When you apply a theme to **one chat** (web: Appearance & Personalisation → Apply to → one chat,
+or the chat's details → My chat theme → Change; phone: chat details → My chat theme), you're asked:
+
+- **Apply only for me**: personal, as before. Nobody is told.
+- **Apply for both** (groups: **Apply for everyone**): the chat gets a shared theme. Everyone in
+  it sees it on all their devices, gets a notice in the chat and a notification (in-app, live and
+  push). Anyone who picked their own theme for that chat keeps theirs; your own theme for that chat
+  is cleared so you see what they see.
+- **Cancel**.
+
+Either person can share a theme in a one-to-one chat; in groups only owners and moderators can.
+The chat details show **Theme for both / for everyone** with who set it, **Change** and **Reset
+shared theme**. Library themes and your own (colours, gradients, emoji, pictures) can be shared;
+the organization's theme rules and the pictures switch still apply to everyone.
+API: `PUT /v1/conversations/:id/theme {theme}` (`theme` is a full theme definition, null removes
+it), `DELETE /v1/conversations/:id/theme`. The conversation carries `sharedTheme`. Order of what a
+chat shows: your own theme for that chat → the shared theme → the shared picture → your all-chats
+theme → the organization default. Changing disappearing messages now notifies the others the same
+way.
+
+## Chat management
+
+Web: **Chat management** in the side menu (both accounts). Phone: the sliders button in the
+Messages header. Tiles for Recently Deleted, Archived chats, Favourite chats, Starred (saved)
+messages, Disappearing messages, Chat themes, Media and documents (storage) and Privacy and
+security, each with a count where it has one. Below, every chat with its settings as badges
+(favourite, archived, muted, disappearing timer, shared or own theme), filters, a search, and
+quick actions: notifications/mute, disappearing timer, chat theme, archive, favourite, delete chat.
+Export a chat from its details on the phone. Chat backup beyond that is not available yet.
+
 ## End-to-end encryption
 
 SampConnect chats are not end-to-end encrypted today. If they become so, this design needs no
