@@ -50,6 +50,7 @@ import {
   type LoginWorkspaceChoice,
 } from '@sampledge/contracts';
 import { runSso } from '../auth/ssoFlow';
+import { SocialSignIn, claimPendingSocial } from '../components/auth/SocialSignIn';
 import { normaliseUrl, type PendingMfa } from '../auth/session';
 import { devicePlatform, useApp } from '../state/AppProvider';
 import { TransportError } from '../sync/transport';
@@ -116,6 +117,8 @@ export default function SignIn() {
     session?.tenant.slug === NETWORK_TENANT_SLUG ? 'personal' : 'work',
   );
   const [signup, setSignup] = useState(false);
+  /** A social step (create account, pick account) replaces the form. */
+  const [socialStep, setSocialStep] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [handle, setHandle] = useState('');
   const [revealPassword, setRevealPassword] = useState(false);
@@ -167,6 +170,8 @@ export default function SignIn() {
   // Leave this screen once the account's local database is open (it opens after sign-in).
   useEffect(() => {
     if (!signedIn || !workspace) return;
+    // Signed in with a password after "I already have an account": link that social sign-in.
+    void sessions.primaryToken().then(claimPendingSocial);
     if (router.canGoBack()) router.back();
     else router.replace('/');
   }, [signedIn, workspace]);
@@ -506,277 +511,311 @@ export default function SignIn() {
                   keyboardType: 'url',
                   editable: !reauth,
                 })}
-                {personal
-                  ? null
-                  : field({
-                      label: 'Workspace',
-                      value: tenantSlug,
-                      onChangeText: setTenantSlug,
-                      placeholder: 'Optional: we’ll find it',
-                      editable: !reauth,
+                {!reauth ? (
+                  <SocialSignIn
+                    serverUrl={serverUrl}
+                    intent={signup ? 'signup' : 'login'}
+                    device={async () => ({
+                      deviceId: await sessions.deviceId(),
+                      name: Constants.deviceName ?? `${Platform.OS} device`,
+                      platform: devicePlatform,
                     })}
-                {personal && signup ? (
-                  <>
-                    {field({
-                      label: 'Your name',
-                      value: displayName,
-                      onChangeText: setDisplayName,
-                      placeholder: 'Maria Lopez',
-                      autoCapitalize: 'words',
-                      autoComplete: 'name',
-                    })}
-                    {field({
-                      label: 'Connect ID (optional)',
-                      value: handle,
-                      onChangeText: setHandle,
-                      placeholder: 'maria.lopez',
-                    })}
-                  </>
+                    onTakeover={setSocialStep}
+                    onUsePassword={() => setSignup(false)}
+                    onMfa={(challenge) => {
+                      setMfa({ serverUrl: normaliseUrl(serverUrl), challenge });
+                      setCode('');
+                    }}
+                    onSession={async (s) => {
+                      await sessions.signInWithSession(serverUrl, s);
+                      requestWelcome(signup ? 'signup' : 'login');
+                      setSignedIn(true);
+                    }}
+                  />
                 ) : null}
-                {sso ? (
-                  <View style={{ gap: space.md }}>
-                    <Pressable
-                      onPress={() => void signInWithSso()}
-                      disabled={busy}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        styles.primary,
-                        styles.ssoButton,
-                        {
-                          backgroundColor: theme.colors.accent,
-                          opacity: busy ? 0.5 : pressed ? 0.85 : 1,
-                        },
-                      ]}
-                    >
-                      {busy ? (
-                        <ActivityIndicator color={theme.colors.onAccent} />
-                      ) : (
-                        <>
-                          <Ionicons name="key-outline" size={18} color={theme.colors.onAccent} />
-                          <Text variant="bodyStrong" tone="onAccent">
-                            {sso.label || 'Sign in with single sign-on'}
+                {socialStep ? null : (
+                  <>
+                    {personal
+                      ? null
+                      : field({
+                          label: 'Workspace',
+                          value: tenantSlug,
+                          onChangeText: setTenantSlug,
+                          placeholder: 'Optional: we’ll find it',
+                          editable: !reauth,
+                        })}
+                    {personal && signup ? (
+                      <>
+                        {field({
+                          label: 'Your name',
+                          value: displayName,
+                          onChangeText: setDisplayName,
+                          placeholder: 'Maria Lopez',
+                          autoCapitalize: 'words',
+                          autoComplete: 'name',
+                        })}
+                        {field({
+                          label: 'Connect ID (optional)',
+                          value: handle,
+                          onChangeText: setHandle,
+                          placeholder: 'maria.lopez',
+                        })}
+                      </>
+                    ) : null}
+                    {sso ? (
+                      <View style={{ gap: space.md }}>
+                        <Pressable
+                          onPress={() => void signInWithSso()}
+                          disabled={busy}
+                          accessibilityRole="button"
+                          style={({ pressed }) => [
+                            styles.primary,
+                            styles.ssoButton,
+                            {
+                              backgroundColor: theme.colors.accent,
+                              opacity: busy ? 0.5 : pressed ? 0.85 : 1,
+                            },
+                          ]}
+                        >
+                          {busy ? (
+                            <ActivityIndicator color={theme.colors.onAccent} />
+                          ) : (
+                            <>
+                              <Ionicons
+                                name="key-outline"
+                                size={18}
+                                color={theme.colors.onAccent}
+                              />
+                              <Text variant="bodyStrong" tone="onAccent">
+                                {sso.label || 'Sign in with single sign-on'}
+                              </Text>
+                            </>
+                          )}
+                        </Pressable>
+                        {ssoError ? (
+                          <Text variant="label" tone="danger" accessibilityLiveRegion="polite">
+                            {ssoError}
                           </Text>
-                        </>
-                      )}
-                    </Pressable>
-                    {ssoError ? (
-                      <Text variant="label" tone="danger" accessibilityLiveRegion="polite">
-                        {ssoError}
-                      </Text>
+                        ) : null}
+                        {passwordForm ? (
+                          <View style={styles.divider}>
+                            <View style={[styles.rule, { backgroundColor: theme.colors.border }]} />
+                            <Text variant="meta" tone="subtle">
+                              or use your password
+                            </Text>
+                            <View style={[styles.rule, { backgroundColor: theme.colors.border }]} />
+                          </View>
+                        ) : (
+                          <Pressable
+                            onPress={() => setShowPassword(true)}
+                            accessibilityRole="button"
+                            hitSlop={6}
+                          >
+                            <Text variant="label" tone="muted" style={{ textAlign: 'center' }}>
+                              Workspace owner? Sign in with a password
+                            </Text>
+                          </Pressable>
+                        )}
+                      </View>
                     ) : null}
                     {passwordForm ? (
-                      <View style={styles.divider}>
-                        <View style={[styles.rule, { backgroundColor: theme.colors.border }]} />
-                        <Text variant="meta" tone="subtle">
-                          or use your password
-                        </Text>
-                        <View style={[styles.rule, { backgroundColor: theme.colors.border }]} />
-                      </View>
-                    ) : (
+                      <>
+                        <AuthField
+                          label={personal && !signup ? 'Email or Connect ID' : 'Email'}
+                          icon="mail-outline"
+                          value={email}
+                          onChangeText={setEmail}
+                          onBlur={() => setEmailTouched(true)}
+                          placeholder={personal ? 'you@example.com' : 'you@company.com'}
+                          keyboardType="email-address"
+                          autoComplete="email"
+                          textContentType="username"
+                          state={emailState}
+                          error="That doesn’t look like an email address."
+                          success="Looks good"
+                        />
+                        {signup ? (
+                          <>
+                            <CountryField
+                              value={country}
+                              onChange={(c) => {
+                                setCountry(c);
+                                if (!phone.national.trim() || phone.country === country)
+                                  setPhone((p) => ({ ...p, country: c }));
+                              }}
+                            />
+                            <PhoneField value={phone} onChange={setPhone} showErrors={tried} />
+                          </>
+                        ) : null}
+                        <AuthField
+                          label="Password"
+                          icon="lock-closed-outline"
+                          value={password}
+                          onChangeText={setPassword}
+                          secureTextEntry={!revealPassword}
+                          autoComplete={signup ? 'new-password' : 'password'}
+                          textContentType={signup ? 'newPassword' : 'password'}
+                          placeholder={signup ? 'At least 12 characters' : undefined}
+                          state={
+                            signup
+                              ? passwordOk(password)
+                                ? 'valid'
+                                : password || tried
+                                  ? 'invalid'
+                                  : 'idle'
+                              : 'idle'
+                          }
+                          error="Use at least 12 characters."
+                          trailing={
+                            <EyeToggle
+                              shown={revealPassword}
+                              onToggle={() => setRevealPassword((v) => !v)}
+                            />
+                          }
+                          right={
+                            signup || reauth ? null : (
+                              <Pressable
+                                onPress={() =>
+                                  router.push({
+                                    pathname: '/forgot-password',
+                                    params: {
+                                      server: serverUrl,
+                                      workspace: personal ? '' : tenantSlug,
+                                      email,
+                                      personal: personal ? '1' : '',
+                                    },
+                                  })
+                                }
+                                accessibilityRole="link"
+                                hitSlop={8}
+                              >
+                                <Text variant="label" tone="accent">
+                                  Forgot password?
+                                </Text>
+                              </Pressable>
+                            )
+                          }
+                          onSubmitEditing={() =>
+                            canSubmit && void (signup ? createAccount() : submit())
+                          }
+                        />
+                        {signup ? (
+                          <>
+                            <AuthField
+                              label="Confirm password"
+                              icon="lock-closed-outline"
+                              value={confirm}
+                              onChangeText={setConfirm}
+                              secureTextEntry={!revealPassword}
+                              autoComplete="new-password"
+                              textContentType="newPassword"
+                              state={
+                                confirm && confirm === password
+                                  ? 'valid'
+                                  : confirm
+                                    ? 'invalid'
+                                    : 'idle'
+                              }
+                              error="The two passwords don’t match."
+                              success="Passwords match"
+                            />
+                            <CheckRow checked={terms} onChange={setTerms} invalid={tried && !terms}>
+                              <Text variant="label" tone="muted">
+                                I agree to the SampConnect Terms of Service and Privacy Policy.
+                              </Text>
+                            </CheckRow>
+                          </>
+                        ) : null}
+                        {mustChange
+                          ? field({
+                              label: 'New password',
+                              value: newPassword,
+                              onChangeText: setNewPassword,
+                              secureTextEntry: true,
+                              autoComplete: 'new-password',
+                              textContentType: 'newPassword',
+                              placeholder: 'At least 12 characters',
+                              onSubmitEditing: () => canSubmit && void submit(),
+                            })
+                          : null}
+                      </>
+                    ) : null}
+                    {error ? (
+                      <Text variant="label" tone="danger" accessibilityLiveRegion="polite">
+                        {error}
+                      </Text>
+                    ) : null}
+                    {choices?.map((w) => (
                       <Pressable
-                        onPress={() => setShowPassword(true)}
+                        key={w.slug}
+                        accessibilityRole="button"
+                        onPress={() => {
+                          if (w.personal) setKind('personal');
+                          else setTenantSlug(w.slug);
+                          void submit(w.slug);
+                        }}
+                        style={[styles.choice, { borderColor: theme.colors.border }]}
+                      >
+                        <Text variant="bodyStrong">{w.name}</Text>
+                        <Text variant="meta" tone="muted">
+                          {w.personal ? 'Personal account' : w.slug}
+                        </Text>
+                      </Pressable>
+                    ))}
+                    {passwordForm ? (
+                      <Pressable
+                        onPress={() => {
+                          setTried(true);
+                          if (canSubmit) void (signup ? createAccount() : submit());
+                        }}
+                        disabled={busy}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          styles.primary,
+                          styles.gradientBtn,
+                          {
+                            opacity: !canSubmit ? 0.6 : pressed ? 0.88 : 1,
+                            transform: [{ scale: pressed ? 0.98 : 1 }],
+                          },
+                        ]}
+                      >
+                        <LinearGradient
+                          colors={IDENTITY_COLORS[personal ? 'personal' : 'organization'].button}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={StyleSheet.absoluteFill}
+                        />
+                        {busy ? (
+                          <ActivityIndicator color="#fff" />
+                        ) : (
+                          <Text variant="bodyStrong" style={{ color: '#fff' }}>
+                            {signup
+                              ? 'Create free account'
+                              : mustChange
+                                ? 'Set new password and sign in'
+                                : 'Sign in'}
+                          </Text>
+                        )}
+                      </Pressable>
+                    ) : null}
+                    {personal && !reauth ? (
+                      <Pressable
+                        onPress={() => {
+                          setSignup((v) => !v);
+                          setError(null);
+                        }}
                         accessibilityRole="button"
                         hitSlop={6}
                       >
-                        <Text variant="label" tone="muted" style={{ textAlign: 'center' }}>
-                          Workspace owner? Sign in with a password
+                        <Text variant="label" tone="accent" style={{ textAlign: 'center' }}>
+                          {signup
+                            ? 'I already have an account'
+                            : 'New to SampConnect? Create a free account'}
                         </Text>
                       </Pressable>
-                    )}
-                  </View>
-                ) : null}
-                {passwordForm ? (
-                  <>
-                    <AuthField
-                      label={personal && !signup ? 'Email or Connect ID' : 'Email'}
-                      icon="mail-outline"
-                      value={email}
-                      onChangeText={setEmail}
-                      onBlur={() => setEmailTouched(true)}
-                      placeholder={personal ? 'you@example.com' : 'you@company.com'}
-                      keyboardType="email-address"
-                      autoComplete="email"
-                      textContentType="username"
-                      state={emailState}
-                      error="That doesn’t look like an email address."
-                      success="Looks good"
-                    />
-                    {signup ? (
-                      <>
-                        <CountryField
-                          value={country}
-                          onChange={(c) => {
-                            setCountry(c);
-                            if (!phone.national.trim() || phone.country === country)
-                              setPhone((p) => ({ ...p, country: c }));
-                          }}
-                        />
-                        <PhoneField value={phone} onChange={setPhone} showErrors={tried} />
-                      </>
                     ) : null}
-                    <AuthField
-                      label="Password"
-                      icon="lock-closed-outline"
-                      value={password}
-                      onChangeText={setPassword}
-                      secureTextEntry={!revealPassword}
-                      autoComplete={signup ? 'new-password' : 'password'}
-                      textContentType={signup ? 'newPassword' : 'password'}
-                      placeholder={signup ? 'At least 12 characters' : undefined}
-                      state={
-                        signup
-                          ? passwordOk(password)
-                            ? 'valid'
-                            : password || tried
-                              ? 'invalid'
-                              : 'idle'
-                          : 'idle'
-                      }
-                      error="Use at least 12 characters."
-                      trailing={
-                        <EyeToggle
-                          shown={revealPassword}
-                          onToggle={() => setRevealPassword((v) => !v)}
-                        />
-                      }
-                      right={
-                        signup || reauth ? null : (
-                          <Pressable
-                            onPress={() =>
-                              router.push({
-                                pathname: '/forgot-password',
-                                params: {
-                                  server: serverUrl,
-                                  workspace: personal ? '' : tenantSlug,
-                                  email,
-                                  personal: personal ? '1' : '',
-                                },
-                              })
-                            }
-                            accessibilityRole="link"
-                            hitSlop={8}
-                          >
-                            <Text variant="label" tone="accent">
-                              Forgot password?
-                            </Text>
-                          </Pressable>
-                        )
-                      }
-                      onSubmitEditing={() =>
-                        canSubmit && void (signup ? createAccount() : submit())
-                      }
-                    />
-                    {signup ? (
-                      <>
-                        <AuthField
-                          label="Confirm password"
-                          icon="lock-closed-outline"
-                          value={confirm}
-                          onChangeText={setConfirm}
-                          secureTextEntry={!revealPassword}
-                          autoComplete="new-password"
-                          textContentType="newPassword"
-                          state={
-                            confirm && confirm === password ? 'valid' : confirm ? 'invalid' : 'idle'
-                          }
-                          error="The two passwords don’t match."
-                          success="Passwords match"
-                        />
-                        <CheckRow checked={terms} onChange={setTerms} invalid={tried && !terms}>
-                          <Text variant="label" tone="muted">
-                            I agree to the SampConnect Terms of Service and Privacy Policy.
-                          </Text>
-                        </CheckRow>
-                      </>
-                    ) : null}
-                    {mustChange
-                      ? field({
-                          label: 'New password',
-                          value: newPassword,
-                          onChangeText: setNewPassword,
-                          secureTextEntry: true,
-                          autoComplete: 'new-password',
-                          textContentType: 'newPassword',
-                          placeholder: 'At least 12 characters',
-                          onSubmitEditing: () => canSubmit && void submit(),
-                        })
-                      : null}
                   </>
-                ) : null}
-                {error ? (
-                  <Text variant="label" tone="danger" accessibilityLiveRegion="polite">
-                    {error}
-                  </Text>
-                ) : null}
-                {choices?.map((w) => (
-                  <Pressable
-                    key={w.slug}
-                    accessibilityRole="button"
-                    onPress={() => {
-                      if (w.personal) setKind('personal');
-                      else setTenantSlug(w.slug);
-                      void submit(w.slug);
-                    }}
-                    style={[styles.choice, { borderColor: theme.colors.border }]}
-                  >
-                    <Text variant="bodyStrong">{w.name}</Text>
-                    <Text variant="meta" tone="muted">
-                      {w.personal ? 'Personal account' : w.slug}
-                    </Text>
-                  </Pressable>
-                ))}
-                {passwordForm ? (
-                  <Pressable
-                    onPress={() => {
-                      setTried(true);
-                      if (canSubmit) void (signup ? createAccount() : submit());
-                    }}
-                    disabled={busy}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.primary,
-                      styles.gradientBtn,
-                      {
-                        opacity: !canSubmit ? 0.6 : pressed ? 0.88 : 1,
-                        transform: [{ scale: pressed ? 0.98 : 1 }],
-                      },
-                    ]}
-                  >
-                    <LinearGradient
-                      colors={IDENTITY_COLORS[personal ? 'personal' : 'organization'].button}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={StyleSheet.absoluteFill}
-                    />
-                    {busy ? (
-                      <ActivityIndicator color="#fff" />
-                    ) : (
-                      <Text variant="bodyStrong" style={{ color: '#fff' }}>
-                        {signup
-                          ? 'Create free account'
-                          : mustChange
-                            ? 'Set new password and sign in'
-                            : 'Sign in'}
-                      </Text>
-                    )}
-                  </Pressable>
-                ) : null}
-                {personal && !reauth ? (
-                  <Pressable
-                    onPress={() => {
-                      setSignup((v) => !v);
-                      setError(null);
-                    }}
-                    accessibilityRole="button"
-                    hitSlop={6}
-                  >
-                    <Text variant="label" tone="accent" style={{ textAlign: 'center' }}>
-                      {signup
-                        ? 'I already have an account'
-                        : 'New to SampConnect? Create a free account'}
-                    </Text>
-                  </Pressable>
-                ) : null}
+                )}
               </Glass>
             )}
 

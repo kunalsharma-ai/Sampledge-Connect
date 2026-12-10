@@ -31,6 +31,7 @@ import { BrowserNotificationsCard } from './browser-notifications';
 import { NotificationSettingsCard } from './notification-settings';
 import { TwoStepCard } from './two-step-card';
 import { PasswordCard } from './password-card';
+import { SignInMethodsCard } from './sign-in-methods-card';
 import { avatarUrl, relativeShort } from './helpers';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
 
@@ -465,6 +466,7 @@ export function SettingsDialog({
         <QuietHoursCard />
         <PresencePrivacyCard />
         <PasswordCard />
+        <SignInMethodsCard />
         <TwoStepCard />
         <button
           type="button"

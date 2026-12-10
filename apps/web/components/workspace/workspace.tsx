@@ -36,6 +36,7 @@ import {
   useToast,
 } from '@sampledge/ui';
 import { isNetworkSession, useAuth } from '@/lib/auth';
+import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
 import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
 import { ChatPersonAvatar } from './chat-person-avatar';
@@ -584,6 +585,30 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const m = q.get('m');
     if (m) setTimeout(() => setHighlightId(m), 600);
     window.history.replaceState(null, '', window.location.pathname);
+  }, []);
+
+  // Back from Settings → Sign-in methods → Connect (or a password sign-in that links a pending
+  // social sign-in): link it, then show the result in Settings (docs/social-login.md).
+  React.useEffect(() => {
+    const h = new URLSearchParams(window.location.hash.slice(1));
+    const linked = h.get('social_linked');
+    const failed = h.get('social_error');
+    const fromSettings = new URLSearchParams(window.location.search).get('settings') === 'sign-in';
+    try {
+      if (linked) sessionStorage.setItem(LINK_NOTE, `${linked} is now linked to your account.`);
+      else if (failed) sessionStorage.setItem(LINK_NOTE, `!${failed}`);
+    } catch {
+      /* storage blocked */
+    }
+    if (linked || failed || fromSettings) {
+      window.history.replaceState(null, '', window.location.pathname);
+      setDialog('settings');
+    }
+    if (pendingClaim())
+      void getAccessToken()
+        .then(claimPendingSocial)
+        .then((l) => l && setDialog('settings'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // "Test calls" from a failed call: open Settings at the call test.

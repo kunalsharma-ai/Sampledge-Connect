@@ -15,6 +15,13 @@ import { AuthController } from './auth/auth.controller.js';
 import { PasswordResetService } from './auth/password-reset.service.js';
 import { SsoController } from './auth/sso.controller.js';
 import { SsoService } from './auth/sso.service.js';
+import {
+  MyIdentitiesController,
+  PlatformSocialController,
+  SocialAuthController,
+} from './auth/social.controller.js';
+import { SocialService } from './auth/social.service.js';
+import { SocialProviderDirectory } from './auth/social-providers.js';
 import { BillingController, PlatformBillingController } from './billing/billing.controller.js';
 import { BillingService } from './billing/billing.service.js';
 import { BrandingController } from './branding/branding.controller.js';
@@ -212,6 +219,9 @@ export class AppModule {
         PlatformIntegrationsController,
         AuthController,
         SsoController,
+        SocialAuthController,
+        MyIdentitiesController,
+        PlatformSocialController,
         BillingController,
         PlatformBillingController,
         BrandingController,
@@ -294,6 +304,8 @@ export class AppModule {
         PasswordResetService,
         MfaService,
         SsoService,
+        SocialService,
+        SocialProviderDirectory,
         BillingService,
         BrandingService,
         AdminService,

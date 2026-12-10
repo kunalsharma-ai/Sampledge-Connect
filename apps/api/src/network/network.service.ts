@@ -414,24 +414,58 @@ export class NetworkService {
   async signup(input: unknown, meta: RequestMeta): Promise<Session> {
     const req = parse(NetworkSignupRequestSchema, input);
     await this.rateLimit.consume('register_ip', meta.ip ?? 'unknown');
-    const { tenantId: netId, workspaceId } = await this.network.get();
     const net = await this.net();
     if (req.handle) await this.assertHandleFree(net, req.handle);
     const invite = req.inviteToken
       ? await net.network_invites.findOne({ tokenHash: sha256(req.inviteToken) })
       : null;
+    const { session, ctx, profile } = await this.createPersonalAccount({
+      email: req.email,
+      passwordHash: await argon2.hash(req.password, ARGON2_OPTIONS),
+      displayName: req.displayName,
+      phone: req.phone ?? null,
+      country: req.country ?? null,
+      handle: req.handle ?? null,
+      device: req.device,
+      audit: { invited: !!invite },
+    });
+    const now = new Date();
+    if (invite && invite.expiresAt > now) await this.completeInvite(ctx, profile, invite);
+    if (req.follow) await this.follow(ctx, req.follow.type, req.follow.id).catch(() => undefined);
+    return session;
+  }
+
+  /**
+   * Creates a personal SampConnect Network account and its first device session. Used by the
+   * sign-up form and by social sign-in (docs/social-login.md), which passes an unusable
+   * password and `passwordUnset` until the person sets one.
+   */
+  async createPersonalAccount(a: {
+    email: string;
+    passwordHash: string;
+    passwordUnset?: boolean;
+    displayName: string;
+    phone: string | null;
+    country: string | null;
+    handle: string | null;
+    device: { deviceId: string; name: string; platform: string };
+    audit: Record<string, unknown>;
+  }): Promise<{ session: Session; ctx: TenantContext; profile: NetworkProfileDoc }> {
+    const { tenantId: netId, workspaceId } = await this.network.get();
+    const net = await this.net();
     const now = new Date();
     let user;
     try {
       user = await net.users.insertOne({
-        email: req.email,
-        passwordHash: await argon2.hash(req.password, ARGON2_OPTIONS),
-        displayName: req.displayName,
+        email: a.email,
+        passwordHash: a.passwordHash,
+        ...(a.passwordUnset ? { passwordUnset: true } : {}),
+        displayName: a.displayName,
         title: null,
         status: 'active',
         createdAt: now,
-        phone: req.phone ?? null,
-        country: req.country ?? null,
+        phone: a.phone,
+        country: a.country,
       });
     } catch (e) {
       if (e instanceof MongoServerError && e.code === 11000)
@@ -449,47 +483,38 @@ export class NetworkService {
     });
     const profile = await net.network_profiles.insertOne({
       userId: user._id,
-      handle: req.handle ?? (await this.uniqueHandle(net, req.displayName)),
-      displayName: req.displayName,
+      handle: a.handle ?? (await this.uniqueHandle(net, a.displayName)),
+      displayName: a.displayName,
       headline: '',
       bio: '',
       kind: 'personal',
       homeTenantId: null,
       homeUserId: null,
       organizationName: null,
-      email: req.email,
-      emailDomain: req.email.split('@')[1] ?? null,
-      phone: req.phone ?? null,
+      email: a.email,
+      emailDomain: a.email.split('@')[1] ?? null,
+      phone: a.phone,
       privacy: { ...DEFAULT_NETWORK_PRIVACY },
       avatarColor: colorFor(user._id),
       createdAt: now,
       updatedAt: now,
     });
-    await this.auditBoth(
-      profile,
-      'network.signup',
-      { type: 'user', id: user._id },
-      {
-        invited: !!invite,
-      },
-    );
+    await this.auditBoth(profile, 'network.signup', { type: 'user', id: user._id }, a.audit);
     const issued = await this.sessions.create({
       tenantId: netId,
       userId: user._id,
       role: 'guest',
-      device: req.device,
+      device: a.device,
     });
     const ctx: TenantContext = {
       tenantId: netId,
       userId: user._id,
       sessionId: issued.sessionId,
-      deviceId: req.device.deviceId,
+      deviceId: a.device.deviceId,
       role: 'guest',
       workspaceId,
     };
-    if (invite && invite.expiresAt > now) await this.completeInvite(ctx, profile, invite);
-    if (req.follow) await this.follow(ctx, req.follow.type, req.follow.id).catch(() => undefined);
-    return {
+    const session: Session = {
       ...issued,
       user: toUserSummary(user, 'guest', { self: true }),
       tenant: {
@@ -499,6 +524,7 @@ export class NetworkService {
       },
       workspaceId,
     };
+    return { session, ctx, profile };
   }
 
   // ─── profile ───────────────────────────────────────────────────────────────

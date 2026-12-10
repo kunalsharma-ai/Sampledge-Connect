@@ -91,6 +91,8 @@ function RootStack() {
               <Stack.Screen name="search" options={{ title: 'Search', presentation: 'modal' }} />
               <Stack.Screen name="your-day" options={{ title: 'Your day' }} />
               <Stack.Screen name="settings/security" options={{ title: 'Privacy and security' }} />
+              <Stack.Screen name="settings/sign-in-methods" options={{ title: 'Sign-in methods' }} />
+              <Stack.Screen name="social" options={{ headerShown: false }} />
               <Stack.Screen
                 name="settings/appearance"
                 options={{ title: 'Appearance & Personalisation' }}

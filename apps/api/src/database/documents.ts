@@ -68,6 +68,48 @@ export interface TenantDoc {
   } | null;
 }
 
+/**
+ * Global: a social sign-in identity linked to an account (docs/social-login.md). The stable key
+ * is the OIDC server's issuer + subject; email is kept only to help people recognise it.
+ */
+export interface SocialIdentityDoc {
+  _id: string;
+  issuer: string;
+  subject: string;
+  /** The broker alias of the upstream provider (google, linkedin…), or 'oidc' when unknown. */
+  provider: string;
+  providerName: string;
+  tenantId: string;
+  userId: string;
+  email: string | null;
+  emailVerified: boolean;
+  primary: boolean;
+  linkedAt: Date;
+  lastUsedAt: Date | null;
+}
+
+/** Global: social sign-in attempts, for the admin health view and "Recent sign-in activity". */
+export interface SocialAuthEventDoc {
+  _id: string;
+  at: Date;
+  provider: string | null;
+  result: 'success' | 'failure' | 'signup' | 'linked' | 'unlinked';
+  reason: string | null;
+  tenantId: string | null;
+  userId: string | null;
+  ip: string | null;
+  device: string | null;
+}
+
+/** Global, one document (`_id: 'social'`): super admin display choices for social sign-in. */
+export interface SocialPrefsDoc {
+  _id: 'social';
+  hidden: string[];
+  order: string[];
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
 /** Global: platform-wide settings kept by super admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
   _id: 'permissions' | 'activity' | 'content';
@@ -112,6 +154,11 @@ export interface UserDoc extends TenantOwned {
   /** An admin or SampConnect reset the password: a new one must be chosen at next sign-in. */
   mustChangePassword?: boolean;
   passwordChangedAt?: Date | null;
+  /**
+   * Created by a social sign-in: the stored hash is random and nobody knows it. Cleared when
+   * the person sets a password (forgot password). Guards unlinking the last sign-in method.
+   */
+  passwordUnset?: boolean;
   displayName: string;
   title: string | null;
   status: 'active' | 'deactivated';

@@ -24,6 +24,7 @@ import {
 import { ApiFailure } from '@/lib/api';
 import { apiRequest } from '@/lib/api';
 import { ssoStartUrl, useAuth } from '@/lib/auth';
+import { SocialSignIn } from '@/components/auth/social-sign-in';
 import { signInErrorText, workspaceChoices } from '@/lib/login-errors';
 import {
   NETWORK_TENANT_SLUG,
@@ -62,6 +63,8 @@ export default function LoginPage() {
   const [remember, setRemember] = React.useState(true);
   const [tried, setTried] = React.useState(false);
   const [done, setDone] = React.useState(false);
+  /** A social step (create account, pick account) is showing instead of the form. */
+  const [socialStep, setSocialStep] = React.useState(false);
 
   React.useEffect(() => {
     setRemember(rememberChoice());
@@ -356,214 +359,228 @@ export default function LoginPage() {
         )
       }
     >
-      <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-        <div
-          className="relative grid grid-cols-2 rounded-2xl border border-border bg-surface-sunken/70 p-1"
-          role="tablist"
-          aria-label="Account type"
-        >
-          {[
-            { on: !personal, label: 'Organization', icon: Building2, set: false },
-            { on: personal, label: 'Personal account', icon: User, set: true },
-          ].map((t) => (
-            <button
-              key={t.label}
-              type="button"
-              role="tab"
-              aria-selected={t.on}
-              onClick={() => {
-                setPersonal(t.set);
-                setError(null);
-                setTried(false);
-              }}
-              className={
-                'relative flex h-10 items-center justify-center gap-2 rounded-xl text-label transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ' +
-                (t.on ? 'text-white' : 'text-text-muted hover:text-text')
-              }
-            >
-              {t.on ? (
-                <motion.span
-                  layoutId="login-tab"
-                  className={
-                    'absolute inset-0 rounded-xl shadow-md ' +
-                    (t.set
-                      ? 'bg-[linear-gradient(110deg,#EC4899,#F97316)]'
-                      : 'bg-[linear-gradient(110deg,#0B2236,#0F6B4F)] ring-1 ring-[#F5B83D]/40')
-                  }
-                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                />
-              ) : null}
-              <t.icon className="relative size-4" aria-hidden />
-              <span className="relative">{t.label}</span>
-            </button>
-          ))}
-        </div>
-        {personal ? null : (
-          <AuthField
-            id="workspace"
-            name="workspace"
-            label="Workspace"
-            icon={Building2}
-            autoComplete="organization"
-            placeholder="acme-research"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            state={slugState}
-            hint="Optional. Leave it empty and we’ll find your workspace."
-            error="Use lowercase letters, numbers and dashes (at least 3)."
-            success={brand ? `${brand.organizationName}` : null}
-          />
-        )}
-        {brand?.loginMessage ? (
-          <p
-            className="rounded-xl border border-border bg-surface-raised px-3.5 py-2.5 text-label font-normal text-text"
-            data-testid="login-message"
+      <SocialSignIn
+        intent="login"
+        page="/login"
+        onTakeover={setSocialStep}
+        onMfa={(c) => setChallenge(c)}
+        onSession={async (s) => {
+          await auth.adoptSession(s);
+          requestGreeting('login');
+          setDone(true);
+          router.replace('/app');
+        }}
+      />
+      {socialStep ? null : (
+        <form onSubmit={onSubmit} className="mt-4 flex flex-col gap-4" noValidate>
+          <div
+            className="relative grid grid-cols-2 rounded-2xl border border-border bg-surface-sunken/70 p-1"
+            role="tablist"
+            aria-label="Account type"
           >
-            {brand.loginMessage}
-          </p>
-        ) : null}
-        {sso && !personal ? (
-          <>
-            <Button
-              type="button"
-              size="lg"
-              variant={ssoOnly ? 'primary' : 'secondary'}
-              loading={redirecting}
-              className="rounded-xl"
-              onClick={() => {
-                rememberSlug();
-                setRedirecting(true);
-                window.location.assign(ssoStartUrl(slug.trim().toLowerCase()));
-              }}
-            >
-              <KeyRound /> {sso.label ?? 'Continue with single sign-on'}
-            </Button>
-            {ssoOnly ? (
+            {[
+              { on: !personal, label: 'Organization', icon: Building2, set: false },
+              { on: personal, label: 'Personal account', icon: User, set: true },
+            ].map((t) => (
               <button
+                key={t.label}
                 type="button"
-                className="text-label text-text-muted hover:text-text"
-                onClick={() => setShowPassword(true)}
+                role="tab"
+                aria-selected={t.on}
+                onClick={() => {
+                  setPersonal(t.set);
+                  setError(null);
+                  setTried(false);
+                }}
+                className={
+                  'relative flex h-10 items-center justify-center gap-2 rounded-xl text-label transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ' +
+                  (t.on ? 'text-white' : 'text-text-muted hover:text-text')
+                }
               >
-                Organization owner? Sign in with your password
+                {t.on ? (
+                  <motion.span
+                    layoutId="login-tab"
+                    className={
+                      'absolute inset-0 rounded-xl shadow-md ' +
+                      (t.set
+                        ? 'bg-[linear-gradient(110deg,#EC4899,#F97316)]'
+                        : 'bg-[linear-gradient(110deg,#0B2236,#0F6B4F)] ring-1 ring-[#F5B83D]/40')
+                    }
+                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                  />
+                ) : null}
+                <t.icon className="relative size-4" aria-hidden />
+                <span className="relative">{t.label}</span>
               </button>
-            ) : (
-              <div className="flex items-center gap-3 text-meta text-text-subtle" aria-hidden>
-                <span className="h-px flex-1 bg-border" />
-                or use your password
-                <span className="h-px flex-1 bg-border" />
-              </div>
-            )}
-          </>
-        ) : null}
-        {ssoOnly ? null : (
-          <>
+            ))}
+          </div>
+          {personal ? null : (
             <AuthField
-              id="email"
-              name="email"
-              label={personal ? 'Email or Connect ID' : 'Work email'}
-              icon={Mail}
-              type={personal ? 'text' : 'email'}
-              autoComplete="email"
-              required
-              placeholder={personal ? 'you@example.com or @your.id' : 'you@company.com'}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              onBlur={() => setEmailTouched(true)}
-              state={emailState}
-              error={
-                email.trim()
-                  ? 'That doesn’t look like an email address.'
-                  : 'Enter your email address.'
-              }
-              success="Looks good"
+              id="workspace"
+              name="workspace"
+              label="Workspace"
+              icon={Building2}
+              autoComplete="organization"
+              placeholder="acme-research"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              state={slugState}
+              hint="Optional. Leave it empty and we’ll find your workspace."
+              error="Use lowercase letters, numbers and dashes (at least 3)."
+              success={brand ? `${brand.organizationName}` : null}
             />
-            <AuthField
-              id="password"
-              name="password"
-              label="Password"
-              icon={LockKeyhole}
-              type={revealPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              state={tried && !password ? 'invalid' : 'idle'}
-              error="Enter your password."
-              trailing={
-                <EyeToggle shown={revealPassword} onToggle={() => setRevealPassword((v) => !v)} />
-              }
-              labelExtra={
-                <Link
-                  href={
-                    personal
-                      ? `/forgot-password?email=${encodeURIComponent(email.trim())}`
-                      : `/forgot-password?w=${encodeURIComponent(slug.trim().toLowerCase())}&email=${encodeURIComponent(email.trim())}`
-                  }
-                  className="text-label font-semibold text-accent hover:underline"
+          )}
+          {brand?.loginMessage ? (
+            <p
+              className="rounded-xl border border-border bg-surface-raised px-3.5 py-2.5 text-label font-normal text-text"
+              data-testid="login-message"
+            >
+              {brand.loginMessage}
+            </p>
+          ) : null}
+          {sso && !personal ? (
+            <>
+              <Button
+                type="button"
+                size="lg"
+                variant={ssoOnly ? 'primary' : 'secondary'}
+                loading={redirecting}
+                className="rounded-xl"
+                onClick={() => {
+                  rememberSlug();
+                  setRedirecting(true);
+                  window.location.assign(ssoStartUrl(slug.trim().toLowerCase()));
+                }}
+              >
+                <KeyRound /> {sso.label ?? 'Continue with single sign-on'}
+              </Button>
+              {ssoOnly ? (
+                <button
+                  type="button"
+                  className="text-label text-text-muted hover:text-text"
+                  onClick={() => setShowPassword(true)}
                 >
-                  Forgot password?
-                </Link>
-              }
-            />
-            {mustChange ? (
-              <>
-                <Field label="New password" htmlFor="newPassword" hint="At least 12 characters.">
-                  <Input
-                    id="newPassword"
-                    name="newPassword"
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={12}
-                    required
-                  />
-                </Field>
-                <Field label="New password again" htmlFor="newPasswordAgain">
-                  <Input
-                    id="newPasswordAgain"
-                    name="newPasswordAgain"
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={12}
-                    required
-                  />
-                </Field>
-              </>
-            ) : null}
-            <CheckRow id="remember" checked={remember} onChange={setRemember}>
-              Remember me on this device
-            </CheckRow>
-            <FormError message={error} testId="login-error" notice={!!choices?.length} />
-            {choices?.length ? (
-              <ul className="grid gap-2" data-testid="workspace-choices">
-                {choices.map((w) => (
-                  <li key={w.slug}>
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() => chooseWorkspace(w)}
-                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 text-left transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                    >
-                      <span className="flex items-center gap-3">
-                        <span className="flex size-9 items-center justify-center rounded-lg bg-[linear-gradient(135deg,#12825C,#0F6B4F)] text-label font-semibold text-white">
-                          {w.name.slice(0, 1).toUpperCase()}
+                  Organization owner? Sign in with your password
+                </button>
+              ) : (
+                <div className="flex items-center gap-3 text-meta text-text-subtle" aria-hidden>
+                  <span className="h-px flex-1 bg-border" />
+                  or use your password
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+              )}
+            </>
+          ) : null}
+          {ssoOnly ? null : (
+            <>
+              <AuthField
+                id="email"
+                name="email"
+                label={personal ? 'Email or Connect ID' : 'Work email'}
+                icon={Mail}
+                type={personal ? 'text' : 'email'}
+                autoComplete="email"
+                required
+                placeholder={personal ? 'you@example.com or @your.id' : 'you@company.com'}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onBlur={() => setEmailTouched(true)}
+                state={emailState}
+                error={
+                  email.trim()
+                    ? 'That doesn’t look like an email address.'
+                    : 'Enter your email address.'
+                }
+                success="Looks good"
+              />
+              <AuthField
+                id="password"
+                name="password"
+                label="Password"
+                icon={LockKeyhole}
+                type={revealPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                state={tried && !password ? 'invalid' : 'idle'}
+                error="Enter your password."
+                trailing={
+                  <EyeToggle shown={revealPassword} onToggle={() => setRevealPassword((v) => !v)} />
+                }
+                labelExtra={
+                  <Link
+                    href={
+                      personal
+                        ? `/forgot-password?email=${encodeURIComponent(email.trim())}`
+                        : `/forgot-password?w=${encodeURIComponent(slug.trim().toLowerCase())}&email=${encodeURIComponent(email.trim())}`
+                    }
+                    className="text-label font-semibold text-accent hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                }
+              />
+              {mustChange ? (
+                <>
+                  <Field label="New password" htmlFor="newPassword" hint="At least 12 characters.">
+                    <Input
+                      id="newPassword"
+                      name="newPassword"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={12}
+                      required
+                    />
+                  </Field>
+                  <Field label="New password again" htmlFor="newPasswordAgain">
+                    <Input
+                      id="newPasswordAgain"
+                      name="newPasswordAgain"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={12}
+                      required
+                    />
+                  </Field>
+                </>
+              ) : null}
+              <CheckRow id="remember" checked={remember} onChange={setRemember}>
+                Remember me on this device
+              </CheckRow>
+              <FormError message={error} testId="login-error" notice={!!choices?.length} />
+              {choices?.length ? (
+                <ul className="grid gap-2" data-testid="workspace-choices">
+                  {choices.map((w) => (
+                    <li key={w.slug}>
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => chooseWorkspace(w)}
+                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 text-left transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                      >
+                        <span className="flex items-center gap-3">
+                          <span className="flex size-9 items-center justify-center rounded-lg bg-[linear-gradient(135deg,#12825C,#0F6B4F)] text-label font-semibold text-white">
+                            {w.name.slice(0, 1).toUpperCase()}
+                          </span>
+                          <span className="text-label text-text">{w.name}</span>
                         </span>
-                        <span className="text-label text-text">{w.name}</span>
-                      </span>
-                      <span className="text-meta text-text-subtle">
-                        {w.personal ? 'Personal account' : w.slug}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <SubmitButton pending={pending} done={done}>
-              {mustChange ? 'Set new password and sign in' : 'Sign in'}
-            </SubmitButton>
-          </>
-        )}
-        {ssoOnly ? <FormError message={error} testId="login-error" /> : null}
-      </form>
+                        <span className="text-meta text-text-subtle">
+                          {w.personal ? 'Personal account' : w.slug}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <SubmitButton pending={pending} done={done}>
+                {mustChange ? 'Set new password and sign in' : 'Sign in'}
+              </SubmitButton>
+            </>
+          )}
+          {ssoOnly ? <FormError message={error} testId="login-error" /> : null}
+        </form>
+      )}
     </AuthShell>
   );
 }

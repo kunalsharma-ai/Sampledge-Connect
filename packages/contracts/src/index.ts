@@ -73,3 +73,5 @@ export * from './chat-spaces.js';
 export * from './links.js';
 export * from './message-lifecycle.js';
 export * from './home.js';
+export * from './social-login.js';
+export * from './sign-in-glyphs.js';

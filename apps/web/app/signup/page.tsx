@@ -1,10 +1,18 @@
 'use client';
+import * as React from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { SocialSignIn } from '@/components/auth/social-sign-in';
+import { useAuth } from '@/lib/auth';
+import { requestGreeting } from '@/lib/remember-me';
 import { AuthShell } from '@/components/auth-shell';
 import { PersonalSignupForm } from '@/components/auth/personal-signup-form';
 
 /** Free personal SampConnect Network account (not tied to an organization). */
 export default function SignupPage() {
+  const auth = useAuth();
+  const router = useRouter();
+  const [socialStep, setSocialStep] = React.useState(false);
   return (
     <AuthShell
       wide
@@ -25,7 +33,23 @@ export default function SignupPage() {
         </>
       }
     >
-      <PersonalSignupForm />
+      <SocialSignIn
+        intent="signup"
+        page="/signup"
+        onTakeover={setSocialStep}
+        onUsePassword={() => router.push('/login')}
+        onMfa={() => router.push('/login')}
+        onSession={async (s) => {
+          await auth.adoptSession(s);
+          requestGreeting('signup');
+          router.replace('/app');
+        }}
+      />
+      {socialStep ? null : (
+        <div className="mt-4">
+          <PersonalSignupForm />
+        </div>
+      )}
     </AuthShell>
   );
 }

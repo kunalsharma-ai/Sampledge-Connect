@@ -34,6 +34,7 @@ import { OrganizationsTab } from './orgs';
 import { AdminsTab, AuditTab } from './people';
 import { ActivityTab, PermissionsTab } from './controls';
 import { ContentPolicyTab } from './content-policy';
+import { SocialSignInTab } from './social-sign-in';
 import { FeatureHelp } from '../feature-help';
 import { PlatformSupportTab } from '../workspace/help-center';
 
@@ -48,6 +49,7 @@ type Tab =
   | 'moderation'
   | 'content'
   | 'integrations'
+  | 'social'
   | 'admins'
   | 'audit'
   | 'support';
@@ -61,6 +63,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'moderation', label: 'Moderation', needs: 'moderation' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
+  { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
   { id: 'admins', label: 'Platform admins', needs: 'overview.view' },
   { id: 'audit', label: 'Audit log', needs: 'audit.view' },
 ];
@@ -164,6 +167,12 @@ export function PlatformConsole({ me, online }: { me: PlatformMe; online: boolea
               </p>
               <IntegrationsScreen online={online} platform />
             </div>
+          ) : current === 'social' ? (
+            <SocialSignInTab
+              me={me}
+              online={online}
+              onOpenIntegrations={() => setTab('integrations')}
+            />
           ) : current === 'admins' ? (
             <AdminsTab me={me} online={online} />
           ) : (
