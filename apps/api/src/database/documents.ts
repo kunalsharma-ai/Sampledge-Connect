@@ -185,6 +185,10 @@ export interface UserDoc extends TenantOwned {
   socials?: { network: string; value: string }[];
   /** Key of the cover photo row in `user_avatars` (banners share that collection). */
   bannerKey?: string | null;
+  /** How the cover is framed (point in view, zoom, fill or whole picture). */
+  bannerFraming?: import('@sampledge/contracts').CoverFraming | null;
+  /** The cover picture's size in pixels (older covers: none, they are 1500×500). */
+  bannerSize?: { width: number; height: number } | null;
   profilePrivacy?: import('@sampledge/contracts').ProfilePrivacy;
   profileVisibility?: import('@sampledge/contracts').ProfileVisibility;
   /** Birthday and reminder settings (docs/celebrations.md); absent = defaults. */

@@ -1,10 +1,7 @@
 'use client';
 import * as React from 'react';
-import { Camera, ImagePlus, Lock, Trash2, Users, Globe, UserCheck, X } from 'lucide-react';
+import { Camera, ImagePlus, Lock, Move, Trash2, Users, Globe, UserCheck, X } from 'lucide-react';
 import {
-  BANNER_HEIGHT,
-  BANNER_WIDTH,
-  MAX_BANNER_BYTES,
   MOOD_SUGGESTIONS,
   PROFILE_FIELDS,
   PROFILE_FIELD_LABELS,
@@ -31,10 +28,11 @@ import {
   useToast,
 } from '@sampledge/ui';
 import { avatarUrl } from '@/components/workspace/helpers';
-import { CropDialog, type CropShape } from '@/components/workspace/profile-card';
+import { CropDialog } from '@/components/workspace/profile-card';
 import { useEngine } from '@/lib/engine';
 import { useMyProfile } from '@/lib/profile';
-import { bannerGradient } from './profile-page';
+import { ProfileCover } from './profile-cover';
+import { useCoverFlow } from './cover-editor';
 import { SocialIcon, socialTint } from './social-icon';
 
 type Tab = 'basics' | 'photos' | 'contact' | 'social' | 'work' | 'education' | 'more' | 'privacy';
@@ -49,15 +47,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'privacy', label: 'Privacy' },
 ];
 
-const BANNER_SHAPE: CropShape = {
-  viewW: 600,
-  viewH: 200,
-  outW: BANNER_WIDTH,
-  outH: BANNER_HEIGHT,
-  maxBytes: MAX_BANNER_BYTES,
-  round: false,
-  title: 'Crop your cover photo',
-};
 
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Date(Date.UTC(2000, i, 1)).toLocaleDateString(undefined, { month: 'long', timeZone: 'UTC' }),
@@ -515,7 +504,6 @@ function PhotosTab({ me, online }: { me: Me; online: boolean }) {
   const [crop, setCrop] = React.useState<{ src: string; kind: 'photo' | 'banner' } | null>(null);
   const [busy, setBusy] = React.useState<'photo' | 'banner' | null>(null);
   const photoRef = React.useRef<HTMLInputElement>(null);
-  const bannerRef = React.useRef<HTMLInputElement>(null);
   const pick = (kind: 'photo' | 'banner') => (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
@@ -536,28 +524,43 @@ function PhotosTab({ me, online }: { me: Me; online: boolean }) {
     }
   };
   const banner = avatarUrl(p.bannerUrl);
+  const cover = useCoverFlow(me);
   return (
     <div className="flex flex-col gap-4">
       <div>
         <p className="text-label text-text">Cover photo</p>
-        <div
-          className="relative mt-2 h-36 overflow-hidden rounded-2xl border border-border"
-          style={banner ? undefined : { background: bannerGradient(p.displayName + p.userId) }}
+        <p className="text-meta text-text-muted">
+          Your whole picture is kept. Fill the width or show all of it, drag to reposition and zoom.
+        </p>
+        <ProfileCover
+          url={banner}
+          framing={p.bannerFraming}
+          seed={p.displayName + p.userId}
+          className="mt-2 rounded-2xl border border-border"
+          rounded={false}
+          testId="editor-cover"
         >
-          {banner ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={banner} alt="Your cover photo" className="size-full object-cover" />
-          ) : null}
           <div className="absolute bottom-2 right-2 flex gap-2">
             <Button
               size="sm"
               variant="secondary"
               disabled={!online}
-              loading={busy === 'banner'}
-              onClick={() => bannerRef.current?.click()}
+              onClick={cover.pick}
+              data-testid="editor-cover-change"
             >
               <ImagePlus /> {banner ? 'Change cover' : 'Add cover photo'}
             </Button>
+            {banner ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!online}
+                onClick={cover.reframe}
+                data-testid="editor-cover-reframe"
+              >
+                <Move /> Reposition
+              </Button>
+            ) : null}
             {banner ? (
               <Button
                 size="sm"
@@ -570,16 +573,8 @@ function PhotosTab({ me, online }: { me: Me; online: boolean }) {
               </Button>
             ) : null}
           </div>
-        </div>
-        <input
-          ref={bannerRef}
-          type="file"
-          accept="image/*"
-          className="sr-only"
-          aria-label="Choose a cover photo"
-          tabIndex={-1}
-          onChange={pick('banner')}
-        />
+        </ProfileCover>
+        {cover.element}
       </div>
       <div className="flex items-center gap-4">
         <Avatar
@@ -625,7 +620,7 @@ function PhotosTab({ me, online }: { me: Me; online: boolean }) {
       </div>
       <CropDialog
         src={crop?.src ?? null}
-        shape={crop?.kind === 'banner' ? BANNER_SHAPE : undefined}
+        shape={undefined}
         onClose={() => {
           if (crop) URL.revokeObjectURL(crop.src);
           setCrop(null);

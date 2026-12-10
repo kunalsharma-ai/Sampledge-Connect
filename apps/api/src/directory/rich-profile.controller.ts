@@ -1,8 +1,15 @@
-import { Body, Controller, Delete, Get, Param, Patch, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Put, Query, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import {
+  COVER_UPLOAD_MAX_BYTES,
   ChangeEmailRequestSchema,
+  DEFAULT_COVER_FRAMING,
+  LEGACY_COVER_SIZE,
+  imageDimensions,
+  parseCoverFraming,
+  type CoverInfo,
   DEFAULT_PROFILE_PRIVACY,
   DEFAULT_PROFILE_VISIBILITY,
   EMPTY_PROFILE_SECTIONS,
@@ -22,6 +29,7 @@ import {
   type SocialAccount,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
+import { readRawBody } from '../common/raw-body.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -43,6 +51,16 @@ export function sniffImage(b: Buffer): UserAvatarDoc['mimeType'] | null {
   )
     return 'image/webp';
   return null;
+}
+
+/** The cover's framing and size for a user with a cover (null without one). */
+export function coverInfo(user: Pick<UserDoc, 'bannerKey' | 'bannerFraming' | 'bannerSize'>): CoverInfo | null {
+  if (!user.bannerKey) return null;
+  return {
+    ...DEFAULT_COVER_FRAMING,
+    ...(user.bannerFraming ?? {}),
+    ...(user.bannerSize ?? LEGACY_COVER_SIZE),
+  };
 }
 
 /** Whether a viewer in the given relation may see a part with this audience. */
@@ -154,6 +172,7 @@ export class RichProfileController {
       avatarUrl: canPhoto ? avatarUrl : null,
       bannerUrl:
         can('banner') && user.bannerKey ? `/v1/avatars/${user.tenantId}/${user.bannerKey}` : null,
+      bannerFraming: can('banner') ? coverInfo(user) : null,
       headline: can('about') ? headline : null,
       bio: can('about') ? bio : null,
       mood: rel.blocked ? null : (user.mood ?? null),
@@ -181,6 +200,18 @@ export class RichProfileController {
       blockedByMe: !!rel.blockedByMe,
       privateAccount: !!net?.privacy.privateAccount,
     };
+  }
+
+  /** Posts, followers, following and connections (SampConnect Network profiles). */
+  private async stats(ctx: TenantContext, userId: string) {
+    const [counts, posts] = await Promise.all([
+      this.network.counts(userId),
+      this.db
+        .for(ctx.tenantId)
+        .posts.countDocuments({ authorId: userId, status: 'published' })
+        .catch(() => 0),
+    ]);
+    return { ...counts, posts };
   }
 
   /** Profile sections, each withheld (empty) when its privacy part is hidden from the viewer. */
@@ -230,9 +261,11 @@ export class RichProfileController {
         targetId: id,
       }));
     const profile = await this.build(ctx, user, net, { ...rel, privateLocked });
-    if (!network || rel.self) return profile;
+    if (!network) return profile;
+    const stats = profile.limited && !profile.privateAccount ? null : await this.stats(ctx, id);
+    if (rel.self) return { ...profile, stats };
     const d = (await this.network.degrees(ctx.userId, [id])).get(id);
-    return { ...profile, degree: d?.degree ?? null, mutualConnections: d?.mutual ?? 0 };
+    return { ...profile, stats, degree: d?.degree ?? null, mutualConnections: d?.mutual ?? 0 };
   }
 
   @Get('me/profile/full')
@@ -245,6 +278,7 @@ export class RichProfileController {
     });
     return {
       ...profile,
+      stats: net ? await this.stats(ctx, ctx.userId) : null,
       privacy: { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) },
       visibility: { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) },
     };
@@ -281,6 +315,11 @@ export class RichProfileController {
     }
     for (const k of Object.keys(EMPTY_PROFILE_SECTIONS) as (keyof ProfileSections)[])
       if (req[k] !== undefined) $set[`profileSections.${k}`] = req[k];
+    if (req.bannerFraming !== undefined) {
+      if (!user.bannerKey)
+        throw new AppError('VALIDATION_FAILED', 'Add a cover photo before framing it');
+      $set.bannerFraming = req.bannerFraming;
+    }
     if (req.privacy)
       $set.profilePrivacy = {
         ...DEFAULT_PROFILE_PRIVACY,
@@ -308,14 +347,41 @@ export class RichProfileController {
     return this.mine(ctx);
   }
 
+  /** Older form: a cover photo as a PNG, JPEG or WebP data URL in JSON (small pictures). */
   @Put('me/banner')
   async setBanner(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<MyRichProfile> {
     const { image } = parse(SetBannerRequestSchema, body);
     const data = Buffer.from(image.slice(image.indexOf(',') + 1), 'base64');
     if (data.length > MAX_BANNER_BYTES)
       throw new AppError('VALIDATION_FAILED', 'The cover photo must be 600 KB or smaller');
+    return this.storeBanner(ctx, data, null);
+  }
+
+  /**
+   * The whole cover picture as the raw body (image/png, image/jpeg or image/webp, up to 2.5 MB;
+   * apps shrink it to 2400 px first), with its framing in the query (x, y, zoom, fit). Nothing is
+   * cropped away: people can reframe it later or show the whole picture.
+   */
+  @Put('me/banner/image')
+  async uploadBanner(
+    @Ctx() ctx: TenantContext,
+    @Req() req: Request,
+    @Query() query: Record<string, unknown>,
+  ): Promise<MyRichProfile> {
+    const data = await readRawBody(req, COVER_UPLOAD_MAX_BYTES);
+    return this.storeBanner(ctx, data, parseCoverFraming(query));
+  }
+
+  private async storeBanner(
+    ctx: TenantContext,
+    data: Buffer,
+    framing: import('@sampledge/contracts').CoverFraming | null,
+  ): Promise<MyRichProfile> {
     const mimeType = sniffImage(data);
     if (!mimeType) throw new AppError('VALIDATION_FAILED', 'Use a PNG, JPEG or WebP image');
+    const size = imageDimensions(data);
+    if (size && (size.width < 200 || size.height < 60))
+      throw new AppError('VALIDATION_FAILED', 'That picture is too small for a cover photo');
     const t = this.db.for(ctx.tenantId);
     const key = randomBytes(16).toString('hex');
     await t.user_avatars.insertOne({
@@ -327,7 +393,16 @@ export class RichProfileController {
       createdAt: new Date(),
     });
     const prev = await t.users.findOne({ _id: ctx.userId }, { projection: { bannerKey: 1 } });
-    await t.users.updateOne({ _id: ctx.userId }, { $set: { bannerKey: key } });
+    await t.users.updateOne(
+      { _id: ctx.userId },
+      {
+        $set: {
+          bannerKey: key,
+          bannerFraming: framing ?? DEFAULT_COVER_FRAMING,
+          bannerSize: size,
+        },
+      },
+    );
     if (prev?.bannerKey) await t.user_avatars.deleteMany({ _id: prev.bannerKey });
     await this.changed(ctx, await this.inNetwork(ctx), ['banner']);
     return this.mine(ctx);
@@ -338,7 +413,10 @@ export class RichProfileController {
     const t = this.db.for(ctx.tenantId);
     const prev = await t.users.findOne({ _id: ctx.userId }, { projection: { bannerKey: 1 } });
     if (prev?.bannerKey) {
-      await t.users.updateOne({ _id: ctx.userId }, { $set: { bannerKey: null } });
+      await t.users.updateOne(
+        { _id: ctx.userId },
+        { $set: { bannerKey: null, bannerFraming: null, bannerSize: null } },
+      );
       await t.user_avatars.deleteMany({ _id: prev.bannerKey });
       await this.changed(ctx, await this.inNetwork(ctx), ['banner']);
     }

@@ -117,6 +117,7 @@ import {
 } from '@/lib/ai';
 import { aiSuggestionId, resolveDueHint } from '@sampledge/contracts';
 import type {
+  CallMedia,
   Conversation,
   Meeting,
   ForwardedSnapshot,
@@ -576,6 +577,27 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }
   };
 
+  /** Voice or video call someone from their profile (your DM with them, created if needed). */
+  const callPerson = async (userId: string, media: CallMedia) => {
+    let conv = conversations?.find(
+      (c) => c.kind === 'dm' && c.memberIds.includes(userId) && c.memberIds.includes(me),
+    );
+    try {
+      if (!conv) {
+        conv = await apiRequest<Conversation>('POST', '/v1/conversations', {
+          token: await getAccessToken(),
+          body: { kind: 'dm', memberIds: [userId] },
+        });
+        await db.conversations.put(conv);
+        void engine.syncNow();
+      }
+      openConversation(conv.conversationId);
+      await callsRef.current.start(conv.conversationId, media);
+    } catch {
+      toast({ title: 'Calling needs a connection', tone: 'danger' });
+    }
+  };
+
   const openNetwork = async () => {
     try {
       await enterNetwork();
@@ -700,7 +722,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }));
 
   return (
-    <ProfileViewerProvider onMessage={(id) => void messagePerson(id)}>
+    <ProfileViewerProvider
+      onMessage={(id) => void messagePerson(id)}
+      onCall={(id, media) => void callPerson(id, media)}
+      onOpenStatus={
+        network
+          ? (id) => {
+              setModule('network-home');
+              openStatus({ authorId: id });
+            }
+          : undefined
+      }
+      onShareProfile={() => setModule('scan-profile')}
+    >
       <AiContext.Provider value={ai}>
         <AiTaskContext.Provider value={aiTasks}>
           <div className="flex h-dvh overflow-hidden">

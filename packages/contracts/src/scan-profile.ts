@@ -1131,6 +1131,8 @@ export interface PublicCard {
   displayName: string;
   avatarUrl: string | null;
   bannerUrl: string | null;
+  /** How to frame the cover (see profile-cover.ts); null with no cover. */
+  bannerFraming?: import('./profile-cover.js').CoverInfo | null;
   headline: string | null;
   title: string | null;
   organizationName: string | null;
