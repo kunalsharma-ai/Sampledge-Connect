@@ -112,7 +112,9 @@ function Suggestions() {
           key={r.person.userId}
           person={r.person}
           divider={i > 0}
-          tags={<DegreeTags degree={r.relationship.degree} mutual={r.relationship.mutualConnections} />}
+          tags={
+            <DegreeTags degree={r.relationship.degree} mutual={r.relationship.mutualConnections} />
+          }
           actions={<Ionicons name="chevron-forward" size={16} color={theme.colors.textSubtle} />}
         />
       ))}

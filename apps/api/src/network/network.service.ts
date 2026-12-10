@@ -717,7 +717,10 @@ export class NetworkService {
       if (!skip.has(r.otherUserId)) counts.set(r.otherUserId, (counts.get(r.otherUserId) ?? 0) + 1);
     const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30);
     const people = await net.network_profiles
-      .find({ userId: { $in: top.map(([id]) => id) }, suspendedAt: { $not: { $type: 'date' } } } as never)
+      .find({
+        userId: { $in: top.map(([id]) => id) },
+        suspendedAt: { $not: { $type: 'date' } },
+      } as never)
       .toArray();
     const order = new Map(top.map(([id], i) => [id, i]));
     people.sort((a, b) => order.get(a.userId)! - order.get(b.userId)!);

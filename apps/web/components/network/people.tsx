@@ -192,13 +192,7 @@ function FindPeople({ onMessage }: { onMessage: (userId: string) => void }) {
 const DEGREE = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
 
 /** LinkedIn-style distance: 1st (connected), 2nd (via a connection), 3rd (one step further). */
-export function DegreeBadge({
-  degree,
-  mutual,
-}: {
-  degree?: 1 | 2 | 3 | null;
-  mutual?: number;
-}) {
+export function DegreeBadge({ degree, mutual }: { degree?: 1 | 2 | 3 | null; mutual?: number }) {
   if (!degree) return null;
   return (
     <>
