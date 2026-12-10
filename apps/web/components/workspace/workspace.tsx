@@ -79,6 +79,9 @@ import { GreetingComposerDialog } from './greetings';
 import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
 import { MeetingReminderToast, MeetingsScreen, NewMeetingDialog } from './meetings';
 import { RecordingsScreen } from './recordings-screen';
+import { CallsScreen } from './calls-screen';
+import { useMissedCalls } from '@/lib/call-log';
+import { useCalls } from '@/lib/calls';
 import { ClientInboxScreen } from './inbox/inbox-screen';
 import { AiScreen } from './ai-screen';
 import { AiSummaryCard } from './ai-summary-card';
@@ -190,6 +193,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const unread = useUnreadCounts(me);
   const [module, setModule] = React.useState<ModuleId>(network ? 'network-home' : 'home');
   const [requestCount, setRequestCount] = React.useState(0);
+  const missedCalls = useMissedCalls();
+  const callsCtx = useCalls();
+  const callLive = !!callsCtx.inCall;
   const platformRole = usePlatformRole(!network);
   const orgModules = React.useMemo(
     () => MODULES.filter((m) => !m.platformOnly || !!platformRole),
@@ -651,6 +657,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
               modules={network ? NETWORK_MODULES : orgModules}
               spaceSwitcher={<SpaceSwitcher expanded={railExpanded} />}
               networkBadge={requestCount}
+            missedCalls={missedCalls.count}
+            inCall={callLive}
             />
             {network ? <NetworkRequestCount onCount={setRequestCount} /> : null}
 
@@ -726,6 +734,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     onOpenConversation={openConversation}
                     focus={focusMeeting}
                   />
+          ) : module === 'calls' ? (
+            <CallsScreen
+              onOpenConversation={openConversation}
+              onSeen={missedCalls.markSeen}
+              missedCount={missedCalls.count}
+            />
                 ) : module === 'recordings' ? (
                   <RecordingsScreen
                     me={me}
@@ -1390,6 +1404,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
               onSelect={selectModule}
               unreadTotal={unreadTotal}
               notificationCount={notifications.unreadCount}
+            missedCalls={missedCalls.count}
               isAdmin={isAdmin}
               platform={!!platformRole}
             />
@@ -1543,14 +1558,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   );
 }
 
-const MOBILE: ModuleId[] = ['messages', 'tasks', 'meetings', 'notifications'];
-const MOBILE_NETWORK: ModuleId[] = [
-  'network-home',
-  'messages',
-  'people',
-  'communities',
-  'notifications',
-];
+const MOBILE: ModuleId[] = ['messages', 'calls', 'meetings', 'notifications'];
+const MOBILE_NETWORK: ModuleId[] = ['network-home', 'messages', 'calls', 'people'];
 
 /** Phone layout: four main tabs and a More sheet with every other module (admin ones too). */
 function MobileNav({
@@ -1559,6 +1568,7 @@ function MobileNav({
   onSelect,
   unreadTotal,
   notificationCount,
+  missedCalls,
   isAdmin,
   platform,
 }: {
@@ -1567,6 +1577,7 @@ function MobileNav({
   onSelect: (m: ModuleId) => void;
   unreadTotal: number;
   notificationCount: number;
+  missedCalls: number;
   isAdmin: boolean;
   platform: boolean;
 }) {
@@ -1637,6 +1648,11 @@ function MobileNav({
               {m.label.split(' ')[0]}
               {id === 'messages' && unreadTotal > 0 ? (
                 <span className="absolute right-[calc(50%-18px)] top-2 size-2 rounded-full bg-accent" />
+              ) : null}
+              {id === 'calls' && missedCalls > 0 ? (
+                <span className="absolute left-[calc(50%+4px)] top-1.5 min-w-4 animate-pulse rounded-full bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-white">
+                  {missedCalls > 99 ? '99+' : missedCalls}
+                </span>
               ) : null}
               {id === 'notifications' && notificationCount > 0 ? (
                 <span className="absolute left-[calc(50%+4px)] top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">

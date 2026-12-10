@@ -41,6 +41,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { RecordingsService } from '../recordings/recordings.service.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { TranscriptsService } from '../ai/transcripts.service.js';
+import { CallLogService } from './call-log.service.js';
 import {
   LiveKitClient,
   egressFinished,
@@ -128,6 +129,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     private readonly recordings: RecordingsService,
     private readonly settings: IntegrationSettingsService,
     private readonly transcripts: TranscriptsService,
+    private readonly callLog: CallLogService,
   ) {
     // Hot reload: a saved change (on any API node) drops the old clients.
     this.stopListening = settings.onChange('livekit', () => this.clients.clear());
@@ -510,6 +512,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
 
     const dto = toCall(doc);
     this.realtime.toConversation(ctx.tenantId, conversationId, 'call:updated', dto);
+    this.callLog.callChanged(doc);
     const invitees = doc.participants.filter((p) => p.state === 'ringing').map((p) => p.userId);
     for (const userId of invitees)
       this.realtime.toUser(ctx.tenantId, userId, 'call:ringing', {
@@ -831,6 +834,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         'call:updated',
         toCall(updated),
       );
+      this.callLog.callChanged(updated);
     }
     await this.maybeFinish(call.tenantId, current);
   }
@@ -1087,8 +1091,10 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         { returnDocument: 'after' },
       );
     }
-    if (updated)
+    if (updated) {
       this.realtime.toConversation(tenantId, call.conversationId, 'call:updated', toCall(updated));
+      this.callLog.callChanged(updated);
+    }
     return updated;
   }
 
@@ -1145,6 +1151,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     );
     if (!ended) return null; // another path finished it first
     this.realtime.toConversation(tenantId, ended.conversationId, 'call:ended', toCall(ended));
+    this.callLog.callChanged(ended);
     if (ended.messageId) {
       const meta = this.systemMetadata(ended);
       const media = ended.media === 'video' ? 'video' : 'voice';

@@ -427,6 +427,18 @@ export interface CallDoc extends TenantOwned {
   lobby?: CallLobbyDoc[];
   /** External guests admitted to (or denied from) this call. */
   guests?: CallGuestDoc[];
+  /** People who removed this call from their own call history. */
+  hiddenFor?: string[];
+}
+
+/** Call history bookkeeping per person (docs/call-history.md). */
+export interface CallLogStateDoc extends TenantOwned {
+  userId: string;
+  /** Last time they opened Calls; missed calls after it count toward the badge. */
+  seenAt: Date | null;
+  /** "Clear call log": calls started before this are hidden for them. */
+  clearedAt: Date | null;
+  updatedAt: Date;
 }
 
 export interface CallLobbyDoc {
@@ -1026,6 +1038,7 @@ export interface TenantCollections {
   attachments: AttachmentDoc;
   notifications: NotificationDoc;
   calls: CallDoc;
+  call_log_state: CallLogStateDoc;
   meetings: MeetingDoc;
   meeting_series: MeetingSeriesDoc;
   booking_pages: BookingPageDoc;

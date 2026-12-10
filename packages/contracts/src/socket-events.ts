@@ -3,6 +3,7 @@ import type { ChatThemeId } from './chat-themes.js';
 import type { Appearance } from './appearance.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
 import type { Call, CallRingingEvent } from './calls.js';
+import type { CallLogChangedEvent } from './call-log.js';
 import type { Ack } from './errors.js';
 import type { Meeting, MeetingReminderEvent } from './meetings.js';
 import type { Conversation } from './conversations.js';
@@ -69,6 +70,8 @@ export interface ServerToClientEvents {
   'call:updated': (call: Call) => void;
   /** A call ended; leave the room and stop ringing. */
   'call:ended': (call: Call) => void;
+  /** Your call history changed (a call you're in started/changed/ended, or you opened, removed or cleared Calls on a device). */
+  'calllog:changed': (e: CallLogChangedEvent) => void;
   /** A meeting you're invited to was created, changed, cancelled, or someone RSVP'd. */
   'meeting:upsert': (meeting: Meeting) => void;
   /** A meeting you're attending starts soon. */

@@ -421,6 +421,23 @@ export const FEATURE_HELP = [
     related: ['minutes', 'calls'],
   },
   {
+    id: 'call-history',
+    title: 'Calls (call history)',
+    category: 'meetings',
+    audience: 'everyone',
+    summary: 'Every voice and video call you made, got or missed, with one-tap call back.',
+    what: 'A call log of every SampConnect voice and video call you were part of: incoming, outgoing, missed and declined, one-to-one and group, with time, length, who was in it and any recording.',
+    why: 'You can see at a glance who tried to reach you and call them straight back, like the call log on your phone. Missed calls show as a red badge until you look.',
+    where: { web: 'Calls in the left navigation.', mobile: 'The Calls tab.' },
+    how: [
+      'Open Calls to see your calls, newest first. Missed calls are in red.',
+      'Use All, Missed, Incoming, Outgoing, Video or Voice to filter the list.',
+      'Select the phone or camera button on a call to call back the same person or group.',
+      'Open a call to see who joined, how long it lasted and its recording, or remove it from your log.',
+    ],
+    related: ['calls', 'recordings'],
+  },
+  {
     id: 'minutes',
     title: 'Minutes of meetings',
     category: 'meetings',

@@ -16,6 +16,7 @@ import {
   House,
   Inbox,
   Palette,
+  Phone,
   MessagesSquare,
   Plug,
   Search,
@@ -31,6 +32,7 @@ import {
 export type ModuleId =
   | 'home'
   | 'messages'
+  | 'calls'
   | 'channels'
   | 'projects'
   | 'client-inbox'
@@ -67,6 +69,8 @@ export interface ModuleDef {
   adminOnly?: boolean;
   /** Only platform admins (the super admin console). */
   platformOnly?: boolean;
+  /** Drawn as a coloured, eye-catching entry (Calls). */
+  highlight?: boolean;
 }
 
 /** The navigation modules from the product spec, honestly flagged. */
@@ -75,6 +79,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
   { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true },
+  { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
   { id: 'network', label: 'SampConnect Network', icon: Globe, built: true },
   { id: 'channels', label: 'Teams & Channels', icon: Hash, built: true },
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
@@ -103,6 +108,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
   { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true },
+  { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'notifications', label: 'Notifications', icon: Bell, built: true },

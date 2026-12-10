@@ -191,6 +191,7 @@ export class TenantDb {
       scan_cards: c('scan_cards'),
       scan_events: c('scan_events'),
       scan_saved: c('scan_saved'),
+      call_log_state: c('call_log_state'),
       message_receipts: c('message_receipts'),
       devices: c('devices'),
       sync_checkpoints: c('sync_checkpoints'),

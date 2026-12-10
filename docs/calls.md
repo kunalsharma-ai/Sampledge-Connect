@@ -1,6 +1,7 @@
 # Voice and video calls
 
 > Calls can also run on your own Jitsi Meet server, branded as SampConnect: see [jitsi.md](jitsi.md).
+> Every call you make, get or miss is listed in Calls (call history): see [call-history.md](call-history.md).
 
 Calls run entirely on infrastructure you host. There is no third-party media, signalling, STUN or TURN service.
 

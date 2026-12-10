@@ -24,6 +24,8 @@ export function NavRail({
   modules: override,
   spaceSwitcher,
   networkBadge = 0,
+  missedCalls = 0,
+  inCall = false,
 }: {
   active: ModuleId;
   onSelect: (m: ModuleId) => void;
@@ -43,6 +45,10 @@ export function NavRail({
   spaceSwitcher?: React.ReactNode;
   /** Requests waiting in the network (shown on its entry). */
   networkBadge?: number;
+  /** Missed calls since Calls was last opened (red badge on Calls). */
+  missedCalls?: number;
+  /** A call is live right now (Calls glows green). */
+  inCall?: boolean;
 }) {
   const modules = (override ?? MODULES).filter((m) => !m.adminOnly || isAdmin);
   return (
@@ -79,7 +85,10 @@ export function NavRail({
                   ? notificationCount
                   : m.id === 'network' || m.id === 'people'
                     ? networkBadge
-                    : 0;
+                    : m.id === 'calls'
+                      ? missedCalls
+                      : 0;
+            const alert = m.id === 'calls' && count > 0;
             const item = (
               <button
                 onClick={() => onSelect(m.id)}
@@ -98,20 +107,58 @@ export function NavRail({
                     transition={tokens.spring.gentle}
                   />
                 ) : null}
-                <Icon
-                  className={cn(
-                    'size-[18px] shrink-0',
-                    isActive && 'text-accent',
-                    !m.built && 'opacity-60',
-                  )}
-                />
+                {m.highlight ? (
+                  <span
+                    className={cn(
+                      'relative -ml-1 flex size-[26px] shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm transition-transform group-hover:scale-110',
+                      alert ? 'from-rose-500 to-red-600' : 'from-emerald-400 to-teal-600',
+                    )}
+                  >
+                    {alert || inCall ? (
+                      <span
+                        aria-hidden
+                        className={cn(
+                          'absolute inset-0 animate-ping rounded-lg opacity-40',
+                          alert ? 'bg-rose-500' : 'bg-emerald-400',
+                        )}
+                      />
+                    ) : null}
+                    <Icon className="relative size-[15px]" />
+                  </span>
+                ) : (
+                  <Icon
+                    className={cn(
+                      'size-[18px] shrink-0',
+                      isActive && 'text-accent',
+                      !m.built && 'opacity-60',
+                    )}
+                  />
+                )}
                 {expanded ? (
                   <>
-                    <span className={cn('flex-1 truncate text-left', !m.built && 'opacity-70')}>
+                    <span
+                      className={cn(
+                        'flex-1 truncate text-left',
+                        !m.built && 'opacity-70',
+                        m.highlight && 'font-semibold',
+                        alert && 'text-danger',
+                      )}
+                    >
                       {m.label}
                     </span>
+                    {m.highlight && inCall && !alert ? (
+                      <span className="rounded-full bg-success px-1.5 text-[10px] font-semibold uppercase text-white">
+                        Live
+                      </span>
+                    ) : null}
                     {count > 0 ? (
-                      <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-fg">
+                      <span
+                        aria-label={alert ? `${count} missed calls` : undefined}
+                        className={cn(
+                          'rounded-full px-1.5 text-[11px] font-semibold',
+                          alert ? 'bg-danger text-white' : 'bg-accent text-accent-fg',
+                        )}
+                      >
                         {count > 99 ? '99+' : count}
                       </span>
                     ) : !m.built ? (
@@ -121,7 +168,16 @@ export function NavRail({
                     ) : null}
                   </>
                 ) : count > 0 ? (
-                  <span className="absolute right-2 top-2 size-2 rounded-full bg-accent" />
+                  <span
+                    className={cn(
+                      'absolute right-2 top-2 rounded-full',
+                      alert
+                        ? 'min-w-4 bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-white'
+                        : 'size-2 bg-accent',
+                    )}
+                  >
+                    {alert ? (count > 9 ? '9+' : count) : null}
+                  </span>
                 ) : null}
               </button>
             );

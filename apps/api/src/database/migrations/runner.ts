@@ -33,6 +33,7 @@ import { followRequestsMigration } from './066-follow-requests.js';
 import { scanProfileMigration } from './070-scan-profile.js';
 import { privateProjectsMigration } from './061-private-projects.js';
 import { normalizeEmailsMigration } from './063-normalize-emails.js';
+import { callLogMigration } from './065-call-log.js';
 
 export interface Migration {
   id: string;
@@ -75,6 +76,7 @@ export const MIGRATIONS: Migration[] = [
   scanProfileMigration,
   privateProjectsMigration,
   normalizeEmailsMigration,
+  callLogMigration,
 ];
 
 /**

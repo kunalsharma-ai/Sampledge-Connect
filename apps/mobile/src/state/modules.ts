@@ -29,6 +29,14 @@ export const MODULES: ModuleEntry[] = [
     summary: 'Direct and group conversations, offline-first.',
   },
   {
+    key: 'calls',
+    title: 'Calls',
+    icon: 'call-outline',
+    status: 'available',
+    href: '/calls',
+    summary: 'Every voice and video call you made, got or missed, with one-tap call back.',
+  },
+  {
     key: 'channels',
     title: 'Teams & Channels',
     icon: 'people-outline',

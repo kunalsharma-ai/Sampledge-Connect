@@ -1,4 +1,7 @@
 import {
+  type CallLogEntry,
+  type CallLogFilter,
+  type CallLogPage,
   effectiveStatus,
   type UserStatus,
   type DndSchedule,
@@ -230,6 +233,10 @@ const INBOX_PREFIX = 'inbox:';
 const inboxKey = (path: string) => `${INBOX_PREFIX}${path}`;
 const inboxDetailPath = (id: string) => `/v1/inbox/conversations/${encodeURIComponent(id)}`;
 
+const CALL_LOG_CACHE = 'calllog.all';
+const CALL_LOG_MISSED = 'calllog.missed';
+const CALL_LOG_SEEN_PENDING = 'calllog.seenPending';
+
 export class ConnectEngine {
   readonly events = new Emitter<{
     state: EngineState;
@@ -292,6 +299,11 @@ export class ConnectEngine {
     inbox: { conversationId: string | null };
     /** Help center questions changed (here, on another device, or by an admin or support). */
     support: { queryId: string | null };
+    /**
+     * Call history changed (a call you're in, or Calls opened, removed or cleared on any of
+     * your devices). `missedUnseen` is the badge.
+     */
+    callLog: { missedUnseen: number };
   }>();
   private readonly outbox: OutboxProcessor;
   /** Call signalling (live calls, ringing, the call you are in). */
@@ -430,6 +442,19 @@ export class ConnectEngine {
         ),
         this.realtime.events.on('platform', (e) => this.events.emit('platform', e)),
         this.realtime.events.on('support', (e) => void this.refreshSupport(e.queryId)),
+        this.realtime.events.on('callLog', (e) => {
+          if (typeof e.missedUnseen === 'number') void this.setMissedCalls(e.missedUnseen);
+          else void this.refreshMissedCalls();
+        }),
+        this.realtime.events.on('state', (s) => {
+          if (s !== 'connected') return;
+          // Calls opened while offline: clear the badge everywhere now; then re-read it.
+          void this.store
+            .getSetting(CALL_LOG_SEEN_PENDING)
+            .then((pending) =>
+              pending === '1' ? this.markCallsSeen() : this.refreshMissedCalls(),
+            );
+        }),
         this.realtime.events.on(
           'state',
           (s) => s === 'connected' && this.events.emit('platform', { area: null }),
@@ -2431,6 +2456,78 @@ export class ConnectEngine {
 
   resetIntegration(id: string): Promise<IntegrationView> {
     return this.serverAction(() => this.api.resetIntegration(id));
+  }
+
+  // ---------- call history ("Calls") ----------
+
+  /** Your call log from the server. The first page of "All" is kept for offline viewing. */
+  async callLog(filter: CallLogFilter, before?: string): Promise<CallLogPage> {
+    const page = await this.serverAction(() => this.api.callLog({ filter, before, limit: 40 }));
+    if (!before && filter === 'all') {
+      await this.store.setSetting(CALL_LOG_CACHE, JSON.stringify(page.items));
+    }
+    await this.setMissedCalls(page.missedUnseen, false);
+    return page;
+  }
+
+  /** The call log this phone saw last (offline), or null. */
+  async cachedCallLog(): Promise<CallLogEntry[] | null> {
+    const raw = await this.store.getSetting(CALL_LOG_CACHE);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as CallLogEntry[];
+    } catch {
+      return null;
+    }
+  }
+
+  /** Missed calls since Calls was last opened on any device (the tab badge). */
+  async missedCalls(): Promise<number> {
+    return Number((await this.store.getSetting(CALL_LOG_MISSED)) ?? 0);
+  }
+
+  async refreshMissedCalls(): Promise<void> {
+    if (this.serverActionBlocker()) return;
+    try {
+      const s = await this.api.callLogSummary();
+      await this.setMissedCalls(s.missedUnseen);
+    } catch {
+      // Kept as it was; the next reconnect tries again.
+    }
+  }
+
+  /** Calls was opened: the badge clears here at once and on every device once online. */
+  async markCallsSeen(): Promise<void> {
+    await this.setMissedCalls(0);
+    if (this.serverActionBlocker()) {
+      await this.store.setSetting(CALL_LOG_SEEN_PENDING, '1');
+      return;
+    }
+    try {
+      await this.api.callLogSeen();
+      await this.store.setSetting(CALL_LOG_SEEN_PENDING, '0');
+    } catch {
+      await this.store.setSetting(CALL_LOG_SEEN_PENDING, '1');
+    }
+  }
+
+  /** Takes calls off your own log (everyone else keeps theirs). */
+  async removeCalls(callIds: string[]): Promise<void> {
+    const s = await this.serverAction(() => this.api.callLogRemove(callIds));
+    await this.setMissedCalls(s.missedUnseen);
+  }
+
+  /** Empties your call log on every device. */
+  async clearCallLog(): Promise<void> {
+    await this.serverAction(() => this.api.callLogClear());
+    await this.store.setSetting(CALL_LOG_CACHE, '[]');
+    await this.setMissedCalls(0);
+  }
+
+  private async setMissedCalls(n: number, emit = true): Promise<void> {
+    const before = await this.missedCalls();
+    await this.store.setSetting(CALL_LOG_MISSED, String(Math.max(0, n)));
+    if (emit || before !== n) this.events.emit('callLog', { missedUnseen: n });
   }
 
   private async serverAction<T>(run: () => Promise<T>): Promise<T> {

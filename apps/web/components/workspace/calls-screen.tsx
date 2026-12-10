@@ -1,0 +1,567 @@
+'use client';
+import * as React from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Clapperboard,
+  Info,
+  MessageSquare,
+  Phone,
+  PhoneCall,
+  PhoneIncoming,
+  PhoneMissed,
+  PhoneOff,
+  PhoneOutgoing,
+  Search,
+  Trash2,
+  Users,
+  Video,
+} from 'lucide-react';
+import {
+  callLogLabel,
+  formatCallDuration,
+  type CallLogEntry,
+  type CallLogFilter,
+} from '@sampledge/contracts';
+import { Avatar, Button, Dialog, DialogContent, StateView, Tooltip, cn } from '@sampledge/ui';
+import { useCallLog } from '@/lib/call-log';
+import { useCalls } from '@/lib/calls';
+import { useAuth } from '@/lib/auth';
+import { attachmentUrl } from '@/lib/uploads';
+import { avatarUrl, formatDay, formatTime } from './helpers';
+import { FeatureHelp } from '../feature-help';
+
+const FILTERS: { id: CallLogFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'missed', label: 'Missed' },
+  { id: 'incoming', label: 'Incoming' },
+  { id: 'outgoing', label: 'Outgoing' },
+  { id: 'video', label: 'Video' },
+  { id: 'voice', label: 'Voice' },
+];
+
+const dateTime = new Intl.DateTimeFormat(undefined, {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+/** "Ravi Kumar", or "Bid team" / "Ravi, Mia +2" for group calls. */
+export function callTitle(e: CallLogEntry): string {
+  if (e.group && e.conversationName) return e.conversationName;
+  if (!e.group) return e.people[0]?.displayName ?? 'Unknown';
+  const names = e.people.map((p) => p.displayName.split(' ')[0]);
+  const shown = names.slice(0, 3).join(', ');
+  return e.peopleCount > 3 ? `${shown} +${e.peopleCount - 3}` : shown || 'Group call';
+}
+
+const isRed = (e: CallLogEntry) => e.outcome === 'missed' || e.outcome === 'declined';
+
+function DirectionIcon({ e, className }: { e: CallLogEntry; className?: string }) {
+  const Icon =
+    e.outcome === 'missed'
+      ? PhoneMissed
+      : e.outcome === 'declined'
+        ? PhoneOff
+        : e.outcome === 'ongoing'
+          ? PhoneCall
+          : e.direction === 'outgoing'
+            ? PhoneOutgoing
+            : PhoneIncoming;
+  return (
+    <Icon
+      aria-hidden
+      className={cn(
+        'size-3.5 shrink-0',
+        isRed(e)
+          ? 'text-danger'
+          : e.outcome === 'ongoing'
+            ? 'text-success'
+            : e.outcome === 'unanswered'
+              ? 'text-warning'
+              : 'text-success',
+        className,
+      )}
+    />
+  );
+}
+
+/** One photo, or a small stack of two for group calls. */
+function CallAvatar({ e, size = 'md' }: { e: CallLogEntry; size?: 'md' | 'lg' }) {
+  const [a, b] = e.people;
+  if (!e.group || !b)
+    return <Avatar name={callTitle(e)} src={avatarUrl(a?.avatarUrl)} size={size} />;
+  const box = size === 'lg' ? 'size-14' : 'size-10';
+  return (
+    <span className={cn('relative block shrink-0', box)} aria-hidden>
+      <span className="absolute left-0 top-0">
+        <Avatar name={a!.displayName} src={avatarUrl(a!.avatarUrl)} size="sm" />
+      </span>
+      <span className="absolute bottom-0 right-0 rounded-full ring-2 ring-bg">
+        <Avatar name={b.displayName} src={avatarUrl(b.avatarUrl)} size="sm" />
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Calls: the call history, like the call log on a phone. Every voice and video call you made,
+ * got or missed (both call engines), newest first, with call back, details and recordings.
+ * Opening it clears the missed-calls badge on all of your devices.
+ */
+export function CallsScreen({
+  onOpenConversation,
+  onSeen,
+  missedCount,
+}: {
+  onOpenConversation: (conversationId: string) => void;
+  /** Clears the missed-calls badge (called while this screen is open). */
+  onSeen: () => void;
+  missedCount: number;
+}) {
+  const [filter, setFilter] = React.useState<CallLogFilter>('all');
+  const [query, setQuery] = React.useState('');
+  const [detail, setDetail] = React.useState<CallLogEntry | null>(null);
+  const [confirmClear, setConfirmClear] = React.useState(false);
+  const log = useCallLog(filter);
+  const calls = useCalls();
+  const enabled = calls.config?.enabled !== false;
+
+  // Being on this screen means the missed calls have been seen, also ones arriving now.
+  React.useEffect(() => {
+    if (missedCount > 0 && log.online) onSeen();
+  }, [missedCount, log.online, onSeen]);
+
+  const q = query.trim().toLowerCase();
+  const items = (log.items ?? []).filter(
+    (e) =>
+      !q ||
+      callTitle(e).toLowerCase().includes(q) ||
+      e.people.some((p) => p.displayName.toLowerCase().includes(q)),
+  );
+  const groups: { day: string; items: CallLogEntry[] }[] = [];
+  for (const e of items) {
+    const day = formatDay(e.startedAt);
+    const g = groups.at(-1);
+    if (g?.day === day) g.items.push(e);
+    else groups.push({ day, items: [e] });
+  }
+
+  // Recent people to call in one tap: the latest one-to-one calls, one per person.
+  const quick = React.useMemo(() => {
+    const seen = new Set<string>();
+    const out: CallLogEntry[] = [];
+    for (const e of log.items ?? []) {
+      if (e.group || !e.people[0] || seen.has(e.conversationId)) continue;
+      seen.add(e.conversationId);
+      out.push(e);
+      if (out.length === 8) break;
+    }
+    return out;
+  }, [log.items]);
+
+  const callBack = (e: CallLogEntry, media = e.media) => {
+    const live = calls.live.get(e.conversationId);
+    if (live) return void calls.join(live.callId, { video: media === 'video' });
+    void calls.start(e.conversationId, media);
+  };
+
+  const totalMissed = (log.items ?? []).filter((e) => e.outcome === 'missed').length;
+
+  return (
+    <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
+      <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-sm">
+            <Phone className="size-4" aria-hidden />
+          </span>
+          <h1 className="font-display text-h3 text-text">Calls</h1>
+          <FeatureHelp id="call-history" />
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <label className="relative hidden sm:block">
+            <span className="sr-only">Search calls</span>
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-text-subtle" />
+            <input
+              value={query}
+              onChange={(ev) => setQuery(ev.target.value)}
+              placeholder="Search calls"
+              className="h-8 w-48 rounded-md border border-border bg-surface pl-8 pr-2 text-meta text-text placeholder:text-text-subtle focus:outline-none focus:ring-2 focus:ring-accent"
+            />
+          </label>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!log.items?.length || !log.online}
+            onClick={() => setConfirmClear(true)}
+          >
+            <Trash2 />
+            <span className="hidden sm:inline">Clear call log</span>
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 sm:px-6">
+        {FILTERS.map((f) => (
+          <button
+            key={f.id}
+            role="tab"
+            aria-selected={filter === f.id}
+            onClick={() => setFilter(f.id)}
+            className={cn(
+              'shrink-0 rounded-full border px-3.5 py-1 text-meta font-medium transition-colors',
+              filter === f.id
+                ? f.id === 'missed'
+                  ? 'border-danger bg-danger text-white'
+                  : 'border-accent bg-accent text-accent-fg'
+                : 'border-border bg-surface text-text-muted hover:text-text',
+            )}
+          >
+            {f.label}
+            {f.id === 'missed' && totalMissed > 0 && filter !== 'missed' ? (
+              <span className="ml-1.5 rounded-full bg-danger px-1.5 text-[10px] font-semibold text-white">
+                {totalMissed}
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+
+      {!log.online ? (
+        <p className="border-b border-border bg-warning/10 px-4 py-2 text-meta text-warning sm:px-6">
+          You’re offline. Showing calls from your last connection.
+        </p>
+      ) : !enabled ? (
+        <p className="border-b border-border bg-surface px-4 py-2 text-meta text-text-muted sm:px-6">
+          Calling isn’t set up in this organization yet, so you can’t call back from here.
+        </p>
+      ) : null}
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {log.items === null ? (
+          <StateView state={log.online ? 'loading' : 'offline'} />
+        ) : items.length === 0 ? (
+          <StateView
+            state="empty"
+            title={q ? 'No calls match' : filter === 'missed' ? 'No missed calls' : 'No calls yet'}
+            description="Voice and video calls you make, get or miss in SampConnect show up here, so you can call anyone back in one tap."
+          />
+        ) : (
+          <div className="mx-auto max-w-3xl px-2 py-3 sm:px-4">
+            {filter === 'all' && !q && quick.length > 1 ? (
+              <section aria-label="Call again" className="mb-4 px-3">
+                <h2 className="pb-2 text-overline uppercase text-text-subtle">Call again</h2>
+                <div className="flex gap-3 overflow-x-auto pb-1">
+                  {quick.map((e) => (
+                    <div
+                      key={e.conversationId}
+                      className="group flex w-[72px] shrink-0 flex-col items-center gap-1.5"
+                    >
+                      <button
+                        onClick={() => callBack(e, 'audio')}
+                        disabled={!enabled}
+                        aria-label={`Voice call ${callTitle(e)}`}
+                        className="relative rounded-full ring-2 ring-transparent transition group-hover:ring-success disabled:opacity-60"
+                      >
+                        <CallAvatar e={e} size="lg" />
+                        <span className="absolute -bottom-0.5 -right-0.5 flex size-6 items-center justify-center rounded-full border-2 border-bg bg-success text-white">
+                          <Phone className="size-3" />
+                        </span>
+                      </button>
+                      <span className="w-full truncate text-center text-meta text-text">
+                        {callTitle(e).split(' ')[0]}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {groups.map((g) => (
+              <section key={g.day} className="mb-3">
+                <h2 className="px-3 pb-1 pt-2 text-overline uppercase text-text-subtle">{g.day}</h2>
+                <ul className="flex flex-col gap-0.5">
+                  <AnimatePresence initial={false}>
+                    {g.items.map((e) => (
+                      <motion.li
+                        key={e.callId}
+                        layout
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, height: 0 }}
+                      >
+                        <CallRow
+                          e={e}
+                          canCall={enabled && log.online}
+                          onOpen={() => setDetail(e)}
+                          onCall={() => callBack(e)}
+                        />
+                      </motion.li>
+                    ))}
+                  </AnimatePresence>
+                </ul>
+              </section>
+            ))}
+            {log.next ? (
+              <div className="flex justify-center py-3">
+                <Button variant="secondary" size="sm" onClick={() => void log.loadMore()}>
+                  Show older calls
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      <CallDetailDialog
+        entry={detail}
+        canCall={enabled && log.online}
+        onClose={() => setDetail(null)}
+        onCall={(media) => {
+          if (detail) callBack(detail, media);
+          setDetail(null);
+        }}
+        onMessage={() => {
+          if (detail) onOpenConversation(detail.conversationId);
+          setDetail(null);
+        }}
+        onRemove={() => {
+          if (detail) void log.remove([detail.callId]);
+          setDetail(null);
+        }}
+      />
+
+      <Dialog open={confirmClear} onOpenChange={setConfirmClear}>
+        <DialogContent
+          title="Clear call log?"
+          description="Every call is removed from your call history on all of your devices. Other people keep theirs, and recordings are not deleted."
+        >
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setConfirmClear(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setConfirmClear(false);
+                void log.clear();
+              }}
+            >
+              Clear call log
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </main>
+  );
+}
+
+function CallRow({
+  e,
+  canCall,
+  onOpen,
+  onCall,
+}: {
+  e: CallLogEntry;
+  canCall: boolean;
+  onOpen: () => void;
+  onCall: () => void;
+}) {
+  const MediaIcon = e.media === 'video' ? Video : Phone;
+  const title = callTitle(e);
+  return (
+    <div
+      className={cn(
+        'group relative flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-surface-raised',
+        e.outcome === 'ongoing' && 'bg-success/10',
+      )}
+    >
+      <button
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        aria-label={`${title}, ${callLogLabel(e)} ${e.media === 'video' ? 'video' : 'voice'} call, ${formatTime(e.startedAt)}. Details`}
+      >
+        <CallAvatar e={e} />
+        <span className="min-w-0 flex-1">
+          <span
+            className={cn(
+              'flex items-center gap-1.5 truncate text-label font-semibold',
+              isRed(e) ? 'text-danger' : 'text-text',
+            )}
+          >
+            <span className="truncate">{title}</span>
+            {e.group ? <Users className="size-3.5 shrink-0 text-text-subtle" aria-hidden /> : null}
+          </span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-meta text-text-muted">
+            <DirectionIcon e={e} />
+            <span>{callLogLabel(e)}</span>
+            <span aria-hidden>·</span>
+            <MediaIcon className="size-3.5" aria-hidden />
+            <span>{e.media === 'video' ? 'Video' : 'Voice'}</span>
+            {e.durationSec != null ? (
+              <>
+                <span aria-hidden>·</span>
+                <span>{formatCallDuration(e.durationSec)}</span>
+              </>
+            ) : null}
+            {e.recordings.length ? (
+              <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-accent-soft px-1.5 text-[11px] text-text">
+                <Clapperboard className="size-3" aria-hidden />
+                Recorded
+              </span>
+            ) : null}
+          </span>
+        </span>
+        <span className="shrink-0 text-meta text-text-subtle">{formatTime(e.startedAt)}</span>
+      </button>
+      <Tooltip
+        content={
+          e.outcome === 'ongoing' ? 'Join call' : e.media === 'video' ? 'Video call' : 'Voice call'
+        }
+      >
+        <button
+          onClick={onCall}
+          disabled={!canCall}
+          aria-label={`${e.outcome === 'ongoing' ? 'Join' : 'Call back'} ${title}`}
+          className={cn(
+            'flex size-9 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40',
+            e.outcome === 'ongoing'
+              ? 'bg-success text-white shadow-md'
+              : 'text-success hover:bg-success/15',
+          )}
+        >
+          <MediaIcon className="size-[18px]" />
+        </button>
+      </Tooltip>
+      <Tooltip content="Call info">
+        <button
+          onClick={onOpen}
+          aria-label={`Call info, ${title}`}
+          className="hidden size-8 shrink-0 items-center justify-center rounded-full text-text-subtle hover:bg-surface hover:text-text sm:flex"
+        >
+          <Info className="size-4" />
+        </button>
+      </Tooltip>
+    </div>
+  );
+}
+
+const STATE_LABEL: Record<string, string> = {
+  joined: 'In the call',
+  left: 'Joined',
+  missed: 'Missed',
+  declined: 'Declined',
+  ringing: 'Ringing',
+};
+
+function CallDetailDialog({
+  entry: e,
+  canCall,
+  onClose,
+  onCall,
+  onMessage,
+  onRemove,
+}: {
+  entry: CallLogEntry | null;
+  canCall: boolean;
+  onClose: () => void;
+  onCall: (media: 'audio' | 'video') => void;
+  onMessage: () => void;
+  onRemove: () => void;
+}) {
+  const { getAccessToken } = useAuth();
+  const play = async (recordingId: string) => {
+    const url = await attachmentUrl(recordingId, getAccessToken);
+    window.open(url, '_blank', 'noopener');
+  };
+  return (
+    <Dialog open={!!e} onOpenChange={(o) => !o && onClose()}>
+      {e ? (
+        <DialogContent title="Call info" description={dateTime.format(new Date(e.startedAt))}>
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center gap-3">
+              <CallAvatar e={e} size="lg" />
+              <div className="min-w-0">
+                <p className="truncate font-display text-h3 text-text">{callTitle(e)}</p>
+                <p className="flex items-center gap-1.5 text-meta text-text-muted">
+                  <DirectionIcon e={e} />
+                  {callLogLabel(e)} {e.media === 'video' ? 'video' : 'voice'} call
+                  {e.durationSec != null ? ` · ${formatCallDuration(e.durationSec)}` : ''}
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <Button variant="secondary" disabled={!canCall} onClick={() => onCall('audio')}>
+                <Phone /> Voice
+              </Button>
+              <Button variant="secondary" disabled={!canCall} onClick={() => onCall('video')}>
+                <Video /> Video
+              </Button>
+              <Button variant="secondary" onClick={onMessage}>
+                <MessageSquare /> Message
+              </Button>
+            </div>
+            <section>
+              <h3 className="pb-1.5 text-overline uppercase text-text-subtle">
+                {e.group
+                  ? `People (${e.peopleCount + 1}${e.guestCount ? ` + ${e.guestCount} guests` : ''})`
+                  : 'With'}
+              </h3>
+              <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+                {e.people.map((p) => (
+                  <li key={p.userId} className="flex items-center gap-2.5 rounded-md px-1 py-1">
+                    <Avatar name={p.displayName} src={avatarUrl(p.avatarUrl)} size="sm" />
+                    <span className="min-w-0 flex-1 truncate text-label text-text">
+                      {p.displayName}
+                      {p.userId === e.startedBy ? (
+                        <span className="ml-1.5 text-meta text-text-subtle">started the call</span>
+                      ) : null}
+                    </span>
+                    <span
+                      className={cn(
+                        'text-meta',
+                        p.state === 'missed' || p.state === 'declined'
+                          ? 'text-danger'
+                          : 'text-text-muted',
+                      )}
+                    >
+                      {STATE_LABEL[p.state] ?? p.state}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+            {e.recordings.length ? (
+              <section>
+                <h3 className="pb-1.5 text-overline uppercase text-text-subtle">Recordings</h3>
+                <div className="flex flex-wrap gap-2">
+                  {e.recordings.map((r, i) => (
+                    <Button
+                      key={r.recordingId}
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void play(r.recordingId)}
+                    >
+                      <Clapperboard /> Play recording {e.recordings.length > 1 ? i + 1 : ''}
+                      {r.durationMs
+                        ? ` · ${formatCallDuration(Math.round(r.durationMs / 1000))}`
+                        : ''}
+                    </Button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            <div className="flex justify-between border-t border-border pt-3">
+              <span className="text-meta text-text-subtle">
+                {e.engine === 'jitsi' ? 'Jitsi Meet call' : 'SampConnect call'}
+              </span>
+              <Button variant="ghost" size="sm" onClick={onRemove}>
+                <Trash2 /> Remove from call log
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      ) : null}
+    </Dialog>
+  );
+}
