@@ -351,6 +351,12 @@ describe('meetings made in SampConnect go to SampForce', () => {
     expect(String(created.json.data.joinUrl)).toMatch(/\/join\//);
     expect(created.body).not.toContain('internal only');
     expect(received.some((r) => r.json.event === 'calendar.busy.changed')).toBe(true);
+    // Marked as ours, so SampForce can tell it apart from its own changes.
+    expect(
+      received
+        .filter((r) => r.json.event.startsWith('calendar.'))
+        .every((r) => r.json.data.changedBy === 'sampconnect'),
+    ).toBe(true);
     const m = (await feed(owner)).events.find((e) => e.meetingId === meeting.meetingId)!;
     expect(m.calendar?.sync.state).toBe('synced');
   });

@@ -340,6 +340,19 @@ export function IntegrationDetail({
           <ArrowLeft />
         </Button>
         <div className="min-w-0 flex-1">
+          {p.id === SAMPFORCE_PROVIDER_ID ? (
+            <span className="mb-3 inline-flex rounded-lg bg-slate-950 px-3 py-2 ring-1 ring-white/10">
+              {/* Official SampForce logo (the "dark" variant, made for dark backgrounds). */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/integrations/sampforce-logo-dark.png"
+                alt="SampForce by Sampledge"
+                width={237}
+                height={64}
+                className="h-10 w-auto"
+              />
+            </span>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display text-h2 text-text">{p.label}</h2>
             <StatusBadge view={view} />

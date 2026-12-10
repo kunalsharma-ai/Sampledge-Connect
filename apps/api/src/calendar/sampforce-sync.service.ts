@@ -825,7 +825,10 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     await this.enqueue(
       tenantId,
       'calendar.busy.changed',
-      from && to ? { from: from.toISOString(), to: to.toISOString() } : {},
+      {
+        changedBy: 'sampconnect',
+        ...(from && to ? { from: from.toISOString(), to: to.toISOString() } : {}),
+      },
       null,
     );
   }
