@@ -27,6 +27,7 @@ import type { ConversationDoc, ConversationMemberDoc } from '../database/documen
 import { TenantDb } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { NetworkRules } from '../network/network-rules.js';
 
 export interface LoadedConversation {
@@ -42,7 +43,22 @@ export class ConversationsService {
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
     private readonly networkRules: NetworkRules,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /** Tell people they were added to a group or channel (never blocks the change itself). */
+  private tellAdded(ctx: TenantContext, c: ConversationDoc, userIds: string[]) {
+    if (!userIds.length || c.kind === 'dm' || c.kind === 'personal') return;
+    void (async () => {
+      const me = await this.db
+        .for(ctx.tenantId)
+        .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+      await this.notifications.notifyGroupAdded(ctx.tenantId, c, userIds, {
+        userId: ctx.userId,
+        displayName: me?.displayName ?? 'Someone',
+      });
+    })().catch(() => undefined);
+  }
 
   /**
    * Loads a conversation and checks `permission`. Returns NOT_FOUND (not FORBIDDEN)
@@ -324,6 +340,7 @@ export class ConversationsService {
       target: { type: 'conversation', id: c._id },
       metadata: { kind: c.kind },
     });
+    this.tellAdded(ctx, c, others);
     return this.announce(ctx, c, members);
   }
 
@@ -427,13 +444,16 @@ export class ConversationsService {
     if (found !== unique.length)
       throw new AppError('VALIDATION_FAILED', 'One or more members do not exist');
     const now = new Date();
+    const added: string[] = [];
     for (const userId of unique) {
-      await t.conversation_members.updateOne(
+      const r = await t.conversation_members.updateOne(
         { conversationId, userId },
         { $setOnInsert: { conversationId, userId, role: 'member', joinedAt: now } as never },
         { upsert: true },
       );
+      if (r.upsertedCount) added.push(userId);
     }
+    this.tellAdded(ctx, conversation, added);
     await this.audit.record({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,

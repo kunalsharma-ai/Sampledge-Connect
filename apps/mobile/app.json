@@ -31,7 +31,21 @@
       [
         "expo-notifications",
         {
-          "sounds": ["./assets/sounds/sampconnect_ring.wav"]
+          "sounds": [
+            "./assets/sounds/sampconnect_ring.wav",
+            "./assets/sounds/tone-pop.wav",
+            "./assets/sounds/tone-chirp.wav",
+            "./assets/sounds/tone-ping.wav",
+            "./assets/sounds/tone-knock.wav",
+            "./assets/sounds/tone-sparkle.wav",
+            "./assets/sounds/tone-tap.wav",
+            "./assets/sounds/tone-swoosh.wav",
+            "./assets/sounds/tone-chime.wav",
+            "./assets/sounds/tone-bell.wav",
+            "./assets/sounds/tone-fanfare.wav",
+            "./assets/sounds/tone-ding.wav",
+            "./assets/sounds/tone-note.wav"
+          ]
         }
       ],
       [

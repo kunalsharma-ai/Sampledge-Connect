@@ -2,6 +2,7 @@ import type { CelebrationChangedEvent } from './celebrations.js';
 import type { InboxChangedEvent } from './client-inbox.js';
 import type { ChatThemeChoice } from './chat-themes.js';
 import type { Appearance } from './appearance.js';
+import type { NotificationPrefs } from './notification-prefs.js';
 import type { LanguageCode } from './language.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
 import type { Call, CallRingingEvent } from './calls.js';
@@ -141,6 +142,8 @@ export interface ServerToClientEvents {
   }) => void;
   /** The person changed their app appearance (palette, light/dark) on another device. */
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
+  /** Notification settings changed on another device (docs/notifications.md). */
+  'notification-prefs:changed': (e: { prefs: NotificationPrefs }) => void;
   /** You picked an app language on one of your devices (null: follow each device). */
   'language:changed': (e: { language: LanguageCode | null }) => void;
   /**

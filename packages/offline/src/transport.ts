@@ -34,7 +34,12 @@ import type {
   NetworkChangedEvent,
   PlatformChangedEvent,
 } from '@sampledge/contracts';
-import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
+import type {
+  NotificationPrefs,
+  PresenceActivity,
+  PresenceSettings,
+  PresenceView,
+} from '@sampledge/contracts';
 
 /** Raised for transport-level failures (no response). Always retryable. */
 export class NetworkError extends Error {
@@ -49,7 +54,8 @@ export class ServerError extends Error {
 }
 
 export interface RealtimeHandlers {
-  onMessage(m: Message): void;
+  /** `updated`: an edit, deletion or other change to a message that already existed. */
+  onMessage(m: Message, updated?: boolean): void;
   onReceipt(r: Receipt): void;
   onTyping(e: { conversationId: string; userId: string; typing: boolean }): void;
   onPresence(e: PresenceView): void;
@@ -91,6 +97,8 @@ export type ChangeEvent =
       type: 'appearance';
       appearance: ({ palette: string; mode: string } & Record<string, unknown>) | null;
     }
+  /** Your notification settings changed on one of your devices (docs/notifications.md). */
+  | { type: 'notificationPrefs'; prefs: NotificationPrefs }
   /** Scan Profile: your card, the cards you scanned, or your card insights changed. */
   | { type: 'scanProfile'; area: 'card' | 'scanned' | 'insights' }
   /** Your app language changed on one of your devices (null: follow each device). */
@@ -322,7 +330,7 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onConnectionChange(false);
     });
     s.on('message:new', (m) => this.handlers?.onMessage(m));
-    s.on('message:updated', (m) => this.handlers?.onMessage(m));
+    s.on('message:updated', (m) => this.handlers?.onMessage(m, true));
     s.on('receipt:updated', (r) => this.handlers?.onReceipt(r));
     s.on('typing:update', (e) => this.handlers?.onTyping(e));
     s.on('presence:update', (e) => this.handlers?.onPresence(e));
@@ -359,6 +367,9 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onChange?.({ type: 'reminder', reminder }),
     );
     s.on('appearance:changed', (e) => this.handlers?.onChange?.({ type: 'appearance', ...e }));
+    s.on('notification-prefs:changed', (e) =>
+      this.handlers?.onChange?.({ type: 'notificationPrefs', prefs: e.prefs }),
+    );
     s.on('scan-profile:changed', (e) =>
       this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),
     );

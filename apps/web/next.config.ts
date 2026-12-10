@@ -23,7 +23,9 @@ const csp = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   `img-src 'self' data: blob:${api.http}`,
-  `connect-src 'self'${api.http}${api.ws}${rtc.http}${rtc.ws}`,
+  // Firebase Cloud Messaging: browsers get their push token from Google when an admin
+  // connected Firebase (docs/notifications.md); otherwise these are never contacted.
+  `connect-src 'self'${api.http}${api.ws}${rtc.http}${rtc.ws} https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com`,
   `media-src 'self' blob: mediastream:${api.http}`,
   "worker-src 'self'",
   // Jitsi Meet calls show the organization's own Jitsi server in a frame. Its address is saved

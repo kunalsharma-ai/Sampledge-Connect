@@ -72,13 +72,14 @@ modules can encrypt their own stored secrets with `encryptSecret` / `decryptSecr
 
 ## Built-in providers
 
-| Provider            | Used by                      | Test                                       |
-| ------------------- | ---------------------------- | ------------------------------------------ |
-| `smtp`              | Meeting invites, guest links | Connects and authenticates (no mail sent)  |
-| `livekit`           | Calls, meetings, recordings  | Authenticated RoomService call             |
-| `push.expo`         | Mobile push                  | Authenticated receipts request             |
-| `push.web`          | Browser notifications        | Checks the VAPID key pair                  |
-| `storage.nextcloud` | Chat files and recordings    | Writes, reads back and deletes a test file |
+| Provider            | Used by                      | Test                                        |
+| ------------------- | ---------------------------- | ------------------------------------------- |
+| `smtp`              | Meeting invites, guest links | Connects and authenticates (no mail sent)   |
+| `livekit`           | Calls, meetings, recordings  | Authenticated RoomService call              |
+| `push.expo`         | Mobile push                  | Authenticated receipts request              |
+| `push.web`          | Browser notifications        | Checks the VAPID key pair                   |
+| `push.fcm`          | Firebase Cloud Messaging     | Signs in to Google with the service account |
+| `storage.nextcloud` | Chat files and recordings    | Writes, reads back and deletes a test file  |
 
 Mobile push, meeting email and calls all read these settings. Email and calls resolve per
 organization (its own, then the platform default, then env) and hot reload on save. Call

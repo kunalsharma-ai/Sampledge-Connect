@@ -107,6 +107,7 @@ export class SyncEngine {
   };
   private listeners = new Set<Listener>();
   private notificationListeners = new Set<(e: NotificationEvent) => void>();
+  private incomingListeners = new Set<(m: Message) => void>();
   private callListeners = new Set<(e: CallEvent) => void>();
   private meetingListeners = new Set<(e: MeetingEvent) => void>();
   private inboxListeners = new Set<(e: InboxChangedEvent) => void>();
@@ -153,6 +154,14 @@ export class SyncEngine {
   onNotification(fn: (e: NotificationEvent) => void): () => void {
     this.notificationListeners.add(fn);
     return () => this.notificationListeners.delete(fn);
+  }
+  /**
+   * Messages arriving live over the socket (not ones replayed by sync), after they are stored.
+   * The app uses it for new-message banners and sounds.
+   */
+  onIncomingMessage(fn: (m: Message) => void): () => void {
+    this.incomingListeners.add(fn);
+    return () => this.incomingListeners.delete(fn);
   }
   /** Live call events (ringing, participant changes, ended). Call state itself is fetched over REST. */
   onCall(fn: (e: CallEvent) => void): () => void {
@@ -318,7 +327,7 @@ export class SyncEngine {
     )
       return;
     this.transport.connect({
-      onMessage: (m) => void this.applyRealtimeMessage(m),
+      onMessage: (m, updated) => void this.applyRealtimeMessage(m, updated),
       onReceipt: (r) => void this.db.receipts.put(r),
       onTyping: (e) => this.applyTyping(e),
       onPresence: (view) => this.emitPresence({ type: 'view', view }),
@@ -821,11 +830,19 @@ export class SyncEngine {
     await this.db.outbox.delete(m.clientMessageId);
   }
 
-  private async applyRealtimeMessage(m: Message) {
+  private async applyRealtimeMessage(m: Message, updated = false) {
     await this.db.transaction('rw', this.db.messages, this.db.outbox, () =>
       this.upsertServerMessage(m),
     );
     await this.refreshCounts();
+    if (!updated)
+      for (const fn of this.incomingListeners) {
+        try {
+          fn(m);
+        } catch {
+          /* a listener's problem is not the engine's */
+        }
+      }
     // Cursor advance and gap recovery happen through a (debounced) sync.
     this.scheduleSync(this.opts.syncDebounceMs ?? 1500);
   }

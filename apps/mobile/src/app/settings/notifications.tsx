@@ -3,6 +3,7 @@ import type { PushStatus } from '@sampledge/contracts';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Glass } from '../../components/Glass';
+import { NotificationPrefsSection } from '../../components/NotificationPrefsSection';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import {
@@ -30,7 +31,8 @@ const PERMISSION_LABEL: Record<PushPermission, string> = {
 export default function NotificationSettings() {
   const { theme } = useTheme();
   const c = theme.colors;
-  const { sessionState, engineState } = useApp();
+  const { sessionState, engineState, space: appSpace } = useApp();
+  const networkSpace = appSpace === 'network';
   const { engine } = useWorkspace();
   const [server, setServer] = useState<PushStatus | null | 'error'>(null);
   const { unread } = useNotifications();
@@ -157,7 +159,7 @@ export default function NotificationSettings() {
             {[
               'An Expo (EAS) project ID in the app config, and a device build made with EAS.',
               'iOS: an Apple Developer account and an APNs key uploaded to EAS.',
-              'Android: a Firebase project, its google-services.json, and FCM credentials uploaded to EAS.',
+              'Android: a Firebase project, its google-services.json, and FCM credentials uploaded to EAS. Each notification tone has its own Android channel, so the sound you pick plays even when the app is closed.',
               'Server: an admin turns on Push notifications in More → Integrations (and adds an Expo access token if your account requires one).',
             ].map((t) => (
               <View key={t} style={{ flexDirection: 'row', gap: space.sm }}>
@@ -169,6 +171,8 @@ export default function NotificationSettings() {
             ))}
           </Glass>
         </View>
+
+        {!demo ? <NotificationPrefsSection work={!networkSpace} /> : null}
 
         <Text variant="meta" tone="subtle">
           To mute a conversation or limit it to @mentions, open it and tap the bell at the top.

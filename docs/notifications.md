@@ -1,0 +1,75 @@
+# Notifications
+
+SampConnect notifies people about calls, messages and activity on every device, including
+when the app or browser tab is closed. This covers both accounts (work and personal/network).
+
+## What happens to one notification
+
+1. A feature calls `NotificationsService` (`notify`, `notifyNetwork`, `notifyStatus`,
+   `pushCallRinging`, `notifyGroupAdded`, ...). All pushes leave through one method, `deliver()`.
+2. `deliver()` maps the notification to a **category** (`notificationCategoryOf` in
+   `packages/contracts/src/notification-prefs.ts`) and reads the person's notification
+   settings (`users.notificationPrefs`).
+   - Category push off: nothing is sent.
+   - Status Do not disturb or quiet hours: held, unless the sender is one of their
+     **priority people**, or it is a call and "Calls ring through Do not disturb" is on.
+   - Phones with a live app session are skipped (the app shows its own banner). Browsers are
+     never skipped: the service worker decides.
+3. Each push carries `category`, `sound` (tone id or none), `space` (work/network) and
+   `priority`. Phones get a per-tone sound file and Android channel (`notify-<tone>`).
+4. Providers: Expo push for phones, and for browsers either standard Web Push (VAPID) or
+   Firebase Cloud Messaging. Network errors, 429 and 5xx are retried 3 times; dead tokens
+   (410/404, FCM `UNREGISTERED`) are removed.
+
+## Browsers
+
+- Web push is **on by default**. The VAPID key pair is generated once and stored in the
+  database (Integrations → Browser notifications). Admins can still turn it off.
+- People turn it on per browser: a "Never miss a call or message" card appears after sign-in,
+  and Settings → Notifications on this browser has the switch, a test button and a
+  troubleshooting list. One subscription serves both accounts on that browser.
+- `public/sw.js` receives the push and asks every open SampConnect tab first:
+  - tab in front: the tab shows a banner and plays the tone, no system notification;
+  - tab in the background: system notification without sound, the tab plays the tone;
+  - no tab: system notification with the system sound.
+    Calls always show a system notification with Answer / Decline and stay until handled.
+    Clicking opens the right chat, call, post, status, meeting or person, switching accounts if
+    needed.
+
+### Firebase Cloud Messaging (optional)
+
+Integrations → Firebase Cloud Messaging. Paste the Firebase **service account JSON**
+(Project settings → Service accounts → Generate new private key) and the web app's
+**API key, App ID, Sender ID** and the **Web Push certificate key** (Cloud Messaging → Web
+configuration). "Test connection" signs in to Google. When it is on, browsers subscribe
+through Firebase; when it is off or fails, they fall back to standard Web Push. Nothing goes
+in `.env`.
+
+### Browser limits (honest list)
+
+- Browsers do not let a website choose the sound of a system notification. With SampConnect
+  closed you hear the operating system's notification sound; SampConnect's own tones play
+  whenever a SampConnect tab is open (even in the background).
+- Notifications arrive only while the browser is running. Chrome/Edge on Windows keep
+  delivering after the last window closes when "Continue running background apps" is on.
+- iPhone/iPad: web push only works after Share → Add to Home Screen (iOS 16.4+).
+- The OS must allow the browser to notify, and Focus/Do not disturb on the computer hides them.
+- Push needs HTTPS (or localhost). The card shows "needs a secure connection" otherwise.
+
+## Settings (per person, synced)
+
+`GET/PUT /v1/me/notification-prefs`, `POST /v1/me/notification-prefs/test`. Changes go to
+every device through the `notification-prefs:changed` socket event and are queued offline.
+
+- Sounds on/off, volume, in-app banners, message previews, vibrate.
+- 14 categories, each with push on/off, in-app on/off and a tone (12 SampConnect tones made by
+  `scripts/make-ringtones.mjs --only=tones`). Calls use the ringtones in Call sounds.
+- Priority people (up to 50) ring through Do not disturb; calls can too.
+- Per-chat levels (all / mentions / off) stay on each chat.
+- Schedules use the existing quiet hours and status.
+
+## Phones
+
+Same settings screen under Settings → Notifications. Android creates one channel per tone
+(Android fixes a channel's sound when it is created, so changing a tone switches channel).
+iOS plays the tone file named in the push. Not yet verified on a real device build.

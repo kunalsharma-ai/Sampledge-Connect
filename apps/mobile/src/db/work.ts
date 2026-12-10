@@ -5,6 +5,7 @@ import {
   type ShareChannel,
   type UpdateCardSettings,
   type CallSoundPrefs,
+  type NotificationPrefs,
   type Approval,
   type Bookmark,
   type BookingPage,
@@ -143,6 +144,8 @@ export type ActionInput =
   | { kind: 'callbg.appearance'; appearance: CallAppearance }
   /** Ringtones, volume, vibration and mute for calls (the latest wins). */
   | { kind: 'callsounds.set'; prefs: CallSoundPrefs }
+  /** Notification settings, the whole value (the latest wins). */
+  | { kind: 'notifyprefs.set'; prefs: NotificationPrefs }
   /**
    * Edits to minutes of meeting, merged per field while waiting. `baseRevision` is the revision
    * the first edit started from, so the server can tell a field someone else changed meanwhile.
@@ -405,6 +408,8 @@ const targetOf = (a: ActionInput): string => {
       return 'callappearance:me';
     case 'callsounds.set':
       return 'callsounds:me';
+    case 'notifyprefs.set':
+      return 'notifyprefs:me';
     case 'callbg.set':
     case 'callbg.image':
     case 'callbg.imageRemove':
@@ -891,6 +896,7 @@ export class WorkStore {
           break;
         case 'callbg.appearance':
         case 'callsounds.set':
+        case 'notifyprefs.set':
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
           break;
@@ -1643,6 +1649,17 @@ export class WorkStore {
     ).map(toAction);
     const last = rows[rows.length - 1]?.input;
     return last?.kind === 'callsounds.set' ? last.prefs : null;
+  }
+
+  /** Notification settings changed on this device and not on the server yet. */
+  async pendingNotificationPrefs(): Promise<NotificationPrefs | null> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'notifyprefs:me' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const last = rows[rows.length - 1]?.input;
+    return last?.kind === 'notifyprefs.set' ? last.prefs : null;
   }
 
   /** How you look on camera, changed on this device and not on the server yet. */

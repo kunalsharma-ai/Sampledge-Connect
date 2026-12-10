@@ -19,6 +19,8 @@ export async function expoPushToken(): Promise<string | null> {
 
 export async function setupCallNotifications(): Promise<void> {}
 
+export async function setupToneChannels(): Promise<void> {}
+
 export function onPushOpened(
   _cb: (data: Record<string, unknown>, action?: string) => void,
 ): () => void {

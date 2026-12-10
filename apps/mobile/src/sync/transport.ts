@@ -139,6 +139,8 @@ import {
   type GreetingPolicyState,
   type ChatBackgroundAdjust,
   type CallSoundPrefs,
+  type NotificationPrefsPatch,
+  type NotificationPrefsState,
   type CallServerDiagnostics,
   type CallDiagnosticSession,
   type RecentlyDeletedAction,
@@ -348,6 +350,14 @@ export interface ApiTransport {
   uploadCallBackground(localUri: string, name?: string): Promise<CallBackgroundState>;
   removeCallBackgroundImage(imageId?: string): Promise<CallBackgroundState>;
   setCallAppearance(appearance: CallAppearance): Promise<CallBackgroundState>;
+  /** My notification settings: categories, tones, volume, priority people (docs/notifications.md). */
+  getNotificationPrefs(): Promise<NotificationPrefsState>;
+  setNotificationPrefs(prefs: NotificationPrefsPatch): Promise<NotificationPrefsState>;
+  /** Sends a test notification to this phone (or all my devices). */
+  testNotification(
+    category: string,
+    allDevices?: boolean,
+  ): Promise<{ sent: number; devices: number; error?: string }>;
   /** My ringtones and call sound settings (same on every device). */
   getCallSounds(): Promise<CallSoundPrefs>;
   setCallSounds(prefs: CallSoundPrefs): Promise<CallSoundPrefs>;
@@ -1073,6 +1083,22 @@ export class HttpTransport implements ApiTransport {
         : '/v1/me/call-background/image',
       undefined,
     ).then((s) => this.withBackgroundUrl(s));
+  }
+
+  getNotificationPrefs(): Promise<NotificationPrefsState> {
+    return this.request('GET', '/v1/me/notification-prefs', undefined);
+  }
+
+  setNotificationPrefs(prefs: NotificationPrefsPatch): Promise<NotificationPrefsState> {
+    return this.request('PUT', '/v1/me/notification-prefs', prefs);
+  }
+
+  testNotification(category: string, allDevices = false) {
+    return this.request<{ sent: number; devices: number; error?: string }>(
+      'POST',
+      '/v1/me/notification-prefs/test',
+      { category, allDevices },
+    );
   }
 
   getCallSounds(): Promise<CallSoundPrefs> {
@@ -2110,6 +2136,9 @@ export class NoServerTransport implements ApiTransport {
   uploadCallBackground = async (): Promise<CallBackgroundState> => this.fail();
   removeCallBackgroundImage = async (): Promise<CallBackgroundState> => this.fail();
   setCallAppearance = async (): Promise<CallBackgroundState> => this.fail();
+  getNotificationPrefs = async (): Promise<NotificationPrefsState> => this.fail();
+  setNotificationPrefs = async (): Promise<NotificationPrefsState> => this.fail();
+  testNotification = async (): Promise<{ sent: number; devices: number }> => this.fail();
   getCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
   setCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
   callDiagnostics = async (): Promise<CallServerDiagnostics> => this.fail();
