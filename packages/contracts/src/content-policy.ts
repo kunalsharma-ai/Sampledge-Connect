@@ -310,3 +310,10 @@ export function acceptedMimes(policy: ContentPolicy, kinds: readonly PostFileKin
         );
   return out;
 }
+
+/** A format's hint, with the admin's limits where they show (reel length, photo count). */
+export function postFormatHint(policy: ContentPolicy, f: PostFormat): string {
+  if (f === 'reel') return `Short vertical video, up to ${durationLabel(policy.durations.reel)}`;
+  if (f === 'photo') return `One photo or a grid of up to ${policy.limits.media}`;
+  return POST_FORMAT_LABEL[f].hint;
+}

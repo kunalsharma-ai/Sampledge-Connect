@@ -4,6 +4,7 @@ import {
   CELEBRATION_META,
   DEFAULT_POST_CONTROLS,
   checkPostFile,
+  postFormatHint,
   checkPostPolicy,
   durationLabel,
   maxPlayedMs,
@@ -179,7 +180,7 @@ export default function NewPost() {
               </View>
               <Text variant="label">{POST_FORMAT_LABEL[f].one}</Text>
               <Text variant="meta" tone="subtle" numberOfLines={2}>
-                {POST_FORMAT_LABEL[f].hint}
+                {postFormatHint(policy, f)}
               </Text>
             </Pressable>
           ))}
@@ -592,7 +593,9 @@ export default function NewPost() {
         ) : null}
 
         <View style={[styles.box, { borderColor: c.border, gap: space.sm }]}>
-          <Text variant="label">Hashtags · {allTags.length}/30</Text>
+          <Text variant="label">
+            Hashtags · {allTags.length}/{policy.limits.hashtags}
+          </Text>
           <View style={styles.wrap}>
             {allTags.map((t) => (
               <Pressable

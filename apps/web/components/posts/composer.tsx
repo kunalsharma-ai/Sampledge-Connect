@@ -43,6 +43,7 @@ import {
   ENGAGE_WHO,
   ENGAGE_WHO_LABEL,
   checkPostFile,
+  postFormatHint,
   checkPostPolicy,
   durationLabel,
   maxPlayedMs,
@@ -914,7 +915,7 @@ function Studio({
                 />
               </Labeled>
             ) : null}
-            <HashtagEditor text={text} tags={tags} setTags={setTags} />
+            <HashtagEditor text={text} tags={tags} setTags={setTags} max={policy.limits.hashtags} />
             {storyOk && !seed?.quote && !locked ? (
               <div
                 className={cn(
@@ -1182,7 +1183,7 @@ function FormatPicker({
               <Icon className="size-5" />
             </span>
             <span className="text-label text-text">{POST_FORMAT_LABEL[f].one}</span>
-            <span className="text-meta text-text-subtle">{POST_FORMAT_LABEL[f].hint}</span>
+            <span className="text-meta text-text-subtle">{postFormatHint(policy, f)}</span>
           </motion.button>
         );
       })}
@@ -1746,7 +1747,9 @@ function HashtagEditor({
   text,
   tags,
   setTags,
+  max,
 }: {
+  max: number;
   text: string;
   tags: string[];
   setTags: (t: string[]) => void;
@@ -1767,7 +1770,9 @@ function HashtagEditor({
       .split(/[\s,]+/)
       .map(cleanHashtag)
       .filter((t): t is string => !!t);
-    const next = [...new Set([...tags, ...out])].filter((t) => !inText.includes(t)).slice(0, 30);
+    const next = [...new Set([...tags, ...out])]
+      .filter((t) => !inText.includes(t))
+      .slice(0, Math.max(0, max - inText.length));
     setTags(next);
   };
   const suggestions = [...new Set([...(mine ?? []), ...(trending ?? []).map((t) => t.tag)])]
@@ -1778,7 +1783,9 @@ function HashtagEditor({
       <div className="flex items-center gap-2">
         <Hash className="size-4 text-text-muted" />
         <span className="text-label text-text">Hashtags</span>
-        <span className="ml-auto text-meta text-text-subtle">{all.length}/30</span>
+        <span className="ml-auto text-meta text-text-subtle">
+          {all.length}/{max}
+        </span>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {inText.map((t) => (
