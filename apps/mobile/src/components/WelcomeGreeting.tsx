@@ -9,6 +9,7 @@ import { useApp } from '../state/AppProvider';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { AnimatedLogo } from './AnimatedLogo';
+import { Confetti } from './Confetti';
 import { Avatar } from './Avatar';
 import { Text } from './Text';
 
@@ -71,7 +72,7 @@ export function WelcomeGreeting() {
           style={styles.sky}
         />
         <View style={styles.skyRow}>
-          <AnimatedLogo size={36} mode="intro" />
+          <AnimatedLogo size={40} mode="celebrate" />
           <Ionicons name={ICON[g.part]} size={28} color="#fff" />
         </View>
         <View style={[styles.avatarRing, { borderColor: theme.colors.surface }]}>
@@ -85,6 +86,7 @@ export function WelcomeGreeting() {
             ? 'Your account is ready. Let’s get you connected.'
             : welcomeLine(g.part)}
         </Text>
+        <Confetti />
       </Animated.View>
     </Animated.View>
   );

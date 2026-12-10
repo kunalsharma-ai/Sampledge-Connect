@@ -37,17 +37,17 @@ function BrandMark({ brand }: { brand: PublicBranding }) {
 export function AuthBackdrop() {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-      <div className="sc-orb left-[-12%] top-[-18%] size-[46vmax] bg-[#3B82F6]" />
+      <div className="sc-orb left-[-12%] top-[-18%] size-[46vmax] bg-[#12825C]" />
       <div
-        className="sc-orb bottom-[-22%] right-[-14%] size-[44vmax] bg-[#7C3AED]"
+        className="sc-orb bottom-[-22%] right-[-14%] size-[44vmax] bg-[#0EA5A0]"
         style={{ animationDelay: '-6s', animationDuration: '22s' }}
       />
       <div
-        className="sc-orb left-[38%] top-[48%] size-[26vmax] bg-[#F59E0B] opacity-30"
+        className="sc-orb left-[38%] top-[48%] size-[26vmax] bg-[#F5B83D] opacity-30"
         style={{ animationDelay: '-11s', animationDuration: '26s' }}
       />
       <div
-        className="sc-orb right-[18%] top-[-10%] size-[22vmax] bg-[#EC4899] opacity-30"
+        className="sc-orb right-[18%] top-[-10%] size-[22vmax] bg-[#8FE0B6] opacity-30"
         style={{ animationDelay: '-3s', animationDuration: '20s' }}
       />
       <div className="sc-grid-bg absolute inset-0" />
@@ -111,7 +111,7 @@ function Showcase() {
               transition={{ delay: m.d, duration: 0.35 }}
               className={
                 m.own
-                  ? 'ml-auto flex w-fit max-w-[85%] items-end gap-1 rounded-2xl rounded-br-md bg-[linear-gradient(135deg,#3B82F6,#7C3AED)] px-3 py-2 text-[12.5px] text-white'
+                  ? 'ml-auto flex w-fit max-w-[85%] items-end gap-1 rounded-2xl rounded-br-md bg-[linear-gradient(135deg,#12825C,#0F6B4F)] px-3 py-2 text-[12.5px] text-white'
                   : 'w-fit max-w-[85%] rounded-2xl rounded-bl-md bg-bubble-other px-3 py-2 text-[12.5px] text-text'
               }
             >
@@ -299,7 +299,7 @@ export function AuthShell({
             }
           >
             <div
-              className="pointer-events-none absolute inset-x-10 -top-px h-px bg-gradient-to-r from-transparent via-[#7C3AED] to-transparent"
+              className="pointer-events-none absolute inset-x-10 -top-px h-px bg-gradient-to-r from-transparent via-[#F5B83D] to-transparent"
               aria-hidden
             />
             {brand ? null : (

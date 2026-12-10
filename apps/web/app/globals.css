@@ -45,23 +45,41 @@ body {
 
 /* ---------- SampConnect brand motion (animated logo, auth backdrop, validation) ----------
    Transform/opacity only, so it runs on the compositor; everything stops under reduced motion. */
-.sc-gradient-text {
-  background: linear-gradient(100deg, #3b82f6, #7c3aed 55%, #f59e0b);
+.sc-gradient-text,
+.sc-brand-text {
+  background: linear-gradient(100deg, #0ea371, #22c55e 50%, #f5b83d);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
+.sc-brand-text {
+  background-size: 200% 100%;
+  animation: sc-brand-shift 6s ease-in-out infinite alternate;
+}
+@keyframes sc-brand-shift {
+  to {
+    background-position: 100% 0;
+  }
+}
 .sc-logo__tile,
+.sc-logo__bubble-wrap,
 .sc-logo__dot,
 .sc-logo__ripple,
 .sc-logo__halo {
   transform-box: fill-box;
   transform-origin: center;
 }
+.sc-logo__bubble-wrap {
+  /* grows out of the bubble's tail */
+  transform-origin: 18% 90%;
+}
 .sc-logo__halo {
-  opacity: 0.22;
-  filter: blur(10px);
+  opacity: 0.25;
+  filter: blur(12px);
   animation: sc-logo-halo 2.4s ease-in-out infinite;
+}
+.sc-logo__tile rect:first-child {
+  filter: drop-shadow(0 6px 14px rgb(6 40 29 / 0.25));
 }
 .sc-logo__sheen {
   animation: sc-logo-sheen 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
@@ -73,33 +91,52 @@ body {
 .sc-logo__dot {
   animation: sc-logo-dot 1.8s ease-in-out infinite;
 }
-.sc-logo--loading .sc-logo__s-line {
-  stroke-dasharray: 22 78;
-  animation: sc-logo-run 1.4s linear infinite;
+/* loading: a light runs along the S, the bubble breathes */
+.sc-logo--loading .sc-logo__s {
+  stroke-dasharray: 34 66;
+  animation: sc-logo-run 1.3s linear infinite;
 }
-.sc-logo--loading .sc-logo__tile {
+.sc-logo--loading .sc-logo__bubble-wrap {
   animation: sc-logo-breathe 2.4s ease-in-out infinite;
 }
-.sc-logo--intro .sc-logo__s-line {
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  animation: sc-logo-draw 0.9s 0.1s ease-out forwards;
-}
-.sc-logo--intro .sc-logo__s-fill {
-  opacity: 0;
-  animation: sc-fade-in 0.35s 0.75s ease-out forwards;
-}
-.sc-logo--intro .sc-logo__tile {
+/* intro and celebrate: pop, grow, write the S, drop the dot */
+.sc-logo--intro .sc-logo__tile,
+.sc-logo--celebrate .sc-logo__tile {
   animation: sc-logo-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
+.sc-logo--intro .sc-logo__bubble-wrap,
+.sc-logo--celebrate .sc-logo__bubble-wrap {
+  animation: sc-logo-grow 0.55s 0.15s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.sc-logo--intro .sc-logo__s,
+.sc-logo--celebrate .sc-logo__s {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: sc-logo-draw 0.7s 0.45s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.sc-logo--intro .sc-logo__dot,
+.sc-logo--celebrate .sc-logo__dot {
+  animation:
+    sc-logo-drop 0.6s 0.95s cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    sc-logo-dot 1.8s 1.6s ease-in-out infinite;
+}
+.sc-logo--intro .sc-logo__ripple,
+.sc-logo--celebrate .sc-logo__ripple {
+  animation-delay: 1.4s;
+}
 .sc-logo--intro .sc-logo__sheen {
-  animation-delay: 1s;
+  animation-delay: 1.3s;
   animation-duration: 4.5s;
+}
+.sc-logo--celebrate .sc-logo__tile {
+  animation:
+    sc-logo-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    sc-logo-hop 1.6s 1.6s ease-in-out infinite;
 }
 @keyframes sc-logo-halo {
   50% {
-    opacity: 0.4;
-    transform: scale(1.08);
+    opacity: 0.45;
+    transform: scale(1.1);
   }
 }
 @keyframes sc-logo-sheen {
@@ -108,7 +145,7 @@ body {
   }
   60%,
   100% {
-    transform: translateX(120px);
+    transform: translateX(220px);
   }
 }
 @keyframes sc-logo-ripple {
@@ -118,12 +155,12 @@ body {
   }
   100% {
     opacity: 0;
-    transform: scale(2.6);
+    transform: scale(2.8);
   }
 }
 @keyframes sc-logo-dot {
   50% {
-    transform: scale(1.18);
+    transform: scale(1.2);
   }
 }
 @keyframes sc-logo-run {
@@ -133,7 +170,7 @@ body {
 }
 @keyframes sc-logo-breathe {
   50% {
-    transform: scale(0.96);
+    transform: scale(0.94);
   }
 }
 @keyframes sc-logo-draw {
@@ -144,11 +181,83 @@ body {
 @keyframes sc-logo-pop {
   from {
     opacity: 0;
-    transform: scale(0.6) rotate(-8deg);
+    transform: scale(0.6) rotate(-10deg);
   }
   to {
     opacity: 1;
     transform: scale(1) rotate(0);
+  }
+}
+@keyframes sc-logo-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes sc-logo-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-40px) scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes sc-logo-hop {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  30% {
+    transform: translateY(-6%) rotate(-3deg);
+  }
+  60% {
+    transform: translateY(0) rotate(2deg);
+  }
+}
+.sc-icon-anim {
+  background-size: 220% 220%;
+  animation: sc-tile-shift 7s ease-in-out infinite alternate;
+}
+.group:hover .sc-icon-anim__glyph,
+button:hover > .sc-icon-anim .sc-icon-anim__glyph,
+.sc-icon-anim:hover .sc-icon-anim__glyph {
+  animation: sc-wiggle 0.6s ease-in-out;
+}
+@keyframes sc-tile-shift {
+  to {
+    background-position: 100% 100%;
+  }
+}
+@keyframes sc-wiggle {
+  25% {
+    transform: rotate(-12deg) scale(1.12);
+  }
+  60% {
+    transform: rotate(8deg) scale(1.06);
+  }
+}
+.sc-confetti {
+  opacity: 0;
+  animation: sc-confetti 1.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes sc-confetti {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0) scale(0.4);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), calc(var(--y) + 70px)) rotate(var(--r)) scale(0.9);
   }
 }
 .sc-progress-indeterminate {
@@ -245,12 +354,16 @@ body {
   .sc-ring-spin,
   .sc-shake,
   .sc-progress-indeterminate,
-  .sc-tick * {
+  .sc-tick *,
+  .sc-brand-text,
+  .sc-icon-anim,
+  .sc-icon-anim *,
+  .sc-confetti {
     animation: none !important;
     stroke-dashoffset: 0 !important;
   }
-  .sc-logo--intro .sc-logo__s-fill {
-    opacity: 1;
+  .sc-logo__s {
+    stroke-dasharray: none !important;
   }
   .sc-logo__ripple {
     opacity: 0;

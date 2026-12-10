@@ -6,7 +6,7 @@ import { Avatar } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { greetingFor, welcomeLine } from '@sampledge/contracts';
 import { takeGreeting, type GreetingKind } from '@/lib/remember-me';
-import { AnimatedLogo } from './brand';
+import { AnimatedLogo, Confetti } from './brand';
 import { avatarUrl } from './workspace/helpers';
 
 const ICON = { morning: Sunrise, afternoon: Sun, evening: Sunset, night: Moon } as const;
@@ -78,13 +78,14 @@ export function WelcomeGreeting() {
             >
               <Icon className="size-8" />
             </motion.span>
-            <div className="absolute left-6 top-5" aria-hidden>
-              <AnimatedLogo mode="intro" className="size-10" />
+            <div className="absolute left-5 top-4" aria-hidden>
+              <AnimatedLogo mode="celebrate" className="size-12" />
             </div>
+            <Confetti />
             <div className="relative mt-14 flex justify-center">
               <span
                 className="rounded-full p-1 ring-4 ring-surface"
-                style={{ background: 'conic-gradient(#3B82F6,#7C3AED,#F59E0B,#3B82F6)' }}
+                style={{ background: 'conic-gradient(#12825C,#8FE0B6,#F5B83D,#0EA5A0,#12825C)' }}
               >
                 <Avatar
                   name={user.displayName}
@@ -94,9 +95,9 @@ export function WelcomeGreeting() {
               </span>
             </div>
             <motion.h2
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
+              initial={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              transition={{ delay: 0.25, duration: 0.5 }}
               className="mt-4 font-display text-h1 text-text"
             >
               {kind === 'signup' ? (
@@ -122,7 +123,7 @@ export function WelcomeGreeting() {
               aria-hidden
             >
               <motion.div
-                className="h-full rounded-full bg-gradient-to-r from-[#3B82F6] via-[#7C3AED] to-[#F59E0B]"
+                className="h-full rounded-full bg-gradient-to-r from-[#0F6B4F] via-[#12825C] to-[#F5B83D]"
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: 1 }}
                 style={{ originX: 0 }}

@@ -12,10 +12,10 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { useTheme } from '../../theme/ThemeProvider';
 
 const ORBS = [
-  { color: '#3B82F6', x: -0.35, y: -0.15, s: 1.0, d: 14000 },
-  { color: '#7C3AED', x: 0.45, y: 0.55, s: 1.05, d: 18000 },
-  { color: '#EC4899', x: 0.55, y: -0.1, s: 0.6, d: 16000 },
-  { color: '#F59E0B', x: -0.2, y: 0.75, s: 0.55, d: 20000 },
+  { color: '#12825C', x: -0.35, y: -0.15, s: 1.0, d: 14000 },
+  { color: '#0EA5A0', x: 0.45, y: 0.55, s: 1.05, d: 18000 },
+  { color: '#8FE0B6', x: 0.55, y: -0.1, s: 0.6, d: 16000 },
+  { color: '#F5B83D', x: -0.2, y: 0.75, s: 0.55, d: 20000 },
 ];
 
 function Orb({ color, x, y, s, d }: (typeof ORBS)[number]) {

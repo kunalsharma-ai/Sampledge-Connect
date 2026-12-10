@@ -164,16 +164,16 @@ export function logoSvg(variantId = 'classic', { size = 512, tile = true, radius
   const inner = (scale: number) => {
     const off = (120 - 120 * scale) / 2;
     return `<g transform="translate(${off} ${off}) scale(${scale})">
-<path d="${g.bubble}" fill="url(#b)"/>
+<path d="${g.bubble}" fill="url(#b-${v.id})"/>
 <path d="${g.s}" fill="none" stroke="${v.s}" stroke-width="${g.sWidth}" stroke-linecap="round"/>
 <circle cx="${g.dot.cx}" cy="${g.dot.cy}" r="${g.dot.r}" fill="${v.dot}" stroke="${v.dotRing}" stroke-width="${g.dot.ring}"/>
 </g>`;
   };
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="${size}" height="${size}">
 <defs>
-<linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${v.tile[0]}"/><stop offset="1" stop-color="${v.tile[1]}"/></linearGradient>
-<linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${v.bubble[0]}"/><stop offset="1" stop-color="${v.bubble[1]}"/></linearGradient>
+<linearGradient id="t-${v.id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${v.tile[0]}"/><stop offset="1" stop-color="${v.tile[1]}"/></linearGradient>
+<linearGradient id="b-${v.id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${v.bubble[0]}"/><stop offset="1" stop-color="${v.bubble[1]}"/></linearGradient>
 </defs>
-${tile ? `<rect width="120" height="120" rx="${120 * radius}" fill="url(#t)"/>\n${inner(0.74)}` : inner(1)}
+${tile ? `<rect width="120" height="120" rx="${120 * radius}" fill="url(#t-${v.id})"/>\n${inner(0.74)}` : inner(1)}
 </svg>`;
 }

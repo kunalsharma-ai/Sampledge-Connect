@@ -767,7 +767,7 @@ export default function SignIn() {
                     ]}
                   >
                     <LinearGradient
-                      colors={['#2563EB', '#6D28D9', '#9333EA']}
+                      colors={['#0F6B4F', '#12825C', '#0EA5A0']}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
                       style={StyleSheet.absoluteFill}
