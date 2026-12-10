@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Languages, MessagesSquare, Pin, RotateCcw, Trash2 } from 'lucide-react';
+import { Ban, Languages, MessagesSquare, Pin, RotateCcw, Trash2 } from 'lucide-react';
 import {
   forwardedOf,
   greetingOf,
@@ -412,7 +412,13 @@ export function Timeline({
                             )}
                           >
                             {m.deletedAt ? (
-                              'This message was deleted'
+                              <span
+                                className="inline-flex items-center gap-1.5"
+                                data-testid="message-deleted"
+                              >
+                                <Ban className="size-3.5 shrink-0" aria-hidden />
+                                {own ? 'You deleted this message' : 'This message was deleted'}
+                              </span>
                             ) : (
                               <MessageText
                                 text={m.content.text}
