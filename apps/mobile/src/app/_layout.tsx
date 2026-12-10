@@ -121,6 +121,8 @@ function RootStack() {
           />
           <Stack.Screen name="channels" options={{ title: 'Browse channels' }} />
           <Stack.Screen name="meetings/index" options={{ title: 'Meetings' }} />
+          <Stack.Screen name="calendar/index" options={{ title: 'Calendar & Meetings' }} />
+          <Stack.Screen name="calendar/block" options={{ title: 'Block time' }} />
           <Stack.Screen
             name="meetings/new"
             options={{ title: 'Schedule a meeting', presentation: 'modal' }}

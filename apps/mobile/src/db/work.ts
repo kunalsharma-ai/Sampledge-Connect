@@ -508,7 +508,7 @@ export function bookingFromRequest(
   self: string,
   at: string,
 ): BookingPage {
-  const slug = r.slug.trim().toLowerCase();
+  const slug = (r.slug ?? '').trim().toLowerCase();
   return {
     bookingPageId: id,
     slug,
@@ -522,6 +522,19 @@ export function bookingFromRequest(
     horizonDays: r.horizonDays ?? 30,
     media: r.media ?? 'video',
     enabled: r.enabled ?? true,
+    category: r.category ?? 'discovery',
+    durationOptions: r.durationOptions ?? [],
+    maxPerDay: r.maxPerDay ?? 0,
+    questions: r.questions ?? [
+      { key: 'company', required: false },
+      { key: 'phone', required: false },
+      { key: 'purpose', required: false },
+    ],
+    cancelNoticeMinutes: r.cancelNoticeMinutes ?? 60,
+    rescheduleNoticeMinutes: r.rescheduleNoticeMinutes ?? 60,
+    location: r.location ?? '',
+    color: r.color ?? '#6366F1',
+    requireConfirmation: r.requireConfirmation ?? false,
     createdBy: self,
     // The link's address is known once the server has it; the path part is already fixed.
     url: `/book/${slug}`,

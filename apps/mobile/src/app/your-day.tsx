@@ -334,8 +334,8 @@ function Home() {
           section="meetings"
           icon="calendar"
           title="Coming up"
-          action="Meetings"
-          onAction={() => router.push('/meetings')}
+          action="Calendar"
+          onAction={() => router.push('/calendar')}
         >
           {upcoming.length === 0 ? (
             <Glass style={styles.card}>

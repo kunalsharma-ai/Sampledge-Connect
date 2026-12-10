@@ -58,6 +58,9 @@ const PUBLIC = new Set([
   'GET /v1/book/:slug', // public booking page (rate limited)
   'GET /v1/book/:slug/slots',
   'POST /v1/book/:slug',
+  'GET /v1/book/manage/:token', // the client's own booking (guest link token)
+  'POST /v1/book/manage/:token/cancel',
+  'POST /v1/book/manage/:token/reschedule',
   'GET /v1/guest/:token', // guest link token
   'GET /v1/guest/:token/calendar.ics',
   'GET /v1/guest/:token/chat',

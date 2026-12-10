@@ -889,19 +889,22 @@ describe('booking pages offline', () => {
     const t = await setup();
     const local = await t.engine.createBookingPage({ title: 'Intro call', slug: 'intro-call' });
     expect(local.local).toBe(true);
+    // A random ending is added on the phone, so it can't be guessed and stays the same on retries.
+    const slug = local.slug;
+    expect(slug).toMatch(/^intro-call-[a-z0-9]{6}$/);
     await t.engine.updateBookingPage(local.bookingPageId, { durationMinutes: 45, enabled: false });
     const shown = await t.engine.listBookingPages({ fresh: false });
     expect(shown.map((p) => [p.title, p.durationMinutes, p.enabled, p.pending])).toEqual([
       ['Intro call', 45, false, true],
     ]);
     await t.online();
-    expect(t.calls.filter((c) => /Booking /.test(c))).toEqual(['createBooking intro-call']);
+    expect(t.calls.filter((c) => /Booking /.test(c))).toEqual([`createBooking ${slug}`]);
     const [page] = await t.engine.listBookingPages({ fresh: false });
     expect(page).toMatchObject({
       bookingPageId: 'bp-1',
       durationMinutes: 45,
       enabled: false,
-      url: 'https://connect.test/book/intro-call',
+      url: `https://connect.test/book/${slug}`,
     });
     expect(page!.pending).toBeFalsy();
     // Opened with the local id: still found under its server id.
@@ -948,7 +951,11 @@ describe('booking pages offline', () => {
       ),
       hostIds: [PEER],
     });
-    const local = await t.engine.createBookingPage({ title: 'Sales call', slug: 'sales' });
+    const local = await t.engine.createBookingPage({
+      title: 'Sales call',
+      slug: 'sales',
+      secureTail: false,
+    });
     await t.online();
     const kept = await t.engine.getBookingPage(local.bookingPageId);
     expect(kept.syncError).toBe('That link is already taken. Try another.');
@@ -962,7 +969,11 @@ describe('booking pages offline', () => {
 
   it('a lost answer does not make a second page or a false conflict', async () => {
     const t = await setup();
-    const local = await t.engine.createBookingPage({ title: 'Intro', slug: 'intro' });
+    const local = await t.engine.createBookingPage({
+      title: 'Intro',
+      slug: 'intro',
+      secureTail: false,
+    });
     // The first try reached the server, but the answer never arrived.
     t.server.booking.set('bp-1', {
       ...bookingFromRequest(

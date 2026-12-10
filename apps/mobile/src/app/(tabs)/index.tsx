@@ -161,7 +161,7 @@ export default function HomeFeed() {
             icon: 'videocam' as const,
             n: meetingsToday,
             label: 'Meetings today',
-            href: '/meetings' as Href,
+            href: '/calendar' as Href,
           },
         ]),
   ];

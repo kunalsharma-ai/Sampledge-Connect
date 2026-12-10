@@ -116,7 +116,7 @@ for (const theme of THEMES) {
         /^Notifications/,
         /^Tasks/,
         /^Projects/,
-        /^Meetings/,
+        /^Calendar & Meetings/,
         /^Recordings/,
         /^AI Assistant/,
         /^Saved/,

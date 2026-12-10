@@ -11,6 +11,7 @@ import type {
   MinutesSettings,
   MinutesSources,
   RecordingKind,
+  CalendarPrefs,
   Recurrence,
   TenantRole,
 } from '@sampledge/contracts';
@@ -546,8 +547,88 @@ export interface MeetingDoc extends TenantOwned {
     recurrence: Recurrence;
     summary: string;
   } | null;
+  /** Calendar details (calendar.ts in contracts). Absent on meetings made before 070. */
+  cal?: MeetingCalDoc;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface MeetingCalDoc {
+  category: string;
+  state: 'confirmed' | 'tentative' | 'completed' | 'missed' | null;
+  /** The state was set by a person (the outcome sweep leaves it alone). */
+  stateSetBy: 'person' | 'system' | null;
+  rescheduled: boolean;
+  client: { name: string; email: string; phone: string; company: string } | null;
+  location: string;
+  notes: string;
+  outcome: string;
+  source: 'sampconnect' | 'booking' | 'sampforce';
+  sampforce: {
+    id: string | null;
+    url: string | null;
+    mtgRef: string | null;
+    /** Last revision SampForce sent (older ones are ignored). */
+    revision: number | null;
+  } | null;
+  /** Grows with every change reported to SampForce. */
+  revision: number;
+  sync: {
+    state: 'synced' | 'pending' | 'failed' | 'action_required' | 'off';
+    at: Date | null;
+    error: string | null;
+  };
+  bookingPageId: string | null;
+  followUpOf: string | null;
+}
+
+export interface CalendarBlockDoc extends TenantOwned {
+  userId: string | null;
+  startsAt: Date;
+  endsAt: Date;
+  allDay: boolean;
+  title: string;
+  source: 'manual' | 'sampforce';
+  sampforceBlockId: string | null;
+  createdBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CalendarKeyDoc extends TenantOwned {
+  name: string;
+  prefix: string;
+  hash: string;
+  createdBy: string | null;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+  revokedAt: Date | null;
+}
+
+export interface CalendarWebhookDoc extends TenantOwned {
+  event: string;
+  /** The exact JSON sent (signed as is on every try). */
+  body: string;
+  status: 'pending' | 'delivered' | 'failed';
+  attempts: number;
+  nextAttemptAt: Date | null;
+  lastError: string | null;
+  lastStatus: number | null;
+  meetingId: string | null;
+  createdAt: Date;
+  deliveredAt: Date | null;
+}
+
+export interface CalendarSyncLogDoc extends TenantOwned {
+  at: Date;
+  direction: 'in' | 'out';
+  action: string;
+  ok: boolean;
+  status: number | null;
+  message: string;
+  meetingId: string | null;
+  sampforceId: string | null;
+  deliveryId: string | null;
 }
 
 /**
@@ -591,7 +672,7 @@ export interface MeetingGuestDoc {
   /** Part of the link signature. Rotating it revokes the link. */
   linkNonce: string;
   invite: {
-    status: 'sending' | 'sent' | 'failed' | 'not_configured';
+    status: 'sending' | 'sent' | 'failed' | 'not_configured' | 'external';
     at: Date | null;
     error: string | null;
   };
@@ -602,6 +683,8 @@ export interface MeetingGuestDoc {
 export interface UserSettingsDoc extends TenantOwned {
   userId: string;
   workingHours: { timeZone: string; days: { day: number; start: string; end: string }[] };
+  /** Breaks, holidays, overrides, limits, reminders, own categories (CalendarPrefs). */
+  calendar?: CalendarPrefs;
   updatedAt: Date;
 }
 
@@ -1034,6 +1117,15 @@ export interface BookingPageDoc extends TenantOwned {
   horizonDays: number;
   media: 'audio' | 'video';
   enabled: boolean;
+  category?: string;
+  durationOptions?: number[];
+  maxPerDay?: number;
+  questions?: { key: 'phone' | 'company' | 'purpose'; required: boolean }[];
+  cancelNoticeMinutes?: number;
+  rescheduleNoticeMinutes?: number;
+  location?: string;
+  color?: string;
+  requireConfirmation?: boolean;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
@@ -1061,6 +1153,10 @@ export interface TenantCollections {
   meetings: MeetingDoc;
   meeting_series: MeetingSeriesDoc;
   booking_pages: BookingPageDoc;
+  calendar_blocks: CalendarBlockDoc;
+  calendar_keys: CalendarKeyDoc;
+  calendar_webhooks: CalendarWebhookDoc;
+  calendar_sync_log: CalendarSyncLogDoc;
   user_settings: UserSettingsDoc;
   tenant_settings: TenantSettingsDoc;
   connectors: ConnectorDoc;

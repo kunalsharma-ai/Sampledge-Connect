@@ -43,6 +43,7 @@ export const INTEGRATION_CATEGORIES = [
   'billing',
   'sampledge',
   'connectors',
+  'crm',
 ] as const;
 export type IntegrationCategory = (typeof INTEGRATION_CATEGORIES)[number];
 export const INTEGRATION_CATEGORY_LABELS: Record<IntegrationCategory, string> = {
@@ -54,6 +55,7 @@ export const INTEGRATION_CATEGORY_LABELS: Record<IntegrationCategory, string> = 
   billing: 'Billing & payments',
   sampledge: 'Sampledge modules',
   connectors: 'External messaging',
+  crm: 'CRM & calendars',
 };
 
 /** A provider is declared once (in contracts, or by the API module that owns it) and rendered generically. */

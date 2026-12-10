@@ -67,6 +67,7 @@ describe('booking pages', () => {
       token: ravi.accessToken,
       body: {
         slug,
+        secureTail: false,
         title: 'Intro call with Sales',
         description: 'Tell us about your study.',
         durationMinutes: 30,
@@ -87,7 +88,7 @@ describe('booking pages', () => {
     expect(await pageLive).toEqual({ bookingPageId: page.bookingPageId, page });
     const dup = await api(h, 'POST', '/v1/booking-pages', {
       token: owner.accessToken,
-      body: { slug: slug.toUpperCase(), title: 'x' },
+      body: { slug: slug.toUpperCase(), title: 'x', secureTail: false },
     });
     expect(dup.status).toBe(409);
     expect(

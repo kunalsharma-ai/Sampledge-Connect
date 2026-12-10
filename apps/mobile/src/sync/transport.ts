@@ -237,6 +237,8 @@ export interface ApiTransport {
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Someone's card as a vCard (text), for Save contact. */
   scanVcard(code: string): Promise<string>;
+  /** Calendar & Meetings (`/v1/schedule/...`, `/v1/booking-pages/...`). */
+  schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
   uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string>;
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck>;
@@ -593,6 +595,12 @@ export class HttpTransport implements ApiTransport {
   }
 
   /** Help center queries (`/v1/support/...`). */
+  schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!path.startsWith('/v1/schedule/') && !path.startsWith('/v1/booking-pages/'))
+      throw new Error(`Not a calendar path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!path.startsWith('/v1/support/')) throw new Error(`Not a support path: ${path}`);
     return this.request<T>(method, path, body);
@@ -1772,6 +1780,7 @@ export class NoServerTransport implements ApiTransport {
   support = async <T>(): Promise<T> => this.fail();
   scan = async <T>(): Promise<T> => this.fail();
   scanVcard = async (): Promise<string> => this.fail();
+  schedule = async <T>(): Promise<T> => this.fail();
   uploadStatusMedia = async (): Promise<string> => this.fail();
   sendMessage = async (): Promise<SendMessageAck> => this.fail();
   sync = async (): Promise<SyncResponse> => this.fail();
