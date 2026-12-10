@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
@@ -168,7 +169,10 @@ export function RichProfileView({
     });
   const facts: { icon: keyof typeof Ionicons.glyphMap; text: string; href?: string }[] = [];
   if (p.title || p.department)
-    facts.push({ icon: 'briefcase-outline', text: [p.title, p.department].filter(Boolean).join(' · ') });
+    facts.push({
+      icon: 'briefcase-outline',
+      text: [p.title, p.department].filter(Boolean).join(' · '),
+    });
   if (p.organizationName) facts.push({ icon: 'business-outline', text: p.organizationName });
   if (p.location) facts.push({ icon: 'location-outline', text: p.location });
   const site = p.sections?.websites[0];
@@ -190,9 +194,9 @@ export function RichProfileView({
   const stats = p.stats
     ? [
         ['Posts', p.stats.posts],
-        ['Followers', p.stats.followers],
-        ['Following', p.stats.following],
-        ['Connections', p.stats.connections],
+        ['Followers', p.stats.followers, 'followers'],
+        ['Following', p.stats.following, 'following'],
+        ['Connections', p.stats.connections, 'connections'],
       ]
     : [
         [
@@ -209,7 +213,12 @@ export function RichProfileView({
   const canTalk = !p.isSelf && !p.blockedByMe && (!p.handle || p.isConnection);
 
   const card = [styles.card, { backgroundColor: c.surface, borderColor: c.border }];
-  const iconBtn = (icon: keyof typeof Ionicons.glyphMap, label: string, onPress: () => void, testID?: string) => (
+  const iconBtn = (
+    icon: keyof typeof Ionicons.glyphMap,
+    label: string,
+    onPress: () => void,
+    testID?: string,
+  ) => (
     <Pressable
       key={label}
       onPress={onPress}
@@ -253,7 +262,9 @@ export function RichProfileView({
           <View style={styles.photoRow}>
             <Animated.View entering={ZoomIn.springify().delay(120)}>
               <Pressable
-                onPress={() => (hasStatus ? onOpenStatus!() : p.avatarUrl ? setViewing('photo') : undefined)}
+                onPress={() =>
+                  hasStatus ? onOpenStatus!() : p.avatarUrl ? setViewing('photo') : undefined
+                }
                 accessibilityRole="imagebutton"
                 accessibilityLabel={hasStatus ? `View ${first}’s status` : 'View profile photo'}
                 testID="profile-photo"
@@ -271,7 +282,12 @@ export function RichProfileView({
               {p.mood ? <MoodBadge emoji={p.mood.emoji} /> : null}
             </Animated.View>
             {p.isSelf && onEdit ? (
-              <Button title="Edit profile" kind="quiet" icon="create-outline" onPress={() => onEdit()} />
+              <Button
+                title="Edit profile"
+                kind="quiet"
+                icon="create-outline"
+                onPress={() => onEdit()}
+              />
             ) : null}
           </View>
           <Text style={styles.name} testID="profile-name">
@@ -298,8 +314,16 @@ export function RichProfileView({
             </Text>
           ) : null}
           {p.bio && !p.limited ? (
-            <Pressable onPress={() => setBioOpen((v) => !v)} accessibilityRole="button" accessibilityLabel="Show the whole bio">
-              <Text style={{ marginTop: 4 }} numberOfLines={bioOpen ? undefined : 3} testID="profile-bio">
+            <Pressable
+              onPress={() => setBioOpen((v) => !v)}
+              accessibilityRole="button"
+              accessibilityLabel="Show the whole bio"
+            >
+              <Text
+                style={{ marginTop: 4 }}
+                numberOfLines={bioOpen ? undefined : 3}
+                testID="profile-bio"
+              >
                 {p.bio}
               </Text>
             </Pressable>
@@ -323,16 +347,34 @@ export function RichProfileView({
           ) : null}
           {!p.limited ? (
             <View style={styles.stats} testID="profile-stats">
-              {stats.map(([label, value], i) => (
+              {stats.map(([label, value, list], i) => (
                 <Animated.View
                   key={String(label)}
                   entering={FadeInDown.delay(150 + i * 70).springify()}
                   style={[styles.stat, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
                 >
-                  <Text style={styles.statNum}>{value}</Text>
-                  <Text variant="meta" tone="muted" numberOfLines={1} style={{ fontSize: 10 }}>
-                    {String(label).toUpperCase()}
-                  </Text>
+                  <Pressable
+                    disabled={!list}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/people-list/[kind]',
+                        params: {
+                          kind: String(list),
+                          userId: p.isSelf ? 'me' : p.userId,
+                          name: p.displayName,
+                        },
+                      })
+                    }
+                    accessibilityRole={list ? 'button' : undefined}
+                    accessibilityLabel={`${value} ${label}`}
+                    testID={list ? `profile-stat-${list}` : undefined}
+                    style={{ alignItems: 'center', alignSelf: 'stretch' }}
+                  >
+                    <Text style={styles.statNum}>{value}</Text>
+                    <Text variant="meta" tone="muted" numberOfLines={1} style={{ fontSize: 10 }}>
+                      {String(label).toUpperCase()}
+                    </Text>
+                  </Pressable>
                 </Animated.View>
               ))}
             </View>
@@ -347,10 +389,31 @@ export function RichProfileView({
                 style={{ flexGrow: 1 }}
               />
             ) : null}
-            {onCall && canTalk ? iconBtn('call-outline', `Voice call ${first}`, () => onCall('audio'), 'profile-voice-call') : null}
-            {onCall && canTalk ? iconBtn('videocam-outline', `Video call ${first}`, () => onCall('video'), 'profile-video-call') : null}
+            {onCall && canTalk
+              ? iconBtn(
+                  'call-outline',
+                  `Voice call ${first}`,
+                  () => onCall('audio'),
+                  'profile-voice-call',
+                )
+              : null}
+            {onCall && canTalk
+              ? iconBtn(
+                  'videocam-outline',
+                  `Video call ${first}`,
+                  () => onCall('video'),
+                  'profile-video-call',
+                )
+              : null}
             {actions}
-            {onShare ? iconBtn(p.isSelf ? 'qr-code-outline' : 'share-social-outline', 'Share profile', onShare, 'profile-share') : null}
+            {onShare
+              ? iconBtn(
+                  p.isSelf ? 'qr-code-outline' : 'share-social-outline',
+                  'Share profile',
+                  onShare,
+                  'profile-share',
+                )
+              : null}
           </View>
           {p.socials.length && !p.limited ? (
             <View style={styles.socialStrip} testID="profile-social-strip">
@@ -363,7 +426,10 @@ export function RichProfileView({
                       onPress={() => href && void Linking.openURL(href)}
                       accessibilityRole="link"
                       accessibilityLabel={`${SOCIAL_LABELS[x.network].label}: ${x.value}`}
-                      style={[styles.socialBtn, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
+                      style={[
+                        styles.socialBtn,
+                        { backgroundColor: c.surfaceRaised, borderColor: c.border },
+                      ]}
                     >
                       <SocialGlyph network={x.network} size={20} />
                     </Pressable>
@@ -397,7 +463,11 @@ export function RichProfileView({
       </Animated.View>
 
       {strength && strength.score < 100 ? (
-        <Animated.View entering={FadeInDown.delay(80).duration(350)} style={[card, styles.pad]} testID="profile-strength">
+        <Animated.View
+          entering={FadeInDown.delay(80).duration(350)}
+          style={[card, styles.pad]}
+          testID="profile-strength"
+        >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
             <View style={[styles.meter, { borderColor: c.success }]}>
               <Text style={{ fontWeight: '800' }}>{strength.score}%</Text>
@@ -441,7 +511,10 @@ export function RichProfileView({
           <ProfileSectionsView p={p} />
 
           {rows.length ? (
-            <Animated.View entering={FadeInDown.delay(140).duration(350)} style={[card, styles.pad]}>
+            <Animated.View
+              entering={FadeInDown.delay(140).duration(350)}
+              style={[card, styles.pad]}
+            >
               <Text variant="heading">Contact</Text>
               {rows.map((r) => (
                 <Pressable
@@ -506,7 +579,11 @@ export function RichProfileView({
       ) : null}
       <ImageViewer
         uri={viewing === 'cover' ? p.bannerUrl : viewing === 'photo' ? p.avatarUrl : null}
-        title={viewing === 'cover' ? `${p.displayName}’s cover photo` : `${p.displayName}’s profile photo`}
+        title={
+          viewing === 'cover'
+            ? `${p.displayName}’s cover photo`
+            : `${p.displayName}’s profile photo`
+        }
         round={viewing === 'photo'}
         onClose={() => setViewing(null)}
       />
@@ -560,7 +637,13 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   statNum: { fontSize: 20, fontWeight: '800' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md, alignItems: 'center' },
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+    marginTop: space.md,
+    alignItems: 'center',
+  },
   iconBtn: {
     width: 44,
     height: 44,
@@ -586,7 +669,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chip: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  chip: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
   private: {
     flexDirection: 'row',
     alignItems: 'center',

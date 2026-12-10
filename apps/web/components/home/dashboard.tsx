@@ -114,9 +114,12 @@ export function HomeHero({
   actions,
   side,
   help,
+  onAvatarClick,
 }: {
   name: string;
   avatarSrc?: string;
+  /** Tapping your photo opens your profile. */
+  onAvatarClick?: () => void;
   /** Small line above the greeting, e.g. the date and the organization or Connect ID. */
   context: string;
   statusLine?: string | null;
@@ -150,9 +153,21 @@ export function HomeHero({
             className="hidden shrink-0 rounded-full p-[3px] sm:block"
             style={{ background: sectionGradient('statuses') }}
           >
-            <span className="block rounded-full bg-surface p-[2px]">
-              <Avatar name={name} src={avatarSrc} size="lg" />
-            </span>
+            {onAvatarClick ? (
+              <button
+                type="button"
+                onClick={onAvatarClick}
+                aria-label="View your profile"
+                data-testid="home-avatar"
+                className="block rounded-full bg-surface p-[2px] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Avatar name={name} src={avatarSrc} size="lg" />
+              </button>
+            ) : (
+              <span className="block rounded-full bg-surface p-[2px]">
+                <Avatar name={name} src={avatarSrc} size="lg" />
+              </span>
+            )}
           </span>
           <div className="min-w-0">
             <p className="text-meta uppercase tracking-wide text-text-subtle">{context}</p>

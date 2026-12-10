@@ -1,12 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
-import { SOCIAL_LABELS, socialLink, type PublicCard, type QrFill } from '@sampledge/contracts';
+import {
+  COVER_ASPECT,
+  DEFAULT_COVER_FRAMING,
+  LEGACY_COVER_SIZE,
+  SOCIAL_LABELS,
+  socialLink,
+  type PublicCard,
+  type QrFill,
+} from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
-import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Avatar } from '../Avatar';
 import { Glass } from '../Glass';
+import { FramedImage } from '../profile/ProfileCover';
 import { Text } from '../Text';
 
 const fillColors = (f: QrFill): [string, string] => [f.colors[0], f.colors[1]];
@@ -21,7 +30,11 @@ export function CardProfile({ card, actions }: { card: PublicCard; actions?: Rea
     <Glass>
       <View style={styles.banner}>
         {card.bannerUrl ? (
-          <Image source={{ uri: card.bannerUrl }} style={StyleSheet.absoluteFill} />
+          <FramedImage
+            uri={card.bannerUrl}
+            framing={card.bannerFraming ?? { ...DEFAULT_COVER_FRAMING, ...LEGACY_COVER_SIZE }}
+            size={card.bannerFraming ?? LEGACY_COVER_SIZE}
+          />
         ) : (
           <LinearGradient
             colors={fillColors(card.design.canvas)}
@@ -198,7 +211,12 @@ export function CardAction({
 }
 
 const styles = StyleSheet.create({
-  banner: { height: 110, overflow: 'hidden' },
+  banner: {
+    aspectRatio: COVER_ASPECT,
+    width: '100%',
+    overflow: 'hidden',
+    backgroundColor: '#0b1220',
+  },
   headRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
   avatarRing: { marginTop: -44, borderWidth: 4, borderRadius: 999 },
   mood: {

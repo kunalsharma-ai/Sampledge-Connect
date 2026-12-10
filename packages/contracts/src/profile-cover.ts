@@ -53,21 +53,22 @@ export function coverFramingQuery(f: CoverFraming): string {
 }
 
 /** Reads framing from query values, falling back to the default for anything missing or bad. */
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
 export function parseCoverFraming(q: Record<string, unknown>): CoverFraming {
   const num = (v: unknown, d: number) => {
     const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
     return Number.isFinite(n) ? n : d;
   };
+  // Out-of-range values are pulled back in range rather than throwing the framing away.
   const r = CoverFramingSchema.safeParse({
-    x: num(q.x, DEFAULT_COVER_FRAMING.x),
-    y: num(q.y, DEFAULT_COVER_FRAMING.y),
-    zoom: num(q.zoom, DEFAULT_COVER_FRAMING.zoom),
+    x: clamp(num(q.x, DEFAULT_COVER_FRAMING.x), 0, 100),
+    y: clamp(num(q.y, DEFAULT_COVER_FRAMING.y), 0, 100),
+    zoom: clamp(num(q.zoom, DEFAULT_COVER_FRAMING.zoom), MIN_COVER_ZOOM, MAX_COVER_ZOOM),
     fit: q.fit === 'contain' ? 'contain' : 'cover',
   });
   return r.success ? r.data : DEFAULT_COVER_FRAMING;
 }
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /**
  * Where the picture sits inside a box of the given aspect (width ÷ height), as percentages of

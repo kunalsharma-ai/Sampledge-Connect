@@ -1,7 +1,9 @@
+import { deflateSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   uuidv7,
   type MyRichProfile,
+  type ProfilePeopleList,
   type RichProfile,
   type Session,
   type UserSummary,
@@ -24,10 +26,41 @@ let ravi: Session;
 let raviSocket: ClientSocket;
 let slug: string;
 const act = () => ({ clientActionId: uuidv7() });
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-  'base64',
-);
+/** A plain grey PNG of the given size (covers must be at least 200×60). */
+function pngOf(width: number, height: number): Buffer {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (b: Buffer) => {
+    let c = 0xffffffff;
+    for (const x of b) c = crcTable[(c ^ x) & 0xff]! ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const c = Buffer.alloc(4);
+    c.writeUInt32BE(crc(td));
+    return Buffer.concat([len, td, c]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 0; // greyscale
+  const raw = Buffer.alloc((width + 1) * height, 0x80);
+  for (let y = 0; y < height; y++) raw[y * (width + 1)] = 0;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+const PNG = pngOf(300, 100);
 
 beforeAll(async () => {
   h = await startHarness();
@@ -255,6 +288,49 @@ describe('rich profiles in a workspace', () => {
     expect((await fetch(`${h.url}${r.body.bannerUrl}`)).status).toBe(404);
   });
 
+  it('uploads a whole cover picture with its framing, then repositions it without uploading', async () => {
+    const up = await fetch(`${h.url}/v1/me/banner/image?x=30&y=70&zoom=1.5&fit=contain`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${owner.accessToken}`, 'content-type': 'image/png' },
+      body: PNG,
+    });
+    expect(up.status).toBe(200);
+    const mine = (await up.json()) as MyRichProfile;
+    expect(mine.bannerUrl).toMatch(/^\/v1\/avatars\//);
+    expect(mine.bannerFraming).toMatchObject({ x: 30, y: 70, zoom: 1.5, fit: 'contain' });
+    expect(mine.bannerFraming!.width).toBeGreaterThan(0);
+    const moved = await patch(owner, { bannerFraming: { x: 10, y: 20, zoom: 2, fit: 'cover' } });
+    expect(moved.status).toBe(200);
+    expect(moved.body.bannerUrl).toBe(mine.bannerUrl);
+    expect(moved.body.bannerFraming).toMatchObject({ x: 10, y: 20, zoom: 2, fit: 'cover' });
+    const seen = await view(ravi, owner.user.userId);
+    expect(seen.body.bannerFraming).toMatchObject({ x: 10, fit: 'cover' });
+    const junk = await fetch(`${h.url}/v1/me/banner/image`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${owner.accessToken}`, 'content-type': 'image/png' },
+      body: Buffer.from('not a picture'),
+    });
+    expect(junk.status).toBe(400);
+    const tiny = await fetch(`${h.url}/v1/me/banner/image`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${owner.accessToken}`, 'content-type': 'image/png' },
+      body: pngOf(40, 40),
+    });
+    expect(tiny.status).toBe(400);
+    const off = await api<MyRichProfile>(h, 'DELETE', '/v1/me/banner', {
+      token: owner.accessToken,
+    });
+    expect(off.body.bannerFraming).toBeNull();
+  });
+
+  it('gives a workspace an empty followers list', async () => {
+    const r = await api<{ total: number }>(h, 'GET', '/v1/profiles/me/people?kind=followers', {
+      token: owner.accessToken,
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.total).toBe(0);
+  });
+
   it('changes the sign-in email only with the right password', async () => {
     const bad = await api(h, 'PUT', '/v1/me/email', {
       token: ravi.accessToken,
@@ -326,5 +402,33 @@ describe('rich profiles in SampConnect Network', () => {
       token: ava.accessToken,
     });
     expect(card.body.headline).toBe('Designer');
+
+    // Counts and the lists behind them.
+    const mine = await api<MyRichProfile>(h, 'GET', '/v1/me/profile/full', {
+      token: ava.accessToken,
+    });
+    expect(mine.body.stats).toMatchObject({ connections: 1 });
+    const list = await api<ProfilePeopleList>(
+      h,
+      'GET',
+      `/v1/profiles/${ava.user.userId}/people?kind=connections`,
+      { token: cara.accessToken },
+    );
+    expect(list.status).toBe(200);
+    expect(list.body.items.map((x) => x.person.userId)).toEqual([ben.user.userId]);
+    expect(list.body.items[0]!.mutual).toBe(false);
+    const own = await api<ProfilePeopleList>(
+      h,
+      'GET',
+      '/v1/profiles/me/people?kind=connections&q=zzz',
+      {
+        token: ava.accessToken,
+      },
+    );
+    expect(own.body.items).toEqual([]);
+    const bad = await api(h, 'GET', '/v1/profiles/me/people?kind=enemies', {
+      token: ava.accessToken,
+    });
+    expect(bad.status).toBe(400);
   });
 });

@@ -18,8 +18,6 @@ import {
   MOOD_SUGGESTIONS,
   PROFILE_FIELDS,
   PROFILE_FIELD_LABELS,
-  SOCIAL_LABELS,
-  SOCIAL_NETWORKS,
   type MyRichProfile,
   type ProfileAudience,
   type UpdateRichProfile,
@@ -32,7 +30,7 @@ import {
   MoreSections,
   WorkSections,
 } from '../../components/ProfileSectionsEditor';
-import { SocialGlyph } from '../../components/RichProfileView';
+import { SocialLinksEditor } from '../../components/profile/SocialLinksEditor';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { prepareAvatar } from '../../lib/avatarImage';
@@ -514,25 +512,10 @@ export default function EditProfile() {
 
           {tab === 'social' ? (
             <Section title="Social accounts">
-              {SOCIAL_NETWORKS.map((n) => (
-                <View key={n} style={styles.socialRow}>
-                  <View style={[styles.socialIcon, { backgroundColor: c.surfaceSunken }]}>
-                    <SocialGlyph network={n} />
-                  </View>
-                  <TextInput
-                    value={draft.socials[n]}
-                    onChangeText={(t) =>
-                      setDraft((d) => (d ? { ...d, socials: { ...d.socials, [n]: t } } : d))
-                    }
-                    placeholder={`${SOCIAL_LABELS[n].label}: ${SOCIAL_LABELS[n].placeholder}`}
-                    placeholderTextColor={c.textSubtle}
-                    autoCapitalize="none"
-                    maxLength={200}
-                    accessibilityLabel={SOCIAL_LABELS[n].label}
-                    style={[input, { flex: 1 }]}
-                  />
-                </View>
-              ))}
+              <SocialLinksEditor
+                value={draft.socials}
+                onChange={(socials) => setDraft((d) => (d ? { ...d, socials } : d))}
+              />
             </Section>
           ) : null}
 
@@ -713,14 +696,6 @@ const styles = StyleSheet.create({
   },
   rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   check: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  socialRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  socialIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   segment: { flexDirection: 'row', borderRadius: radius.md, padding: 3 },
   segmentItem: {
     flex: 1,

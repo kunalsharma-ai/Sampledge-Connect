@@ -14,7 +14,8 @@ import { StatusLine } from '../../components/StatusLine';
 import { Text } from '../../components/Text';
 import { shareLink } from '../../lib/shareLink';
 import { devicePlatform, useApp, useWorkspace } from '../../state/AppProvider';
-import { useProfile } from '../../state/hooks';
+import { useProfile, useRichProfile } from '../../state/hooks';
+import { ProfileCover } from '../../components/profile/ProfileCover';
 import { MODULES } from '../../state/modules';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
@@ -68,6 +69,8 @@ export default function ProfileTab() {
   const handle = net.data?.handle ? `@${net.data.handle}` : null;
   const counts = net.data?.counts;
   const publicUrl = net.data?.publicUrl ?? null;
+  const rich = useRichProfile(demo ? null : selfId);
+  const openMe = () => router.push({ pathname: '/person/[id]', params: { id: selfId } });
 
   const tiles: Tile[] = [
     { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
@@ -146,41 +149,83 @@ export default function ProfileTab() {
       style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={{ paddingBottom: 120 }}
     >
-      {/* Cover */}
-      <LinearGradient
-        colors={BRAND_GRADIENTS.aurora as unknown as [string, string, string]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.cover, { paddingTop: insets.top + space.sm, height: 150 + insets.top }]}
-      >
-        <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Circle cx="88%" cy="20%" r="70" fill="rgba(255,255,255,0.10)" />
-          <Circle cx="10%" cy="95%" r="90" fill="rgba(255,255,255,0.06)" />
-          <Circle cx="70%" cy="80%" r="6" fill="#F5B43C" />
-        </Svg>
-        <View style={styles.coverBar}>
-          <View style={{ flex: 1 }} />
-          {publicUrl ? (
+      {/* Cover: your real cover picture (framed as you set it) once you have one */}
+      {rich?.bannerUrl ? (
+        <ProfileCover
+          uri={rich.bannerUrl}
+          framing={rich.bannerFraming}
+          seed={name + selfId}
+          onPress={openMe}
+          testID="tab-profile-cover"
+        >
+          <View
+            style={[
+              styles.cover,
+              { position: 'absolute', left: 0, right: 0, top: insets.top + space.sm },
+            ]}
+          >
+            <View style={styles.coverBar}>
+              <View style={{ flex: 1 }} />
+              {publicUrl ? (
+                <HeaderButton
+                  icon="share-outline"
+                  label="Share profile"
+                  onDark
+                  onPress={() => void share()}
+                />
+              ) : null}
+              <HeaderButton
+                icon="settings-outline"
+                label="All settings and tools"
+                onDark
+                onPress={() => router.push('/more')}
+              />
+            </View>
+          </View>
+        </ProfileCover>
+      ) : (
+        <LinearGradient
+          colors={BRAND_GRADIENTS.aurora as unknown as [string, string, string]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.cover, { paddingTop: insets.top + space.sm, height: 150 + insets.top }]}
+        >
+          <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Circle cx="88%" cy="20%" r="70" fill="rgba(255,255,255,0.10)" />
+            <Circle cx="10%" cy="95%" r="90" fill="rgba(255,255,255,0.06)" />
+            <Circle cx="70%" cy="80%" r="6" fill="#F5B43C" />
+          </Svg>
+          <View style={styles.coverBar}>
+            <View style={{ flex: 1 }} />
+            {publicUrl ? (
+              <HeaderButton
+                icon="share-outline"
+                label="Share profile"
+                onDark
+                onPress={() => void share()}
+              />
+            ) : null}
             <HeaderButton
-              icon="share-outline"
-              label="Share profile"
+              icon="settings-outline"
+              label="All settings and tools"
               onDark
-              onPress={() => void share()}
+              onPress={() => router.push('/more')}
             />
-          ) : null}
-          <HeaderButton
-            icon="settings-outline"
-            label="All settings and tools"
-            onDark
-            onPress={() => router.push('/more')}
-          />
-        </View>
-      </LinearGradient>
+          </View>
+        </LinearGradient>
+      )}
 
       {/* Identity */}
       <View style={styles.identity}>
         <View style={[styles.avatarRing, { backgroundColor: c.background }]}>
-          <PersonAvatar userId={selfId} name={name} size={92} />
+          <PressableScale
+            onPress={openMe}
+            accessibilityRole="button"
+            accessibilityLabel="View your profile"
+            testID="tab-profile-avatar"
+          >
+            <PersonAvatar userId={selfId} name={name} size={92} />
+          </PressableScale>
         </View>
         <Text variant="title" style={{ marginTop: space.sm }} numberOfLines={1}>
           {name}
@@ -200,14 +245,21 @@ export default function ProfileTab() {
           <View style={styles.counts}>
             {(
               [
-                ['Connections', counts.connections],
-                ['Followers', counts.followers],
-                ['Following', counts.following],
+                ['Connections', counts.connections, 'connections'],
+                ['Followers', counts.followers, 'followers'],
+                ['Following', counts.following, 'following'],
               ] as const
-            ).map(([label, n]) => (
+            ).map(([label, n, kind]) => (
               <PressableScale
                 key={label}
-                onPress={() => router.push(network ? '/people' : '/network/profile')}
+                onPress={() =>
+                  network
+                    ? router.push({
+                        pathname: '/people-list/[kind]',
+                        params: { kind, userId: 'me' },
+                      })
+                    : router.push('/network/profile')
+                }
                 accessibilityRole="button"
                 accessibilityLabel={`${n} ${label}`}
                 style={styles.count}

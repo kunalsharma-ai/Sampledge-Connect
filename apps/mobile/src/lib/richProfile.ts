@@ -1,12 +1,11 @@
 import {
   EMPTY_PROFILE_SECTIONS,
-  SOCIAL_NETWORKS,
   sectionsPatch,
   sectionsProblem,
   sortExperience,
   type ProfileSections,
   type MyRichProfile,
-  type SocialNetwork,
+  type SocialAccount,
   type UpdateRichProfile,
 } from '@sampledge/contracts';
 
@@ -23,17 +22,14 @@ export interface Draft {
   bMonth: string;
   bYear: string;
   showYear: boolean;
-  socials: Record<SocialNetwork, string>;
+  /** In the order people see them. */
+  socials: SocialAccount[];
   /** Work, education, skills, languages, websites, personal details and interests. */
   sections: ProfileSections;
 }
 
 export function draftOf(p: MyRichProfile): Draft {
-  const socials = Object.fromEntries(SOCIAL_NETWORKS.map((n) => [n, ''])) as Record<
-    SocialNetwork,
-    string
-  >;
-  for (const s of p.socials) socials[s.network] = s.value;
+  const socials = p.socials.map((s) => ({ ...s }));
   return {
     displayName: p.displayName,
     headline: p.headline ?? '',
@@ -80,11 +76,10 @@ export function richChanges(p: MyRichProfile, d: Draft): UpdateRichProfile | str
       body.birthday = { day, month, year, showYear: d.showYear && year !== null };
     }
   }
-  if (JSON.stringify(d.socials) !== JSON.stringify(s.socials))
-    body.socials = SOCIAL_NETWORKS.filter((n) => d.socials[n].trim()).map((n) => ({
-      network: n,
-      value: d.socials[n].trim(),
-    }));
+  const clean = (list: SocialAccount[]) =>
+    list.filter((x) => x.value.trim()).map((x) => ({ network: x.network, value: x.value.trim() }));
+  if (JSON.stringify(clean(d.socials)) !== JSON.stringify(clean(s.socials)))
+    body.socials = clean(d.socials);
   const sections = sectionsPatch(s.sections, d.sections);
   const problem = sectionsProblem(sections);
   if (problem) return problem;

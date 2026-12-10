@@ -17,6 +17,8 @@ import {
   type UserSummary,
   type UpdateProfileRequest,
   type MyRichProfile,
+  type ProfilePeopleKind,
+  type ProfilePeopleList,
   type RichProfile,
   type UpdateRichProfile,
   type BrandingInput,
@@ -284,6 +286,8 @@ export interface ApiTransport {
   removeAvatar(): Promise<DirectoryUser>;
   /** Rich profile: someone's (GET /v1/profiles/:id) or yours with privacy ('me'). */
   richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile>;
+  /** Followers, following or connections of a profile ('me' for yours). */
+  profilePeople(userId: string | 'me', kind: ProfilePeopleKind): Promise<ProfilePeopleList>;
   updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile>;
   /** A cropped, compressed cover photo as a data URL (PUT /v1/me/banner). */
   setBanner(image: string): Promise<MyRichProfile>;
@@ -836,6 +840,14 @@ export class HttpTransport implements ApiTransport {
     const path =
       userId === 'me' ? '/v1/me/profile/full' : `/v1/profiles/${encodeURIComponent(userId)}`;
     return this.request<RichProfile>('GET', path, undefined).then((p) => this.withProfileMedia(p));
+  }
+
+  profilePeople(userId: string | 'me', kind: ProfilePeopleKind): Promise<ProfilePeopleList> {
+    return this.request<ProfilePeopleList>(
+      'GET',
+      `/v1/profiles/${encodeURIComponent(userId)}/people?kind=${kind}`,
+      undefined,
+    ).then((r) => withAbsoluteMedia(r, this.base));
   }
 
   updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile> {
@@ -1900,6 +1912,7 @@ export class NoServerTransport implements ApiTransport {
   setAvatar = async (): Promise<DirectoryUser> => this.fail();
   removeAvatar = async (): Promise<DirectoryUser> => this.fail();
   richProfile = async (): Promise<RichProfile> => this.fail();
+  profilePeople = async (): Promise<ProfilePeopleList> => this.fail();
   updateRichProfile = async (): Promise<MyRichProfile> => this.fail();
   setBanner = async (): Promise<MyRichProfile> => this.fail();
   removeBanner = async (): Promise<MyRichProfile> => this.fail();

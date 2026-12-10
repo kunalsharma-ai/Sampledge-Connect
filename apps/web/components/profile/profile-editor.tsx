@@ -5,12 +5,10 @@ import {
   MOOD_SUGGESTIONS,
   PROFILE_FIELDS,
   PROFILE_FIELD_LABELS,
-  SOCIAL_LABELS,
-  SOCIAL_NETWORKS,
   type MyRichProfile,
   type ProfileAudience,
   type ProfileField,
-  type SocialNetwork,
+  type SocialAccount,
   type UpdateRichProfile,
   EMPTY_PROFILE_SECTIONS,
   type ProfileSections,
@@ -33,7 +31,7 @@ import { useEngine } from '@/lib/engine';
 import { useMyProfile } from '@/lib/profile';
 import { ProfileCover } from './profile-cover';
 import { useCoverFlow } from './cover-editor';
-import { SocialIcon, socialTint } from './social-icon';
+import { SocialLinksEditor } from './social-links-editor';
 
 type Tab = 'basics' | 'photos' | 'contact' | 'social' | 'work' | 'education' | 'more' | 'privacy';
 const TABS: { id: Tab; label: string }[] = [
@@ -46,7 +44,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'more', label: 'More about you' },
   { id: 'privacy', label: 'Privacy' },
 ];
-
 
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Date(Date.UTC(2000, i, 1)).toLocaleDateString(undefined, { month: 'long', timeZone: 'UTC' }),
@@ -65,16 +62,12 @@ interface Draft {
   bMonth: string;
   bYear: string;
   showYear: boolean;
-  socials: Record<SocialNetwork, string>;
+  socials: SocialAccount[];
   sections: ProfileSections;
 }
 
 function toDraft(p: MyRichProfile): Draft {
-  const socials = Object.fromEntries(SOCIAL_NETWORKS.map((n) => [n, ''])) as Record<
-    SocialNetwork,
-    string
-  >;
-  for (const s of p.socials) socials[s.network] = s.value;
+  const socials = p.socials.map((s) => ({ ...s }));
   return {
     displayName: p.displayName,
     headline: p.headline ?? '',
@@ -116,11 +109,10 @@ function diff(p: MyRichProfile, d: Draft): UpdateRichProfile {
             showYear: d.showYear && !!d.bYear,
           }
         : null;
-  if (JSON.stringify(d.socials) !== JSON.stringify(s.socials))
-    body.socials = SOCIAL_NETWORKS.filter((n) => d.socials[n].trim()).map((n) => ({
-      network: n,
-      value: d.socials[n].trim(),
-    }));
+  const clean = (list: SocialAccount[]) =>
+    list.filter((x) => x.value.trim()).map((x) => ({ network: x.network, value: x.value.trim() }));
+  if (JSON.stringify(clean(d.socials)) !== JSON.stringify(clean(s.socials)))
+    body.socials = clean(d.socials);
   Object.assign(body, sectionsPatch(s.sections, d.sections));
   return body;
 }
@@ -415,34 +407,10 @@ export function ProfileEditor({
             ) : null}
 
             {tab === 'social' ? (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {SOCIAL_NETWORKS.map((n) => (
-                  <label
-                    key={n}
-                    className="flex items-center gap-2 rounded-xl border border-border bg-surface-raised p-2"
-                  >
-                    <span
-                      className="flex size-9 shrink-0 items-center justify-center rounded-lg"
-                      style={{ background: socialTint(n) }}
-                    >
-                      <SocialIcon network={n} className="size-[18px]" />
-                    </span>
-                    <span className="sr-only">{SOCIAL_LABELS[n].label}</span>
-                    <Input
-                      aria-label={SOCIAL_LABELS[n].label}
-                      className="border-none bg-transparent"
-                      value={draft.socials[n]}
-                      maxLength={200}
-                      placeholder={`${SOCIAL_LABELS[n].label}: ${SOCIAL_LABELS[n].placeholder}`}
-                      onChange={(e) =>
-                        setDraft((d) =>
-                          d ? { ...d, socials: { ...d.socials, [n]: e.target.value } } : d,
-                        )
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
+              <SocialLinksEditor
+                value={draft.socials}
+                onChange={(socials) => setDraft((d) => (d ? { ...d, socials } : d))}
+              />
             ) : null}
 
             {tab === 'work' || tab === 'education' || tab === 'more'

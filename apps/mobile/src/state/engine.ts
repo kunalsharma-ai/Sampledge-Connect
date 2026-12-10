@@ -86,6 +86,8 @@ import {
   type UpdateBookingPageRequest,
   type UpdateProfileRequest,
   type MyRichProfile,
+  type ProfilePeopleKind,
+  type ProfilePeopleList,
   type RichProfile,
   type UpdateRichProfile,
   type CardInsights,
@@ -1334,6 +1336,29 @@ export class ConnectEngine {
   }
 
   // ------------------------------------------------ rich profiles (banner, mood, birthday, socials)
+
+  /**
+   * Followers, following or connections of a profile ('me' for yours): the server's list when
+   * online (cached), the cached copy offline. undefined when never loaded.
+   */
+  async profilePeople(
+    userId: string,
+    kind: ProfilePeopleKind,
+    opts: { cachedOnly?: boolean } = {},
+  ): Promise<ProfilePeopleList | undefined> {
+    const self = userId === 'me' || userId === this.store.selfUserId;
+    const key = `profilepeople:${self ? 'me' : userId}:${kind}`;
+    if (!opts.cachedOnly && this.online)
+      try {
+        const list = await this.api.profilePeople(self ? 'me' : userId, kind);
+        await this.store.setSetting(key, JSON.stringify(list));
+        return list;
+      } catch {
+        /* offline or refused: use the cached copy */
+      }
+    const raw = await this.store.getSetting(key);
+    return raw ? (JSON.parse(raw) as ProfilePeopleList) : undefined;
+  }
 
   /**
    * Someone's rich profile ('me' or your own id: yours, with privacy settings and the edits this
