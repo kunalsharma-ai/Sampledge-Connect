@@ -11,3 +11,4 @@ export * from './brand.js';
 export * from './app-icons.js';
 export * from './birthday-cards.js';
 export * from './app-brand.js';
+export * from './mood-themes.js';

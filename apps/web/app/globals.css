@@ -813,3 +813,151 @@ html[data-sidebar='tinted'] [data-app-sidebar] {
   background: var(--sc-color-accent);
   cursor: ew-resize;
 }
+
+/* Home dashboard: mood scene, floating particles, clock tick, glass cards (docs/home.md).
+   Transform/opacity only; everything stops with reduced motion. */
+.sc-home-scene {
+  background-size: 220% 220%;
+  animation: sc-home-shift 22s ease-in-out infinite alternate;
+}
+@keyframes sc-home-shift {
+  from {
+    background-position: 0% 30%;
+  }
+  to {
+    background-position: 100% 70%;
+  }
+}
+.sc-home-particle {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+}
+.sc-home-particle[data-motion='float'] {
+  animation: sc-home-float var(--d, 12s) ease-in-out var(--delay, 0s) infinite;
+}
+.sc-home-particle[data-motion='drift'] {
+  animation: sc-home-drift var(--d, 16s) ease-in-out var(--delay, 0s) infinite alternate;
+}
+.sc-home-particle[data-motion='twinkle'] {
+  animation: sc-home-twinkle var(--d, 5s) ease-in-out var(--delay, 0s) infinite;
+}
+.sc-home-particle[data-motion='pulse'] {
+  animation: sc-home-pulse var(--d, 6s) ease-in-out var(--delay, 0s) infinite;
+}
+@keyframes sc-home-float {
+  0% {
+    transform: translate3d(0, 30px, 0) rotate(-8deg) scale(0.9);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: var(--o, 0.7);
+  }
+  100% {
+    transform: translate3d(14px, -80px, 0) rotate(10deg) scale(1.05);
+    opacity: 0;
+  }
+}
+@keyframes sc-home-drift {
+  from {
+    transform: translate3d(-24px, 0, 0) rotate(-6deg);
+  }
+  to {
+    transform: translate3d(36px, -18px, 0) rotate(8deg);
+  }
+}
+@keyframes sc-home-twinkle {
+  0%,
+  100% {
+    opacity: calc(var(--o, 0.7) * 0.25);
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: var(--o, 0.7);
+    transform: scale(1.15);
+  }
+}
+@keyframes sc-home-pulse {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: calc(var(--o, 0.7) * 0.5);
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: var(--o, 0.7);
+  }
+}
+.sc-home-glow {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(60px);
+  will-change: transform;
+  animation: sc-orb-drift 16s ease-in-out infinite alternate;
+}
+.sc-home-ring {
+  animation: sc-spin 6s linear infinite;
+}
+.sc-home-wave {
+  display: inline-block;
+  transform-origin: 70% 70%;
+  animation: sc-home-wave 2.8s ease-in-out 0.6s 2;
+}
+@keyframes sc-home-wave {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0deg);
+  }
+  10%,
+  30% {
+    transform: rotate(14deg);
+  }
+  20% {
+    transform: rotate(-8deg);
+  }
+  40% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+}
+.sc-home-glass {
+  background: rgb(255 255 255 / 0.12);
+  border: 1px solid rgb(255 255 255 / 0.22);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    0 12px 32px -12px rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+}
+/* 3D-style tile: lifts and tilts towards the pointer a little on hover. */
+.sc-home-tile {
+  transform: perspective(800px) rotateX(0deg) translateY(0);
+  transition:
+    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
+}
+.sc-home-tile:hover {
+  transform: perspective(800px) rotateX(4deg) translateY(-3px);
+}
+.sc-home-icon3d {
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.35),
+    inset 0 -3px 0 rgb(0 0 0 / 0.18),
+    0 8px 16px -6px var(--icon-shadow, rgb(0 0 0 / 0.35));
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full'])
+    :is(.sc-home-scene, .sc-home-particle, .sc-home-glow, .sc-home-ring, .sc-home-wave) {
+    animation: none !important;
+  }
+}
+html[data-motion='reduced']
+  :is(.sc-home-scene, .sc-home-particle, .sc-home-glow, .sc-home-ring, .sc-home-wave) {
+  animation: none !important;
+}
