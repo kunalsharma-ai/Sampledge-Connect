@@ -61,21 +61,21 @@ export const NETWORK_SCOPES: NetworkScope[] = [
 
 /** Which cached network lists belong to a scope (refetched when the server says it changed). */
 const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
-  profile: /^\/v1\/network\/(me|people)/,
-  requests: /^\/v1\/network\/(requests|search|people)/,
-  connections: /^\/v1\/network\/(connections|search|people|requests|statuses)/,
-  follows: /^\/v1\/network\/(follows|search|people|statuses)/,
-  blocks: /^\/v1\/network\/(blocks|search|people|connections|follows)/,
-  statuses: /^\/v1\/network\/statuses/,
+  profile: /^\/v1\/network\/(me|people|home)/,
+  requests: /^\/v1\/network\/(requests|search|people|home)/,
+  connections: /^\/v1\/network\/(connections|search|people|requests|statuses|home)/,
+  follows: /^\/v1\/network\/(follows|search|people|statuses|home)/,
+  blocks: /^\/v1\/network\/(blocks|search|people|connections|follows|home)/,
+  statuses: /^\/v1\/network\/(statuses|home)/,
   statusLists: /^\/v1\/network\/status-lists/,
   communities: /^\/v1\/network\/communit/,
   invites: /^\/v1\/network\/invites/,
   /** A community's report queue (moderators). */
   reports: /^\/v1\/network\/communities\/[^/]+\/reports/,
   /** Your Analytics & Insights. */
-  insights: /^\/v1\/network\/insights/,
+  insights: /^\/v1\/network\/(insights|home)/,
   /** Posts, the feed and My content (docs/posts.md). */
-  posts: /^\/v1\/network\/posts/,
+  posts: /^\/v1\/network\/(posts|home)/,
 };
 
 export const pathInScopes = (path: string, scopes: readonly NetworkScope[]): boolean =>

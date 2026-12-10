@@ -152,6 +152,7 @@ import { ProjectsScreen } from './projects-screen';
 import { TasksScreen } from './tasks-screen';
 import { SearchScreen } from './search-screen';
 import { HomeScreen } from './home-screen';
+import type { PeopleListKind, QuickTarget } from '../home/social-overview';
 import { FilesScreen } from './files-screen';
 import { AnalyticsScreen } from './analytics-screen';
 import { InsightsScreen } from '../insights/insights-screen';
@@ -719,6 +720,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (m === 'network') return void openNetwork();
     setModule(m);
   };
+  // Home: the stat cards and shortcuts. Personal space: People tabs. Work space: My profile
+  // (its people lists come with the profile redesign).
+  const openPeopleList = (kind: PeopleListKind) => {
+    if (!network) return setModule('profile');
+    setPeopleTab(
+      kind === 'requests' ? 'requests' : kind === 'connections' ? 'connections' : 'follows',
+    );
+    setModule('people');
+  };
+  const navigateFromHome = (to: QuickTarget) => {
+    if (to === 'connections' || to === 'followers' || to === 'following') return openPeopleList(to);
+    if (to === 'network') return network ? setModule('communities') : void openNetwork();
+    selectModule(to);
+  };
 
   const mod = navModules.find((m) => m.id === module) ?? MODULES.find((m) => m.id === module)!;
   const typingNames = activeId
@@ -920,6 +935,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     }}
                     onOpenMessages={() => setModule('messages')}
                     onOpenBirthday={openBirthday}
+                    onOpenList={openPeopleList}
+                    onNavigate={navigateFromHome}
                   />
                 ) : module === 'people' && network ? (
                   <PeopleScreen
@@ -981,33 +998,38 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     </NetworkProvider>
                   )
                 ) : module === 'home' ? (
-                  <HomeScreen
-                    me={me}
-                    myName={session!.user.displayName}
-                    tenantName={session!.tenant.name}
-                    directory={directory}
-                    conversations={conversations ?? []}
-                    unread={unread}
-                    notifications={notifications}
-                    onOpenConversation={openConversation}
-                    onOpenNotification={(n) => {
-                      if (!n.readAt)
-                        void notifications.markRead({ notificationIds: [n.notificationId] });
-                      if (!n.conversationId) return openNetworkNotification(n);
-                      setModule('messages');
-                      setActiveId(n.conversationId);
-                      setTimeout(() => setHighlightId(n.messageId), 300);
-                    }}
-                    onOpenMeeting={(m) => {
-                      setFocusMeeting(m);
-                      setModule('meetings');
-                    }}
-                    onOpenModule={(m) => setModule(m)}
-                    onOpenBirthday={openBirthday}
-                    onNewConversation={() => setDialog('new')}
-                    onNewMeeting={() => setScheduleIn('')}
-                    onNewTask={() => setWorkDialog({ kind: 'task', source: null })}
-                  />
+                  // Network provider: the social overview reads the linked network profile.
+                  <NetworkProvider>
+                    <HomeScreen
+                      me={me}
+                      myName={session!.user.displayName}
+                      tenantName={session!.tenant.name}
+                      directory={directory}
+                      conversations={conversations ?? []}
+                      unread={unread}
+                      notifications={notifications}
+                      onOpenConversation={openConversation}
+                      onOpenNotification={(n) => {
+                        if (!n.readAt)
+                          void notifications.markRead({ notificationIds: [n.notificationId] });
+                        if (!n.conversationId) return openNetworkNotification(n);
+                        setModule('messages');
+                        setActiveId(n.conversationId);
+                        setTimeout(() => setHighlightId(n.messageId), 300);
+                      }}
+                      onOpenMeeting={(m) => {
+                        setFocusMeeting(m);
+                        setModule('meetings');
+                      }}
+                      onOpenModule={(m) => setModule(m)}
+                      onOpenBirthday={openBirthday}
+                      onNewConversation={() => setDialog('new')}
+                      onNewMeeting={() => setScheduleIn('')}
+                      onNewTask={() => setWorkDialog({ kind: 'task', source: null })}
+                      onOpenList={openPeopleList}
+                      onNavigate={navigateFromHome}
+                    />
+                  </NetworkProvider>
                 ) : module === 'meetings' ? (
                   <CalendarScreen
                     me={me}

@@ -8,7 +8,7 @@ import { SECTION_COLORS, sectionGradient, type SectionId } from '@sampledge/desi
 import { Avatar, Badge, Skeleton, cn } from '@sampledge/ui';
 
 /**
- * Building blocks of the Home activity dashboards (work and personal space). Each block
+ * Building blocks of the Home dashboards (work and personal space). Each block
  * carries a section colour identity (SECTION_COLORS) so people can tell what a tile is about
  * before reading it. All motion is short, runs once and is skipped when reduced motion is on.
  */
@@ -229,26 +229,32 @@ export function StatTile({
       <button
         onClick={onClick}
         data-testid={testId}
-        className="group relative w-full overflow-hidden rounded-2xl border border-border bg-surface p-4 text-left transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        title={sub}
+        className="group relative flex w-full items-center gap-3 overflow-hidden rounded-xl border border-border bg-surface px-3 py-2.5 text-left shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-[color:var(--tile)] hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         style={{ ['--tile' as string]: color }}
       >
         <span
           aria-hidden
-          className="pointer-events-none absolute -right-8 -top-8 size-24 rounded-full opacity-15 blur-xl transition-opacity group-hover:opacity-30"
+          className="pointer-events-none absolute -right-8 -top-8 size-20 rounded-full opacity-15 blur-xl transition-opacity group-hover:opacity-30"
           style={{ background: sectionGradient(section) }}
         />
-        <span className="relative flex items-center gap-2.5">
-          <SectionIcon section={section} icon={icon} size="sm" />
-          <span className="text-meta text-text-subtle">{label}</span>
+        <SectionIcon section={section} icon={icon} size="sm" />
+        <span className="relative min-w-0">
+          {value === null ? (
+            <Skeleton className="h-5 w-10" />
+          ) : (
+            <CountUp
+              value={value}
+              className="block font-display text-lg font-semibold leading-tight text-text"
+            />
+          )}
+          <span className="block truncate text-meta text-text-subtle">{label}</span>
         </span>
-        {value === null ? (
-          <Skeleton className="mt-3 h-8 w-12" />
-        ) : (
-          <CountUp value={value} className="relative mt-2 block font-display text-h1 text-text" />
-        )}
-        <span className={cn('relative text-meta', danger ? 'text-danger' : 'text-text-subtle')}>
-          {sub}
-        </span>
+        {danger ? (
+          <span className="relative ms-auto shrink-0 rounded-full bg-danger/15 px-2 py-0.5 text-[11px] font-medium text-danger">
+            {sub}
+          </span>
+        ) : null}
       </button>
     </Rise>
   );
@@ -364,48 +370,5 @@ export function Segments<T extends string>({
         </button>
       ))}
     </div>
-  );
-}
-
-/** One row of the merged activity timeline. */
-export function TimelineRow({
-  section,
-  icon,
-  title,
-  detail,
-  when,
-  onClick,
-  unread,
-}: {
-  section: SectionId;
-  icon: LucideIcon;
-  title: React.ReactNode;
-  detail?: string | null;
-  when: string;
-  onClick?: () => void;
-  unread?: boolean;
-}) {
-  return (
-    <li className="relative pl-9">
-      <span aria-hidden className="absolute bottom-0 left-[13px] top-0 w-px bg-border" />
-      <span className="absolute left-0 top-2">
-        <SectionIcon section={section} icon={icon} size="sm" />
-      </span>
-      <button
-        onClick={onClick}
-        className="w-full rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-raised"
-      >
-        <span className="flex items-center gap-2 text-label text-text">
-          <span className="min-w-0 flex-1 truncate">{title}</span>
-          {unread ? (
-            <span className="size-2 shrink-0 rounded-full bg-accent" aria-label="New" />
-          ) : null}
-          <span className="shrink-0 text-meta font-normal text-text-subtle">{when}</span>
-        </span>
-        {detail ? (
-          <span className="mt-0.5 line-clamp-1 block text-meta text-text-muted">{detail}</span>
-        ) : null}
-      </button>
-    </li>
   );
 }

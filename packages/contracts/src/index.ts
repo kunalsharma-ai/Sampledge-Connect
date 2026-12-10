@@ -72,3 +72,4 @@ export * from './celebrations.js';
 export * from './chat-spaces.js';
 export * from './links.js';
 export * from './message-lifecycle.js';
+export * from './home.js';

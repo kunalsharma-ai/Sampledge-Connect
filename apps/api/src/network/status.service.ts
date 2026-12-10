@@ -535,7 +535,14 @@ export class StatusService {
   }
 
   async feed(ctx: TenantContext): Promise<StatusFeed> {
-    const net = await this.network.assertNetwork(ctx);
+    await this.network.assertNetwork(ctx);
+    return this.feedFor(ctx.userId);
+  }
+
+  /** The status feed of a network user (Home uses it for a linked work account too). */
+  async feedFor(userId: string): Promise<StatusFeed> {
+    const net = await this.network.net();
+    const ctx = { userId };
     const v = await this.viewer(ctx.userId);
     const authors = [...new Set([...v.connected, ...v.following])].filter(
       (id) => !v.hidden.has(id),
