@@ -141,7 +141,6 @@ export function ProfileButton({
   return (
     <button
       type="button"
-      aria-label="Open profile"
       className={
         className ??
         'rounded-full transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -149,6 +148,7 @@ export function ProfileButton({
       onClick={() => openProfile(userId)}
     >
       {children}
+      <span className="sr-only">, open profile</span>
     </button>
   );
 }

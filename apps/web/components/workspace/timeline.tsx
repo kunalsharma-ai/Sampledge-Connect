@@ -273,7 +273,6 @@ export function Timeline({
                         <button
                           type="button"
                           className="rounded-full transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                          aria-label={`Open ${own ? 'your' : `${name}’s`} profile`}
                           onClick={() => m.senderId && openProfile(m.senderId)}
                         >
                           <Avatar
@@ -281,6 +280,7 @@ export function Timeline({
                             src={avatarOf(m.senderId, directory)}
                             size="sm"
                           />
+                          <span className="sr-only">, open profile</span>
                         </button>
                       ) : null}
                     </div>
