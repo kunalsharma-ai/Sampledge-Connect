@@ -1,6 +1,10 @@
 'use client';
 import * as React from 'react';
-import { AppearanceSchema, type AppearanceState } from '@sampledge/contracts';
+import {
+  APPEARANCE_UNSYNCED_KEY,
+  AppearanceSchema,
+  type AppearanceState,
+} from '@sampledge/contracts';
 import { useTheme, type AppearanceChoice } from '@sampledge/ui';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
@@ -24,6 +28,7 @@ export function useAppearance() {
   const { themeLocked } = useOrgBranding();
   const online = state.connectivity === 'online';
   const latest = React.useRef(appearance);
+  const chooseRef = React.useRef<((p: Partial<AppearanceChoice>) => void) | null>(null);
   latest.current = appearance;
 
   const apply = React.useCallback(
@@ -43,6 +48,11 @@ export function useAppearance() {
     try {
       // A change still waiting in the queue wins over the server's older copy.
       if (await db.actions.get(ACTION_KEY)) return;
+      // A look picked on the sign-in screen is sent to the account instead.
+      if (takeUnsynced()) {
+        chooseRef.current?.({});
+        return;
+      }
       const r = await apiRequest<AppearanceState>('GET', '/v1/me/appearance', {
         token: await getAccessToken(),
       });
@@ -88,5 +98,18 @@ export function useAppearance() {
     [engine, setAppearance],
   );
 
+  chooseRef.current = choose;
+
   return { appearance, choose, locked: themeLocked };
+}
+
+/** True once if a look was picked before signing in on this device (and clears the mark). */
+function takeUnsynced(): boolean {
+  try {
+    if (localStorage.getItem(APPEARANCE_UNSYNCED_KEY) !== '1') return false;
+    localStorage.removeItem(APPEARANCE_UNSYNCED_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }

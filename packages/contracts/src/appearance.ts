@@ -324,3 +324,20 @@ export const APPEARANCE_PRESETS = [
   bubbleStyle: AppearanceBubbleStyle;
 }[];
 export type AppearancePreset = (typeof APPEARANCE_PRESETS)[number];
+
+/** The colour themes offered on the sign-in screens (Kunal's list), in order. */
+export const SIGN_IN_PRESET_IDS = [
+  'royal-blue-white',
+  'midnight-electric',
+  'purple-violet',
+  'teal-aqua',
+  'sunset-orange',
+  'emerald-green',
+  'midnight-black',
+] as const satisfies readonly AppearancePreset['id'][];
+
+/**
+ * Set on a device when someone picks a look before signing in; the app sends that look to the
+ * account at the next sign-in (and clears the flag), so the choice is kept everywhere.
+ */
+export const APPEARANCE_UNSYNCED_KEY = 'sampconnect.appearance.unsynced';
