@@ -340,7 +340,7 @@ export function SubmitButton({
       disabled={pending || done || rest.disabled}
       aria-busy={pending || undefined}
       className={cn(
-        'group relative mt-1 flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-xl px-6 text-body font-semibold text-white shadow-lg',
+        'sc-submit group relative mt-1 flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-xl px-6 text-body font-semibold text-white shadow-lg',
         'bg-[linear-gradient(120deg,#0f6b4f,#12825c_55%,#0ea5a0)] shadow-[0_10px_30px_-10px_rgba(18,130,92,0.7)]',
         'transition-[transform,box-shadow,filter] duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_36px_-12px_rgba(18,130,92,0.85)] active:translate-y-0',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg',

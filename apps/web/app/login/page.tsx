@@ -265,6 +265,7 @@ export default function LoginPage() {
     return (
       <AuthShell
         brand={brand}
+        identity={personal ? 'personal' : 'organization'}
         title="Two-step verification"
         subtitle={
           useRecovery
@@ -326,7 +327,10 @@ export default function LoginPage() {
   return (
     <AuthShell
       brand={brand}
-      title={brand ? `Welcome to ${brand.displayName}` : 'Welcome back'}
+      identity={personal ? 'personal' : 'organization'}
+      title={
+        brand ? `Welcome to ${brand.displayName}` : personal ? 'Hey, welcome back!' : 'Welcome back'
+      }
       subtitle={
         personal
           ? 'Sign in to your personal SampConnect account.'
@@ -374,13 +378,18 @@ export default function LoginPage() {
               }}
               className={
                 'relative flex h-10 items-center justify-center gap-2 rounded-xl text-label transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ' +
-                (t.on ? 'text-text' : 'text-text-muted hover:text-text')
+                (t.on ? 'text-white' : 'text-text-muted hover:text-text')
               }
             >
               {t.on ? (
                 <motion.span
                   layoutId="login-tab"
-                  className="absolute inset-0 rounded-xl bg-surface shadow-md"
+                  className={
+                    'absolute inset-0 rounded-xl shadow-md ' +
+                    (t.set
+                      ? 'bg-[linear-gradient(110deg,#EC4899,#F97316)]'
+                      : 'bg-[linear-gradient(110deg,#0B2236,#0F6B4F)] ring-1 ring-[#F5B83D]/40')
+                  }
                   transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                 />
               ) : null}

@@ -260,6 +260,116 @@ button:hover > .sc-icon-anim .sc-icon-anim__glyph,
     transform: translate(var(--x), calc(var(--y) + 70px)) rotate(var(--r)) scale(0.9);
   }
 }
+.sc-org-aurora {
+  animation: sc-spin 40s linear infinite;
+}
+.sc-org-floor {
+  animation: sc-floor 6s linear infinite;
+}
+@keyframes sc-floor {
+  to {
+    background-position: 0 64px;
+  }
+}
+.sc-personal-mesh {
+  animation: sc-spin 24s linear infinite;
+}
+@keyframes sc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sc-react-rise {
+  opacity: 0;
+  animation: sc-react-rise 9s ease-in infinite;
+}
+@keyframes sc-react-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6) rotate(0);
+  }
+  10% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate(18px, -50vh) scale(1) rotate(8deg);
+  }
+  85% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-12px, -105vh) scale(1.1) rotate(-6deg);
+  }
+}
+.sc-orbit {
+  animation: sc-spin 36s linear infinite;
+}
+.sc-orbit-counter {
+  animation: sc-spin 36s linear infinite reverse;
+}
+.sc-heart-beat {
+  animation: sc-heart 1.4s ease-in-out infinite;
+}
+@keyframes sc-heart {
+  0%,
+  60%,
+  100% {
+    transform: scale(1);
+  }
+  20% {
+    transform: scale(1.3);
+  }
+  40% {
+    transform: scale(0.95);
+  }
+}
+.sc-personal-text {
+  background: linear-gradient(100deg, #ec4899, #f97316 40%, #facc15 60%, #8b5cf6);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sc-brand-shift 5s ease-in-out infinite alternate;
+}
+.sc-personal-border {
+  background: conic-gradient(
+    from var(--sc-angle, 0deg),
+    #ec4899,
+    #f97316,
+    #facc15,
+    #22d3ee,
+    #8b5cf6,
+    #ec4899
+  );
+  animation: sc-border-turn 6s linear infinite;
+}
+@property --sc-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes sc-border-turn {
+  to {
+    --sc-angle: 360deg;
+  }
+}
+main[data-identity='personal'] .sc-submit:not(:disabled) {
+  background: linear-gradient(110deg, #ec4899, #f97316 55%, #facc15);
+  background-size: 160% 100%;
+  border-radius: 999px;
+  box-shadow: 0 12px 30px -10px rgb(236 72 153 / 0.7);
+  animation: sc-brand-shift 4s ease-in-out infinite alternate;
+}
+main[data-identity='personal'] .sc-submit:disabled {
+  border-radius: 999px;
+}
+main[data-identity='organization'] .sc-submit:not(:disabled) {
+  background: linear-gradient(110deg, #0b2236, #0f6b4f 60%, #12825c);
+  box-shadow:
+    0 12px 30px -12px rgb(15 107 79 / 0.8),
+    inset 0 0 0 1px rgb(245 184 61 / 0.35);
+}
 .sc-progress-indeterminate {
   animation: sc-progress 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
@@ -358,7 +468,16 @@ button:hover > .sc-icon-anim .sc-icon-anim__glyph,
   .sc-brand-text,
   .sc-icon-anim,
   .sc-icon-anim *,
-  .sc-confetti {
+  .sc-confetti,
+  .sc-org-aurora,
+  .sc-org-floor,
+  .sc-personal-mesh,
+  .sc-react-rise,
+  .sc-orbit,
+  .sc-orbit-counter,
+  .sc-heart-beat,
+  .sc-personal-text,
+  .sc-personal-border {
     animation: none !important;
     stroke-dashoffset: 0 !important;
   }
