@@ -391,12 +391,12 @@ export function CelebrationsScreen({
       <header className="sc-screen-header relative isolate flex h-[60px] shrink-0 items-center gap-3 overflow-hidden border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
         <SectionAmbientArt section="celebrations" />
         <SectionIcon section="celebrations" icon={CakeSlice} size={36} interactive />
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="font-display text-h3 text-text">Celebrations</h1>
+        <div className="flex min-w-0 shrink-0 items-center gap-2">
+          <h1 className="whitespace-nowrap font-display text-h3 text-text">Celebrations</h1>
           <FeatureHelp id="celebrations" />
         </div>
         {!person ? (
-          <nav className="ml-4 flex gap-1 overflow-x-auto" aria-label="Celebrations sections">
+          <nav className="ml-2 flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] sm:ml-4" aria-label="Celebrations sections">
             {tabs.map((t) => (
               <button
                 key={t.id}

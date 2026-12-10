@@ -19,6 +19,7 @@ import type { DeviceSession } from '../../sync/transport';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 const ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
   ios: 'phone-portrait-outline',
@@ -144,10 +145,12 @@ const styles = StyleSheet.create({
 });
 
 /** Owner only: members and admins can't open it by a link either. */
-export default function OrgDevices() {
+function OrgDevices() {
   return (
     <OwnerOnly>
       <OrgDevicesScreen />
     </OwnerOnly>
   );
 }
+
+export default withSection('admin', OrgDevices);

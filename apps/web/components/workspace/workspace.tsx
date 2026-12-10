@@ -1990,6 +1990,7 @@ function MobileNav({
                   setMore(false);
                   onSelect(m.id);
                 }}
+                data-section-item={m.id}
                 aria-current={active === m.id ? 'page' : undefined}
                 className={cn(
                   'flex min-h-20 py-2 flex-col items-center justify-center gap-1.5 rounded-lg px-1 text-center text-[12px]',
@@ -2019,6 +2020,7 @@ function MobileNav({
                 setMore(false);
                 onSelect(id);
               }}
+              data-section-item={id}
               aria-current={on ? 'page' : undefined}
               aria-label={
                 id === 'notifications' && notificationCount > 0

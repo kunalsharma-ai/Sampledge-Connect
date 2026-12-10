@@ -141,13 +141,13 @@ export function ClientInboxScreen({
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" aria-label="Client Inbox">
       <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
         <SectionIcon section="client-inbox" icon={Inbox} size={34} interactive />
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="font-display text-h3 text-text">Client Inbox</h1>
+        <div className="flex shrink-0 items-center gap-2">
+          <h1 className="whitespace-nowrap font-display text-h3 text-text">Client Inbox</h1>
           <FeatureHelp id="client-inbox" />
         </div>
         {anyTest ? <TestModeBadge className="hidden sm:inline-flex" /> : null}
         <nav
-          className="ml-2 flex items-center gap-1"
+          className="ml-2 flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
           role="tablist"
           aria-label="Client Inbox sections"
         >

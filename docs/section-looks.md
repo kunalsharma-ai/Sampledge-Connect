@@ -36,3 +36,11 @@ Network uses warmer, brighter social tones for the same sections.
 - Add a section: add it to `SECTION_IDENTITIES` (a palette that differs from the others,
   optional `network` variant, a motion and a scene). The tests check contrast and that no
   two everyday sections share a palette.
+
+## UI audit (2026-12-10)
+
+Checked automatically on a local server at 360, 390, 768, 820, 1280, 1440 and 1920 px wide, in a light and a dark theme, for every Work section and every Network section: page-level horizontal scroll, headings and nav labels clipped without an ellipsis, and a screen title overlapping its tabs or buttons. The phone app (web build, 360 and 390 px, light and dark) was checked on 20 screens for horizontal scroll and text pushed off screen.
+
+Fixed during the audit: at tablet and phone widths the Administration, Client Inbox and Celebrations titles were overlapped by their tab rows. The title now keeps its size and the tab row scrolls sideways.
+
+Known and out of scope here: on the web app below 768 px there is no Work/Network switch (the switch lives in the side bar, which is hidden at that size). The phone app has its own switch.
