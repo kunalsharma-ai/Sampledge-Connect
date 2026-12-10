@@ -1695,7 +1695,13 @@ export interface PostDoc extends TenantOwned {
   status: import('@sampledge/contracts').PostStatus;
   title: string;
   text: string;
-  media: { attachmentId: string; alt: string; caption: string }[];
+  media: {
+    attachmentId: string;
+    alt: string;
+    caption: string;
+    look?: import('@sampledge/contracts').MediaLook | null;
+    trim?: import('@sampledge/contracts').MediaTrim | null;
+  }[];
   coverId: string | null;
   link: string | null;
   cta: { label: string; url: string } | null;
@@ -1738,6 +1744,10 @@ export interface PostDoc extends TenantOwned {
   createdAt: Date;
   updatedAt: Date;
   editedAt: Date | null;
+  /** Also share to the author's story when it goes live. */
+  story?: boolean;
+  /** The story it made. */
+  storyStatusId?: string | null;
 }
 
 export interface PostPollVoteDoc extends TenantOwned {

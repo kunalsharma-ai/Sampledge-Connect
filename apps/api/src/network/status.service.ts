@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import type { z } from 'zod';
 import { MongoServerError } from 'mongodb';
 import {
   CreateStatusCommentSchema,
@@ -6,6 +8,7 @@ import {
   CreateStatusSchema,
   EditStatusSchema,
   MAX_STATUS_LISTS,
+  MAX_STATUS_MEDIA_MS,
   ShareStatusSchema,
   StatusMediaUploadSchema,
   StatusReactionSchema,
@@ -35,6 +38,7 @@ import type {
   NetworkStatusListDoc,
 } from '../database/documents.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
+import { newId } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MessagesService } from '../messages/messages.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -310,23 +314,100 @@ export class StatusService {
   }
 
   async create(ctx: TenantContext, input: unknown): Promise<NetworkStatus> {
-    const net = await this.network.assertNetwork(ctx);
+    await this.network.assertNetwork(ctx);
     const req = parse(CreateStatusSchema, input);
-    const me = await this.network.requireProfile(ctx.userId);
+    return this.createFor(ctx.userId, req, true);
+  }
+
+  /**
+   * "Also share to my story" from the Content Studio: when a post goes live, its first photo or
+   * video (or its words) becomes a 24-hour status with the same audience. The file is shared,
+   * not copied (a row with copyOf, like a forwarded attachment). Returns the status id, or null
+   * when statuses are off for this person or the post has nothing a status can show.
+   */
+  async fromPost(
+    authorId: string,
+    post: {
+      text: string;
+      attachmentId: string | null;
+      durationMs: number | null;
+      audience: 'public' | 'followers' | 'connections' | 'selected';
+      userIds: string[];
+    },
+  ): Promise<string | null> {
+    const net = await this.network.net();
+    let attachmentId: string | null = null;
+    let kind: 'text' | 'image' | 'video' = 'text';
+    if (post.attachmentId) {
+      const o = await net.attachments.findOne({ _id: post.attachmentId, deletedAt: null } as never);
+      if (!o || o.status !== 'ready') return null;
+      kind = /^image\//i.test(o.mimeType)
+        ? 'image'
+        : /^video\//i.test(o.mimeType)
+          ? 'video'
+          : 'text';
+      if (kind === 'text') return null;
+      const { _id, tenantId: _t, ...rest } = o;
+      attachmentId = newId();
+      await net.attachments.insertOne({
+        ...rest,
+        _id: attachmentId,
+        conversationId: `status:${authorId}`,
+        uploaderId: authorId,
+        messageId: null,
+        createdAt: new Date(),
+        copyOf: o.copyOf ?? _id,
+        callId: null,
+      } as never);
+    }
+    const text = post.text.trim().slice(0, 700);
+    if (kind === 'text' && !text) return null;
+    const req = CreateStatusSchema.safeParse({
+      clientStatusId: randomUUID(),
+      kind,
+      text,
+      attachmentId,
+      durationMs:
+        kind === 'video' && post.durationMs ? Math.min(post.durationMs, MAX_STATUS_MEDIA_MS) : null,
+      audience: post.audience,
+      userIds: post.audience === 'selected' ? post.userIds : [],
+    });
+    if (!req.success) return null;
+    try {
+      return (await this.createFor(authorId, req.data, false)).statusId;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Removes a story a post made (the post was deleted). */
+  async removeForPost(authorId: string, statusId: string): Promise<void> {
+    const net = await this.network.net();
+    const s = await net.network_statuses.findOne({ _id: statusId, authorId });
+    if (s) await this.erase(s, authorId);
+  }
+
+  private async createFor(
+    userId: string,
+    req: z.infer<typeof CreateStatusSchema>,
+    limit: boolean,
+  ): Promise<NetworkStatus> {
+    const net = await this.network.net();
+    const me = await this.network.requireProfile(userId);
     const existing = await net.network_statuses.findOne({ clientStatusId: req.clientStatusId });
     if (existing) {
-      if (existing.authorId !== ctx.userId) throw new AppError('CONFLICT', 'Duplicate status id');
-      return this.toDto(existing, me, ctx.userId, true);
+      if (existing.authorId !== userId) throw new AppError('CONFLICT', 'Duplicate status id');
+      return this.toDto(existing, me, userId, true);
     }
     if (me.homeTenantId && !(await this.policy.get(me.homeTenantId)).allowStatus)
       throw forbidden('Your organization turned off status updates');
-    await this.rateLimit.consume('network_post', `status:${ctx.userId}`);
+    if (limit) await this.rateLimit.consume('network_post', `status:${userId}`);
     if (req.kind !== 'text') {
       const a = req.attachmentId ? await net.attachments.findOne({ _id: req.attachmentId }) : null;
       if (
         !a ||
-        a.uploaderId !== ctx.userId ||
-        a.conversationId !== `status:${ctx.userId}` ||
+        a.uploaderId !== userId ||
+        a.conversationId !== `status:${userId}` ||
         a.status !== 'ready'
       )
         throw new AppError('VALIDATION_FAILED', 'Upload the file first');
@@ -338,7 +419,7 @@ export class StatusService {
     if (req.audience === 'selected') userIds = [...new Set(req.userIds)];
     if (req.audience === 'lists') {
       const lists = await net.network_status_lists
-        .find({ _id: { $in: req.listIds }, ownerId: ctx.userId })
+        .find({ _id: { $in: req.listIds }, ownerId: userId })
         .toArray();
       if (lists.length !== new Set(req.listIds).size)
         throw new AppError('VALIDATION_FAILED', 'One of those groups no longer exists');
@@ -350,7 +431,7 @@ export class StatusService {
     let doc: NetworkStatusDoc;
     try {
       doc = await net.network_statuses.insertOne({
-        authorId: ctx.userId,
+        authorId: userId,
         clientStatusId: req.clientStatusId,
         kind: req.kind,
         text: req.text,
@@ -371,7 +452,7 @@ export class StatusService {
     } catch (e) {
       if (e instanceof MongoServerError && e.code === 11000) {
         const raced = await net.network_statuses.findOne({ clientStatusId: req.clientStatusId });
-        if (raced) return this.toDto(raced, me, ctx.userId, true);
+        if (raced) return this.toDto(raced, me, userId, true);
       }
       throw e;
     }
@@ -386,7 +467,7 @@ export class StatusService {
       })
       .then(() => this.insights.record(insight.statusPublished(doc)));
     const audience = await this.audienceOf(doc);
-    await this.network.changed([ctx.userId, ...audience], { scope: 'statuses', id: doc._id });
+    await this.network.changed([userId, ...audience], { scope: 'statuses', id: doc._id });
     // Only people allowed to see it hear about it, and the notification never carries media.
     void this.notifications
       .notifyStatus(
@@ -399,7 +480,7 @@ export class StatusService {
         `posted a new ${KIND_WORD[doc.kind]} status`,
       )
       .catch(() => undefined);
-    return this.toDto(doc, me, ctx.userId, true);
+    return this.toDto(doc, me, userId, true);
   }
 
   /**

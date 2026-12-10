@@ -32,6 +32,9 @@ import {
   VotePollSchema,
   cleanHashtag,
   hashtagsOf,
+  mediaLookMatrix,
+  playedMs,
+  tabFormats,
   mentionHandlesOf,
   uuidv7,
   type CalendarEntry,
@@ -41,6 +44,8 @@ import {
   type FeedItem,
   type FeedPage,
   type HashtagSet,
+  type MediaLook,
+  type MediaTrim,
   type NetworkPerson,
   type Post,
   type PostAbilities,
@@ -66,6 +71,7 @@ import { AttachmentsService } from '../attachments/attachments.service.js';
 import { InsightsService } from '../insights/insights.service.js';
 import { NetworkService, toPerson } from '../network/network.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { StatusService } from '../network/status.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { RateLimitService } from '../redis/redis.module.js';
@@ -99,6 +105,7 @@ type Body = Pick<
   | 'location'
   | 'hashtags'
   | 'extraHashtags'
+  | 'story'
   | 'mentionIds'
   | 'poll'
   | 'event'
@@ -152,6 +159,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     private readonly realtime: RealtimePublisher,
     private readonly rateLimit: RateLimitService,
     private readonly db: TenantDb,
+    private readonly statuses: StatusService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {
     this.insights.registerSubject('post', {
@@ -458,7 +466,13 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
         ),
       ),
     );
-    const mediaOf = (m: { attachmentId: string; alt: string; caption: string }) => {
+    const mediaOf = (m: {
+      attachmentId: string;
+      alt: string;
+      caption: string;
+      look?: MediaLook | null;
+      trim?: MediaTrim | null;
+    }) => {
       const a = attById.get(m.attachmentId);
       const u = urls.get(m.attachmentId);
       if (!a || !u) return null;
@@ -472,6 +486,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
         durationMs: a.durationMs ?? null,
         alt: m.alt,
         caption: m.caption,
+        look: m.look ?? null,
+        trim: m.trim ?? null,
         url: u.url,
         expiresAt: u.expiresAt,
       };
@@ -564,6 +580,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
         quote: p.quoteOf ? (quoteDtos.get(p.quoteOf) ?? null) : null,
         quoteUnavailable: !!p.quoteOf && !quoteDtos.has(p.quoteOf),
         mine,
+        story: mine ? !!p.story : false,
+        storyStatusId: mine ? (p.storyStatusId ?? null) : null,
       });
     }
     return out;
@@ -617,9 +635,11 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     net: ScopedDb,
     userId: string,
     format: PostFormat,
-    media: string[],
+    mediaIn: { attachmentId: string; trim?: MediaTrim | null }[],
     coverId: string | null,
   ) {
+    const media = mediaIn.map((m) => m.attachmentId);
+    const trims = new Map(mediaIn.map((m) => [m.attachmentId, m.trim ?? null]));
     const ids = [...media, ...(coverId ? [coverId] : [])];
     if (!ids.length) return;
     if (new Set(ids).size !== ids.length)
@@ -644,13 +664,19 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
             ? 'The cover must be a photo'
             : `${a.fileName} can’t go in a ${POST_FORMAT_LABEL[format].one.toLowerCase()} post`,
         );
-      if (
-        format === 'reel' &&
-        !isCover &&
-        a.durationMs &&
-        a.durationMs > (MAX_REEL_SECONDS + 1) * 1000
-      )
-        throw new AppError('VALIDATION_FAILED', `Reels are up to ${MAX_REEL_SECONDS} seconds`);
+      const trim = isCover ? null : (trims.get(id) ?? null);
+      if (trim) {
+        if (!/^video\//i.test(a.mimeType))
+          throw new AppError('VALIDATION_FAILED', 'Only videos can be trimmed');
+        if (a.durationMs && trim.startMs >= a.durationMs)
+          throw new AppError('VALIDATION_FAILED', 'The trim starts after the video ends');
+      }
+      const played = playedMs(a.durationMs ?? null, trim);
+      if (format === 'reel' && !isCover && played && played > (MAX_REEL_SECONDS + 1) * 1000)
+        throw new AppError(
+          'VALIDATION_FAILED',
+          `Reels are up to ${MAX_REEL_SECONDS} seconds. Trim it to fit.`,
+        );
     }
   }
 
@@ -688,6 +714,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
         attachmentId: m.attachmentId,
         alt: m.alt,
         caption: m.caption,
+        look: m.look && mediaLookMatrix(m.look) ? m.look : null,
+        trim: m.trim,
       })),
       coverId: ['video', 'reel', 'audio'].includes(req.format) ? req.coverId : null,
       link: req.link,
@@ -725,6 +753,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
           req.controls.comments === 'selected' ? [...new Set(req.controls.commentUserIds)] : [],
       },
       quoteOf: req.quoteOf,
+      story: req.story,
     };
   }
 
@@ -739,13 +768,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
       return this.one(me, existing, v);
     }
     await this.rateLimit.consume('network_post', `post:${me.userId}`);
-    await this.checkFiles(
-      net,
-      me.userId,
-      req.format,
-      req.media.map((m) => m.attachmentId),
-      req.coverId,
-    );
+    await this.checkFiles(net, me.userId, req.format, req.media, req.coverId);
     if (req.quoteOf) {
       const { post: q } = await this.loadVisible(me, req.quoteOf);
       if (!this.abilities(q, v).repost) throw forbidden('This post can’t be quoted');
@@ -826,6 +849,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
       { returnDocument: 'after' },
     )) as PostDoc | null;
     if (!live) return (await net.posts.findOne({ _id: p._id })) ?? p;
+    const withStory = await this.shareToStory(live);
 
     void this.insights
       .upsertSubject({
@@ -896,7 +920,25 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
         words || POST_FORMAT_LABEL[live.format].one,
       );
     await this.emit(audience, live._id);
-    return live;
+    return withStory;
+  }
+
+  /** "Also share to my story": the first photo or video (or the words) as a 24-hour status. */
+  private async shareToStory(p: PostDoc): Promise<PostDoc> {
+    if (!p.story || p.storyStatusId || p.audience === 'only_me' || p.quoteOf) return p;
+    const first = p.media[0];
+    const net = await this.network.net();
+    const att = first ? await net.attachments.findOne({ _id: first.attachmentId }) : null;
+    const statusId = await this.statuses.fromPost(p.authorId, {
+      text: [p.title, p.text].filter(Boolean).join('\n'),
+      attachmentId: first?.attachmentId ?? null,
+      durationMs: att ? playedMs(att.durationMs ?? null, first?.trim ?? null) : null,
+      audience: p.audience,
+      userIds: p.userIds,
+    });
+    if (!statusId) return p;
+    await net.posts.updateOne({ _id: p._id }, { $set: { storyStatusId: statusId } });
+    return { ...p, storyStatusId: statusId };
   }
 
   /** Which of these people can see the post. */
@@ -932,13 +974,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
       if (!author || author.suspendedAt) failure = 'Your account is suspended';
       else
         try {
-          await this.checkFiles(
-            net,
-            p.authorId,
-            p.format,
-            p.media.map((m) => m.attachmentId),
-            p.coverId,
-          );
+          await this.checkFiles(net, p.authorId, p.format, p.media, p.coverId);
         } catch (e) {
           failure = e instanceof AppError ? e.message : 'Its files are no longer available';
         }
@@ -1016,6 +1052,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
       userIds: p.userIds,
       controls: p.controls,
       quoteOf: p.quoteOf,
+      story: !!p.story,
     };
     const { pinned: pinnedIn, publish: publishIn, ...parsed } = req;
     const pinned = named.has('pinned') ? pinnedIn : undefined;
@@ -1036,17 +1073,12 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
       publish: strict ? { mode: 'now' } : { mode: 'draft' },
     });
     if (!published)
-      await this.checkFiles(
-        net,
-        me.userId,
-        merged.format,
-        merged.media.map((m) => m.attachmentId),
-        merged.coverId,
-      );
+      await this.checkFiles(net, me.userId, merged.format, merged.media, merged.coverId);
     const body = await this.bodyOf(me, merged, v);
     const set: Partial<PostDoc> = { ...body, updatedAt: now };
     if (published) {
       delete set.poll; // keeps its votes
+      delete set.story; // it already went (or didn't go) to the story
       if (body.text !== p.text || body.title !== p.title) set.editedAt = now;
     }
     if (pinned !== undefined && pinned !== !!p.pinnedAt) {
@@ -1278,6 +1310,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
         $inc: { 'counts.quotes': -1 },
       });
     await this.unnotify({ postId: p._id });
+    if (p.storyStatusId)
+      await this.statuses.removeForPost(p.authorId, p.storyStatusId).catch(() => undefined);
     void this.insights.markSubjectDeleted('post', p._id).catch(() => undefined);
     await this.emit([...audience, ...reposters.map((r) => r.userId)], p._id);
   }
@@ -1359,7 +1393,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     const v = await this.viewer(me.userId);
     const live = { status: 'published', archivedAt: null };
     const fk = q.before ? { feedKey: { $lt: q.before } } : {};
-    const fmt = q.format ? { format: q.format } : {};
+    const group = q.format ? [q.format] : tabFormats(q.tab);
+    const fmt = group ? { format: { $in: [...group] } } : {};
     const take = q.limit * 3;
     if (scope === 'discover') {
       const posts = await me.net.posts
@@ -1387,7 +1422,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
           limit: take,
         })
         .toArray(),
-      q.format
+      group
         ? Promise.resolve([])
         : me.net.post_reposts
             .find(
@@ -1448,7 +1483,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     const visible = all.filter((p) => this.canView(p, v, person));
     const counts: ProfilePostsPage['counts'] = { all: visible.length };
     for (const p of visible) counts[p.format] = (counts[p.format] ?? 0) + 1;
-    let ids = visible.filter((p) => !q.format || p.format === q.format);
+    const group = q.format ? [q.format] : tabFormats(q.tab);
+    let ids = visible.filter((p) => !group || group.includes(p.format));
     if (!q.before)
       ids = [
         ...ids.filter((p) => p.pinnedAt).sort((a, b) => +b.pinnedAt! - +a.pinnedAt!),
