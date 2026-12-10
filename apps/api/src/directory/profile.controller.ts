@@ -63,7 +63,7 @@ export class ProfileController {
       t.memberships.findOne({ userId }),
     ]);
     if (!user || !membership) throw notFound('User');
-    return toUserSummary(user, membership.role);
+    return toUserSummary(user, membership.role, { self: true });
   }
 
   private changed(ctx: TenantContext, fields: string[]) {

@@ -96,6 +96,7 @@ export function ActionItemRow({
                 name={nameOf(item.assigneeId, directory)}
                 src={avatarOf(item.assigneeId, directory)}
                 size="xs"
+                userId={item.assigneeId}
               />
               {item.assigneeId === me ? 'You' : nameOf(item.assigneeId, directory).split(' ')[0]}
             </span>

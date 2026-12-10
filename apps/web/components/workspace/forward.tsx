@@ -123,6 +123,7 @@ export function ForwardDialog({
                           name={nameOf(other, directory)}
                           src={avatarOf(other, directory)}
                           size="sm"
+                          userId={other}
                         />
                       ) : (
                         <span className="flex size-8 items-center justify-center rounded-full bg-surface-raised text-text-muted">

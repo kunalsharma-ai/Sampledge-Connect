@@ -272,6 +272,7 @@ export function Timeline({
                           name={own ? nameOf(me, directory) : name}
                           src={avatarOf(m.senderId, directory)}
                           size="sm"
+                          userId={m.senderId}
                         />
                       ) : null}
                     </div>

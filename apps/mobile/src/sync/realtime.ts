@@ -14,7 +14,9 @@ import type {
   MeetingReminderEvent,
   ClientToServerEvents,
   Message,
-  PresenceStatus,
+  PresenceView,
+  PresenceSettings,
+  PresenceActivity,
   Receipt,
   SendMessageAck,
   SendMessageRequest,
@@ -38,7 +40,10 @@ export type SocketState = 'disconnected' | 'connecting' | 'connected';
 type RealtimeEvents = {
   state: SocketState;
   typing: { conversationId: string; userId: string; typing: boolean };
-  presence: { userId: string; status: PresenceStatus };
+  /** Someone's presence as you may see it (docs/presence.md). */
+  presence: PresenceView;
+  /** You changed your presence privacy or Away delay on another device. */
+  presenceSettings: PresenceSettings;
   /** Server says the token is no longer valid. */
   sessionExpired: undefined;
   /** Something arrived that the cursor sync should confirm (missed-event recovery). */
@@ -129,6 +134,8 @@ export class RealtimeClient {
     this.socket = socket;
     this.setState('connecting');
     socket.on('connect', () => {
+      // The server assumes a new connection is in use; correct it if this phone isn't.
+      if (this.activity !== 'active') socket.emit('presence:activity', { state: this.activity });
       this.setState('connected');
       this.events.emit('needsSync', undefined);
     });
@@ -148,6 +155,8 @@ export class RealtimeClient {
       ({ conversationId }) => void this.store.purgeConversations([conversationId]),
     );
     socket.on('typing:update', (t) => this.events.emit('typing', t));
+    socket.on('presence:update', (v) => this.events.emit('presence', v));
+    socket.on('presence:settings', (v) => this.events.emit('presenceSettings', v));
     socket.on('notification:new', (n) => this.events.emit('notification', n));
     socket.on('notification:read', (r) => this.events.emit('notificationsRead', r));
     socket.on('call:ringing', (e) => this.events.emit('callRinging', e));
@@ -208,6 +217,14 @@ export class RealtimeClient {
 
   async setReaction(req: SetReactionRequest): Promise<Message> {
     return unwrap(await this.emitWithAck('reaction:set', req));
+  }
+
+  private activity: PresenceActivity = 'active';
+  /** Whether this phone is being used (presence). Sent on change and after each reconnect. */
+  setActivity(state: PresenceActivity): void {
+    if (state === this.activity) return;
+    this.activity = state;
+    if (this.socket?.connected) this.socket.emit('presence:activity', { state });
   }
 
   setTyping(conversationId: string, typing: boolean): void {

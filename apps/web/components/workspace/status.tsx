@@ -1,10 +1,19 @@
 'use client';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Moon, Pencil, X } from 'lucide-react';
-import { AVAILABILITIES, type Availability, type DndSchedule } from '@sampledge/contracts';
+import { Check, Moon, Pencil, RotateCcw, ShieldCheck, X } from 'lucide-react';
+import {
+  AVAILABILITIES,
+  PRESENCE_AUDIENCES,
+  PRESENCE_AUDIENCE_LABEL,
+  PRESENCE_LABEL,
+  type Availability,
+  type DndSchedule,
+  type PresenceStatus,
+} from '@sampledge/contracts';
 import {
   Avatar,
+  PresenceBadge,
   Button,
   Card,
   Dialog,
@@ -22,19 +31,47 @@ import {
   type ClearAfter,
 } from '@/lib/status';
 import { FeatureHelp } from '../feature-help';
+import { usePresence, usePresenceLine, usePresenceSettings } from '@/lib/presence';
+import { useAuth } from '@/lib/auth';
 
-const DOT: Record<Availability, string> = {
-  auto: 'bg-success',
-  busy: 'bg-danger',
-  away: 'bg-warning',
-  dnd: 'bg-danger',
+/** The badge each choice shows (automatic shows what you are right now). */
+const BADGE: Record<Exclude<Availability, 'auto'>, PresenceStatus> = {
+  available: 'available',
+  busy: 'busy',
+  dnd: 'dnd',
+  brb: 'brb',
+  away: 'away',
+  offline: 'offline',
 };
 const HINT: Record<Availability, string> = {
-  auto: 'Online when you’re connected',
+  auto: 'Follows what you do: Available when you use SampConnect, Away when you don’t',
+  available: 'Shown as available even when you step away',
   busy: 'Shown as busy. Notifications still arrive',
-  away: 'Shown as away while you’re connected',
   dnd: 'No push notifications. Everything still lands here',
+  brb: 'Shown as be right back',
+  away: 'Shown as away while you’re connected',
+  offline: 'Others see you as offline; your last seen stays put',
 };
+/** Teams order for the menu. */
+const MENU_ORDER: Exclude<Availability, 'auto'>[] = [
+  'available',
+  'busy',
+  'dnd',
+  'brb',
+  'away',
+  'offline',
+];
+const DURATIONS = [
+  { id: 'never', label: 'Until I change it' },
+  { id: '30m', label: '30 minutes' },
+  { id: '1h', label: '1 hour' },
+  { id: '2h', label: '2 hours' },
+  { id: 'today', label: 'Today' },
+  { id: 'week', label: 'This week' },
+] as const;
+type Duration = (typeof DURATIONS)[number]['id'];
+const durationToDate = (d: Duration): string | null =>
+  d === '2h' ? new Date(Date.now() + 2 * 3600_000).toISOString() : clearAfterToDate(d);
 
 const PRESETS: { emoji: string; text: string; clear: ClearAfter; availability?: Availability }[] = [
   { emoji: '📅', text: 'In a meeting', clear: '1h', availability: 'busy' },
@@ -70,8 +107,13 @@ export function StatusMenu({
   onOpenSettings: () => void;
 }) {
   const { status, dnd, schedule, setStatus } = useMyStatus();
+  const { session } = useAuth();
+  const me = session!.user.userId;
+  const live = usePresence(me);
+  const line = usePresenceLine(me);
   const [open, setOpen] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
+  const [duration, setDuration] = React.useState<Duration>('never');
   const ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (!open) return;
@@ -85,12 +127,11 @@ export function StatusMenu({
     };
   }, [open]);
 
-  const dot =
-    dnd || status.availability === 'busy'
-      ? 'dnd'
-      : status.availability === 'away'
-        ? 'away'
-        : 'online';
+  // What others see right now (the server's own view of you), else your choice.
+  const dot: PresenceStatus =
+    live?.status ??
+    (status.availability === 'auto' ? (dnd ? 'dnd' : 'available') : BADGE[status.availability]);
+  const label = live?.inCall && dot === 'busy' ? 'In a call' : PRESENCE_LABEL[dot];
   const scheduledQuiet = dnd && status.availability !== 'dnd';
   const custom = status.text || status.emoji;
 
@@ -101,9 +142,7 @@ export function StatusMenu({
         aria-expanded={open}
         // Expanded, the visible name and status are the accessible name.
         aria-label={
-          expanded
-            ? undefined
-            : `Your status: ${dnd ? 'Do not disturb' : AVAILABILITY_LABEL[status.availability]}${status.text ? `, ${status.text}` : ''}`
+          expanded ? undefined : `Your status: ${label}${status.text ? `, ${status.text}` : ''}`
         }
         aria-haspopup="menu"
         data-testid="status-button"
@@ -112,16 +151,22 @@ export function StatusMenu({
           expanded ? 'px-1.5 py-1' : 'justify-center p-0.5',
         )}
       >
-        <Avatar name={userName} src={userAvatar} size="sm" presence={dot} />
+        <Avatar
+          name={userName}
+          src={userAvatar}
+          size="sm"
+          presence={dot}
+          presenceLabel={status.availability === 'offline' ? 'Appear offline' : label}
+        />
         {expanded ? (
           <span className="min-w-0 flex-1">
             <span className="block truncate text-label text-text">{userName}</span>
             <span className="block truncate text-meta text-text-subtle">
               {custom
                 ? `${status.emoji ?? ''} ${status.text ?? ''}`.trim()
-                : dnd
-                  ? 'Do not disturb'
-                  : AVAILABILITY_LABEL[status.availability]}
+                : status.availability === 'offline'
+                  ? 'Appear offline'
+                  : label}
             </span>
           </span>
         ) : null}
@@ -160,21 +205,43 @@ export function StatusMenu({
               </span>
               <Pencil className="size-3.5 text-text-subtle" aria-hidden />
             </button>
-            <p className="px-2.5 pb-1 pt-2 text-overline uppercase text-text-subtle">
-              Availability
-            </p>
-            {AVAILABILITIES.map((a) => (
+            <div className="flex items-center justify-between gap-2 px-2.5 pb-1 pt-2">
+              <p className="text-overline uppercase text-text-subtle">Availability</p>
+              <label className="flex items-center gap-1 text-meta text-text-subtle">
+                <span className="sr-only">Keep it for</span>
+                <select
+                  value={duration}
+                  onChange={(e) => setDuration(e.target.value as Duration)}
+                  aria-label="Keep it for"
+                  data-testid="presence-duration"
+                  className="rounded-sm border border-border bg-surface px-1 py-0.5 text-meta text-text"
+                >
+                  {DURATIONS.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {status.availability === 'auto' ? (
+              <p className="px-2.5 pb-1 text-meta text-text-subtle" data-testid="presence-auto">
+                Automatic · {line ?? 'Available now'}
+              </p>
+            ) : null}
+            {MENU_ORDER.map((a) => (
               <button
                 key={a}
                 role="menuitemradio"
                 aria-checked={status.availability === a}
+                data-testid={`presence-${a}`}
                 onClick={() => {
                   setOpen(false);
-                  setStatus({ ...status, availability: a });
+                  setStatus({ ...status, availability: a, expiresAt: durationToDate(duration) });
                 }}
                 className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-surface-raised"
               >
-                <span className={cn('mt-1.5 size-2.5 shrink-0 rounded-full', DOT[a])} />
+                <PresenceBadge status={BADGE[a]} size="md" className="mt-0.5" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-label text-text">{AVAILABILITY_LABEL[a]}</span>
                   <span className="block text-meta text-text-subtle">{HINT[a]}</span>
@@ -184,6 +251,31 @@ export function StatusMenu({
                 ) : null}
               </button>
             ))}
+            {status.availability !== 'auto' ? (
+              <button
+                role="menuitem"
+                data-testid="presence-reset"
+                onClick={() => {
+                  setOpen(false);
+                  setStatus({
+                    ...status,
+                    availability: 'auto',
+                    expiresAt: status.text ? status.expiresAt : null,
+                  });
+                }}
+                className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-label text-text hover:bg-surface-raised"
+              >
+                <RotateCcw className="size-4 text-text-muted" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  Reset status
+                  <span className="block text-meta text-text-subtle">
+                    {status.expiresAt
+                      ? `Goes back to automatic ${untilLabel(status.expiresAt)?.replace(/^until /, 'at ')}`
+                      : 'Back to automatic'}
+                  </span>
+                </span>
+              </button>
+            ) : null}
             <div className="my-1 border-t border-border" />
             <button
               role="menuitem"
@@ -195,7 +287,9 @@ export function StatusMenu({
             >
               <Moon className="mt-0.5 size-4 shrink-0 text-text-muted" aria-hidden />
               <span className="min-w-0 flex-1">
-                <span className="block text-label text-text">Quiet hours</span>
+                <span className="block text-label text-text">
+                  Quiet hours, privacy & Away delay
+                </span>
                 <span className="block text-meta text-text-subtle">
                   {scheduledQuiet
                     ? `On now, until ${schedule.end}`
@@ -552,7 +646,11 @@ export function StatusCard() {
         </div>
         <p className="truncate text-meta text-text-subtle">
           {custom ? status.text : 'No status message'} ·{' '}
-          {dnd ? 'Do not disturb' : AVAILABILITY_LABEL[status.availability]}
+          {status.availability === 'auto'
+            ? dnd
+              ? 'Do not disturb'
+              : 'Automatic'
+            : AVAILABILITY_LABEL[status.availability]}
           {status.expiresAt ? ` · ${untilLabel(status.expiresAt)}` : ''}
         </p>
       </div>
@@ -571,6 +669,100 @@ export function StatusCard() {
         Set status
       </Button>
       <StatusDialog open={editing} onOpenChange={setEditing} />
+    </Card>
+  );
+}
+
+const AUDIENCE_ROWS = [
+  {
+    key: 'showOnline',
+    label: 'Who can see my online status',
+    hint: 'The coloured badge on your photo. People you hide it from see no badge at all.',
+  },
+  {
+    key: 'showLastSeen',
+    label: 'Who can see my last seen',
+    hint: '“Last seen today at 10:45 AM” while you’re offline.',
+  },
+  {
+    key: 'showActive',
+    label: 'Who can see when I was last active',
+    hint: '“Away · active 12 min ago” while you’re online but not using SampConnect.',
+  },
+] as const;
+
+const AWAY_CHOICES = [1, 2, 5, 10, 15, 30, 60];
+
+/**
+ * Privacy & presence: who sees your badge, last seen and activity, and how long before you
+ * show as Away. Enforced by the server; synced to your other devices.
+ */
+export function PresencePrivacyCard() {
+  const { settings, setSettings } = usePresenceSettings();
+  return (
+    <Card className="mt-6 p-5" data-testid="presence-privacy">
+      <div className="flex min-w-0 items-center gap-2">
+        <ShieldCheck className="size-4 text-accent" aria-hidden />
+        <h3 className="text-label text-text">Privacy & presence</h3>
+        <FeatureHelp id="presence" size="sm" inDialog />
+      </div>
+      <p className="mt-1 text-meta text-text-subtle">
+        Connections are your colleagues here (guests aren’t) or your SampConnect Network
+        connections; contacts are people you have a direct chat with. You always see your own.
+      </p>
+      <div className="mt-4 space-y-4">
+        {AUDIENCE_ROWS.map((r) => (
+          <div key={r.key} className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
+            <div className="min-w-0">
+              <p className="text-label text-text">{r.label}</p>
+              <p className="text-meta text-text-subtle">{r.hint}</p>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label={r.label}
+              className="flex flex-wrap gap-1 rounded-lg border border-border bg-surface-sunken p-1"
+            >
+              {PRESENCE_AUDIENCES.map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings[r.key] === a}
+                  onClick={() => setSettings({ ...settings, [r.key]: a })}
+                  className={cn(
+                    'rounded-md px-2.5 py-1 text-meta transition-colors',
+                    settings[r.key] === a
+                      ? 'bg-surface text-text shadow-sm'
+                      : 'text-text-muted hover:text-text',
+                  )}
+                >
+                  {PRESENCE_AUDIENCE_LABEL[a]}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
+          <div className="min-w-0">
+            <p className="text-label text-text">Show me as Away after</p>
+            <p className="text-meta text-text-subtle">
+              Without using SampConnect on any device. A hidden tab counts as not using it.
+            </p>
+          </div>
+          <select
+            aria-label="Show me as Away after"
+            value={settings.awayAfterMinutes}
+            onChange={(e) => setSettings({ ...settings, awayAfterMinutes: Number(e.target.value) })}
+            className="h-9 rounded-md border border-border bg-surface px-2 text-label text-text"
+          >
+            {AWAY_CHOICES.map((m) => (
+              <option key={m} value={m}>
+                {m < 60 ? `${m} minute${m === 1 ? '' : 's'}` : '1 hour'}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
     </Card>
   );
 }

@@ -8,7 +8,7 @@ import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, conversationTitle, nameOf } from './helpers';
 import { WorkContextSection } from './work-context';
 import { ChatBackgroundControl } from './chat-background';
-import { presenceOf } from '@/lib/status';
+import { usePresence, usePresenceLine } from '@/lib/presence';
 
 const KIND_LABEL: Record<Conversation['kind'], string> = {
   dm: 'Direct message',
@@ -31,7 +31,6 @@ export function ContextPanel({
   conversation,
   me,
   directory,
-  presence,
   onClose,
   className,
   canManage = false,
@@ -50,7 +49,6 @@ export function ContextPanel({
   conversation: Conversation;
   me: string;
   directory: Map<string, DirectoryEntry>;
-  presence: Map<string, string>;
   onClose: () => void;
   className?: string;
   /** Channel owner/moderator or tenant admin, while online. */
@@ -64,11 +62,14 @@ export function ContextPanel({
   const forwardable = conversation.kind === 'channel_private' || conversation.kind === 'group';
   const forwarding = conversation.allowForwarding !== false;
   const title = conversationTitle(conversation, me, directory);
-  const members = [...conversation.memberIds].sort((a, b) => {
-    const pa = presence.get(a) === 'online' || a === me ? 0 : 1;
-    const pb = presence.get(b) === 'online' || b === me ? 0 : 1;
-    return pa - pb || nameOf(a, directory).localeCompare(nameOf(b, directory));
-  });
+  // You first, then people who are online, then the rest, each by name.
+  const online = (id: string) => {
+    const s = directory.get(id)?.presence?.status;
+    return id === me ? 0 : s && s !== 'offline' ? 1 : 2;
+  };
+  const members = [...conversation.memberIds].sort(
+    (a, b) => online(a) - online(b) || nameOf(a, directory).localeCompare(nameOf(b, directory)),
+  );
   const Icon =
     conversation.kind === 'channel_private' ? Lock : conversation.kind === 'group' ? Users : Hash;
 
@@ -206,34 +207,9 @@ export function ContextPanel({
         <section>
           <p className="mb-2 text-overline uppercase text-text-subtle">Members</p>
           <ul className="space-y-1">
-            {members.slice(0, 24).map((id) => {
-              const u = directory.get(id);
-              const online = id === me || presence.get(id) === 'online';
-              const p = presenceOf(u, online, new Date());
-              return (
-                <li key={id} className="flex items-center gap-3 rounded-md px-2 py-1.5">
-                  <Avatar
-                    name={nameOf(id, directory)}
-                    src={avatarOf(id, directory)}
-                    size="sm"
-                    presence={p.dot}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-label text-text">
-                      {nameOf(id, directory)}
-                      {id === me ? <span className="text-text-subtle"> (you)</span> : null}
-                    </span>
-                    <span className="block truncate text-meta text-text-subtle">
-                      {p.status.text
-                        ? `${p.status.emoji ?? ''} ${p.status.text}`.trim()
-                        : online && p.dot !== 'online'
-                          ? p.label
-                          : (u?.title ?? u?.role ?? '')}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
+            {members.slice(0, 24).map((id) => (
+              <MemberRow key={id} id={id} me={me} directory={directory} />
+            ))}
             {members.length > 24 ? (
               <li className="px-2 text-meta text-text-subtle">+{members.length - 24} more</li>
             ) : null}
@@ -293,5 +269,41 @@ function Switch({
         )}
       />
     </button>
+  );
+}
+
+/** A member with their live badge and one line: custom status, else presence, else title. */
+function MemberRow({
+  id,
+  me,
+  directory,
+}: {
+  id: string;
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+}) {
+  const u = directory.get(id);
+  const view = usePresence(id);
+  const line = usePresenceLine(id);
+  const custom = u?.userStatus?.text
+    ? `${u.userStatus.emoji ?? ''} ${u.userStatus.text}`.trim()
+    : null;
+  return (
+    <li className="flex items-center gap-3 rounded-md px-2 py-1.5">
+      <Avatar name={nameOf(id, directory)} src={avatarOf(id, directory)} size="sm" userId={id} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-label text-text">
+          {nameOf(id, directory)}
+          {id === me ? <span className="text-text-subtle"> (you)</span> : null}
+        </span>
+        <span className="block truncate text-meta text-text-subtle">
+          {custom ??
+            (view?.status && view.status !== 'available' ? line : null) ??
+            u?.title ??
+            u?.role ??
+            ''}
+        </span>
+      </span>
+    </li>
   );
 }

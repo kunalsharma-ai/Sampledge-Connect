@@ -10,7 +10,7 @@ import { useConversations } from '../state/hooks';
 import { TransportError } from '../sync/transport';
 import { alpha, fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
-import { Avatar } from './Avatar';
+import { Avatar, PersonAvatar } from './Avatar';
 import { Glass } from './Glass';
 import { Text } from './Text';
 
@@ -105,7 +105,7 @@ export function PersonRow({
         accessibilityRole="button"
         accessibilityLabel={`${person.displayName}, @${person.handle}`}
       >
-        <Avatar name={person.displayName} size={42} />
+        <PersonAvatar userId={person.userId} name={person.displayName} size={42} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="bodyStrong" numberOfLines={1}>
             {person.displayName}

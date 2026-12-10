@@ -1,4 +1,5 @@
 'use client';
+import { usePresenceLine } from '@/lib/presence';
 import * as React from 'react';
 import { Building2, CloudOff, User } from 'lucide-react';
 import type { FeatureHelpId, NetworkPerson } from '@sampledge/contracts';
@@ -87,7 +88,7 @@ export function PersonLine({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <Avatar name={person.displayName} size={size} />
+      <Avatar name={person.displayName} size={size} userId={person.userId} />
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 truncate text-label text-text">
           {person.displayName}
@@ -102,6 +103,7 @@ export function PersonLine({
           {person.organizationName ? ` · ${person.organizationName}` : ''}
           {person.headline ? ` · ${person.headline}` : ''}
         </p>
+        {size === 'lg' ? <PresenceText userId={person.userId} /> : null}
         {extra}
       </div>
     </div>
@@ -148,3 +150,13 @@ export function Section({
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export const CIRCLE_LABEL = { business: 'Business', friends: 'Friends' } as const;
+
+/** "Available now" / "Offline · Last seen yesterday at 8:30 PM", when they let you see it. */
+function PresenceText({ userId }: { userId: string }) {
+  const line = usePresenceLine(userId);
+  return line ? (
+    <p className="truncate text-meta text-text-muted" data-testid="presence-line">
+      {line}
+    </p>
+  ) : null;
+}

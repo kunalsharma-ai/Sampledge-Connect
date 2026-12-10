@@ -263,6 +263,7 @@ export function HomeScreen(p: HomeScreenProps) {
                               name={other ? nameOf(other, p.directory) : '?'}
                               src={avatarOf(other, p.directory)}
                               size="sm"
+                              userId={other}
                             />
                           )}
                           <span className="min-w-0 flex-1">
@@ -306,6 +307,7 @@ export function HomeScreen(p: HomeScreenProps) {
                           name={nameOf(n.actorId, p.directory)}
                           src={avatarOf(n.actorId, p.directory)}
                           size="sm"
+                          userId={n.actorId}
                         />
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-1.5 text-meta text-text-subtle">

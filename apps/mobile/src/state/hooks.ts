@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { usePresenceFrom } from './presence';
+import {
+  DEFAULT_PRESENCE_SETTINGS,
+  type PresenceSettings,
+  type PresenceView,
+} from '@sampledge/contracts';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { CallsState } from './calls';
 import type {
   LocalConversation,
@@ -534,4 +540,20 @@ export function useRecentSearches(): string[] {
     };
   }, [engine]);
   return items;
+}
+
+/** Someone's live presence as you may see it (docs/presence.md); undefined = not known yet. */
+export function usePresence(userId: string | null | undefined): PresenceView | undefined {
+  const app = useApp();
+  return usePresenceFrom(app.workspace?.engine.presence, userId);
+}
+
+/** Your presence privacy and Away delay (kept current from your other devices). */
+export function usePresenceSettings(): PresenceSettings {
+  const app = useApp();
+  const store = app.workspace?.engine.presence;
+  return useSyncExternalStore(
+    store?.subscribe ?? (() => () => undefined),
+    () => store?.settings ?? DEFAULT_PRESENCE_SETTINGS,
+  );
 }

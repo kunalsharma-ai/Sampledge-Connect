@@ -13,6 +13,7 @@ import { statusOf } from '../auth/auth.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import type { UserDoc } from '../database/documents.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { PresenceService } from '../presence/presence.service.js';
 
 const validZone = (tz: string) => {
   try {
@@ -34,6 +35,7 @@ export class StatusController {
   constructor(
     private readonly db: TenantDb,
     private readonly realtime: RealtimePublisher,
+    private readonly presence: PresenceService,
   ) {}
 
   private async info(ctx: TenantContext): Promise<PresenceInfo> {
@@ -68,10 +70,15 @@ export class StatusController {
     const value: UserDoc['userStatus'] = cleared
       ? null
       : { ...s, expiresAt: s.expiresAt ? new Date(s.expiresAt) : null };
-    await this.db
-      .for(ctx.tenantId)
-      .users.updateOne({ _id: ctx.userId }, { $set: { userStatus: value } });
+    const t = this.db.for(ctx.tenantId);
+    const before = await t.users.findOne({ _id: ctx.userId }, { projection: { userStatus: 1 } });
+    const wasHidden = before && statusOf(before)?.availability === 'offline';
+    // Appearing offline: others see you go offline now, and the time stays frozen meanwhile.
+    if (s.availability === 'offline' && !wasHidden)
+      await this.presence.frozeLastSeen(ctx.tenantId, ctx.userId);
+    await t.users.updateOne({ _id: ctx.userId }, { $set: { userStatus: value } });
     this.realtime.toTenant(ctx.tenantId, 'directory:updated', { userId: ctx.userId });
+    await this.presence.refresh(ctx.tenantId, ctx.userId);
     return this.info(ctx);
   }
 
@@ -86,6 +93,7 @@ export class StatusController {
         { $set: { dndSchedule: { ...s, days: [...new Set(s.days)].sort() } } },
       );
     this.realtime.toTenant(ctx.tenantId, 'directory:updated', { userId: ctx.userId });
+    await this.presence.refresh(ctx.tenantId, ctx.userId);
     return this.info(ctx);
   }
 }

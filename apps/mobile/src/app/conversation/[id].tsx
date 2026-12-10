@@ -350,8 +350,13 @@ export default function ConversationScreen() {
                 <Text variant="heading" numberOfLines={1}>
                   {title}
                 </Text>
-                {conv?.kind === 'dm' && (peer?.userStatus || peer?.dndSchedule) ? (
-                  <StatusLine status={peer.userStatus} schedule={peer.dndSchedule} center />
+                {conv?.kind === 'dm' && peer ? (
+                  <StatusLine
+                    userId={peer.userId}
+                    status={peer.userStatus}
+                    schedule={peer.dndSchedule}
+                    center
+                  />
                 ) : conv?.topic || conv?.memberIds ? (
                   <Text variant="meta" tone="muted" numberOfLines={1}>
                     {conv.topic ?? `${conv.memberIds.length} members`}

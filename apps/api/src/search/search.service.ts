@@ -23,6 +23,7 @@ import { ConversationsService } from '../conversations/conversations.service.js'
 import { WorkStore } from '../integrations/collections.js';
 import type { TaskDoc } from '../integrations/docs.js';
 import { TasksService } from '../work/tasks.service.js';
+import { PresenceService } from '../presence/presence.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -52,6 +53,7 @@ export class SearchService {
     private readonly store: WorkStore,
     private readonly tasks: TasksService,
     private readonly realtime: RealtimePublisher,
+    private readonly presence: PresenceService,
   ) {}
 
   async search(ctx: TenantContext, input: unknown): Promise<SearchResponse> {
@@ -241,12 +243,23 @@ export class SearchService {
         m.role,
       ]),
     );
+    const views = await this.presence.viewsFor(
+      ctx,
+      kept.map((u) => u._id),
+    );
     return {
       more,
-      items: kept.map((u) => ({
-        ...toUserSummary(u, roles.get(u._id) ?? 'member'),
-        matches: matchRanges(u.displayName, terms),
-      })),
+      items: kept.map((u) => {
+        const presence = views.get(u._id) ?? null;
+        return {
+          ...toUserSummary(u, roles.get(u._id) ?? 'member', {
+            self: u._id === ctx.userId,
+            showAvailability: !!presence?.status,
+          }),
+          presence,
+          matches: matchRanges(u.displayName, terms),
+        };
+      }),
     };
   }
 

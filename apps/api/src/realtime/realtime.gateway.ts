@@ -11,12 +11,12 @@ import {
 import type { Redis } from 'ioredis';
 import type { Server, Socket } from 'socket.io';
 import {
-  PRESENCE_STATUSES,
+  PRESENCE_ACTIVITIES,
   platformCan,
   TYPING_TTL_MS,
   type Ack,
   type ClientToServerEvents,
-  type PresenceStatus,
+  type PresenceActivity,
   type ServerToClientEvents,
 } from '@sampledge/contracts';
 import { toApiError } from '../common/errors.js';
@@ -31,6 +31,7 @@ import { conversationRoom, tenantRoom, userRoom, moderatorsRoom, platformRoom } 
 import { NetworkGate } from '../network/network-gate.js';
 import { PlatformAdmins } from '../common/platform-admins.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { PresenceService } from '../presence/presence.service.js';
 
 interface SocketData {
   ctx: TenantContext;
@@ -44,7 +45,6 @@ type AppSocket = Socket<
   SocketData
 >;
 
-const PRESENCE_TTL_S = 90;
 const RECHECK_MS = 60_000;
 
 async function wrap<T>(fn: () => Promise<T>): Promise<Ack<T>> {
@@ -73,20 +73,8 @@ export class RealtimeGateway
     private readonly networkGate: NetworkGate,
     private readonly network: NetworkTenant,
     private readonly platformAdmins: PlatformAdmins,
+    private readonly presence: PresenceService,
   ) {}
-
-  /**
-   * Who hears my presence: the whole organization, or in SampConnect Network only my
-   * connections (the network never broadcasts who is online to everyone).
-   */
-  private async presenceRooms(tenantId: string, userId: string): Promise<string[]> {
-    if (!(await this.network.isNetwork(tenantId))) return [tenantRoom(tenantId)];
-    const rows = await this.db
-      .for(tenantId)
-      .network_connections.find({ userId }, { projection: { otherUserId: 1 }, limit: 5000 })
-      .toArray();
-    return rows.map((r) => userRoom(tenantId, r.otherUserId));
-  }
 
   afterInit(server: Server) {
     this.server = server;
@@ -133,7 +121,7 @@ export class RealtimeGateway
       .toArray();
     if (mine.length)
       await socket.join(mine.map((m) => conversationRoom(ctx.tenantId, m.conversationId)));
-    await this.setPresence(socket, 'online');
+    await this.presence.deviceConnected(ctx, socket.id);
     // Re-validate periodically: revoked sessions and expired tokens are cut off.
     socket.data.timer = setInterval(() => void this.recheck(socket), RECHECK_MS);
   }
@@ -153,15 +141,8 @@ export class RealtimeGateway
     if (!socket.data?.ctx) return;
     clearInterval(socket.data.timer);
     if (this.shuttingDown) return;
-    const { tenantId, userId } = socket.data.ctx;
-    const key = `presence:${tenantId}:${userId}`;
     try {
-      await this.redis.hdel(key, socket.id);
-      if ((await this.redis.hlen(key)) === 0) {
-        const rooms = await this.presenceRooms(tenantId, userId);
-        if (rooms.length)
-          this.server.to(rooms).emit('presence:update', { userId, status: 'offline' });
-      }
+      await this.presence.deviceDisconnected(socket.data.ctx, socket.id);
     } catch (e) {
       // During shutdown Redis may already be closed; presence keys expire on their own (TTL).
       this.logger.debug(`presence cleanup skipped: ${(e as Error).message}`);
@@ -172,10 +153,7 @@ export class RealtimeGateway
     try {
       socket.data.ctx = await this.sessions.resolve(socket.data.token);
       await this.networkGate.assertAccess(socket.data.ctx);
-      await this.redis.expire(
-        `presence:${socket.data.ctx.tenantId}:${socket.data.ctx.userId}`,
-        PRESENCE_TTL_S,
-      );
+      await this.presence.heartbeat(socket.data.ctx.tenantId, socket.data.ctx.userId);
     } catch (e) {
       const code = toApiError(e).code;
       socket.emit('session:expired', {
@@ -183,14 +161,6 @@ export class RealtimeGateway
       });
       socket.disconnect(true);
     }
-  }
-
-  private async setPresence(socket: AppSocket, status: PresenceStatus) {
-    const { tenantId, userId } = socket.data.ctx;
-    const key = `presence:${tenantId}:${userId}`;
-    await this.redis.multi().hset(key, socket.id, status).expire(key, PRESENCE_TTL_S).exec();
-    const rooms = await this.presenceRooms(tenantId, userId);
-    if (rooms.length) this.server.to(rooms).emit('presence:update', { userId, status });
   }
 
   @SubscribeMessage('message:send')
@@ -229,38 +199,22 @@ export class RealtimeGateway
       .emit('typing:update', { conversationId: body.conversationId, userId: ctx.userId, typing });
   }
 
+  /** This device is in use / idle / in the background (see contracts presence.ts). */
+  @SubscribeMessage('presence:activity')
+  async onActivity(@ConnectedSocket() socket: AppSocket, @MessageBody() body: { state?: unknown }) {
+    if (!(PRESENCE_ACTIVITIES as readonly unknown[]).includes(body?.state)) return;
+    await this.presence.deviceActivity(socket.data.ctx, socket.id, body.state as PresenceActivity);
+  }
+
+  /** Older apps: 'online' = in use, 'away' = idle. */
   @SubscribeMessage('presence:set')
-  async onPresence(
+  async onLegacyPresence(
     @ConnectedSocket() socket: AppSocket,
     @MessageBody() body: { status?: unknown },
   ) {
-    if (
-      !(PRESENCE_STATUSES as readonly unknown[]).includes(body?.status) ||
-      body.status === 'offline'
-    )
-      return;
-    await this.setPresence(socket, body.status as PresenceStatus);
+    if (body?.status === 'online')
+      await this.presence.deviceActivity(socket.data.ctx, socket.id, 'active');
+    else if (body?.status === 'away')
+      await this.presence.deviceActivity(socket.data.ctx, socket.id, 'idle');
   }
-}
-
-/** Presence lookup for REST (directory). */
-export async function presenceOf(
-  redis: Redis,
-  tenantId: string,
-  userIds: string[],
-): Promise<Record<string, PresenceStatus>> {
-  const out: Record<string, PresenceStatus> = {};
-  await Promise.all(
-    userIds.map(async (id) => {
-      const vals = Object.values(await redis.hgetall(`presence:${tenantId}:${id}`));
-      out[id] = vals.includes('online')
-        ? 'online'
-        : vals.includes('dnd')
-          ? 'dnd'
-          : vals.includes('away')
-            ? 'away'
-            : 'offline';
-    }),
-  );
-  return out;
 }

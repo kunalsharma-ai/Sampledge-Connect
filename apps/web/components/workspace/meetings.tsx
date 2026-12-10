@@ -685,6 +685,7 @@ function MeetingDetails({
                   name={nameOf(a.userId, directory)}
                   src={avatarOf(a.userId, directory)}
                   size="sm"
+                  userId={a.userId}
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label text-text">
@@ -1001,7 +1002,12 @@ export function NewMeetingDialog({
                   key={id}
                   className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-raised py-0.5 pl-1 pr-2 text-meta text-text"
                 >
-                  <Avatar name={nameOf(id, directory)} src={avatarOf(id, directory)} size="xs" />
+                  <Avatar
+                    name={nameOf(id, directory)}
+                    src={avatarOf(id, directory)}
+                    size="xs"
+                    userId={id}
+                  />
                   {nameOf(id, directory)}
                   {conflicts.includes(id) ? <span className="text-warning">· busy</span> : null}
                   {existing.has(id) ? null : (
@@ -1033,7 +1039,12 @@ export function NewMeetingDialog({
                         setQ('');
                       }}
                     >
-                      <Avatar name={u.displayName} src={avatarUrl(u.avatarUrl)} size="xs" />
+                      <Avatar
+                        name={u.displayName}
+                        src={avatarUrl(u.avatarUrl)}
+                        size="xs"
+                        userId={u.userId}
+                      />
                       <span className="text-label text-text">{u.displayName}</span>
                       {u.title ? (
                         <span className="text-meta text-text-subtle">{u.title}</span>

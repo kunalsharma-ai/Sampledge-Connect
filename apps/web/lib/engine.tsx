@@ -20,7 +20,7 @@ import { loadSession } from './auth-store';
 import Dexie from 'dexie';
 import { API_URL } from './config';
 
-export type DirectoryEntry = UserSummary & { presence?: string };
+export type DirectoryEntry = UserSummary;
 
 interface EngineContextValue {
   db: ConnectDb;

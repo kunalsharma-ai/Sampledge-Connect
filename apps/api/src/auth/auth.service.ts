@@ -40,7 +40,23 @@ export interface RequestMeta {
   userAgent: string | null;
 }
 
-export function toUserSummary(u: UserDoc, role: UserSummary['role']): UserSummary {
+/**
+ * A person as others see them. Pass `self` for the person's own sessions and profile.
+ * Others never see "appear offline" (it reads as automatic), and when the person hides their
+ * presence from the viewer (`showAvailability: false`) neither the manual availability nor the
+ * quiet hours are given out (docs/presence.md).
+ */
+export function toUserSummary(
+  u: UserDoc,
+  role: UserSummary['role'],
+  viewer: { self?: boolean; showAvailability?: boolean } = {},
+): UserSummary {
+  const status = u.userStatus ? statusOf(u) : null;
+  const hideAvailability = !viewer.self && viewer.showAvailability === false;
+  const shownStatus =
+    status && !viewer.self && (hideAvailability || status.availability === 'offline')
+      ? { ...status, availability: 'auto' as const }
+      : status;
   return {
     userId: u._id,
     displayName: u.displayName,
@@ -53,8 +69,8 @@ export function toUserSummary(u: UserDoc, role: UserSummary['role']): UserSummar
     phone: u.phone ?? null,
     bio: u.bio ?? null,
     timeZone: u.timeZone ?? null,
-    ...(u.userStatus ? { userStatus: statusOf(u)! } : {}),
-    ...(u.dndSchedule ? { dndSchedule: u.dndSchedule } : {}),
+    ...(shownStatus ? { userStatus: shownStatus } : {}),
+    ...(u.dndSchedule && !hideAvailability ? { dndSchedule: u.dndSchedule } : {}),
   };
 }
 
@@ -114,7 +130,7 @@ export class AuthService {
       });
       return {
         ...issued,
-        user: toUserSummary(p.user, 'owner'),
+        user: toUserSummary(p.user, 'owner', { self: true }),
         tenant: { tenantId: p.tenant._id, slug: p.tenant.slug, name: p.tenant.name },
         workspaceId: p.workspaceId,
       };
@@ -346,7 +362,7 @@ export class AuthService {
     });
     return {
       ...issued,
-      user: toUserSummary(user, membership.role),
+      user: toUserSummary(user, membership.role, { self: true }),
       tenant: { tenantId, slug: tenant.slug, name: tenant.name },
       workspaceId: membership.workspaceId,
     };
@@ -493,7 +509,7 @@ export class AuthService {
       accessToken: r.accessToken,
       accessTokenExpiresIn: r.accessTokenExpiresIn,
       refreshToken: r.refreshToken,
-      user: toUserSummary(user, membership.role),
+      user: toUserSummary(user, membership.role, { self: true }),
       tenant: { tenantId: tenant._id, slug: tenant.slug, name: tenant.name },
       workspaceId: membership.workspaceId,
     };

@@ -1,3 +1,4 @@
+import { PresenceReporter } from '../components/PresenceReporter';
 import '../lib/platformRandom';
 import {
   Inter_400Regular,
@@ -49,7 +50,7 @@ function RootStack() {
   if (!ready) return null;
 
   return (
-    <>
+    <PresenceReporter>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
       <BrandingSync />
       <Stack
@@ -210,7 +211,7 @@ function RootStack() {
           <IncomingCall />
         </>
       ) : null}
-    </>
+    </PresenceReporter>
   );
 }
 

@@ -6,6 +6,7 @@ import { LogoMark } from '@/components/brand';
 import { Workspace } from '@/components/workspace/workspace';
 import { useAuth } from '@/lib/auth';
 import { EngineProvider } from '@/lib/engine';
+import { PresenceLayer } from '@/lib/presence';
 import { CallsProvider } from '@/lib/calls';
 import { OrgBrandingProvider } from '@/lib/org-branding';
 
@@ -37,11 +38,13 @@ export default function AppPage() {
         </div>
       ) : null}
       <EngineProvider fallback={<Splash label="Loading messages from this device…" />}>
-        <CallsProvider>
-          <OrgBrandingProvider>
-            <Workspace />
-          </OrgBrandingProvider>
-        </CallsProvider>
+        <PresenceLayer>
+          <CallsProvider>
+            <OrgBrandingProvider>
+              <Workspace />
+            </OrgBrandingProvider>
+          </CallsProvider>
+        </PresenceLayer>
       </EngineProvider>
     </>
   );

@@ -129,12 +129,7 @@ export function ConversationList({
                               name={title}
                               src={avatarOf(other, directory)}
                               size="sm"
-                              presence={
-                                (other &&
-                                  (directory.get(other)?.presence as
-                                    'online' | 'offline' | undefined)) ||
-                                'offline'
-                              }
+                              userId={other}
                             />
                           ) : (
                             <span className="flex size-8 items-center justify-center rounded-md border border-border bg-surface-sunken text-text-muted">

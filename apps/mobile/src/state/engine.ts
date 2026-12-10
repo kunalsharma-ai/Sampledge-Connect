@@ -1,3 +1,5 @@
+import type { PresenceActivity, PresenceSettings } from '@sampledge/contracts';
+import { PresenceStore } from './presence';
 import {
   effectiveStatus,
   type UserStatus,
@@ -297,6 +299,8 @@ export class ConnectEngine {
   private rsvpRun: Promise<void> | null = null;
   private meetingsRun: Promise<void> | null = null;
   private workRun: Promise<void> | null = null;
+  /** Live presence badges and last seen (docs/presence.md). */
+  readonly presence: PresenceStore;
 
   constructor(
     readonly store: LocalStore,
@@ -305,6 +309,19 @@ export class ConnectEngine {
     private readonly realtime: RealtimeClient | null,
   ) {
     this.sync = new SyncEngine(store, api, { overlay: (users) => this.overlayProfile(users) });
+    this.presence = new PresenceStore((ids) => this.api.lookupPresence(ids));
+    // The directory carries everyone's presence when it was fetched.
+    const seed = () =>
+      void store.getSetting('directory').then((raw) => {
+        if (!raw) return;
+        this.presence.setMany(
+          (JSON.parse(raw) as DirectoryUser[]).map((u) =>
+            u.presence && typeof u.presence === 'object' ? u.presence : null,
+          ),
+        );
+      });
+    seed();
+    store.events.on('settings', ({ key }) => key === 'directory' && seed());
     this.calls = new CallController(api, store.selfUserId);
     this.outbox = new OutboxProcessor({
       store,
@@ -364,6 +381,16 @@ export class ConnectEngine {
       this.calls.attach(this.realtime);
       this.unsubs.push(
         this.realtime.events.on('state', (socket) => this.patch({ socket })),
+        this.realtime.events.on('presence', (v) => this.presence.set(v)),
+        this.realtime.events.on('presenceSettings', (v) => {
+          this.presence.setSettings(v);
+          void this.store.setSetting('presence.settings', JSON.stringify(v));
+        }),
+        this.realtime.events.on('state', (s) => {
+          if (s !== 'connected') return;
+          this.presence.refetchKnown();
+          void this.loadPresenceSettings();
+        }),
         this.realtime.events.on('needsSync', () => void this.resume()),
         this.realtime.events.on('state', (s) => s === 'connected' && void this.calls.refresh()),
         this.realtime.events.on('notification', (n) => void this.receiveNotification(n)),
@@ -1120,6 +1147,32 @@ export class ConnectEngine {
     this.events.emit('profile', null);
   }
 
+  /** Whether this phone is being used right now (foreground and touched recently). */
+  setActivity(state: PresenceActivity): void {
+    this.realtime?.setActivity(state);
+  }
+
+  /** Your presence privacy and Away delay: cached here, refreshed from the server. */
+  async loadPresenceSettings(): Promise<PresenceSettings> {
+    const raw = await this.store.getSetting('presence.settings');
+    if (raw) this.presence.setSettings(JSON.parse(raw) as PresenceSettings);
+    try {
+      const s = await this.api.getPresenceSettings();
+      this.presence.setSettings(s);
+      await this.store.setSetting('presence.settings', JSON.stringify(s));
+    } catch {
+      /* offline: keep the cached copy */
+    }
+    return this.presence.settings;
+  }
+
+  /** Who sees your badge, last seen and activity. Shows at once; queued while offline. */
+  async setPresenceSettings(settings: PresenceSettings): Promise<void> {
+    this.presence.setSettings(settings);
+    await this.store.setSetting('presence.settings', JSON.stringify(settings));
+    await this.queue({ kind: 'presence.settings', settings });
+  }
+
   /** Recurring quiet hours (no push notifications). Works offline like {@link setStatus}. */
   async setDndSchedule(schedule: DndSchedule): Promise<void> {
     await this.queue({ kind: 'dnd.set', schedule });
@@ -1422,6 +1475,12 @@ export class ConnectEngine {
       case 'dnd.set':
         await this.receivePresence(await this.api.setDndSchedule(i.schedule));
         break;
+      case 'presence.settings': {
+        const saved = await this.api.setPresenceSettings(i.settings);
+        this.presence.setSettings(saved);
+        await this.store.setSetting('presence.settings', JSON.stringify(saved));
+        break;
+      }
       case 'theme.set':
         await this.store.setSetting(
           THEME_KEY,

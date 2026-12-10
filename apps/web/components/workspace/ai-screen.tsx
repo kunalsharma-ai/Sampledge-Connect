@@ -79,6 +79,7 @@ function SourceCard({
           name={nameOf(hit.senderId, directory)}
           src={avatarOf(hit.senderId, directory)}
           size="xs"
+          userId={hit.senderId}
         />
       )}
       <span className="min-w-0 flex-1">
@@ -520,6 +521,7 @@ function AttentionTab({
                   name={nameOf(n.actorId, directory)}
                   src={avatarOf(n.actorId, directory)}
                   size="xs"
+                  userId={n.actorId}
                 />
                 <span className="min-w-0 flex-1 truncate text-meta text-text-muted">
                   <span className="font-semibold text-text">{nameOf(n.actorId, directory)}</span> in{' '}

@@ -87,6 +87,8 @@ import {
   type UserStatus,
   type DndSchedule,
   type PresenceInfo,
+  type PresenceSettings,
+  type PresenceView,
   type ListFilesQuery,
   type Conversation,
   type CreateConversationRequest,
@@ -327,6 +329,10 @@ export interface ApiTransport {
   setStatus(status: UserStatus): Promise<PresenceInfo>;
   /** PUT /v1/me/dnd-schedule: replaces your quiet hours. */
   setDndSchedule(schedule: DndSchedule): Promise<PresenceInfo>;
+  /** Presence of these people as you may see it (docs/presence.md). */
+  lookupPresence(userIds: string[]): Promise<PresenceView[]>;
+  getPresenceSettings(): Promise<PresenceSettings>;
+  setPresenceSettings(s: PresenceSettings): Promise<PresenceSettings>;
   /** Pins or unpins for everyone in the conversation; returns the updated message. */
   pinMessage(messageId: string, pinned: boolean): Promise<Message>;
   /** Messages you saved for later, newest first. */
@@ -465,7 +471,8 @@ export interface DirectoryUser {
   role: string;
   title: string | null;
   status: string;
-  presence?: string;
+  /** Live presence as you may see it (null = hidden from you). */
+  presence?: PresenceView | null;
   /** Profile photo as a full URL (resolved against the server address), or null for initials. */
   avatarUrl?: string | null;
   department?: string | null;
@@ -1060,6 +1067,23 @@ export class HttpTransport implements ApiTransport {
     return this.request('PUT', '/v1/me/dnd-schedule', schedule);
   }
 
+  lookupPresence(userIds: string[]): Promise<PresenceView[]> {
+    const q = userIds.map(encodeURIComponent).join(',');
+    return this.request<{ items: PresenceView[] }>(
+      'GET',
+      `/v1/presence?userIds=${q}`,
+      undefined,
+    ).then((r) => r.items);
+  }
+
+  getPresenceSettings(): Promise<PresenceSettings> {
+    return this.request('GET', '/v1/me/presence-settings', undefined);
+  }
+
+  setPresenceSettings(s: PresenceSettings): Promise<PresenceSettings> {
+    return this.request('PUT', '/v1/me/presence-settings', s);
+  }
+
   listFiles(q: ListFilesQuery): Promise<FileList> {
     const p = new URLSearchParams();
     for (const k of ['q', 'kind', 'in', 'from', 'before'] as const) {
@@ -1622,6 +1646,9 @@ export class NoServerTransport implements ApiTransport {
   listFiles = async (): Promise<FileList> => this.fail();
   setStatus = async (): Promise<PresenceInfo> => this.fail();
   setDndSchedule = async (): Promise<PresenceInfo> => this.fail();
+  lookupPresence = async (): Promise<PresenceView[]> => this.fail();
+  getPresenceSettings = async (): Promise<PresenceSettings> => this.fail();
+  setPresenceSettings = async (): Promise<PresenceSettings> => this.fail();
   deleteRecording = async (): Promise<void> => this.fail();
   pinMessage = async (): Promise<Message> => this.fail();
   listBookmarks = async (): Promise<Bookmark[]> => this.fail();

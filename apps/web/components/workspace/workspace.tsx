@@ -41,6 +41,7 @@ import { threadCounts, useBookmarks } from '@/lib/bookmarks';
 import {
   useConversations,
   useEngine,
+  type DirectoryEntry,
   useEngineChange,
   useMessages,
   usePendingMessageActions,
@@ -92,13 +93,12 @@ import {
 import { aiSuggestionId, resolveDueHint } from '@sampledge/contracts';
 import type {
   Conversation,
-  PresenceStatus,
   ForwardedSnapshot,
   MeetingSystemMetadata,
   Message,
 } from '@sampledge/contracts';
 import { ForwardDialog, forwardPreview } from './forward';
-import { presenceOf } from '@/lib/status';
+import { usePresenceLine } from '@/lib/presence';
 import {
   CallButtons,
   CallErrorToast,
@@ -365,25 +365,6 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (activeId && module !== 'notifications' && unreadNotifIn.has(activeId))
       void markNotificationsRead({ conversationId: activeId });
   }, [activeId, module, unreadNotifIn, markNotificationsRead]);
-  /** A DM header: their status message, or availability when it isn't the default. */
-  const dmSubtitle = (other: string | undefined) => {
-    const u = other ? directory.get(other) : undefined;
-    const p = presenceOf(u, !!other && engine.presence.get(other) === 'online', new Date());
-    if (p.status.text) return `${p.status.emoji ?? ''} ${p.status.text}`.trim() + ` · ${p.label}`;
-    if (p.dot !== 'online' && p.dot !== 'offline') return p.label;
-    return u?.title ?? 'Direct message';
-  };
-  const directoryWithPresence = (() => {
-    // Connection presence, refined by each person's chosen availability and quiet hours.
-    const m = new Map(directory);
-    const at = new Date();
-    for (const [id, u] of m) {
-      const connected = id === me || engine.presence.get(id) === 'online';
-      m.set(id, { ...u, presence: presenceOf(u, connected, at).dot });
-    }
-    return m;
-  })();
-
   // Deep link: /app?c=<conversationId>[&m=<messageId>] (chat widget, browser notifications).
   React.useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -759,7 +740,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   activeId={activeId}
                   onSelect={setActiveId}
                   me={me}
-                  directory={directoryWithPresence}
+                  directory={directory}
                   unread={unread}
                   onNew={() => setDialog('new')}
                   onOpenPalette={() => setPalette(true)}
@@ -791,11 +772,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             directory,
                           )}
                           size="sm"
-                          presence={
-                            directoryWithPresence.get(
-                              active.memberIds.find((id) => id !== me) ?? '',
-                            )?.presence as PresenceStatus | undefined
-                          }
+                          userId={active.memberIds.find((id) => id !== me)}
                         />
                       ) : (
                         <span className="flex size-8 items-center justify-center rounded-md bg-accent-soft text-accent">
@@ -817,9 +794,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             <TypingIndicator names={typingNames} />
                           ) : (
                             <span className="block truncate">
-                              {active.kind === 'dm'
-                                ? dmSubtitle(active.memberIds.find((id) => id !== me))
-                                : (active.topic ?? `${active.memberIds.length} members`)}
+                              {active.kind === 'dm' ? (
+                                <DmSubtitle
+                                  userId={active.memberIds.find((id) => id !== me)}
+                                  directory={directory}
+                                />
+                              ) : (
+                                (active.topic ?? `${active.memberIds.length} members`)
+                              )}
                             </span>
                           )}
                         </div>
@@ -1122,7 +1104,6 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       conversation={active}
                       me={me}
                       directory={directory}
-                      presence={engine.presence}
                       onClose={() => setPanelOpen(false)}
                       canManage={canModerate && !offline && !active.archivedAt}
                       onEdit={
@@ -1527,4 +1508,24 @@ function MobileNav({
       </nav>
     </>
   );
+}
+
+/**
+ * A DM header: their custom status (if any) and live presence, e.g.
+ * "📅 In a meeting · Busy" or "Offline · Last seen today at 10:45 AM".
+ */
+function DmSubtitle({
+  userId,
+  directory,
+}: {
+  userId: string | undefined;
+  directory: Map<string, DirectoryEntry>;
+}) {
+  const line = usePresenceLine(userId);
+  const u = userId ? directory.get(userId) : undefined;
+  const custom = u?.userStatus?.text
+    ? `${u.userStatus.emoji ?? ''} ${u.userStatus.text}`.trim()
+    : null;
+  const text = [custom, line].filter(Boolean).join(' · ') || u?.title || 'Direct message';
+  return <span data-testid="dm-presence">{text}</span>;
 }

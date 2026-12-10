@@ -160,6 +160,7 @@ export function ProfileCard() {
             name={draft.displayName || current.displayName}
             src={photo}
             size="lg"
+            userId={me}
             className="[&>span:first-child]:size-24 [&>span:first-child]:text-h2"
           />
           <div className="flex flex-wrap gap-1.5 sm:justify-center">
