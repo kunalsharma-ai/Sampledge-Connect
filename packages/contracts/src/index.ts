@@ -45,3 +45,4 @@ export * from './help-faq.js';
 export * from './support.js';
 export * from './profile.js';
 export * from './social-icons.js';
+export * from './scan-profile.js';
