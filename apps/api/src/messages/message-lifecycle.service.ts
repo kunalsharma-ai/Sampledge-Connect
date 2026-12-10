@@ -36,6 +36,7 @@ import { MessagesService } from './messages.service.js';
 import { MessageEditingService } from './message-editing.service.js';
 import { toMessage } from './message.mapper.js';
 import { toHiddenMessage } from './visibility.js';
+import { ChatSettingsService } from './chat-settings.service.js';
 
 const SWEEP_MS = 30_000;
 const SWEEP_BATCH = 200;
@@ -70,6 +71,7 @@ export class MessageLifecycleService implements OnModuleInit, OnApplicationShutd
     private readonly editing: MessageEditingService,
     private readonly attachments: AttachmentsService,
     private readonly realtime: RealtimePublisher,
+    private readonly chatSettings: ChatSettingsService,
   ) {}
 
   onModuleInit() {
@@ -487,19 +489,11 @@ export class MessageLifecycleService implements OnModuleInit, OnApplicationShutd
     body: unknown,
   ): Promise<Conversation> {
     const { seconds } = parse(SetDisappearingSchema, body);
-    const { conversation: c, membership } = await this.conversations.authorize(
+    const { conversation: c, membership } = await this.chatSettings.authorizeShared(
       ctx,
       conversationId,
-      'conversation.read',
+      'disappearing messages',
     );
-    if (!membership) throw forbidden('Only people in this chat can change this');
-    if (c.kind !== 'dm' && c.kind !== 'personal') {
-      try {
-        await this.conversations.authorize(ctx, conversationId, 'conversation.rename');
-      } catch {
-        throw forbidden('Only group admins can change disappearing messages');
-      }
-    }
     const before = c.disappearingSeconds ?? null;
     if (before === seconds) return this.conversations.toDto(ctx, c, undefined, membership);
     const updated = await this.db
@@ -509,14 +503,14 @@ export class MessageLifecycleService implements OnModuleInit, OnApplicationShutd
         { $set: { disappearingSeconds: seconds } },
         { returnDocument: 'after' },
       );
-    await this.messages.postSystem(
-      ctx.tenantId,
+    await this.chatSettings.announceChange(
+      ctx,
       conversationId,
-      ctx.userId,
       seconds
         ? `Disappearing messages are on. New messages will disappear ${disappearingLabel(seconds).toLowerCase()} after they’re sent.`
         : 'Disappearing messages are off.',
       { disappearing: { seconds, by: ctx.userId } },
+      'Disappearing messages changed',
     );
     const members = await this.conversations.memberIds(ctx.tenantId, conversationId);
     return this.conversations.announce(ctx, updated!, members);

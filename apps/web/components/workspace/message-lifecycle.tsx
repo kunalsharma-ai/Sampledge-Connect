@@ -13,6 +13,7 @@ import {
   MessagesSquare,
   Mic,
   MoreVertical,
+  Palette,
   RotateCcw,
   Timer,
   Trash2,
@@ -332,24 +333,41 @@ export function DisappearingNotice({
   message,
   me,
   directory,
+  dm = false,
 }: {
   message: Pick<LocalMessage, 'senderId' | 'metadata' | 'createdAt'>;
   me: string;
   directory: Map<string, DirectoryEntry>;
+  /** A one-to-one chat ("for both of you" rather than "for everyone here"). */
+  dm?: boolean;
 }) {
   const t = useT();
   const d = message.metadata?.disappearing as { seconds: number | null } | undefined;
+  const theme = message.metadata?.sharedTheme as { name: string | null } | undefined;
   const who = message.senderId === me ? t('You') : nameOf(message.senderId, directory);
-  const text = d?.seconds
-    ? t('{who} turned on disappearing messages. New messages will disappear after {d}.', {
-        who,
-        d: t(disappearingLabel(d.seconds)).toLowerCase(),
-      })
-    : t('{who} turned off disappearing messages.', { who });
+  const text = theme
+    ? theme.name
+      ? dm
+        ? t('{who} changed the chat theme to “{name}” for both of you.', { who, name: theme.name })
+        : t('{who} changed the chat theme to “{name}” for everyone here.', {
+            who,
+            name: theme.name,
+          })
+      : t('{who} removed the shared chat theme.', { who })
+    : d?.seconds
+      ? t('{who} turned on disappearing messages. New messages will disappear after {d}.', {
+          who,
+          d: t(disappearingLabel(d.seconds)).toLowerCase(),
+        })
+      : t('{who} turned off disappearing messages.', { who });
+  const Icon = theme ? Palette : Timer;
   return (
-    <div className="my-4 flex justify-center" data-testid="disappearing-notice">
+    <div
+      className="my-4 flex justify-center"
+      data-testid={theme ? 'theme-notice' : 'disappearing-notice'}
+    >
       <span className="inline-flex max-w-md items-center gap-2 rounded-full border border-border bg-surface-raised px-3.5 py-1.5 text-center text-meta text-text-muted shadow-sm">
-        <Timer className="size-3.5 shrink-0 text-accent" />
+        <Icon className="size-3.5 shrink-0 text-accent" />
         {text}
       </span>
     </div>

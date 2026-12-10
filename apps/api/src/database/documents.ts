@@ -246,6 +246,14 @@ export interface ConversationDoc extends TenantOwned {
     setBy: string;
     updatedAt: Date;
   } | null;
+  /** "Apply for both": a chat theme everyone in the chat sees (docs/chat-themes.md). */
+  sharedTheme?: {
+    name: string;
+    background: Record<string, unknown> & { kind: string };
+    bubbles: Record<string, string | undefined>;
+    setBy: string;
+    updatedAt: Date;
+  } | null;
   /** Disappearing messages: new messages vanish this many seconds after sending (absent/null = off). */
   disappearingSeconds?: number | null;
 }

@@ -5,6 +5,7 @@ import type {
   DeleteScope,
   RecentlyDeletedActionResult,
   RecentlyDeletedList,
+  SetSharedChatTheme,
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
 import { t } from '@sampledge/i18n';
@@ -52,6 +53,9 @@ export function useRecentlyDeletedApi() {
         call<Conversation>('PUT', `/v1/conversations/${conversationId}/disappearing`, {
           seconds,
         }),
+      /** "Apply for both": a theme everyone in the chat sees; null removes it. */
+      setSharedTheme: (conversationId: string, theme: SetSharedChatTheme['theme']) =>
+        call<Conversation>('PUT', `/v1/conversations/${conversationId}/theme`, { theme }),
     };
   }, [engine, getAccessToken]);
 }

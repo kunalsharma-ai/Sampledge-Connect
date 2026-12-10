@@ -378,3 +378,74 @@ describe('Disappearing messages', () => {
     expect(bad.status).toBe(400);
   });
 });
+
+describe('Theme for both', () => {
+  const aurora = { name: 'Aurora', background: { kind: 'preset', presetId: 'aurora' } };
+  const notes = async (s: Session) =>
+    (
+      await api<{ items: { kind: string; conversationId: string | null }[] }>(
+        h,
+        'GET',
+        '/v1/notifications',
+        { token: s.accessToken },
+      )
+    ).body.items;
+
+  it('either person shares a theme in a one-to-one chat; the other is told', async () => {
+    const before = (await notes(owner)).length;
+    const r = await api<Conversation>(h, 'PUT', `/v1/conversations/${dm.conversationId}/theme`, {
+      token: ravi.accessToken,
+      body: { theme: aurora },
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.sharedTheme).toMatchObject({ name: 'Aurora', setBy: ravi.user.userId });
+    // The other person sees it on their copy of the chat, and gets a notice and a notification.
+    expect((await conv(owner, dm.conversationId)).sharedTheme?.name).toBe('Aurora');
+    const last = (await history(owner, dm.conversationId)).at(-1)!;
+    expect(last.messageType).toBe('system');
+    expect(last.content.text).toContain('“Aurora” for both of you');
+    const after = await notes(owner);
+    expect(after.length).toBe(before + 1);
+    expect(after[0]).toMatchObject({ kind: 'alert', conversationId: dm.conversationId });
+  });
+
+  it('checks the theme and the organization rules', async () => {
+    const bad = await api(h, 'PUT', `/v1/conversations/${dm.conversationId}/theme`, {
+      token: ravi.accessToken,
+      body: { theme: { name: 'x', background: { kind: 'preset', presetId: 'nope' } } },
+    });
+    expect(bad.status).toBe(400);
+    const pic = await api(h, 'PUT', `/v1/conversations/${dm.conversationId}/theme`, {
+      token: ravi.accessToken,
+      body: {
+        theme: { name: 'Pic', background: { kind: 'image', imageId: 'a'.repeat(32) } },
+      },
+    });
+    expect(pic.status).toBe(400);
+  });
+
+  it('only group admins share a theme in a group; removing it is announced', async () => {
+    const denied = await api(h, 'PUT', `/v1/conversations/${group.conversationId}/theme`, {
+      token: mia.accessToken,
+      body: { theme: aurora },
+    });
+    expect(denied.status).toBe(403);
+    const ok = await api<Conversation>(
+      h,
+      'PUT',
+      `/v1/conversations/${group.conversationId}/theme`,
+      { token: owner.accessToken, body: { theme: aurora } },
+    );
+    expect(ok.body.sharedTheme?.name).toBe('Aurora');
+    const off = await api<Conversation>(
+      h,
+      'DELETE',
+      `/v1/conversations/${group.conversationId}/theme`,
+      { token: owner.accessToken },
+    );
+    expect(off.status).toBe(200);
+    expect(off.body.sharedTheme).toBeUndefined();
+    const last = (await history(mia, group.conversationId)).at(-1)!;
+    expect(last.content.text).toBe('Removed the shared chat theme.');
+  });
+});

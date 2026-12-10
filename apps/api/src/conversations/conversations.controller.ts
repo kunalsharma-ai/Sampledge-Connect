@@ -17,6 +17,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { MessagesService } from '../messages/messages.service.js';
 import { MessageLifecycleService } from '../messages/message-lifecycle.service.js';
+import { ChatSettingsService } from '../messages/chat-settings.service.js';
 import { ConversationsService } from './conversations.service.js';
 
 @Controller('v1/conversations')
@@ -26,6 +27,7 @@ export class ConversationsController {
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
     private readonly lifecycle: MessageLifecycleService,
+    private readonly chatSettings: ChatSettingsService,
   ) {}
 
   /** Delete chat: clears its history and hides it, for the caller only. */
@@ -104,6 +106,16 @@ export class ConversationsController {
   @Put(':id/background')
   setBackground(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.conversations.setBackground(ctx, id, body ?? {});
+  }
+
+  @Put(':id/theme')
+  setSharedTheme(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.chatSettings.setSharedTheme(ctx, id, body ?? {});
+  }
+
+  @Delete(':id/theme')
+  clearSharedTheme(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.chatSettings.setSharedTheme(ctx, id, { theme: null });
   }
 
   @Delete(':id/background')

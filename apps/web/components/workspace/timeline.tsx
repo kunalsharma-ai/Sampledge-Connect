@@ -104,7 +104,7 @@ export function Timeline({
 }) {
   const { previewProfile: openProfile } = useProfileViewer();
   const reduce = useReducedMotion();
-  const look = useChatLook(conversation.conversationId);
+  const look = useChatLook(conversation.conversationId, conversation.sharedTheme);
   const chatThemeId = look.choice;
   const chatStyle = look.css;
   const picture = useChatBackground(conversation);
@@ -267,8 +267,15 @@ export function Timeline({
                         : undefined
                     }
                   />
-                ) : m.messageType === 'system' && m.metadata?.disappearing && !m.deletedAt ? (
-                  <DisappearingNotice message={m} me={me} directory={directory} />
+                ) : m.messageType === 'system' &&
+                  (m.metadata?.disappearing || m.metadata?.sharedTheme) &&
+                  !m.deletedAt ? (
+                  <DisappearingNotice
+                    message={m}
+                    me={me}
+                    directory={directory}
+                    dm={conversation.kind === 'dm'}
+                  />
                 ) : m.messageType === 'system' && m.metadata?.call && !m.deletedAt ? (
                   <CallCard message={m} me={me} directory={directory} offline={offline} />
                 ) : (

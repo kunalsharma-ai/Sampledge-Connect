@@ -139,6 +139,17 @@ export class ConversationsService {
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),
       ...(c.allowForwarding === false ? { allowForwarding: false } : {}),
       ...(mine?.readOnly ? { myReadOnly: true } : {}),
+      ...(c.sharedTheme
+        ? {
+            sharedTheme: {
+              name: c.sharedTheme.name,
+              background: c.sharedTheme.background as never,
+              bubbles: c.sharedTheme.bubbles as never,
+              setBy: c.sharedTheme.setBy,
+              updatedAt: c.sharedTheme.updatedAt.toISOString(),
+            },
+          }
+        : {}),
       ...(c.background
         ? {
             background: {

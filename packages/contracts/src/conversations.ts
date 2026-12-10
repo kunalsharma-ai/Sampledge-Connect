@@ -10,7 +10,7 @@ export const NotifyLevelSchema = z.enum(NOTIFY_LEVELS);
 export type NotifyLevel = z.infer<typeof NotifyLevelSchema>;
 export const SetNotifyLevelRequestSchema = z.object({ level: NotifyLevelSchema });
 import { ServerIdSchema } from './ids.js';
-import { ChatBackgroundAdjustSchema } from './chat-themes.js';
+import { ChatBackgroundAdjustSchema, SharedChatThemeSchema } from './chat-themes.js';
 import { ConversationRoleSchema } from './permissions.js';
 
 /**
@@ -87,6 +87,11 @@ export const ConversationSchema = z.object({
       updatedAt: z.string().datetime(),
     })
     .optional(),
+  /**
+   * A chat theme someone applied for everyone in this chat ("Apply for both"). Each person's
+   * own theme for this chat still wins for them. Absent means none.
+   */
+  sharedTheme: SharedChatThemeSchema.optional(),
 });
 export type Conversation = z.infer<typeof ConversationSchema>;
 export type ConversationBackground = NonNullable<Conversation['background']>;

@@ -30,6 +30,8 @@ import {
   type ChatThemeId,
   type Conversation,
   type CustomChatTheme,
+  SHARED_CHAT_THEME_CHOICE,
+  shareableChatTheme,
 } from '@sampledge/contracts';
 import { EMOJI_SETS } from '@sampledge/design-tokens';
 import { Button, cn, useTheme, useToast } from '@sampledge/ui';
@@ -38,6 +40,7 @@ import { prepareChatBackground } from '@/lib/chat-background';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
 import { ChatBackgroundEditor } from '../chat-background';
+import { ShareThemeDialog, useApplyChatTheme } from './share-theme';
 import { Block, ChatPreview, ColorField, SWATCHES, Segmented, ThemeTile } from './controls';
 
 export type ChatTab = 'library' | 'solid' | 'gradient' | 'emoji' | 'import' | 'chats' | 'mine';
@@ -95,33 +98,64 @@ export function ChatThemesSection({
   const t = useChatTheme();
   const look = useLooks();
   const { toast } = useToast();
-  const scopeChoice = conversationId ? t.forChat(conversationId) : t.effective;
+  const conv = conversations.find((c) => c.conversationId === conversationId) ?? null;
+  const scopeChoice = conversationId ? t.forChat(conversationId, conv?.sharedTheme) : t.effective;
   const [candidate, setCandidate] = React.useState<Candidate>({ choice: scopeChoice });
   React.useEffect(() => setCandidate({ choice: scopeChoice }), [scopeChoice]);
-  const conv = conversations.find((c) => c.conversationId === conversationId) ?? null;
+  const applyChatTheme = useApplyChatTheme();
+  const [asking, setAsking] = React.useState<Candidate | null>(null);
   const scopeName = conv ? titleOf(conv) : 'all chats';
 
   const candidateChoice = 'choice' in candidate ? candidate.choice : null;
   const draft = 'draft' in candidate ? candidate.draft : null;
   const dirty = !!draft || candidateChoice !== scopeChoice;
 
-  const apply = async (c: Candidate = candidate) => {
+  const apply = async (c: Candidate = candidate, scope?: 'me' | 'both') => {
+    // One chat: ask first whether it is just for me or for everyone in it.
+    if (conversationId && !scope) {
+      setAsking(c);
+      return;
+    }
     let choice: ChatThemeChoice;
     if ('draft' in c) {
       await t.saveMine(c.draft);
       choice = `my:${c.draft.id}`;
     } else choice = c.choice;
-    if (conversationId) await t.chooseForChat(conversationId, choice);
-    else await t.choose(choice === t.policy.defaultThemeId ? null : choice);
-    setCandidate({ choice });
+    if (conversationId) {
+      const mine = 'draft' in c ? [c.draft, ...t.mine] : t.mine;
+      const ok = await applyChatTheme(
+        conversationId,
+        choice,
+        scope!,
+        scope === 'both' ? shareableChatTheme(choice, mine) : undefined,
+      );
+      if (!ok) return;
+    } else await t.choose(choice === t.policy.defaultThemeId ? null : choice);
+    setCandidate({ choice: scope === 'both' ? SHARED_CHAT_THEME_CHOICE : choice });
     toast({
-      title: conversationId ? `Theme set for ${scopeName}` : 'Theme set for all chats',
-      description: conversationId
-        ? 'Only you see it. The other people in this chat keep their own look.'
-        : 'Only you see it. Chats with their own theme keep it.',
+      title:
+        scope === 'both'
+          ? conv?.kind === 'dm'
+            ? `Theme shared with ${scopeName}`
+            : `Theme set for everyone in ${scopeName}`
+          : conversationId
+            ? `Theme set for ${scopeName}`
+            : 'Theme set for all chats',
+      description:
+        scope === 'both'
+          ? 'They see it on all their devices and got a notice.'
+          : conversationId
+            ? 'Only you see it. The other people in this chat keep their own look.'
+            : 'Only you see it. Chats with their own theme keep it.',
       tone: 'success',
     });
   };
+  const askingName =
+    asking && 'draft' in asking
+      ? asking.draft.name
+      : asking
+        ? (shareableChatTheme(asking.choice, t.mine)?.name ?? 'this theme')
+        : '';
   const saveDraft = async () => {
     if (!draft) return;
     await t.saveMine(draft);
@@ -153,6 +187,18 @@ export function ChatThemesSection({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <ShareThemeDialog
+        open={!!asking}
+        onOpenChange={(o) => !o && setAsking(null)}
+        conversation={conv}
+        title={scopeName}
+        themeName={askingName}
+        onChoose={(scope) => {
+          const c = asking;
+          setAsking(null);
+          if (c) void apply(c, scope);
+        }}
+      />
       <div className="min-w-0">
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-sunken p-2">
           <span className="px-1 text-meta text-text-subtle">Apply to</span>
@@ -187,7 +233,11 @@ export function ChatThemesSection({
               </option>
             ))}
           </select>
-          <span className="ml-auto px-1 text-meta text-text-subtle">Personal: only you see it</span>
+          <span className="ml-auto px-1 text-meta text-text-subtle">
+            {conversationId
+              ? 'You choose: just for you, or for everyone in the chat'
+              : 'Personal: only you see it'}
+          </span>
         </div>
 
         {tab === 'library' ? (
