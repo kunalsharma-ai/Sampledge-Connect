@@ -67,6 +67,14 @@ The choice is applied on the device at once, queued offline, and saved to the ac
 - `GET /v1/me/appearance` → `{ appearance: { palette, mode, ...optional settings } | null }` (null until chosen)
 - `PUT /v1/me/appearance` with any of the fields: merged into the saved value; `null` clears a setting
 - Socket `appearance:changed` to all of the person's devices.
+- **One look for Work and Network.** A work account and its linked SampConnect Network account
+  are one person: the value (and the app language, `/v1/me/language`) is kept on the
+  organization user and mirrored to the network user, so switching space never changes light/dark.
+- **Nothing changes the theme but you.** A server answer that arrives after you picked something
+  is ignored; a light/dark schedule keeps your picked mode (it never becomes `system`); an
+  organization's _offered_ brand theme is applied once to someone who never picked a look, not
+  again on every branding save (an _enforced_ one still wins), and there is no organization
+  branding in Network. `system` and a schedule change light/dark only when you chose them.
 
 Web keeps the resolved theme in `localStorage` (`sampledge.theme`, plus `sampledge.themeMode`
 = `system`) so the right colours paint before React loads. The phone queues `appearance.set`.

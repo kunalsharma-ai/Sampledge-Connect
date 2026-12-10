@@ -56,6 +56,13 @@
   SampConnect (30, 90, 180 or 365; default 365), and optionally always after a fixed time from
   sign-in (default never). `GET/PUT /v1/auth/session-policy`. Changes apply at each device's next
   refresh. No token is ever permanent.
+- **Work or Network stays where you put it.** The space (Work or SampConnect Network) changes
+  only when you switch it. It is remembered per device (`sampledge.space`) and kept through token
+  renewals, reconnects, other tabs and restarts; a fresh sign-in returns to the last one chosen.
+  If only the Network session is turned down (for example signed out from another device), the
+  app opens it again from the Work session (`POST /v1/network/link`) and stays in Network; it goes
+  back to Work only if your organization no longer allows the network. Before this, the web app
+  reset to Work at every 15-minute token renewal.
 
 ## Two-step verification (TOTP)
 
