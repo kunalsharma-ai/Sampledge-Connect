@@ -28,7 +28,15 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  SlideInDown,
+  SlideOutDown,
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../../components/Avatar';
 import { Empty, QueuedTag } from '../../../components/NetworkBits';
@@ -47,6 +55,15 @@ const timedMs = (s: NetworkStatus) =>
   s.kind === 'text'
     ? Math.min(12_000, Math.max(5_000, s.text.length * 60))
     : STATUS_PHOTO_SECONDS * 1000;
+/** Text status size: short words big, long ones smaller so they fit the card. */
+export function statusTextSize(text: string): { fontSize: number; lineHeight: number } {
+  const n = text.length;
+  const fontSize = n <= 40 ? 32 : n <= 100 ? 26 : n <= 220 ? 22 : 18;
+  return { fontSize, lineHeight: Math.round(fontSize * 1.3) };
+}
+/** How long a photo, video or voice may take to arrive before we offer Retry. */
+const LOAD_TIMEOUT_MS = 30_000;
+type LoadState = 'loading' | 'ready' | 'failed';
 const fmt = (ms: number) => {
   const t = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
@@ -70,7 +87,7 @@ export default function StatusViewer() {
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const insets = useSafeAreaInsets();
   const { engine } = useWorkspace();
-  const { feed, loading } = useStatusFeed();
+  const { feed, loading, refresh } = useStatusFeed();
   const now = useNow(60_000);
 
   const [queue, setQueue] = useState<string[] | null>(null);
@@ -107,8 +124,30 @@ export default function StatusViewer() {
     allowComments: boolean;
   } | null>(null);
   const [muted, setMuted] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [mediaPos, setMediaPos] = useState<{ t: number; d: number }>({ t: 0, d: 0 });
+  // The current bar moves on the UI thread: setting React state 20 times a second re-drew the
+  // whole viewer (video included) and made it stutter and hang on slower phones.
+  const progress = useSharedValue(0);
+  // Loading state per status (missing = loading; text is always ready) and retry count.
+  const [load, setLoad] = useState<Record<string, 'ready' | 'failed'>>({});
+  const [attempt, setAttempt] = useState<Record<string, number>>({});
+  // Keep the first link we got for each file: feed refreshes hand out links again, and a new
+  // link made the video and voice players start over.
+  const pinned = useRef(new Map<string, string>());
+  const urlOf = useCallback((x: NetworkStatus | undefined) => {
+    if (!x?.media) return null;
+    const k = x.media.attachmentId;
+    if (!pinned.current.has(k)) pinned.current.set(k, x.media.url);
+    return pinned.current.get(k)!;
+  }, []);
+  const loadState: LoadState = !s
+    ? 'loading'
+    : s.kind === 'text' || !s.media
+      ? 'ready'
+      : (load[s.statusId] ?? 'loading');
+  const markLoad = useCallback(
+    (id: string, v: 'ready' | 'failed') => setLoad((l) => (l[id] === v ? l : { ...l, [id]: v })),
+    [],
+  );
   const [local, setLocal] = useState<Record<string, { liked?: boolean; reaction?: string | null }>>(
     {},
   );
@@ -150,8 +189,7 @@ export default function StatusViewer() {
   // Seen: recorded once per status (your own too: your ring stops showing as new).
   const marked = useRef(new Set<string>());
   useEffect(() => {
-    setProgress(0);
-    setMediaPos({ t: 0, d: 0 });
+    progress.value = 0;
     if (!s || s.viewedByMe || marked.current.has(s.statusId)) return;
     marked.current.add(s.statusId);
     void engine.netAct({
@@ -168,20 +206,54 @@ export default function StatusViewer() {
   useEffect(() => {
     elapsed.current = 0;
   }, [s?.statusId]);
+  const failed = loadState === 'failed';
+  const timed = !!s && (failed || (s.kind !== 'video' && s.kind !== 'audio'));
+  const waiting = s?.kind === 'image' && loadState === 'loading';
   useEffect(() => {
-    if (!s || s.kind === 'video' || s.kind === 'audio' || paused) return;
+    if (!s || !timed || paused || waiting) return;
     const t = setInterval(() => {
       elapsed.current += 50;
       const f = elapsed.current / timedMs(s);
-      setProgress(Math.min(1, f));
+      progress.value = Math.min(1, f);
       if (f >= 1) next();
     }, 50);
     return () => clearInterval(t);
-  }, [s, paused, next]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s?.statusId, timed, paused, waiting, next]);
+  const onPos = useCallback(
+    (p: { t: number; d: number }) => {
+      if (p.d > 0) progress.value = Math.min(1, p.t / p.d);
+    },
+    [progress],
+  );
+  // Never hang on a file that doesn't arrive.
   useEffect(() => {
-    if (s && (s.kind === 'video' || s.kind === 'audio') && mediaPos.d > 0)
-      setProgress(Math.min(1, mediaPos.t / mediaPos.d));
-  }, [mediaPos, s]);
+    if (!s || loadState !== 'loading') return;
+    const id = s.statusId;
+    const t = setTimeout(() => markLoad(id, 'failed'), LOAD_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [s, loadState, markLoad, attempt]);
+  // Fetch the next photo while this status plays, so it opens at once.
+  const upNext = useMemo(() => {
+    if (i < statuses.length - 1) return statuses[i + 1];
+    const q = queue ?? [];
+    for (let k = q.indexOf(who) + 1; k >= 1 && k < q.length; k++) {
+      const l = listOf(q[k]!);
+      if (l.length)
+        return l[
+          Math.max(
+            0,
+            l.findIndex((x) => !x.viewedByMe),
+          )
+        ];
+    }
+    return undefined;
+  }, [i, statuses, queue, who, listOf]);
+  const nextUrl = urlOf(upNext);
+  useEffect(() => {
+    if (nextUrl && upNext?.kind === 'image' && /^https?:/.test(nextUrl))
+      void Image.prefetch(nextUrl).catch(() => undefined);
+  }, [nextUrl, upNext?.kind]);
 
   // Tap, hold, swipe.
   const width = useRef(1);
@@ -306,8 +378,11 @@ export default function StatusViewer() {
               }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
-              style={{ height: '100%', width: `${(n < i ? 1 : n > i ? 0 : progress) * 100}%` }}
+              style={{ height: '100%', width: `${n < i ? 100 : 0}%` }}
             />
+            {n === i ? (
+              <CurrentBar progress={progress} colors={x.private ? 'private' : x.kind} />
+            ) : null}
           </View>
         ))}
       </View>
@@ -366,8 +441,67 @@ export default function StatusViewer() {
           exiting={FadeOut.duration(120)}
           style={StyleSheet.absoluteFill}
         >
-          <StatusBody s={s} paused={paused} muted={muted} onPos={setMediaPos} onEnd={next} />
+          <StatusBody
+            key={attempt[s.statusId] ?? 0}
+            s={s}
+            uri={urlOf(s)}
+            loadState={loadState}
+            paused={paused}
+            muted={muted}
+            onPos={onPos}
+            onEnd={next}
+            onReady={() => markLoad(s.statusId, 'ready')}
+            onError={() => markLoad(s.statusId, 'failed')}
+          />
         </Animated.View>
+        {loadState === 'loading' && s.kind !== 'audio' ? (
+          <View style={styles.loading} pointerEvents="none">
+            <ActivityIndicator color="#fff" size="large" accessibilityLabel="Loading status" />
+          </View>
+        ) : null}
+        {loadState === 'failed' || (s.kind !== 'text' && !s.media) ? (
+          <View style={styles.failCard}>
+            <Text variant="bodyStrong" style={[styles.white, { textAlign: 'center' }]}>
+              {s.media ? 'This status didn’t load' : 'This status isn’t available'}
+            </Text>
+            <Text variant="meta" style={[styles.dim, { textAlign: 'center' }]}>
+              {s.media ? 'Check your connection and try again.' : 'It may have been removed.'}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: space.md }}>
+              {s.media ? (
+                <Pressable
+                  onPress={() => {
+                    if (s.media) pinned.current.delete(s.media.attachmentId);
+                    setLoad((l) => {
+                      const { [s.statusId]: _gone, ...rest } = l;
+                      return rest;
+                    });
+                    setAttempt((a) => ({ ...a, [s.statusId]: (a[s.statusId] ?? 0) + 1 }));
+                    elapsed.current = 0;
+                    progress.value = 0;
+                    void refresh();
+                  }}
+                  accessibilityRole="button"
+                  style={styles.failBtn}
+                >
+                  <Ionicons name="refresh" size={16} color="#000" />
+                  <Text variant="label" style={{ color: '#000' }}>
+                    Retry
+                  </Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={next}
+                accessibilityRole="button"
+                style={[styles.failBtn, { backgroundColor: 'rgba(255,255,255,0.15)' }]}
+              >
+                <Text variant="label" style={styles.white}>
+                  Next
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
         {floating.map((f, n) => (
           <Animated.Text
             key={f.id}
@@ -683,18 +817,47 @@ export default function StatusViewer() {
   );
 }
 
+/** The bar of the status on screen, driven on the UI thread. */
+function CurrentBar({
+  progress,
+  colors,
+}: {
+  progress: SharedValue<number>;
+  colors: keyof typeof STATUS_RINGS;
+}) {
+  const style = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, { right: undefined }, style]}>
+      <LinearGradient
+        colors={STATUS_RINGS[colors].stops as unknown as [string, string, ...string[]]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={StyleSheet.absoluteFill}
+      />
+    </Animated.View>
+  );
+}
+
 function StatusBody({
   s,
+  uri,
+  loadState,
   paused,
   muted,
   onPos,
   onEnd,
+  onReady,
+  onError,
 }: {
   s: NetworkStatus;
+  uri: string | null;
+  loadState: LoadState;
   paused: boolean;
   muted: boolean;
   onPos: (p: { t: number; d: number }) => void;
   onEnd: () => void;
+  onReady: () => void;
+  onError: () => void;
 }) {
   if (s.kind === 'text')
     return (
@@ -704,7 +867,13 @@ function StatusBody({
         end={{ x: 1, y: 1 }}
         style={styles.textCard}
       >
-        <Text style={[styles.bigText, fontOf(s.font)]}>{s.text}</Text>
+        <ScrollView
+          style={{ alignSelf: 'stretch' }}
+          contentContainerStyle={styles.textScroll}
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={[styles.bigText, fontOf(s.font), statusTextSize(s.text)]}>{s.text}</Text>
+        </ScrollView>
       </LinearGradient>
     );
   if (s.kind === 'audio')
@@ -715,10 +884,12 @@ function StatusBody({
         end={{ x: 1, y: 1 }}
         style={styles.textCard}
       >
-        {s.media ? (
+        {uri ? (
           <VoicePlayer
             key={s.statusId}
             s={s}
+            uri={uri}
+            onReady={onReady}
             paused={paused}
             muted={muted}
             onPos={onPos}
@@ -726,33 +897,44 @@ function StatusBody({
           />
         ) : null}
         {s.text ? (
-          <Text style={[styles.white, { marginTop: space.lg, textAlign: 'center' }]}>{s.text}</Text>
+          <Text style={[styles.white, styles.shadow, { marginTop: space.lg, textAlign: 'center' }]}>
+            {s.text}
+          </Text>
         ) : null}
       </LinearGradient>
     );
   return (
     <View style={StyleSheet.absoluteFill}>
-      {s.media ? (
+      {uri && loadState !== 'failed' ? (
         s.kind === 'image' ? (
           <Image
-            source={{ uri: s.media.url }}
+            source={{ uri }}
             style={StyleSheet.absoluteFill}
             resizeMode="contain"
+            // Android: decode at full size, not a blurry downscaled preview.
+            resizeMethod="scale"
+            fadeDuration={0}
+            onLoad={onReady}
+            onError={onError}
           />
         ) : (
           <StatusVideo
             key={s.statusId}
-            uri={s.media.url}
+            uri={uri}
             paused={paused}
             muted={muted}
             onPos={onPos}
             onEnd={onEnd}
+            onReady={onReady}
+            onError={onError}
           />
         )
       ) : null}
       {s.text ? (
-        <LinearGradient colors={['transparent', 'rgba(0,0,0,0.7)']} style={styles.caption}>
-          <Text style={[styles.white, { textAlign: 'center' }]}>{s.text}</Text>
+        <LinearGradient colors={['transparent', 'rgba(0,0,0,0.75)']} style={styles.caption}>
+          <Text style={[styles.white, styles.shadow, { textAlign: 'center' }]} numberOfLines={6}>
+            {s.text}
+          </Text>
         </LinearGradient>
       ) : null}
     </View>
@@ -765,12 +947,16 @@ function StatusVideo({
   muted,
   onPos,
   onEnd,
+  onReady,
+  onError,
 }: {
   uri: string;
   paused: boolean;
   muted: boolean;
   onPos: (p: { t: number; d: number }) => void;
   onEnd: () => void;
+  onReady: () => void;
+  onError: () => void;
 }) {
   const player = useVideoPlayer({ uri }, (p) => {
     p.loop = false;
@@ -789,11 +975,17 @@ function StatusVideo({
       onPos({ t: e.currentTime * 1000, d: player.duration * 1000 }),
     );
     const b = player.addListener('playToEnd', onEnd);
+    const c = player.addListener('statusChange', (e) => {
+      if (e.status === 'readyToPlay') onReady();
+      else if (e.status === 'error') onError();
+    });
+    if (player.status === 'readyToPlay') onReady();
     return () => {
       a.remove();
       b.remove();
+      c.remove();
     };
-  }, [player, onPos, onEnd]);
+  }, [player, onPos, onEnd, onReady, onError]);
   return (
     <VideoView
       player={player}
@@ -806,19 +998,26 @@ function StatusVideo({
 
 function VoicePlayer({
   s,
+  uri,
+  onReady,
   paused,
   muted,
   onPos,
   onEnd,
 }: {
   s: NetworkStatus;
+  uri: string;
+  onReady: () => void;
   paused: boolean;
   muted: boolean;
   onPos: (p: { t: number; d: number }) => void;
   onEnd: () => void;
 }) {
-  const player = useAudioPlayer({ uri: s.media!.url }, { updateInterval: 100 });
+  const player = useAudioPlayer({ uri }, { updateInterval: 100 });
   const st = useAudioPlayerStatus(player);
+  useEffect(() => {
+    if (st.isLoaded) onReady();
+  }, [st.isLoaded, onReady]);
   useEffect(() => {
     if (paused) player.pause();
     else player.play();
@@ -1083,7 +1282,46 @@ const styles = StyleSheet.create({
     backgroundColor: '#000',
   },
   textCard: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
-  bigText: { color: '#fff', fontSize: 28, lineHeight: 38, textAlign: 'center' },
+  bigText: {
+    color: '#fff',
+    fontSize: 28,
+    lineHeight: 38,
+    textAlign: 'center',
+    textShadowColor: 'rgba(0,0,0,0.4)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  textScroll: { flexGrow: 1, justifyContent: 'center', paddingVertical: space.xl },
+  shadow: {
+    textShadowColor: 'rgba(0,0,0,0.5)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  loading: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  failCard: {
+    position: 'absolute',
+    left: space.lg,
+    right: space.lg,
+    top: '35%',
+    alignItems: 'center',
+    gap: space.sm,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  failBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    borderRadius: 999,
+    backgroundColor: '#fff',
+  },
   caption: {
     position: 'absolute',
     left: 0,

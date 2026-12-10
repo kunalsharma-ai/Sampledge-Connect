@@ -81,13 +81,17 @@ export function useInNetwork(): boolean {
 }
 
 /** The status feed with your waiting changes laid over (posted, deleted, seen). */
-export function useStatusFeed(): { feed: StatusFeed | null; loading: boolean } {
-  const { data, loading } = useNet<StatusFeed>('/v1/network/statuses');
+export function useStatusFeed(): {
+  feed: StatusFeed | null;
+  loading: boolean;
+  refresh: () => Promise<void>;
+} {
+  const { data, loading, reload } = useNet<StatusFeed>('/v1/network/statuses');
   const me = useNet<MyNetworkProfile>('/v1/network/me');
   const pending = useNetPending();
   const feed = useMemo(
     () => (data ? withPendingFeed(data, pending, me.data ?? null) : null),
     [data, pending, me.data],
   );
-  return { feed, loading };
+  return { feed, loading, refresh: reload };
 }

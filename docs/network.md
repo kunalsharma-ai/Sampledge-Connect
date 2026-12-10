@@ -237,6 +237,13 @@ the list of viewers with each person's reaction. Each of these sends a notificat
 pop-up and push) of kind `status`, `status_like` or `status_comment`, which carries
 `statusId`. Tapping the notification opens the viewer.
 
+### Loading and playback
+
+- **Stable media links.** Status photos, videos and voice notes get signed links whose expiry is rounded up to a 5-minute step (at least the usual 10 minutes). Every feed refresh in that step returns the same link, so the browser and phone caches keep the file (served `private, max-age=<until expiry>, immutable`) and a playing video is never reloaded because a new link arrived. The feed signs all media in one query.
+- **Viewer.** It keeps the first link for each file, shows a spinner while a photo, video or voice note loads (the photo timer waits for it), retries once with a fresh link on error, and after a failure or 30 seconds without data shows "This status didn't load" with Retry and Next, so it never hangs. The next status's photo (and on web its video or voice) is fetched while the current one plays. No exit animations between statuses, so two never overlap.
+- **Clarity.** Text statuses size their words by length (and screen width on web) so long ones fit between the header and reply bar; words use a text shadow, not a CSS filter, and the card fades instead of scaling, which had blurred text and photos.
+- **Uploads.** Photos are resized to at most 2560 px on the long side (JPEG, or WebP for PNG) before upload on web and phone. On iPhone, picked videos are exported in the most compatible format (H.264). On web, a video the browser can't play (often HEVC) is refused in the composer with a hint.
+
 ## API
 
 All routes are under `/v1/network` with a network session, unless noted.
