@@ -1,3 +1,4 @@
+import { SignInThemeButton } from '../components/SignInThemeSheet';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -86,7 +87,7 @@ function localCountry() {
 }
 
 export default function SignIn() {
-  const { theme, motion, preference, setPreference } = useTheme();
+  const { theme, motion } = useTheme();
   const { sessions, sessionState, session, workspace } = useApp();
   const reauth = sessionState === 'expired';
   const [serverUrl, setServerUrl] = useState(session?.serverUrl ?? '');
@@ -328,40 +329,7 @@ export default function SignIn() {
     <Screen>
       <AuthBackdrop identity={personal ? 'personal' : 'organization'} />
       <View style={styles.topBar}>
-        <Pressable
-          onPress={() => setPreference(theme.dark ? 'arctic' : 'midnight')}
-          accessibilityRole="button"
-          accessibilityLabel={theme.dark ? 'Switch to light mode' : 'Switch to dark mode'}
-          style={[
-            styles.modeBtn,
-            { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
-          ]}
-        >
-          <Ionicons
-            name={theme.dark ? 'moon' : 'sunny'}
-            size={18}
-            color={theme.dark ? theme.colors.text : '#F59E0B'}
-          />
-        </Pressable>
-        {(['midnight', 'arctic', 'graphite', 'emerald'] as const).map((id) => (
-          <Pressable
-            key={id}
-            onPress={() => setPreference(id)}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: preference === id }}
-            accessibilityLabel={`${id} theme`}
-            hitSlop={4}
-            style={[
-              styles.swatch,
-              {
-                backgroundColor: SWATCH[id][0],
-                borderColor: preference === id ? theme.colors.accent : theme.colors.border,
-              },
-            ]}
-          >
-            <View style={[styles.swatchDot, { backgroundColor: SWATCH[id][1] }]} />
-          </Pressable>
-        ))}
+        <SignInThemeButton />
       </View>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -831,14 +799,6 @@ export default function SignIn() {
   );
 }
 
-/** Login theme swatches: background and accent of each built-in theme. */
-const SWATCH = {
-  midnight: ['#080F1F', '#5B8CFF'],
-  arctic: ['#F6F8FC', '#2563EB'],
-  graphite: ['#121318', '#9B8CFF'],
-  emerald: ['#071C1A', '#34D399'],
-} as const;
-
 const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
@@ -848,24 +808,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     paddingTop: space.sm,
   },
-  modeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    marginRight: 4,
-  },
-  swatch: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  swatchDot: { width: 10, height: 10, borderRadius: 5 },
   gradientBtn: { overflow: 'hidden', borderRadius: radius.lg },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: space.xl },
   choice: { borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: 2 },

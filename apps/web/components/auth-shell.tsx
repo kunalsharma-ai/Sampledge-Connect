@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { PublicBranding } from '@sampledge/contracts';
 import { createBrandTheme, themeToCssVars } from '@sampledge/design-tokens';
 import { AnimatedLogo, Wordmark } from './brand';
-import { AppearancePicker } from './auth/appearance-picker';
+import { SignInThemePicker } from './workspace/appearance/sign-in-theme-picker';
 import { LanguagePicker } from './language-picker';
 import { cn, useTheme } from '@sampledge/ui';
 import {
@@ -105,7 +105,7 @@ export function AuthShell({
         </Link>
         <div className="flex items-center gap-2">
           <LanguagePicker variant="pill" />
-          <AppearancePicker />
+          <SignInThemePicker />
         </div>
       </header>
       <div className="relative z-10 mx-auto grid min-h-[calc(100dvh-72px)] max-w-7xl grid-cols-1 items-center gap-10 px-5 pb-10 sm:px-8 lg:grid-cols-[1fr_minmax(0,auto)] lg:gap-16">
@@ -117,7 +117,7 @@ export function AuthShell({
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: personal ? -30 : 30 }}
               transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          >
+            >
               {personal ? <PersonalHero /> : <OrgHero dark={dark} />}
             </motion.div>
           </AnimatePresence>
@@ -148,25 +148,25 @@ export function AuthShell({
               {personal ? null : (
                 <div
                   className="pointer-events-none absolute inset-x-10 -top-px h-px bg-gradient-to-r from-transparent via-[#F5B83D] to-transparent"
-              aria-hidden
-            />
+                  aria-hidden
+                />
               )}
-            {brand ? null : (
-              <div className="mb-5 flex justify-center">
-                <AnimatedLogo mode="intro" className="size-14" />
-              </div>
-            )}
-            <h1 className="text-center font-display text-h1 text-text">{title}</h1>
-            <p className="mx-auto mt-2 max-w-sm text-center text-body text-text-muted">
-              {subtitle}
-            </p>
-            <div className="mt-7">{children}</div>
+              {brand ? null : (
+                <div className="mb-5 flex justify-center">
+                  <AnimatedLogo mode="intro" className="size-14" />
+                </div>
+              )}
+              <h1 className="text-center font-display text-h1 text-text">{title}</h1>
+              <p className="mx-auto mt-2 max-w-sm text-center text-body text-text-muted">
+                {subtitle}
+              </p>
+              <div className="mt-7">{children}</div>
               <div className="mt-7 text-center text-label font-normal text-text-muted">
                 {footer}
               </div>
-            {brand && !brand.hidePoweredBy && brand.displayName !== 'SampConnect' ? (
-              <p className="mt-6 text-center text-meta text-text-subtle">with SampConnect</p>
-            ) : null}
+              {brand && !brand.hidePoweredBy && brand.displayName !== 'SampConnect' ? (
+                <p className="mt-6 text-center text-meta text-text-subtle">with SampConnect</p>
+              ) : null}
             </div>
           </motion.div>
         </section>
