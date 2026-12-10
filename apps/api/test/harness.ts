@@ -52,6 +52,8 @@ export async function startHarness(
       if (!drop) return;
       const c = await MongoClient.connect(cfg.MONGO_URL);
       await c.db(dbName).dropDatabase();
+      // The compliance key store (docs/compliance.md) lives in its own database.
+      await c.db(`${dbName}_keys`).dropDatabase();
       await c.close();
     },
   };

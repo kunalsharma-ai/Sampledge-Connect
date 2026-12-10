@@ -141,6 +141,7 @@ import {
   SCHEDULE_MIN_LEAD_MS,
   type TenantArea,
   type PlatformChangedEvent,
+  type ComplianceChangedEvent,
   DEFAULT_GREETING_POLICY,
   GreetingPolicySchema,
   type GreetingCard,
@@ -329,6 +330,7 @@ export class ConnectEngine {
     platform: { area: PlatformChangedEvent['area'] | null; tenantId?: string };
     /** Your plan or usage changed (live), or null after a reconnect: re-read entitlements. */
     entitlements: { reason: string | null };
+    compliance: { area: ComplianceChangedEvent['area'] | null };
     branding: BrandingView;
     /** An admin added or changed a member on this device (other devices see it on sync). */
     members: UserSummary;
@@ -590,6 +592,10 @@ export class ConnectEngine {
         this.realtime.events.on(
           'state',
           (s) => s === 'connected' && this.events.emit('entitlements', { reason: null }),
+        this.realtime.events.on('compliance', (e) => this.events.emit('compliance', e)),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('compliance', { area: null }),
         ),
         this.realtime.events.on('support', (e) => void this.refreshSupport(e.queryId)),
         this.realtime.events.on('callLog', (e) => {
@@ -3344,6 +3350,15 @@ export class ConnectEngine {
     body?: unknown,
   ): Promise<T> {
     return this.serverAction(() => this.api.platformRequest<T>(method, path, body));
+  }
+
+  /** Security & Compliance: needs the server, never queued (holds and approvals are audited). */
+  compliance<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    return this.serverAction(() => this.api.complianceRequest<T>(method, path, body));
   }
 
   networkSuspensions(): Promise<NetworkSuspensions> {

@@ -49,6 +49,7 @@ import { UsersTab } from './directory';
 import { SignupTab } from './clients';
 import { CommandCentre } from './command-centre';
 import { PlatformInsights } from './dashboard';
+import { LegalTab } from './legal';
 import { FeatureHelp } from '../feature-help';
 import { PlatformSupportTab } from '../workspace/help-center';
 
@@ -95,7 +96,8 @@ type Tab =
   | 'f-workspace'
   | 'f-ai'
   | 'f-personalisation'
-  | 'f-platform';
+  | 'f-platform'
+  | 'legal';
 const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'overview', label: 'Command centre', needs: 'overview.view' },
   { id: 'orgs', label: 'Client workspaces', needs: 'orgs.view' },
@@ -113,6 +115,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
   { id: 'admins', label: 'Console admins', needs: 'overview.view' },
   { id: 'audit', label: 'Audit log', needs: 'audit.view' },
+  { id: 'legal', label: 'Legal requests', needs: 'overview.view' },
   { id: 'f-social', label: 'Social features', needs: 'overview.view' },
   { id: 'f-communication', label: 'Chat, calls & alerts', needs: 'overview.view' },
   { id: 'f-professional', label: 'Professional features', needs: 'overview.view' },
@@ -204,10 +207,10 @@ const GROUPS: {
   {
     id: 'security',
     label: 'Security & compliance',
-    hint: 'Audit, activity, moderation',
+    hint: 'Audit, activity, moderation, legal requests',
     icon: ShieldCheck,
     color: '#14b8a6',
-    tabs: ['audit', 'activity', 'moderation'],
+    tabs: ['audit', 'activity', 'moderation', 'legal'],
   },
   {
     id: 'system',
@@ -487,6 +490,8 @@ export function PlatformConsole({
                 online={online}
                 onOpenIntegrations={() => setTab('integrations')}
               />
+            ) : current === 'legal' ? (
+              <LegalTab me={me} online={online} />
             ) : current === 'admins' ? (
               <AdminsTab me={me} online={online} />
             ) : current === 'signup' ? (

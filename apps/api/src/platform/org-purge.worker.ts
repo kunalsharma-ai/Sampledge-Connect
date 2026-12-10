@@ -9,6 +9,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { PlatformAudit } from './platform-audit.service.js';
+import { KeyVault } from '../compliance/key-vault.service.js';
 
 const HOUR = 3_600_000;
 /** Collections without a tenantId (or that outlive organizations). Everything else is erased. */
@@ -21,6 +22,17 @@ const GLOBAL = new Set([
   '_migrations',
   'attachment_files.files',
   'attachment_files.chunks',
+  // Security & Compliance (docs/compliance.md): backups outlive the workspace for disaster
+  // recovery until they expire; then the workspace's keys are destroyed (crypto-shredding).
+  'compliance_backup_runs',
+  'compliance_backups.files',
+  'compliance_backups.chunks',
+  'compliance_blobs.files',
+  'compliance_blobs.chunks',
+  'evidence_packages.files',
+  'evidence_packages.chunks',
+  'legal_requests',
+  'platform_legal_grants',
 ]);
 
 /**
@@ -37,6 +49,7 @@ export class OrgPurgeWorker implements OnModuleInit, OnModuleDestroy {
     private readonly db: TenantDb,
     private readonly audit: PlatformAudit,
     private readonly realtime: RealtimePublisher,
+    private readonly vault: KeyVault,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -67,7 +80,32 @@ export class OrgPurgeWorker implements OnModuleInit, OnModuleDestroy {
         { returnDocument: 'after' },
       );
       if (!t) return done;
+      // A legal hold stops the erase: the data must be preserved until the hold is released.
+      if (
+        await this.db.raw
+          .collection('legal_holds')
+          .countDocuments({ tenantId: t._id, status: 'active' }, { limit: 1 })
+      ) {
+        await this.db.tenants.updateOne(
+          { _id: t._id },
+          {
+            $set: {
+              'deletion.scheduledFor': new Date(now.getTime() + 24 * HOUR),
+              'deletion.purgingAt': null,
+            },
+          },
+        );
+        await this.audit.record({
+          ctx: null,
+          action: 'platform.org_purge_held',
+          tenantId: t._id,
+          target: { type: 'tenant', id: t._id, label: t.name },
+          metadata: { orgName: t.name, reason: 'Active legal hold' },
+        });
+        continue;
+      }
       await this.erase(t._id);
+      await this.scheduleKeyDestruction(t._id);
       await this.audit.record({
         ctx: null,
         action: 'platform.org_purged',
@@ -79,6 +117,16 @@ export class OrgPurgeWorker implements OnModuleInit, OnModuleDestroy {
       this.log.log(`Erased organization ${t.slug}`);
       done.push(t._id);
     }
+  }
+
+  /** Keys are destroyed once the workspace's last backup has expired (compliance/retention). */
+  private async scheduleKeyDestruction(tenantId: string) {
+    const last = await this.db.raw
+      .collection<{ expiresAt: Date }>('compliance_backup_runs')
+      .findOne({ tenantId }, { sort: { expiresAt: -1 }, projection: { expiresAt: 1 } });
+    await this.vault
+      .scheduleDestroy(tenantId, last?.expiresAt ?? new Date())
+      .catch((e) => this.log.warn(`key destruction for ${tenantId}: ${(e as Error).message}`));
   }
 
   private async erase(tenantId: string) {

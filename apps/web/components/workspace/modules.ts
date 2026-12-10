@@ -32,6 +32,7 @@ import {
   QrCode,
   SlidersHorizontal,
   Radar,
+  ShieldEllipsis,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -70,7 +71,8 @@ export type ModuleId =
   | 'scan-profile'
   | 'insights'
   | 'feed'
-  | 'content';
+  | 'content'
+  | 'compliance';
 
 export interface ModuleDef {
   id: ModuleId;
@@ -83,6 +85,8 @@ export interface ModuleDef {
   ownerOnly?: boolean;
   /** Only platform admins (the super admin console). */
   platformOnly?: boolean;
+  /** Only the owner and people given a compliance role (docs/compliance.md). */
+  complianceOnly?: boolean;
   /** Drawn as a coloured, eye-catching entry (Calls, Contacts). */
   highlight?: boolean;
   /**
@@ -128,6 +132,13 @@ export const MODULES: ModuleDef[] = [
     icon: ShieldCheck,
     built: true,
     ownerOnly: true,
+  },
+  {
+    id: 'compliance',
+    label: 'Security & Compliance',
+    icon: ShieldEllipsis,
+    built: true,
+    complianceOnly: true,
   },
   // Tabs of the entries above.
   {

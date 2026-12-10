@@ -80,6 +80,7 @@ import { Metrics } from './health/metrics.js';
 import { AttachmentsController } from './attachments/attachments.controller.js';
 import { AttachmentsService } from './attachments/attachments.service.js';
 import { FILE_STORAGE, GridFsStorage } from './attachments/file-storage.js';
+import { COMPLIANCE_CONTROLLERS, COMPLIANCE_PROVIDERS } from './compliance/index.js';
 import { NextcloudIntegration } from './attachments/nextcloud-integration.js';
 import { RoutingStorage } from './attachments/routing-storage.js';
 import { IntegrationSettingsService } from './integration-settings/integration-settings.service.js';
@@ -322,6 +323,7 @@ export class AppModule {
         WorkspaceEntitlementsController,
         PlatformEntitlementsController,
         PlatformDirectoryController,
+        ...COMPLIANCE_CONTROLLERS,
       ],
       providers: [
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
@@ -352,6 +354,7 @@ export class AppModule {
         PlatformService,
         PlatformAdminsService,
         OrgPurgeWorker,
+        ...COMPLIANCE_PROVIDERS,
         ConversationsService,
         MessagesService,
         MessageEditingService,

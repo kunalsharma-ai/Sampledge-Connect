@@ -252,9 +252,14 @@ export class PlatformControlService implements OnModuleInit, OnModuleDestroy {
   async applyRetention(now = new Date()): Promise<number> {
     const s = await this.db.platformSettings.findOne({ _id: 'activity' });
     if (!s?.retentionDays) return 0;
-    const r = await this.db.raw
-      .collection<AuditLogDoc>('audit_logs')
-      .deleteMany({ at: { $lt: new Date(now.getTime() - s.retentionDays * DAY) } });
+    // A workspace under a legal hold keeps its whole audit trail (docs/compliance.md).
+    const held = await this.db.raw
+      .collection<{ tenantId: string }>('legal_holds')
+      .distinct('tenantId', { status: 'active' });
+    const r = await this.db.raw.collection<AuditLogDoc>('audit_logs').deleteMany({
+      at: { $lt: new Date(now.getTime() - s.retentionDays * DAY) },
+      ...(held.length ? { tenantId: { $nin: held } } : {}),
+    });
     if (r.deletedCount) this.log.log(`Removed ${r.deletedCount} activity entries past retention`);
     return r.deletedCount;
   }

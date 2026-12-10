@@ -107,6 +107,20 @@ const EnvSchema = z.object({
    * Required in production. Integration settings themselves live in MongoDB, not env.
    */
   SETTINGS_ENCRYPTION_KEY: z.string().optional(),
+  /**
+   * Security & Compliance master key (32 bytes, base64): wraps every workspace's data keys
+   * (docs/compliance.md). Bootstrap only; everything else is configured in the app. When unset,
+   * a key is derived from SETTINGS_ENCRYPTION_KEY so existing installs keep working.
+   */
+  COMPLIANCE_MASTER_KEY: z.string().optional(),
+  /** The master key before a rotation: data keys wrapped by it are re-wrapped at startup. */
+  COMPLIANCE_MASTER_KEY_PREVIOUS: z.string().optional(),
+  /**
+   * Where wrapped data keys live, away from the data. Defaults to a separate database
+   * (`<MONGO_DB>_keys`) on MONGO_URL; point it at another MongoDB server to separate them fully.
+   */
+  COMPLIANCE_KEYS_MONGO_URL: z.string().optional(),
+  COMPLIANCE_KEYS_DB: z.string().optional(),
   /** Comma-separated emails of platform operators who may edit platform-wide integration defaults. */
   PLATFORM_ADMIN_EMAILS: z.string().default(''),
   /** Bearer token for GET /health/metrics (Prometheus). Unset = the endpoint answers 404. */

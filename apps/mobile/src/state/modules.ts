@@ -182,6 +182,15 @@ export const MODULES: ModuleEntry[] = [
       'For owners and admins: the organization at a glance, members and roles, two-step resets, every signed-in device, and the audit log.',
   },
   {
+    key: 'compliance',
+    title: 'Security & Compliance',
+    icon: 'shield-half-outline',
+    status: 'available',
+    href: '/compliance',
+    summary:
+      'For the owner and the people the owner names: encrypted chat archive, legal holds, evidence exports with two-person approval, retention and backups.',
+  },
+  {
     key: 'platform',
     title: 'Super admin',
     icon: 'ribbon-outline',

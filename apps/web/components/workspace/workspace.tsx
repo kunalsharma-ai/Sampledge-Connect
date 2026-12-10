@@ -107,6 +107,8 @@ import { BillingScreen } from './billing-screen';
 import { ConsoleMoved, usePlatformRole } from '../platform/console';
 import { UpgradePrompt } from '../plans/usage';
 import { BrandingScreen } from './branding-screen';
+import { ComplianceScreen } from '../compliance/compliance-screen';
+import { useComplianceMe } from '@/lib/compliance';
 import { NotifyLevelMenu } from './notify-level-menu';
 import { ChatManagementScreen } from './chat-management';
 import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio';
@@ -284,9 +286,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const callLive = !!callsCtx.inCall;
   const [openPostId, setOpenPostId] = React.useState<string | null>(null);
   const platformRole = usePlatformRole(!network);
+  const complianceMe = useComplianceMe(!network);
   const orgModules = React.useMemo(
-    () => MODULES.filter((m) => (!m.platformOnly || !!platformRole) && (!m.ownerOnly || isOwner)),
-    [platformRole, isOwner],
+    () =>
+      MODULES.filter(
+        (m) =>
+          (!m.platformOnly || !!platformRole) &&
+          (!m.ownerOnly || isOwner) &&
+          (!m.complianceOnly || !!complianceMe),
+      ),
+    [platformRole, isOwner, complianceMe],
   );
   const navModules = network ? NETWORK_MODULES : orgModules;
   // A link or event can still ask for an owner-only screen: send everyone else Home.
@@ -1181,6 +1190,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   <BrandingScreen />
                 ) : module === 'admin' && isOwner ? (
                   <AdminScreen onOpenModule={selectModule} />
+                ) : module === 'compliance' && complianceMe ? (
+                  <ComplianceScreen
+                    me={complianceMe}
+                    conversations={conversations ?? []}
+                    directory={directory}
+                    myId={me}
+                    online={state.connectivity === 'online'}
+                  />
                 ) : module === 'platform' && platformRole ? (
                   <ConsoleMoved />
                 ) : module === 'search' ? (
@@ -1941,6 +1958,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
               missedCalls={missedCalls.count}
               isAdmin={isAdmin}
               platform={!!platformRole}
+              compliance={!!complianceMe}
             />
 
             <NewConversationDialog
@@ -2150,6 +2168,7 @@ function MobileNav({
   platform,
   userName,
   userAvatar,
+  compliance = false,
 }: {
   userName: string;
   userAvatar?: string;
@@ -2161,6 +2180,7 @@ function MobileNav({
   missedCalls: number;
   isAdmin: boolean;
   platform: boolean;
+  compliance?: boolean;
 }) {
   const t = useT();
   const [more, setMore] = React.useState(false);
@@ -2172,7 +2192,8 @@ function MobileNav({
       m.built &&
       !m.hidden &&
       (!m.ownerOnly || isAdmin) &&
-      (!m.platformOnly || platform),
+      (!m.platformOnly || platform) &&
+      (!m.complianceOnly || compliance),
   );
   const moreActive = !ids.includes(active);
   const secStyles = useSectionStyles(
