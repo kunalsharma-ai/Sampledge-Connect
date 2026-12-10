@@ -51,6 +51,9 @@ export const NOTIFICATION_KIND: Record<
   follow: { icon: UserPlus, verb: 'started following you' },
   follow_request: { icon: UserRoundPlus, verb: 'asked to follow you' },
   follow_accepted: { icon: UserCheck, verb: 'accepted your follow request' },
+  // People discovery (docs/discovery.md).
+  invite_joined: { icon: PartyPopper, verb: 'joined through your invite' },
+  prospect_reminder: { icon: AlarmClock, verb: 'is on your To invite list' },
   message: { icon: MessageSquare, verb: 'sent you a message in' },
   // Status updates: these open the status viewer.
   status: { icon: CircleDashed, verb: 'posted a new status' },

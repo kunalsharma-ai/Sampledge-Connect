@@ -4,6 +4,7 @@ import { Linking, Platform, ScrollView, Share, StyleSheet, View } from 'react-na
 import { Button } from '../../components/Button';
 import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
+import { PersonalInviteCard } from '../../components/InviteBits';
 import { Empty, Field, QueuedTag, Section, SmallButton, Tag } from '../../components/NetworkBits';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -71,8 +72,9 @@ export default function Invite() {
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
         keyboardShouldPersistTaps="handled"
       >
+        <PersonalInviteCard />
         <Glass style={{ padding: space.lg, gap: space.md }}>
-          <Text variant="heading">Invite someone</Text>
+          <Text variant="heading">Invite one person</Text>
           <Text variant="meta" tone="muted">
             They get a free personal account, and you’re connected as soon as they join.
           </Text>

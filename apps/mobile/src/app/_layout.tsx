@@ -105,6 +105,7 @@ function RootStack() {
             <Stack.Screen name="network/person/[id]" options={{ title: '' }} />
             <Stack.Screen name="network/invite" options={{ title: 'Invite to SampConnect' }} />
             <Stack.Screen name="network/blocked" options={{ title: 'Blocked people' }} />
+            <Stack.Screen name="network/to-invite" options={{ title: 'To invite' }} />
             <Stack.Screen name="network/profile" options={{ title: 'Network profile' }} />
             <Stack.Screen name="network/communities/index" options={{ title: 'Communities' }} />
             <Stack.Screen name="network/communities/[id]" options={{ title: '' }} />

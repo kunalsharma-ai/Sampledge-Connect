@@ -211,6 +211,50 @@ export function inviteMessages(inviter: string, url: string, to?: string | null)
   };
 }
 
+export const INVITE_SHARE_TARGETS = [
+  'whatsapp',
+  'linkedin',
+  'line',
+  'telegram',
+  'x',
+  'facebook',
+  'email',
+  'sms',
+] as const;
+export type InviteShareTarget = (typeof INVITE_SHARE_TARGETS)[number];
+export const INVITE_SHARE_LABELS: Record<InviteShareTarget, string> = {
+  whatsapp: 'WhatsApp',
+  linkedin: 'LinkedIn',
+  line: 'LINE',
+  telegram: 'Telegram',
+  x: 'X',
+  facebook: 'Facebook',
+  email: 'Email',
+  sms: 'Text message',
+};
+
+/**
+ * Share pages for an invite: each opens that app's own share screen with the message filled in
+ * (LinkedIn and Facebook take only the link; paste the message from Copy). Instagram has no share
+ * link: copy the message and send it in a DM.
+ */
+export function inviteShareLinks(
+  url: string,
+  m: InviteMessages,
+): Record<InviteShareTarget, string> {
+  const e = encodeURIComponent;
+  return {
+    whatsapp: `https://wa.me/?text=${e(m.whatsapp)}`,
+    linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${e(url)}`,
+    line: `https://line.me/R/share?text=${e(m.other)}`,
+    telegram: `https://t.me/share/url?url=${e(url)}&text=${e(m.other.replace(url, '').trim())}`,
+    x: `https://x.com/intent/post?text=${e(m.other.replace(url, '').trim())}&url=${e(url)}`,
+    facebook: `https://www.facebook.com/sharer/sharer.php?u=${e(url)}`,
+    email: `mailto:?subject=${e(m.email.subject)}&body=${e(m.email.body)}`,
+    sms: `sms:?&body=${e(m.sms)}`,
+  };
+}
+
 export type InviteVia = 'personal' | 'email' | 'sms' | 'link';
 
 /** Someone who joined or connected through one of your invites. */

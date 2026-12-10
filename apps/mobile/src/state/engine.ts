@@ -2479,6 +2479,19 @@ export class ConnectEngine {
     );
   }
 
+  /** People search with filters (docs/discovery.md): needs the server, not cached. */
+  netDiscover<T>(query: string): Promise<T> {
+    return this.serverAction(() => this.api.network<T>('GET', `/v1/network/discover?${query}`));
+  }
+
+  /**
+   * A network change whose answer the screen needs right away (an invite link to share, a new
+   * personal link). Online only; everything else goes through netAct.
+   */
+  netNow<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.network<T>(method, path, body));
+  }
+
   /**
    * Queues a network change and sends it when possible, in the order made. Every device and
    * the other person see it through `network:changed` once it lands.

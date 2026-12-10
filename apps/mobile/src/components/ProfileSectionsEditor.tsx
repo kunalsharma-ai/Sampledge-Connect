@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
+import { INDUSTRIES, countryByCode, searchCountries } from '@sampledge/contracts';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import {
   EMPLOYMENT_LABELS,
@@ -288,6 +289,31 @@ export function WorkSections({ value: s, onChange }: { value: ProfileSections; o
     onChange({ featured: update(s.featured, id, p) });
   return (
     <>
+      <SectionCard title="Industry and location">
+        <Field
+          label="Industry"
+          value={s.industry}
+          maxLength={80}
+          placeholder="Fintech, Healthcare, Software…"
+          onChange={(t) => onChange({ industry: t || null })}
+        />
+        {!s.industry ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {INDUSTRIES.slice(0, 10).map((i) => (
+              <Pressable
+                key={i}
+                onPress={() => onChange({ industry: i })}
+                accessibilityRole="button"
+                style={[styles.suggest, { borderColor: c.border }]}
+              >
+                <Text variant="meta">{i}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        <PlaceEditor value={s.place} onChange={(place) => onChange({ place })} />
+      </SectionCard>
+
       <SectionCard title="Open to work">
         <Pressable
           onPress={() => onChange({ openToWork: { ...otw, enabled: !otw.enabled } })}
@@ -332,6 +358,13 @@ export function WorkSections({ value: s, onChange }: { value: ProfileSections; o
               value={e.company}
               maxLength={100}
               onChange={(t) => exp(e.id, { company: t })}
+            />
+            <Field
+              label="Department"
+              value={e.department ?? null}
+              maxLength={100}
+              placeholder="Marketing"
+              onChange={(t) => exp(e.id, { department: t || null })}
             />
             <Chips
               label="Employment type"
@@ -783,6 +816,7 @@ export function MoreSections({ value: s, onChange }: { value: ProfileSections; o
 }
 
 const styles = StyleSheet.create({
+  suggest: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   card: {
     borderRadius: radius.xl,
     borderWidth: StyleSheet.hairlineWidth,
@@ -819,3 +853,68 @@ const styles = StyleSheet.create({
   },
   itemHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
 });
+
+/** Country, state and city (people search filters by them, docs/discovery.md). */
+function PlaceEditor({
+  value,
+  onChange,
+}: {
+  value: ProfileSections['place'];
+  onChange: (p: ProfileSections['place']) => void;
+}) {
+  const { theme } = useTheme();
+  const v = value ?? { country: null, region: null, city: null };
+  const [q, setQ] = useState('');
+  const matches = q.trim() ? searchCountries(q).slice(0, 4) : [];
+  const country = countryByCode(v.country);
+  return (
+    <View style={{ gap: 8 }}>
+      {country ? (
+        <Pressable
+          onPress={() => onChange({ ...v, country: null })}
+          accessibilityRole="button"
+          accessibilityLabel={`Country ${country.name}, tap to change`}
+          style={[styles.suggest, { borderColor: theme.colors.accent, alignSelf: 'flex-start' }]}
+        >
+          <Text variant="label">
+            {country.flag} {country.name} ✕
+          </Text>
+        </Pressable>
+      ) : (
+        <>
+          <Field label="Country" value={q} placeholder="India" onChange={setQ} />
+          {matches.map((m) => (
+            <Pressable
+              key={m.code}
+              onPress={() => {
+                onChange({ ...v, country: m.code });
+                setQ('');
+              }}
+              accessibilityRole="button"
+            >
+              <Text>
+                {m.flag} {m.name}
+              </Text>
+            </Pressable>
+          ))}
+        </>
+      )}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Field
+          label="State or region"
+          value={v.region}
+          maxLength={80}
+          placeholder="Maharashtra"
+          onChange={(t) => onChange({ ...v, region: t || null })}
+        />
+        <Field
+          label="City"
+          value={v.city}
+          maxLength={80}
+          placeholder="Pune"
+          onChange={(t) => onChange({ ...v, city: t || null })}
+        />
+      </View>
+    </View>
+  );
+}

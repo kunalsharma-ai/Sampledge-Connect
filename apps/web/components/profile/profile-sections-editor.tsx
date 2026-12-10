@@ -5,6 +5,8 @@ import {
   EMPLOYMENT_LABELS,
   EMPLOYMENT_TYPES,
   GENDER_OPTIONS,
+  INDUSTRIES,
+  listCountries,
   LANGUAGE_PROFICIENCIES,
   PROFICIENCY_LABELS,
   PROFILE_CATEGORIES,
@@ -292,6 +294,28 @@ export function WorkTab({ value, onChange }: { value: ProfileSections; onChange:
         </span>
       </label>
 
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Field
+          label="Industry"
+          htmlFor="x-industry"
+          hint="People search and People you may know use it."
+        >
+          <Input
+            id="x-industry"
+            list="x-industries"
+            value={value.industry ?? ''}
+            maxLength={80}
+            placeholder="Fintech, Healthcare, Software…"
+            onChange={(e) => onChange({ industry: e.target.value || null })}
+          />
+          <datalist id="x-industries">
+            {INDUSTRIES.map((i) => (
+              <option key={i} value={i} />
+            ))}
+          </datalist>
+        </Field>
+      </div>
+
       <SectionTitle
         icon={<Briefcase className="size-4" />}
         title="Experience"
@@ -319,6 +343,15 @@ export function WorkTab({ value, onChange }: { value: ProfileSections; onChange:
                 value={e.company}
                 maxLength={100}
                 onChange={(v) => setExp(e.id, { company: v.target.value })}
+              />
+            </Field>
+            <Field label="Department" htmlFor={`x-${e.id}-d`}>
+              <Input
+                id={`x-${e.id}-d`}
+                value={e.department ?? ''}
+                maxLength={100}
+                placeholder="Marketing"
+                onChange={(v) => setExp(e.id, { department: v.target.value || null })}
               />
             </Field>
             <Field label="Employment type" htmlFor={`x-${e.id}-type`}>
@@ -863,3 +896,53 @@ export function MoreTab({ value, onChange }: { value: ProfileSections; onChange:
 }
 
 export { sectionsPatch } from '@sampledge/contracts';
+
+/** Country, state and city: people search filters by them (docs/discovery.md). */
+export function PlaceFields({
+  value,
+  onChange,
+}: {
+  value: ProfileSections['place'];
+  onChange: (p: ProfileSections['place']) => void;
+}) {
+  const v = value ?? { country: null, region: null, city: null };
+  const countries = React.useMemo(() => listCountries(), []);
+  const set = (p: Partial<NonNullable<ProfileSections['place']>>) => onChange({ ...v, ...p });
+  return (
+    <div className="grid gap-2 sm:grid-cols-3" data-testid="place-fields">
+      <Field label="Country" htmlFor="pl-country">
+        <select
+          id="pl-country"
+          className={select}
+          value={v.country ?? ''}
+          onChange={(e) => set({ country: e.target.value || null })}
+        >
+          <option value="">Choose…</option>
+          {countries.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="State or region" htmlFor="pl-region">
+        <Input
+          id="pl-region"
+          value={v.region ?? ''}
+          maxLength={80}
+          placeholder="Maharashtra"
+          onChange={(e) => set({ region: e.target.value || null })}
+        />
+      </Field>
+      <Field label="City" htmlFor="pl-city">
+        <Input
+          id="pl-city"
+          value={v.city ?? ''}
+          maxLength={80}
+          placeholder="Pune"
+          onChange={(e) => set({ city: e.target.value || null })}
+        />
+      </Field>
+    </div>
+  );
+}

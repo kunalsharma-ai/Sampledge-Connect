@@ -19,7 +19,7 @@ import { useNet, useNetPending } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
-const TOGGLES: { key: keyof NetworkPrivacy; label: string; hint: string }[] = [
+const TOGGLES: { key: keyof NetworkPrivacy; label: string; hint: string; defaultOn?: boolean }[] = [
   {
     key: 'privateAccount',
     label: 'Private account',
@@ -29,6 +29,18 @@ const TOGGLES: { key: keyof NetworkPrivacy; label: string; hint: string }[] = [
     key: 'discoverableByName',
     label: 'Find me by name',
     hint: 'People can find you by typing your name. Your exact Connect ID always works.',
+  },
+  {
+    key: 'discoverableInSearch',
+    label: 'Find me in people search',
+    hint: 'People can find you by company, designation, industry, department, location, skills and school, using only what your profile privacy lets them see.',
+    defaultOn: true,
+  },
+  {
+    key: 'showInSuggestions',
+    label: 'Show me in People you may know',
+    hint: 'Suggest you to people you share connections, a company, a school, an industry or a city with.',
+    defaultOn: true,
   },
   {
     key: 'findableByEmail',
@@ -246,7 +258,7 @@ export default function NetworkProfileScreen() {
                 </Text>
               </View>
               <Switch
-                value={!!me.privacy[t.key]}
+                value={t.defaultOn ? me.privacy[t.key] !== false : !!me.privacy[t.key]}
                 onValueChange={(v) => setPrivacy({ [t.key]: v })}
                 accessibilityLabel={t.label}
                 trackColor={{ true: c.accent, false: c.border }}

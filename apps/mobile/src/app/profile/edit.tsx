@@ -34,6 +34,7 @@ import {
 } from '../../components/ProfileSectionsEditor';
 import { SocialGlyph } from '../../components/RichProfileView';
 import { Screen } from '../../components/Screen';
+import { NetworkListingRow } from '../../components/InviteBits';
 import { Text } from '../../components/Text';
 import { prepareAvatar } from '../../lib/avatarImage';
 import { bannerColors, prepareBanner } from '../../lib/bannerImage';
@@ -523,6 +524,7 @@ export default function EditProfile() {
 
           {tab === 'privacy' ? (
             <>
+              <NetworkListingRow />
               <Section title="Who can see your full profile">
                 <Text variant="meta" tone="muted">
                   Anyone else sees only your name, and your photo if its setting allows.
