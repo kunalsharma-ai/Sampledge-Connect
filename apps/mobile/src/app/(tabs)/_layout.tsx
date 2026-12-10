@@ -47,10 +47,10 @@ export default function TabsLayout() {
           }}
         />
         <Tabs.Screen name="profile" options={{ title: t('Me') }} />
-        <Tabs.Screen name="calls" options={{ title: 'Calls', href: null }} />
-        <Tabs.Screen name="inbox" options={{ title: 'Client Inbox', href: null }} />
-        <Tabs.Screen name="people" options={{ title: 'People', href: null }} />
-        <Tabs.Screen name="more" options={{ title: 'More', href: null }} />
+        <Tabs.Screen name="calls" options={{ title: 'Calls' }} />
+        <Tabs.Screen name="inbox" options={{ title: 'Client Inbox' }} />
+        <Tabs.Screen name="people" options={{ title: 'People' }} />
+        <Tabs.Screen name="more" options={{ title: 'More' }} />
       </Tabs>
       <CreateSheet />
     </View>
