@@ -20,7 +20,12 @@ import {
   type LinkedIdentity,
   type LoginWorkspaceChoice,
   type MyIdentitiesResponse,
+  type PlatformLinkedIdentitiesResponse,
+  type PlatformSocialEventsResponse,
   type PlatformSocialOverview,
+  type PlatformSocialPerson,
+  SOCIAL_EVENT_RESULTS,
+  type SocialEventResult,
   type Session,
   type SocialIntent,
   type SocialOutcome,
@@ -32,7 +37,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
-import type { SocialIdentityDoc } from '../database/documents.js';
+import type { SocialIdentityDoc, UserDoc } from '../database/documents.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { MailerService } from '../mail/mailer.service.js';
@@ -670,6 +675,154 @@ export class SocialService implements OnModuleInit {
     return o;
   }
 
+  // ── Super admin → Social sign-in: sign-in log and linked accounts ───────────
+
+  /** Every social sign-in attempt on the platform (kept 180 days), newest first. */
+  async platformEvents(
+    ctx: TenantContext,
+    q: { provider?: string; result?: string; q?: string; before?: string; limit?: string },
+  ): Promise<PlatformSocialEventsResponse> {
+    await this.operators.assert(ctx, 'activity.view');
+    const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 200);
+    const filter: Record<string, unknown> = {};
+    if (q.provider) filter.provider = q.provider.slice(0, 64);
+    if (q.result && (SOCIAL_EVENT_RESULTS as readonly string[]).includes(q.result))
+      filter.result = q.result as SocialEventResult;
+    if (q.before) {
+      const d = new Date(q.before);
+      if (!Number.isNaN(d.getTime())) filter.at = { $lt: d };
+    }
+    if (q.q?.trim()) {
+      const people = await this.findPeople(q.q);
+      if (!people.length) return { events: [], next: null };
+      filter.$or = people.map((p) => ({ tenantId: p.tenantId, userId: p.userId }));
+    }
+    const rows = await this.db.socialAuthEvents
+      .find(filter)
+      .sort({ at: -1 })
+      .limit(limit + 1)
+      .toArray();
+    const page = rows.slice(0, limit);
+    const [people, names] = await Promise.all([
+      this.people(
+        page.filter((e) => e.tenantId && e.userId) as { tenantId: string; userId: string }[],
+      ),
+      this.providerNames(),
+    ]);
+    return {
+      events: page.map((e) => ({
+        id: e._id,
+        at: e.at.toISOString(),
+        provider: e.provider,
+        providerName: e.provider ? (names.get(e.provider) ?? e.provider) : null,
+        result: e.result,
+        reason: e.reason,
+        person: e.tenantId && e.userId ? (people.get(`${e.tenantId}:${e.userId}`) ?? null) : null,
+        ip: e.ip,
+        device: e.device,
+      })),
+      next: rows.length > limit ? page[page.length - 1]!.at.toISOString() : null,
+    };
+  }
+
+  /** Who has which provider linked, across every organization and the Network. */
+  async platformIdentities(
+    ctx: TenantContext,
+    q: { provider?: string; q?: string; limit?: string; skip?: string },
+  ): Promise<PlatformLinkedIdentitiesResponse> {
+    await this.operators.assert(ctx, 'activity.view');
+    const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 200);
+    const skip = Math.max(Number(q.skip) || 0, 0);
+    const filter: Record<string, unknown> = {};
+    if (q.provider) filter.provider = q.provider.slice(0, 64);
+    if (q.q?.trim()) {
+      const people = await this.findPeople(q.q);
+      filter.$or = [
+        { email: { $regex: escapeRegex(q.q.trim().slice(0, 80)), $options: 'i' } },
+        ...people.map((p) => ({ tenantId: p.tenantId, userId: p.userId })),
+      ];
+    }
+    const [docs, total] = await Promise.all([
+      this.db.socialIdentities
+        .find(filter)
+        .sort({ linkedAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .toArray(),
+      this.db.socialIdentities.countDocuments(filter),
+    ]);
+    const people = await this.people(docs);
+    return {
+      total,
+      identities: docs.map((d) => ({
+        id: d._id,
+        provider: d.provider,
+        providerName: d.providerName,
+        providerEmail: d.email,
+        emailVerified: d.emailVerified,
+        primary: d.primary,
+        linkedAt: d.linkedAt.toISOString(),
+        lastUsedAt: d.lastUsedAt?.toISOString() ?? null,
+        person: people.get(`${d.tenantId}:${d.userId}`) ?? null,
+      })),
+    };
+  }
+
+  /** Accounts in any space whose name or email contains the text (at most 200). */
+  private async findPeople(text: string) {
+    const re = { $regex: escapeRegex(text.trim().slice(0, 80)), $options: 'i' };
+    return this.db.raw
+      .collection<UserDoc>('users')
+      .find({ $or: [{ email: re }, { displayName: re }] }, { projection: { tenantId: 1 } })
+      .limit(200)
+      .toArray()
+      .then((r) => r.map((u) => ({ tenantId: u.tenantId, userId: u._id })));
+  }
+
+  private async people(refs: { tenantId: string; userId: string }[]) {
+    const out = new Map<string, PlatformSocialPerson>();
+    if (!refs.length) return out;
+    const tenantIds = [...new Set(refs.map((r) => r.tenantId))];
+    const tenants = new Map(
+      (await this.db.tenants.find({ _id: { $in: tenantIds } }).toArray()).map((t) => [t._id, t]),
+    );
+    const users = await this.db.raw
+      .collection<UserDoc>('users')
+      .find(
+        { $or: refs.map((r) => ({ _id: r.userId, tenantId: r.tenantId })) },
+        { projection: { tenantId: 1, email: 1, displayName: 1 } },
+      )
+      .toArray();
+    for (const u of users) {
+      const t = tenants.get(u.tenantId);
+      const personal = t?.slug === NETWORK_TENANT_SLUG;
+      out.set(`${u.tenantId}:${u._id}`, {
+        tenantId: u.tenantId,
+        userId: u._id,
+        name: u.displayName,
+        email: u.email,
+        space: personal ? 'SampConnect Network' : (t?.name ?? 'Deleted organization'),
+        personal,
+      });
+    }
+    return out;
+  }
+
+  /** Provider display names: what the server offers now, then names stored on links. */
+  private async providerNames() {
+    const names = new Map<string, string>();
+    const linked = await this.db.socialIdentities
+      .aggregate<{ _id: string; name: string }>([
+        { $group: { _id: '$provider', name: { $last: '$providerName' } } },
+      ])
+      .toArray();
+    for (const l of linked) names.set(l._id, l.name);
+    const s = await this.config();
+    const list = s ? await this.directory.providers(s).catch(() => null) : null;
+    for (const p of list?.providers ?? []) names.set(p.id, p.name);
+    return names;
+  }
+
   // ── internals ──────────────────────────────────────────────────────────────
 
   private config() {
@@ -1103,4 +1256,8 @@ export class SocialService implements OnModuleInit {
   private fail(returnTo: string, message: string) {
     return `${returnTo}#social_error=${encodeURIComponent(message)}`;
   }
+}
+
+function escapeRegex(s: string) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

@@ -150,6 +150,18 @@ export class PlatformSocialController {
     return this.social.overview(ctx, fresh === '1');
   }
 
+  /** Sign-in log: ?provider=&result=&q=<name or email>&before=<ISO>&limit= */
+  @Get('events')
+  events(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
+    return this.social.platformEvents(ctx, q);
+  }
+
+  /** Linked accounts: ?provider=&q=<name or email>&skip=&limit= */
+  @Get('identities')
+  identities(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
+    return this.social.platformIdentities(ctx, q);
+  }
+
   @Put('overrides')
   overrides(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
     return this.social.setOverrides(ctx, body, req.ip ?? null);

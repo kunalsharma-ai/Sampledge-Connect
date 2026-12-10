@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
   IntegrationTestResult,
   MyIdentitiesResponse,
+  PlatformLinkedIdentitiesResponse,
+  PlatformSocialEventsResponse,
   PlatformSocialOverview,
   Session,
   SocialOutcome,
@@ -461,6 +463,54 @@ describe('social sign-in through the platform OIDC server', () => {
       token: owner.accessToken,
       body: { hidden: [], order: [] },
     });
+  });
+
+  it('super admins see the sign-in log and who has which provider linked; others can’t', async () => {
+    expect(
+      (await api(h, 'GET', '/v1/platform/social/events', { token: ravi.accessToken })).status,
+    ).toBe(403);
+    expect(
+      (await api(h, 'GET', '/v1/platform/social/identities', { token: ravi.accessToken })).status,
+    ).toBe(403);
+    const all = await api<PlatformSocialEventsResponse>(h, 'GET', '/v1/platform/social/events', {
+      token: owner.accessToken,
+    });
+    expect(all.status).toBe(200);
+    expect(all.body.events.some((e) => e.result === 'failure')).toBe(true);
+    const mayas = await api<PlatformSocialEventsResponse>(
+      h,
+      'GET',
+      '/v1/platform/social/events?q=maya%40gmail&result=signup',
+      { token: owner.accessToken },
+    );
+    expect(mayas.body.events.length).toBeGreaterThan(0);
+    for (const e of mayas.body.events) {
+      expect(e.result).toBe('signup');
+      expect(e.person?.email).toBe('maya@gmail.test');
+      expect(e.person?.space).toBe('SampConnect Network');
+    }
+    const page = await api<PlatformSocialEventsResponse>(
+      h,
+      'GET',
+      '/v1/platform/social/events?limit=1',
+      { token: owner.accessToken },
+    );
+    expect(page.body.events).toHaveLength(1);
+    expect(page.body.next).not.toBeNull();
+    const links = await api<PlatformLinkedIdentitiesResponse>(
+      h,
+      'GET',
+      '/v1/platform/social/identities?q=maya',
+      { token: owner.accessToken },
+    );
+    expect(links.status).toBe(200);
+    expect(links.body.identities.map((i) => i.provider)).toContain('linkedin');
+    expect(links.body.identities.every((i) => i.person?.userId === maya.user.userId)).toBe(true);
+    // A search string is text, never a pattern.
+    const odd = await api(h, 'GET', '/v1/platform/social/identities?q=.*%28', {
+      token: owner.accessToken,
+    });
+    expect(odd.status).toBe(200);
   });
 
   it('a provider turned off on the server disappears within the cache window and can’t be used', async () => {

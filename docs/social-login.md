@@ -75,23 +75,25 @@ four-colour Google G and Microsoft squares).
 
 ## Flow and API
 
-| Route                               | Auth        | What it does                                                                 |
-| ----------------------------------- | ----------- | ---------------------------------------------------------------------------- |
-| `GET /v1/auth/social/providers`     | public      | Buttons to show                                                              |
-| `GET /v1/auth/social/start`         | public      | `?provider&intent=login\|signup&returnTo&deviceId&codeChallenge` → 302       |
-| `GET /v1/auth/social/callback`      | public      | OIDC server returns here; 302 to `returnTo#social=<code>` or `#social_error` |
-| `POST /v1/auth/social/exchange`     | public      | `{ code, codeVerifier? }` → `SocialOutcome`                                  |
-| `POST /v1/auth/social/choose`       | public      | `{ ticket, slug, device }`: pick an account when linked in several spaces    |
-| `POST /v1/auth/social/email-code`   | public      | `{ ticket, email }`: confirm an email the provider didn't verify             |
-| `POST /v1/auth/social/register`     | public      | `{ ticket, displayName, acceptTerms: true, email?, emailCode?, device }`     |
-| `GET /v1/auth/social/logout-url`    | public      | OIDC end-session URL when “Sign out of the OIDC server too” is on            |
-| `GET /v1/me/identities`             | signed in   | Linked accounts, has password, primary, providers to connect, activity       |
-| `POST /v1/me/identities/link`       | signed in   | `{ provider, returnTo, codeChallenge? }` → `{ url }` (Settings → Connect)    |
-| `POST /v1/me/identities/claim`      | signed in   | `{ ticket }`: link a pending social sign-in after a password sign-in         |
-| `PUT /v1/me/identities/primary`     | signed in   | `{ primary: 'password' \| <identity id> }`                                   |
-| `DELETE /v1/me/identities/:id`      | signed in   | Disconnect (refused if it's the only way in)                                 |
-| `GET /v1/platform/social`           | super admin | Health, providers, stats, redirect URIs, errors                              |
-| `PUT /v1/platform/social/overrides` | super admin | `{ hidden: [], order: [] }`                                                  |
+| Route                                | Auth        | What it does                                                                 |
+| ------------------------------------ | ----------- | ---------------------------------------------------------------------------- |
+| `GET /v1/auth/social/providers`      | public      | Buttons to show                                                              |
+| `GET /v1/auth/social/start`          | public      | `?provider&intent=login\|signup&returnTo&deviceId&codeChallenge` → 302       |
+| `GET /v1/auth/social/callback`       | public      | OIDC server returns here; 302 to `returnTo#social=<code>` or `#social_error` |
+| `POST /v1/auth/social/exchange`      | public      | `{ code, codeVerifier? }` → `SocialOutcome`                                  |
+| `POST /v1/auth/social/choose`        | public      | `{ ticket, slug, device }`: pick an account when linked in several spaces    |
+| `POST /v1/auth/social/email-code`    | public      | `{ ticket, email }`: confirm an email the provider didn't verify             |
+| `POST /v1/auth/social/register`      | public      | `{ ticket, displayName, acceptTerms: true, email?, emailCode?, device }`     |
+| `GET /v1/auth/social/logout-url`     | public      | OIDC end-session URL when “Sign out of the OIDC server too” is on            |
+| `GET /v1/me/identities`              | signed in   | Linked accounts, has password, primary, providers to connect, activity       |
+| `POST /v1/me/identities/link`        | signed in   | `{ provider, returnTo, codeChallenge? }` → `{ url }` (Settings → Connect)    |
+| `POST /v1/me/identities/claim`       | signed in   | `{ ticket }`: link a pending social sign-in after a password sign-in         |
+| `PUT /v1/me/identities/primary`      | signed in   | `{ primary: 'password' \| <identity id> }`                                   |
+| `DELETE /v1/me/identities/:id`       | signed in   | Disconnect (refused if it's the only way in)                                 |
+| `GET /v1/platform/social`            | super admin | Health, providers, stats, redirect URIs, errors                              |
+| `PUT /v1/platform/social/overrides`  | super admin | `{ hidden: [], order: [] }`                                                  |
+| `GET /v1/platform/social/events`     | super admin | Sign-in log: `?provider&result&q&before&limit` (`activity.view`)             |
+| `GET /v1/platform/social/identities` | super admin | Linked accounts: `?provider&q&skip&limit` (`activity.view`)                  |
 
 `SocialOutcome` is one of:
 
@@ -123,6 +125,14 @@ four-colour Google G and Microsoft squares).
 - Rate limits: start/exchange/choose use `login_ip`, register/email-code use `register_ip`.
 - Settings changes are in the platform audit log; sign-ins, links and unlinks are in the
   account's audit log and in `social_auth_events` (kept 180 days).
+
+## Sign-in log and linked accounts (Super admin)
+
+Super admin → Social sign-in has a **Sign-in log** (every social sign-in, new account, link,
+unlink and failure across all organizations and the Network, with person, organization, reason,
+IP and device; search by name or email, filter by provider and result, CSV export) and
+**Linked accounts** (who has which provider linked, primary, linked and last used). Needs the
+`activity.view` platform permission. Events are kept 180 days (`social_auth_events` TTL).
 
 ## Turning a provider off or removing it
 

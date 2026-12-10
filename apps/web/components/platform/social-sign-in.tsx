@@ -11,6 +11,7 @@ import { Badge, Button, StateView, cn, useToast } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { SignInGlyph } from '../auth/social-sign-in';
+import { SocialSignInLog } from './social-sign-in-log';
 import { errorText } from './api';
 import { when } from './console';
 
@@ -252,6 +253,10 @@ export function SocialSignInTab({
             ))}
           </ul>
         </section>
+      ) : null}
+
+      {platformCan(me.role, 'activity.view') ? (
+        <SocialSignInLog providers={view.providers} />
       ) : null}
     </div>
   );

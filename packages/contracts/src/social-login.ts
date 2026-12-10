@@ -218,3 +218,55 @@ export interface PlatformSocialOverview {
   recentErrors: { at: string; provider: string | null; reason: string }[];
   overrides: SocialOverrides;
 }
+
+// ── Super admin → Social sign-in: sign-in log and linked accounts ───────────
+
+export const SOCIAL_EVENT_RESULTS = ['success', 'failure', 'signup', 'linked', 'unlinked'] as const;
+export type SocialEventResult = (typeof SOCIAL_EVENT_RESULTS)[number];
+
+/** Who a row is about, when it is about someone. */
+export interface PlatformSocialPerson {
+  tenantId: string;
+  userId: string;
+  name: string;
+  email: string;
+  /** The organization's name, or "SampConnect Network" for personal accounts. */
+  space: string;
+  personal: boolean;
+}
+
+export interface PlatformSocialEventRow {
+  id: string;
+  at: string;
+  provider: string | null;
+  providerName: string | null;
+  result: SocialEventResult;
+  reason: string | null;
+  person: PlatformSocialPerson | null;
+  ip: string | null;
+  device: string | null;
+}
+
+export interface PlatformSocialEventsResponse {
+  events: PlatformSocialEventRow[];
+  /** Pass as `before` for the next page; null on the last page. */
+  next: string | null;
+}
+
+export interface PlatformLinkedIdentityRow {
+  id: string;
+  provider: string;
+  providerName: string;
+  /** The email the provider gave, which may differ from the account email. */
+  providerEmail: string | null;
+  emailVerified: boolean;
+  primary: boolean;
+  linkedAt: string;
+  lastUsedAt: string | null;
+  person: PlatformSocialPerson | null;
+}
+
+export interface PlatformLinkedIdentitiesResponse {
+  identities: PlatformLinkedIdentityRow[];
+  total: number;
+}
