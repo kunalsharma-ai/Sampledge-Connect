@@ -6,10 +6,10 @@ import {
   type SectionKey,
   type SectionSpace,
 } from '@sampledge/design-tokens';
-import { useMemo } from 'react';
+import { useMemo, type ComponentType, type ReactNode } from 'react';
 import { isNetworkTenant } from '../auth/session';
 import { useApp } from '../state/AppProvider';
-import { useTheme } from '../theme/ThemeProvider';
+import { ThemeOverride, useTheme } from '../theme/ThemeProvider';
 import { alpha } from '../theme/themes';
 
 /**
@@ -73,4 +73,31 @@ export function useSectionLook(id: string, space?: SectionSpace): SectionLook {
 
 export function sectionMotionOf(id: string) {
   return SECTION_IDENTITIES[sectionKeyFor(id)].motion;
+}
+
+/**
+ * Gives a screen its section's accent: everything inside that uses the theme accent (chips,
+ * buttons, links, spinners) takes the section colour. Chat bubbles, surfaces and text keep
+ * your theme. Does nothing when section colours are off.
+ */
+export function SectionScope({ section, children }: { section: string; children: ReactNode }) {
+  const look = useSectionLook(section);
+  const colors = useMemo(
+    () => (look.on ? { accent: look.ink, onAccent: look.inkFg } : null),
+    [look.on, look.ink, look.inkFg],
+  );
+  return <ThemeOverride colors={colors}>{children}</ThemeOverride>;
+}
+
+/** Wraps a screen component in its section's scope. */
+export function withSection<P extends object>(section: string, Screen: ComponentType<P>) {
+  function SectionScreen(props: P) {
+    return (
+      <SectionScope section={section}>
+        <Screen {...props} />
+      </SectionScope>
+    );
+  }
+  SectionScreen.displayName = `Section(${section})`;
+  return SectionScreen;
 }

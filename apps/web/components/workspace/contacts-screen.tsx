@@ -17,6 +17,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { SectionAmbientArt } from '../section/section-ambient';
 import {
   CONTACT_FILTER_LABELS,
   contactCounts,
@@ -92,22 +93,12 @@ export function ContactsScreen({
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
       {/* Hero */}
-      <header className="relative shrink-0 overflow-hidden border-b border-border">
-        <div
-          aria-hidden
-          className="absolute inset-0 bg-gradient-to-br from-emerald-500 via-teal-600 to-cyan-700"
-        />
-        <div
-          aria-hidden
-          className="absolute -right-16 -top-20 size-64 rounded-full bg-white/10 blur-2xl"
-        />
-        <div
-          aria-hidden
-          className="absolute -bottom-24 left-1/3 size-72 rounded-full bg-amber-300/20 blur-3xl"
-        />
-        <div className="relative mx-auto flex max-w-4xl flex-col gap-4 px-4 py-5 text-white sm:px-6">
+      <header className="relative isolate shrink-0 overflow-hidden border-b border-border">
+        <div aria-hidden className="sc-hero-bg" />
+        <SectionAmbientArt section="contacts" onHero />
+        <div className="sc-hero-text relative mx-auto flex max-w-4xl flex-col gap-4 px-4 py-5 text-white sm:px-6">
           <div className="flex items-center gap-3">
-            <span className="flex size-11 items-center justify-center rounded-2xl bg-white/15 shadow-lg ring-1 ring-white/25 backdrop-blur">
+            <span className="sc-glass-tile flex size-11 items-center justify-center rounded-2xl">
               <BookUser className="size-6" aria-hidden />
             </span>
             <div className="min-w-0">
@@ -165,7 +156,7 @@ export function ContactsScreen({
             className={cn(
               'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1 text-meta font-medium transition-colors',
               filter === f
-                ? 'border-emerald-600 bg-emerald-600 text-white'
+                ? 'border-accent bg-accent text-accent-fg shadow-[0_6px_16px_-8px_var(--sec-glow)]'
                 : 'border-border bg-surface text-text-muted hover:text-text',
             )}
           >
@@ -239,7 +230,7 @@ export function ContactsScreen({
                             x.canMessage && callsOn ? call(x, 'audio') : openProfile(x.userId)
                           }
                           aria-label={x.canMessage ? `Voice call ${x.displayName}` : x.displayName}
-                          className="relative rounded-full ring-[3px] ring-amber-300/70 ring-offset-2 ring-offset-bg transition group-hover:ring-emerald-500"
+                          className="relative rounded-full ring-[3px] ring-[color:var(--sec-line)] ring-offset-2 ring-offset-bg transition group-hover:ring-accent"
                         >
                           <Avatar
                             name={x.displayName}
@@ -286,7 +277,7 @@ export function ContactsScreen({
 
               {groups.map((g) => (
                 <section key={g.letter} data-letter={g.letter} className="mb-2 scroll-mt-2">
-                  <h2 className="sticky top-0 z-[1] bg-bg/90 px-3 py-1 text-label font-semibold text-emerald-600 backdrop-blur">
+                  <h2 className="sticky top-0 z-[1] bg-bg/90 px-3 py-1 text-label font-semibold text-accent backdrop-blur">
                     {g.letter}
                   </h2>
                   <ul className="flex flex-col">
@@ -344,8 +335,8 @@ export function ContactsScreen({
               ) : null}
 
               {q && typedNumber && !discover.length && !shown.length && c.network ? (
-                <div className="mx-3 mt-2 flex items-center gap-3 rounded-2xl border border-dashed border-emerald-500/50 bg-emerald-500/5 p-4">
-                  <span className="flex size-10 items-center justify-center rounded-full bg-emerald-500 text-white">
+                <div className="mx-3 mt-2 flex items-center gap-3 rounded-2xl border border-dashed border-accent/50 bg-accent-soft p-4">
+                  <span className="flex size-10 items-center justify-center rounded-full bg-accent text-accent-fg">
                     <Send className="size-4" />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -378,7 +369,7 @@ export function ContactsScreen({
               <button
                 key={g.letter}
                 onClick={() => jump(g.letter)}
-                className="rounded px-1 text-[11px] font-semibold text-emerald-600 hover:bg-emerald-500/10"
+                className="rounded px-1 text-[11px] font-semibold text-accent hover:bg-accent-soft"
               >
                 {g.letter}
               </button>
@@ -583,7 +574,7 @@ function MyNumberCard({
       className="mx-3 mb-4 overflow-hidden rounded-2xl border border-border bg-surface shadow-sm"
     >
       <div className="flex flex-wrap items-center gap-3 p-4">
-        <span className="flex size-10 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-white">
+        <span className="sc-icon3d" style={{ width: 40, height: 40 }}>
           <Phone className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
@@ -602,7 +593,7 @@ function MyNumberCard({
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-surface-raised/50 px-4 py-3">
         <span className="flex items-center gap-1.5 text-meta text-text-muted">
-          <ShieldCheck className="size-3.5 text-emerald-600" /> Who sees it
+          <ShieldCheck className="size-3.5 text-accent" /> Who sees it
         </span>
         <div role="radiogroup" aria-label="Who sees your number" className="flex gap-1">
           {AUDIENCES.map((a) => (
@@ -615,7 +606,7 @@ function MyNumberCard({
               className={cn(
                 'rounded-full px-3 py-1 text-meta transition-colors disabled:opacity-50',
                 me.phoneAudience === a.id
-                  ? 'bg-emerald-600 text-white'
+                  ? 'bg-accent text-accent-fg'
                   : 'bg-surface text-text-muted hover:text-text',
               )}
             >
@@ -631,7 +622,7 @@ function MyNumberCard({
           <label className="ml-auto flex cursor-pointer items-center gap-2 text-meta text-text">
             <input
               type="checkbox"
-              className="size-4 accent-emerald-600"
+              className="size-4 accent-[var(--sc-color-accent)]"
               checked={me.findableByPhone}
               disabled={!online}
               onChange={(e) => onFindable(e.target.checked)}

@@ -20,13 +20,21 @@ export function SectionAmbient({ section }: { section: SectionKey }) {
  * The section's moving motif, drawn inside the top bar (over its glass background, under its
  * content) so it reads as living, section-coloured light and never crosses page content.
  */
-export function SectionAmbientArt({ section }: { section: SectionKey }) {
+export function SectionAmbientArt({
+  section,
+  onHero = false,
+}: {
+  section: SectionKey;
+  /** Drawn on a section-coloured hero: the motif turns to frosted white light. */
+  onHero?: boolean;
+}) {
   const scene = SECTION_IDENTITIES[section].scene;
   return (
     <svg
       aria-hidden
       className="sc-ambient-art"
       data-scene={scene}
+      data-on-hero={onHero ? '' : undefined}
       viewBox="0 0 1200 220"
       preserveAspectRatio="xMidYMid slice"
       focusable="false"

@@ -11,9 +11,10 @@ import { useApp, useWorkspace } from '../state/AppProvider';
 import { useConversations, useTenantRole } from '../state/hooks';
 import { alpha, radius, space, type as typeScale } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { withSection } from '../ui/section';
 
 /** Every public channel in the workspace: open one to read it, or join to post and get notified. */
-export default function BrowseChannels() {
+function BrowseChannels() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -181,3 +182,5 @@ const styles = StyleSheet.create({
   },
   tag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill },
 });
+
+export default withSection('channels', BrowseChannels);

@@ -28,7 +28,7 @@ export function ScreenHeader({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="flex min-h-[60px] shrink-0 flex-wrap items-center gap-3 border-b border-border px-4 py-2 sm:px-6">
+    <header className="sc-screen-header flex min-h-[60px] shrink-0 flex-wrap items-center gap-3 border-b border-border px-4 py-2 sm:px-6">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <h1 className="font-display text-h3 text-text">{title}</h1>
