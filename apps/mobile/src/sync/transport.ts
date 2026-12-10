@@ -2,6 +2,8 @@ import {
   apiBaseFor,
   apiUrl,
   ERROR_CODES,
+  type Appearance,
+  type AppearanceState,
   type NetworkSignupRequest,
   type AdminOverview,
   type AuditPage,
@@ -9,6 +11,9 @@ import {
   type InviteMemberRequest,
   type UserSummary,
   type UpdateProfileRequest,
+  type MyRichProfile,
+  type RichProfile,
+  type UpdateRichProfile,
   type BrandingInput,
   type BrandingView,
   type AiAskRequest,
@@ -219,6 +224,10 @@ export interface ApiTransport {
   inbox<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Help center queries (`/v1/support/...`). */
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
+  scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Someone's card as a vCard (text), for Save contact. */
+  scanVcard(code: string): Promise<string>;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
   uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string>;
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck>;
@@ -237,6 +246,13 @@ export interface ApiTransport {
   /** A cropped, compressed square photo as a data URL (PUT /v1/me/avatar). */
   setAvatar(image: string): Promise<DirectoryUser>;
   removeAvatar(): Promise<DirectoryUser>;
+  /** Rich profile: someone's (GET /v1/profiles/:id) or yours with privacy ('me'). */
+  richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile>;
+  updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile>;
+  /** A cropped, compressed cover photo as a data URL (PUT /v1/me/banner). */
+  setBanner(image: string): Promise<MyRichProfile>;
+  removeBanner(): Promise<MyRichProfile>;
+  changeEmail(email: string, currentPassword: string): Promise<MyRichProfile>;
   listNotifications(q?: ListNotificationsQuery): Promise<ListNotificationsResponse>;
   markNotificationsRead(req: MarkNotificationsReadRequest): Promise<MarkNotificationsReadResponse>;
   setNotifyLevel(conversationId: string, level: NotifyLevel): Promise<Conversation>;
@@ -246,6 +262,9 @@ export interface ApiTransport {
   /** Your chat theme, the organization's rules and the theme in effect. */
   getChatTheme(): Promise<ChatThemeState>;
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState>;
+  /** Your app palette and light/dark mode, synced across devices (null until chosen). */
+  getAppearance(): Promise<AppearanceState>;
+  setAppearance(a: Appearance): Promise<AppearanceState>;
   /** Owners and admins: the default theme and which themes people may choose. */
   setChatThemePolicy(policy: ChatThemePolicy): Promise<ChatThemeState>;
   /** The organization's message editing rules and what they mean for you. */
@@ -542,6 +561,24 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body);
   }
 
+  scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/(me\/scan-card|me\/scanned|scan\/)/.test(path))
+      throw new Error(`Not a Scan Profile path: ${path}`);
+    return this.request<T>(method, path, body).then((r) => withAbsolutePhotos(r, this.base));
+  }
+
+  async scanVcard(code: string): Promise<string> {
+    const token = await this.opts.getAccessToken();
+    const res = await this.fetchImpl(
+      apiUrl(this.base, `/v1/scan/cards/${encodeURIComponent(code)}/vcard`),
+      { headers: token ? { authorization: `Bearer ${token}` } : {} },
+    ).catch((e: Error) => {
+      throw new TransportError(e.message, 'network');
+    });
+    if (!res.ok) throw new TransportError(`HTTP ${res.status}`, 'api', 'NOT_FOUND');
+    return res.text();
+  }
+
   sendMessage(req: SendMessageRequest): Promise<SendMessageAck> {
     return this.request(
       'POST',
@@ -671,6 +708,44 @@ export class HttpTransport implements ApiTransport {
     );
   }
 
+  private withProfileMedia<T extends RichProfile>(p: T): T {
+    return {
+      ...p,
+      avatarUrl: p.avatarUrl ? apiUrl(this.base, p.avatarUrl) : null,
+      bannerUrl: p.bannerUrl ? apiUrl(this.base, p.bannerUrl) : null,
+    };
+  }
+
+  richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile> {
+    const path =
+      userId === 'me' ? '/v1/me/profile/full' : `/v1/profiles/${encodeURIComponent(userId)}`;
+    return this.request<RichProfile>('GET', path, undefined).then((p) => this.withProfileMedia(p));
+  }
+
+  updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile> {
+    return this.request<MyRichProfile>('PATCH', '/v1/me/profile/full', req).then((p) =>
+      this.withProfileMedia(p),
+    );
+  }
+
+  setBanner(image: string): Promise<MyRichProfile> {
+    return this.request<MyRichProfile>('PUT', '/v1/me/banner', { image }).then((p) =>
+      this.withProfileMedia(p),
+    );
+  }
+
+  removeBanner(): Promise<MyRichProfile> {
+    return this.request<MyRichProfile>('DELETE', '/v1/me/banner', undefined).then((p) =>
+      this.withProfileMedia(p),
+    );
+  }
+
+  changeEmail(email: string, currentPassword: string): Promise<MyRichProfile> {
+    return this.request<MyRichProfile>('PUT', '/v1/me/email', { email, currentPassword }).then(
+      (p) => this.withProfileMedia(p),
+    );
+  }
+
   /** Mentions and replies addressed to you, newest first. */
   listNotifications(q: ListNotificationsQuery = {}): Promise<ListNotificationsResponse> {
     const params = new URLSearchParams();
@@ -678,7 +753,11 @@ export class HttpTransport implements ApiTransport {
     if (q.before) params.set('before', q.before);
     if (q.limit) params.set('limit', String(q.limit));
     const qs = params.toString();
-    return this.request('GET', `/v1/notifications${qs ? `?${qs}` : ''}`, undefined);
+    return this.request<ListNotificationsResponse>(
+      'GET',
+      `/v1/notifications${qs ? `?${qs}` : ''}`,
+      undefined,
+    ).then((r) => withAbsoluteMedia(r, this.base));
   }
 
   /** Idempotent; returns your unread count after the change. */
@@ -704,6 +783,14 @@ export class HttpTransport implements ApiTransport {
   /** Whether this deployment has a media server (calls are hidden when it does not). */
   getChatTheme(): Promise<ChatThemeState> {
     return this.request('GET', '/v1/me/chat-theme', undefined);
+  }
+
+  getAppearance(): Promise<AppearanceState> {
+    return this.request('GET', '/v1/me/appearance', undefined);
+  }
+
+  setAppearance(a: Appearance): Promise<AppearanceState> {
+    return this.request('PUT', '/v1/me/appearance', a);
   }
 
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState> {
@@ -1576,6 +1663,8 @@ export class NoServerTransport implements ApiTransport {
   network = async <T>(): Promise<T> => this.fail();
   inbox = async <T>(): Promise<T> => this.fail();
   support = async <T>(): Promise<T> => this.fail();
+  scan = async <T>(): Promise<T> => this.fail();
+  scanVcard = async (): Promise<string> => this.fail();
   uploadStatusMedia = async (): Promise<string> => this.fail();
   sendMessage = async (): Promise<SendMessageAck> => this.fail();
   sync = async (): Promise<SyncResponse> => this.fail();
@@ -1589,6 +1678,11 @@ export class NoServerTransport implements ApiTransport {
   updateProfile = async (): Promise<DirectoryUser> => this.fail();
   setAvatar = async (): Promise<DirectoryUser> => this.fail();
   removeAvatar = async (): Promise<DirectoryUser> => this.fail();
+  richProfile = async (): Promise<RichProfile> => this.fail();
+  updateRichProfile = async (): Promise<MyRichProfile> => this.fail();
+  setBanner = async (): Promise<MyRichProfile> => this.fail();
+  removeBanner = async (): Promise<MyRichProfile> => this.fail();
+  changeEmail = async (): Promise<MyRichProfile> => this.fail();
   listNotifications = async (): Promise<ListNotificationsResponse> => this.fail();
   markNotificationsRead = async (): Promise<MarkNotificationsReadResponse> => this.fail();
   setNotifyLevel = async (): Promise<Conversation> => this.fail();
@@ -1682,6 +1776,8 @@ export class NoServerTransport implements ApiTransport {
   stopCallRecording = async (): Promise<Call> => this.fail();
   transcribeCaption = async (): Promise<CallCaptionResponse> => this.fail();
   getChatTheme = async (): Promise<ChatThemeState> => this.fail();
+  getAppearance = async (): Promise<AppearanceState> => this.fail();
+  setAppearance = async (): Promise<AppearanceState> => this.fail();
   setChatTheme = async (): Promise<ChatThemeState> => this.fail();
   setChatThemePolicy = async (): Promise<ChatThemeState> => this.fail();
   getMessageEditing = async (): Promise<MessageEditingState> => this.fail();
@@ -1727,8 +1823,25 @@ export class NoServerTransport implements ApiTransport {
 
 /**
  * Status media come back with a signed path that is relative when the server has no public API
- * URL set; the phone needs it absolute to show the photo or video.
+ * URL set; the phone needs it absolute to show the photo or video. Profile photos of network
+ * people (`avatarUrl`, `actorAvatarUrl`) are always paths on the API (issue #143).
  */
+/** Scan Profile answers carry photo paths (`/v1/avatars/...`): make them absolute. */
+export function withAbsolutePhotos<T>(value: T, baseUrl: string): T {
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (!v || typeof v !== 'object') return v;
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>))
+      out[k] =
+        (k === 'avatarUrl' || k === 'bannerUrl') && typeof x === 'string' && x.startsWith('/')
+          ? apiUrl(baseUrl, x)
+          : walk(x);
+    return out;
+  };
+  return walk(value) as T;
+}
+
 export function withAbsoluteMedia<T>(value: T, baseUrl: string): T {
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
@@ -1743,7 +1856,9 @@ export function withAbsoluteMedia<T>(value: T, baseUrl: string): T {
       ) {
         const m = x as { url: string };
         out[k] = { ...m, url: m.url.startsWith('/') ? apiUrl(baseUrl, m.url) : m.url };
-      } else out[k] = walk(x);
+      } else if ((k === 'avatarUrl' || k === 'actorAvatarUrl') && typeof x === 'string')
+        out[k] = x.startsWith('/') ? apiUrl(baseUrl, x) : x;
+      else out[k] = walk(x);
     }
     return out;
   };

@@ -58,7 +58,10 @@ server.on('upgrade', (req, socket, head) => {
     if (upHead.length) socket.write(upHead);
     if (head.length) upSocket.write(head);
     upSocket.pipe(socket).pipe(upSocket);
+    // A closed browser or API resets the socket; that must not stop the server.
+    upSocket.on('error', () => socket.destroy());
   });
+  socket.on('error', () => undefined);
   up.on('error', () => socket.destroy());
   up.end();
 });

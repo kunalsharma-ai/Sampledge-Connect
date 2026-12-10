@@ -49,6 +49,11 @@ export const NetworkPrivacySchema = z.object({
   allowFollowers: z.boolean(),
   /** Show your organization's name on your profile (work accounts). */
   showOrganization: z.boolean(),
+  /**
+   * Private account (Instagram style): people ask to follow you and you approve each request.
+   * Only followers and connections see your full profile and follower statuses.
+   */
+  privateAccount: z.boolean().optional(),
 });
 export type NetworkPrivacy = z.infer<typeof NetworkPrivacySchema>;
 
@@ -60,6 +65,7 @@ export const DEFAULT_NETWORK_PRIVACY: NetworkPrivacy = {
   allowRequestsFrom: 'everyone',
   allowFollowers: true,
   showOrganization: true,
+  privateAccount: false,
 };
 
 /** Public part of a profile: what search results and other people see. */
@@ -73,6 +79,11 @@ export interface NetworkPerson {
   /** Shown when the person allows it. */
   organizationName: string | null;
   avatarColor: string;
+  /**
+   * Profile photo, a path on the API (`/v1/avatars/...`) or null for initials. A work account
+   * shows its organization profile photo unless it set one in the network (issue #143).
+   */
+  avatarUrl?: string | null;
 }
 
 export type ConnectionState = 'none' | 'connected' | 'outgoing' | 'incoming';
@@ -83,6 +94,12 @@ export interface Relationship {
   requestId: string | null;
   circle: Circle | null;
   following: boolean;
+  /** You asked to follow their private account and they haven't answered yet. */
+  followRequested?: boolean;
+  /** They asked to follow your private account. */
+  wantsToFollowYou?: boolean;
+  /** Their account is private: follow sends a request. */
+  privateAccount?: boolean;
   followsYou: boolean;
   blocked: boolean;
   canRequest: boolean;
@@ -207,6 +224,8 @@ export const ReportSchema = z.object({
   targetId: ServerIdSchema,
   reason: z.enum(REPORT_REASONS),
   details: z.string().trim().max(1000).default(''),
+  /** Also block the person behind it (the author of a status or message). */
+  block: z.boolean().default(false),
 });
 
 export const CreateNetworkInviteSchema = z
@@ -307,6 +326,10 @@ export interface NetworkStatus {
   /** Set when the author changed it after posting. */
   editedAt?: string | null;
   expiresAt: string;
+  /**
+   * Whether you have opened it. Also on your own statuses: false until you look at it once,
+   * so your "My status" ring is green until then and grey after (issue #141).
+   */
   viewedByMe: boolean;
   /** Only on your own statuses. */
   viewCount: number | null;

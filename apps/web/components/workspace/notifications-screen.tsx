@@ -1,23 +1,55 @@
 'use client';
 import * as React from 'react';
 import { motion } from 'motion/react';
-import { AtSign, Bell, CheckCheck, CheckSquare, CornerUpLeft, Stamp } from 'lucide-react';
+import {
+  AtSign,
+  Bell,
+  CheckCheck,
+  CheckSquare,
+  CornerUpLeft,
+  MessageSquare,
+  Stamp,
+  UserCheck,
+  UserPlus,
+  UserRoundPlus,
+} from 'lucide-react';
 import type { Conversation, Notification } from '@sampledge/contracts';
 import { Avatar, Button, StateView, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { NotificationsApi } from '@/lib/notifications';
+import { toApiUrl } from '@/lib/config';
 import { avatarOf, conversationTitle, formatDay, nameOf, relativeShort } from './helpers';
 import { FeatureHelp } from '../feature-help';
 
 type Filter = 'all' | 'unread';
 
-const KIND: Record<Notification['kind'], { icon: typeof AtSign; verb: string }> = {
+export const NOTIFICATION_KIND: Record<
+  Notification['kind'],
+  { icon: typeof AtSign; verb: string }
+> = {
   mention: { icon: AtSign, verb: 'mentioned you in' },
   reply: { icon: CornerUpLeft, verb: 'replied to you in' },
   task: { icon: CheckSquare, verb: 'gave you a task in' },
   approval: { icon: Stamp, verb: 'needs your approval in' },
   alert: { icon: Bell, verb: 'posted an update in' },
+  // SampConnect Network (issue #143). These three have no conversation.
+  request: { icon: UserRoundPlus, verb: 'wants to connect with you' },
+  connected: { icon: UserCheck, verb: 'accepted your connection request' },
+  follow: { icon: UserPlus, verb: 'started following you' },
+  follow_request: { icon: UserRoundPlus, verb: 'asked to follow you' },
+  follow_accepted: { icon: UserCheck, verb: 'accepted your follow request' },
+  message: { icon: MessageSquare, verb: 'sent you a message in' },
 };
+
+/** Who did it: the directory, else the name the server sent with a network event. */
+export function actorOf(n: Notification, directory: Map<string, DirectoryEntry>) {
+  const d = directory.get(n.actorId);
+  return {
+    name: d?.displayName ?? n.actorName ?? nameOf(n.actorId, directory),
+    avatar:
+      avatarOf(n.actorId, directory) ?? (n.actorAvatarUrl ? toApiUrl(n.actorAvatarUrl) : null),
+  };
+}
 
 /** The notification inbox: mentions, replies, tasks, approvals and module alerts, newest first. */
 export function NotificationsScreen({
@@ -47,7 +79,8 @@ export function NotificationsScreen({
     else groups.push({ day, items: [n] });
   }
 
-  const where = (id: string) => {
+  const where = (id: string | null) => {
+    if (!id) return '';
     const c = byId.get(id);
     if (!c) return 'a conversation';
     const title = conversationTitle(c, me, directory);
@@ -113,7 +146,7 @@ export function NotificationsScreen({
           <StateView
             state="empty"
             title={filter === 'unread' ? 'You’re all caught up' : 'No notifications yet'}
-            description="When someone @mentions you, replies to you, gives you a task or asks for your approval, it shows up here."
+            description="When someone @mentions you, replies to you, gives you a task, asks for your approval, or wants to connect, it shows up here."
           />
         ) : (
           <div className="mx-auto max-w-3xl px-2 py-3 sm:px-4">
@@ -122,8 +155,9 @@ export function NotificationsScreen({
                 <h2 className="px-3 pb-1 pt-2 text-overline uppercase text-text-subtle">{g.day}</h2>
                 <ul className="flex flex-col gap-0.5">
                   {g.items.map((n) => {
-                    const actor = nameOf(n.actorId, directory);
-                    const k = KIND[n.kind] ?? KIND.reply;
+                    const who = actorOf(n, directory);
+                    const actor = who.name;
+                    const k = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
                     const Icon = k.icon;
                     return (
                       <motion.li
@@ -142,21 +176,28 @@ export function NotificationsScreen({
                           )}
                         >
                           <span className="relative shrink-0">
-                            <Avatar name={actor} src={avatarOf(n.actorId, directory)} size="md" />
+                            <Avatar name={actor} src={who.avatar} size="md" />
                             <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-bg bg-accent text-accent-fg">
                               <Icon className="size-3" />
                             </span>
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="block text-label font-normal text-text-muted">
-                              <span className="font-semibold text-text">{actor}</span> {k.verb}{' '}
-                              <span className="font-semibold text-text">
-                                {where(n.conversationId)}
+                              <span className="font-semibold text-text">{actor}</span> {k.verb}
+                              {n.conversationId ? (
+                                <>
+                                  {' '}
+                                  <span className="font-semibold text-text">
+                                    {where(n.conversationId)}
+                                  </span>
+                                </>
+                              ) : null}
+                            </span>
+                            {n.preview ? (
+                              <span className="mt-0.5 line-clamp-2 block text-label font-normal text-text">
+                                {n.preview}
                               </span>
-                            </span>
-                            <span className="mt-0.5 line-clamp-2 block text-label font-normal text-text">
-                              {n.preview}
-                            </span>
+                            ) : null}
                           </span>
                           <span className="flex shrink-0 flex-col items-end gap-2">
                             <span className="text-meta text-text-subtle">

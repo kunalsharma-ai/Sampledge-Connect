@@ -16,3 +16,4 @@ playwright-report/
 
 # Per-service settings with secrets (templates are environment/*.env.example).
 environment/*.env
+dump.rdb

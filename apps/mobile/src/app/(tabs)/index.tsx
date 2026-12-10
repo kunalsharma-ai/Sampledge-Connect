@@ -291,7 +291,7 @@ function Home() {
                     else router.push('/activity');
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`${nameOf(n.actorId)} ${VERB[n.kind] ?? 'notified you'}${n.conversationId ? ` in ${where(n.conversationId)}` : ''}: ${n.preview}`}
+                  accessibilityLabel={`${n.actorName ?? nameOf(n.actorId)} ${VERB[n.kind] ?? 'notified you'}${n.conversationId ? ` in ${where(n.conversationId)}` : ''}: ${n.preview}`}
                   style={styles.noteRow}
                 >
                   <SectionIcon
@@ -301,7 +301,7 @@ function Home() {
                   />
                   <View style={{ flex: 1, gap: 1 }}>
                     <Text variant="label" numberOfLines={1}>
-                      {nameOf(n.actorId)}
+                      {n.actorName ?? nameOf(n.actorId)}
                       <Text variant="label" tone="muted">
                         {' '}
                         {VERB[n.kind] ?? 'notified you'}
@@ -487,6 +487,8 @@ const VERB: Partial<Record<string, string>> = {
   request: 'wants to connect',
   connected: 'accepted your request',
   follow: 'followed you',
+  follow_request: 'asked to follow you',
+  follow_accepted: 'accepted your follow request',
   message: 'messaged you',
 };
 

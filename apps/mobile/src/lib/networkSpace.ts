@@ -10,6 +10,7 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/auth' },
   { prefix: '/v1/me' },
   { prefix: '/v1/users', methods: ['GET'] },
+  { prefix: '/v1/profiles', methods: ['GET'] },
   { prefix: '/v1/devices' },
   { prefix: '/v1/conversations' },
   { prefix: '/v1/messages' },
@@ -20,6 +21,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/notifications' },
   { prefix: '/v1/push' },
   { prefix: '/v1/bookmarks' },
+  // Scan Profile: open a scanned card (your own card lives under /v1/me).
+  { prefix: '/v1/scan' },
 ];
 
 export function networkAllows(method: string, path: string): boolean {

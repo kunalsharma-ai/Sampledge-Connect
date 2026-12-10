@@ -31,6 +31,8 @@ import { PlatformController } from './platform/platform.controller.js';
 import { OrgPurgeWorker } from './platform/org-purge.worker.js';
 import { DirectoryController } from './directory/directory.controller.js';
 import { AvatarsController, ProfileController } from './directory/profile.controller.js';
+import { RichProfileController } from './directory/rich-profile.controller.js';
+import { AppearanceController } from './directory/appearance.controller.js';
 import { ConversationsService } from './conversations/conversations.service.js';
 import {
   ConversationsController,
@@ -44,6 +46,14 @@ import {
 import { SyncService } from './sync/sync.service.js';
 import { SyncController } from './sync/sync.controller.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
+import {
+  ScanCardController,
+  ScanController,
+  ScanPublicController,
+  ScannedCardsController,
+} from './scan-profile/scan-profile.controller.js';
+import { ScanProfileService } from './scan-profile/scan-profile.service.js';
+import { ScanInsightsBridge } from './scan-profile/scan-insights.js';
 import { RealtimeGateway } from './realtime/realtime.gateway.js';
 import { HealthController } from './health/health.controller.js';
 import { Metrics } from './health/metrics.js';
@@ -171,7 +181,13 @@ export class AppModule {
         RecordingsController,
         DirectoryController,
         ProfileController,
+        RichProfileController,
+        AppearanceController,
         AvatarsController,
+        ScanCardController,
+        ScannedCardsController,
+        ScanController,
+        ScanPublicController,
         ConversationsController,
         MessagesController,
         MessageEditingController,
@@ -214,6 +230,8 @@ export class AppModule {
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
         { provide: Metrics, useValue: new Metrics() },
         AuditService,
+        ScanProfileService,
+        ScanInsightsBridge,
         RecordingsService,
         TokenService,
         SessionService,

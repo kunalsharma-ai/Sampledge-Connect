@@ -121,6 +121,11 @@ export interface UserDoc extends TenantOwned {
   timeZone?: string | null;
   /** Key of the current row in `user_avatars`; a new key per photo. */
   avatarKey?: string | null;
+  /**
+   * SampConnect Network work identities: the organization account's photo
+   * (`/v1/avatars/<home tenant>/<key>`), shown while the network account has none (issue #143).
+   */
+  linkedAvatarUrl?: string | null;
   /** Availability and custom status (PUT /v1/me/status). */
   userStatus?: {
     availability: 'auto' | 'busy' | 'away' | 'dnd';
@@ -138,8 +143,23 @@ export interface UserDoc extends TenantOwned {
   } | null;
   /** Chosen chat theme (PUT /v1/me/chat-theme); absent = organization default. */
   chatTheme?: string | null;
+  /** App appearance from the header switcher, synced across devices. */
+  appearance?: { palette: string; mode: string } | null;
+  /** Profile sections (work, education, skills, websites…): docs/profiles.md. */
+  profileSections?: Record<string, unknown>;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
+  /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */
+  headline?: string | null;
+  mood?: { emoji: string; text: string | null } | null;
+  pronouns?: string | null;
+  birthday?: { day: number; month: number; year: number | null; showYear: boolean } | null;
+  location?: string | null;
+  socials?: { network: string; value: string }[];
+  /** Key of the cover photo row in `user_avatars` (banners share that collection). */
+  bannerKey?: string | null;
+  profilePrivacy?: import('@sampledge/contracts').ProfilePrivacy;
+  profileVisibility?: import('@sampledge/contracts').ProfileVisibility;
 }
 
 export interface UserMfaDoc {
@@ -354,10 +374,15 @@ export interface AttachmentDoc extends TenantOwned {
 
 export interface NotificationDoc extends TenantOwned {
   userId: string;
-  kind: 'mention' | 'reply' | 'alert' | 'task' | 'approval';
-  conversationId: string;
+  kind: import('@sampledge/contracts').NotificationKind;
+  /** Null for SampConnect Network events (requests, follows) that have no conversation. */
+  conversationId: string | null;
+  /** The message, or for network events the request or follow it is about. */
   messageId: string;
   actorId: string;
+  /** Network events: the actor's name and photo when it was sent. */
+  actorName?: string | null;
+  actorAvatarUrl?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
@@ -979,6 +1004,9 @@ export interface BookingPageDoc extends TenantOwned {
 
 export interface TenantCollections {
   users: UserDoc;
+  scan_cards: ScanCardDoc;
+  scan_events: ScanEventDoc;
+  scan_saved: ScanSavedDoc;
   message_edits: MessageEditDoc;
   memberships: MembershipDoc;
   workspaces: WorkspaceDoc;
@@ -1028,6 +1056,7 @@ export interface TenantCollections {
   network_connections: NetworkConnectionDoc;
   network_follows: NetworkFollowDoc;
   network_blocks: NetworkBlockDoc;
+  network_follow_requests: NetworkFollowRequestDoc;
   network_reports: NetworkReportDoc;
   network_invites: NetworkInviteDoc;
   network_statuses: NetworkStatusDoc;
@@ -1058,6 +1087,8 @@ export interface NetworkProfileDoc extends TenantOwned {
   phone: string | null;
   privacy: import('@sampledge/contracts').NetworkPrivacy;
   avatarColor: string;
+  /** `/v1/avatars/...`: the network account's photo, else its organization photo. */
+  avatarUrl?: string | null;
   createdAt: Date;
   updatedAt: Date;
   /** Set by a platform operator: the person can't use SampConnect Network until restored. */
@@ -1088,6 +1119,13 @@ export interface NetworkConnectionDoc extends TenantOwned {
 export interface NetworkFollowDoc extends TenantOwned {
   followerId: string;
   targetType: 'user' | 'community';
+  targetId: string;
+  createdAt: Date;
+}
+
+/** A request to follow a private account, until the owner approves (becomes a follow) or declines. */
+export interface NetworkFollowRequestDoc extends TenantOwned {
+  followerId: string;
   targetId: string;
   createdAt: Date;
 }
@@ -1150,6 +1188,11 @@ export interface NetworkStatusDoc extends TenantOwned {
   editedAt?: Date | null;
   /** A TTL index removes the status at this time. */
   expiresAt: Date;
+  /**
+   * When the author first opened their own status. Until then their ring shows green like an
+   * unseen one (issue #141). Kept apart from network_status_views so it never counts as a view.
+   */
+  authorViewedAt?: Date | null;
 }
 
 export interface NetworkStatusViewDoc extends TenantOwned {
@@ -1258,4 +1301,51 @@ export interface BillingPlanDoc {
   sortOrder: number;
   updatedAt: Date;
   updatedBy: string | null;
+}
+
+// ─── Scan Profile (docs/scan-profile.md) ──────────────────────────────────────
+
+/** One per person: the stable code behind /p/<code>, what the card shows and its QR design. */
+export interface ScanCardDoc extends TenantOwned {
+  userId: string;
+  /** Globally unique (the public link carries only the code). */
+  code: string;
+  active: boolean;
+  access: import('@sampledge/contracts').CardAccess;
+  show: import('@sampledge/contracts').CardShow;
+  insights: boolean;
+  insightDetails: boolean;
+  message: string;
+  design: import('@sampledge/contracts').QrDesign;
+  revision: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A visit, share or saved contact for the card owner's insights. No IP addresses or names. */
+export interface ScanEventDoc extends TenantOwned {
+  ownerId: string;
+  code: string;
+  kind: 'visit' | 'share' | 'contact';
+  source: 'qr' | 'link' | 'app' | null;
+  channel: import('@sampledge/contracts').ShareChannel | null;
+  /** sha256 of an anonymous visitor id; counts unique visitors. */
+  visitor: string | null;
+  device: 'mobile' | 'tablet' | 'desktop' | null;
+  os: string | null;
+  region: string | null;
+  at: Date;
+}
+
+/** A card someone scanned or opened in the app (stored with the viewer). */
+export interface ScanSavedDoc extends TenantOwned {
+  userId: string;
+  code: string;
+  displayName: string;
+  headline: string | null;
+  organizationName: string | null;
+  avatarUrl: string | null;
+  saved: boolean;
+  scannedAt: Date;
+  count: number;
 }

@@ -8,7 +8,8 @@ import {
 } from '@sampledge/contracts';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Chips } from '../../../components/Chips';
@@ -27,7 +28,10 @@ import { confirmThen } from '../../../lib/confirm';
 import type { NetworkScope } from '../../../lib/networkSpace';
 import { useWorkspace } from '../../../state/AppProvider';
 import { useNet, useNetPending } from '../../../state/useNetwork';
+import { useRichProfile } from '../../../state/hooks';
+import { RichProfileView } from '../../../components/RichProfileView';
 import { space } from '../../../theme/themes';
+import { useTheme } from '../../../theme/ThemeProvider';
 
 const REASON_LABEL: Record<(typeof REPORT_REASONS)[number], string> = {
   spam: 'Spam',
@@ -41,6 +45,7 @@ const REASON_LABEL: Record<(typeof REPORT_REASONS)[number], string> = {
 export default function NetworkPerson() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { engine } = useWorkspace();
+  const { theme } = useTheme();
   const { data, loading } = useNet<{ profile: NetworkProfile; relationship: Relationship }>(
     `/v1/network/people/${id}`,
   );
@@ -48,6 +53,7 @@ export default function NetworkPerson() {
     '/v1/network/requests',
   );
   const pending = useNetPending();
+  const rich = useRichProfile(id);
   const { message, busy: opening, error: messageError } = useMessagePerson();
   const [panel, setPanel] = useState<'connect' | 'report' | null>(null);
   const [circle, setCircle] = useState<Circle>('business');
@@ -55,6 +61,7 @@ export default function NetworkPerson() {
   const [reason, setReason] = useState<(typeof REPORT_REASONS)[number]>('spam');
   const [details, setDetails] = useState('');
   const [reported, setReported] = useState(false);
+  const [alsoBlock, setAlsoBlock] = useState(false);
 
   const requestsById = useMemo(() => {
     const m = new Map<string, string>();
@@ -100,34 +107,58 @@ export default function NetworkPerson() {
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.hero}>
-          <Avatar name={p.displayName} size={104} />
-          <Text variant="title" style={{ textAlign: 'center' }}>
-            {p.displayName}
-          </Text>
-          <Text tone="muted" style={{ textAlign: 'center' }}>
-            {personLine(p)}
-          </Text>
-          {p.headline ? <Text style={{ textAlign: 'center' }}>{p.headline}</Text> : null}
-          <View style={styles.tags}>
-            {r.connection === 'connected' && r.circle ? (
-              <Tag accent text={`Connected · ${CIRCLE_LABEL[r.circle]}`} />
-            ) : null}
-            {r.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
-            {r.followsYou ? <Tag text="Follows you" /> : null}
-            {r.blocked ? <Tag text="Blocked" /> : null}
-            {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
-          </View>
-          <Text variant="meta" tone="subtle">
-            {count(p.counts.connections, 'connection')} · {count(p.counts.followers, 'follower')}
-          </Text>
-        </View>
+        {rich ? (
+          <>
+            <RichProfileView p={rich} />
+            <View style={styles.hero}>
+              <View style={styles.tags}>
+                {r.connection === 'connected' && r.circle ? (
+                  <Tag accent text={`Connected · ${CIRCLE_LABEL[r.circle]}`} />
+                ) : null}
+                {r.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
+                {r.followsYou ? <Tag text="Follows you" /> : null}
+                {r.blocked ? <Tag text="Blocked" /> : null}
+                {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
+              </View>
+              <Text variant="meta" tone="subtle">
+                {count(p.counts.connections, 'connection')} ·{' '}
+                {count(p.counts.followers, 'follower')}
+              </Text>
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={styles.hero}>
+              <Avatar name={p.displayName} size={104} />
+              <Text variant="title" style={{ textAlign: 'center' }}>
+                {p.displayName}
+              </Text>
+              <Text tone="muted" style={{ textAlign: 'center' }}>
+                {personLine(p)}
+              </Text>
+              {p.headline ? <Text style={{ textAlign: 'center' }}>{p.headline}</Text> : null}
+              <View style={styles.tags}>
+                {r.connection === 'connected' && r.circle ? (
+                  <Tag accent text={`Connected · ${CIRCLE_LABEL[r.circle]}`} />
+                ) : null}
+                {r.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
+                {r.followsYou ? <Tag text="Follows you" /> : null}
+                {r.blocked ? <Tag text="Blocked" /> : null}
+                {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
+              </View>
+              <Text variant="meta" tone="subtle">
+                {count(p.counts.connections, 'connection')} ·{' '}
+                {count(p.counts.followers, 'follower')}
+              </Text>
+            </View>
 
-        {p.bio ? (
-          <Glass style={{ padding: space.lg }}>
-            <Text>{p.bio}</Text>
-          </Glass>
-        ) : null}
+            {p.bio ? (
+              <Glass style={{ padding: space.lg }}>
+                <Text>{p.bio}</Text>
+              </Glass>
+            ) : null}
+          </>
+        )}
 
         <View style={{ gap: space.sm }}>
           {r.connection === 'connected' ? (
@@ -246,22 +277,35 @@ export default function NetworkPerson() {
         ) : null}
 
         <Glass>
-          {r.canFollow || r.following ? (
+          {r.canFollow || r.following || r.followRequested ? (
             <Row
-              title={r.following ? 'Unfollow' : 'Follow'}
+              title={
+                r.following
+                  ? 'Unfollow'
+                  : r.followRequested
+                    ? 'Requested · cancel'
+                    : r.privateAccount
+                      ? 'Request to follow'
+                      : 'Follow'
+              }
               hint={
                 r.following
                   ? 'You see their public and follower updates.'
-                  : 'See their public updates without connecting.'
+                  : r.followRequested
+                    ? 'Waiting for them to approve you.'
+                    : r.privateAccount
+                      ? 'Their account is private: they approve each follower.'
+                      : 'See their public updates without connecting.'
               }
-              onPress={() =>
+              onPress={() => {
+                const off = r.following || r.followRequested;
                 act(
-                  r.following ? 'DELETE' : 'PUT',
+                  off ? 'DELETE' : 'PUT',
                   `/v1/network/follows/user/${p.userId}`,
-                  `${r.following ? 'Unfollowing' : 'Following'} ${p.displayName}`,
+                  `${off ? 'Unfollowing' : 'Following'} ${p.displayName}`,
                   ['follows'],
-                )
-              }
+                );
+              }}
             />
           ) : null}
           {r.connection === 'connected' ? (
@@ -350,17 +394,43 @@ export default function NetworkPerson() {
               maxLength={1000}
               multiline
             />
+            {!r.blocked ? (
+              <Pressable
+                onPress={() => setAlsoBlock(!alsoBlock)}
+                accessibilityRole="checkbox"
+                aria-checked={alsoBlock}
+                accessibilityState={{ checked: alsoBlock }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}
+                testID="report-also-block"
+              >
+                <Ionicons
+                  name={alsoBlock ? 'checkbox' : 'square-outline'}
+                  size={20}
+                  color={theme.colors.danger}
+                />
+                <Text>Also block {p.displayName.split(' ')[0]}</Text>
+              </Pressable>
+            ) : null}
             <Button
-              title="Send report"
+              title={alsoBlock && !r.blocked ? 'Report and block' : 'Send report'}
               kind="danger"
               onPress={() => {
-                act('POST', '/v1/network/reports', `Report about ${p.displayName}`, [], {
-                  clientActionId: uuidv7(),
-                  targetType: 'user',
-                  targetId: p.userId,
-                  reason,
-                  details: details.trim(),
-                });
+                const block = alsoBlock && !r.blocked;
+                act(
+                  'POST',
+                  '/v1/network/reports',
+                  `Report about ${p.displayName}`,
+                  block ? ['blocks', 'connections'] : [],
+                  {
+                    clientActionId: uuidv7(),
+                    targetType: 'user',
+                    targetId: p.userId,
+                    reason,
+                    details: details.trim(),
+                    block,
+                  },
+                );
+                setAlsoBlock(false);
                 setPanel(null);
                 setDetails('');
                 setReported(true);

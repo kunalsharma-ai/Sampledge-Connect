@@ -101,9 +101,9 @@ export default function More() {
     <Screen>
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: 120, gap: space.lg }}>
         <Pressable
-          onPress={() => router.push(network ? '/network/profile' : '/settings/profile')}
+          onPress={() => router.push({ pathname: '/person/[id]', params: { id: selfId } })}
           accessibilityRole="button"
-          accessibilityLabel={`${name}. Edit profile${network ? '' : ' and photo'}`}
+          accessibilityLabel={`${name}. View and edit your profile`}
         >
           <Glass style={styles.profile}>
             <Avatar name={name} size={52} uri={me?.avatarUrl} />
@@ -117,6 +117,25 @@ export default function More() {
             <Ionicons name="chevron-forward" size={18} color={theme.colors.textSubtle} />
           </Glass>
         </Pressable>
+
+        <View style={{ gap: space.sm }}>
+          <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
+            Your QR profile
+          </Text>
+          <Glass>
+            <Row
+              icon="qr-code-outline"
+              title="Scan Profile"
+              onPress={() => router.push('/scan-profile')}
+            />
+            <Row
+              icon="scan-outline"
+              title="Scan a QR code"
+              onPress={() => router.push('/scan-profile/scan')}
+              divider
+            />
+          </Glass>
+        </View>
 
         {work ? (
           <View style={{ gap: space.sm }}>
@@ -238,12 +257,25 @@ export default function More() {
             Settings
           </Text>
           <Glass>
-            {network ? null : (
+            <Row
+              icon="sparkles-outline"
+              title="Edit profile: cover, mood, birthday, socials, privacy"
+              onPress={() => router.push('/profile/edit')}
+            />
+            {network ? (
+              <Row
+                icon="at-outline"
+                title="Connect ID and discovery"
+                onPress={() => router.push('/network/profile')}
+                divider
+              />
+            ) : (
               <>
                 <Row
                   icon="person-circle-outline"
-                  title="Profile and photo"
+                  title="Work details and time zone"
                   onPress={() => router.push('/settings/profile')}
+                  divider
                 />
                 <Row
                   icon="happy-outline"

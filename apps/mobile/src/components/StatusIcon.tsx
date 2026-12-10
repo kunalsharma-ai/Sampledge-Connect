@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { MessageStatus } from '@sampledge/contracts';
+import { alpha } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
 export const STATUS_LABEL: Record<MessageStatus, string> = {
@@ -21,8 +22,9 @@ export function StatusIcon({ status, onAccent }: { status: MessageStatus; onAcce
     queued: { name: 'time-outline', color: base },
     sending: { name: 'arrow-up-circle-outline', color: base },
     sent: { name: 'checkmark', color: base },
-    delivered: { name: 'checkmark-done', color: base },
-    read: { name: 'checkmark-done', color: onAccent ? '#FFFFFF' : theme.colors.accentSecondary },
+    // Delivered is grey (faded on your own bubble); read is blue, or bright white on a bubble.
+    delivered: { name: 'checkmark-done', color: onAccent ? alpha(base, 0.55) : base },
+    read: { name: 'checkmark-done', color: onAccent ? '#FFFFFF' : '#1D9BF0' },
     failed: { name: 'alert-circle', color: theme.colors.danger },
   };
   const s = map[status];

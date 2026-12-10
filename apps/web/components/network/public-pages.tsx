@@ -1,4 +1,5 @@
 'use client';
+import { toApiUrl } from '@/lib/config';
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -42,7 +43,7 @@ function useNetworkAction() {
   };
 }
 
-function PublicShell({ children }: { children: React.ReactNode }) {
+export function PublicShell({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
   return (
     <div className="min-h-dvh bg-bg">
@@ -62,7 +63,10 @@ function PublicShell({ children }: { children: React.ReactNode }) {
                 <Link href="/login">Sign in</Link>
               </Button>
               <Button asChild size="sm">
-                <Link href="/signup">Create free account</Link>
+                <Link href="/signup">
+                  <span className="sm:hidden">Join free</span>
+                  <span className="hidden sm:inline">Create free account</span>
+                </Link>
               </Button>
             </>
           )}
@@ -147,7 +151,11 @@ export function PublicProfilePage({ handle }: { handle: string }) {
             <div className="h-28 bg-[linear-gradient(120deg,var(--sc-color-accent),var(--sc-color-accent2))]" />
             <div className="-mt-10 px-6 pb-6">
               <div className="inline-block rounded-full border-4 border-surface">
-                <Avatar name={p.displayName} size="lg" />
+                <Avatar
+                  name={p.displayName}
+                  src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
+                  size="lg"
+                />
               </div>
               <h1 className="mt-2 flex items-center gap-2 font-display text-h1 text-text">
                 {p.displayName}
@@ -411,7 +419,11 @@ export function NetworkInviteJoin({ token }: { token: string }) {
     <PublicShell>
       <div className="mx-auto mt-6 max-w-md">
         <div className="mb-4 flex flex-col items-center text-center">
-          <Avatar name={data.inviter.displayName} size="lg" />
+          <Avatar
+            name={data.inviter.displayName}
+            src={data.inviter.avatarUrl ? toApiUrl(data.inviter.avatarUrl) : null}
+            size="lg"
+          />
           <h1 className="mt-3 font-display text-h2 text-text">
             {data.inviter.displayName} invited you to connect
           </h1>

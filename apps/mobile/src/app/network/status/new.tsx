@@ -130,6 +130,7 @@ export default function NewStatus() {
                 placeholder="What’s new?"
                 placeholderTextColor="rgba(255,255,255,0.6)"
                 accessibilityLabel="Status text"
+                scrollEnabled
                 style={styles.cardText}
               />
             </LinearGradient>
@@ -293,9 +294,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: space.lg,
+    overflow: 'hidden',
   },
+  // Stays inside the coloured card and scrolls there: long text never spills out (#141).
   cardText: {
     width: '100%',
+    maxHeight: '100%',
+    textAlignVertical: 'center',
     color: '#fff',
     fontFamily: fonts.semibold,
     fontSize: 24,

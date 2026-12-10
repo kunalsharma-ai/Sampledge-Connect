@@ -3,6 +3,7 @@ import * as React from 'react';
 import {
   Ban,
   Check,
+  Lock,
   Copy,
   Flag,
   Link2,
@@ -49,7 +50,9 @@ import {
 } from './ui';
 import { ProfileCard } from './profile';
 
-type Tab = 'find' | 'requests' | 'connections' | 'follows' | 'invite' | 'profile' | 'blocked';
+export type PeopleTab =
+  'find' | 'requests' | 'connections' | 'follows' | 'invite' | 'profile' | 'blocked';
+type Tab = PeopleTab;
 
 /** People: find by Connect ID, requests, connections (Business / Friends), follows, invites, blocks. */
 export function PeopleScreen({
@@ -272,9 +275,15 @@ export function PersonRow({
             <UserPlus /> Connect
           </Button>
         ) : null}
-        {r.canFollow || r.following ? (
-          <Button size="sm" variant="secondary" onClick={() => void follow(!r.following)}>
-            {r.following ? 'Following' : 'Follow'}
+        {r.canFollow || r.following || r.followRequested ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void follow(!(r.following || r.followRequested))}
+            title={r.followRequested ? 'Tap to cancel your request' : undefined}
+          >
+            {r.privateAccount && !r.following ? <Lock /> : null}
+            {r.following ? 'Following' : r.followRequested ? 'Requested' : 'Follow'}
           </Button>
         ) : null}
         <Button
@@ -422,12 +431,17 @@ export function ReportDialog({
   name,
   open,
   onOpenChange,
+  blockName,
+  onSent,
 }: {
   targetType: 'user' | 'status' | 'community' | 'message';
   targetId: string;
   name: string;
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  /** Offer "Also block <name>" (the person behind a profile, status or message). */
+  blockName?: string;
+  onSent?: (blocked: boolean) => void;
 }) {
   const net = useNetwork();
   const { toast } = useToast();
@@ -435,16 +449,22 @@ export function ReportDialog({
     'spam' | 'harassment' | 'impersonation' | 'inappropriate' | 'other'
   >('spam');
   const [details, setDetails] = React.useState('');
+  const [alsoBlock, setAlsoBlock] = React.useState(false);
+  const block = !!blockName && alsoBlock;
   const send = async () => {
     try {
       await net.act({
         method: 'POST',
         path: '/v1/network/reports',
-        body: { clientActionId: newActionId(), targetType, targetId, reason, details },
+        body: { clientActionId: newActionId(), targetType, targetId, reason, details, block },
         label: `Report ${name}`,
-        scopes: [],
+        scopes: block ? ['blocks', 'connections', 'statuses'] : [],
       });
-      toast({ title: 'Thanks, we’ve got your report', tone: 'success' });
+      toast({
+        title: block ? `Reported and blocked ${blockName}` : 'Thanks, we’ve got your report',
+        tone: 'success',
+      });
+      onSent?.(block);
       onOpenChange(false);
     } catch (e) {
       toast({ title: 'Couldn’t send the report', description: errorText(e), tone: 'danger' });
@@ -481,6 +501,18 @@ export function ReportDialog({
             onChange={(e) => setDetails(e.target.value)}
             placeholder="Anything else we should know (optional)"
           />
+          {blockName ? (
+            <label className="flex items-center gap-2 text-label text-text">
+              <input
+                type="checkbox"
+                className="size-4 accent-danger"
+                checked={alsoBlock}
+                onChange={(e) => setAlsoBlock(e.target.checked)}
+                data-testid="report-also-block"
+              />
+              Also block {blockName}
+            </label>
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
@@ -492,6 +524,55 @@ export function ReportDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** People asking to follow your private account: approve or decline each one. */
+function FollowRequests() {
+  const net = useNetwork();
+  const { toast } = useToast();
+  const { data } = useNet<{ incoming: PersonWithRelationship[] }>('/v1/network/follow-requests', [
+    'follows',
+  ]);
+  if (!data?.incoming.length) return null;
+  const answer = async (p: NetworkPerson, accept: boolean) => {
+    try {
+      await net.act({
+        method: accept ? 'POST' : 'DELETE',
+        path: `/v1/network/follow-requests/${p.userId}${accept ? '/accept' : ''}`,
+        label: `${accept ? 'Approve' : 'Decline'} ${p.displayName}`,
+        scopes: ['follows'],
+      });
+      toast({
+        title: accept ? `${p.displayName} now follows you` : 'Request declined',
+        tone: 'success',
+      });
+    } catch (e) {
+      toast({ title: 'Couldn’t respond', description: errorText(e), tone: 'danger' });
+    }
+  };
+  return (
+    <Section title={`Follow requests · ${data.incoming.length}`}>
+      {data.incoming.map(({ person }) => (
+        <div
+          key={person.userId}
+          className="flex flex-wrap items-center gap-3 rounded-md px-2 py-2.5 hover:bg-surface-raised"
+          data-testid="follow-request"
+        >
+          <div className="min-w-0 flex-1">
+            <PersonLine person={person} />
+          </div>
+          <div className="flex gap-1.5">
+            <Button size="sm" onClick={() => void answer(person, true)}>
+              <Check /> Approve
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => void answer(person, false)}>
+              Decline
+            </Button>
+          </div>
+        </div>
+      ))}
+    </Section>
   );
 }
 
@@ -527,6 +608,7 @@ function Requests({
   if (!data) return <StateView state="loading" title="Loading requests" />;
   return (
     <>
+      <FollowRequests />
       <Section title={`Received · ${data.incoming.length}`}>
         {data.incoming.length ? (
           data.incoming.map((r) => (

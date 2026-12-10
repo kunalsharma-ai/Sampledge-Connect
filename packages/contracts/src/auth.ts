@@ -123,6 +123,8 @@ export const UserSummarySchema = z.object({
   userStatus: UserStatusSchema.optional(),
   /** Quiet hours, so every client can tell live whether the person is in do-not-disturb. */
   dndSchedule: DndScheduleSchema.nullable().optional(),
+  /** Mood emoji shown beside the name (rich profile). Visible to anyone who sees the name. */
+  mood: z.object({ emoji: z.string(), text: z.string().nullable() }).nullable().optional(),
 });
 export type UserSummary = z.infer<typeof UserSummarySchema>;
 
