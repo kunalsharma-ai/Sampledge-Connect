@@ -1,4 +1,5 @@
 'use client';
+import { ScanProfileScreen } from '@/components/scan-profile/scan-profile-screen';
 import * as React from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
@@ -605,6 +606,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
             {module === 'profile' ? (
               <main className="min-w-0 flex-1 overflow-hidden">
                 <MyProfileScreen />
+              </main>
+            ) : module === 'scan-profile' ? (
+              <main className="min-w-0 flex-1 overflow-hidden">
+                <ScanProfileScreen onMessage={(id) => void messagePerson(id)} />
               </main>
             ) : module === 'network-home' && network ? (
               <NetworkHome onGo={setModule} onMessage={(id) => void messagePerson(id)} />

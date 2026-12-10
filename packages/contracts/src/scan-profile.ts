@@ -791,20 +791,25 @@ export function renderQrCard(input: QrCardInput, matrix?: QrMatrix): QrCardSvg {
     cMods > 0 && r >= c0 - 0.5 && r < c0 + cMods - 0.5 && c >= c0 - 0.5 && c < c0 + cMods - 0.5;
   const skip = (r: number, c: number) => isEye(r, c, m.size) || inCenter(r, c);
 
+  // Ids unique to this design, so several cards on one page don't share gradients.
+  let hsh = 5381;
+  for (const ch of JSON.stringify(d) + input.url + name + (input.photo?.length ?? 0))
+    hsh = ((hsh * 33) ^ ch.charCodeAt(0)) >>> 0;
+  const P = `sc${hsh.toString(36)}`;
   const defs: string[] = [];
   const codeArea = m.size * u;
-  defs.push(gradientDef('sc-code', d.code, qx, qy, codeArea, codeArea));
-  defs.push(gradientDef('sc-canvas', d.canvas, 0, 0, W, H));
-  defs.push(patternDef('sc-pat', d.pattern, d.patternColor));
+  defs.push(gradientDef(`${P}-code`, d.code, qx, qy, codeArea, codeArea));
+  defs.push(gradientDef(`${P}-canvas`, d.canvas, 0, 0, W, H));
+  defs.push(patternDef(`${P}-pat`, d.pattern, d.patternColor));
 
   const body: string[] = [];
   // Card background
   const cardR = d.frame === 'none' ? 64 : 72;
   body.push(
-    `<rect width="${W}" height="${n(H)}" rx="${cardR}" fill="${paint('sc-canvas', d.canvas)}"/>`,
+    `<rect width="${W}" height="${n(H)}" rx="${cardR}" fill="${paint(`${P}-canvas`, d.canvas)}"/>`,
   );
   if (d.pattern !== 'none')
-    body.push(`<rect width="${W}" height="${n(H)}" rx="${cardR}" fill="url(#sc-pat)"/>`);
+    body.push(`<rect width="${W}" height="${n(H)}" rx="${cardR}" fill="url(#${P}-pat)"/>`);
   // Ticket notches and perforation
   if (d.frame === 'ticket') {
     const ny = tileY + tileSize + 70;
@@ -826,7 +831,7 @@ export function renderQrCard(input: QrCardInput, matrix?: QrMatrix): QrCardSvg {
     `<rect x="${n(tileX)}" y="${n(tileY)}" width="${n(tileSize)}" height="${n(tileSize)}" rx="${radius}" fill="${d.tile}"/>`,
   );
   // Modules
-  const codePaint = paint('sc-code', d.code);
+  const codePaint = paint(`${P}-code`, d.code);
   body.push(`<path d="${modulesPath(m, d.moduleStyle, qx, qy, u, skip)}" fill="${codePaint}"/>`);
   // Eyes
   const eyePaint = d.eyeColor ?? codePaint;
@@ -849,18 +854,18 @@ export function renderQrCard(input: QrCardInput, matrix?: QrMatrix): QrCardSvg {
     const iy = cy + u * 0.1;
     if (d.center === 'photo' && input.photo) {
       defs.push(
-        `<clipPath id="sc-clip"><rect x="${n(ix)}" y="${n(iy)}" width="${n(inner)}" height="${n(inner)}" rx="${n(inner / 2)}"/></clipPath>`,
+        `<clipPath id="${P}-clip"><rect x="${n(ix)}" y="${n(iy)}" width="${n(inner)}" height="${n(inner)}" rx="${n(inner / 2)}"/></clipPath>`,
       );
       body.push(
-        `<image href="${esc(input.photo)}" x="${n(ix)}" y="${n(iy)}" width="${n(inner)}" height="${n(inner)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#sc-clip)"/>`,
+        `<image href="${esc(input.photo)}" x="${n(ix)}" y="${n(iy)}" width="${n(inner)}" height="${n(inner)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${P}-clip)"/>`,
       );
     } else if (d.center === 'logo') {
       // SampConnect mark: gradient tile with a white "S" ribbon.
       defs.push(
-        `<linearGradient id="sc-logo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B8CFF"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient>`,
+        `<linearGradient id="${P}-logo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B8CFF"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient>`,
       );
       body.push(
-        `<rect x="${n(ix)}" y="${n(iy)}" width="${n(inner)}" height="${n(inner)}" rx="${n(inner * 0.26)}" fill="url(#sc-logo)"/>`,
+        `<rect x="${n(ix)}" y="${n(iy)}" width="${n(inner)}" height="${n(inner)}" rx="${n(inner * 0.26)}" fill="url(#${P}-logo)"/>`,
         `<text x="${n(ix + inner / 2)}" y="${n(iy + inner * 0.73)}" text-anchor="middle" font-family="${esc(FONT_STACKS.sans)}" font-weight="800" font-size="${n(inner * 0.66)}" fill="#FFFFFF">S</text>`,
       );
     } else {

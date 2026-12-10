@@ -70,6 +70,8 @@ type RealtimeEvents = {
   booking: { bookingPageId: string; page: BookingPage | null };
   /** You picked a chat theme on one of your devices. */
   chatTheme: { themeId: ChatThemeId | null };
+  /** Scan Profile: your card, the cards you scanned or your card's insights changed. */
+  scanProfile: { area: 'card' | 'scanned' | 'insights' };
   /** Your recent searches changed on one of your devices. */
   searchRecent: { recent: string[] };
   /** Your booking pages or working hours changed (on any of your devices). */
@@ -171,6 +173,7 @@ export class RealtimeClient {
     socket.on('booking:changed', (e) => this.events.emit('booking', e));
     socket.on('search:recent', (e) => this.events.emit('searchRecent', e));
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
+    socket.on('scan-profile:changed', (e) => this.events.emit('scanProfile', e));
     socket.on('meetings:changed', (e) => this.events.emit('meetingsChanged', e));
     socket.on('minutes:changed', (e) => this.events.emit('minutes', e));
     socket.on('transcript:changed', (e) => this.events.emit('transcript', e));
