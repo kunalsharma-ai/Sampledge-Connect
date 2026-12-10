@@ -34,7 +34,7 @@ import { RateLimitService } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { buildCalendar, buildIcs, type IcsVEvent } from './ics.js';
 import { toRRule } from './recurrence.js';
-import { guestEmail, type GuestEmailKind } from './guest-email.js';
+import { guestEmail, hostBookingEmail, type GuestEmailKind } from './guest-email.js';
 import { BrandingService } from '../branding/branding.service.js';
 
 /** What a meeting:upsert broadcast needs (MeetingsService owns the mapping). */
@@ -253,6 +253,81 @@ export class GuestsService {
     this.track(job);
   }
 
+  /** A reminder email to every guest of the meeting (no calendar file: nothing changed). */
+  sendReminder(tenantId: string, meeting: MeetingDoc, minutesBefore: number) {
+    const guests = (meeting.guests ?? []).filter((g) => g.email);
+    if (!guests.length) return;
+    this.track(
+      (async () => {
+        if (!(await this.mailer.enabled(tenantId))) return;
+        const organizer = await this.organizer(tenantId, meeting);
+        for (const g of guests) {
+          const body = guestEmail('reminder', {
+            title: meeting.title,
+            agenda: '',
+            startsAt: meeting.startsAt,
+            endsAt: meeting.endsAt,
+            timeZone: meeting.timeZone,
+            organizerName: organizer.name,
+            organizationName: organizer.organization,
+            poweredBy: organizer.poweredBy,
+            guestName: g.name,
+            url: this.joinUrl(tenantId, meeting, g),
+            place: placeOf(meeting),
+            minutesBefore,
+          });
+          await this.mailer
+            .send(tenantId, {
+              to: { name: g.name, email: g.email },
+              subject: body.subject,
+              text: body.text,
+              html: body.html,
+            })
+            .catch((e) => this.log.warn(`guest reminder failed: ${String(e)}`));
+        }
+      })(),
+    );
+  }
+
+  /** Emails the organizer about a booking made, moved or cancelled from a booking link. */
+  emailHost(tenantId: string, meeting: MeetingDoc, kind: 'booked' | 'moved' | 'cancelled') {
+    this.track(
+      (async () => {
+        if (!(await this.mailer.enabled(tenantId))) return;
+        const host = await this.db
+          .for(tenantId)
+          .users.findOne(
+            { _id: meeting.organizerId },
+            { projection: { displayName: 1, email: 1 } },
+          );
+        if (!host?.email) return;
+        const tz =
+          (await this.db.for(tenantId).user_settings.findOne({ userId: meeting.organizerId }))
+            ?.workingHours.timeZone ?? meeting.timeZone;
+        const base = (this.cfg.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+        const body = hostBookingEmail(kind, {
+          hostName: host.displayName,
+          title: meeting.title,
+          agenda: meeting.agenda,
+          startsAt: meeting.startsAt,
+          endsAt: meeting.endsAt,
+          timeZone: tz,
+          guests: (meeting.guests ?? []).map((g) => `${g.name} <${g.email}>`),
+          place: placeOf(meeting),
+          url: `${base}/?calendar=${meeting._id}`,
+        });
+        await this.mailer
+          .send(tenantId, {
+            to: { name: host.displayName, email: host.email },
+            subject: body.subject,
+            text: body.text,
+            html: body.html,
+          })
+          .catch((e) => this.log.warn(`host booking email failed: ${String(e)}`));
+      })(),
+    );
+  }
+
   /** Waits for queued emails (tests, and graceful shutdown). */
   async flush(): Promise<void> {
     while (this.pending.size) await Promise.allSettled([...this.pending]);
@@ -310,6 +385,7 @@ export class GuestsService {
       url,
       recurrence: series ? this.summary(series) : null,
       occurrenceOnly: !!series && scope === 'occurrence',
+      place: placeOf(meeting),
     });
     await this.mailer.send(tenantId, {
       to: { name: g.name, email: g.email },
@@ -349,7 +425,13 @@ export class GuestsService {
       startsAt,
       endsAt,
       title: x.title,
-      description: [x.agenda, `Join: ${url}`].filter(Boolean).join('\n\n'),
+      description: [x.agenda, placeOf(m), `Join: ${url}`].filter(Boolean).join('\n\n'),
+      location:
+        m.cal?.format === 'in_person'
+          ? m.cal.location
+          : m.cal?.format === 'external'
+            ? m.cal.externalUrl
+            : null,
       alarmMinutes: x.remindMinutes[x.remindMinutes.length - 1] ?? null,
     });
     if (!series || !m.series)
@@ -648,4 +730,12 @@ export class GuestsService {
     const dto = toMeeting(m);
     for (const a of m.attendees) this.realtime.toUser(tenantId, a.userId, 'meeting:upsert', dto);
   }
+}
+
+/** Where a booked meeting happens, when not only in the SampConnect room. */
+export function placeOf(m: Pick<MeetingDoc, 'cal'>): string | null {
+  if (m.cal?.format === 'in_person' && m.cal.location) return `In person: ${m.cal.location}`;
+  if (m.cal?.format === 'external' && m.cal.externalUrl)
+    return `Meeting link: ${m.cal.externalUrl}`;
+  return null;
 }

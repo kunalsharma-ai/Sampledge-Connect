@@ -6,11 +6,15 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { BOOKING_FILE_MAX_BYTES } from '@sampledge/contracts';
+import { readRawBody } from '../common/raw-body.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { RateLimitService } from '../redis/redis.module.js';
@@ -45,6 +49,51 @@ export class BookingPagesController {
   @Delete(':id')
   remove(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.booking.remove(ctx, id);
+  }
+}
+
+/** My personal booking link (`/book/<handle>`) for an email signature. */
+@Controller('v1/booking-profile')
+@UseGuards(AuthGuard)
+export class BookingProfileController {
+  constructor(private readonly booking: BookingService) {}
+
+  @Get()
+  get(@Ctx() ctx: TenantContext) {
+    return this.booking.profile(ctx);
+  }
+
+  @Put()
+  update(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.booking.updateProfile(ctx, body);
+  }
+}
+
+/** Documents clients attached when booking (meeting attendees only). */
+@Controller('v1/schedule')
+@UseGuards(AuthGuard)
+export class BookingFilesController {
+  constructor(private readonly booking: BookingService) {}
+
+  @Get('events/:meetingId/files')
+  list(@Ctx() ctx: TenantContext, @Param('meetingId') meetingId: string) {
+    return this.booking.meetingFiles(ctx, meetingId);
+  }
+
+  @Get('files/:fileId')
+  async download(@Ctx() ctx: TenantContext, @Param('fileId') fileId: string, @Res() res: Response) {
+    const { file, stream } = await this.booking.download(ctx, fileId);
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Length', String(file.sizeBytes));
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Cache-Control', 'private, no-store');
+    stream.on('error', () => res.destroy());
+    stream.pipe(res);
   }
 }
 
@@ -94,6 +143,26 @@ export class PublicBookingController {
   ) {
     await this.limit(req);
     return this.booking.slots(slug, query);
+  }
+
+  /** A document for the booking form: raw body, file name in X-File-Name (URL-encoded). */
+  @Post(':slug/files')
+  async file(@Param('slug') slug: string, @Req() req: Request) {
+    await this.limit(req);
+    await this.rateLimit.consume('booking_file', req.ip ?? 'unknown');
+    const body = await readRawBody(req, BOOKING_FILE_MAX_BYTES);
+    let name = String(req.headers['x-file-name'] ?? '');
+    try {
+      name = decodeURIComponent(name);
+    } catch {
+      /* keep as sent */
+    }
+    return this.booking.uploadFile(
+      slug,
+      body,
+      name,
+      String(req.headers['content-type'] ?? 'application/octet-stream'),
+    );
   }
 
   @Post(':slug')

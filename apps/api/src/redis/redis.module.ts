@@ -33,6 +33,8 @@ const POLICIES = {
   inbox_reply: { points: 60, duration: 60 },
   /** Public booking: confirmed bookings per IP. */
   booking_create: { points: 10, duration: 3600 },
+  /** Public booking form: files attached per IP. */
+  booking_file: { points: 20, duration: 3600 },
   /** Live caption clips: one every ~4 s while speaking, with headroom. */
   caption_clip: { points: 40, duration: 60 },
   /** A Sampledge module's server calling the integration API (per tenant and module). */

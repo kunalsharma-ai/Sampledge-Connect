@@ -152,7 +152,7 @@ export const UpdateCalendarEventSchema = CalendarFieldsInputSchema;
 
 // ---------- busy blocks ----------
 
-export const CALENDAR_BLOCK_SOURCES = ['manual', 'sampforce'] as const;
+export const CALENDAR_BLOCK_SOURCES = ['manual', 'sampforce', 'feed'] as const;
 
 export const CalendarBlockSchema = z.object({
   blockId: ServerIdSchema,
@@ -242,6 +242,10 @@ export const CalendarPrefsSchema = z.object({
     .default([]),
   /** Most meetings on one day (0 = no limit). */
   maxPerDay: z.number().int().min(0).max(50).default(0),
+  /** Most meetings in one week, Monday to Sunday (0 = no limit). */
+  maxPerWeek: z.number().int().min(0).max(200).default(0),
+  /** Reminder emails to outside guests (minutes before; 1440 = 24 hours). */
+  guestReminders: z.array(z.number().int().min(5).max(2880)).max(3).default([1440, 60]),
   /** Free time kept between meetings (also on every booking link). */
   bufferMinutes: z.number().int().min(0).max(120).default(0),
   defaultDurationMinutes: z.number().int().min(5).max(480).default(30),
@@ -577,6 +581,31 @@ export interface SampforceBusyItem {
   person?: string;
 }
 
+/**
+ * GET /v1/calendar/availability: free times only, for SampForce's calendar views. Uses the
+ * same rules as the person's booking link (hours, breaks, holidays, meetings, blocks, buffers,
+ * limits). Never carries meeting details.
+ */
+export const SampforceAvailabilityQuerySchema = z.object({
+  from: z.string().datetime({ offset: true }),
+  to: z.string().datetime({ offset: true }),
+  /** Person's email; empty = the company calendar. */
+  calendar: z.string().max(254).optional(),
+  duration: z.coerce.number().int().min(5).max(480).optional(),
+  /** Minutes between slot starts (default: 15 for short meetings, else 30). */
+  step: z.coerce.number().int().min(5).max(120).optional(),
+});
+export interface SampforceAvailability {
+  calendar: string;
+  timeZone: string;
+  durationMinutes: number;
+  slots: { start: string; end: string }[];
+  /** Busy times in the range, without any details. */
+  busy: { start: string; end: string }[];
+  /** The person's personal booking link, when switched on. */
+  bookingUrl: string | null;
+}
+
 export const SAMPFORCE_WEBHOOK_EVENTS = [
   'calendar.event.created',
   'calendar.event.updated',
@@ -585,3 +614,47 @@ export const SAMPFORCE_WEBHOOK_EVENTS = [
   'ping',
 ] as const;
 export type SampforceWebhookEvent = (typeof SAMPFORCE_WEBHOOK_EVENTS)[number];
+
+// ---------- outside calendars (Google, Outlook, Apple) ----------
+
+/**
+ * A person's other calendar, read through its private iCal address (Google: "Secret address in
+ * iCal format"; Outlook: "Publish calendar → ICS"). Its events become busy blocks (source
+ * `feed`), so they close slots on booking links and in SampForce. Read-only.
+ */
+export const CALENDAR_FEED_PROVIDERS = ['google', 'outlook', 'apple', 'other'] as const;
+export type CalendarFeedProvider = (typeof CALENDAR_FEED_PROVIDERS)[number];
+export const CALENDAR_FEED_LABELS: Record<CalendarFeedProvider, string> = {
+  google: 'Google Calendar',
+  outlook: 'Microsoft Outlook',
+  apple: 'Apple iCloud',
+  other: 'Other calendar',
+};
+export const MAX_CALENDAR_FEEDS = 5;
+export const CALENDAR_FEED_REFRESH_MINUTES = 15;
+
+export const ConnectedCalendarSchema = z.object({
+  feedId: z.string(),
+  provider: z.enum(CALENDAR_FEED_PROVIDERS),
+  name: z.string(),
+  /** The address with its secret part hidden. */
+  addressHint: z.string(),
+  status: z.enum(['ok', 'error', 'pending']),
+  error: z.string().nullable(),
+  lastSyncAt: z.string().datetime().nullable(),
+  busyCount: z.number().int(),
+  createdAt: z.string().datetime(),
+});
+export type ConnectedCalendar = z.infer<typeof ConnectedCalendarSchema>;
+
+export const ConnectCalendarSchema = z.object({
+  provider: z.enum(CALENDAR_FEED_PROVIDERS).default('other'),
+  name: z.string().trim().max(60).default(''),
+  url: z
+    .string()
+    .trim()
+    .max(2000)
+    .transform((v) => v.replace(/^webcal:\/\//i, 'https://'))
+    .refine((v) => /^https:\/\/[^\s]+$/i.test(v), 'use the https:// (or webcal://) address'),
+});
+export type ConnectCalendarRequest = z.input<typeof ConnectCalendarSchema>;

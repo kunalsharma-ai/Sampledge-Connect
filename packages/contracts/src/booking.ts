@@ -11,6 +11,81 @@ import { ServerIdSchema } from './ids.js';
  * `any`: one host attends: whoever is free, preferring the one with the fewest bookings that day.
  */
 export const BOOKING_MODES = ['all', 'any'] as const;
+
+/**
+ * Details a booking link can ask for. `purpose` is shown as "Meeting objectives".
+ * Name and email are always asked; free comments (`notes`) are always offered.
+ */
+export const BOOKING_QUESTION_KEYS = [
+  'title',
+  'agenda',
+  'description',
+  'company',
+  'phone',
+  'purpose',
+  'participants',
+  'attachments',
+] as const;
+export type BookingQuestionKey = (typeof BOOKING_QUESTION_KEYS)[number];
+export const BOOKING_QUESTION_LABELS: Record<BookingQuestionKey, string> = {
+  title: 'Meeting title',
+  agenda: 'Meeting agenda',
+  description: 'Meeting description',
+  company: 'Company name',
+  phone: 'Phone number',
+  purpose: 'Meeting objectives',
+  participants: 'Colleagues to invite',
+  attachments: 'Documents',
+};
+export const BookingQuestionSchema = z.object({
+  key: z.enum(BOOKING_QUESTION_KEYS),
+  required: z.boolean(),
+});
+export type BookingFormQuestion = z.infer<typeof BookingQuestionSchema>;
+/** What new links ask (Kunal's brief: title, agenda and company required). */
+export const DEFAULT_BOOKING_QUESTIONS: BookingFormQuestion[] = [
+  { key: 'title', required: true },
+  { key: 'agenda', required: true },
+  { key: 'description', required: false },
+  { key: 'company', required: true },
+  { key: 'phone', required: false },
+  { key: 'purpose', required: false },
+  { key: 'participants', required: false },
+  { key: 'attachments', required: false },
+];
+
+/**
+ * How the meeting happens. video/audio: a SampConnect room. in_person: at `location`.
+ * external: at `externalUrl` (another meeting tool). Every meeting still gets a room.
+ */
+export const BOOKING_FORMATS = ['video', 'audio', 'in_person', 'external'] as const;
+export type BookingFormat = (typeof BOOKING_FORMATS)[number];
+export const BOOKING_FORMAT_LABELS: Record<BookingFormat, string> = {
+  video: 'SampConnect video meeting',
+  audio: 'Audio call',
+  in_person: 'In person',
+  external: 'External meeting link',
+};
+
+/** Colleagues a client can add to one booking. */
+export const MAX_BOOKING_PARTICIPANTS = 10;
+/** Files a client can attach to one booking, and their size. */
+export const MAX_BOOKING_FILES = 3;
+export const BOOKING_FILE_MAX_BYTES = 10 * 1024 * 1024;
+/** File types a client may attach (documents, sheets, slides, images, text). */
+export const BOOKING_FILE_TYPES: Record<string, string> = {
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'text/plain': 'txt',
+  'text/csv': 'csv',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+};
 export const MAX_BOOKING_HOSTS = 20;
 
 export const BookingSlugSchema = z
@@ -44,9 +119,14 @@ export const BookingPageSchema = z.object({
   /** Most bookings from this link on one day (0 = no limit). */
   maxPerDay: z.number().int(),
   /** Extra details asked of the client; required ones must be filled in. */
-  questions: z.array(
-    z.object({ key: z.enum(['phone', 'company', 'purpose']), required: z.boolean() }),
-  ),
+  questions: z.array(BookingQuestionSchema),
+  format: z.enum(BOOKING_FORMATS),
+  /** Meeting address for `external` (shown to the client and in their invite). */
+  externalUrl: z.string(),
+  /** Most bookings from this link in one week, Monday to Sunday (0 = no limit). */
+  maxPerWeek: z.number().int(),
+  /** Shown to the client before they pick a time. */
+  instructions: z.string(),
   /** Clients may cancel or move a booking up to this many minutes before it starts. */
   cancelNoticeMinutes: z.number().int(),
   rescheduleNoticeMinutes: z.number().int(),
@@ -84,13 +164,18 @@ const Fields = {
   durationOptions: z.array(z.number().int().min(10).max(240)).max(6).default([]),
   maxPerDay: z.number().int().min(0).max(50).default(0),
   questions: z
-    .array(z.object({ key: z.enum(['phone', 'company', 'purpose']), required: z.boolean() }))
-    .max(3)
-    .default([
-      { key: 'company', required: false },
-      { key: 'phone', required: false },
-      { key: 'purpose', required: false },
-    ]),
+    .array(BookingQuestionSchema)
+    .max(BOOKING_QUESTION_KEYS.length)
+    .default(DEFAULT_BOOKING_QUESTIONS),
+  format: z.enum(BOOKING_FORMATS).optional(),
+  externalUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((v) => v === '' || /^https:\/\/\S+$/.test(v), 'use an https:// address')
+    .default(''),
+  maxPerWeek: z.number().int().min(0).max(200).default(0),
+  instructions: z.string().trim().max(1000).default(''),
   cancelNoticeMinutes: z
     .number()
     .int()
@@ -124,7 +209,10 @@ export const CreateBookingPageSchema = z.object({
 });
 export type CreateBookingPageRequest = z.input<typeof CreateBookingPageSchema>;
 
-/** PATCH /v1/booking-pages/:id (any host). */
+/**
+ * PATCH /v1/booking-pages/:id (any host). Fields without their defaults (`unwrap`), so a
+ * change to one setting never resets the others.
+ */
 export const UpdateBookingPageSchema = z
   .object({
     title: Fields.title,
@@ -142,15 +230,19 @@ export const UpdateBookingPageSchema = z
     media: z.enum(['audio', 'video']),
     enabled: z.boolean(),
     slug: BookingSlugSchema,
-    category: Fields.category,
-    durationOptions: Fields.durationOptions,
-    maxPerDay: Fields.maxPerDay,
-    questions: Fields.questions,
-    cancelNoticeMinutes: Fields.cancelNoticeMinutes,
-    rescheduleNoticeMinutes: Fields.rescheduleNoticeMinutes,
-    location: Fields.location,
-    color: Fields.color,
-    requireConfirmation: Fields.requireConfirmation,
+    category: Fields.category.unwrap(),
+    durationOptions: Fields.durationOptions.unwrap(),
+    maxPerDay: Fields.maxPerDay.unwrap(),
+    questions: Fields.questions.unwrap(),
+    cancelNoticeMinutes: Fields.cancelNoticeMinutes.unwrap(),
+    rescheduleNoticeMinutes: Fields.rescheduleNoticeMinutes.unwrap(),
+    location: Fields.location.unwrap(),
+    color: Fields.color.unwrap(),
+    requireConfirmation: Fields.requireConfirmation.unwrap(),
+    format: z.enum(BOOKING_FORMATS),
+    externalUrl: Fields.externalUrl.unwrap(),
+    maxPerWeek: Fields.maxPerWeek.unwrap(),
+    instructions: Fields.instructions.unwrap(),
   })
   .partial();
 export type UpdateBookingPageRequest = z.input<typeof UpdateBookingPageSchema>;
@@ -178,8 +270,28 @@ export const PublicBookingPageSchema = z.object({
   organizationLogoUrl: z.string().nullable().optional(),
   media: z.enum(['audio', 'video']),
   durationOptions: z.array(z.number().int()).optional(),
-  questions: z
-    .array(z.object({ key: z.enum(['phone', 'company', 'purpose']), required: z.boolean() }))
+  questions: z.array(BookingQuestionSchema).optional(),
+  format: z.enum(BOOKING_FORMATS).optional(),
+  instructions: z.string().optional(),
+  /** First free time from now (null: nothing free in the booking window). */
+  nextAvailable: z.string().datetime().nullable().optional(),
+  /** Set when the link opened is someone's personal link: their profile and meeting types. */
+  personal: z
+    .object({
+      handle: z.string(),
+      intro: z.string(),
+      types: z.array(
+        z.object({
+          slug: z.string(),
+          title: z.string(),
+          description: z.string(),
+          durationMinutes: z.number().int(),
+          durationOptions: z.array(z.number().int()),
+          format: z.enum(BOOKING_FORMATS),
+          color: z.string(),
+        }),
+      ),
+    })
     .optional(),
   location: z.string().optional(),
   color: z.string().optional(),
@@ -224,6 +336,22 @@ export const CreateBookingSchema = z.object({
   company: z.string().trim().max(120).default(''),
   purpose: z.string().trim().max(1000).default(''),
   durationMinutes: z.number().int().min(10).max(240).optional(),
+  /** The meeting as the client names and describes it. */
+  title: z.string().trim().max(120).default(''),
+  agenda: z.string().trim().max(2000).default(''),
+  description: z.string().trim().max(4000).default(''),
+  /** Colleagues the client invites: each gets their own invite and join link. */
+  participants: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(80),
+        email: z.string().trim().toLowerCase().email().max(254),
+      }),
+    )
+    .max(MAX_BOOKING_PARTICIPANTS)
+    .default([]),
+  /** Files sent first to POST /v1/book/:slug/files. */
+  fileIds: z.array(z.string().max(64)).max(MAX_BOOKING_FILES).default([]),
   /** Anti-spam: a hidden field people never fill in. */
   website: z.string().max(200).optional(),
 });
@@ -269,3 +397,71 @@ export const CancelBookingSchema = z.object({ reason: z.string().trim().max(500)
 
 /** POST /v1/booking-pages/:id/regenerate: a new link; the old one stops working. */
 export const RegenerateBookingLinkSchema = z.object({ slug: BookingSlugSchema.optional() });
+
+/** POST /v1/book/:slug/files (raw body, X-File-Name header): a file for the booking form. */
+export interface BookingFileTicket {
+  fileId: string;
+  fileName: string;
+  sizeBytes: number;
+}
+
+/** A file a client attached to their booking (hosts download it from the meeting). */
+export interface BookingFileInfo {
+  fileId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  /** Signed-in download (attendees of the meeting only). */
+  url: string;
+}
+
+// ---------- personal booking link ----------
+
+/** Handles look like slugs: 3 to 40 lowercase letters, numbers and dashes. */
+export const BookingHandleSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3)
+  .max(40)
+  .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/, 'use lowercase letters, numbers and dashes');
+
+/**
+ * GET/PUT /v1/booking-profile: one personal link (`/book/<handle>`) for an email signature.
+ * It shows the person's profile and their meeting types (their own booking links).
+ */
+export const BookingProfileSchema = z.object({
+  handle: z.string(),
+  enabled: z.boolean(),
+  /** Short introduction on the public page. */
+  intro: z.string(),
+  /** Booking links shown as meeting types, in order; the first is opened by default. */
+  pageIds: z.array(ServerIdSchema),
+  url: z.string(),
+  updatedAt: z.string().datetime(),
+});
+export type BookingProfile = z.infer<typeof BookingProfileSchema>;
+
+export const UpdateBookingProfileSchema = z
+  .object({
+    handle: BookingHandleSchema,
+    enabled: z.boolean(),
+    intro: z.string().trim().max(600),
+    pageIds: z.array(ServerIdSchema).max(12),
+  })
+  .partial();
+export type UpdateBookingProfileRequest = z.input<typeof UpdateBookingProfileSchema>;
+
+/** The email signature block for a booking link (HTML for mail apps, text for the rest). */
+export function bookingSignature(url: string, name?: string) {
+  const safe = url.replace(/"/g, '%22');
+  return {
+    text: `Schedule a meeting with me\nBook a convenient time directly through my calendar: ${url}`,
+    html:
+      `<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#1f2937">` +
+      `<div style="font-weight:600;margin-bottom:4px">Schedule a meeting with me</div>` +
+      `<div style="margin-bottom:8px">Book a convenient time directly through my calendar.</div>` +
+      `<a href="${safe}" style="display:inline-block;background:#7c3aed;color:#ffffff;text-decoration:none;padding:8px 14px;border-radius:8px;font-weight:600">Schedule a meeting${name ? ` with ${name.replace(/[<>&"]/g, '')}` : ''}</a>` +
+      `</div>`,
+  };
+}

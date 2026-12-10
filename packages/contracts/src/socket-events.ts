@@ -22,7 +22,7 @@ import type { ModerationChangedEvent, NetworkChangedEvent } from './network.js';
 import type { AiProposal, AiSuggestionEvent, TranscriptChangedEvent } from './ai.js';
 import type { MinutesChangedEvent } from './minutes.js';
 import type { PlatformChangedEvent } from './platform.js';
-import type { BookingPage } from './booking.js';
+import type { BookingPage, BookingProfile } from './booking.js';
 import type { SupportChangedEvent } from './support.js';
 import type { PresenceActivity, PresenceSettings, PresenceView } from './presence.js';
 import type { ChatPrefs, Reminder } from './chat-spaces.js';
@@ -154,6 +154,8 @@ export interface ServerToClientEvents {
    * longer include you was taken off your list. Lists refetch GET /v1/booking-pages on reconnect.
    */
   'booking:changed': (e: { bookingPageId: string; page: BookingPage | null }) => void;
+  /** My personal booking link changed (another device of mine). */
+  'booking:profile': (e: { profile: BookingProfile }) => void;
   /** Someone in the organization joined, changed role or status, or edited their profile. */
   'directory:updated': (e: { userId: string }) => void;
   /** An organization-wide setting changed; refetch that area. */
@@ -193,6 +195,7 @@ export interface ServerToClientEvents {
 export const MEETINGS_AREAS = [
   'working_hours',
   'booking_pages',
+  'booking_profile',
   'call_background',
   'call_sounds',
 ] as const;

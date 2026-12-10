@@ -2,7 +2,7 @@
  * Invite, update and cancellation emails for external guests. Plain, table-based HTML that
  * renders in every mail client, plus a text version. All user text is escaped.
  */
-export type GuestEmailKind = 'invite' | 'updated' | 'cancelled' | 'cancelled-for-you';
+export type GuestEmailKind = 'invite' | 'updated' | 'cancelled' | 'cancelled-for-you' | 'reminder';
 
 export interface GuestEmailInput {
   title: string;
@@ -20,6 +20,19 @@ export interface GuestEmailInput {
   recurrence?: string | null;
   /** The email is about one meeting of a series, not the whole series. */
   occurrenceOnly?: boolean;
+  /** "In person: 12 MG Road" or "Meeting link: https://…" (booked meetings). */
+  place?: string | null;
+  /** Reminders: minutes left before the start. */
+  minutesBefore?: number;
+}
+
+/** "24 hours", "1 hour", "15 minutes". */
+export function beforeLabel(minutes: number) {
+  if (minutes % 60 === 0) {
+    const h = minutes / 60;
+    return `${h} hour${h === 1 ? '' : 's'}`;
+  }
+  return `${minutes} minute${minutes === 1 ? '' : 's'}`;
 }
 
 const esc = (s: string) =>
@@ -51,7 +64,9 @@ export function guestEmail(kind: GuestEmailKind, i: GuestEmailInput) {
       ? `Invitation: ${i.title}${i.recurrence ? ` (${i.recurrence})` : ''}`
       : kind === 'updated'
         ? `Updated invitation: ${i.title}`
-        : `Cancelled: ${i.title}`;
+        : kind === 'reminder'
+          ? `Reminder: ${i.title} starts in ${beforeLabel(i.minutesBefore ?? 60)}`
+          : `Cancelled: ${i.title}`;
   const one = !!i.recurrence && !!i.occurrenceOnly;
   const what = i.recurrence
     ? one
@@ -63,9 +78,11 @@ export function guestEmail(kind: GuestEmailKind, i: GuestEmailInput) {
       ? `${i.organizerName} from ${i.organizationName} invited you to a ${i.recurrence ? 'recurring meeting' : 'meeting'}.`
       : kind === 'updated'
         ? `${i.organizerName} changed ${what}. Your calendar copy updates when you open the attached invite.`
-        : kind === 'cancelled'
-          ? `${i.organizerName} cancelled ${what}.${one ? ' The other meetings go ahead as planned.' : ''}`
-          : `${i.organizerName} removed you from ${what}, so your join link no longer works.`;
+        : kind === 'reminder'
+          ? `Your meeting with ${i.organizerName} from ${i.organizationName} starts in ${beforeLabel(i.minutesBefore ?? 60)}.`
+          : kind === 'cancelled'
+            ? `${i.organizerName} cancelled ${what}.${one ? ' The other meetings go ahead as planned.' : ''}`
+            : `${i.organizerName} removed you from ${what}, so your join link no longer works.`;
   const repeats = i.recurrence ? `Repeats: ${i.recurrence}` : null;
   const whenLabel = i.recurrence && !one && !cancelled ? `Next: ${when}` : when;
   const how =
@@ -79,6 +96,7 @@ export function guestEmail(kind: GuestEmailKind, i: GuestEmailInput) {
     i.title,
     whenLabel,
     ...(repeats ? [repeats] : []),
+    ...(i.place && !cancelled ? [i.place] : []),
     ...(i.agenda && !cancelled ? ['', i.agenda] : []),
     ...(cancelled ? [] : ['', `Join the meeting: ${i.url}`, '', how]),
     '',
@@ -104,9 +122,66 @@ export function guestEmail(kind: GuestEmailKind, i: GuestEmailInput) {
 <tr><td style="color:#111827;font-size:20px;font-weight:700;line-height:26px${cancelled ? ';text-decoration:line-through' : ''}">${esc(i.title)}</td></tr>
 <tr><td style="padding:6px 0 0;color:#374151;font-size:14px;line-height:21px">${esc(whenLabel)}</td></tr>
 ${repeats ? `<tr><td style="padding:2px 0 0;color:#374151;font-size:14px;line-height:21px">${esc(repeats)}</td></tr>` : ''}
+${i.place && !cancelled ? `<tr><td style="padding:2px 0 0;color:#374151;font-size:14px;line-height:21px;word-break:break-all">${esc(i.place)}</td></tr>` : ''}
 ${agenda}
 ${button}
 <tr><td style="padding:24px 0 0;color:#9ca3af;font-size:12px">Sent by ${esc(i.organizationName)}${i.poweredBy ? ` with ${esc(i.poweredBy)}` : ''}.</td></tr>
 </table></td></tr></table></body></html>`;
   return { subject, text, html };
+}
+
+/** The organizer's email about a booking from one of their booking links. */
+export function hostBookingEmail(
+  kind: 'booked' | 'moved' | 'cancelled',
+  i: {
+    hostName: string;
+    title: string;
+    agenda: string;
+    startsAt: Date;
+    endsAt: Date;
+    timeZone: string;
+    guests: string[];
+    place: string | null;
+    url: string;
+  },
+) {
+  const when = formatWhen(i.startsAt, i.endsAt, i.timeZone);
+  const subject =
+    kind === 'booked'
+      ? `New booking: ${i.title}`
+      : kind === 'moved'
+        ? `Booking moved: ${i.title}`
+        : `Booking cancelled: ${i.title}`;
+  const lead =
+    kind === 'booked'
+      ? 'Someone booked a meeting with you through your booking link. It is in your SampConnect calendar.'
+      : kind === 'moved'
+        ? 'Your client moved this meeting to a new time. Your calendar is up to date.'
+        : 'Your client cancelled this meeting. The time is free again on your booking link.';
+  const lines = [
+    `Hi ${i.hostName},`,
+    '',
+    lead,
+    '',
+    i.title,
+    when,
+    ...(i.place ? [i.place] : []),
+    ...(i.guests.length ? ['', `Guests: ${i.guests.join(', ')}`] : []),
+    ...(i.agenda && kind !== 'cancelled' ? ['', i.agenda] : []),
+    '',
+    `Open in SampConnect: ${i.url}`,
+  ];
+  const html = `<!doctype html><html><body style="margin:0;background:#f5f3ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;padding:28px">
+<tr><td style="color:#111827;font-size:15px">Hi ${esc(i.hostName)},</td></tr>
+<tr><td style="padding:8px 0 16px;color:#374151;font-size:15px;line-height:22px">${esc(lead)}</td></tr>
+<tr><td style="color:#111827;font-size:20px;font-weight:700${kind === 'cancelled' ? ';text-decoration:line-through' : ''}">${esc(i.title)}</td></tr>
+<tr><td style="padding:6px 0 0;color:#374151;font-size:14px">${esc(when)}</td></tr>
+${i.place ? `<tr><td style="padding:2px 0 0;color:#374151;font-size:14px;word-break:break-all">${esc(i.place)}</td></tr>` : ''}
+${i.guests.length ? `<tr><td style="padding:10px 0 0;color:#374151;font-size:14px">Guests: ${esc(i.guests.join(', '))}</td></tr>` : ''}
+${i.agenda && kind !== 'cancelled' ? `<tr><td style="padding:12px 0 0;color:#374151;font-size:14px;line-height:21px;white-space:pre-wrap">${esc(i.agenda)}</td></tr>` : ''}
+<tr><td style="padding:16px 0 0"><a href="${esc(i.url)}" style="display:inline-block;background:#7c3aed;color:#ffffff;text-decoration:none;font-weight:600;padding:11px 20px;border-radius:8px">Open in SampConnect</a></td></tr>
+</table></td></tr></table></body></html>`;
+  return { subject, text: lines.join('\n'), html };
 }
