@@ -249,9 +249,9 @@ export function CalendarScreen({
           size="sm"
           onClick={() => setBookingOpen(true)}
           disabled={!online}
-          aria-label="Booking links"
+          aria-label="Share my calendar"
         >
-          <Link2 /> <span className="hidden md:inline">Booking links</span>
+          <Link2 /> <span className="hidden md:inline">Share my calendar</span>
         </Button>
         <Button
           variant="ghost"

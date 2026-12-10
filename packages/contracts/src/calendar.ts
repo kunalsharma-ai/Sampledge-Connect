@@ -132,6 +132,9 @@ export const MeetingCalendarInfoSchema = z.object({
   followUpOf: z.string().nullable(),
   /** Shareable room link (the client's join link, or the in-app link). */
   joinUrl: z.string().nullable(),
+  /** Booked meetings: how it happens (video, audio, in person, another tool's link). */
+  format: z.enum(['video', 'audio', 'in_person', 'external']).optional(),
+  externalUrl: z.string().optional(),
 });
 export type MeetingCalendarInfo = z.infer<typeof MeetingCalendarInfoSchema>;
 

@@ -12,7 +12,16 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { DEFAULT_CALENDAR_CATEGORIES, type BookingPage } from '@sampledge/contracts';
+import {
+  BOOKING_FORMAT_LABELS,
+  BOOKING_FORMATS,
+  BOOKING_QUESTION_KEYS,
+  BOOKING_QUESTION_LABELS,
+  DEFAULT_BOOKING_QUESTIONS,
+  DEFAULT_CALENDAR_CATEGORIES,
+  type BookingFormat,
+  type BookingPage,
+} from '@sampledge/contracts';
 import {
   Avatar,
   Badge,
@@ -27,6 +36,7 @@ import {
 } from '@sampledge/ui';
 import { useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useMeetingsApi } from '@/lib/meetings';
+import { PersonalLinkPanel } from './calendar/share-calendar';
 import { avatarOf, avatarUrl, nameOf } from './helpers';
 
 const select =
@@ -60,16 +70,17 @@ interface Draft {
   location: string;
   color: string;
   requireConfirmation: boolean;
+  format: BookingFormat;
+  externalUrl: string;
+  maxPerWeek: number;
+  instructions: string;
 }
 
-const QUESTION_LABEL: Record<BookingPage['questions'][number]['key'], string> = {
-  company: 'Company',
-  phone: 'Phone number',
-  purpose: 'What the meeting is about',
-};
-const ALL_QUESTIONS = ['company', 'phone', 'purpose'] as const;
+const QUESTION_LABEL = BOOKING_QUESTION_LABELS;
+const ALL_QUESTIONS = BOOKING_QUESTION_KEYS;
 const LENGTHS = [15, 20, 30, 45, 60, 90, 120];
 const PAGE_COLOURS = [
+  '#7C3AED',
   '#6366F1',
   '#0EA5E9',
   '#14B8A6',
@@ -106,8 +117,12 @@ const fromPage = (p: BookingPage): Draft => ({
   cancelNoticeMinutes: p.cancelNoticeMinutes ?? 60,
   rescheduleNoticeMinutes: p.rescheduleNoticeMinutes ?? 60,
   location: p.location ?? '',
-  color: p.color ?? '#6366F1',
+  color: p.color ?? '#7C3AED',
   requireConfirmation: p.requireConfirmation ?? false,
+  format: p.format ?? p.media,
+  externalUrl: p.externalUrl ?? '',
+  maxPerWeek: p.maxPerWeek ?? 0,
+  instructions: p.instructions ?? '',
 });
 
 const shareText = (p: BookingPage) => `Pick a time that suits you for "${p.title}": ${p.url}`;
@@ -172,16 +187,16 @@ export function BookingPagesDialog({
       category: 'discovery',
       durationOptions: [],
       maxPerDay: 0,
-      questions: [
-        { key: 'company', required: true },
-        { key: 'phone', required: false },
-        { key: 'purpose', required: false },
-      ],
+      questions: DEFAULT_BOOKING_QUESTIONS,
       cancelNoticeMinutes: 60,
       rescheduleNoticeMinutes: 60,
       location: '',
-      color: '#6366F1',
+      color: '#7C3AED',
       requireConfirmation: false,
+      format: 'video',
+      externalUrl: '',
+      maxPerWeek: 0,
+      instructions: '',
     });
 
   const save = async () => {
@@ -223,9 +238,13 @@ export function BookingPagesDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title={
-          draft ? (draft.bookingPageId ? 'Edit booking page' : 'New booking page') : 'Booking pages'
+          draft
+            ? draft.bookingPageId
+              ? 'Edit meeting type'
+              : 'New meeting type'
+            : 'Share my calendar'
         }
-        description="Share a link and people outside your organization pick a time when you, or your team, are free."
+        description="Share a link and people outside your organization pick a time when you, or your team, are free. They never see your meetings."
         className="w-[min(640px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
         {draft ? (
@@ -483,16 +502,71 @@ export function BookingPagesDialog({
                   ))}
                 </select>
               </Field>
-              <Field label="Place (optional)" htmlFor="bp-loc">
-                <Input
-                  id="bp-loc"
-                  value={draft.location}
-                  maxLength={300}
-                  placeholder="Video call"
-                  onChange={(e) => set('location', e.target.value)}
-                />
+              <Field label="Bookings per week" htmlFor="bp-week">
+                <select
+                  id="bp-week"
+                  className={select}
+                  value={draft.maxPerWeek}
+                  onChange={(e) => set('maxPerWeek', Number(e.target.value))}
+                >
+                  {[0, 2, 3, 5, 8, 10, 15, 20, 30].map((n) => (
+                    <option key={n} value={n}>
+                      {n ? `At most ${n}` : 'No limit'}
+                    </option>
+                  ))}
+                </select>
               </Field>
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Meeting format" htmlFor="bp-format">
+                <select
+                  id="bp-format"
+                  className={select}
+                  value={draft.format}
+                  onChange={(e) => set('format', e.target.value as BookingFormat)}
+                >
+                  {BOOKING_FORMATS.map((f) => (
+                    <option key={f} value={f}>
+                      {BOOKING_FORMAT_LABELS[f]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {draft.format === 'external' ? (
+                <Field label="Meeting link" htmlFor="bp-ext">
+                  <Input
+                    id="bp-ext"
+                    value={draft.externalUrl}
+                    maxLength={500}
+                    placeholder="https://…"
+                    onChange={(e) => set('externalUrl', e.target.value)}
+                  />
+                </Field>
+              ) : (
+                <Field
+                  label={draft.format === 'in_person' ? 'Address' : 'Place (optional)'}
+                  htmlFor="bp-loc"
+                >
+                  <Input
+                    id="bp-loc"
+                    value={draft.location}
+                    maxLength={300}
+                    placeholder={draft.format === 'in_person' ? 'Office address' : 'Online'}
+                    onChange={(e) => set('location', e.target.value)}
+                  />
+                </Field>
+              )}
+            </div>
+            <Field label="Booking instructions (optional)" htmlFor="bp-instr">
+              <Textarea
+                id="bp-instr"
+                rows={2}
+                maxLength={1000}
+                value={draft.instructions}
+                placeholder="e.g. Please share the project brief before the call."
+                onChange={(e) => set('instructions', e.target.value)}
+              />
+            </Field>
 
             <div>
               <p className="text-label text-text">Lengths the client can choose</p>
@@ -529,7 +603,9 @@ export function BookingPagesDialog({
 
             <div>
               <p className="text-label text-text">Details to ask the client</p>
-              <p className="text-meta text-text-subtle">Name and email are always asked.</p>
+              <p className="text-meta text-text-subtle">
+                Name and email are always asked, and clients can always add comments.
+              </p>
               <ul className="mt-1.5 space-y-1.5">
                 {ALL_QUESTIONS.map((key) => {
                   const qn = draft.questions.find((x) => x.key === key);
@@ -594,7 +670,12 @@ export function BookingPagesDialog({
               <Button
                 onClick={() => void save()}
                 loading={saving}
-                disabled={!draft.title.trim() || (draft.slug.length > 0 && draft.slug.length < 3)}
+                disabled={
+                  !draft.title.trim() ||
+                  (draft.slug.length > 0 && draft.slug.length < 3) ||
+                  (draft.format === 'in_person' && !draft.location.trim()) ||
+                  (draft.format === 'external' && !/^https:\/\/\S+$/.test(draft.externalUrl))
+                }
               >
                 <Check /> Save
               </Button>
@@ -602,6 +683,8 @@ export function BookingPagesDialog({
           </div>
         ) : (
           <div className="space-y-3" data-testid="booking-pages">
+            <PersonalLinkPanel pages={pages} myName={nameOf(me, directory)} />
+            <p className="pt-1 text-label text-text">Meeting types and team links</p>
             {pages === null ? (
               <p className="text-meta text-text-subtle">Loading…</p>
             ) : pages.length === 0 ? (
@@ -713,7 +796,7 @@ export function BookingPagesDialog({
             {error ? <p className="text-meta text-danger">{error}</p> : null}
             <div className="flex justify-end">
               <Button onClick={startNew}>
-                <Plus /> New booking page
+                <Plus /> New meeting type
               </Button>
             </div>
           </div>

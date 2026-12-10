@@ -120,6 +120,7 @@ export const toCalendarInfo = (
   bookingPageId: c.bookingPageId ?? null,
   followUpOf: c.followUpOf ?? null,
   joinUrl,
+  ...(c.format ? { format: c.format, externalUrl: c.externalUrl ?? '' } : {}),
 });
 
 /** Options for meetings made by the system (a booking link, SampForce), not a person's request. */
