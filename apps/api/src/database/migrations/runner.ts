@@ -30,6 +30,7 @@ import { messageEditsMigration } from './060-message-edits.js';
 import { supportMigration } from './054-support.js';
 import { networkNotificationsMigration } from './062-network-notifications.js';
 import { privateProjectsMigration } from './061-private-projects.js';
+import { chatThemeImagesMigration } from './070-chat-theme-images.js';
 
 export interface Migration {
   id: string;
@@ -69,6 +70,7 @@ export const MIGRATIONS: Migration[] = [
   supportMigration,
   privateProjectsMigration,
   networkNotificationsMigration,
+  chatThemeImagesMigration,
 ];
 
 /**

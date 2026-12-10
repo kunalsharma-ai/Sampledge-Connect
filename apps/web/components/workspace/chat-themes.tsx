@@ -4,6 +4,7 @@ import { Check, MessageSquareText } from 'lucide-react';
 import {
   CHAT_THEMES,
   CHAT_THEME_CATEGORIES,
+  CHAT_THEME_CATEGORY_LABELS,
   customImagesAllowed,
   type ChatThemeCategory,
   type ChatThemeId,
@@ -12,19 +13,18 @@ import {
 import { Badge, Button, Card, cn, useTheme, useToast } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { chatThemeCss, useChatTheme } from '@/lib/chat-theme';
-import { ChatBackgroundControl } from './chat-background';
+import { openAppearanceStudio } from './appearance-studio';
+import { ChatSurface } from './appearance/controls';
+import { AppIcon } from './appearance/icon-section';
+import { useChatLook } from '@/lib/chat-theme';
+import { useAppearance } from '@/lib/appearance';
 import { FeatureHelp } from '../feature-help';
 
-const CATEGORY_LABEL: Record<ChatThemeCategory, string> = {
-  classic: 'Classic',
-  office: 'Office',
-  pattern: 'Patterns',
-  color: 'Colors',
-};
+const CATEGORY_LABEL = CHAT_THEME_CATEGORY_LABELS;
 
 /**
- * Settings card: pick how conversations look. Twenty professional chat themes on top of your app
- * theme; the choice follows you to every device. Owners and admins also set the organization
+ * Settings card: the way into Appearance & Personalisation (chat themes, app appearance, app
+ * icon), with a preview of your current look. Owners and admins also set the organization
  * default and can limit which themes people may pick.
  */
 export function ChatThemesCard() {
@@ -57,12 +57,12 @@ export function ChatThemesCard() {
         <MessageSquareText className="mt-0.5 size-5 text-accent" aria-hidden />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <h3 className="text-label text-text">Chat theme</h3>
+            <h3 className="text-label text-text">Appearance &amp; Personalisation</h3>
             <FeatureHelp id="chat-themes" size="sm" inDialog />
           </div>
           <p className="mt-0.5 text-meta text-text-subtle">
-            How your conversations look: background and your message bubbles. Works with your app
-            theme above and follows you to every device.
+            Chat themes and wallpapers, light and dark mode, colour schemes, text size, bubbles and
+            your app icon. Personal and synced to all your devices.
           </p>
         </div>
         {isAdmin ? (
@@ -147,56 +147,54 @@ export function ChatThemesCard() {
         </p>
       ) : null}
 
-      {managing ? null : (
-        <div className="mt-4">
-          <ChatBackgroundControl
-            slot="all"
-            heading="Your own picture"
-            hint="Use any picture from this device behind all your chats. You can edit it first."
-          />
-        </div>
-      )}
+      {managing ? null : <AppearanceEntry />}
 
-      <div role="tablist" aria-label="Theme categories" className="mt-4 flex flex-wrap gap-1.5">
-        {(['all', ...CHAT_THEME_CATEGORIES] as const).map((c) => (
-          <button
-            key={c}
-            role="tab"
-            aria-selected={tab === c}
-            onClick={() => setTab(c)}
-            className={cn(
-              'rounded-full border px-3 py-1 text-meta font-medium',
-              tab === c
-                ? 'border-accent bg-accent-soft text-text'
-                : 'border-border text-text-muted hover:bg-surface-raised hover:text-text',
-            )}
+      {managing ? (
+        <>
+          <div role="tablist" aria-label="Theme categories" className="mt-4 flex flex-wrap gap-1.5">
+            {(['all', ...CHAT_THEME_CATEGORIES] as const).map((c) => (
+              <button
+                key={c}
+                role="tab"
+                aria-selected={tab === c}
+                onClick={() => setTab(c)}
+                className={cn(
+                  'rounded-full border px-3 py-1 text-meta font-medium',
+                  tab === c
+                    ? 'border-accent bg-accent-soft text-text'
+                    : 'border-border text-text-muted hover:bg-surface-raised hover:text-text',
+                )}
+              >
+                {c === 'all' ? 'All' : CATEGORY_LABEL[c]}
+              </button>
+            ))}
+          </div>
+
+          <div
+            role={managing ? 'group' : 'radiogroup'}
+            aria-label={managing ? 'Themes people can choose' : 'Chat themes'}
+            className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
           >
-            {c === 'all' ? 'All' : CATEGORY_LABEL[c]}
-          </button>
-        ))}
-      </div>
-
-      <div
-        role={managing ? 'group' : 'radiogroup'}
-        aria-label={managing ? 'Themes people can choose' : 'Chat themes'}
-        className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
-      >
-        {shown.map((t) => {
-          const on = managing ? !draft.allowed || draft.allowed.includes(t.id) : effective === t.id;
-          return (
-            <ThemeTile
-              key={t.id}
-              id={t.id}
-              name={t.name}
-              description={t.description}
-              selected={on}
-              checkbox={managing}
-              isDefault={t.id === (managing ? draft.defaultThemeId : policy.defaultThemeId)}
-              onPick={() => pick(t.id)}
-            />
-          );
-        })}
-      </div>
+            {shown.map((t) => {
+              const on = managing
+                ? !draft.allowed || draft.allowed.includes(t.id)
+                : effective === t.id;
+              return (
+                <ThemeTile
+                  key={t.id}
+                  id={t.id}
+                  name={t.name}
+                  description={t.description}
+                  selected={on}
+                  checkbox={managing}
+                  isDefault={t.id === (managing ? draft.defaultThemeId : policy.defaultThemeId)}
+                  onPick={() => pick(t.id)}
+                />
+              );
+            })}
+          </div>
+        </>
+      ) : null}
     </Card>
   );
 }
@@ -263,5 +261,81 @@ function ThemeTile({
         <span className="block truncate text-meta text-text-subtle">{description}</span>
       </div>
     </button>
+  );
+}
+
+/** Previews of your chat theme, app look and icon, each opening its part of the studio. */
+function AppearanceEntry() {
+  const look = useChatLook(null);
+  const { appearance } = useAppearance();
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const card =
+    'group flex flex-col gap-2 rounded-xl border border-border p-2 text-left transition-[transform,border-color] hover:-translate-y-0.5 hover:border-accent';
+  return (
+    <div className="mt-4 grid gap-3 sm:grid-cols-3" data-testid="appearance-entry">
+      <button
+        type="button"
+        className={card}
+        onClick={() => openAppearanceStudio({ section: 'chat' })}
+        data-testid="open-chat-themes"
+      >
+        <ChatSurface look={look} className="h-24 rounded-lg" scale={0.1}>
+          <div className="flex flex-col gap-1 p-2">
+            <span className="w-3/4 rounded-md bg-bubble-other px-1.5 py-0.5 text-[10px] text-bubble-other-fg">
+              Hi! 👋
+            </span>
+            <span className="ml-auto w-1/2 rounded-md bg-bubble-own px-1.5 py-0.5 text-right text-[10px] text-bubble-own-fg">
+              Hello
+            </span>
+          </div>
+        </ChatSurface>
+        <span className="px-1 text-label text-text">Chat themes</span>
+        <span className="px-1 text-meta text-text-subtle">
+          {CHAT_THEMES.length}+ designs, colours, emoji, your photos
+        </span>
+      </button>
+      <button
+        type="button"
+        className={card}
+        onClick={() => openAppearanceStudio({ section: 'app' })}
+        data-testid="open-app-appearance"
+      >
+        <span
+          className="flex h-24 overflow-hidden rounded-lg border border-black/10"
+          style={{ background: c.bg }}
+          aria-hidden
+        >
+          <span className="w-1/4" style={{ background: c.surface }} />
+          <span className="flex flex-1 flex-col justify-end gap-1 p-2">
+            <span className="h-2 w-3/5 rounded" style={{ background: c.bubbleOther }} />
+            <span className="ml-auto h-2 w-1/2 rounded" style={{ background: c.accent }} />
+          </span>
+        </span>
+        <span className="px-1 text-label text-text">App appearance</span>
+        <span className="px-1 text-meta text-text-subtle">
+          {theme.name} ·{' '}
+          {appearance.schedule
+            ? 'Automatic'
+            : appearance.mode === 'system'
+              ? 'System'
+              : theme.mode === 'dark'
+                ? 'Dark'
+                : 'Light'}
+        </span>
+      </button>
+      <button
+        type="button"
+        className={card}
+        onClick={() => openAppearanceStudio({ section: 'icon' })}
+        data-testid="open-app-icon"
+      >
+        <span className="flex h-24 items-center justify-center rounded-lg bg-surface-sunken">
+          <AppIcon id={appearance.appIcon ?? 'original'} size={56} />
+        </span>
+        <span className="px-1 text-label text-text">App icon</span>
+        <span className="px-1 text-meta text-text-subtle">24 SampConnect icon styles</span>
+      </button>
+    </div>
   );
 }

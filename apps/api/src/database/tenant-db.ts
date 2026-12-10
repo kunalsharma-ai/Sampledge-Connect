@@ -210,6 +210,7 @@ export class TenantDb {
       user_avatars: c('user_avatars'),
       call_background_prefs: c('call_background_prefs'),
       call_background_images: c('call_background_images'),
+      chat_theme_images: c('chat_theme_images'),
       scheduled_messages: c('scheduled_messages'),
       ai_embeddings: c('ai_embeddings'),
       ai_index_state: c('ai_index_state'),

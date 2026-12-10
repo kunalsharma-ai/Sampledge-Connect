@@ -1,5 +1,5 @@
 import type { InboxChangedEvent } from './client-inbox.js';
-import type { ChatThemeId } from './chat-themes.js';
+import type { ChatThemeChoice } from './chat-themes.js';
 import type { Appearance } from './appearance.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
 import type { Call, CallRingingEvent } from './calls.js';
@@ -113,7 +113,11 @@ export interface ServerToClientEvents {
   /** Your recent searches changed (sent to all of your devices). */
   'search:recent': (e: { recent: string[] }) => void;
   /** You picked another chat theme (sent to all of your devices). null = organization default. */
-  'chat-theme:changed': (e: { themeId: ChatThemeId | null }) => void;
+  'chat-theme:changed': (e: {
+    themeId: ChatThemeChoice | null;
+    /** Set when per-chat themes, My themes or favourites changed too: refetch the state. */
+    refetch?: boolean;
+  }) => void;
   /** The person changed their app appearance (palette, light/dark) on another device. */
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
   /**

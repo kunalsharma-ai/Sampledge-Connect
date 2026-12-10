@@ -428,15 +428,9 @@ export function SettingsDialog({
         <ProfileCard />
         {themeLocked ? (
           <p className="mb-3 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-meta text-text-muted">
-            {branding?.organizationName ?? 'Your organization'} sets the theme for everyone.
+            {branding?.organizationName ?? 'Your organization'} sets the theme colours for everyone.
           </p>
         ) : null}
-        <div
-          className={themeLocked ? 'pointer-events-none opacity-60' : undefined}
-          aria-disabled={themeLocked || undefined}
-        >
-          <ThemePicker />
-        </div>
         <ChatThemesCard />
         <BrowserNotificationsCard />
         <StatusCard />

@@ -140,8 +140,14 @@ export interface UserDoc extends TenantOwned {
   } | null;
   /** Chosen chat theme (PUT /v1/me/chat-theme); absent = organization default. */
   chatTheme?: string | null;
-  /** App appearance from the header switcher, synced across devices. */
-  appearance?: { palette: string; mode: string } | null;
+  /** Personal per-chat themes, My themes and favourites (docs/chat-themes.md). */
+  chatThemes?: {
+    perChat?: Record<string, string>;
+    mine?: Record<string, unknown>[];
+    favourites?: string[];
+  } | null;
+  /** App appearance (header switcher and Settings → Appearance), synced across devices. */
+  appearance?: ({ palette: string; mode: string } & Record<string, unknown>) | null;
   /** Profile sections (work, education, skills, websites…): docs/profiles.md. */
   profileSections?: Record<string, unknown>;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
@@ -784,6 +790,15 @@ export interface CallBackgroundImageDoc extends TenantOwned {
   createdAt: Date;
 }
 
+/** A picture imported as a chat background (My themes). Served by its unguessable key. */
+export interface ChatThemeImageDoc extends TenantOwned {
+  userId: string;
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+  data: Buffer;
+  size: number;
+  createdAt: Date;
+}
+
 export interface BookmarkDoc extends TenantOwned {
   userId: string;
   messageId: string;
@@ -1034,6 +1049,7 @@ export interface TenantCollections {
   user_avatars: UserAvatarDoc;
   call_background_prefs: CallBackgroundPrefDoc;
   call_background_images: CallBackgroundImageDoc;
+  chat_theme_images: ChatThemeImageDoc;
   scheduled_messages: ScheduledMessageDoc;
   ai_embeddings: AiEmbeddingDoc;
   ai_index_state: AiIndexStateDoc;
