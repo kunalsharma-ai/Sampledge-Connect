@@ -1,0 +1,120 @@
+import { z } from 'zod';
+import type { ErrorCode } from './errors.js';
+
+/**
+ * Why a sign-in failed, in `error.details.reason` of the login answer (docs/auth.md).
+ * Clients show {@link loginErrorMessage}; they never guess from the HTTP status alone, so a
+ * network or server failure is never reported as a wrong password.
+ */
+export const LOGIN_FAILURE_REASONS = [
+  'wrong_password',
+  'account_not_found',
+  'workspace_not_found',
+  'account_deactivated',
+  'organization_suspended',
+  'verification_required',
+  'sso_required',
+  /** The password matched accounts in several workspaces: `details.workspaces` lists them. */
+  'choose_workspace',
+] as const;
+export type LoginFailureReason = (typeof LOGIN_FAILURE_REASONS)[number];
+
+/** One workspace in a `choose_workspace` answer (only sent after the password matched). */
+export const LoginWorkspaceChoiceSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  /** True for a personal SampConnect Network account. */
+  personal: z.boolean(),
+});
+export type LoginWorkspaceChoice = z.infer<typeof LoginWorkspaceChoiceSchema>;
+
+export interface LoginFailureDetails {
+  reason: LoginFailureReason;
+  workspaces?: LoginWorkspaceChoice[];
+}
+
+/** The `details.reason` of a failed sign-in, if the server sent one. */
+export function loginFailureReason(details: unknown): LoginFailureReason | null {
+  const r = (details as { reason?: unknown } | null | undefined)?.reason;
+  return typeof r === 'string' && (LOGIN_FAILURE_REASONS as readonly string[]).includes(r)
+    ? (r as LoginFailureReason)
+    : null;
+}
+
+/** The wording every client shows. One place, so web and mobile always say the same thing. */
+export const LOGIN_MESSAGES = {
+  wrong_password: 'The password you entered is incorrect.',
+  account_not_found: 'No account was found with these details.',
+  workspace_not_found: 'We couldn’t find that workspace. Check the name or leave it empty.',
+  account_deactivated: 'This account has been deactivated. Contact your organization’s admin.',
+  organization_suspended:
+    'This organization’s access to SampConnect is suspended. Contact SampConnect support.',
+  verification_required: 'Please complete your account verification.',
+  sso_required: 'This workspace uses single sign-on. Use the sign-on button instead.',
+  choose_workspace: 'Your account is in more than one workspace. Choose where to sign in.',
+  network: 'Unable to connect. Please check your internet connection.',
+  timeout: 'SampConnect is taking too long to answer. Please try again.',
+  server: 'Something went wrong. Please try again.',
+  rate_limited: 'Too many sign-in attempts. Wait a moment and try again.',
+  session_renewal: 'Your session needs to be renewed. Please sign in again.',
+} as const;
+
+/**
+ * What to tell the person after a failed sign-in. `status` 0 means the request never got an
+ * answer (offline, DNS, TLS); `timeout` that it was cut off waiting.
+ */
+export function loginErrorMessage(e: {
+  status?: number;
+  code?: ErrorCode | string | null;
+  message?: string | null;
+  details?: unknown;
+  timeout?: boolean;
+}): string {
+  if (e.timeout) return LOGIN_MESSAGES.timeout;
+  if (e.status === 0 || e.code === 'NETWORK') return LOGIN_MESSAGES.network;
+  const reason = loginFailureReason(e.details);
+  if (reason) return LOGIN_MESSAGES[reason];
+  switch (e.code) {
+    case 'RATE_LIMITED':
+      return LOGIN_MESSAGES.rate_limited;
+    case 'VALIDATION_FAILED':
+      // Our own wording ("Choose a password different…") is worth showing as is.
+      return e.message && e.message !== 'Request validation failed'
+        ? e.message
+        : 'Check the details you entered and try again.';
+    case 'FORBIDDEN':
+      return e.message || LOGIN_MESSAGES.server;
+    case 'UNAUTHENTICATED':
+    case 'SESSION_EXPIRED':
+      // An older server without reasons: its message is the best we have.
+      return e.message || LOGIN_MESSAGES.wrong_password;
+    default:
+      return LOGIN_MESSAGES.server;
+  }
+}
+
+/** How many days of not using SampConnect before a device must sign in again. */
+export const SESSION_IDLE_DAYS = [30, 90, 180, 365] as const;
+/** Fixed limit on a device session however much it is used (null: none). */
+export const SESSION_MAX_AGE_DAYS = [30, 90, 180, 365] as const;
+
+/**
+ * Organization sign-in session policy (Administration › Devices). Stored in the database, never
+ * in env. Sessions renew silently while used; nothing here makes a token permanent: access
+ * tokens still last minutes and refresh tokens rotate on every use.
+ */
+export const SessionPolicySchema = z.object({
+  idleDays: z
+    .number()
+    .int()
+    .refine((n) => (SESSION_IDLE_DAYS as readonly number[]).includes(n), 'Unsupported value'),
+  maxAgeDays: z
+    .number()
+    .int()
+    .refine((n) => (SESSION_MAX_AGE_DAYS as readonly number[]).includes(n), 'Unsupported value')
+    .nullable(),
+});
+export type SessionPolicy = z.infer<typeof SessionPolicySchema>;
+
+/** Default: stay signed in while you use SampConnect at least once a year, no fixed limit. */
+export const DEFAULT_SESSION_POLICY: SessionPolicy = { idleDays: 365, maxAgeDays: null };

@@ -30,7 +30,8 @@ export default function AppPage() {
     <>
       {auth.expired ? (
         <div className="fixed inset-x-0 top-0 z-[70] flex items-center justify-center gap-3 border-b border-warning/30 bg-surface px-4 py-2 text-label font-normal text-warning shadow-md">
-          Your session expired. Messages you write are still saved on this device.
+          Your session needs to be renewed. Please sign in again. Messages you write are still saved
+          on this device.
           <Button size="sm" variant="secondary" onClick={() => router.push('/login')}>
             Sign in again
           </Button>
