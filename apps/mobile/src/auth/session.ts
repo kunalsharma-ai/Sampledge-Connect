@@ -225,6 +225,11 @@ export class SessionManager {
     await this.finishSignIn(base, s);
   }
 
+  /** Social sign-in (docs/social-login.md): the server already issued this session. */
+  async signInWithSession(serverUrl: string, s: Session): Promise<void> {
+    await this.finishSignIn(normaliseUrl(serverUrl), s);
+  }
+
   /** Creates a free personal SampConnect Network account and signs in with it. */
   async signUpPersonal(
     serverUrl: string,

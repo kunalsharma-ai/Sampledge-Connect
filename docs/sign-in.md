@@ -1,5 +1,8 @@
 # Sign-in security
 
+Social sign-in (Google, LinkedIn, Facebook, X, Apple, Microsoft… through the platform's own
+OIDC server) is described in [social-login.md](social-login.md).
+
 ## Password sign-in
 
 `POST /v1/auth/login { tenantSlug?, email, password, device }`.

@@ -122,6 +122,7 @@ export class PasswordResetService {
         $set: {
           passwordHash: await argon2.hash(req.newPassword, ARGON2_OPTIONS),
           mustChangePassword: false,
+          passwordUnset: false,
           passwordChangedAt: new Date(),
         },
       },

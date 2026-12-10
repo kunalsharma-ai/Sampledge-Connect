@@ -17,6 +17,9 @@ import type {
   PlatformAdminDoc,
   PlatformAuditDoc,
   PlatformSettingDoc,
+  SocialAuthEventDoc,
+  SocialIdentityDoc,
+  SocialPrefsDoc,
   TenantCollections,
   TenantDoc,
 } from './documents.js';
@@ -164,6 +167,21 @@ export class TenantDb {
   /** The underlying database, for the cross-organization console totals and the erase job. */
   get platformSettings(): Collection<PlatformSettingDoc> {
     return this.db.collection<PlatformSettingDoc>('platform_settings');
+  }
+
+  /** Global: social sign-in identities (issuer + subject → account). Only auth code uses this. */
+  get socialIdentities(): Collection<SocialIdentityDoc> {
+    return this.db.collection<SocialIdentityDoc>('social_identities');
+  }
+
+  /** Global: social sign-in attempts (kept 180 days). */
+  get socialAuthEvents(): Collection<SocialAuthEventDoc> {
+    return this.db.collection<SocialAuthEventDoc>('social_auth_events');
+  }
+
+  /** Global: super admin display choices for social sign-in. */
+  get socialPrefs(): Collection<SocialPrefsDoc> {
+    return this.db.collection<SocialPrefsDoc>('social_prefs');
   }
 
   get raw(): Db {

@@ -37,6 +37,15 @@ const PUBLIC = new Set([
   'POST /v1/auth/sso/exchange',
   'GET /v1/auth/sso/:slug',
   'GET /v1/auth/sso/:slug/start',
+  // Social sign-in through the platform OIDC server (docs/social-login.md).
+  'GET /v1/auth/social/providers',
+  'GET /v1/auth/social/start',
+  'GET /v1/auth/social/callback',
+  'POST /v1/auth/social/exchange',
+  'POST /v1/auth/social/choose',
+  'POST /v1/auth/social/email-code',
+  'POST /v1/auth/social/register',
+  'GET /v1/auth/social/logout-url',
   'GET /v1/billing/plans', // marketing page pricing
   'POST /v1/billing/stripe/webhook', // Stripe signature
   'GET /v1/branding/public/:slug', // sign-in page branding

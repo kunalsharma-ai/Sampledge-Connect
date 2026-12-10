@@ -11,6 +11,7 @@ import {
   type Session,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
+import { endSocialProviderSession } from './social';
 import { API_URL } from './config';
 import {
   clearSession,
@@ -65,6 +66,8 @@ interface AuthContextValue {
   verifyMfa(challengeId: string, code: string): Promise<void>;
   /** Finishes single sign-on with the one-time code from `#sso=`. */
   completeSso(code: string): Promise<void>;
+  /** Signs in with a session the server already issued (social sign-in, docs/social-login.md). */
+  adoptSession(s: Session): Promise<void>;
   register(input: Omit<RegisterTenantRequest, 'device'>): Promise<void>;
   /** Free personal SampConnect Network account. */
   signupPersonal(input: Omit<NetworkSignupRequest, 'device'>): Promise<void>;
@@ -315,6 +318,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [adopt],
   );
 
+  const adoptSession = React.useCallback((s: Session) => adopt(s), [adopt]);
+
   const register = React.useCallback(
     async (input: Omit<RegisterTenantRequest, 'device'>) => {
       const s = await apiRequest<Session>('POST', '/v1/auth/register', {
@@ -348,6 +353,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLinked(null);
     setExpired(false);
     setStatus('signed-out');
+    await endSocialProviderSession();
   }, []);
 
   const session = activeSlot === 'network' ? linked : primary;
@@ -367,6 +373,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       verifyMfa,
       completeSso,
+      adoptSession,
       register,
       signupPersonal,
       logout,
@@ -386,6 +393,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       verifyMfa,
       completeSso,
+      adoptSession,
       register,
       signupPersonal,
       logout,
