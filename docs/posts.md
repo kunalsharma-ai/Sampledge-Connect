@@ -120,7 +120,7 @@ Deleting the post removes the story. Not allowed with _Only me_ or on quote post
 
 My content → _Calendar_ (web) and the calendar button in My content (phone): a month view of
 published, scheduled, draft and failed posts from `GET calendar`. Drag a scheduled post or draft
-to another day on the web (or _Move_ on the phone) to reschedule it, keeping its time of day.
+to another day on the web (or _Move_ on the phone) to reschedule it. A scheduled post keeps its time of day; a draft is scheduled for 9:00.
 "+" on a day (web) or _Plan a post_ (phone) opens the studio with that date pre-set.
 
 ## Feed layouts and profile tabs
