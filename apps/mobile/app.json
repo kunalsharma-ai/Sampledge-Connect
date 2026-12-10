@@ -29,6 +29,12 @@
     "plugins": [
       "expo-router",
       [
+        "expo-notifications",
+        {
+          "sounds": ["./assets/sounds/sampconnect_ring.wav"]
+        }
+      ],
+      [
         "expo-sqlite",
         {
           "useSQLCipher": true

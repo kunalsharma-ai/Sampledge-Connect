@@ -121,6 +121,9 @@ import {
   type SyncResponse,
   type GreetingPolicy,
   type GreetingPolicyState,
+  type CallSoundPrefs,
+  type CallServerDiagnostics,
+  type CallDiagnosticSession,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -268,6 +271,12 @@ export interface ApiTransport {
   uploadCallBackground(localUri: string, name?: string): Promise<CallBackgroundState>;
   removeCallBackgroundImage(imageId?: string): Promise<CallBackgroundState>;
   setCallAppearance(appearance: CallAppearance): Promise<CallBackgroundState>;
+  /** My ringtones and call sound settings (same on every device). */
+  getCallSounds(): Promise<CallSoundPrefs>;
+  setCallSounds(prefs: CallSoundPrefs): Promise<CallSoundPrefs>;
+  /** "Test calls": the server's checks, and a private test room on the call server. */
+  callDiagnostics(): Promise<CallServerDiagnostics>;
+  callDiagnosticSession(): Promise<CallDiagnosticSession>;
   addOrganizationCallBackground(localUri: string, name?: string): Promise<CallBackgroundState>;
   removeOrganizationCallBackground(imageId: string): Promise<CallBackgroundState>;
   /** Owners and admins: the organization default and whether the company background is required. */
@@ -775,6 +784,22 @@ export class HttpTransport implements ApiTransport {
         : '/v1/me/call-background/image',
       undefined,
     ).then((s) => this.withBackgroundUrl(s));
+  }
+
+  getCallSounds(): Promise<CallSoundPrefs> {
+    return this.request('GET', '/v1/me/call-sounds', undefined);
+  }
+
+  setCallSounds(prefs: CallSoundPrefs): Promise<CallSoundPrefs> {
+    return this.request('PUT', '/v1/me/call-sounds', prefs);
+  }
+
+  callDiagnostics(): Promise<CallServerDiagnostics> {
+    return this.request('GET', '/v1/me/call-diagnostics', undefined);
+  }
+
+  callDiagnosticSession(): Promise<CallDiagnosticSession> {
+    return this.request('POST', '/v1/me/call-diagnostics/session', undefined);
   }
 
   setCallAppearance(appearance: CallAppearance): Promise<CallBackgroundState> {
@@ -1697,6 +1722,10 @@ export class NoServerTransport implements ApiTransport {
   uploadCallBackground = async (): Promise<CallBackgroundState> => this.fail();
   removeCallBackgroundImage = async (): Promise<CallBackgroundState> => this.fail();
   setCallAppearance = async (): Promise<CallBackgroundState> => this.fail();
+  getCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
+  setCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
+  callDiagnostics = async (): Promise<CallServerDiagnostics> => this.fail();
+  callDiagnosticSession = async (): Promise<CallDiagnosticSession> => this.fail();
   addOrganizationCallBackground = async (): Promise<CallBackgroundState> => this.fail();
   removeOrganizationCallBackground = async (): Promise<CallBackgroundState> => this.fail();
   setCallBackgroundPolicy = async (): Promise<CallBackgroundState> => this.fail();

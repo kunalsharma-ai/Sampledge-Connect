@@ -10,6 +10,7 @@ import {
 } from 'livekit-client';
 import {
   JITSI_PRESENCE_EVERY_SECONDS,
+  explainCallConnectFailure,
   type Call,
   type CallJoin,
   type CallJoinResponse,
@@ -100,23 +101,14 @@ function messageOf(e: unknown): string {
   return 'Something went wrong with the call.';
 }
 
-/**
- * Turns a failed call connection into what went wrong and where to look, instead of a
- * generic "couldn't connect". The two stages fail differently: signalling (the WebSocket to
- * /rtc through the site's proxy) and media (UDP/TCP straight to the call server's ports).
- */
+/** Why a call couldn't connect, in plain words (shared with the phone app). */
 export function explainConnectFailure(e: unknown, url: string): string {
-  const msg = (e instanceof Error ? e.message : String(e)).toLowerCase();
-  const test = ' Settings → Calls and ringtones → Test calls shows exactly what is wrong.';
-  if (typeof location !== 'undefined' && location.protocol === 'https:' && url.startsWith('ws:'))
-    return `The call server address (${url}) isn't secure, so the browser blocked it. An admin needs to use wss:// in Integrations → Calls.${test}`;
-  if (msg.includes('pc connection') || msg.includes('ice') || msg.includes('peer connection'))
-    return `Connected to the call server, but the audio and video couldn't get through. The server's call ports (UDP 7882, TCP 7881, UDP 3478 and UDP 30000–30100) are probably closed in its firewall, or node_ip in environment/livekit.env isn't the server's public IP.${test}`;
-  if (msg.includes('401') || msg.includes('unauthorized') || msg.includes('invalid token') || msg.includes('permission'))
-    return `The call server refused the sign-in for this call. Its key and secret don't match the API's (environment/livekit.env and Integrations → Calls).${test}`;
-  if (msg.includes('signal') || msg.includes('websocket') || msg.includes('failed to fetch'))
-    return `Couldn't open the call connection at ${url}. The site's proxy may not pass WebSockets to /rtc (turn on Websockets Support in Nginx Proxy Manager), or the call server isn't running.${test}`;
-  return `Couldn't connect the call (${e instanceof Error ? e.message : 'unknown error'}).${test}`;
+  return explainCallConnectFailure(
+    e instanceof Error ? e.message : String(e),
+    url,
+    typeof location !== 'undefined' && location.protocol === 'https:',
+    'Settings → Calls and ringtones → Test calls',
+  );
 }
 
 /**
@@ -400,10 +392,13 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (!incoming) return;
     const ms = Date.parse(incoming.expiresAt) - Date.now();
-    const t = setTimeout(() => {
-      setMissed(incoming);
-      setIncoming(null);
-    }, Math.max(0, ms));
+    const t = setTimeout(
+      () => {
+        setMissed(incoming);
+        setIncoming(null);
+      },
+      Math.max(0, ms),
+    );
     return () => clearTimeout(t);
   }, [incoming]);
 

@@ -29,8 +29,13 @@ interface Route {
 
 /** The address and transport the browser actually uses to reach the call server. */
 async function selectedRoute(room: Room): Promise<Route | null> {
-  const pcm = (room as unknown as { engine?: { pcManager?: Record<string, { getStats?: () => Promise<RTCStatsReport> | undefined }> } })
-    .engine?.pcManager;
+  const pcm = (
+    room as unknown as {
+      engine?: {
+        pcManager?: Record<string, { getStats?: () => Promise<RTCStatsReport> | undefined }>;
+      };
+    }
+  ).engine?.pcManager;
   for (const t of ['publisher', 'subscriber']) {
     const stats = await pcm?.[t]?.getStats?.();
     if (!stats) continue;
@@ -38,10 +43,12 @@ async function selectedRoute(room: Room): Promise<Route | null> {
     const pairs = new Map<string, RTCIceCandidatePairStats>();
     const remotes = new Map<string, Record<string, unknown>>();
     stats.forEach((v: Record<string, unknown>) => {
-      if (v.type === 'transport' && v.selectedCandidatePairId) pairId = String(v.selectedCandidatePairId);
+      if (v.type === 'transport' && v.selectedCandidatePairId)
+        pairId = String(v.selectedCandidatePairId);
       if (v.type === 'candidate-pair') {
         pairs.set(String(v.id), v as unknown as RTCIceCandidatePairStats);
-        if (!pairId && (v.selected || v.nominated) && v.state === 'succeeded') pairId = String(v.id);
+        if (!pairId && (v.selected || v.nominated) && v.state === 'succeeded')
+          pairId = String(v.id);
       }
       if (v.type === 'remote-candidate') remotes.set(String(v.id), v);
     });
@@ -97,8 +104,11 @@ export async function runCallTest(token: string | null, update: Update): Promise
   step('server-checks', 'Server setup');
   let server: CallServerDiagnostics | null = null;
   try {
-    server = await apiRequest<CallServerDiagnostics>('GET', '/v1/call-diagnostics', { token });
-    checks.splice(checks.findIndex((c) => c.id === 'server-checks'), 1);
+    server = await apiRequest<CallServerDiagnostics>('GET', '/v1/me/call-diagnostics', { token });
+    checks.splice(
+      checks.findIndex((c) => c.id === 'server-checks'),
+      1,
+    );
     for (const c of server.checks) set(c);
   } catch (e) {
     set({
@@ -124,7 +134,12 @@ export async function runCallTest(token: string | null, update: Update): Promise
     } catch {
       camera = 'works; the camera isn’t available (voice calls are fine)';
     }
-    set({ id: 'devices', label: 'Microphone and camera', status: 'ok', detail: `The microphone ${camera}.` });
+    set({
+      id: 'devices',
+      label: 'Microphone and camera',
+      status: 'ok',
+      detail: `The microphone ${camera}.`,
+    });
   } catch (e) {
     const name = (e as Error).name;
     set({
@@ -163,7 +178,7 @@ export async function runCallTest(token: string | null, update: Update): Promise
   step('signalling', 'Call signalling from this device');
   let session: CallDiagnosticSession;
   try {
-    session = await apiRequest<CallDiagnosticSession>('POST', '/v1/call-diagnostics/session', {
+    session = await apiRequest<CallDiagnosticSession>('POST', '/v1/me/call-diagnostics/session', {
       token,
     });
   } catch (e) {
@@ -254,7 +269,12 @@ export async function runCallTest(token: string | null, update: Update): Promise
     try {
       await first.room.localParticipant.setMicrophoneEnabled(true);
       await new Promise((r) => setTimeout(r, 1500));
-      set({ id: 'publish', label: 'Sending your audio', status: 'ok', detail: 'Your microphone reached the call server.' });
+      set({
+        id: 'publish',
+        label: 'Sending your audio',
+        status: 'ok',
+        detail: 'Your microphone reached the call server.',
+      });
     } catch (e) {
       set({
         id: 'publish',
@@ -276,7 +296,8 @@ export async function runCallTest(token: string | null, update: Update): Promise
           id: 'relay',
           label: 'Relay for strict networks (TURN)',
           status: first.error ? 'fail' : 'warn',
-          detail: 'The relay didn’t connect. People on hotel, office or mobile networks that block direct connections may not be able to call.',
+          detail:
+            'The relay didn’t connect. People on hotel, office or mobile networks that block direct connections may not be able to call.',
           fix: 'Open UDP 3478 and UDP 30000-30100 in the server and cloud firewalls; turn.enabled must be true in environment/livekit.env.',
         }
       : {

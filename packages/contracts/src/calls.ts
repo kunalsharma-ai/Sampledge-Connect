@@ -247,7 +247,6 @@ export function formatCallDuration(seconds: number): string {
   return `${s}s`;
 }
 
-
 /**
  * Call diagnostics: GET /v1/calls/diagnostics (server-side checks; admins also see addresses)
  * and POST /v1/calls/diagnostics/session (a short-lived private test room on the call server,
@@ -282,3 +281,32 @@ export const CallDiagnosticSessionSchema = z.object({
   expiresAt: z.string().datetime(),
 });
 export type CallDiagnosticSession = z.infer<typeof CallDiagnosticSessionSchema>;
+
+/**
+ * Turns a failed call connection into what went wrong and where to look, instead of a
+ * generic "couldn't connect". Signalling (the WebSocket to /rtc through the site's proxy) and
+ * media (UDP/TCP straight to the call server's ports) fail differently.
+ */
+export function explainCallConnectFailure(
+  message: string,
+  url: string,
+  pageIsHttps: boolean,
+  testPath: string,
+): string {
+  const msg = message.toLowerCase();
+  const test = ` ${testPath} shows exactly what is wrong.`;
+  if (pageIsHttps && url.startsWith('ws:'))
+    return `The call server address (${url}) isn't secure, so it was blocked. An admin needs to use wss:// in Integrations → Calls.${test}`;
+  if (msg.includes('pc connection') || msg.includes('ice') || msg.includes('peer connection'))
+    return `Connected to the call server, but audio and video couldn't get through. The server's call ports (UDP 7882, TCP 7881, UDP 3478 and UDP 30000-30100) are probably closed in its firewall, or node_ip in environment/livekit.env isn't the server's public IP.${test}`;
+  if (
+    msg.includes('401') ||
+    msg.includes('unauthorized') ||
+    msg.includes('invalid token') ||
+    msg.includes('permission')
+  )
+    return `The call server refused the sign-in for this call: its key and secret don't match the API's (environment/livekit.env and Integrations → Calls).${test}`;
+  if (msg.includes('signal') || msg.includes('websocket') || msg.includes('failed to fetch'))
+    return `Couldn't open the call connection at ${url}. The site's proxy may not pass WebSockets to /rtc (switch on Websockets Support in Nginx Proxy Manager), or the call server isn't running.${test}`;
+  return `Couldn't connect the call (${message || 'unknown error'}).${test}`;
+}

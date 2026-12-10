@@ -161,7 +161,12 @@ export function IncomingCall({
                         style={{ borderColor: pal.ring, width: 168, height: 168 }}
                         initial={{ scale: 1, opacity: 0.7 }}
                         animate={{ scale: 2.1, opacity: 0 }}
-                        transition={{ duration: 2.4, repeat: Infinity, delay: i * 0.8, ease: 'easeOut' }}
+                        transition={{
+                          duration: 2.4,
+                          repeat: Infinity,
+                          delay: i * 0.8,
+                          ease: 'easeOut',
+                        }}
                       />
                     ))
                   : null}
@@ -169,7 +174,9 @@ export function IncomingCall({
                   animate={reduce ? undefined : { scale: [1, 1.04, 1] }}
                   transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
                   className="relative size-[168px] overflow-hidden rounded-full p-[5px]"
-                  style={{ background: `conic-gradient(from 0deg, ${pal.a}, ${pal.b}, #F5B83D, ${pal.a})` }}
+                  style={{
+                    background: `conic-gradient(from 0deg, ${pal.a}, ${pal.b}, #F5B83D, ${pal.a})`,
+                  }}
                 >
                   <div className="size-full overflow-hidden rounded-full bg-[#0B1020]">
                     {photo ? (
@@ -191,7 +198,11 @@ export function IncomingCall({
                   animate={reduce ? undefined : { y: [0, -3, 0] }}
                   transition={{ duration: 1, repeat: Infinity }}
                 >
-                  {ring.media === 'video' ? <Video className="size-5" /> : <Phone className="size-5" />}
+                  {ring.media === 'video' ? (
+                    <Video className="size-5" />
+                  ) : (
+                    <Phone className="size-5" />
+                  )}
                 </motion.span>
               </div>
               <p className="flex items-center gap-1.5 text-label uppercase tracking-[0.18em] text-white/70">
@@ -248,7 +259,11 @@ export function IncomingCall({
                   reduce={!!reduce}
                   autoFocus
                 >
-                  {ring.media === 'video' ? <Video className="size-8" /> : <PhoneCall className="size-8" />}
+                  {ring.media === 'video' ? (
+                    <Video className="size-8" />
+                  ) : (
+                    <PhoneCall className="size-8" />
+                  )}
                 </RoundAction>
               </div>
               {tone || silenced === callId ? (
@@ -284,7 +299,10 @@ export function IncomingCall({
             className="fixed right-4 top-4 z-[90] w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-2xl text-white shadow-2xl"
             style={{ background: `linear-gradient(135deg, ${pal.c}, #0B1020)` }}
           >
-            <button className="flex w-full items-center gap-3 p-4 text-left" onClick={() => setCompact(false)}>
+            <button
+              className="flex w-full items-center gap-3 p-4 text-left"
+              onClick={() => setCompact(false)}
+            >
               <span className="relative">
                 <span
                   className="absolute -inset-1 animate-ping rounded-full motion-reduce:animate-none"
@@ -435,6 +453,10 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
             tag: `call-${callId}`,
             requireInteraction: true,
             icon: '/icon.svg',
+            actions: [
+              { action: 'answer', title: 'Answer' },
+              { action: 'decline', title: 'Decline' },
+            ],
             data: { url: `/app?call=${callId}` },
           } as NotificationOptions);
           return;
@@ -469,13 +491,16 @@ function MissedCallNotice({ directory }: { directory: Map<string, DirectoryEntry
   const id = m?.call.callId;
   React.useEffect(() => {
     if (!id) return;
-    if (prefs.missed !== 'none' && !prefs.muteIncoming && !m?.quiet) playOnce(prefs.missed, prefs.volume);
+    if (prefs.missed !== 'none' && !prefs.muteIncoming && !m?.quiet)
+      playOnce(prefs.missed, prefs.volume);
     const t = setTimeout(() => calls.clearMissed(), 30_000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   if (!m) return null;
-  const who = directory.has(m.callerId) ? nameOf(m.callerId, directory) : (m.caller?.name ?? 'Someone');
+  const who = directory.has(m.callerId)
+    ? nameOf(m.callerId, directory)
+    : (m.caller?.name ?? 'Someone');
   return (
     <div
       role="status"
@@ -486,7 +511,9 @@ function MissedCallNotice({ directory }: { directory: Map<string, DirectoryEntry
         <PhoneMissed className="size-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-label text-text">Missed {m.media === 'video' ? 'video' : 'voice'} call</p>
+        <p className="text-label text-text">
+          Missed {m.media === 'video' ? 'video' : 'voice'} call
+        </p>
         <p className="truncate text-meta text-text-muted">{who}</p>
       </div>
       <Button

@@ -36,8 +36,14 @@ export function liveKitFromValues(v: IntegrationValues): LiveKitSettings | null 
  * "/rtc/rtc" and never connect. Normalise those instead of failing every call.
  */
 export function normalizeRtcUrl(raw: string): string {
-  let u = raw.trim().replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
-  u = u.replace(/\/+$/, '').replace(/\/rtc$/i, '').replace(/\/+$/, '');
+  let u = raw
+    .trim()
+    .replace(/^https:/i, 'wss:')
+    .replace(/^http:/i, 'ws:');
+  u = u
+    .replace(/\/+$/, '')
+    .replace(/\/rtc$/i, '')
+    .replace(/\/+$/, '');
   return u;
 }
 

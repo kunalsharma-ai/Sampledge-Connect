@@ -24,14 +24,14 @@ export class CallSettingsController {
   ) {}
 
   /** Server-side checks of the call setup, each with what to fix (fixes for admins only). */
-  @Get('call-diagnostics')
+  @Get('me/call-diagnostics')
   @UseGuards(AuthGuard)
   run(@Ctx() ctx: TenantContext) {
     return this.diagnostics.run(ctx);
   }
 
   /** A private 5-minute test room so this device can check its own connection to calls. */
-  @Post('call-diagnostics/session')
+  @Post('me/call-diagnostics/session')
   @UseGuards(AuthGuard)
   @HttpCode(200)
   session(@Ctx() ctx: TenantContext) {

@@ -24,6 +24,8 @@ export interface CallsState {
   live: Record<string, Call>;
   /** A call ringing for you right now. */
   incoming: CallRingingEvent | null;
+  /** A call that rang here and nobody answered (for the "Missed call" notice). */
+  missed?: CallRingingEvent | null;
   current: CurrentCall | null;
   /** Why the last call action failed, for the UI to show once. */
   error: string | null;
@@ -148,7 +150,10 @@ export class CallController {
   }
 
   /** A push for a ringing call was opened: ring here if it is still ringing for you. */
-  async openFromPush(callId: string): Promise<void> {
+  async openFromPush(
+    callId: string,
+    extra: Pick<CallRingingEvent, 'kind' | 'group'> = {},
+  ): Promise<void> {
     try {
       const call = await this.api.getCall(callId);
       const me = call.participants.find((p) => p.userId === this.selfId);
@@ -159,6 +164,7 @@ export class CallController {
           conversationId: call.conversationId,
           media: call.media,
           expiresAt: new Date(this.now() + 30_000).toISOString(),
+          ...extra,
         });
       else this.applyCall(call);
     } catch {
@@ -236,7 +242,8 @@ export class CallController {
     if (inc && inc.call.callId === call.callId) {
       const me = call.participants.find((p) => p.userId === this.selfId);
       // Answered on another device, declined, missed, or the call ended: stop ringing here.
-      if (call.status !== 'live' || me?.state !== 'ringing') this.clearRing();
+      if (call.status !== 'live' || me?.state !== 'ringing')
+        this.clearRing(me?.state === 'missed' || me?.state === 'ringing');
     }
   }
 
@@ -249,13 +256,19 @@ export class CallController {
       incoming: e,
       live: { ...this._state.live, [e.conversationId]: e.call },
     });
-    this.ringTimer = setTimeout(() => this.clearRing(), ms);
+    this.ringTimer = setTimeout(() => this.clearRing(true), ms);
   }
 
-  private clearRing(): void {
+  /** Stops ringing; `missed` when it rang out unanswered (shows the missed-call notice). */
+  private clearRing(missed = false): void {
     if (this.ringTimer) clearTimeout(this.ringTimer);
     this.ringTimer = null;
-    if (this._state.incoming) this.patch({ incoming: null });
+    const inc = this._state.incoming;
+    if (inc) this.patch(missed ? { incoming: null, missed: inc } : { incoming: null });
+  }
+
+  dismissMissed(): void {
+    if (this._state.missed) this.patch({ missed: null });
   }
 
   private async enter(

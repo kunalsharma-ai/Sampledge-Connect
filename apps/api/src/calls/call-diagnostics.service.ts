@@ -47,8 +47,7 @@ export class CallDiagnosticsService {
     const lk = lkRow?.enabled ? liveKitFromValues(lkRow.values) : null;
     const jitsiRow = await this.settings.get(ctx.tenantId, 'jitsi');
     const jitsi = jitsiRow?.enabled ? jitsiFromValues(jitsiRow.values) : null;
-    const source =
-      lkRow?.source === 'tenant' ? 'organization' : (lkRow?.source ?? null);
+    const source = lkRow?.source === 'tenant' ? 'organization' : (lkRow?.source ?? null);
 
     if (!engine) {
       add({
@@ -109,7 +108,9 @@ export class CallDiagnosticsService {
           problems.push(
             `it is on another address (${pub.host}) than the app (${site.host}); the web app only connects there when it was built with NEXT_PUBLIC_RTC_URL=${pub.origin}`,
           );
-          fixes.push(`use wss://${site.host} (the gateway serves /rtc), or rebuild the web image with NEXT_PUBLIC_RTC_URL`);
+          fixes.push(
+            `use wss://${site.host} (the gateway serves /rtc), or rebuild the web image with NEXT_PUBLIC_RTC_URL`,
+          );
         }
         add(
           problems.length
@@ -124,7 +125,9 @@ export class CallDiagnosticsService {
                 id: 'address',
                 label: 'Call address',
                 status: 'ok',
-                detail: admin ? `Apps connect to ${lk.publicUrl}.` : 'The call address looks right.',
+                detail: admin
+                  ? `Apps connect to ${lk.publicUrl}.`
+                  : 'The call address looks right.',
               },
         );
       }
@@ -136,7 +139,8 @@ export class CallDiagnosticsService {
       add(await this.webhooks());
     }
 
-    if (jitsi && (engine === 'jitsi' || jitsi.use === 'all')) add(await this.jitsiReachable(jitsi.serverUrl, admin));
+    if (jitsi && (engine === 'jitsi' || jitsi.use === 'all'))
+      add(await this.jitsiReachable(jitsi.serverUrl, admin));
 
     const provider = await this.push.forTenant(ctx.tenantId).catch(() => null);
     add(
@@ -145,7 +149,8 @@ export class CallDiagnosticsService {
             id: 'push',
             label: 'Ringing when the app is closed',
             status: 'ok',
-            detail: 'Push notifications are set up, so phones and browsers ring even when SampConnect isn’t open.',
+            detail:
+              'Push notifications are set up, so phones and browsers ring even when SampConnect isn’t open.',
           }
         : {
             id: 'push',
@@ -205,7 +210,9 @@ export class CallDiagnosticsService {
           id: 'api-link',
           label: 'API to call server',
           status: 'ok',
-          detail: admin ? `The API reaches LiveKit at ${apiUrl}.` : 'The API reaches the call server.',
+          detail: admin
+            ? `The API reaches LiveKit at ${apiUrl}.`
+            : 'The API reaches the call server.',
         };
       return {
         id: 'api-link',

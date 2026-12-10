@@ -1107,7 +1107,10 @@ function useCallCues(cur: ReturnType<typeof useCalls>['current']) {
   const waiting = !!cur && cur.phase === 'connected' && remotes === 0 && ringing && prefs.ringback;
   useLoopingSound(waiting ? 'ringback' : null, { volume: Math.round(prefs.volume * 0.6) });
   const callId = cur?.call.callId ?? null;
-  const prev = React.useRef<{ callId: string | null; remotes: number }>({ callId: null, remotes: 0 });
+  const prev = React.useRef<{ callId: string | null; remotes: number }>({
+    callId: null,
+    remotes: 0,
+  });
   React.useEffect(() => {
     const p = prev.current;
     if (callId && p.callId === callId && p.remotes === 0 && remotes > 0)
@@ -1181,7 +1184,10 @@ function QualityBadge({
   return (
     <Tooltip content={label}>
       <span
-        className={cn('inline-flex items-center gap-1 rounded-full border border-white/15 px-2 py-1 text-meta', tone)}
+        className={cn(
+          'inline-flex items-center gap-1 rounded-full border border-white/15 px-2 py-1 text-meta',
+          tone,
+        )}
         data-testid="call-quality"
         aria-label={label}
       >
@@ -1211,7 +1217,8 @@ function CallingOverlay({
   const others = call.participants.filter((p) => p.userId !== me);
   const first = others[0];
   const declined = others.length > 0 && others.every((p) => p.state === 'declined');
-  const missed = others.length > 0 && others.every((p) => p.state === 'missed' || p.state === 'declined');
+  const missed =
+    others.length > 0 && others.every((p) => p.state === 'missed' || p.state === 'declined');
   const label =
     phase === 'connecting'
       ? 'Connecting…'
@@ -1243,7 +1250,12 @@ function CallingOverlay({
               />
             ))
           : null}
-        <Avatar name={name} src={avatarOf(first.userId, directory)} size="lg" className="scale-[2]" />
+        <Avatar
+          name={name}
+          src={avatarOf(first.userId, directory)}
+          size="lg"
+          className="scale-[2]"
+        />
       </div>
       <p className="mt-8 font-display text-h2">{name}</p>
       <p className="text-label text-white/70" data-testid="calling-status">

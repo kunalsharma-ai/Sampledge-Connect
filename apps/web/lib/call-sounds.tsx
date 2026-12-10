@@ -191,7 +191,10 @@ export function useLoopingSound(
       const pattern: number[] = [...RING_VIBRATION_PATTERN].slice(1);
       const run = () => navigator.vibrate(pattern);
       run();
-      buzz = setInterval(run, pattern.reduce((a: number, b: number) => a + b, 0));
+      buzz = setInterval(
+        run,
+        pattern.reduce((a: number, b: number) => a + b, 0),
+      );
     }
     return () => {
       stopped = true;

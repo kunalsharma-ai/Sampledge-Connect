@@ -86,6 +86,17 @@ self.addEventListener('push', (event) => {
         tag: p.tag || undefined,
         renotify: !!p.tag,
         requireInteraction: p.data && p.data.type === 'call',
+        // Incoming calls: answer or decline from the notification, with a ringing vibration.
+        ...(p.data && p.data.type === 'call'
+          ? {
+              actions: [
+                { action: 'answer', title: 'Answer' },
+                { action: 'decline', title: 'Decline' },
+              ],
+              vibrate: [600, 250, 180, 200, 180, 1200, 600, 250, 180, 200, 180],
+              silent: false,
+            }
+          : {}),
         data: { url: p.url || '/app', ...(p.data || {}) },
       });
     }),
@@ -94,10 +105,14 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  // Decline: just stop ringing here; the call counts as missed if nobody else answers.
+  if (event.action === 'decline') return;
   const target = new URL(
     (event.notification.data && event.notification.data.url) || '/app',
     self.location.origin,
   );
+  if (event.action === 'answer' && target.searchParams.get('call'))
+    target.searchParams.set('answer', '1');
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (tabs) => {
       const tab = tabs.find((t) => new URL(t.url).pathname.startsWith('/app'));

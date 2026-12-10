@@ -22,9 +22,30 @@ const OUT = '/tmp/sampconnect-sounds';
 // ---------- small DSP kit ----------------------------------------------------------------------
 
 /** A stereo buffer of `sec` seconds. */
-const buffer = (sec) => [new Float32Array(Math.ceil(sec * SR)), new Float32Array(Math.ceil(sec * SR))];
+const buffer = (sec) => [
+  new Float32Array(Math.ceil(sec * SR)),
+  new Float32Array(Math.ceil(sec * SR)),
+];
 
-const NOTE = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
+const NOTE = {
+  C: 0,
+  'C#': 1,
+  Db: 1,
+  D: 2,
+  'D#': 3,
+  Eb: 3,
+  E: 4,
+  F: 5,
+  'F#': 6,
+  Gb: 6,
+  G: 7,
+  'G#': 8,
+  Ab: 8,
+  A: 9,
+  'A#': 10,
+  Bb: 10,
+  B: 11,
+};
 /** 'E5' -> Hz (A4 = 440). */
 function hz(n) {
   const m = /^([A-G][#b]?)(-?\d)$/.exec(n);
@@ -66,7 +87,10 @@ function bell(f, dur, { ratio = 3.5, index = 3, decay = 2.2, partial = 0.25 } = 
     const env = Math.min(1, t / 0.003) * Math.exp(-t * decay);
     const idx = index * Math.exp(-t * decay * 1.6);
     const mod = Math.sin(2 * Math.PI * f * ratio * t) * idx;
-    out[i] = env * (Math.sin(2 * Math.PI * f * t + mod) + partial * Math.sin(2 * Math.PI * f * 2.01 * t) * Math.exp(-t * 4));
+    out[i] =
+      env *
+      (Math.sin(2 * Math.PI * f * t + mod) +
+        partial * Math.sin(2 * Math.PI * f * 2.01 * t) * Math.exp(-t * 4));
   }
   return out;
 }
@@ -101,7 +125,8 @@ function glass(f, dur, { decay = 2.8 } = {}) {
     const t = i / SR;
     const a = Math.min(1, t / 0.004);
     let s = 0;
-    for (const [m, g, d] of parts) s += g * Math.sin(2 * Math.PI * f * m * t) * Math.exp(-t * decay * d);
+    for (const [m, g, d] of parts)
+      s += g * Math.sin(2 * Math.PI * f * m * t) * Math.exp(-t * decay * d);
     out[i] = a * s;
   }
   return out;
@@ -150,7 +175,8 @@ function tone(freqs, dur, { attack = 0.01, release = 0.05, vibrato = 0 } = {}) {
     const t = i / SR;
     const env = Math.min(1, t / attack) * Math.min(1, Math.max(0, (dur - t) / release));
     let s = 0;
-    for (const f of freqs) s += Math.sin(2 * Math.PI * f * t + vibrato * Math.sin(2 * Math.PI * 6 * t));
+    for (const f of freqs)
+      s += Math.sin(2 * Math.PI * f * t + vibrato * Math.sin(2 * Math.PI * 6 * t));
     out[i] = (env * s) / freqs.length;
   }
   return out;
@@ -305,7 +331,12 @@ const SOUNDS = {
       [4, 'B5', 2, 0.8, 0.1],
     ];
     seq(b, bpm, motif, (f, d) => bell(f, d, { ratio: 3.5, index: 2.2, decay: 2.6 }), {});
-    seq(b, bpm, motif.map(([t, n, l, g, p]) => [t, n, l, g * 0.55, -p]), (f, d) => mallet(f / 2, d, { decay: 4 }));
+    seq(
+      b,
+      bpm,
+      motif.map(([t, n, l, g, p]) => [t, n, l, g * 0.55, -p]),
+      (f, d) => mallet(f / 2, d, { decay: 4 }),
+    );
     // Soft bass anchor under each phrase.
     place(b, 0, tone([hz('E3')], 1.6, { attack: 0.02, release: 1.2 }), 0.28);
     place(b, (60 / bpm) * 4, tone([hz('A3')], 1.6, { attack: 0.02, release: 1.2 }), 0.22);
@@ -320,12 +351,29 @@ const SOUNDS = {
     const bpm = 112;
     const len = (60 / bpm) * 12;
     const b = buffer(len);
-    place(b, 0, pad(['F3', 'A3', 'C4', 'E4', 'G4'].map(hz), len * 0.95, { attack: 1.1, release: 1.6 }), 0.55);
-    seq(b, bpm, [
-      [0.5, 'C5', 0.5, 0.7, -0.4], [1, 'E5', 0.5, 0.7, -0.15], [1.5, 'G5', 0.5, 0.75, 0.15], [2, 'A5', 1, 0.8, 0.4],
-      [3.5, 'G5', 0.5, 0.6, 0.2], [4, 'E5', 2, 0.7, -0.2],
-      [6.5, 'C5', 0.5, 0.6, -0.4], [7, 'F5', 0.5, 0.7, -0.1], [7.5, 'A5', 0.5, 0.75, 0.2], [8, 'C6', 2, 0.85, 0.35],
-    ], (f, d) => glass(f, d, { decay: 2 }));
+    place(
+      b,
+      0,
+      pad(['F3', 'A3', 'C4', 'E4', 'G4'].map(hz), len * 0.95, { attack: 1.1, release: 1.6 }),
+      0.55,
+    );
+    seq(
+      b,
+      bpm,
+      [
+        [0.5, 'C5', 0.5, 0.7, -0.4],
+        [1, 'E5', 0.5, 0.7, -0.15],
+        [1.5, 'G5', 0.5, 0.75, 0.15],
+        [2, 'A5', 1, 0.8, 0.4],
+        [3.5, 'G5', 0.5, 0.6, 0.2],
+        [4, 'E5', 2, 0.7, -0.2],
+        [6.5, 'C5', 0.5, 0.6, -0.4],
+        [7, 'F5', 0.5, 0.7, -0.1],
+        [7.5, 'A5', 0.5, 0.75, 0.2],
+        [8, 'C6', 2, 0.85, 0.35],
+      ],
+      (f, d) => glass(f, d, { decay: 2 }),
+    );
     reverb(b, { mix: 0.35, size: 1.25 });
     master(b);
     return b;
@@ -343,7 +391,15 @@ const SOUNDS = {
         notes.push([bar * 4 + i * 0.5, n, 0.4, i % 2 ? 0.55 : 0.85, i % 2 ? 0.35 : -0.35]);
       });
     seq(b, bpm, notes, (f, d) => pluck(f, Math.min(d, 0.9), { damp: 0.994, bright: 0.65 }));
-    seq(b, bpm, [[0, 'A2', 1.5, 0.6], [4, 'F#2', 1.5, 0.55]], (f, d) => tone([f, f * 2], Math.min(d, 1.2), { attack: 0.005, release: 0.5 }));
+    seq(
+      b,
+      bpm,
+      [
+        [0, 'A2', 1.5, 0.6],
+        [4, 'F#2', 1.5, 0.55],
+      ],
+      (f, d) => tone([f, f * 2], Math.min(d, 1.2), { attack: 0.005, release: 0.5 }),
+    );
     echo(b, { time: (60 / bpm) * 0.75, feedback: 0.3, mix: 0.22 });
     reverb(b, { mix: 0.16 });
     master(b);
@@ -354,12 +410,32 @@ const SOUNDS = {
   horizon() {
     const bpm = 118;
     const b = buffer((60 / bpm) * 10);
-    seq(b, bpm, [
-      [0, 'D5', 0.5, 0.9, -0.3], [0.5, 'F#5', 0.5, 0.75, 0], [1, 'A5', 0.5, 0.85, 0.3], [1.5, 'B5', 0.5, 0.7, 0.1],
-      [2, 'A5', 1, 0.8, -0.1], [3, 'F#5', 0.5, 0.7, -0.3], [3.5, 'E5', 0.5, 0.65, 0],
-      [4, 'D5', 0.5, 0.85, 0.3], [4.5, 'A5', 0.5, 0.7, 0.1], [5, 'D6', 1.5, 0.9, -0.2],
-    ], (f, d) => mallet(f, d, { decay: 3.8, seed: 3 }));
-    seq(b, bpm, [[0, 'D3', 2, 0.45], [4, 'B2', 2, 0.4]], (f, d) => mallet(f, d, { decay: 2 }));
+    seq(
+      b,
+      bpm,
+      [
+        [0, 'D5', 0.5, 0.9, -0.3],
+        [0.5, 'F#5', 0.5, 0.75, 0],
+        [1, 'A5', 0.5, 0.85, 0.3],
+        [1.5, 'B5', 0.5, 0.7, 0.1],
+        [2, 'A5', 1, 0.8, -0.1],
+        [3, 'F#5', 0.5, 0.7, -0.3],
+        [3.5, 'E5', 0.5, 0.65, 0],
+        [4, 'D5', 0.5, 0.85, 0.3],
+        [4.5, 'A5', 0.5, 0.7, 0.1],
+        [5, 'D6', 1.5, 0.9, -0.2],
+      ],
+      (f, d) => mallet(f, d, { decay: 3.8, seed: 3 }),
+    );
+    seq(
+      b,
+      bpm,
+      [
+        [0, 'D3', 2, 0.45],
+        [4, 'B2', 2, 0.4],
+      ],
+      (f, d) => mallet(f, d, { decay: 2 }),
+    );
     reverb(b, { mix: 0.24 });
     master(b);
     return b;
@@ -370,8 +446,21 @@ const SOUNDS = {
     const bpm = 140;
     const b = buffer((60 / bpm) * 10);
     const run = ['E6', 'B5', 'G#5', 'E5', 'B5', 'G#5', 'E5', 'B4'];
-    run.forEach((n, i) => seq(b, bpm, [[i * 0.5, n, 0.6, 0.85 - i * 0.05, i % 2 ? 0.5 : -0.5]], (f, d) => glass(f, d, { decay: 2.4 })));
-    seq(b, bpm, [[4.5, 'E5', 0.5, 0.6, 0], [5, 'G#5', 0.5, 0.65, 0.2], [5.5, 'B5', 2, 0.8, -0.2]], (f, d) => glass(f, d, { decay: 1.8 }));
+    run.forEach((n, i) =>
+      seq(b, bpm, [[i * 0.5, n, 0.6, 0.85 - i * 0.05, i % 2 ? 0.5 : -0.5]], (f, d) =>
+        glass(f, d, { decay: 2.4 }),
+      ),
+    );
+    seq(
+      b,
+      bpm,
+      [
+        [4.5, 'E5', 0.5, 0.6, 0],
+        [5, 'G#5', 0.5, 0.65, 0.2],
+        [5.5, 'B5', 2, 0.8, -0.2],
+      ],
+      (f, d) => glass(f, d, { decay: 1.8 }),
+    );
     reverb(b, { mix: 0.32, size: 1.15 });
     master(b);
     return b;
@@ -381,10 +470,43 @@ const SOUNDS = {
   ensemble() {
     const bpm = 120;
     const b = buffer((60 / bpm) * 12);
-    seq(b, bpm, [[0, 'G5', 0.5, 0.85, -0.5], [0.5, 'D6', 1, 0.8, -0.5], [1.5, 'B5', 1, 0.7, -0.5]], (f, d) => bell(f, d, { ratio: 2.5, index: 1.8, decay: 2.8 }));
-    seq(b, bpm, [[3, 'B5', 0.5, 0.8, 0.5], [3.5, 'G5', 0.5, 0.75, 0.5], [4, 'D6', 1.5, 0.8, 0.5]], (f, d) => mallet(f, d, { decay: 3.5 }));
-    seq(b, bpm, [[6, 'G5', 0.5, 0.8, -0.2], [6.5, 'B5', 0.5, 0.8, 0.2], [7, 'D6', 0.5, 0.8, -0.2], [7.5, 'G6', 2, 0.85, 0.2]], (f, d) => bell(f, d, { ratio: 3.5, index: 2, decay: 2.4 }));
-    place(b, 0, pad(['G3', 'B3', 'D4'].map(hz), (60 / bpm) * 11, { attack: 0.8, release: 1.4 }), 0.3);
+    seq(
+      b,
+      bpm,
+      [
+        [0, 'G5', 0.5, 0.85, -0.5],
+        [0.5, 'D6', 1, 0.8, -0.5],
+        [1.5, 'B5', 1, 0.7, -0.5],
+      ],
+      (f, d) => bell(f, d, { ratio: 2.5, index: 1.8, decay: 2.8 }),
+    );
+    seq(
+      b,
+      bpm,
+      [
+        [3, 'B5', 0.5, 0.8, 0.5],
+        [3.5, 'G5', 0.5, 0.75, 0.5],
+        [4, 'D6', 1.5, 0.8, 0.5],
+      ],
+      (f, d) => mallet(f, d, { decay: 3.5 }),
+    );
+    seq(
+      b,
+      bpm,
+      [
+        [6, 'G5', 0.5, 0.8, -0.2],
+        [6.5, 'B5', 0.5, 0.8, 0.2],
+        [7, 'D6', 0.5, 0.8, -0.2],
+        [7.5, 'G6', 2, 0.85, 0.2],
+      ],
+      (f, d) => bell(f, d, { ratio: 3.5, index: 2, decay: 2.4 }),
+    );
+    place(
+      b,
+      0,
+      pad(['G3', 'B3', 'D4'].map(hz), (60 / bpm) * 11, { attack: 0.8, release: 1.4 }),
+      0.3,
+    );
     reverb(b, { mix: 0.27 });
     master(b);
     return b;
@@ -396,9 +518,24 @@ const SOUNDS = {
     const b = buffer((60 / bpm) * 12);
     const chord = ['C5', 'E5', 'G5', 'B5', 'D6', 'G6'];
     const notes = [];
-    for (let i = 0; i < 12; i++) notes.push([i * 0.5, chord[(i * 2) % chord.length], 0.5, 0.55 + (i % 3) * 0.12, Math.sin(i * 1.3) * 0.8]);
+    for (let i = 0; i < 12; i++)
+      notes.push([
+        i * 0.5,
+        chord[(i * 2) % chord.length],
+        0.5,
+        0.55 + (i % 3) * 0.12,
+        Math.sin(i * 1.3) * 0.8,
+      ]);
     seq(b, bpm, notes, (f, d) => glass(f, d, { decay: 2.6 }));
-    seq(b, bpm, [[0, 'C4', 3, 0.5], [6, 'A3', 3, 0.45]], (f, d) => bell(f, d, { ratio: 1.4, index: 1.2, decay: 1.4 }));
+    seq(
+      b,
+      bpm,
+      [
+        [0, 'C4', 3, 0.5],
+        [6, 'A3', 3, 0.45],
+      ],
+      (f, d) => bell(f, d, { ratio: 1.4, index: 1.2, decay: 1.4 }),
+    );
     echo(b, { time: (60 / bpm) * 0.5, feedback: 0.35, mix: 0.24 });
     reverb(b, { mix: 0.3, size: 1.2 });
     master(b);
@@ -409,8 +546,23 @@ const SOUNDS = {
   boardroom() {
     const bpm = 100;
     const b = buffer((60 / bpm) * 8);
-    seq(b, bpm, [[0, 'A5', 0.5, 0.8, -0.2], [0.5, 'E5', 1.5, 0.75, 0.2], [2.5, 'A5', 0.5, 0.65, -0.2], [3, 'C#6', 1.5, 0.7, 0.2]], (f, d) => bell(f, d, { ratio: 1.4, index: 1.5, decay: 2.2, partial: 0.15 }));
-    place(b, 0, pad(['A2', 'E3', 'C#4'].map(hz), (60 / bpm) * 7.5, { attack: 0.5, release: 1.5 }), 0.4);
+    seq(
+      b,
+      bpm,
+      [
+        [0, 'A5', 0.5, 0.8, -0.2],
+        [0.5, 'E5', 1.5, 0.75, 0.2],
+        [2.5, 'A5', 0.5, 0.65, -0.2],
+        [3, 'C#6', 1.5, 0.7, 0.2],
+      ],
+      (f, d) => bell(f, d, { ratio: 1.4, index: 1.5, decay: 2.2, partial: 0.15 }),
+    );
+    place(
+      b,
+      0,
+      pad(['A2', 'E3', 'C#4'].map(hz), (60 / bpm) * 7.5, { attack: 0.5, release: 1.5 }),
+      0.4,
+    );
     reverb(b, { mix: 0.25 });
     master(b, -2);
     return b;
@@ -419,8 +571,15 @@ const SOUNDS = {
   /** A clean, modern take on the two-tone telephone ring. */
   classic() {
     const b = buffer(4.4);
-    for (const at of [0, 0.55]) place(b, at, tone([hz('A5'), hz('C#6') * 1.003], 0.42, { attack: 0.01, release: 0.06, vibrato: 0.6 }), 0.7);
-    for (const at of [0, 0.55]) place(b, at + 0.02, tone([hz('E6')], 0.38, { attack: 0.01, release: 0.05 }), 0.25, 0.3);
+    for (const at of [0, 0.55])
+      place(
+        b,
+        at,
+        tone([hz('A5'), hz('C#6') * 1.003], 0.42, { attack: 0.01, release: 0.06, vibrato: 0.6 }),
+        0.7,
+      );
+    for (const at of [0, 0.55])
+      place(b, at + 0.02, tone([hz('E6')], 0.38, { attack: 0.01, release: 0.05 }), 0.25, 0.3);
     reverb(b, { mix: 0.12 });
     master(b, -2);
     return b;
@@ -430,12 +589,24 @@ const SOUNDS = {
   lumen() {
     const bpm = 108;
     const b = buffer((60 / bpm) * 8);
-    seq(b, bpm, [
-      [0, 'C5', 0.5, 0.85, -0.3], [0.5, 'G5', 0.5, 0.7, 0.3], [1, 'E5', 0.5, 0.75, -0.1], [1.5, 'C6', 1, 0.8, 0.2],
-      [2.5, 'B5', 0.5, 0.6, -0.2], [3, 'G5', 1, 0.7, 0.1],
-      [4, 'A5', 0.5, 0.75, -0.3], [4.5, 'E5', 0.5, 0.65, 0.3], [5, 'G5', 1.5, 0.8, 0],
-    ], (f, d) => pluck(f, Math.min(1.6, d), { damp: 0.998, bright: 0.35, seed: 11 }));
-    for (const at of [0, 4]) place(b, (60 / bpm) * at, tone([hz('C3')], 0.35, { attack: 0.005, release: 0.3 }), 0.35);
+    seq(
+      b,
+      bpm,
+      [
+        [0, 'C5', 0.5, 0.85, -0.3],
+        [0.5, 'G5', 0.5, 0.7, 0.3],
+        [1, 'E5', 0.5, 0.75, -0.1],
+        [1.5, 'C6', 1, 0.8, 0.2],
+        [2.5, 'B5', 0.5, 0.6, -0.2],
+        [3, 'G5', 1, 0.7, 0.1],
+        [4, 'A5', 0.5, 0.75, -0.3],
+        [4.5, 'E5', 0.5, 0.65, 0.3],
+        [5, 'G5', 1.5, 0.8, 0],
+      ],
+      (f, d) => pluck(f, Math.min(1.6, d), { damp: 0.998, bright: 0.35, seed: 11 }),
+    );
+    for (const at of [0, 4])
+      place(b, (60 / bpm) * at, tone([hz('C3')], 0.35, { attack: 0.005, release: 0.3 }), 0.35);
     reverb(b, { mix: 0.25 });
     master(b);
     return b;
@@ -514,7 +685,20 @@ for (const [id, make] of Object.entries(SOUNDS)) {
   console.log(`${id}: ${(buf[0].length / SR).toFixed(2)} s`);
   if (!encode) continue;
   for (const dir of [webDir, mobileDir])
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-codec:a', 'libmp3lame', '-b:a', '128k', '-map_metadata', '-1', path.join(dir, `${id}.mp3`)]);
+    execFileSync('ffmpeg', [
+      '-y',
+      '-loglevel',
+      'error',
+      '-i',
+      file,
+      '-codec:a',
+      'libmp3lame',
+      '-b:a',
+      '128k',
+      '-map_metadata',
+      '-1',
+      path.join(dir, `${id}.mp3`),
+    ]);
   if (id === 'signature') {
     // Notification sound for call pushes when the app is closed: phones play this once, so it
     // is the signature phrase twice (under the 30 s iOS limit), mono 22 kHz to keep it small.
