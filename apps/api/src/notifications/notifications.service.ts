@@ -879,6 +879,7 @@ const TEST_TEXT: Record<NotificationCategory, string> = {
   work: 'a task for you',
   celebrations: 'a birthday today',
   reminders: 'a reminder',
+  online: 'a colleague or friend is online now',
 };
 const TEST_KIND: Partial<Record<NotificationCategory, NotificationSubject['kind']>> = {
   messages: 'dm',
