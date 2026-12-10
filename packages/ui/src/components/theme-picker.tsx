@@ -1,14 +1,11 @@
 'use client';
 import { Check } from 'lucide-react';
-import { THEMES, getTheme, type ThemeId } from '@sampledge/design-tokens';
+import { PALETTES, PALETTE_IDS, THEMES, getTheme, type ThemeId } from '@sampledge/design-tokens';
 import { useTheme } from '../theme.js';
 import { cn } from '../cn.js';
 
 const ORDER: ThemeId[] = [
-  'midnight-executive',
-  'arctic-professional',
-  'royal-graphite',
-  'emerald-enterprise',
+  ...PALETTE_IDS.flatMap((p) => [PALETTES[p].dark, PALETTES[p].light]),
   'custom-brand',
 ];
 

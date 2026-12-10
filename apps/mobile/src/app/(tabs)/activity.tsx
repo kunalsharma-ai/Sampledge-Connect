@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
-import { PersonAvatar } from '../../components/Avatar';
+import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -31,6 +31,26 @@ const VERB: Record<LocalNotification['kind'], string> = {
   task: 'gave you a task',
   approval: 'needs your approval',
   alert: 'posted an update',
+  // SampConnect Network (issue #143)
+  request: 'wants to connect with you',
+  connected: 'accepted your connection request',
+  follow: 'started following you',
+  follow_request: 'asked to follow you',
+  follow_accepted: 'accepted your follow request',
+  message: 'sent you a message',
+};
+
+const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
+  mention: 'at',
+  reply: 'arrow-undo',
+  request: 'person-add',
+  connected: 'people',
+  follow: 'heart',
+  follow_request: 'lock-closed',
+  follow_accepted: 'heart',
+  message: 'chatbubble',
+  task: 'checkbox',
+  approval: 'shield-checkmark',
 };
 
 /** Activity: mentions of you and replies to your messages, from the server feed cached on this device. */
@@ -52,8 +72,23 @@ export default function Activity() {
 
   const open = (n: LocalNotification) => {
     if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
+    // Network requests, accepts and follows have no conversation: open People instead.
+    if (!n.conversationId)
+      return router.push({
+        pathname: '/(tabs)/people',
+        params: {
+          tab:
+            n.kind === 'request' || n.kind === 'follow_request'
+              ? 'requests'
+              : n.kind === 'follow' || n.kind === 'follow_accepted'
+                ? 'followers'
+                : 'connections',
+        },
+      });
     router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
   };
+  // Network people may not be in the directory yet: the server sends their name with the event.
+  const actorName = (n: LocalNotification) => n.actorName ?? nameOf(n.actorId);
 
   return (
     <Screen>
@@ -108,7 +143,7 @@ export default function Activity() {
             <Pressable
               onPress={() => open(item)}
               accessibilityRole="button"
-              accessibilityLabel={`${nameOf(item.actorId)} ${VERB[item.kind]}${isUnread ? ', unread' : ''}`}
+              accessibilityLabel={`${actorName(item)} ${VERB[item.kind] ?? 'notified you'}${isUnread ? ', unread' : ''}`}
             >
               <Glass
                 style={[
@@ -117,7 +152,11 @@ export default function Activity() {
                 ]}
               >
                 <View>
-                  <PersonAvatar userId={item.actorId} name={nameOf(item.actorId)} size={38} />
+                  {item.actorAvatarUrl ? (
+                    <Avatar name={actorName(item)} uri={item.actorAvatarUrl} size={38} />
+                  ) : (
+                    <PersonAvatar userId={item.actorId} name={actorName(item)} size={38} />
+                  )}
                   <View
                     style={[
                       styles.kindBadge,
@@ -125,7 +164,7 @@ export default function Activity() {
                     ]}
                   >
                     <Ionicons
-                      name={item.kind === 'mention' ? 'at' : 'arrow-undo'}
+                      name={ICON[item.kind] ?? 'notifications'}
                       size={10}
                       color={c.onAccent}
                     />
@@ -134,20 +173,24 @@ export default function Activity() {
                 <View style={{ flex: 1, gap: 2 }}>
                   <View style={styles.titleRow}>
                     <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
-                      {nameOf(item.actorId)}
-                      <Text tone="muted"> {VERB[item.kind]}</Text>
+                      {actorName(item)}
+                      <Text tone="muted"> {VERB[item.kind] ?? 'notified you'}</Text>
                     </Text>
                     <Text variant="meta" tone="subtle">
                       {when(item.createdAt)}
                     </Text>
                     {isUnread ? <View style={[styles.dot, { backgroundColor: c.accent }]} /> : null}
                   </View>
-                  <Text variant="meta" tone="subtle" numberOfLines={1}>
-                    in {titles.get(item.conversationId) ?? 'a conversation'}
-                  </Text>
-                  <Text tone={isUnread ? 'default' : 'muted'} numberOfLines={2}>
-                    {item.preview}
-                  </Text>
+                  {item.conversationId ? (
+                    <Text variant="meta" tone="subtle" numberOfLines={1}>
+                      in {titles.get(item.conversationId) ?? 'a conversation'}
+                    </Text>
+                  ) : null}
+                  {item.preview ? (
+                    <Text tone={isUnread ? 'default' : 'muted'} numberOfLines={2}>
+                      {item.preview}
+                    </Text>
+                  ) : null}
                 </View>
               </Glass>
             </Pressable>
@@ -161,7 +204,7 @@ export default function Activity() {
               </View>
               <Text variant="heading">You're all caught up</Text>
               <Text tone="muted" style={{ textAlign: 'center' }}>
-                When someone @mentions you or replies to your message, it shows up here.
+                When someone @mentions you, replies to you or wants to connect, it shows up here.
               </Text>
             </View>
           )

@@ -257,19 +257,25 @@ function Home() {
                   key={n.notificationId}
                   onPress={() => {
                     void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
-                    openConversation(n.conversationId, n.messageId);
+                    if (n.conversationId) openConversation(n.conversationId, n.messageId);
+                    else router.push('/activity');
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`${nameOf(n.actorId)} ${VERB[n.kind]} in ${where(n.conversationId)}: ${n.preview}`}
+                  accessibilityLabel={`${n.actorName ?? nameOf(n.actorId)} ${VERB[n.kind]}${n.conversationId ? ` in ${where(n.conversationId)}` : ''}${n.preview ? `: ${n.preview}` : ''}`}
                   style={styles.noteRow}
                 >
-                  <PersonAvatar userId={n.actorId} name={nameOf(n.actorId)} size={34} />
+                  <PersonAvatar
+                    userId={n.actorId}
+                    name={n.actorName ?? nameOf(n.actorId)}
+                    size={34}
+                  />
                   <View style={{ flex: 1, gap: 1 }}>
                     <Text variant="label" numberOfLines={1}>
-                      {nameOf(n.actorId)}
+                      {n.actorName ?? nameOf(n.actorId)}
                       <Text variant="label" tone="muted">
                         {' '}
-                        {VERB[n.kind]} in {where(n.conversationId)}
+                        {VERB[n.kind]}
+                        {n.conversationId ? ` in ${where(n.conversationId)}` : ''}
                       </Text>
                     </Text>
                     <Text variant="meta" tone="muted" numberOfLines={2}>
@@ -400,6 +406,12 @@ const VERB: Record<LocalNotification['kind'], string> = {
   task: 'gave you a task',
   approval: 'needs your approval',
   alert: 'posted an update',
+  request: 'wants to connect',
+  connected: 'accepted your request',
+  follow: 'followed you',
+  follow_request: 'asked to follow you',
+  follow_accepted: 'accepted your follow request',
+  message: 'messaged you',
 };
 
 function Section({

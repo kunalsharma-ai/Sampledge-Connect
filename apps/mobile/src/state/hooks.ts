@@ -8,7 +8,7 @@ import type {
   LocalStore,
 } from '../db/store';
 import type { DirectoryUser } from '../sync/transport';
-import type { TenantRole } from '@sampledge/contracts';
+import type { RichProfile, TenantRole } from '@sampledge/contracts';
 import type { LocalBookingPage, LocalScheduled } from '../db/work';
 import { useApp, useWorkspace } from './AppProvider';
 
@@ -220,6 +220,32 @@ export function useProfile(userId: string): DirectoryUser | null {
     };
   }, [store, engine, selfId, userId]);
   return u;
+}
+
+/**
+ * Someone's rich profile (cover, mood, birthday, socials…), cached copy first, then the server's.
+ * Refreshes when their directory entry changes (live `directory:updated`) or you edit yours.
+ */
+export function useRichProfile(userId: string | null): RichProfile | null {
+  const { store, engine } = useWorkspace();
+  const [p, setP] = useState<RichProfile | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    setP(null);
+    void engine.richProfile(userId, { cachedOnly: true }).then((x) => alive && x && setP(x));
+    const load = () => void engine.richProfile(userId).then((x) => alive && setP(x));
+    load();
+    const offs = [
+      store.events.on('settings', ({ key }) => key === 'directory' && load()),
+      engine.events.on('profile', () => load()),
+    ];
+    return () => {
+      alive = false;
+      offs.forEach((o) => o());
+    };
+  }, [store, engine, userId]);
+  return p;
 }
 
 /**

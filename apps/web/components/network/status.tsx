@@ -6,6 +6,7 @@ import {
   STATUS_BACKGROUNDS,
   uuidv7,
   type NetworkPerson,
+  type NetworkProfile,
   type NetworkStatus,
   type StatusFeed,
   type UploadTicket,
@@ -45,6 +46,10 @@ const AUDIENCE_LABEL = {
   selected: 'Only people I choose',
 } as const;
 
+/** Ring colours (issue #141): green until you've opened them, grey once you have. */
+const RING_UNSEEN = 'bg-success';
+const RING_SEEN = 'bg-text-subtle/50';
+
 /** The row of status rings: yours first, then unseen, then seen. */
 export function StatusRail({
   onOpen,
@@ -58,30 +63,40 @@ export function StatusRail({
     'connections',
     'follows',
   ]);
+  const { data: me } = useNet<NetworkProfile>('/v1/network/me', ['profile']);
   const { session } = useAuth();
   const mine = data?.mine ?? [];
+  const mineUnseen = mine.some((s) => !s.viewedByMe);
+  const myPhoto = me?.avatarUrl ?? session!.user.avatarUrl;
   return (
     <div className="flex gap-4 overflow-x-auto pb-1">
       <button
         onClick={mine.length ? () => onOpen(session!.user.userId) : onCompose}
+        aria-label={
+          mine.length ? `My status, ${mineUnseen ? 'not viewed yet' : 'viewed'}` : 'Add a status'
+        }
+        data-ring={mine.length ? (mineUnseen ? 'unseen' : 'seen') : 'none'}
         className="flex w-[72px] shrink-0 flex-col items-center gap-1.5"
       >
         <span
           className={cn(
-            'relative rounded-full p-[3px]',
-            mine.length
-              ? 'bg-[conic-gradient(var(--sc-color-accent),var(--sc-color-accent2),var(--sc-color-accent))]'
-              : 'bg-border',
+            'relative flex rounded-full p-[3px]',
+            mine.length ? (mineUnseen ? RING_UNSEEN : RING_SEEN) : 'bg-border',
           )}
         >
-          <span className="block rounded-full bg-bg p-[2px]">
-            <Avatar name={session!.user.displayName} size="lg" />
+          <span className="flex rounded-full bg-bg p-[2px]">
+            <Avatar
+              name={me?.displayName ?? session!.user.displayName}
+              src={myPhoto ? toApiUrl(myPhoto) : null}
+              size="lg"
+            />
           </span>
           <span
             onClick={(e) => {
               e.stopPropagation();
               onCompose();
             }}
+            title="New status"
             className="absolute -bottom-0.5 -right-0.5 grid size-6 place-items-center rounded-full border-2 border-bg bg-accent text-accent-fg"
           >
             <Plus className="size-3.5" />
@@ -93,18 +108,17 @@ export function StatusRail({
         <button
           key={p.person.userId}
           onClick={() => onOpen(p.person.userId)}
+          aria-label={`${p.person.displayName}, ${p.unseen ? `${p.unseen} new` : 'viewed'}`}
+          data-ring={p.unseen ? 'unseen' : 'seen'}
           className="flex w-[72px] shrink-0 flex-col items-center gap-1.5"
         >
-          <span
-            className={cn(
-              'rounded-full p-[3px]',
-              p.unseen
-                ? 'bg-[conic-gradient(var(--sc-color-accent),var(--sc-color-accent2),var(--sc-color-accent))]'
-                : 'bg-border',
-            )}
-          >
-            <span className="block rounded-full bg-bg p-[2px]">
-              <Avatar name={p.person.displayName} size="lg" />
+          <span className={cn('flex rounded-full p-[3px]', p.unseen ? RING_UNSEEN : RING_SEEN)}>
+            <span className="flex rounded-full bg-bg p-[2px]">
+              <Avatar
+                name={p.person.displayName}
+                src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}
+                size="lg"
+              />
             </span>
           </span>
           <span
@@ -131,7 +145,7 @@ export function StatusViewer({
   onClose: () => void;
   onReplied?: (userId: string) => void;
 }) {
-  const { data } = useNet<StatusFeed>('/v1/network/statuses', ['statuses']);
+  const { data, reload } = useNet<StatusFeed>('/v1/network/statuses', ['statuses']);
   const { session, getAccessToken } = useAuth();
   const net = useNetwork();
   const { toast } = useToast();
@@ -147,6 +161,14 @@ export function StatusViewer({
   const [paused, setPaused] = React.useState(false);
   const [reporting, setReporting] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
+  // A photo or video link is signed for a few minutes. If it has run out while the list sat
+  // in the cache, fetch the list again once for fresh links (issue #141).
+  const [retried, setRetried] = React.useState<string | null>(null);
+  const onMediaError = () => {
+    if (!s || retried === s.statusId) return;
+    setRetried(s.statusId);
+    void reload();
+  };
   const [viewers, setViewers] = React.useState<
     { person: NetworkPerson; viewedAt: string }[] | null
   >(null);
@@ -159,7 +181,8 @@ export function StatusViewer({
   }, [authorId]);
   const s = list[i];
   React.useEffect(() => {
-    if (!s || s.author.userId === me || s.viewedByMe) return;
+    // Your own count too: your ring goes from green to grey once you've looked (issue #141).
+    if (!s || s.viewedByMe) return;
     void net
       .act({
         id: `view-${s.statusId}`,
@@ -259,7 +282,11 @@ export function StatusViewer({
             ))}
           </div>
           <div className="absolute inset-x-3 top-6 z-10 flex items-center gap-2 text-white">
-            <Avatar name={author.displayName} size="sm" />
+            <Avatar
+              name={author.displayName}
+              src={author.avatarUrl ? toApiUrl(author.avatarUrl) : null}
+              size="sm"
+            />
             <div className="min-w-0 flex-1">
               <p className="truncate text-label">
                 {author.userId === me ? 'My status' : author.displayName}
@@ -319,22 +346,26 @@ export function StatusViewer({
             onPointerUp={() => setPaused(false)}
           >
             {s.kind === 'text' ? (
-              <p className="px-8 text-center font-display text-[28px] leading-tight text-white">
+              <p className="max-h-full overflow-y-auto whitespace-pre-wrap px-8 py-16 text-center font-display text-[28px] leading-tight text-white [overflow-wrap:anywhere]">
                 {s.text}
               </p>
             ) : s.media ? (
               s.kind === 'image' ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
+                  key={s.media.url}
                   src={toApiUrl(s.media.url)}
                   alt={s.text || 'Status photo'}
+                  onError={onMediaError}
                   className="max-h-full w-full object-contain"
                 />
               ) : (
                 <video
+                  key={s.media.url}
                   src={toApiUrl(s.media.url)}
                   autoPlay
                   playsInline
+                  onError={onMediaError}
                   className="max-h-full w-full"
                   onEnded={() => (i < list.length - 1 ? setI(i + 1) : onClose())}
                 />
@@ -363,7 +394,11 @@ export function StatusViewer({
                   <p className="mb-2 text-meta text-white/70">Viewed by {viewers.length}</p>
                   {viewers.map((v) => (
                     <div key={v.person.userId} className="flex items-center gap-2 py-1">
-                      <Avatar name={v.person.displayName} size="sm" />
+                      <Avatar
+                        name={v.person.displayName}
+                        src={v.person.avatarUrl ? toApiUrl(v.person.avatarUrl) : null}
+                        size="sm"
+                      />
                       <span className="flex-1 text-label">{v.person.displayName}</span>
                       <span className="text-meta text-white/60">{relativeShort(v.viewedAt)}</span>
                     </div>
@@ -629,18 +664,21 @@ export function StatusComposer({
           {kind === 'text' ? (
             <>
               <div
-                className="flex h-40 items-center justify-center rounded-lg p-4"
+                className="flex h-40 items-center justify-center overflow-hidden rounded-lg p-4"
                 style={{ background: BACKGROUNDS[bg] }}
               >
+                {/* Fills the coloured card and scrolls inside it: long text never spills out (#141). */}
                 <Textarea
+                  aria-label="Status text"
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   maxLength={700}
                   rows={3}
                   placeholder="What’s new?"
-                  className="border-none bg-transparent text-center font-display text-[22px] text-white shadow-none placeholder:text-white/60 focus-visible:ring-0"
+                  className="h-full max-h-full min-h-0 w-full resize-none overflow-y-auto whitespace-pre-wrap break-words border-none bg-transparent text-center font-display text-[22px] leading-snug text-white shadow-none [overflow-wrap:anywhere] placeholder:text-white/60 focus-visible:ring-0"
                 />
               </div>
+              <p className="-mt-2 text-right text-meta text-text-subtle">{text.length}/700</p>
               <div className="flex gap-2">
                 {STATUS_BACKGROUNDS.map((b) => (
                   <button

@@ -1,0 +1,706 @@
+import { z } from 'zod';
+
+/**
+ * Rich profiles (banner, mood, birthday, socials, per-field privacy). The same shape works in an
+ * organization workspace and in SampConnect Network; only "connections" means something different:
+ * in the Network it is your accepted connections, in a workspace it is full members of your
+ * organization (guests are not connections). docs/profiles.md.
+ */
+
+/** Who can see a part of your profile. 'nobody' = only you. */
+export const PROFILE_AUDIENCES = ['everyone', 'connections', 'nobody'] as const;
+export const ProfileAudienceSchema = z.enum(PROFILE_AUDIENCES);
+export type ProfileAudience = z.infer<typeof ProfileAudienceSchema>;
+
+/** Parts of a profile with their own audience. Your name is always visible. */
+export const PROFILE_FIELDS = [
+  'photo',
+  'banner',
+  'about',
+  'contact',
+  'birthday',
+  'location',
+  'socials',
+  'websites',
+  'work',
+  'education',
+  'skills',
+  'languages',
+  'personal',
+  'interests',
+] as const;
+export type ProfileField = (typeof PROFILE_FIELDS)[number];
+
+export const PROFILE_FIELD_LABELS: Record<ProfileField, { label: string; hint: string }> = {
+  photo: { label: 'Profile photo', hint: 'Your DP' },
+  banner: { label: 'Cover photo', hint: 'The banner at the top of your profile' },
+  about: {
+    label: 'Headline and bio',
+    hint: 'What you say about yourself (your mood emoji shows beside your name for everyone)',
+  },
+  contact: { label: 'Email and phone', hint: 'How people can reach you' },
+  birthday: { label: 'Birthday', hint: 'Day and month (the year only if you choose)' },
+  location: { label: 'Location', hint: 'City or country' },
+  socials: { label: 'Social accounts', hint: 'Instagram, LinkedIn, GitHub and more' },
+  websites: { label: 'Websites', hint: 'Your links' },
+  work: {
+    label: 'Work',
+    hint: 'Experience, certifications, featured links and open to work',
+  },
+  education: { label: 'Education', hint: 'Schools, colleges and courses' },
+  skills: { label: 'Skills', hint: 'What you are good at' },
+  languages: { label: 'Languages', hint: 'Languages you speak' },
+  personal: { label: 'Personal details', hint: 'Gender, relationship and hometown' },
+  interests: { label: 'Interests', hint: 'Hobbies and things you love' },
+};
+
+export const ProfilePrivacySchema = z.object({
+  photo: ProfileAudienceSchema,
+  banner: ProfileAudienceSchema,
+  about: ProfileAudienceSchema,
+  contact: ProfileAudienceSchema,
+  birthday: ProfileAudienceSchema,
+  location: ProfileAudienceSchema,
+  socials: ProfileAudienceSchema,
+  websites: ProfileAudienceSchema,
+  work: ProfileAudienceSchema,
+  education: ProfileAudienceSchema,
+  skills: ProfileAudienceSchema,
+  languages: ProfileAudienceSchema,
+  personal: ProfileAudienceSchema,
+  interests: ProfileAudienceSchema,
+});
+export type ProfilePrivacy = z.infer<typeof ProfilePrivacySchema>;
+
+export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacy = {
+  photo: 'everyone',
+  banner: 'everyone',
+  about: 'everyone',
+  contact: 'connections',
+  birthday: 'connections',
+  location: 'everyone',
+  socials: 'everyone',
+  websites: 'everyone',
+  work: 'everyone',
+  education: 'everyone',
+  skills: 'everyone',
+  languages: 'everyone',
+  personal: 'connections',
+  interests: 'everyone',
+};
+
+/**
+ * Who can open your full profile at all. Anyone else sees only your name, and your photo when
+ * its own audience allows. 'selected' = only the people in `selectedUserIds`.
+ */
+export const PROFILE_VISIBILITIES = ['everyone', 'connections', 'selected'] as const;
+export const ProfileVisibilitySchema = z.object({
+  audience: z.enum(PROFILE_VISIBILITIES),
+  selectedUserIds: z.array(z.string().regex(/^[a-f0-9]{24}$/)).max(500),
+  /** Always limited for these people, whatever the audience says. */
+  hiddenFromUserIds: z.array(z.string().regex(/^[a-f0-9]{24}$/)).max(500),
+});
+export type ProfileVisibility = z.infer<typeof ProfileVisibilitySchema>;
+export const DEFAULT_PROFILE_VISIBILITY: ProfileVisibility = {
+  audience: 'everyone',
+  selectedUserIds: [],
+  hiddenFromUserIds: [],
+};
+
+export const SOCIAL_NETWORKS = [
+  'instagram',
+  'facebook',
+  'linkedin',
+  'x',
+  'whatsapp',
+  'github',
+  'youtube',
+  'tiktok',
+  'telegram',
+  'snapchat',
+  'behance',
+  'dribbble',
+  'medium',
+  'website',
+] as const;
+export const SocialNetworkSchema = z.enum(SOCIAL_NETWORKS);
+export type SocialNetwork = z.infer<typeof SocialNetworkSchema>;
+
+export const SOCIAL_LABELS: Record<SocialNetwork, { label: string; placeholder: string }> = {
+  instagram: { label: 'Instagram', placeholder: '@username' },
+  facebook: { label: 'Facebook', placeholder: 'profile name or link' },
+  linkedin: { label: 'LinkedIn', placeholder: 'linkedin.com/in/you' },
+  x: { label: 'X (Twitter)', placeholder: '@username' },
+  whatsapp: { label: 'WhatsApp', placeholder: '+44 7700 900123' },
+  github: { label: 'GitHub', placeholder: 'username' },
+  youtube: { label: 'YouTube', placeholder: '@channel' },
+  tiktok: { label: 'TikTok', placeholder: '@username' },
+  telegram: { label: 'Telegram', placeholder: '@username' },
+  snapchat: { label: 'Snapchat', placeholder: 'username' },
+  behance: { label: 'Behance', placeholder: 'username' },
+  dribbble: { label: 'Dribbble', placeholder: 'username' },
+  medium: { label: 'Medium', placeholder: '@username' },
+  website: { label: 'Website', placeholder: 'https://your-site.com' },
+};
+
+const stripAt = (v: string) => v.replace(/^@+/, '');
+const BASES: Partial<Record<SocialNetwork, string>> = {
+  instagram: 'https://instagram.com/',
+  facebook: 'https://facebook.com/',
+  linkedin: 'https://www.linkedin.com/in/',
+  x: 'https://x.com/',
+  github: 'https://github.com/',
+  youtube: 'https://youtube.com/@',
+  tiktok: 'https://www.tiktok.com/@',
+  telegram: 'https://t.me/',
+  snapchat: 'https://www.snapchat.com/add/',
+  behance: 'https://www.behance.net/',
+  dribbble: 'https://dribbble.com/',
+  medium: 'https://medium.com/@',
+};
+
+/**
+ * Link for a social account as people type it: a full https link is kept, a handle becomes the
+ * network's profile link, a WhatsApp number becomes a wa.me link. null when it can't be a link.
+ */
+export function socialLink(network: SocialNetwork, value: string): string | null {
+  const v = value.trim();
+  if (!v) return null;
+  if (/^https:\/\/[^\s]+$/i.test(v)) return v;
+  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\/?\S*$/i.test(v) && network === 'website')
+    return `https://${v.replace(/^\/+/, '')}`;
+  if (network === 'whatsapp') {
+    const digits = v.replace(/[^\d]/g, '');
+    return digits.length >= 7 ? `https://wa.me/${digits}` : null;
+  }
+  if (network === 'website') return null;
+  // A pasted link without https: "instagram.com/you" → keep the path, add https.
+  if (/^(www\.)?[a-z0-9-]+\.[a-z]{2,}\//i.test(v)) return `https://${v}`;
+  const handle = encodeURIComponent(stripAt(v).replace(/\/+$/, ''));
+  return handle ? `${BASES[network]}${handle}` : null;
+}
+
+export const SocialAccountSchema = z.object({
+  network: SocialNetworkSchema,
+  value: z.string().trim().min(1).max(200),
+});
+export type SocialAccount = z.infer<typeof SocialAccountSchema>;
+
+/** Birthday: day and month, the year optional (and shown only when `showYear`). */
+export const BirthdaySchema = z
+  .object({
+    day: z.number().int().min(1).max(31),
+    month: z.number().int().min(1).max(12),
+    year: z.number().int().min(1900).max(2100).nullable(),
+    showYear: z.boolean(),
+  })
+  .refine((b) => {
+    const d = new Date(Date.UTC(b.year ?? 2000, b.month - 1, b.day));
+    return d.getUTCMonth() === b.month - 1;
+  }, 'Not a real date');
+export type Birthday = z.infer<typeof BirthdaySchema>;
+
+/** Mood: one emoji (sequences such as flags and skin tones allowed) and an optional word or two. */
+export const MoodSchema = z.object({
+  emoji: z
+    .string()
+    .min(1)
+    .max(16)
+    .refine((v) => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(v), 'Pick an emoji'),
+  text: z.string().trim().max(40).nullable(),
+});
+export type Mood = z.infer<typeof MoodSchema>;
+
+// ------------------------------------------------------------ profile sections (part 2)
+
+/** Categories shown under the name (Instagram-style), plus anything you type. */
+export const PROFILE_CATEGORIES = [
+  'Personal',
+  'Creator',
+  'Artist',
+  'Musician',
+  'Photographer',
+  'Writer',
+  'Entrepreneur',
+  'Business',
+  'Freelancer',
+  'Student',
+  'Educator',
+  'Public figure',
+  'Software engineer',
+  'Designer',
+  'Consultant',
+  'Healthcare',
+  'Non-profit',
+] as const;
+
+export const GENDER_OPTIONS = ['Woman', 'Man', 'Non-binary', 'Prefer not to say'] as const;
+
+export const RELATIONSHIP_STATUSES = [
+  'single',
+  'in_relationship',
+  'engaged',
+  'married',
+  'civil_union',
+  'domestic_partnership',
+  'open_relationship',
+  'complicated',
+  'separated',
+  'divorced',
+  'widowed',
+] as const;
+export type RelationshipStatus = (typeof RELATIONSHIP_STATUSES)[number];
+export const RELATIONSHIP_LABELS: Record<RelationshipStatus, string> = {
+  single: 'Single',
+  in_relationship: 'In a relationship',
+  engaged: 'Engaged',
+  married: 'Married',
+  civil_union: 'In a civil union',
+  domestic_partnership: 'In a domestic partnership',
+  open_relationship: 'In an open relationship',
+  complicated: 'It’s complicated',
+  separated: 'Separated',
+  divorced: 'Divorced',
+  widowed: 'Widowed',
+};
+
+export const EMPLOYMENT_TYPES = [
+  'full_time',
+  'part_time',
+  'self_employed',
+  'freelance',
+  'contract',
+  'internship',
+  'apprenticeship',
+  'seasonal',
+  'volunteer',
+] as const;
+export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
+export const EMPLOYMENT_LABELS: Record<EmploymentType, string> = {
+  full_time: 'Full-time',
+  part_time: 'Part-time',
+  self_employed: 'Self-employed',
+  freelance: 'Freelance',
+  contract: 'Contract',
+  internship: 'Internship',
+  apprenticeship: 'Apprenticeship',
+  seasonal: 'Seasonal',
+  volunteer: 'Volunteer',
+};
+
+export const LANGUAGE_PROFICIENCIES = [
+  'elementary',
+  'limited_working',
+  'professional_working',
+  'full_professional',
+  'native',
+] as const;
+export type LanguageProficiency = (typeof LANGUAGE_PROFICIENCIES)[number];
+export const PROFICIENCY_LABELS: Record<LanguageProficiency, string> = {
+  elementary: 'Elementary',
+  limited_working: 'Limited working',
+  professional_working: 'Professional working',
+  full_professional: 'Full professional',
+  native: 'Native or bilingual',
+};
+
+export const WORKPLACE_TYPES = ['on_site', 'hybrid', 'remote'] as const;
+
+/** A web link as people type it: "example.com" becomes https://example.com; only https kept. */
+export function normalizeUrl(value: string): string | null {
+  const v = value.trim();
+  if (!v) return null;
+  const withScheme = /^https?:\/\//i.test(v) ? v.replace(/^http:/i, 'https:') : `https://${v}`;
+  try {
+    const u = new URL(withScheme);
+    if (u.protocol !== 'https:' || !u.hostname.includes('.')) return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+const UrlSchema = z
+  .string()
+  .trim()
+  .max(300)
+  .transform((v, c) => {
+    const u = normalizeUrl(v);
+    if (!u) {
+      c.addIssue({ code: 'custom', message: 'Use a web address such as example.com' });
+      return z.NEVER;
+    }
+    return u;
+  });
+const req = (max: number) => z.string().trim().min(1).max(max);
+const opt = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => (v === '' ? null : v))
+    .nullable();
+const ItemId = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/);
+export const MonthYearSchema = z.object({
+  month: z.number().int().min(1).max(12).nullable(),
+  year: z.number().int().min(1900).max(2100),
+});
+export type MonthYear = z.infer<typeof MonthYearSchema>;
+const before = (a: MonthYear, b: MonthYear) =>
+  a.year < b.year || (a.year === b.year && (a.month ?? 1) <= (b.month ?? 12));
+
+export const WebsiteSchema = z.object({ url: UrlSchema, label: opt(40) });
+export type Website = z.infer<typeof WebsiteSchema>;
+
+export const ExperienceSchema = z
+  .object({
+    id: ItemId,
+    title: req(100),
+    company: req(100),
+    employmentType: z.enum(EMPLOYMENT_TYPES).nullable(),
+    location: opt(100),
+    workplace: z.enum(WORKPLACE_TYPES).nullable(),
+    start: MonthYearSchema,
+    /** null: you work here now. */
+    end: MonthYearSchema.nullable(),
+    description: opt(2000),
+  })
+  .refine((e) => !e.end || before(e.start, e.end), 'The end date is before the start date');
+export type Experience = z.infer<typeof ExperienceSchema>;
+
+export const EducationSchema = z
+  .object({
+    id: ItemId,
+    school: req(120),
+    degree: opt(120),
+    field: opt(120),
+    startYear: z.number().int().min(1900).max(2100).nullable(),
+    endYear: z.number().int().min(1900).max(2100).nullable(),
+    grade: opt(40),
+    activities: opt(500),
+    description: opt(1000),
+  })
+  .refine(
+    (e) => e.startYear === null || e.endYear === null || e.startYear <= e.endYear,
+    'The end year is before the start year',
+  );
+export type Education = z.infer<typeof EducationSchema>;
+
+export const CertificationSchema = z.object({
+  id: ItemId,
+  name: req(120),
+  issuer: opt(120),
+  issued: MonthYearSchema.nullable(),
+  expires: MonthYearSchema.nullable(),
+  credentialId: opt(80),
+  url: UrlSchema.nullable(),
+});
+export type Certification = z.infer<typeof CertificationSchema>;
+
+export const LanguageSchema = z.object({
+  name: req(40),
+  proficiency: z.enum(LANGUAGE_PROFICIENCIES),
+});
+export type Language = z.infer<typeof LanguageSchema>;
+
+export const FeaturedSchema = z.object({
+  id: ItemId,
+  title: req(100),
+  url: UrlSchema,
+  description: opt(200),
+});
+export type Featured = z.infer<typeof FeaturedSchema>;
+
+export const OpenToWorkSchema = z.object({
+  enabled: z.boolean(),
+  roles: z.array(req(60)).max(5),
+  workplaces: z.array(z.enum(WORKPLACE_TYPES)).max(3),
+});
+export type OpenToWork = z.infer<typeof OpenToWorkSchema>;
+
+const uniqueText = (max: number, n: number) =>
+  z
+    .array(req(max))
+    .max(n)
+    .transform((a) => [...new Map(a.map((x) => [x.toLowerCase(), x])).values()]);
+
+/** Everything beyond the basics: Instagram, LinkedIn and Facebook style sections. */
+export interface ProfileSections {
+  category: string | null;
+  websites: Website[];
+  gender: string | null;
+  relationship: RelationshipStatus | null;
+  hometown: string | null;
+  interests: string[];
+  skills: string[];
+  languages: Language[];
+  experience: Experience[];
+  education: Education[];
+  certifications: Certification[];
+  featured: Featured[];
+  openToWork: OpenToWork | null;
+}
+
+export const EMPTY_PROFILE_SECTIONS: ProfileSections = {
+  category: null,
+  websites: [],
+  gender: null,
+  relationship: null,
+  hometown: null,
+  interests: [],
+  skills: [],
+  languages: [],
+  experience: [],
+  education: [],
+  certifications: [],
+  featured: [],
+  openToWork: null,
+};
+
+/** Which privacy part each section belongs to. */
+export const SECTION_FIELD: Record<keyof ProfileSections, ProfileField> = {
+  category: 'about',
+  websites: 'websites',
+  gender: 'personal',
+  relationship: 'personal',
+  hometown: 'personal',
+  interests: 'interests',
+  skills: 'skills',
+  languages: 'languages',
+  experience: 'work',
+  education: 'education',
+  certifications: 'work',
+  featured: 'work',
+  openToWork: 'work',
+};
+
+/** Experience newest first: current roles, then by end and start date. */
+export function sortExperience(list: Experience[]): Experience[] {
+  const key = (m: MonthYear | null) => (m ? m.year * 12 + (m.month ?? 12) : Infinity);
+  return [...list].sort((a, b) => key(b.end) - key(a.end) || key(b.start) - key(a.start));
+}
+
+/** "Mar 2021 – Present · 3 yrs 9 mos" for an experience entry. */
+export function experienceSpan(e: Pick<Experience, 'start' | 'end'>, today = new Date()): string {
+  const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const fmt = (m: MonthYear) => (m.month ? `${M[m.month - 1]} ${m.year}` : `${m.year}`);
+  const end = e.end ?? { year: today.getFullYear(), month: today.getMonth() + 1 };
+  const months = Math.max(
+    1,
+    (end.year - e.start.year) * 12 + ((end.month ?? 12) - (e.start.month ?? 1)) + 1,
+  );
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  const len = [y ? `${y} yr${y > 1 ? 's' : ''}` : '', m ? `${m} mo${m > 1 ? 's' : ''}` : '']
+    .filter(Boolean)
+    .join(' ');
+  return `${fmt(e.start)} – ${e.end ? fmt(e.end) : 'Present'} · ${len}`;
+}
+
+/**
+ * GET /v1/profiles/:userId. Fields the viewer may not see are null (and listed in `hidden`), so
+ * an app can say "Only visible to connections" instead of showing an empty space.
+ */
+export interface RichProfile {
+  userId: string;
+  displayName: string;
+  /** Connect ID in SampConnect Network; null in a workspace. */
+  handle: string | null;
+  avatarUrl: string | null;
+  bannerUrl: string | null;
+  headline: string | null;
+  bio: string | null;
+  mood: Mood | null;
+  pronouns: string | null;
+  birthday: Birthday | null;
+  location: string | null;
+  email: string | null;
+  phone: string | null;
+  socials: SocialAccount[];
+  /** Instagram, LinkedIn and Facebook style sections; withheld ones are empty or null. */
+  sections: ProfileSections;
+  /** Workspace details (null in the Network). */
+  title: string | null;
+  department: string | null;
+  organizationName: string | null;
+  timeZone: string | null;
+  joinedAt: string | null;
+  /** The viewer can only see the basics (the profile is private to them). */
+  limited: boolean;
+  /** Parts withheld from this viewer. */
+  hidden: ProfileField[];
+  isSelf: boolean;
+  /** The viewer is a connection (Network) or a full member of the same organization. */
+  isConnection: boolean;
+  /** You blocked this person (SampConnect Network): only the name and photo show, with Unblock. */
+  blockedByMe?: boolean;
+  /** A private account (SampConnect Network): follow requests need approval. */
+  privateAccount?: boolean;
+}
+
+/** GET /v1/me/profile/full: your own profile with everything, plus its privacy settings. */
+export interface MyRichProfile extends RichProfile {
+  privacy: ProfilePrivacy;
+  visibility: ProfileVisibility;
+}
+
+const text = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .optional();
+
+/** PATCH /v1/me/profile/full. Omitted fields stay; empty text or null clears. */
+export const UpdateRichProfileSchema = z
+  .object({
+    displayName: z.string().trim().min(1).max(80).optional(),
+    headline: text(160),
+    bio: text(1000),
+    mood: MoodSchema.nullable().optional(),
+    pronouns: text(30),
+    birthday: BirthdaySchema.nullable().optional(),
+    location: text(100),
+    phone: z
+      .string()
+      .trim()
+      .max(32)
+      .regex(/^[+()\d\s.-]*$/, 'Use digits, spaces and + ( ) - . only')
+      .transform((v) => (v === '' ? null : v))
+      .nullable()
+      .optional(),
+    socials: z
+      .array(SocialAccountSchema)
+      .max(SOCIAL_NETWORKS.length)
+      .refine((a) => new Set(a.map((s) => s.network)).size === a.length, 'One account per network')
+      .optional(),
+    category: opt(60).optional(),
+    websites: z.array(WebsiteSchema).max(5).optional(),
+    gender: opt(40).optional(),
+    relationship: z.enum(RELATIONSHIP_STATUSES).nullable().optional(),
+    hometown: opt(100).optional(),
+    interests: uniqueText(40, 30).optional(),
+    skills: uniqueText(60, 50).optional(),
+    languages: z
+      .array(LanguageSchema)
+      .max(20)
+      .refine(
+        (a) => new Set(a.map((l) => l.name.toLowerCase())).size === a.length,
+        'Each language once',
+      )
+      .optional(),
+    experience: z.array(ExperienceSchema).max(30).optional(),
+    education: z.array(EducationSchema).max(15).optional(),
+    certifications: z.array(CertificationSchema).max(30).optional(),
+    featured: z.array(FeaturedSchema).max(6).optional(),
+    openToWork: OpenToWorkSchema.nullable().optional(),
+    privacy: ProfilePrivacySchema.partial().optional(),
+    visibility: ProfileVisibilitySchema.partial().optional(),
+  })
+  .strict();
+export type UpdateRichProfile = z.input<typeof UpdateRichProfileSchema>;
+
+/** Largest cover photo (bytes after base64 decoding). Clients resize to 1500×500 and compress. */
+export const MAX_BANNER_BYTES = 600 * 1024;
+export const BANNER_WIDTH = 1500;
+export const BANNER_HEIGHT = 500;
+/** PUT /v1/me/banner: a PNG, JPEG or WebP data URL. */
+export const SetBannerRequestSchema = z.object({
+  image: z
+    .string()
+    .max(Math.ceil((MAX_BANNER_BYTES * 4) / 3) + 64)
+    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Use a PNG, JPEG or WebP image'),
+});
+
+/** PUT /v1/me/email: changing the sign-in email needs your password. */
+export const ChangeEmailRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  currentPassword: z.string().min(1).max(256),
+});
+export type ChangeEmailRequest = z.input<typeof ChangeEmailRequestSchema>;
+
+/** Next birthday as days from `today` (0 = today), for "Birthday today" badges. */
+export function daysUntilBirthday(b: Pick<Birthday, 'day' | 'month'>, today = new Date()): number {
+  const y = today.getFullYear();
+  const start = new Date(y, today.getMonth(), today.getDate());
+  let next = new Date(y, b.month - 1, b.day);
+  if (next < start) next = new Date(y + 1, b.month - 1, b.day);
+  return Math.round((next.getTime() - start.getTime()) / 86_400_000);
+}
+
+/** Mood emoji picks shown first in the mood picker. */
+export const MOOD_SUGGESTIONS: { emoji: string; text: string }[] = [
+  { emoji: '😊', text: 'Happy' },
+  { emoji: '🚀', text: 'Productive' },
+  { emoji: '😎', text: 'Chilling' },
+  { emoji: '🤩', text: 'Excited' },
+  { emoji: '🧠', text: 'Focused' },
+  { emoji: '☕', text: 'Coffee time' },
+  { emoji: '🎉', text: 'Celebrating' },
+  { emoji: '💪', text: 'Motivated' },
+  { emoji: '🙏', text: 'Grateful' },
+  { emoji: '🥳', text: 'Partying' },
+  { emoji: '😴', text: 'Sleepy' },
+  { emoji: '🤒', text: 'Unwell' },
+  { emoji: '✈️', text: 'Travelling' },
+  { emoji: '🏖️', text: 'On holiday' },
+  { emoji: '📚', text: 'Learning' },
+  { emoji: '🎧', text: 'In the zone' },
+  { emoji: '❤️', text: 'In love' },
+  { emoji: '😤', text: 'Determined' },
+  { emoji: '🤔', text: 'Thinking' },
+  { emoji: '😢', text: 'Sad' },
+];
+
+/** Only the sections that changed, cleaned up for the PATCH body. */
+export function sectionsPatch(
+  saved: ProfileSections,
+  draft: ProfileSections,
+): Partial<ProfileSections> {
+  const out: Partial<ProfileSections> = {};
+  const clean: { [K in keyof ProfileSections]?: (v: ProfileSections[K]) => ProfileSections[K] } = {
+    websites: (v) => v.filter((w) => w.url.trim()),
+    languages: (v) => v.filter((l) => l.name.trim()),
+    experience: (v) => v.filter((e) => e.title.trim() || e.company.trim()),
+    education: (v) => v.filter((e) => e.school.trim()),
+    certifications: (v) => v.filter((c) => c.name.trim()),
+    featured: (v) => v.filter((f) => f.title.trim() || f.url.trim()),
+    openToWork: (v) => (v && (v.enabled || v.roles.length) ? v : null),
+  };
+  for (const k of Object.keys(draft) as (keyof ProfileSections)[]) {
+    if (JSON.stringify(draft[k]) === JSON.stringify(saved[k])) continue;
+    const fn = clean[k] as ((v: unknown) => unknown) | undefined;
+    (out as Record<string, unknown>)[k] = fn ? fn(draft[k]) : draft[k];
+  }
+  return out;
+}
+
+const SECTION_NAMES: Record<string, string> = {
+  experience: 'Experience',
+  education: 'Education',
+  certifications: 'Certifications',
+  featured: 'Featured',
+  websites: 'Websites',
+  languages: 'Languages',
+  skills: 'Skills',
+  interests: 'Interests',
+  openToWork: 'Open to work',
+};
+
+/** Why a sections patch would be refused, in words, or null when it is fine. */
+export function sectionsProblem(patch: Partial<ProfileSections>): string | null {
+  const r = UpdateRichProfileSchema.safeParse(patch);
+  if (r.success) return null;
+  const issue = r.error.issues[0];
+  if (!issue) return null;
+  const [key, index, field] = issue.path;
+  const where = SECTION_NAMES[String(key)] ?? String(key);
+  const n = typeof index === 'number' ? ` ${index + 1}` : '';
+  const what = typeof field === 'string' ? field.replace(/([A-Z])/g, ' $1').toLowerCase() : null;
+  if (what && (issue.code === 'too_small' || issue.code === 'invalid_type'))
+    return `${where}${n}: fill in the ${what}.`;
+  if (what && issue.code === 'too_big') return `${where}${n}: the ${what} is out of range.`;
+  return `${where}${n}: ${issue.message}`;
+}

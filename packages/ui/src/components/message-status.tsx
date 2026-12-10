@@ -33,7 +33,8 @@ export function MessageStatusIcon({
     ),
     sent: <Check className={cn(common, 'text-text-subtle')} aria-hidden />,
     delivered: <CheckCheck className={cn(common, 'text-text-subtle')} aria-hidden />,
-    read: <CheckCheck className={cn(common, 'text-accent')} aria-hidden />,
+    // Read: blue double ticks in every palette, as people expect from WhatsApp.
+    read: <CheckCheck className={cn(common, 'text-[#1d9bf0]')} aria-hidden />,
     failed: <CircleAlert className={cn(common, 'text-danger')} aria-hidden />,
   }[status];
   return (

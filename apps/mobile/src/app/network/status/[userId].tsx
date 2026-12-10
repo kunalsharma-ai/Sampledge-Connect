@@ -52,7 +52,8 @@ export default function StatusViewer() {
 
   const marked = useRef(new Set<string>());
   useEffect(() => {
-    if (!s || mine || s.viewedByMe || marked.current.has(s.statusId)) return;
+    // Your own count too: your ring turns from green to grey once you've looked (issue #141).
+    if (!s || s.viewedByMe || marked.current.has(s.statusId)) return;
     marked.current.add(s.statusId);
     void engine.netAct({
       method: 'PUT',
@@ -113,7 +114,7 @@ export default function StatusViewer() {
         ))}
       </View>
       <View style={styles.head}>
-        <Avatar name={s.author.displayName} size={36} />
+        <Avatar name={s.author.displayName} uri={s.author.avatarUrl} size={36} />
         <View style={{ flex: 1 }}>
           <Text variant="bodyStrong" style={styles.white}>
             {mine ? 'My status' : s.author.displayName}
