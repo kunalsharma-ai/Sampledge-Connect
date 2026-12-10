@@ -787,3 +787,32 @@ html[data-sidebar='tinted'] [data-app-sidebar] {
     display: none;
   }
 }
+
+/* Letter-spacing splits joined and complex scripts (Devanagari and other Indic
+   scripts, Arabic, Hebrew, Persian, Urdu, Thai, CJK), so the wide "eyebrow"
+   tracking and tight heading tracking fall back to normal for those languages. */
+:is(
+    :lang(hi),
+    :lang(bn),
+    :lang(mr),
+    :lang(te),
+    :lang(ta),
+    :lang(gu),
+    :lang(kn),
+    :lang(ml),
+    :lang(pa),
+    :lang(or),
+    :lang(as),
+    :lang(ne),
+    :lang(ar),
+    :lang(he),
+    :lang(fa),
+    :lang(ur),
+    :lang(th),
+    :lang(zh),
+    :lang(ja),
+    :lang(ko)
+  )
+  [class*='tracking-'] {
+  letter-spacing: normal !important;
+}

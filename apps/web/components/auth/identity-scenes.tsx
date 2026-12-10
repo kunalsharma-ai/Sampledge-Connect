@@ -236,6 +236,8 @@ function OrgShowcase() {
     <div
       className="relative mx-auto mt-10 h-[340px] w-full max-w-[480px] [perspective:1400px]"
       aria-hidden
+      // A picture of a sample English dashboard: keep its layout left-to-right in RTL languages.
+      dir="ltr"
     >
       <motion.div
         initial={{ opacity: 0, rotateY: -28, rotateX: 14, y: 30 }}
