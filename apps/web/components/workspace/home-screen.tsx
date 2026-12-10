@@ -30,6 +30,8 @@ import { dueLabel, isActiveTask, sortTasks, useApprovals, useTasks, useWorkApi }
 import type { NotificationsApi } from '@/lib/notifications';
 import { conversationTitle, formatTime, nameOf, relativeShort } from './helpers';
 import { FeatureHelp } from '../feature-help';
+import { BirthdayTakeover } from '../celebrations/birthday-page';
+import { BirthdaysTodayCard } from '../celebrations/celebrations-screen';
 
 function greeting(d: Date) {
   const h = d.getHours();
@@ -54,6 +56,8 @@ export interface HomeScreenProps {
   onOpenNotification: (n: Notification) => void;
   onOpenMeeting: (m: { meetingId: string; startsAt: string }) => void;
   onOpenModule: (m: 'messages' | 'tasks' | 'meetings' | 'notifications' | 'search') => void;
+  /** Opens a person's birthday page (Celebrations). */
+  onOpenBirthday?: (userId: string) => void;
   onNewConversation: () => void;
   onNewMeeting: () => void;
   onNewTask: () => void;
@@ -126,6 +130,8 @@ export function HomeScreen(p: HomeScreenProps) {
   return (
     <main className="min-w-0 flex-1 overflow-y-auto pb-20 md:pb-0" data-testid="home-screen">
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
+        <BirthdayTakeover />
+        {p.onOpenBirthday ? <BirthdaysTodayCard onOpen={p.onOpenBirthday} /> : null}
         {/* Hero */}
         <motion.section
           initial={{ opacity: 0, y: 6 }}
@@ -489,6 +495,10 @@ const VERB: Record<string, string> = {
   connected: 'accepted your request',
   follow: 'followed you',
   message: 'messaged you',
+  birthday_today: 'has a birthday today 🎂',
+  birthday_tomorrow: 'has a birthday tomorrow',
+  birthday_wish: 'sent you birthday wishes',
+  achievement: 'you earned an achievement',
 };
 
 function avatarOf(id: string | undefined, dir: Map<string, DirectoryEntry>) {

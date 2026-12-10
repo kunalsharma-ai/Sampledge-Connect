@@ -35,6 +35,7 @@ import { isNetworkSession, useAuth } from '@/lib/auth';
 import { NetworkProvider, useNet } from '@/lib/network';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
 import { NetworkHome } from '../network/home';
+import { CelebrationsScreen } from '../celebrations/celebrations-screen';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { CommunitiesScreen } from '../network/communities';
 import { SpaceSwitcher } from '../network/space-switcher';
@@ -364,7 +365,28 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const { markRead: markNotificationsRead } = notifications;
   // Network notifications without a conversation open the matching People tab (issue #143).
   const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
+  // Celebrations: birthday reminders open that person's birthday page, wishes open yours.
+  const [celebrationFocus, setCelebrationFocus] = React.useState<string | null>(null);
+  const [celebrationTab, setCelebrationTab] = React.useState<'overview' | 'achievements'>(
+    'overview',
+  );
+  const clearCelebrationFocus = React.useCallback(() => setCelebrationFocus(null), []);
+  const openBirthday = (userId: string) => {
+    setCelebrationTab('overview');
+    setCelebrationFocus(userId);
+    setModule('celebrations');
+  };
   const openNetworkNotification = (n: Notification) => {
+    if (n.kind === 'achievement') {
+      setCelebrationFocus(null);
+      setCelebrationTab('achievements');
+      return setModule('celebrations');
+    }
+    if (n.kind.startsWith('birthday_')) {
+      setCelebrationTab('overview');
+      setCelebrationFocus(n.kind === 'birthday_wish' ? me : n.actorId);
+      return setModule('celebrations');
+    }
     setPeopleTab(
       n.kind === 'request' ? 'requests' : n.kind === 'follow' ? 'follows' : 'connections',
     );
@@ -616,13 +638,27 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 <MyProfileScreen />
               </main>
             ) : module === 'network-home' && network ? (
-              <NetworkHome onGo={setModule} onMessage={(id) => void messagePerson(id)} />
+              <NetworkHome
+                onGo={setModule}
+                onMessage={(id) => void messagePerson(id)}
+                onOpenBirthday={openBirthday}
+              />
             ) : module === 'people' && network ? (
-            <PeopleScreen
-              key={peopleTab}
-              initialTab={peopleTab}
-              onMessage={(id) => void messagePerson(id)}
-            />
+              <PeopleScreen
+                key={peopleTab}
+                initialTab={peopleTab}
+                onMessage={(id) => void messagePerson(id)}
+              />
+            ) : module === 'celebrations' ? (
+              <main className="min-w-0 flex-1 overflow-hidden">
+                <CelebrationsScreen
+                  key={celebrationTab}
+                  initialTab={celebrationTab}
+                  focusUserId={celebrationFocus}
+                  onFocusHandled={clearCelebrationFocus}
+                  onMessage={(id) => void messagePerson(id)}
+                />
+              </main>
             ) : module === 'communities' && network ? (
               <CommunitiesScreen onOpenConversation={openConversation} />
             ) : module === 'home' ? (
@@ -648,6 +684,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   setModule('meetings');
                 }}
                 onOpenModule={(m) => setModule(m)}
+                onOpenBirthday={openBirthday}
                 onNewConversation={() => setDialog('new')}
                 onNewMeeting={() => setScheduleIn('')}
                 onNewTask={() => setWorkDialog({ kind: 'task', source: null })}

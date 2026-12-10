@@ -42,3 +42,53 @@ body {
 [data-chat-picture] [role='log'] .bg-bubble-other {
   text-shadow: none;
 }
+
+/* Celebrations (docs/celebrations.md): birthday balloons, sparkles and the glowing frame.
+   Transforms only (no `translate` utilities on these elements), and off for reduced motion. */
+@keyframes sc-balloon-rise {
+  0% { transform: translateY(0) rotate(-3deg); opacity: 0; }
+  8% { opacity: 1; }
+  50% { transform: translateY(-55vh) rotate(4deg); }
+  100% { transform: translateY(-115vh) rotate(-4deg); opacity: 0.9; }
+}
+@keyframes sc-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes sc-twinkle {
+  0%, 100% { opacity: 0.2; transform: scale(0.7); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+@keyframes sc-spin-slow {
+  to { transform: rotate(360deg); }
+}
+@keyframes sc-shine {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes sc-pop-in {
+  0% { transform: scale(0.6); opacity: 0; }
+  70% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes sc-flicker {
+  0%, 100% { transform: scaleY(1) rotate(-2deg); }
+  50% { transform: scaleY(1.15) rotate(3deg); }
+}
+.sc-balloon { animation: sc-balloon-rise var(--dur, 14s) linear var(--delay, 0s) infinite; }
+.sc-float { animation: sc-float 4s ease-in-out infinite; }
+.sc-twinkle { animation: sc-twinkle 2.4s ease-in-out infinite; }
+.sc-spin-slow { animation: sc-spin-slow 9s linear infinite; }
+.sc-pop-in { animation: sc-pop-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+.sc-flicker { animation: sc-flicker 0.5s ease-in-out infinite; transform-origin: 50% 100%; }
+.sc-shine-text {
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sc-shine 6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-balloon, .sc-float, .sc-twinkle, .sc-spin-slow, .sc-flicker, .sc-shine-text { animation: none; }
+  .sc-balloon { display: none; }
+}

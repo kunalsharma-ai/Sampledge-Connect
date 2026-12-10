@@ -1,5 +1,6 @@
 import {
   Bell,
+  CakeSlice,
   Bookmark,
   Bot,
   CalendarClock,
@@ -52,6 +53,7 @@ export type ModuleId =
   | 'network-home'
   | 'people'
   | 'communities'
+  | 'celebrations'
   | 'help'
   | 'profile';
 
@@ -81,6 +83,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'files', label: 'Files', icon: FolderOpen, built: true },
   { id: 'tasks', label: 'Tasks & Approvals', icon: CheckSquare, built: true },
   { id: 'notifications', label: 'Notifications', icon: Bell, built: true },
+  { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'saved', label: 'Saved', icon: Bookmark, built: true },
   { id: 'search', label: 'Universal Search', icon: Search, built: true },
   { id: 'ai', label: 'AI Assistant', icon: Bot, built: true },
@@ -102,6 +105,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'notifications', label: 'Notifications', icon: Bell, built: true },
+  { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
+  { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'saved', label: 'Saved', icon: Bookmark, built: true },
   { id: 'help', label: 'Help', icon: LifeBuoy, built: true },
   { id: 'settings', label: 'Settings', icon: Settings, built: true },

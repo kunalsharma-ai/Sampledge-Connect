@@ -41,10 +41,19 @@ import { MessageEditingAdmin } from './message-editing-admin';
 import type { ModuleId } from './modules';
 import { NetworkPolicyTab } from '../network/admin-policy';
 import { GreetingsAdmin } from './greetings';
+import { CelebrationsAdmin } from '../celebrations/celebrations-admin';
 import { FeatureHelp } from '../feature-help';
 
 type Tab =
-  'overview' | 'members' | 'devices' | 'messages' | 'calls' | 'audit' | 'network' | 'greetings';
+  | 'overview'
+  | 'members'
+  | 'devices'
+  | 'messages'
+  | 'calls'
+  | 'audit'
+  | 'network'
+  | 'greetings'
+  | 'celebrations';
 interface Device {
   sessionId: string;
   userId: string;
@@ -120,6 +129,7 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
     { id: 'audit', label: 'Audit log' },
     { id: 'network', label: 'SampConnect Network' },
     { id: 'greetings', label: 'Greeting cards' },
+    { id: 'celebrations', label: 'Celebrations' },
   ];
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="admin-screen">
@@ -168,6 +178,8 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
             <NetworkPolicyTab />
           ) : tab === 'greetings' ? (
             <GreetingsAdmin />
+          ) : tab === 'celebrations' ? (
+            <CelebrationsAdmin />
           ) : (
             <AuditTab actorId={auditActor} onClearActor={() => setAuditActor(null)} />
           )}

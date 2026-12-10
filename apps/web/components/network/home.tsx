@@ -12,14 +12,18 @@ import { useNet, useNetwork, useNetworkOutbox } from '@/lib/network';
 import { StatusComposer, StatusRail, StatusViewer } from './status';
 import { PersonLine, ScreenHeader, Section } from './ui';
 import { FeatureHelp } from '../feature-help';
+import { BirthdayTakeover } from '../celebrations/birthday-page';
+import { BirthdaysTodayCard } from '../celebrations/celebrations-screen';
 
 /** Network home: status updates, requests waiting for you, your Connect ID, communities. */
 export function NetworkHome({
   onGo,
   onMessage,
+  onOpenBirthday,
 }: {
   onGo: (m: 'people' | 'communities') => void;
   onMessage: (userId: string) => void;
+  onOpenBirthday?: (userId: string) => void;
 }) {
   const [viewing, setViewing] = React.useState<string | null>(null);
   const [composing, setComposing] = React.useState(false);
@@ -45,6 +49,10 @@ export function NetworkHome({
         </Button>
       </ScreenHeader>
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="mx-auto max-w-5xl">
+          <BirthdayTakeover />
+          {onOpenBirthday ? <BirthdaysTodayCard onOpen={onOpenBirthday} className="mb-4" /> : null}
+        </div>
         <div className="mx-auto grid max-w-5xl gap-4 lg:grid-cols-[1fr_320px]">
           <div className="flex min-w-0 flex-col gap-4">
             <section className="rounded-xl border border-border bg-surface-glass p-4 shadow-md backdrop-blur-xl">

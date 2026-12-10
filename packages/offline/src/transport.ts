@@ -28,7 +28,11 @@ import {
   type TenantArea,
   type AiProposal,
 } from '@sampledge/contracts';
-import type { NetworkChangedEvent, PlatformChangedEvent } from '@sampledge/contracts';
+import type {
+  CelebrationChangedEvent,
+  NetworkChangedEvent,
+  PlatformChangedEvent,
+} from '@sampledge/contracts';
 
 /** Raised for transport-level failures (no response). Always retryable. */
 export class NetworkError extends Error {
@@ -112,6 +116,8 @@ export type ChangeEvent =
   | { type: 'platform'; area: PlatformChangedEvent['area']; tenantId?: string }
   /** A Help center query you asked or handle changed (any device, admins, support). */
   | { type: 'support'; queryId: string }
+  /** Birthdays, wishes, achievements or celebration settings changed (docs/celebrations.md). */
+  | { type: 'celebration'; scope: CelebrationChangedEvent['scope']; userId?: string }
   | { type: 'reconnected' }
   | { type: 'action'; key: string; ok: boolean; result?: unknown; error?: ApiError };
 
@@ -314,6 +320,7 @@ export class HttpSocketTransport implements Transport {
     s.on('poll:myVote', (e) => this.handlers?.onChange?.({ type: 'pollVote', ...e }));
     s.on('directory:updated', (e) => this.handlers?.onChange?.({ type: 'directory', ...e }));
     s.on('tenant:updated', (e) => this.handlers?.onChange?.({ type: 'tenant', ...e }));
+    s.on('celebration:changed', (e) => this.handlers?.onChange?.({ type: 'celebration', ...e }));
     s.on('project:changed', (e) => this.handlers?.onChange?.({ type: 'project', ...e }));
     s.on('ai:proposal', (proposal) => this.handlers?.onChange?.({ type: 'aiProposal', proposal }));
     s.on('ai:suggestion', (e) => this.handlers?.onChange?.({ type: 'aiSuggestion', ...e }));

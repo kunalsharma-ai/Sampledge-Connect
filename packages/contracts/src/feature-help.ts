@@ -290,6 +290,30 @@ export const FEATURE_HELP = [
     related: ['polls', 'messages'],
   },
   {
+    id: 'celebrations',
+    title: 'Birthdays and achievements',
+    category: 'personal',
+    audience: 'everyone',
+    summary: 'Celebrate birthdays together and show off what you have achieved.',
+    what: 'On your connections’ birthdays you get a reminder with ways to celebrate: a quick wish, a personalised card from the greeting studio, a special celebration, a video message or a reminder for later. On your own birthday your Home turns into a celebration for the day, with a wishes wall and a counter. Achievements collects what you add (promotions, certificates, awards) and badges you earn.',
+    why: 'Make people feel seen on the days that matter, and keep a timeline of the things you are proud of.',
+    where: {
+      web: 'Celebrations in the menu; the birthday page opens from the notification or a profile.',
+      mobile: 'More > Celebrations; the birthday page opens from the notification or a profile.',
+    },
+    how: [
+      'Add your birthday in your profile. Profile privacy decides who sees it, and the year stays hidden unless you show it.',
+      'When someone has a birthday, open the notification and pick how to celebrate.',
+      'In the greeting studio choose a design, colours, stickers and an animation, then send it to their wall or share it on WhatsApp, SMS or email.',
+      'Under Achievements, add your own and choose who sees each one.',
+    ],
+    tips: [
+      'Celebrations > Settings: turn reminders off, choose who can see and post on your wall, or pick your birthday theme.',
+      'Admins set reminder times, themes, card templates, categories and badges in Administration > Celebrations.',
+    ],
+    related: ['greeting-cards', 'notifications'],
+  },
+  {
     id: 'chat-themes',
     title: 'Chat themes',
     category: 'personal',

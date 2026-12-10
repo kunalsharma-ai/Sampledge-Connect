@@ -4,6 +4,9 @@ import { motion } from 'motion/react';
 import {
   AtSign,
   Bell,
+  CakeSlice,
+  Medal,
+  PartyPopper,
   CheckCheck,
   CheckSquare,
   CornerUpLeft,
@@ -34,6 +37,11 @@ const KIND: Record<Notification['kind'], { icon: typeof AtSign; verb: string }> 
   connected: { icon: UserCheck, verb: 'accepted your connection request' },
   follow: { icon: UserPlus, verb: 'started following you' },
   message: { icon: MessageSquare, verb: 'sent you a message in' },
+  // Celebrations (docs/celebrations.md): no conversation; open the birthday page.
+  birthday_today: { icon: CakeSlice, verb: 'has a birthday today 🎉' },
+  birthday_tomorrow: { icon: CakeSlice, verb: 'has a birthday coming up tomorrow' },
+  birthday_wish: { icon: PartyPopper, verb: 'sent you birthday wishes' },
+  achievement: { icon: Medal, verb: 'unlocked an achievement' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */
