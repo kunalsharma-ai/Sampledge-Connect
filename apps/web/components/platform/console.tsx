@@ -34,6 +34,7 @@ import { OrganizationsTab } from './orgs';
 import { AdminsTab, AuditTab } from './people';
 import { ActivityTab, PermissionsTab } from './controls';
 import { ContentPolicyTab } from './content-policy';
+import { LegalTab } from './legal';
 import { FeatureHelp } from '../feature-help';
 import { PlatformSupportTab } from '../workspace/help-center';
 
@@ -50,7 +51,8 @@ type Tab =
   | 'integrations'
   | 'admins'
   | 'audit'
-  | 'support';
+  | 'support'
+  | 'legal';
 const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'overview', label: 'Overview', needs: 'overview.view' },
   { id: 'orgs', label: 'Organizations', needs: 'orgs.view' },
@@ -63,6 +65,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
   { id: 'admins', label: 'Platform admins', needs: 'overview.view' },
   { id: 'audit', label: 'Audit log', needs: 'audit.view' },
+  { id: 'legal', label: 'Legal requests', needs: 'overview.view' },
 ];
 
 export const gb = (b: number) =>
@@ -164,6 +167,8 @@ export function PlatformConsole({ me, online }: { me: PlatformMe; online: boolea
               </p>
               <IntegrationsScreen online={online} platform />
             </div>
+          ) : current === 'legal' ? (
+            <LegalTab me={me} online={online} />
           ) : current === 'admins' ? (
             <AdminsTab me={me} online={online} />
           ) : (

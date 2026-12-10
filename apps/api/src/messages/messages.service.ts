@@ -32,6 +32,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { withLock } from '../redis/lock.js';
+import { flushArchive, nudgeArchive } from '../compliance/dirty.js';
 import { pollClosedAt, toMessage, toReceipt } from './message.mapper.js';
 import { WebhooksService } from '../integrations/webhooks.service.js';
 import { MessageEditingService } from './message-editing.service.js';
@@ -75,6 +76,7 @@ export class MessagesService {
       { returnDocument: 'after', projection: { lastChangeSequence: 1 } },
     );
     if (!c) throw notFound('Conversation');
+    nudgeArchive(this.redis, tenantId, conversationId);
     return c.lastChangeSequence;
   }
 
@@ -300,6 +302,7 @@ export class MessagesService {
       throw new AppError('CONFLICT', 'Polls can’t be edited. Close it and start a new one.');
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
     await this.editing.assertCanEdit(ctx, m);
+    await flushArchive(ctx.tenantId, m.conversationId);
     let version = 0;
     const updated = await withLock(
       this.redis,
@@ -504,6 +507,8 @@ export class MessagesService {
     moderated = false,
   ): Promise<Message> {
     const t = this.db.for(tenantId);
+    // The compliance archive keeps the original before it is blanked (docs/compliance.md).
+    await flushArchive(tenantId, m.conversationId);
     const updated = await withLock(
       this.redis,
       this.lockKey(tenantId, m.conversationId),

@@ -30,6 +30,7 @@ import {
   LayoutGrid,
   CircleUserRound,
   QrCode,
+  ShieldEllipsis,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -65,7 +66,8 @@ export type ModuleId =
   | 'scan-profile'
   | 'insights'
   | 'feed'
-  | 'content';
+  | 'content'
+  | 'compliance';
 
 export interface ModuleDef {
   id: ModuleId;
@@ -77,6 +79,8 @@ export interface ModuleDef {
   adminOnly?: boolean;
   /** Only platform admins (the super admin console). */
   platformOnly?: boolean;
+  /** Only the owner and people given a compliance role (docs/compliance.md). */
+  complianceOnly?: boolean;
   /** Drawn as a coloured, eye-catching entry (Calls). */
   highlight?: boolean;
 }
@@ -109,6 +113,13 @@ export const MODULES: ModuleDef[] = [
   { id: 'branding', label: 'Branding', icon: Palette, built: true, adminOnly: true },
   { id: 'billing', label: 'Billing', icon: CreditCard, built: true, adminOnly: true },
   { id: 'admin', label: 'Administration', icon: ShieldCheck, built: true, adminOnly: true },
+  {
+    id: 'compliance',
+    label: 'Security & Compliance',
+    icon: ShieldEllipsis,
+    built: true,
+    complianceOnly: true,
+  },
   { id: 'platform', label: 'Super admin', icon: Crown, built: true, platformOnly: true },
   { id: 'help', label: 'Help', icon: LifeBuoy, built: true },
   { id: 'settings', label: 'Settings', icon: Settings, built: true },

@@ -48,7 +48,10 @@ export class AuditService implements OnModuleDestroy {
         userAgent: e.userAgent?.slice(0, 300) ?? null,
         at: new Date(),
         metadata: e.metadata ?? {},
-      });
+        // Linked into the workspace's tamper-evident hash chain a few seconds later
+        // (compliance/audit-chain.service.ts).
+        sealed: false,
+      } as Parameters<ReturnType<TenantDb['for']>['audit_logs']['insertOne']>[0]);
       this.notifyPlatform();
     } catch (err) {
       // Audit failures must be visible but must not break the user action.

@@ -38,6 +38,8 @@ const PUBLIC = new Set([
   'GET /v1/auth/sso/:slug',
   'GET /v1/auth/sso/:slug/start',
   'GET /v1/billing/plans', // marketing page pricing
+  'GET /v1/evidence/public-key', // anyone holding an evidence pack can check its signature
+  'POST /v1/evidence/verify',
   'POST /v1/billing/stripe/webhook', // Stripe signature
   'GET /v1/branding/public/:slug', // sign-in page branding
   'POST /v1/calls/livekit/webhook', // LiveKit signature

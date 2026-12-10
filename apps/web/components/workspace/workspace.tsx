@@ -75,6 +75,8 @@ import { IntegrationsScreen } from './integrations-screen';
 import { BillingScreen } from './billing-screen';
 import { PlatformConsole, usePlatformRole } from '../platform/console';
 import { BrandingScreen } from './branding-screen';
+import { ComplianceScreen } from '../compliance/compliance-screen';
+import { useComplianceMe } from '@/lib/compliance';
 import { NotifyLevelMenu } from './notify-level-menu';
 import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio';
 import { useAppIconFavicon } from './appearance/icon-section';
@@ -231,9 +233,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const callLive = !!callsCtx.inCall;
   const [openPostId, setOpenPostId] = React.useState<string | null>(null);
   const platformRole = usePlatformRole(!network);
+  const complianceMe = useComplianceMe(!network);
   const orgModules = React.useMemo(
-    () => MODULES.filter((m) => !m.platformOnly || !!platformRole),
-    [platformRole],
+    () =>
+      MODULES.filter(
+        (m) => (!m.platformOnly || !!platformRole) && (!m.complianceOnly || !!complianceMe),
+      ),
+    [platformRole, complianceMe],
   );
   const navModules = network ? NETWORK_MODULES : orgModules;
   const [activeId, setActiveId] = React.useState<string | null>(null);
@@ -911,6 +917,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   <BrandingScreen />
                 ) : module === 'admin' && isAdmin ? (
                   <AdminScreen onOpenModule={selectModule} />
+                ) : module === 'compliance' && complianceMe ? (
+                  <ComplianceScreen
+                    me={complianceMe}
+                    conversations={conversations ?? []}
+                    directory={directory}
+                    myId={me}
+                    online={state.connectivity === 'online'}
+                  />
                 ) : module === 'platform' && platformRole ? (
                   <PlatformConsole me={platformRole} online={state.connectivity === 'online'} />
                 ) : module === 'search' ? (
@@ -1596,6 +1610,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
               missedCalls={missedCalls.count}
               isAdmin={isAdmin}
               platform={!!platformRole}
+              compliance={!!complianceMe}
             />
 
             <NewConversationDialog
@@ -1800,6 +1815,7 @@ function MobileNav({
   missedCalls,
   isAdmin,
   platform,
+  compliance = false,
 }: {
   network: boolean;
   active: ModuleId;
@@ -1809,6 +1825,7 @@ function MobileNav({
   missedCalls: number;
   isAdmin: boolean;
   platform: boolean;
+  compliance?: boolean;
 }) {
   const t = useT();
   const [more, setMore] = React.useState(false);
@@ -1816,7 +1833,11 @@ function MobileNav({
   const all = network ? NETWORK_MODULES : MODULES;
   const rest = all.filter(
     (m) =>
-      !ids.includes(m.id) && m.built && (!m.adminOnly || isAdmin) && (!m.platformOnly || platform),
+      !ids.includes(m.id) &&
+      m.built &&
+      (!m.adminOnly || isAdmin) &&
+      (!m.platformOnly || platform) &&
+      (!m.complianceOnly || compliance),
   );
   const moreActive = !ids.includes(active);
   const tab = (on: boolean) =>

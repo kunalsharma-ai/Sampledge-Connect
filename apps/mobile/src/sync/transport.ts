@@ -522,6 +522,11 @@ export interface ApiTransport {
     path: string,
     body?: unknown,
   ): Promise<T>;
+  complianceRequest<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T>;
 }
 
 /** A signed-in device session, from GET /v1/devices. */
@@ -1721,6 +1726,16 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body);
   }
 
+  /** Security & Compliance (docs/compliance.md): only /v1/compliance routes. */
+  complianceRequest<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    if (!path.startsWith('/v1/compliance/')) throw new Error('Not a compliance route');
+    return this.request<T>(method, path, body);
+  }
+
   networkSuspensions(): Promise<NetworkSuspensions> {
     return this.request('GET', '/v1/platform/network/suspensions', undefined);
   }
@@ -2045,6 +2060,7 @@ export class NoServerTransport implements ApiTransport {
   moderationAct = async (): Promise<ModerationReport> => this.fail();
   networkSuspensions = async (): Promise<NetworkSuspensions> => this.fail();
   platformRequest = async <T>(): Promise<T> => this.fail();
+  complianceRequest = async <T>(): Promise<T> => this.fail();
   restoreSuspension = async (): Promise<void> => this.fail();
 }
 

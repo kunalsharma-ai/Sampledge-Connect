@@ -1,4 +1,5 @@
 import type { CelebrationChangedEvent } from './celebrations.js';
+import type { ComplianceChangedEvent } from './compliance.js';
 import type { InboxChangedEvent } from './client-inbox.js';
 import type { ChatThemeChoice } from './chat-themes.js';
 import type { Appearance } from './appearance.js';
@@ -158,6 +159,8 @@ export interface ServerToClientEvents {
   'directory:updated': (e: { userId: string }) => void;
   /** An organization-wide setting changed; refetch that area. */
   'tenant:updated': (e: { area: TenantArea }) => void;
+  /** Security & Compliance changed (sent to the people with compliance access); refetch that area. */
+  'compliance:changed': (e: ComplianceChangedEvent) => void;
   /** Birthdays, wishes, achievements or your celebration settings changed; refetch that part. */
   'celebration:changed': (e: CelebrationChangedEvent) => void;
   /**
