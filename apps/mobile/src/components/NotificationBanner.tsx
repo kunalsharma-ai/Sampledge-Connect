@@ -59,6 +59,9 @@ export function NotificationBanner() {
       connected: 'accepted your connection request',
       follow: 'started following you',
       message: 'sent you a message',
+      status: 'posted a new status',
+      status_like: 'reacted to your status',
+      status_comment: 'commented on a status',
     }[n.kind as string] ?? 'replied to you';
   const who = n.actorName ?? nameOf(n.actorId);
   return (
@@ -74,6 +77,11 @@ export function NotificationBanner() {
           void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
           if (n.conversationId)
             router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
+          else if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
+            router.push({
+              pathname: '/network/status/[userId]',
+              params: { userId: n.kind === 'status' ? n.actorId : 'me' },
+            });
           else router.push('/activity');
         }}
         accessibilityRole="button"

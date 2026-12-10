@@ -490,6 +490,9 @@ const VERB: Partial<Record<string, string>> = {
   follow_request: 'asked to follow you',
   follow_accepted: 'accepted your follow request',
   message: 'messaged you',
+  status: 'posted a new status',
+  status_like: 'reacted to your status',
+  status_comment: 'commented on a status',
 };
 
 function Empty({ text }: { text: string }) {

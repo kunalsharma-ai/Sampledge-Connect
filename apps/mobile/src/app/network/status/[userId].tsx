@@ -1,12 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
-import { uuidv7, type NetworkPerson, type NetworkStatus } from '@sampledge/contracts';
+import {
+  STATUS_PHOTO_SECONDS,
+  STATUS_QUICK_REACTIONS,
+  uuidv7,
+  type Connection,
+  type NetworkStatus,
+  type StatusComment,
+  type StatusFeed,
+  type StatusViewerEntry,
+} from '@sampledge/contracts';
+import { STATUS_RINGS } from '@sampledge/design-tokens';
+import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
+  PanResponder,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,21 +28,43 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../../components/Avatar';
-import { Empty, PersonRow, QueuedTag } from '../../../components/NetworkBits';
+import { Empty, QueuedTag } from '../../../components/NetworkBits';
+import { RingChip, StatusRing, statusFontStyle as fontOf } from '../../../components/StatusRing';
 import { Text } from '../../../components/Text';
 import { confirmThen } from '../../../lib/confirm';
-import { AUDIENCE_LABEL, LOCAL_STATUS, STATUS_GRADIENT, timeLeft } from '../../../lib/network';
+import { LOCAL_STATUS, STATUS_GRADIENT, audienceWords, timeLeft } from '../../../lib/network';
 import { useWorkspace } from '../../../state/AppProvider';
 import { useNow } from '../../../state/hooks';
 import { useNet, useStatusFeed } from '../../../state/useNetwork';
 import { fonts, radius, space } from '../../../theme/themes';
-import { useTheme } from '../../../theme/ThemeProvider';
+
+type Sheet = 'comments' | 'activity' | 'share' | null;
+
+const timedMs = (s: NetworkStatus) =>
+  s.kind === 'text'
+    ? Math.min(12_000, Math.max(5_000, s.text.length * 60))
+    : STATUS_PHOTO_SECONDS * 1000;
+const fmt = (ms: number) => {
+  const t = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+
+/** People to play through, like WhatsApp: everyone new (or everyone seen) in rail order. */
+function queueFor(feed: StatusFeed, start: string): string[] {
+  if (start === 'me') return ['me'];
+  const opened = feed.people.find((p) => p.person.userId === start);
+  if (!opened) return [start];
+  return feed.people.filter((p) => p.unseen > 0 === opened.unseen > 0).map((p) => p.person.userId);
+}
 
 /**
- * One person's status updates, full screen. Tap the right side for the next one and the left
- * for the previous. Seeing one is recorded (queued offline). On yours: who viewed it, and delete.
+ * Status viewer, WhatsApp/Instagram style: tap right or left for next or previous, hold to
+ * pause, swipe sideways for the next or previous person, swipe down to close. Seeing one is
+ * recorded (queued offline). Others: react, like, comment, share, reply privately. Yours: who
+ * viewed it (with their likes and reactions), comments, edit and delete.
  */
 export default function StatusViewer() {
   const { userId } = useLocalSearchParams<{ userId: string }>();
@@ -36,12 +72,23 @@ export default function StatusViewer() {
   const { engine } = useWorkspace();
   const { feed, loading } = useStatusFeed();
   const now = useNow(60_000);
-  const mine = userId === 'me';
-  const group = mine
-    ? feed && { person: feed.mine[0]?.author ?? null, statuses: feed.mine }
-    : feed?.people.find((g) => g.person.userId === userId);
-  const statuses = group?.statuses ?? [];
-  // Start at the first one you haven't seen.
+
+  const [queue, setQueue] = useState<string[] | null>(null);
+  const [who, setWho] = useState(userId);
+  useEffect(() => {
+    if (!queue && feed) setQueue(queueFor(feed, userId));
+  }, [feed, queue, userId]);
+  const listOf = useCallback(
+    (id: string): NetworkStatus[] =>
+      !feed
+        ? []
+        : id === 'me'
+          ? feed.mine
+          : (feed.people.find((g) => g.person.userId === id)?.statuses ?? []),
+    [feed],
+  );
+  const statuses = listOf(who);
+  const mine = who === 'me';
   const [index, setIndex] = useState<number | null>(null);
   useEffect(() => {
     if (index === null && statuses.length)
@@ -50,9 +97,61 @@ export default function StatusViewer() {
   const i = Math.min(index ?? 0, Math.max(0, statuses.length - 1));
   const s = statuses[i];
 
+  const [held, setHeld] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [edit, setEdit] = useState<{
+    text: string;
+    allowReplies: boolean;
+    allowComments: boolean;
+  } | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [mediaPos, setMediaPos] = useState<{ t: number; d: number }>({ t: 0, d: 0 });
+  const [local, setLocal] = useState<Record<string, { liked?: boolean; reaction?: string | null }>>(
+    {},
+  );
+  const [floating, setFloating] = useState<{ id: number; emoji: string }[]>([]);
+  const [reply, setReply] = useState('');
+  const [sent, setSent] = useState(false);
+  const paused = held || manual || typing || sheet !== null || edit !== null;
+
+  const close = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/')), []);
+  const goPerson = useCallback(
+    (dir: 1 | -1) => {
+      const q = queue ?? [who];
+      const at = q.indexOf(who);
+      for (let k = at + dir; k >= 0 && k < q.length; k += dir) {
+        const l = listOf(q[k]!);
+        if (l.length) {
+          setWho(q[k]!);
+          setIndex(
+            dir === 1
+              ? Math.max(
+                  0,
+                  l.findIndex((x) => !x.viewedByMe),
+                )
+              : l.length - 1,
+          );
+          return;
+        }
+      }
+      if (dir === 1) close();
+    },
+    [queue, who, listOf, close],
+  );
+  const next = useCallback(
+    () => (i < statuses.length - 1 ? setIndex(i + 1) : goPerson(1)),
+    [i, statuses.length, goPerson],
+  );
+  const prev = useCallback(() => (i > 0 ? setIndex(i - 1) : goPerson(-1)), [i, goPerson]);
+
+  // Seen: recorded once per status (your own too: your ring stops showing as new).
   const marked = useRef(new Set<string>());
   useEffect(() => {
-    // Your own count too: your ring turns from green to grey once you've looked (issue #141).
+    setProgress(0);
+    setMediaPos({ t: 0, d: 0 });
     if (!s || s.viewedByMe || marked.current.has(s.statusId)) return;
     marked.current.add(s.statusId);
     void engine.netAct({
@@ -61,12 +160,62 @@ export default function StatusViewer() {
       label: `Seeing ${s.author.displayName}’s status`,
       scopes: [],
     });
-  }, [s, mine, engine]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s?.statusId]);
 
-  const [reply, setReply] = useState('');
-  const [sent, setSent] = useState(false);
-  const [showViewers, setShowViewers] = useState(false);
-  const [edit, setEdit] = useState<{ text: string; allowReplies: boolean } | null>(null);
+  // Photo and text: a timer. Video and voice: their own clock (reported by the players).
+  const elapsed = useRef(0);
+  useEffect(() => {
+    elapsed.current = 0;
+  }, [s?.statusId]);
+  useEffect(() => {
+    if (!s || s.kind === 'video' || s.kind === 'audio' || paused) return;
+    const t = setInterval(() => {
+      elapsed.current += 50;
+      const f = elapsed.current / timedMs(s);
+      setProgress(Math.min(1, f));
+      if (f >= 1) next();
+    }, 50);
+    return () => clearInterval(t);
+  }, [s, paused, next]);
+  useEffect(() => {
+    if (s && (s.kind === 'video' || s.kind === 'audio') && mediaPos.d > 0)
+      setProgress(Math.min(1, mediaPos.t / mediaPos.d));
+  }, [mediaPos, s]);
+
+  // Tap, hold, swipe.
+  const width = useRef(1);
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => setHeld(true),
+        onPanResponderRelease: (e, g) => {
+          setHeld(false);
+          const dt =
+            Date.now() -
+            (e.nativeEvent.timestamp -
+              (g as unknown as { _accountsForMovesUpTo?: number })._accountsForMovesUpTo! || 0);
+          void dt;
+          if (g.dy > 90 && Math.abs(g.dy) > Math.abs(g.dx)) return close();
+          if (Math.abs(g.dx) > 70) return goPerson(g.dx < 0 ? 1 : -1);
+          if (Math.abs(g.dx) < 10 && Math.abs(g.dy) < 10 && !holdLong.current) {
+            if (e.nativeEvent.locationX < width.current / 3) prev();
+            else next();
+          }
+        },
+        onPanResponderTerminate: () => setHeld(false),
+      }),
+    [close, goPerson, next, prev],
+  );
+  // A press longer than 250 ms is a hold (pause), not a tap.
+  const holdLong = useRef(false);
+  useEffect(() => {
+    if (!held) return;
+    holdLong.current = false;
+    const t = setTimeout(() => (holdLong.current = true), 250);
+    return () => clearTimeout(t);
+  }, [held]);
 
   if (!s)
     return (
@@ -81,13 +230,48 @@ export default function StatusViewer() {
             body="Status updates disappear after a while."
           />
         )}
-        <Close top={insets.top} />
+        <Pressable
+          onPress={close}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          style={[styles.close, { top: insets.top + space.md }]}
+        >
+          <Ionicons name="close" size={26} color="#fff" />
+        </Pressable>
       </View>
     );
 
-  const next = () => (i < statuses.length - 1 ? setIndex(i + 1) : router.back());
-  const prev = () => setIndex(Math.max(0, i - 1));
-  const local = s.statusId.startsWith(LOCAL_STATUS);
+  const tone = s.private ? 'private' : s.kind;
+  const localStatus = s.statusId.startsWith(LOCAL_STATUS);
+  const me = { liked: s.likedByMe, reaction: s.myReaction, ...local[s.statusId] };
+  const burst = (emoji: string) => {
+    const id = Date.now() + Math.random();
+    setFloating((f) => [...f, { id, emoji }]);
+    setTimeout(() => setFloating((f) => f.filter((x) => x.id !== id)), 1400);
+  };
+  const like = () => {
+    const liked = !me.liked;
+    setLocal((l) => ({ ...l, [s.statusId]: { ...l[s.statusId], liked } }));
+    if (liked) burst('❤️');
+    void engine.netAct({
+      method: liked ? 'PUT' : 'DELETE',
+      path: `/v1/network/statuses/${s.statusId}/like`,
+      label: liked ? 'Like status' : 'Unlike status',
+      scopes: ['statuses'],
+    });
+  };
+  const react = (emoji: string) => {
+    const reaction = me.reaction === emoji ? null : emoji;
+    setLocal((l) => ({ ...l, [s.statusId]: { ...l[s.statusId], reaction } }));
+    if (reaction) burst(reaction);
+    void engine.netAct({
+      method: reaction ? 'PUT' : 'DELETE',
+      path: `/v1/network/statuses/${s.statusId}/reaction`,
+      ...(reaction ? { body: { emoji: reaction } } : {}),
+      label: 'React to status',
+      scopes: ['statuses'],
+    });
+  };
   const sendReply = () => {
     const text = reply.trim();
     if (!text) return;
@@ -101,46 +285,118 @@ export default function StatusViewer() {
     setReply('');
     setSent(true);
   };
+  const reactionsTotal = (s.reactions ?? []).reduce((n, r) => n + r.count, 0);
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+    >
       <Stack.Screen options={{ headerShown: false }} />
       <View style={styles.bars}>
         {statuses.map((x, n) => (
-          <View
-            key={x.statusId}
-            style={[styles.bar, { backgroundColor: n <= i ? '#fff' : 'rgba(255,255,255,0.35)' }]}
-          />
+          <View key={x.statusId} style={styles.barTrack}>
+            <LinearGradient
+              colors={
+                STATUS_RINGS[x.private ? 'private' : x.kind].stops as unknown as [
+                  string,
+                  string,
+                  ...string[],
+                ]
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={{ height: '100%', width: `${(n < i ? 1 : n > i ? 0 : progress) * 100}%` }}
+            />
+          </View>
         ))}
       </View>
       <View style={styles.head}>
-        <Avatar name={s.author.displayName} uri={s.author.avatarUrl} size={36} />
+        <StatusRing statuses={[s]} size={34} badge={false}>
+          <Avatar name={s.author.displayName} uri={s.author.avatarUrl} size={34} />
+        </StatusRing>
         <View style={{ flex: 1 }}>
-          <Text variant="bodyStrong" style={styles.white}>
+          <Text variant="bodyStrong" style={styles.white} numberOfLines={1}>
             {mine ? 'My status' : s.author.displayName}
           </Text>
-          <Text variant="meta" style={styles.dim}>
-            {AUDIENCE_LABEL[s.audience]} · {timeLeft(s.expiresAt, now)}
+          <Text variant="meta" style={styles.dim} numberOfLines={1}>
+            {s.private ? '🔒 ' : ''}
+            {audienceWords(s)} · {timeLeft(s.expiresAt, now)}
             {s.editedAt ? ' · edited' : ''}
           </Text>
         </View>
-        {local ? <QueuedTag /> : null}
-        <Close top={0} inline />
+        {localStatus ? <QueuedTag /> : <RingChip tone={tone} />}
+        <Pressable
+          onPress={() => setManual(!manual)}
+          accessibilityRole="button"
+          accessibilityLabel={manual ? 'Play' : 'Pause'}
+          hitSlop={8}
+        >
+          <Ionicons name={manual ? 'play' : 'pause'} size={20} color="#fff" />
+        </Pressable>
+        {s.kind === 'video' || s.kind === 'audio' ? (
+          <Pressable
+            onPress={() => setMuted(!muted)}
+            accessibilityRole="button"
+            accessibilityLabel={muted ? 'Unmute' : 'Mute'}
+            hitSlop={8}
+          >
+            <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={20} color="#fff" />
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={close}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          hitSlop={10}
+        >
+          <Ionicons name="close" size={26} color="#fff" />
+        </Pressable>
       </View>
 
-      <View style={styles.stage}>
-        <StatusBody s={s} />
+      <View
+        style={styles.stage}
+        onLayout={(e) => (width.current = e.nativeEvent.layout.width)}
+        {...pan.panHandlers}
+        accessibilityLabel="Tap right for next, left for previous, hold to pause"
+      >
+        <Animated.View
+          key={s.statusId}
+          entering={FadeIn.duration(200)}
+          exiting={FadeOut.duration(120)}
+          style={StyleSheet.absoluteFill}
+        >
+          <StatusBody s={s} paused={paused} muted={muted} onPos={setMediaPos} onEnd={next} />
+        </Animated.View>
+        {floating.map((f, n) => (
+          <Animated.Text
+            key={f.id}
+            entering={SlideInDown.duration(500)}
+            exiting={FadeOut.duration(400)}
+            style={[styles.float, { left: `${30 + ((n * 17) % 40)}%` }]}
+          >
+            {f.emoji}
+          </Animated.Text>
+        ))}
+        {held ? (
+          <View style={styles.pauseBadge} pointerEvents="none">
+            <Ionicons name="pause" size={26} color="#fff" />
+          </View>
+        ) : null}
+      </View>
+      {/* Desktop-free accessible controls (screen readers can't swipe). */}
+      <View style={styles.a11yRow} accessibilityElementsHidden={false}>
         <Pressable
-          style={[styles.tap, { left: 0 }]}
           onPress={prev}
           accessibilityRole="button"
           accessibilityLabel="Previous status"
+          style={styles.a11yBtn}
         />
         <Pressable
-          style={[styles.tap, { right: 0 }]}
           onPress={next}
           accessibilityRole="button"
           accessibilityLabel="Next status"
+          style={styles.a11yBtn}
         />
       </View>
 
@@ -157,16 +413,23 @@ export default function StatusViewer() {
             accessibilityLabel={s.kind === 'text' ? 'Status text' : 'Caption'}
             style={[styles.replyInput, { minHeight: 64 }]}
           />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Text variant="label" style={[styles.white, { flex: 1 }]}>
-              Let people reply
-            </Text>
-            <Switch
-              value={edit.allowReplies}
-              onValueChange={(allowReplies) => setEdit({ ...edit, allowReplies })}
-              accessibilityLabel="Let people reply"
-            />
-          </View>
+          {(
+            [
+              ['Let people reply', 'allowReplies'],
+              ['Allow comments', 'allowComments'],
+            ] as const
+          ).map(([label, k]) => (
+            <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+              <Text variant="label" style={[styles.white, { flex: 1 }]}>
+                {label}
+              </Text>
+              <Switch
+                value={edit[k]}
+                onValueChange={(v) => setEdit({ ...edit, [k]: v })}
+                accessibilityLabel={label}
+              />
+            </View>
+          ))}
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Pressable
               onPress={() => setEdit(null)}
@@ -183,6 +446,7 @@ export default function StatusViewer() {
                 const body: Record<string, unknown> = {};
                 if (edit.text.trim() !== s.text) body.text = edit.text.trim();
                 if (edit.allowReplies !== s.allowReplies) body.allowReplies = edit.allowReplies;
+                if (edit.allowComments !== s.allowComments) body.allowComments = edit.allowComments;
                 if (Object.keys(body).length)
                   void engine.netAct({
                     method: 'PATCH',
@@ -206,27 +470,50 @@ export default function StatusViewer() {
       ) : mine ? (
         <View style={styles.foot}>
           <Pressable
-            onPress={() => setEdit({ text: s.text, allowReplies: s.allowReplies })}
-            disabled={local}
+            onPress={() => setSheet('activity')}
+            disabled={localStatus}
+            accessibilityRole="button"
+            accessibilityLabel={`Seen by ${s.viewCount ?? 0}`}
+            style={styles.footBtn}
+          >
+            <Ionicons name="eye-outline" size={18} color="#fff" />
+            <Text variant="label" style={styles.white}>
+              {localStatus ? 'Not posted yet' : `${s.viewCount ?? 0}`}
+              {s.likeCount ? `  ❤️ ${s.likeCount}` : ''}
+              {reactionsTotal
+                ? `  ${(s.reactions ?? [])
+                    .slice(0, 3)
+                    .map((r) => r.emoji)
+                    .join('')} ${reactionsTotal}`
+                : ''}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setSheet('comments')}
+            disabled={localStatus}
+            accessibilityRole="button"
+            accessibilityLabel={`Comments ${s.commentCount}`}
+            style={styles.footBtn}
+          >
+            <Ionicons name="chatbubble-outline" size={18} color="#fff" />
+            <Text variant="label" style={styles.white}>
+              {s.commentCount}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() =>
+              setEdit({
+                text: s.text,
+                allowReplies: s.allowReplies,
+                allowComments: s.allowComments,
+              })
+            }
+            disabled={localStatus}
             accessibilityRole="button"
             accessibilityLabel="Edit status"
             style={styles.footBtn}
           >
             <Ionicons name="create-outline" size={18} color="#fff" />
-            <Text variant="label" style={styles.white}>
-              Edit
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setShowViewers((v) => !v)}
-            disabled={local}
-            accessibilityRole="button"
-            style={styles.footBtn}
-          >
-            <Ionicons name="eye-outline" size={18} color="#fff" />
-            <Text variant="label" style={styles.white}>
-              {local ? 'Not posted yet' : `Seen by ${s.viewCount ?? 0}`}
-            </Text>
           </Pressable>
           <Pressable
             onPress={() =>
@@ -241,70 +528,206 @@ export default function StatusViewer() {
                     label: 'Deleting your status',
                     scopes: ['statuses'],
                   });
-                  if (statuses.length <= 1) router.back();
+                  if (statuses.length <= 1) close();
                 },
               )
             }
-            disabled={local}
+            disabled={localStatus}
             accessibilityRole="button"
             accessibilityLabel="Delete status"
             style={styles.footBtn}
           >
-            <Ionicons name="trash-outline" size={18} color="#fff" />
-            <Text variant="label" style={styles.white}>
-              Delete
-            </Text>
-          </Pressable>
-        </View>
-      ) : s.allowReplies ? (
-        <View style={styles.reply}>
-          <TextInput
-            value={reply}
-            onChangeText={(t) => {
-              setReply(t);
-              setSent(false);
-            }}
-            placeholder={
-              sent ? 'Reply sent to your chat' : `Reply to ${s.author.displayName.split(' ')[0]}`
-            }
-            placeholderTextColor="rgba(255,255,255,0.6)"
-            accessibilityLabel="Reply"
-            onSubmitEditing={sendReply}
-            style={styles.replyInput}
-          />
-          <Pressable
-            onPress={sendReply}
-            disabled={!reply.trim()}
-            accessibilityRole="button"
-            accessibilityLabel="Send reply"
-            style={[styles.send, { opacity: reply.trim() ? 1 : 0.5 }]}
-          >
-            <Ionicons name="send" size={18} color="#fff" />
+            <Ionicons name="trash-outline" size={18} color="#fca5a5" />
           </Pressable>
         </View>
       ) : (
-        <Text variant="meta" style={[styles.dim, { textAlign: 'center', padding: space.md }]}>
-          Replies are off for this status
-        </Text>
+        <View style={{ paddingHorizontal: space.md, paddingTop: space.sm, gap: space.sm }}>
+          <View style={styles.reactRow} accessibilityRole="toolbar" accessibilityLabel="React">
+            {STATUS_QUICK_REACTIONS.map((e) => (
+              <Pressable
+                key={e}
+                onPress={() => react(e)}
+                accessibilityRole="button"
+                accessibilityLabel={`React ${e}`}
+                accessibilityState={{ selected: me.reaction === e }}
+                style={[styles.reactBtn, me.reaction === e && styles.reactOn]}
+              >
+                <Text style={{ fontSize: 24 }}>{e}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.reply}>
+            {s.allowReplies ? (
+              <TextInput
+                value={reply}
+                onFocus={() => setTyping(true)}
+                onBlur={() => setTyping(false)}
+                onChangeText={(t) => {
+                  setReply(t);
+                  setSent(false);
+                }}
+                placeholder={
+                  sent
+                    ? 'Reply sent to your chat'
+                    : `Reply to ${s.author.displayName.split(' ')[0]}`
+                }
+                placeholderTextColor="rgba(255,255,255,0.6)"
+                accessibilityLabel="Reply privately"
+                onSubmitEditing={sendReply}
+                style={styles.replyInput}
+              />
+            ) : (
+              <Text variant="meta" style={[styles.dim, { flex: 1 }]}>
+                Replies are off
+              </Text>
+            )}
+            {reply.trim() ? (
+              <Pressable
+                onPress={sendReply}
+                accessibilityRole="button"
+                accessibilityLabel="Send reply"
+                style={styles.send}
+              >
+                <Ionicons name="send" size={18} color="#fff" />
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={like}
+              accessibilityRole="button"
+              accessibilityLabel={me.liked ? 'Unlike' : 'Like'}
+              accessibilityState={{ selected: !!me.liked }}
+              style={styles.iconBtn}
+            >
+              <Ionicons
+                name={me.liked ? 'heart' : 'heart-outline'}
+                size={26}
+                color={me.liked ? '#FF3B5C' : '#fff'}
+              />
+            </Pressable>
+            <Pressable
+              onPress={() => setSheet('comments')}
+              accessibilityRole="button"
+              accessibilityLabel={`Comments (${s.commentCount})`}
+              style={styles.iconBtn}
+            >
+              <Ionicons name="chatbubble-outline" size={24} color="#fff" />
+              {s.commentCount ? (
+                <View style={styles.count}>
+                  <Text style={styles.countText}>{s.commentCount}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+            {s.allowSharing ? (
+              <Pressable
+                onPress={() => setSheet('share')}
+                accessibilityRole="button"
+                accessibilityLabel="Share"
+                style={styles.iconBtn}
+              >
+                <Ionicons name="paper-plane-outline" size={23} color="#fff" />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
       )}
 
-      {mine && showViewers && !local ? (
-        <Viewers statusId={s.statusId} onClose={() => setShowViewers(false)} />
+      {sheet ? (
+        <Animated.View
+          entering={SlideInDown.duration(220)}
+          exiting={SlideOutDown.duration(160)}
+          style={[styles.sheet, { paddingBottom: insets.bottom + space.md }]}
+        >
+          <View style={styles.sheetHead}>
+            {mine ? (
+              <View style={styles.tabs}>
+                {(['activity', 'comments'] as const).map((t) => (
+                  <Pressable
+                    key={t}
+                    onPress={() => setSheet(t)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: sheet === t }}
+                    style={[styles.tab, sheet === t && styles.tabOn]}
+                  >
+                    <Text variant="label" style={styles.white}>
+                      {t === 'activity'
+                        ? `Viewed by ${s.viewCount ?? 0}`
+                        : `Comments ${s.commentCount}`}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : (
+              <Text variant="heading" style={[styles.white, { flex: 1 }]}>
+                {sheet === 'share' ? 'Share status' : 'Comments'}
+              </Text>
+            )}
+            <Pressable
+              onPress={() => setSheet(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Close panel"
+              hitSlop={8}
+            >
+              <Ionicons name="close" size={22} color="#fff" />
+            </Pressable>
+          </View>
+          {sheet === 'activity' ? (
+            <ViewersList status={s} />
+          ) : sheet === 'share' ? (
+            <SharePanel statusId={s.statusId} onDone={() => setSheet(null)} />
+          ) : (
+            <CommentsList status={s} onTyping={setTyping} />
+          )}
+        </Animated.View>
       ) : null}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
-function StatusBody({ s }: { s: NetworkStatus }) {
+function StatusBody({
+  s,
+  paused,
+  muted,
+  onPos,
+  onEnd,
+}: {
+  s: NetworkStatus;
+  paused: boolean;
+  muted: boolean;
+  onPos: (p: { t: number; d: number }) => void;
+  onEnd: () => void;
+}) {
   if (s.kind === 'text')
     return (
       <LinearGradient
-        colors={STATUS_GRADIENT[s.background]}
+        colors={STATUS_GRADIENT[s.background] ?? STATUS_GRADIENT.ocean}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.textCard}
       >
-        <Text style={styles.bigText}>{s.text}</Text>
+        <Text style={[styles.bigText, fontOf(s.font)]}>{s.text}</Text>
+      </LinearGradient>
+    );
+  if (s.kind === 'audio')
+    return (
+      <LinearGradient
+        colors={STATUS_GRADIENT[s.background] ?? STATUS_GRADIENT.aurora}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.textCard}
+      >
+        {s.media ? (
+          <VoicePlayer
+            key={s.statusId}
+            s={s}
+            paused={paused}
+            muted={muted}
+            onPos={onPos}
+            onEnd={onEnd}
+          />
+        ) : null}
+        {s.text ? (
+          <Text style={[styles.white, { marginTop: space.lg, textAlign: 'center' }]}>{s.text}</Text>
+        ) : null}
       </LinearGradient>
     );
   return (
@@ -317,23 +740,60 @@ function StatusBody({ s }: { s: NetworkStatus }) {
             resizeMode="contain"
           />
         ) : (
-          <StatusVideo key={s.statusId} uri={s.media.url} />
+          <StatusVideo
+            key={s.statusId}
+            uri={s.media.url}
+            paused={paused}
+            muted={muted}
+            onPos={onPos}
+            onEnd={onEnd}
+          />
         )
       ) : null}
       {s.text ? (
-        <View style={styles.caption}>
-          <Text style={styles.white}>{s.text}</Text>
-        </View>
+        <LinearGradient colors={['transparent', 'rgba(0,0,0,0.7)']} style={styles.caption}>
+          <Text style={[styles.white, { textAlign: 'center' }]}>{s.text}</Text>
+        </LinearGradient>
       ) : null}
     </View>
   );
 }
 
-function StatusVideo({ uri }: { uri: string }) {
+function StatusVideo({
+  uri,
+  paused,
+  muted,
+  onPos,
+  onEnd,
+}: {
+  uri: string;
+  paused: boolean;
+  muted: boolean;
+  onPos: (p: { t: number; d: number }) => void;
+  onEnd: () => void;
+}) {
   const player = useVideoPlayer({ uri }, (p) => {
-    p.loop = true;
+    p.loop = false;
+    p.timeUpdateEventInterval = 0.1;
     p.play();
   });
+  useEffect(() => {
+    if (paused) player.pause();
+    else player.play();
+  }, [paused, player]);
+  useEffect(() => {
+    player.muted = muted;
+  }, [muted, player]);
+  useEffect(() => {
+    const a = player.addListener('timeUpdate', (e) =>
+      onPos({ t: e.currentTime * 1000, d: player.duration * 1000 }),
+    );
+    const b = player.addListener('playToEnd', onEnd);
+    return () => {
+      a.remove();
+      b.remove();
+    };
+  }, [player, onPos, onEnd]);
   return (
     <VideoView
       player={player}
@@ -344,67 +804,268 @@ function StatusVideo({ uri }: { uri: string }) {
   );
 }
 
-function Viewers({ statusId, onClose }: { statusId: string; onClose: () => void }) {
-  const { theme } = useTheme();
-  const { data, loading } = useNet<{ person: NetworkPerson; viewedAt: string }[]>(
-    `/v1/network/statuses/${statusId}/viewers`,
-  );
+function VoicePlayer({
+  s,
+  paused,
+  muted,
+  onPos,
+  onEnd,
+}: {
+  s: NetworkStatus;
+  paused: boolean;
+  muted: boolean;
+  onPos: (p: { t: number; d: number }) => void;
+  onEnd: () => void;
+}) {
+  const player = useAudioPlayer({ uri: s.media!.url }, { updateInterval: 100 });
+  const st = useAudioPlayerStatus(player);
+  useEffect(() => {
+    if (paused) player.pause();
+    else player.play();
+  }, [paused, player]);
+  useEffect(() => {
+    player.muted = muted;
+  }, [muted, player]);
+  const d = (st.duration || 0) * 1000 || s.media?.durationMs || 0;
+  useEffect(() => {
+    onPos({ t: st.currentTime * 1000, d });
+    if (st.didJustFinish) onEnd();
+  }, [st.currentTime, st.didJustFinish, d, onPos, onEnd]);
   return (
-    <View style={[styles.sheet, { backgroundColor: theme.colors.surface }]}>
-      <View style={styles.sheetHead}>
-        <Text variant="heading" style={{ flex: 1 }}>
-          Viewed by {data?.length ?? 0}
-        </Text>
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close viewers"
-          hitSlop={8}
-        >
-          <Ionicons name="close" size={22} color={theme.colors.textMuted} />
-        </Pressable>
-      </View>
-      <ScrollView>
-        {loading && !data ? <ActivityIndicator /> : null}
-        {data?.map((v, n) => (
-          <PersonRow
-            key={v.person.userId}
-            person={v.person}
-            divider={n > 0}
-            actions={
-              <Text variant="meta" tone="muted">
-                {new Date(v.viewedAt).toLocaleTimeString([], {
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })}
-              </Text>
-            }
+    <View style={{ alignItems: 'center', gap: space.lg }}>
+      <StatusRing statuses={[{ kind: 'audio', private: false, viewedByMe: false }]} size={110}>
+        <Avatar name={s.author.displayName} uri={s.author.avatarUrl} size={110} />
+      </StatusRing>
+      <View style={styles.wave} accessibilityElementsHidden>
+        {Array.from({ length: 26 }, (_, k) => (
+          <View
+            key={k}
+            style={[
+              styles.waveBar,
+              {
+                height: st.playing
+                  ? 10 + (((k * 37 + Math.floor(st.currentTime * 8)) % 30) | 0)
+                  : 8,
+              },
+            ]}
           />
         ))}
-        {data && !data.length ? <Empty icon="eye-off-outline" title="No one yet" /> : null}
-      </ScrollView>
+      </View>
+      <Text style={[styles.white, { fontFamily: fonts.medium }]}>
+        {fmt(st.currentTime * 1000)} / {fmt(d)}
+      </Text>
     </View>
   );
 }
 
-function Close({ top, inline }: { top: number; inline?: boolean }) {
+function CommentsList({
+  status,
+  onTyping,
+}: {
+  status: NetworkStatus;
+  onTyping: (t: boolean) => void;
+}) {
+  const { engine } = useWorkspace();
+  const { data, loading } = useNet<StatusComment[]>(
+    `/v1/network/statuses/${status.statusId}/comments`,
+  );
+  const [text, setText] = useState('');
+  const send = () => {
+    const t = text.trim();
+    if (!t) return;
+    setText('');
+    void engine.netAct({
+      method: 'POST',
+      path: `/v1/network/statuses/${status.statusId}/comments`,
+      body: { clientCommentId: uuidv7(), text: t },
+      label: 'Comment on status',
+      scopes: ['statuses'],
+    });
+  };
   return (
-    <Pressable
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-      accessibilityRole="button"
-      accessibilityLabel="Close"
-      hitSlop={10}
-      style={inline ? undefined : [styles.close, { top: top + space.md }]}
-    >
-      <Ionicons name="close" size={26} color="#fff" />
-    </Pressable>
+    <View style={{ flexShrink: 1, gap: space.sm }}>
+      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: space.sm }}>
+        {loading && !data ? <ActivityIndicator color="#fff" /> : null}
+        {data && !data.length ? (
+          <Text style={[styles.dim, { textAlign: 'center', padding: space.lg }]}>
+            No comments yet. Say something nice.
+          </Text>
+        ) : null}
+        {data?.map((c) => (
+          <View
+            key={c.commentId}
+            style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }}
+          >
+            <Avatar name={c.author.displayName} uri={c.author.avatarUrl} size={30} />
+            <View style={styles.bubble}>
+              <Text variant="meta" style={[styles.white, { fontFamily: fonts.semibold }]}>
+                {c.author.displayName}
+              </Text>
+              <Text style={styles.white}>{c.text}</Text>
+            </View>
+            {c.canDelete ? (
+              <Pressable
+                onPress={() =>
+                  void engine.netAct({
+                    method: 'DELETE',
+                    path: `/v1/network/statuses/${status.statusId}/comments/${c.commentId}`,
+                    label: 'Delete comment',
+                    scopes: ['statuses'],
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel="Delete comment"
+                hitSlop={8}
+              >
+                <Ionicons name="trash-outline" size={16} color="rgba(255,255,255,0.5)" />
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
+      </ScrollView>
+      {status.allowComments ? (
+        <View style={styles.reply}>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            onFocus={() => onTyping(true)}
+            onBlur={() => onTyping(false)}
+            maxLength={500}
+            placeholder="Add a comment…"
+            placeholderTextColor="rgba(255,255,255,0.6)"
+            accessibilityLabel="Add a comment"
+            onSubmitEditing={send}
+            style={styles.replyInput}
+          />
+          <Pressable
+            onPress={send}
+            disabled={!text.trim()}
+            accessibilityRole="button"
+            accessibilityLabel="Post comment"
+            style={[styles.send, { opacity: text.trim() ? 1 : 0.5 }]}
+          >
+            <Ionicons name="send" size={18} color="#fff" />
+          </Pressable>
+        </View>
+      ) : (
+        <Text variant="meta" style={[styles.dim, { textAlign: 'center' }]}>
+          Comments are off for this status
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function ViewersList({ status }: { status: NetworkStatus }) {
+  const { data, loading } = useNet<StatusViewerEntry[]>(
+    `/v1/network/statuses/${status.statusId}/viewers`,
+  );
+  return (
+    <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: space.sm }}>
+      {status.likeCount || (status.reactions ?? []).length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {status.likeCount ? <Text style={styles.pill}>❤️ {status.likeCount}</Text> : null}
+          {(status.reactions ?? []).map((r) => (
+            <Text key={r.emoji} style={styles.pill}>
+              {r.emoji} {r.count}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+      {loading && !data ? <ActivityIndicator color="#fff" /> : null}
+      {data && !data.length ? (
+        <Text style={[styles.dim, { textAlign: 'center', padding: space.lg }]}>No views yet</Text>
+      ) : null}
+      {data?.map((v) => (
+        <View
+          key={v.person.userId}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}
+        >
+          <Avatar name={v.person.displayName} uri={v.person.avatarUrl} size={34} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.white}>{v.person.displayName}</Text>
+            <Text variant="meta" style={styles.dim}>
+              {new Date(v.viewedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            </Text>
+          </View>
+          {v.reaction ? <Text style={{ fontSize: 20 }}>{v.reaction}</Text> : null}
+          {v.liked ? <Text style={{ fontSize: 18 }}>❤️</Text> : null}
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+function SharePanel({ statusId, onDone }: { statusId: string; onDone: () => void }) {
+  const { engine } = useWorkspace();
+  const { data } = useNet<Connection[]>('/v1/network/connections');
+  const [picked, setPicked] = useState<string[]>([]);
+  return (
+    <View style={{ flexShrink: 1, gap: space.md }}>
+      <Text variant="meta" style={styles.dim}>
+        Sent to their direct messages. People who can’t see this status won’t get it.
+      </Text>
+      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: space.sm }}>
+        {(data ?? []).map((c) => {
+          const on = picked.includes(c.person.userId);
+          return (
+            <Pressable
+              key={c.person.userId}
+              onPress={() =>
+                setPicked(
+                  on ? picked.filter((x) => x !== c.person.userId) : [...picked, c.person.userId],
+                )
+              }
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on }}
+              aria-checked={on}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}
+            >
+              <Avatar name={c.person.displayName} uri={c.person.avatarUrl} size={34} />
+              <Text style={[styles.white, { flex: 1 }]}>{c.person.displayName}</Text>
+              <Ionicons
+                name={on ? 'checkmark-circle' : 'ellipse-outline'}
+                size={22}
+                color={on ? '#22C55E' : 'rgba(255,255,255,0.5)'}
+              />
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <Pressable
+        disabled={!picked.length}
+        onPress={() => {
+          void engine.netAct({
+            method: 'POST',
+            path: `/v1/network/statuses/${statusId}/share`,
+            body: { clientActionId: uuidv7(), userIds: picked, note: '' },
+            label: 'Share status',
+            scopes: [],
+          });
+          onDone();
+        }}
+        accessibilityRole="button"
+        style={[styles.shareBtn, { opacity: picked.length ? 1 : 0.5 }]}
+      >
+        <Ionicons name="paper-plane" size={18} color="#fff" />
+        <Text variant="label" style={styles.white}>
+          Send{picked.length ? ` to ${picked.length}` : ''}
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#05070d' },
   bars: { flexDirection: 'row', gap: 4, paddingHorizontal: space.md, paddingTop: space.sm },
-  bar: { flex: 1, height: 3, borderRadius: 2 },
+  barTrack: {
+    flex: 1,
+    height: 3,
+    borderRadius: 2,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.3)',
+  },
   head: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -414,27 +1075,52 @@ const styles = StyleSheet.create({
   },
   white: { color: '#fff' },
   dim: { color: 'rgba(255,255,255,0.7)' },
-  stage: { flex: 1, marginHorizontal: space.sm, borderRadius: radius.lg, overflow: 'hidden' },
-  textCard: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
-  bigText: {
-    color: '#fff',
-    fontFamily: fonts.semibold,
-    fontSize: 28,
-    lineHeight: 38,
-    textAlign: 'center',
+  stage: {
+    flex: 1,
+    marginHorizontal: space.sm,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    backgroundColor: '#000',
   },
+  textCard: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
+  bigText: { color: '#fff', fontSize: 28, lineHeight: 38, textAlign: 'center' },
   caption: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
     padding: space.lg,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    paddingTop: space.xl * 2,
   },
-  tap: { position: 'absolute', top: 0, bottom: 0, width: '35%' },
+  float: { position: 'absolute', bottom: 40, fontSize: 44 },
+  pauseBadge: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: '45%',
+    padding: 12,
+    borderRadius: 30,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  a11yRow: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
+  a11yBtn: { width: 1, height: 1 },
+  wave: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 44 },
+  waveBar: { width: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.9)' },
   foot: { flexDirection: 'row', justifyContent: 'space-around', padding: space.md },
   footBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: space.sm },
-  reply: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md },
+  reactRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  reactBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reactOn: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.6)',
+  },
+  reply: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingBottom: space.sm },
   replyInput: {
     flex: 1,
     color: '#fff',
@@ -454,16 +1140,63 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.18)',
   },
+  iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  count: {
+    position: 'absolute',
+    top: 2,
+    right: 0,
+    minWidth: 16,
+    paddingHorizontal: 3,
+    borderRadius: 8,
+    backgroundColor: '#fff',
+  },
+  countText: { color: '#000', fontSize: 10, fontFamily: fonts.bold, textAlign: 'center' },
   close: { position: 'absolute', right: space.md },
   sheet: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    maxHeight: '55%',
+    maxHeight: '62%',
+    gap: space.md,
+    padding: space.lg,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
-    paddingBottom: space.xl,
+    backgroundColor: 'rgba(12,14,20,0.97)',
   },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', padding: space.lg },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  tabs: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 4,
+    padding: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  tab: { paddingHorizontal: space.md, paddingVertical: 5, borderRadius: 999 },
+  tabOn: { backgroundColor: 'rgba(255,255,255,0.2)' },
+  bubble: {
+    flex: 1,
+    borderRadius: 16,
+    paddingHorizontal: space.md,
+    paddingVertical: 6,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  pill: {
+    color: '#fff',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    overflow: 'hidden',
+  },
+  shareBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: radius.pill,
+    backgroundColor: '#3A7BFF',
+  },
 });

@@ -1,16 +1,49 @@
 'use client';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Eye, Flag, ImagePlus, Pencil, Plus, Send, Trash2, Type, Video, X } from 'lucide-react';
 import {
+  ChevronLeft,
+  ChevronRight,
+  Clapperboard,
+  Eye,
+  Flag,
+  Heart,
+  ImagePlus,
+  Lock,
+  MessageCircle,
+  Mic,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Send,
+  Settings2,
+  Share2,
+  Smile,
+  Square,
+  Trash2,
+  Type,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import {
+  MAX_STATUS_MEDIA_MS,
   STATUS_BACKGROUNDS,
+  STATUS_FONTS,
+  STATUS_PHOTO_SECONDS,
+  STATUS_QUICK_REACTIONS,
   uuidv7,
-  type NetworkPerson,
   type NetworkProfile,
   type NetworkStatus,
+  type StatusAudience,
   type StatusFeed,
+  type StatusKind,
+  type StatusList,
+  type StatusViewerEntry,
   type UploadTicket,
 } from '@sampledge/contracts';
+import { STATUS_FONT_FACES, STATUS_RINGS, statusBackgroundCss } from '@sampledge/design-tokens';
 import {
   Avatar,
   Button,
@@ -30,27 +63,95 @@ import { relativeShort } from '../workspace/helpers';
 import { Switch } from './profile';
 import { errorText } from './ui';
 import { ReportDialog } from './people';
+import { RingChip, StatusRing, ringGradient, ringLabel } from './status-ring';
+import {
+  CommentsPanel,
+  EmojiGrid,
+  PeoplePicker,
+  ShareStatusDialog,
+  StatusGroupsDialog,
+  ViewersPanel,
+} from './status-extras';
 
-export const BACKGROUNDS: Record<(typeof STATUS_BACKGROUNDS)[number], string> = {
-  ocean: 'linear-gradient(135deg,#1e3a8a,#5B8CFF)',
-  violet: 'linear-gradient(135deg,#4c1d95,#8B5CF6)',
-  sunset: 'linear-gradient(135deg,#9a3412,#f59e0b)',
-  emerald: 'linear-gradient(135deg,#064e3b,#34D399)',
-  graphite: 'linear-gradient(135deg,#111827,#4b5563)',
-};
+/** Text-status backgrounds as CSS (kept for the public page). */
+export const BACKGROUNDS: Record<(typeof STATUS_BACKGROUNDS)[number], string> = Object.fromEntries(
+  STATUS_BACKGROUNDS.map((b) => [b, statusBackgroundCss(b)]),
+) as Record<(typeof STATUS_BACKGROUNDS)[number], string>;
 
-const AUDIENCE_LABEL = {
+export const AUDIENCE_LABEL: Record<StatusAudience, string> = {
+  public: 'Public',
   connections: 'My connections',
   followers: 'Connections and followers',
-  public: 'Public (anyone, incl. my public page)',
   selected: 'Only people I choose',
-} as const;
+  lists: 'My groups (e.g. Close friends)',
+  except: 'My connections except…',
+};
+const AUDIENCE_HINT: Record<StatusAudience, string> = {
+  public: 'Anyone, including your public page',
+  connections: 'People you’re connected with',
+  followers: 'Connections and people who follow you',
+  selected: 'Private: only the people you pick',
+  lists: 'Private: only members of your groups',
+  except: 'Your connections, minus the people you pick',
+};
 
-/** Ring colours (issue #141): green until you've opened them, grey once you have. */
-const RING_UNSEEN = 'bg-success';
-const RING_SEEN = 'bg-text-subtle/50';
+const fontCss = (f: NetworkStatus['font']) => STATUS_FONT_FACES[f] ?? STATUS_FONT_FACES.sans;
+const fmtTime = (ms: number) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+/** How long a photo or text status stays up: longer text gets a little longer. */
+const timedMs = (s: NetworkStatus) =>
+  s.kind === 'text'
+    ? Math.min(12_000, Math.max(5_000, s.text.length * 60))
+    : STATUS_PHOTO_SECONDS * 1000;
 
-/** The row of status rings: yours first, then unseen, then seen. */
+function audienceWords(s: NetworkStatus) {
+  const d = s.audienceDetail;
+  // Someone else's: say what it means for you, never who else is in the audience.
+  if (!d)
+    return s.private
+      ? 'Shared with you privately'
+      : s.audience === 'public'
+        ? 'Public'
+        : 'Connections';
+  if (s.audience === 'lists' && d?.listNames.length) return d.listNames.join(', ');
+  if (s.audience === 'selected' && d)
+    return `${d.userCount} ${d.userCount === 1 ? 'person' : 'people'}`;
+  if (s.audience === 'except' && d) return `Connections except ${d.exceptCount}`;
+  return AUDIENCE_LABEL[s.audience];
+}
+
+/**
+ * Open a person's statuses from anywhere (a notification, a chat avatar): the Network home
+ * listens and opens its viewer. Pass your own id for "My status".
+ */
+export interface OpenStatusTarget {
+  authorId: string;
+  /** When known: open the person who posted this status (falls back to authorId). */
+  statusId?: string | null;
+}
+export function openStatus(target: OpenStatusTarget) {
+  pendingOpen = target;
+  window.dispatchEvent(new CustomEvent('sc:open-status', { detail: target }));
+}
+let pendingOpen: OpenStatusTarget | null = null;
+export function onOpenStatus(fn: (target: OpenStatusTarget) => void): () => void {
+  if (pendingOpen) {
+    fn(pendingOpen);
+    pendingOpen = null;
+  }
+  const h = (e: Event) => {
+    pendingOpen = null;
+    fn((e as CustomEvent<OpenStatusTarget>).detail);
+  };
+  window.addEventListener('sc:open-status', h);
+  return () => window.removeEventListener('sc:open-status', h);
+}
+
+// ─── Rail ────────────────────────────────────────────────────────────────────
+
+/** The row of status rings: yours first, then people with new statuses, then seen ones. */
 export function StatusRail({
   onOpen,
   onCompose,
@@ -66,76 +167,105 @@ export function StatusRail({
   const { data: me } = useNet<NetworkProfile>('/v1/network/me', ['profile']);
   const { session } = useAuth();
   const mine = data?.mine ?? [];
-  const mineUnseen = mine.some((s) => !s.viewedByMe);
   const myPhoto = me?.avatarUrl ?? session!.user.avatarUrl;
   return (
-    <div className="flex gap-4 overflow-x-auto pb-1">
-      <button
-        onClick={mine.length ? () => onOpen(session!.user.userId) : onCompose}
-        aria-label={
-          mine.length ? `My status, ${mineUnseen ? 'not viewed yet' : 'viewed'}` : 'Add a status'
-        }
-        data-ring={mine.length ? (mineUnseen ? 'unseen' : 'seen') : 'none'}
-        className="flex w-[72px] shrink-0 flex-col items-center gap-1.5"
-      >
-        <span
-          className={cn(
-            'relative flex rounded-full p-[3px]',
-            mine.length ? (mineUnseen ? RING_UNSEEN : RING_SEEN) : 'bg-border',
-          )}
-        >
-          <span className="flex rounded-full bg-bg p-[2px]">
-            <Avatar
-              name={me?.displayName ?? session!.user.displayName}
-              src={myPhoto ? toApiUrl(myPhoto) : null}
-              size="lg"
-            />
-          </span>
-          <span
-            onClick={(e) => {
-              e.stopPropagation();
-              onCompose();
-            }}
+    <div className="flex gap-3 overflow-x-auto px-0.5 pb-1 pt-1">
+      <div className="flex w-[76px] shrink-0 flex-col items-center gap-1.5">
+        <span className="relative">
+          <button
+            onClick={mine.length ? () => onOpen(session!.user.userId) : onCompose}
+            aria-label={mine.length ? `My status, ${ringLabel(mine)}` : 'Add a status'}
+            data-ring={mine.length ? (mine.some((s) => !s.viewedByMe) ? 'unseen' : 'seen') : 'none'}
+            className="rounded-full transition-transform hover:scale-105 active:scale-95"
+          >
+            {mine.length ? (
+              <StatusRing statuses={mine}>
+                <Avatar
+                  name={me?.displayName ?? session!.user.displayName}
+                  src={myPhoto ? toApiUrl(myPhoto) : null}
+                  size="lg"
+                />
+              </StatusRing>
+            ) : (
+              <span className="flex rounded-full border-2 border-dashed border-border-strong p-[3px]">
+                <Avatar
+                  name={me?.displayName ?? session!.user.displayName}
+                  src={myPhoto ? toApiUrl(myPhoto) : null}
+                  size="lg"
+                />
+              </span>
+            )}
+          </button>
+          <button
+            onClick={onCompose}
+            aria-label="New status"
             title="New status"
-            className="absolute -bottom-0.5 -right-0.5 grid size-6 place-items-center rounded-full border-2 border-bg bg-accent text-accent-fg"
+            className="absolute -bottom-0.5 -right-0.5 grid size-6 place-items-center rounded-full border-2 border-bg bg-accent text-accent-fg shadow transition-transform hover:scale-110"
           >
             <Plus className="size-3.5" />
-          </span>
+          </button>
         </span>
         <span className="w-full truncate text-center text-meta text-text">My status</span>
-      </button>
-      {(data?.people ?? []).map((p) => (
-        <button
-          key={p.person.userId}
-          onClick={() => onOpen(p.person.userId)}
-          aria-label={`${p.person.displayName}, ${p.unseen ? `${p.unseen} new` : 'viewed'}`}
-          data-ring={p.unseen ? 'unseen' : 'seen'}
-          className="flex w-[72px] shrink-0 flex-col items-center gap-1.5"
-        >
-          <span className={cn('flex rounded-full p-[3px]', p.unseen ? RING_UNSEEN : RING_SEEN)}>
-            <span className="flex rounded-full bg-bg p-[2px]">
-              <Avatar
-                name={p.person.displayName}
-                src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}
-                size="lg"
-              />
-            </span>
-          </span>
-          <span
-            className={cn(
-              'w-full truncate text-center text-meta',
-              p.unseen ? 'text-text' : 'text-text-subtle',
-            )}
+      </div>
+      <AnimatePresence initial={false}>
+        {(data?.people ?? []).map((p) => (
+          <motion.button
+            layout
+            key={p.person.userId}
+            initial={{ opacity: 0, scale: 0.85 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.85 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+            onClick={() => onOpen(p.person.userId)}
+            aria-label={`${p.person.displayName}, ${ringLabel(p.statuses)}`}
+            data-ring={p.unseen ? 'unseen' : 'seen'}
+            data-ring-kind={p.ring}
+            className="flex w-[76px] shrink-0 flex-col items-center gap-1.5"
           >
-            {p.person.displayName.split(' ')[0]}
-          </span>
-        </button>
+            <span className="rounded-full transition-transform hover:scale-105 active:scale-95">
+              <StatusRing statuses={p.statuses}>
+                <Avatar
+                  name={p.person.displayName}
+                  src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}
+                  size="lg"
+                />
+              </StatusRing>
+            </span>
+            <span
+              className={cn(
+                'w-full truncate text-center text-meta',
+                p.unseen ? 'font-semibold text-text' : 'text-text-subtle',
+              )}
+            >
+              {p.person.displayName.split(' ')[0]}
+            </span>
+          </motion.button>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Colour key for the rings, so the colours are never the only cue. */
+export function StatusRingLegend() {
+  return (
+    <div className="flex flex-wrap gap-1.5" aria-label="Status ring colours">
+      {(['image', 'video', 'text', 'audio', 'mixed', 'private'] as const).map((t) => (
+        <RingChip key={t} tone={t} />
       ))}
     </div>
   );
 }
 
-/** Full-screen viewer: tap through, reply privately, see who viewed yours. */
+// ─── Viewer ──────────────────────────────────────────────────────────────────
+
+type Sheet = 'comments' | 'activity' | null;
+
+/**
+ * Full-screen viewer, WhatsApp/Instagram style. Tap right/left for next/previous, hold to
+ * pause, swipe sideways to jump to the next or previous person, swipe down (or Esc) to close.
+ * Plays through everyone with new statuses in rail order, then closes.
+ */
 export function StatusViewer({
   authorId,
   onClose,
@@ -150,38 +280,102 @@ export function StatusViewer({
   const net = useNetwork();
   const { toast } = useToast();
   const me = session!.user.userId;
-  const list: NetworkStatus[] = !authorId
-    ? []
-    : authorId === me
-      ? (data?.mine ?? [])
-      : (data?.people.find((p) => p.person.userId === authorId)?.statuses ?? []);
-  const author: NetworkPerson | undefined = list[0]?.author;
+
+  // The people to play through, fixed when the viewer opens (the feed re-sorts as you watch).
+  const [queue, setQueue] = React.useState<string[]>([]);
+  const [who, setWho] = React.useState<string | null>(null);
   const [i, setI] = React.useState(0);
-  const [reply, setReply] = React.useState('');
-  const [paused, setPaused] = React.useState(false);
-  const [reporting, setReporting] = React.useState(false);
-  const [editing, setEditing] = React.useState(false);
-  // A photo or video link is signed for a few minutes. If it has run out while the list sat
-  // in the cache, fetch the list again once for fresh links (issue #141).
-  const [retried, setRetried] = React.useState<string | null>(null);
-  const onMediaError = () => {
-    if (!s || retried === s.statusId) return;
-    setRetried(s.statusId);
-    void reload();
-  };
-  const [viewers, setViewers] = React.useState<
-    { person: NetworkPerson; viewedAt: string }[] | null
-  >(null);
+  const listOf = React.useCallback(
+    (id: string | null): NetworkStatus[] =>
+      !id
+        ? []
+        : id === me
+          ? (data?.mine ?? [])
+          : (data?.people.find((p) => p.person.userId === id)?.statuses ?? []),
+    [data, me],
+  );
+  const firstUnseen = (l: NetworkStatus[]) =>
+    Math.max(
+      0,
+      l.findIndex((s) => !s.viewedByMe),
+    );
   React.useEffect(() => {
-    // Start at the first unseen one.
-    const firstUnseen = list.findIndex((s) => !s.viewedByMe);
-    setI(firstUnseen > 0 ? firstUnseen : 0);
-    setViewers(null);
+    if (!authorId) {
+      setWho(null);
+      return;
+    }
+    // Like WhatsApp: open someone with new statuses and it plays through everyone with new
+    // ones; open someone you've seen and it plays through the seen ones.
+    const all = data?.people ?? [];
+    const opened = all.find((p) => p.person.userId === authorId);
+    const people = all
+      .filter((p) => !opened || p.unseen > 0 === opened.unseen > 0)
+      .map((p) => p.person.userId);
+    setQueue(authorId === me ? [me] : people.includes(authorId) ? people : [authorId]);
+    setWho(authorId);
+    setI(firstUnseen(listOf(authorId)));
+    setSheet(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authorId]);
-  const s = list[i];
+
+  const list = listOf(who);
+  const s = list[Math.min(i, Math.max(0, list.length - 1))];
+  const author = s?.author;
+  const own = author?.userId === me;
+
+  const [held, setHeld] = React.useState(false);
+  const [manualPause, setManualPause] = React.useState(false);
+  const [typing, setTyping] = React.useState(false);
+  const [sheet, setSheet] = React.useState<Sheet>(null);
+  const [dialog, setDialog] = React.useState<'report' | 'edit' | 'share' | null>(null);
+  const [muted, setMuted] = React.useState(false);
+  const [reply, setReply] = React.useState('');
+  const [floating, setFloating] = React.useState<{ id: number; emoji: string }[]>([]);
+  const [viewers, setViewers] = React.useState<StatusViewerEntry[] | null>(null);
+  const [local, setLocal] = React.useState<
+    Record<string, { liked?: boolean; reaction?: string | null }>
+  >({});
+  const paused = held || manualPause || typing || sheet !== null || dialog !== null;
+
+  const mediaRef = React.useRef<HTMLVideoElement & HTMLAudioElement>(null);
+  const barRef = React.useRef<HTMLDivElement>(null);
+  const elapsed = React.useRef(0);
+  const [retried, setRetried] = React.useState<string | null>(null);
+
+  const close = React.useCallback(() => {
+    setSheet(null);
+    setDialog(null);
+    onClose();
+  }, [onClose]);
+  const goPerson = React.useCallback(
+    (dir: 1 | -1) => {
+      const at = queue.indexOf(who ?? '');
+      for (let k = at + dir; k >= 0 && k < queue.length; k += dir) {
+        const l = listOf(queue[k]!);
+        if (l.length) {
+          setWho(queue[k]!);
+          setI(dir === 1 ? firstUnseen(l) : l.length - 1);
+          return;
+        }
+      }
+      if (dir === 1) close();
+    },
+    [queue, who, listOf, close],
+  );
+  const next = React.useCallback(() => {
+    if (i < list.length - 1) setI(i + 1);
+    else goPerson(1);
+  }, [i, list.length, goPerson]);
+  const prev = React.useCallback(() => {
+    if (i > 0) setI(i - 1);
+    else goPerson(-1);
+  }, [i, goPerson]);
+
+  // New status on screen: reset the timer, mark it seen (your other devices follow).
   React.useEffect(() => {
-    // Your own count too: your ring goes from green to grey once you've looked (issue #141).
+    elapsed.current = 0;
+    if (barRef.current) barRef.current.style.width = '0%';
+    setViewers(null);
     if (!s || s.viewedByMe) return;
     void net
       .act({
@@ -192,26 +386,135 @@ export function StatusViewer({
         scopes: ['statuses'],
       })
       .catch(() => undefined);
-  }, [s, me, net]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s?.statusId]);
+
+  // The progress bar: a timer for photos and text, the media clock for video and voice.
   React.useEffect(() => {
-    if (!s || paused || s.kind === 'video') return;
-    const t = setTimeout(() => (i < list.length - 1 ? setI(i + 1) : onClose()), 6000);
-    return () => clearTimeout(t);
-  }, [s, i, list.length, paused, onClose]);
+    if (!s) return;
+    let raf = 0;
+    let last = performance.now();
+    const media = s.kind === 'video' || s.kind === 'audio';
+    const tick = (now: number) => {
+      const dt = now - last;
+      last = now;
+      let frac: number;
+      if (media) {
+        const m = mediaRef.current;
+        frac = m && m.duration > 0 ? m.currentTime / m.duration : 0;
+      } else {
+        if (!paused) elapsed.current += dt;
+        frac = elapsed.current / timedMs(s);
+        if (frac >= 1) {
+          next();
+          return;
+        }
+      }
+      if (barRef.current) barRef.current.style.width = `${Math.min(100, frac * 100)}%`;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [s, paused, next]);
+
+  // Pause and resume video and voice with everything else.
+  React.useEffect(() => {
+    const m = mediaRef.current;
+    if (!m) return;
+    if (paused) m.pause();
+    else
+      void m.play().catch(() => {
+        // Autoplay with sound was blocked: play muted, the speaker button turns it on.
+        setMuted(true);
+        m.muted = true;
+        void m.play().catch(() => undefined);
+      });
+  }, [paused, s?.statusId]);
+
   React.useEffect(() => {
     if (!authorId) return;
     const onKey = (e: KeyboardEvent) => {
-      // Arrow keys move between statuses unless you are typing a reply.
-      const typing = (e.target as HTMLElement | null)?.tagName === 'INPUT';
-      if (e.key === 'Escape') onClose();
-      else if (!typing && e.key === 'ArrowRight') setI((n) => (n < list.length - 1 ? n + 1 : n));
-      else if (!typing && e.key === 'ArrowLeft') setI((n) => Math.max(0, n - 1));
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const inField = tag === 'INPUT' || tag === 'TEXTAREA';
+      if (e.key === 'Escape') {
+        if (sheet) setSheet(null);
+        else close();
+      } else if (inField || dialog) return;
+      else if (e.key === 'ArrowRight') next();
+      else if (e.key === 'ArrowLeft') prev();
+      else if (e.key === 'ArrowDown') goPerson(1);
+      else if (e.key === 'ArrowUp') goPerson(-1);
+      else if (e.key === ' ') {
+        e.preventDefault();
+        setManualPause((p) => !p);
+      } else if (e.key === 'm') setMuted((m) => !m);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [authorId, list.length, onClose]);
-  if (!authorId || !s || !author) return null;
+  }, [authorId, next, prev, goPerson, close, sheet, dialog]);
 
+  // Pointer: tap = next/previous, hold = pause, swipe sideways = next/previous person, down = close.
+  const press = React.useRef<{ x: number; y: number; t: number; w: number } | null>(null);
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('[data-no-tap]')) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    press.current = { x: e.clientX - r.left, y: e.clientY, t: performance.now(), w: r.width };
+    setHeld(true);
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const p = press.current;
+    press.current = null;
+    setHeld(false);
+    if (!p) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const dx = e.clientX - r.left - p.x;
+    const dy = e.clientY - p.y;
+    if (dy > 90 && Math.abs(dy) > Math.abs(dx)) return close();
+    if (Math.abs(dx) > 70) return goPerson(dx < 0 ? 1 : -1);
+    if (performance.now() - p.t > 250) return; // a hold: just resume
+    if (p.x < p.w / 3) prev();
+    else next();
+  };
+
+  if (!authorId || !s || !author) return null;
+  const tone = s.private ? 'private' : s.kind;
+  const mine = { liked: s.likedByMe, reaction: s.myReaction, ...local[s.statusId] };
+
+  const engage = async (method: 'PUT' | 'DELETE', what: 'like' | 'reaction', body?: unknown) => {
+    try {
+      await net.act({
+        method,
+        path: `/v1/network/statuses/${s.statusId}/${what}`,
+        body,
+        label: what === 'like' ? 'Like status' : 'React to status',
+        scopes: ['statuses'],
+      });
+    } catch (e) {
+      setLocal((l) => ({ ...l, [s.statusId]: {} }));
+      toast({ title: 'Couldn’t do that', description: errorText(e), tone: 'danger' });
+    }
+  };
+  const toggleLike = () => {
+    const liked = !mine.liked;
+    setLocal((l) => ({ ...l, [s.statusId]: { ...l[s.statusId], liked } }));
+    if (liked) burst('❤️');
+    void engage(liked ? 'PUT' : 'DELETE', 'like');
+  };
+  const react = (emoji: string) => {
+    const reaction = mine.reaction === emoji ? null : emoji;
+    setLocal((l) => ({ ...l, [s.statusId]: { ...l[s.statusId], reaction } }));
+    if (reaction) burst(reaction);
+    void engage(
+      reaction ? 'PUT' : 'DELETE',
+      'reaction',
+      reaction ? { emoji: reaction } : undefined,
+    );
+  };
+  function burst(emoji: string) {
+    const id = Date.now() + Math.random();
+    setFloating((f) => [...f, { id, emoji }]);
+    setTimeout(() => setFloating((f) => f.filter((x) => x.id !== id)), 1600);
+  }
   const sendReply = async () => {
     const text = reply.trim();
     if (!text) return;
@@ -237,17 +540,22 @@ export function StatusViewer({
       toast({ title: 'Couldn’t reply', description: errorText(e), tone: 'danger' });
     }
   };
-  const loadViewers = async () => {
+  const openActivity = async () => {
+    setSheet('activity');
     const token = await getAccessToken();
     setViewers(
-      await apiRequest<{ person: NetworkPerson; viewedAt: string }[]>(
-        'GET',
-        `/v1/network/statuses/${s.statusId}/viewers`,
-        { token },
-      ).catch(() => []),
+      await apiRequest<StatusViewerEntry[]>('GET', `/v1/network/statuses/${s.statusId}/viewers`, {
+        token,
+      }).catch(() => []),
     );
-    setPaused(true);
   };
+  const onMediaError = () => {
+    // Signed links last minutes: fetch fresh ones once if this one ran out (issue #141).
+    if (retried === s.statusId) return;
+    setRetried(s.statusId);
+    void reload();
+  };
+  const reactionsTotal = (s.reactions ?? []).reduce((n, r) => n + r.count, 0);
 
   return (
     <AnimatePresence>
@@ -256,168 +564,305 @@ export function StatusViewer({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[80] flex items-center justify-center bg-black/85 backdrop-blur-md"
+        className="fixed inset-0 z-[45] flex items-center justify-center bg-black/90 backdrop-blur-md"
         role="dialog"
+        aria-modal="true"
         aria-label={`${author.displayName}'s status`}
       >
-        <div className="relative flex h-[min(780px,100dvh)] w-[min(440px,100vw)] flex-col overflow-hidden rounded-none bg-black shadow-2xl sm:rounded-2xl">
-          <div className="absolute inset-x-3 top-3 z-10 flex gap-1">
-            {list.map((x, n) => (
-              <div
-                key={x.statusId}
-                className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/30"
-              >
+        {/* Desktop: arrows to the previous and next person beside the card. */}
+        <button
+          aria-label="Previous person"
+          onClick={() => goPerson(-1)}
+          disabled={queue.indexOf(who ?? '') <= 0}
+          className="mr-4 hidden size-11 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20 disabled:opacity-0 sm:grid"
+        >
+          <ChevronLeft className="size-6" />
+        </button>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={who}
+            initial={{ opacity: 0, scale: 0.96, rotateY: -8 }}
+            animate={{ opacity: 1, scale: 1, rotateY: 0 }}
+            exit={{ opacity: 0, scale: 0.96, rotateY: 8 }}
+            transition={{ duration: 0.22 }}
+            className="relative flex h-[min(820px,100dvh)] w-[min(460px,100vw)] flex-col overflow-hidden bg-black shadow-2xl sm:rounded-3xl"
+            style={{ boxShadow: `0 0 60px ${STATUS_RINGS[tone].glow}` }}
+          >
+            {/* Progress: one bar per status, in the status type's colours. */}
+            <div className="absolute inset-x-3 top-3 z-20 flex gap-1" aria-hidden>
+              {list.map((x, n) => (
                 <div
-                  className={cn('h-full bg-white', n < i && 'w-full', n > i && 'w-0')}
-                  style={
-                    n === i
-                      ? {
-                          width: paused ? '50%' : '100%',
-                          transition: paused || s.kind === 'video' ? 'none' : 'width 6s linear',
-                        }
-                      : undefined
-                  }
-                />
-              </div>
-            ))}
-          </div>
-          <div className="absolute inset-x-3 top-6 z-10 flex items-center gap-2 text-white">
-            <Avatar
-              name={author.displayName}
-              src={author.avatarUrl ? toApiUrl(author.avatarUrl) : null}
-              size="sm"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-label">
-                {author.userId === me ? 'My status' : author.displayName}
-              </p>
-              <p className="text-meta text-white/70">
-                {relativeShort(s.createdAt)} ago · {AUDIENCE_LABEL[s.audience]}
-                {s.editedAt ? ' · edited' : ''}
-              </p>
+                  key={x.statusId}
+                  className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/25"
+                >
+                  <div
+                    ref={n === i ? barRef : undefined}
+                    className="h-full rounded-full"
+                    style={{
+                      width: n < i ? '100%' : n > i ? '0%' : undefined,
+                      background: ringGradient(x.private ? 'private' : x.kind, 90),
+                    }}
+                  />
+                </div>
+              ))}
             </div>
-            {author.userId !== me ? (
+            <div
+              className="absolute inset-x-3 top-6 z-20 flex items-center gap-2 text-white"
+              data-no-tap
+            >
+              <StatusRing statuses={[s]} size="sm" badge={false}>
+                <Avatar
+                  name={author.displayName}
+                  src={author.avatarUrl ? toApiUrl(author.avatarUrl) : null}
+                  size="sm"
+                />
+              </StatusRing>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-label drop-shadow">
+                  {own ? 'My status' : author.displayName}
+                </p>
+                <p className="flex items-center gap-1.5 truncate text-meta text-white/75">
+                  {relativeShort(s.createdAt)} ago
+                  {s.editedAt ? ' · edited' : ''}
+                  {s.private ? <Lock className="size-3" aria-label="Private" /> : null}
+                  <span className="truncate">· {audienceWords(s)}</span>
+                </p>
+              </div>
+              <RingChip tone={tone} className="hidden xs:inline-flex sm:inline-flex" />
               <button
-                aria-label="Report status"
-                onClick={() => {
-                  setPaused(true);
-                  setReporting(true);
-                }}
+                aria-label={paused ? 'Play' : 'Pause'}
+                onClick={() => setManualPause(!manualPause)}
                 className="rounded-full p-1.5 hover:bg-white/10"
               >
-                <Flag className="size-4" />
+                {manualPause ? <Play className="size-4" /> : <Pause className="size-4" />}
               </button>
-            ) : null}
-            <button
-              aria-label="Close"
-              onClick={onClose}
-              className="rounded-full p-1.5 hover:bg-white/10"
-            >
-              <X className="size-5" />
-            </button>
-          </div>
-          {editing ? (
-            <EditStatusDialog
-              status={s}
-              onDone={() => {
-                setEditing(false);
-                setPaused(false);
-              }}
-            />
-          ) : null}
-          {reporting ? (
-            <ReportDialog
-              targetType="status"
-              targetId={s.statusId}
-              name={`${author.displayName.split(' ')[0]}’s status`}
-              open
-              onOpenChange={(o) => {
-                if (!o) {
-                  setReporting(false);
-                  setPaused(false);
-                }
-              }}
-            />
-          ) : null}
-          <div
-            className="relative flex flex-1 items-center justify-center"
-            style={s.kind === 'text' ? { background: BACKGROUNDS[s.background] } : undefined}
-            onPointerDown={() => setPaused(true)}
-            onPointerUp={() => setPaused(false)}
-          >
-            {s.kind === 'text' ? (
-              <p className="max-h-full overflow-y-auto whitespace-pre-wrap px-8 py-16 text-center font-display text-[28px] leading-tight text-white [overflow-wrap:anywhere]">
-                {s.text}
-              </p>
-            ) : s.media ? (
-              s.kind === 'image' ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  key={s.media.url}
-                  src={toApiUrl(s.media.url)}
-                  alt={s.text || 'Status photo'}
-                  onError={onMediaError}
-                  className="max-h-full w-full object-contain"
-                />
-              ) : (
-                <video
-                  key={s.media.url}
-                  src={toApiUrl(s.media.url)}
-                  autoPlay
-                  playsInline
-                  onError={onMediaError}
-                  className="max-h-full w-full"
-                  onEnded={() => (i < list.length - 1 ? setI(i + 1) : onClose())}
-                />
-              )
-            ) : null}
-            {s.kind !== 'text' && s.text ? (
-              <p className="absolute inset-x-0 bottom-4 bg-black/40 px-5 py-3 text-center text-body text-white">
-                {s.text}
-              </p>
-            ) : null}
-            <button
-              aria-label="Previous"
-              className="absolute inset-y-0 left-0 w-1/3"
-              onClick={() => setI(Math.max(0, i - 1))}
-            />
-            <button
-              aria-label="Next"
-              className="absolute inset-y-0 right-0 w-1/3"
-              onClick={() => (i < list.length - 1 ? setI(i + 1) : onClose())}
-            />
-          </div>
-          {author.userId === me ? (
-            <div className="border-t border-white/10 bg-black/60 p-3 text-white">
-              {viewers ? (
-                <div className="max-h-48 overflow-y-auto">
-                  <p className="mb-2 text-meta text-white/70">Viewed by {viewers.length}</p>
-                  {viewers.map((v) => (
-                    <div key={v.person.userId} className="flex items-center gap-2 py-1">
-                      <Avatar
-                        name={v.person.displayName}
-                        src={v.person.avatarUrl ? toApiUrl(v.person.avatarUrl) : null}
-                        size="sm"
-                      />
-                      <span className="flex-1 text-label">{v.person.displayName}</span>
-                      <span className="text-meta text-white/60">{relativeShort(v.viewedAt)}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-              <div className="flex items-center gap-2">
+              {s.kind === 'video' || s.kind === 'audio' ? (
                 <button
-                  onClick={() => void loadViewers()}
+                  aria-label={muted ? 'Unmute' : 'Mute'}
+                  onClick={() => setMuted(!muted)}
+                  className="rounded-full p-1.5 hover:bg-white/10"
+                >
+                  {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+                </button>
+              ) : null}
+              {!own ? (
+                <button
+                  aria-label="Report status"
+                  onClick={() => setDialog('report')}
+                  className="rounded-full p-1.5 hover:bg-white/10"
+                >
+                  <Flag className="size-4" />
+                </button>
+              ) : null}
+              <button
+                aria-label="Close"
+                onClick={close}
+                className="rounded-full p-1.5 hover:bg-white/10"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            {/* The status itself. Tap/hold/swipe anywhere here. */}
+            <div
+              className="relative flex flex-1 touch-none select-none items-center justify-center overflow-hidden"
+              style={
+                s.kind === 'text' || s.kind === 'audio'
+                  ? { background: statusBackgroundCss(s.background) }
+                  : undefined
+              }
+              onPointerDown={onPointerDown}
+              onPointerUp={onPointerUp}
+              onPointerCancel={() => {
+                press.current = null;
+                setHeld(false);
+              }}
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={s.statusId}
+                  initial={{ opacity: 0, scale: 1.03 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.25 }}
+                  className="flex size-full items-center justify-center"
+                >
+                  {s.kind === 'text' ? (
+                    <p
+                      className="max-h-full overflow-y-auto whitespace-pre-wrap px-8 py-20 text-center text-[30px] leading-tight text-white drop-shadow-md [overflow-wrap:anywhere]"
+                      style={{
+                        fontFamily: fontCss(s.font).css,
+                        fontWeight: fontCss(s.font).weight,
+                      }}
+                    >
+                      {s.text}
+                    </p>
+                  ) : s.kind === 'audio' ? (
+                    <VoiceFace
+                      status={s}
+                      playing={!paused}
+                      mediaRef={mediaRef}
+                      muted={muted}
+                      onEnded={next}
+                      onError={onMediaError}
+                    />
+                  ) : s.media ? (
+                    s.kind === 'image' ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        key={s.media.url}
+                        src={toApiUrl(s.media.url)}
+                        alt={s.text || 'Status photo'}
+                        onError={onMediaError}
+                        draggable={false}
+                        className="max-h-full w-full object-contain"
+                      />
+                    ) : (
+                      <video
+                        key={s.media.url}
+                        ref={mediaRef}
+                        src={toApiUrl(s.media.url)}
+                        autoPlay
+                        playsInline
+                        muted={muted}
+                        onError={onMediaError}
+                        onEnded={next}
+                        className="max-h-full w-full"
+                      />
+                    )
+                  ) : (
+                    <p className="text-meta text-white/60">This status isn’t available</p>
+                  )}
+                </motion.div>
+              </AnimatePresence>
+              {s.kind !== 'text' && s.text ? (
+                <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-5 pb-4 pt-10 text-center text-body text-white">
+                  {s.text}
+                </p>
+              ) : null}
+              {held ? (
+                <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/40 p-3 text-white">
+                  <Pause className="size-6" />
+                </span>
+              ) : null}
+              {floating.map((f, n) => (
+                <span
+                  key={f.id}
+                  aria-hidden
+                  className="pointer-events-none absolute bottom-6 text-[44px] motion-safe:animate-[sc-float-up_1.5s_ease-out_forwards]"
+                  style={{ left: `${30 + ((n * 17) % 40)}%` }}
+                >
+                  {f.emoji}
+                </span>
+              ))}
+            </div>
+
+            {/* Bottom sheet: comments or (yours) viewers. */}
+            <AnimatePresence>
+              {sheet ? (
+                <motion.div
+                  data-no-tap
+                  initial={{ y: '100%' }}
+                  animate={{ y: 0 }}
+                  exit={{ y: '100%' }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 38 }}
+                  className="absolute inset-x-0 bottom-0 z-30 flex max-h-[65%] flex-col rounded-t-3xl border-t border-white/10 bg-neutral-950/95 p-4 text-white backdrop-blur-xl"
+                >
+                  <div className="mb-2 flex items-center gap-2">
+                    {own ? (
+                      <div className="flex gap-1 rounded-full bg-white/10 p-0.5 text-meta">
+                        {(['activity', 'comments'] as const).map((t) => (
+                          <button
+                            key={t}
+                            onClick={() => (t === 'activity' ? void openActivity() : setSheet(t))}
+                            className={cn('rounded-full px-3 py-1', sheet === t && 'bg-white/20')}
+                          >
+                            {t === 'activity'
+                              ? `Viewed by ${s.viewCount ?? 0}`
+                              : `Comments ${s.commentCount}`}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-label">Comments</p>
+                    )}
+                    <button
+                      aria-label="Close panel"
+                      onClick={() => setSheet(null)}
+                      className="ml-auto rounded-full p-1 hover:bg-white/10"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
+                  {sheet === 'activity' && own ? (
+                    <>
+                      {(s.reactions ?? []).length || s.likeCount ? (
+                        <div className="mb-2 flex flex-wrap gap-1.5">
+                          {s.likeCount ? (
+                            <span className="rounded-full bg-white/10 px-2 py-0.5 text-meta">
+                              ❤️ {s.likeCount}
+                            </span>
+                          ) : null}
+                          {(s.reactions ?? []).map((r) => (
+                            <span
+                              key={r.emoji}
+                              className="rounded-full bg-white/10 px-2 py-0.5 text-meta"
+                            >
+                              {r.emoji} {r.count}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                      <ViewersPanel viewers={viewers} />
+                    </>
+                  ) : (
+                    <CommentsPanel
+                      statusId={s.statusId}
+                      allowComments={s.allowComments}
+                      onFocusChange={setTyping}
+                    />
+                  )}
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+
+            {/* Footer: yours shows views and tools; others react, like, comment, share, reply. */}
+            {own ? (
+              <div
+                className="z-20 flex items-center gap-1 border-t border-white/10 bg-black/70 p-2.5 text-white"
+                data-no-tap
+              >
+                <button
+                  onClick={() => void openActivity()}
                   className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
                 >
-                  <Eye className="size-4" /> {s.viewCount ?? 0}{' '}
-                  {s.viewCount === 1 ? 'view' : 'views'}
+                  <Eye className="size-4" /> {s.viewCount ?? 0}
+                  {s.likeCount ? <span className="ml-1">❤️ {s.likeCount}</span> : null}
+                  {reactionsTotal ? (
+                    <span className="ml-1">
+                      {(s.reactions ?? [])
+                        .slice(0, 3)
+                        .map((r) => r.emoji)
+                        .join('')}{' '}
+                      {reactionsTotal}
+                    </span>
+                  ) : null}
                 </button>
                 <button
-                  onClick={() => {
-                    setPaused(true);
-                    setEditing(true);
-                  }}
+                  onClick={() => setSheet('comments')}
+                  className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
+                >
+                  <MessageCircle className="size-4" /> {s.commentCount}
+                </button>
+                <button
+                  onClick={() => setDialog('share')}
+                  aria-label="Share"
+                  className="rounded-full p-2 hover:bg-white/10"
+                >
+                  <Share2 className="size-4" />
+                </button>
+                <button
+                  onClick={() => setDialog('edit')}
                   className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
                 >
                   <Pencil className="size-4" /> Edit
@@ -430,58 +875,223 @@ export function StatusViewer({
                       label: 'Delete status',
                       scopes: ['statuses'],
                     });
-                    onClose();
+                    if (list.length > 1) setI(Math.max(0, i - (i === list.length - 1 ? 1 : 0)));
+                    else close();
                   }}
                   className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label text-red-300 hover:bg-white/10"
                 >
                   <Trash2 className="size-4" /> Delete
                 </button>
               </div>
-            </div>
-          ) : s.allowReplies ? (
-            <form
-              className="flex items-center gap-2 border-t border-white/10 bg-black/60 p-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void sendReply();
-              }}
-            >
-              <Input
-                value={reply}
-                onFocus={() => setPaused(true)}
-                onBlur={() => setPaused(false)}
-                onChange={(e) => setReply(e.target.value)}
-                placeholder={`Reply privately to ${author.displayName.split(' ')[0]}…`}
-                className="border-white/20 bg-white/10 text-white placeholder:text-white/50"
-              />
-              <Button type="submit" size="icon" aria-label="Send reply">
-                <Send />
-              </Button>
-            </form>
-          ) : (
-            <p className="border-t border-white/10 bg-black/60 p-3 text-center text-meta text-white/60">
-              Replies are off for this status
-            </p>
-          )}
-        </div>
+            ) : (
+              <div
+                className="z-20 flex flex-col gap-2 border-t border-white/10 bg-black/70 p-2.5"
+                data-no-tap
+              >
+                <div
+                  className="flex items-center justify-between gap-1"
+                  role="group"
+                  aria-label="React"
+                >
+                  {STATUS_QUICK_REACTIONS.map((e) => (
+                    <button
+                      key={e}
+                      aria-label={`React ${e}`}
+                      aria-pressed={mine.reaction === e}
+                      onClick={() => react(e)}
+                      className={cn(
+                        'grid size-9 place-items-center rounded-full text-[22px] transition-transform hover:scale-125 active:scale-90',
+                        mine.reaction === e && 'bg-white/20 ring-2 ring-white/60',
+                      )}
+                    >
+                      {e}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {s.allowReplies ? (
+                    <form
+                      className="flex min-w-0 flex-1 items-center gap-1.5"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void sendReply();
+                      }}
+                    >
+                      <Input
+                        value={reply}
+                        onFocus={() => setTyping(true)}
+                        onBlur={() => setTyping(false)}
+                        onChange={(e) => setReply(e.target.value)}
+                        placeholder={`Reply to ${author.displayName.split(' ')[0]}…`}
+                        aria-label="Reply privately"
+                        className="h-10 rounded-full border-white/20 bg-white/10 text-white placeholder:text-white/50"
+                      />
+                      {reply.trim() ? (
+                        <Button
+                          type="submit"
+                          size="icon"
+                          aria-label="Send reply"
+                          className="rounded-full"
+                        >
+                          <Send />
+                        </Button>
+                      ) : null}
+                    </form>
+                  ) : (
+                    <p className="flex-1 text-meta text-white/50">Replies are off</p>
+                  )}
+                  <button
+                    aria-label={mine.liked ? 'Unlike' : 'Like'}
+                    aria-pressed={!!mine.liked}
+                    onClick={toggleLike}
+                    className="grid size-10 place-items-center rounded-full text-white transition-transform hover:bg-white/10 active:scale-90"
+                  >
+                    <Heart
+                      className={cn('size-6', mine.liked && 'fill-[#FF3B5C] text-[#FF3B5C]')}
+                    />
+                  </button>
+                  <button
+                    aria-label={`Comments (${s.commentCount})`}
+                    onClick={() => setSheet('comments')}
+                    className="relative grid size-10 place-items-center rounded-full text-white hover:bg-white/10"
+                  >
+                    <MessageCircle className="size-6" />
+                    {s.commentCount ? (
+                      <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-white px-1 text-[10px] font-bold text-black">
+                        {s.commentCount}
+                      </span>
+                    ) : null}
+                  </button>
+                  {s.allowSharing ? (
+                    <button
+                      aria-label="Share"
+                      onClick={() => setDialog('share')}
+                      className="grid size-10 place-items-center rounded-full text-white hover:bg-white/10"
+                    >
+                      <Share2 className="size-5" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            )}
+          </motion.div>
+        </AnimatePresence>
+        <button
+          aria-label="Next person"
+          onClick={() => goPerson(1)}
+          className="ml-4 hidden size-11 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20 sm:grid"
+        >
+          <ChevronRight className="size-6" />
+        </button>
+
+        {dialog === 'report' ? (
+          <ReportDialog
+            targetType="status"
+            targetId={s.statusId}
+            name={`${author.displayName.split(' ')[0]}’s status`}
+            open
+            onOpenChange={(o) => !o && setDialog(null)}
+          />
+        ) : null}
+        {dialog === 'edit' ? <EditStatusDialog status={s} onDone={() => setDialog(null)} /> : null}
+        <ShareStatusDialog
+          statusId={s.statusId}
+          open={dialog === 'share'}
+          onOpenChange={(o) => setDialog(o ? 'share' : null)}
+        />
       </motion.div>
     </AnimatePresence>
   );
 }
 
+/** A voice status: big photo, a live waveform while it plays, and the clock. */
+function VoiceFace({
+  status,
+  playing,
+  mediaRef,
+  muted,
+  onEnded,
+  onError,
+}: {
+  status: NetworkStatus;
+  playing: boolean;
+  mediaRef: React.RefObject<(HTMLVideoElement & HTMLAudioElement) | null>;
+  muted: boolean;
+  onEnded: () => void;
+  onError: () => void;
+}) {
+  const [t, setT] = React.useState(0);
+  const total = status.media?.durationMs ?? 0;
+  return (
+    <div className="flex flex-col items-center gap-6 px-8 text-white">
+      <span className="relative">
+        <span className="absolute inset-[-14px] rounded-full bg-white/15 motion-safe:animate-[sc-ring-pulse_1.6s_ease-in-out_infinite]" />
+        <Avatar
+          name={status.author.displayName}
+          src={status.author.avatarUrl ? toApiUrl(status.author.avatarUrl) : null}
+          size="lg"
+          className="relative !size-28 text-[36px]"
+        />
+        <span
+          className="absolute -bottom-1 -right-1 grid size-9 place-items-center rounded-full border-2 border-white/80 text-white"
+          style={{ background: ringGradient('audio') }}
+        >
+          <Mic className="size-4" />
+        </span>
+      </span>
+      <div className="flex h-14 items-center gap-[3px]" aria-hidden>
+        {Array.from({ length: 28 }, (_, k) => (
+          <span
+            key={k}
+            className="w-[4px] origin-center rounded-full bg-white/90"
+            style={{
+              height: `${18 + ((k * 37) % 30)}px`,
+              animation: playing
+                ? `sc-wave ${0.7 + ((k * 13) % 7) / 10}s ease-in-out ${(k % 5) * 0.08}s infinite`
+                : undefined,
+              scale: playing ? undefined : '1 0.4',
+            }}
+          />
+        ))}
+      </div>
+      <p className="font-mono text-label text-white/85" aria-live="off">
+        {fmtTime(t)} / {fmtTime(total || 0)}
+      </p>
+      {status.media ? (
+        <audio
+          key={status.media.url}
+          ref={mediaRef}
+          src={toApiUrl(status.media.url)}
+          autoPlay
+          muted={muted}
+          onTimeUpdate={(e) => setT(e.currentTarget.currentTime * 1000)}
+          onEnded={onEnded}
+          onError={onError}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 /**
- * Fix a status you posted: its words (a photo's caption), the colour of a text status, and
- * replies on or off. Queued, so it works offline; everyone who can see it gets the new version.
+ * Fix a status you posted: its words, the look of a text status, and what viewers may do.
+ * Queued, so it works offline; everyone who can see it gets the new version.
  */
 function EditStatusDialog({ status, onDone }: { status: NetworkStatus; onDone: () => void }) {
   const net = useNetwork();
   const [text, setText] = React.useState(status.text);
   const [background, setBackground] = React.useState(status.background);
+  const [font, setFont] = React.useState(status.font);
   const [allowReplies, setAllowReplies] = React.useState(status.allowReplies);
+  const [allowComments, setAllowComments] = React.useState(status.allowComments);
+  const [allowSharing, setAllowSharing] = React.useState(status.allowSharing);
   const body: Record<string, unknown> = {};
   if (text.trim() !== status.text) body.text = text.trim();
   if (status.kind === 'text' && background !== status.background) body.background = background;
+  if (status.kind === 'text' && font !== status.font) body.font = font;
   if (allowReplies !== status.allowReplies) body.allowReplies = allowReplies;
+  if (allowComments !== status.allowComments) body.allowComments = allowComments;
+  if (allowSharing !== status.allowSharing) body.allowSharing = allowSharing;
   const valid = status.kind !== 'text' || text.trim().length > 0;
   return (
     <Dialog open onOpenChange={(o) => !o && onDone()}>
@@ -514,28 +1124,16 @@ function EditStatusDialog({ status, onDone }: { status: NetworkStatus; onDone: (
             />
           </Field>
           {status.kind === 'text' ? (
-            <div className="flex gap-2" role="radiogroup" aria-label="Background">
-              {STATUS_BACKGROUNDS.map((b) => (
-                <button
-                  key={b}
-                  type="button"
-                  role="radio"
-                  aria-checked={background === b}
-                  aria-label={b}
-                  onClick={() => setBackground(b)}
-                  className={cn(
-                    'size-8 rounded-full ring-offset-2 ring-offset-surface',
-                    background === b && 'ring-2 ring-accent',
-                  )}
-                  style={{ background: BACKGROUNDS[b] }}
-                />
-              ))}
-            </div>
+            <>
+              <BackgroundPicker value={background} onChange={setBackground} />
+              <FontPicker value={font} onChange={setFont} />
+            </>
           ) : null}
-          <label className="flex items-center justify-between gap-3 text-label text-text">
-            Let people reply privately
-            <Switch checked={allowReplies} onChange={setAllowReplies} label="Allow replies" />
-          </label>
+          <Toggles
+            replies={[allowReplies, setAllowReplies]}
+            comments={[allowComments, setAllowComments]}
+            sharing={[allowSharing, setAllowSharing]}
+          />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onDone}>
               Cancel
@@ -550,7 +1148,149 @@ function EditStatusDialog({ status, onDone }: { status: NetworkStatus; onDone: (
   );
 }
 
-/** New status: text on a colour, a photo or a video; audience and how long it stays up. */
+function BackgroundPicker({
+  value,
+  onChange,
+}: {
+  value: NetworkStatus['background'];
+  onChange: (b: NetworkStatus['background']) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Background">
+      {STATUS_BACKGROUNDS.map((b) => (
+        <button
+          key={b}
+          type="button"
+          role="radio"
+          aria-checked={value === b}
+          aria-label={b}
+          title={b}
+          onClick={() => onChange(b)}
+          className={cn(
+            'size-8 rounded-full ring-offset-2 ring-offset-surface transition-transform hover:scale-110',
+            value === b && 'ring-2 ring-accent',
+          )}
+          style={{ background: statusBackgroundCss(b) }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function FontPicker({
+  value,
+  onChange,
+}: {
+  value: NetworkStatus['font'];
+  onChange: (f: NetworkStatus['font']) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Font">
+      {STATUS_FONTS.map((f) => (
+        <button
+          key={f}
+          type="button"
+          role="radio"
+          aria-checked={value === f}
+          onClick={() => onChange(f)}
+          className={cn(
+            'rounded-full border px-3 py-1 text-label',
+            value === f
+              ? 'border-accent bg-accent-soft text-text'
+              : 'border-border text-text-muted',
+          )}
+          style={{ fontFamily: STATUS_FONT_FACES[f].css, fontWeight: STATUS_FONT_FACES[f].weight }}
+        >
+          {STATUS_FONT_FACES[f].label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Toggles({
+  replies,
+  comments,
+  sharing,
+}: {
+  replies: [boolean, (v: boolean) => void];
+  comments: [boolean, (v: boolean) => void];
+  sharing: [boolean, (v: boolean) => void];
+}) {
+  return (
+    <div className="flex flex-col gap-2.5 rounded-lg border border-border p-3">
+      {(
+        [
+          ['Allow private replies', replies],
+          ['Allow comments', comments],
+          ['Allow sharing', sharing],
+        ] as const
+      ).map(([label, [v, set]]) => (
+        <label key={label} className="flex items-center justify-between gap-3 text-label text-text">
+          {label}
+          <Switch checked={v} onChange={set} label={label} />
+        </label>
+      ))}
+    </div>
+  );
+}
+
+// ─── Composer ────────────────────────────────────────────────────────────────
+
+const KIND_TABS = [
+  ['text', 'Text', Type],
+  ['image', 'Photo', ImagePlus],
+  ['video', 'Video', Clapperboard],
+  ['audio', 'Voice', Mic],
+] as const;
+
+/** Records a voice clip in the browser (up to 3 minutes). */
+function useVoiceRecorder() {
+  const [rec, setRec] = React.useState<MediaRecorder | null>(null);
+  const [ms, setMs] = React.useState(0);
+  const [file, setFile] = React.useState<File | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const started = React.useRef(0);
+  React.useEffect(() => {
+    if (!rec) return;
+    const t = setInterval(() => {
+      const now = Date.now() - started.current;
+      setMs(now);
+      if (now >= MAX_STATUS_MEDIA_MS) rec.stop();
+    }, 200);
+    return () => clearInterval(t);
+  }, [rec]);
+  const start = async () => {
+    setError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((t) =>
+        MediaRecorder.isTypeSupported(t),
+      );
+      const r = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      const chunks: Blob[] = [];
+      r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      r.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const mime = (r.mimeType || 'audio/webm').split(';')[0]!;
+        const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+        setFile(new File(chunks, `voice-status.${ext}`, { type: mime }));
+        setMs(Date.now() - started.current);
+        setRec(null);
+      };
+      started.current = Date.now();
+      setMs(0);
+      setFile(null);
+      r.start(250);
+      setRec(r);
+    } catch {
+      setError('Allow the microphone to record, or choose an audio file.');
+    }
+  };
+  return { recording: !!rec, ms, file, setFile, error, start, stop: () => rec?.stop() };
+}
+
+/** New status: text, photo, video or voice; who sees it; how long it stays up. */
 export function StatusComposer({
   open,
   onOpenChange,
@@ -561,16 +1301,33 @@ export function StatusComposer({
   const net = useNetwork();
   const { getAccessToken } = useAuth();
   const { toast } = useToast();
-  const [kind, setKind] = React.useState<'text' | 'image' | 'video'>('text');
+  const [kind, setKind] = React.useState<StatusKind>('text');
   const [text, setText] = React.useState('');
-  const [bg, setBg] = React.useState<(typeof STATUS_BACKGROUNDS)[number]>('ocean');
+  const [bg, setBg] = React.useState<NetworkStatus['background']>('aurora');
+  const [font, setFont] = React.useState<NetworkStatus['font']>('sans');
   const [file, setFile] = React.useState<File | null>(null);
-  const [audience, setAudience] = React.useState<keyof typeof AUDIENCE_LABEL>('connections');
+  const [durationMs, setDurationMs] = React.useState<number | null>(null);
+  const [audience, setAudience] = React.useState<StatusAudience>('connections');
+  const [userIds, setUserIds] = React.useState<string[]>([]);
+  const [listIds, setListIds] = React.useState<string[]>([]);
+  const [exceptIds, setExceptIds] = React.useState<string[]>([]);
   const [hours, setHours] = React.useState(24);
   const [allowReplies, setAllowReplies] = React.useState(true);
+  const [allowComments, setAllowComments] = React.useState(true);
+  const [allowSharing, setAllowSharing] = React.useState(true);
+  const [emoji, setEmoji] = React.useState(false);
+  const [groups, setGroups] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const preview = React.useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
+  const voice = useVoiceRecorder();
+  const { data: lists } = useNet<StatusList[]>(open ? '/v1/network/status-lists' : null, [
+    'statusLists',
+  ]);
+  const media = kind === 'audio' ? (voice.file ?? file) : file;
+  const preview = React.useMemo(() => (media ? URL.createObjectURL(media) : null), [media]);
   React.useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+  React.useEffect(() => {
+    if (kind === 'audio' && voice.file) setDurationMs(voice.ms);
+  }, [kind, voice.file, voice.ms]);
 
   const upload = async (f: File): Promise<string> => {
     const token = await getAccessToken();
@@ -588,17 +1345,25 @@ export function StatusComposer({
     return ticket.uploadId;
   };
 
+  const audienceOk =
+    (audience !== 'selected' || userIds.length > 0) &&
+    (audience !== 'lists' || listIds.length > 0) &&
+    (audience !== 'except' || exceptIds.length > 0);
+  const tooLong = (durationMs ?? 0) > MAX_STATUS_MEDIA_MS;
+  const ready =
+    (kind === 'text' ? !!text.trim() : !!media) && audienceOk && !tooLong && !voice.recording;
+
   const post = async () => {
     setBusy(true);
     try {
       let attachmentId: string | null = null;
       if (kind !== 'text') {
-        if (!file) throw new Error('Choose a file');
+        if (!media) throw new Error('Choose a file');
         if (!net.online)
           throw new Error(
-            'Photo and video statuses need a connection. Text statuses work offline.',
+            'Photo, video and voice statuses need a connection. Text statuses work offline.',
           );
-        attachmentId = await upload(file);
+        attachmentId = await upload(media);
       }
       const r = await net.act({
         method: 'POST',
@@ -608,10 +1373,17 @@ export function StatusComposer({
           kind,
           text,
           background: bg,
+          font,
           attachmentId,
+          durationMs: kind === 'audio' || kind === 'video' ? (durationMs ?? null) : null,
           audience,
+          userIds: audience === 'selected' ? userIds : [],
+          listIds: audience === 'lists' ? listIds : [],
+          exceptUserIds: audience === 'except' ? exceptIds : [],
           expiresInHours: hours,
           allowReplies,
+          allowComments,
+          allowSharing,
         },
         label: 'New status',
         scopes: ['statuses'],
@@ -626,6 +1398,8 @@ export function StatusComposer({
       });
       setText('');
       setFile(null);
+      voice.setFile(null);
+      setDurationMs(null);
       onOpenChange(false);
     } catch (e) {
       toast({ title: 'Couldn’t post', description: errorText(e), tone: 'danger' });
@@ -633,84 +1407,153 @@ export function StatusComposer({
       setBusy(false);
     }
   };
+  const tone = audience === 'selected' || audience === 'lists' ? 'private' : kind;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title="New status"
-        description="Share an update with your connections. It disappears on its own."
+        description="Share a moment. It disappears on its own."
+        className="w-[min(560px,calc(100vw-2rem))]"
       >
         <div className="flex flex-col gap-4">
-          <div className="flex gap-1 rounded-md border border-border p-0.5">
-            {(
-              [
-                ['text', 'Text', Type],
-                ['image', 'Photo', ImagePlus],
-                ['video', 'Video', Video],
-              ] as const
-            ).map(([k, label, Icon]) => (
+          <div
+            className="grid grid-cols-4 gap-1 rounded-xl border border-border p-1"
+            role="tablist"
+          >
+            {KIND_TABS.map(([k, label, Icon]) => (
               <button
                 key={k}
-                onClick={() => setKind(k)}
+                role="tab"
+                aria-selected={kind === k}
+                onClick={() => {
+                  setKind(k);
+                  setFile(null);
+                  setDurationMs(null);
+                }}
                 className={cn(
-                  'flex flex-1 items-center justify-center gap-1.5 rounded-sm py-1.5 text-meta',
-                  kind === k ? 'bg-accent-soft text-text' : 'text-text-muted',
+                  'flex items-center justify-center gap-1.5 rounded-lg py-2 text-label transition-colors',
+                  kind === k ? 'text-white shadow' : 'text-text-muted hover:bg-surface-raised',
                 )}
+                style={kind === k ? { background: ringGradient(k) } : undefined}
               >
                 <Icon className="size-4" /> {label}
               </button>
             ))}
           </div>
+
           {kind === 'text' ? (
             <>
               <div
-                className="flex h-40 items-center justify-center overflow-hidden rounded-lg p-4"
-                style={{ background: BACKGROUNDS[bg] }}
+                className="relative flex h-48 items-center justify-center overflow-hidden rounded-2xl p-4 shadow-inner"
+                style={{ background: statusBackgroundCss(bg) }}
               >
-                {/* Fills the coloured card and scrolls inside it: long text never spills out (#141). */}
                 <Textarea
                   aria-label="Status text"
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   maxLength={700}
                   rows={3}
-                  placeholder="What’s new?"
-                  className="h-full max-h-full min-h-0 w-full resize-none overflow-y-auto whitespace-pre-wrap break-words border-none bg-transparent text-center font-display text-[22px] leading-snug text-white shadow-none [overflow-wrap:anywhere] placeholder:text-white/60 focus-visible:ring-0"
+                  placeholder="What’s on your mind?"
+                  className="h-full max-h-full min-h-0 w-full resize-none overflow-y-auto whitespace-pre-wrap break-words border-none bg-transparent text-center text-[24px] leading-snug text-white shadow-none [overflow-wrap:anywhere] placeholder:text-white/60 focus-visible:ring-0"
+                  style={{ fontFamily: fontCss(font).css, fontWeight: fontCss(font).weight }}
                 />
+                <button
+                  type="button"
+                  aria-label="Emoji"
+                  onClick={() => setEmoji(!emoji)}
+                  className="absolute bottom-2 right-2 grid size-9 place-items-center rounded-full bg-black/25 text-white hover:bg-black/40"
+                >
+                  <Smile className="size-5" />
+                </button>
               </div>
+              {emoji ? <EmojiGrid onPick={(e) => setText((t) => (t + e).slice(0, 700))} /> : null}
               <p className="-mt-2 text-right text-meta text-text-subtle">{text.length}/700</p>
-              <div className="flex gap-2">
-                {STATUS_BACKGROUNDS.map((b) => (
-                  <button
-                    key={b}
-                    aria-label={b}
-                    onClick={() => setBg(b)}
-                    className={cn(
-                      'size-7 rounded-full ring-offset-2 ring-offset-surface',
-                      bg === b && 'ring-2 ring-accent',
-                    )}
-                    style={{ background: BACKGROUNDS[b] }}
-                  />
-                ))}
-              </div>
+              <BackgroundPicker value={bg} onChange={setBg} />
+              <FontPicker value={font} onChange={setFont} />
             </>
+          ) : kind === 'audio' ? (
+            <div
+              className="flex flex-col items-center gap-3 rounded-2xl p-5 text-white"
+              style={{ background: statusBackgroundCss(bg) }}
+            >
+              {voice.recording ? (
+                <>
+                  <span className="font-mono text-h2">{fmtTime(voice.ms)}</span>
+                  <Button variant="danger" onClick={voice.stop}>
+                    <Square /> Stop
+                  </Button>
+                </>
+              ) : media && preview ? (
+                <>
+                  <audio src={preview} controls className="w-full" />
+                  <div className="flex gap-2">
+                    <Button variant="secondary" onClick={() => void voice.start()}>
+                      <Mic /> Record again
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Button onClick={() => void voice.start()} className="rounded-full px-6">
+                    <Mic /> Record
+                  </Button>
+                  <label className="cursor-pointer text-meta underline">
+                    or choose an audio file
+                    <input
+                      type="file"
+                      className="sr-only"
+                      accept="audio/*"
+                      onChange={(e) => {
+                        voice.setFile(null);
+                        setFile(e.target.files?.[0] ?? null);
+                      }}
+                    />
+                  </label>
+                </>
+              )}
+              {voice.error ? <p className="text-meta">{voice.error}</p> : null}
+              {preview && !voice.file ? (
+                <audio
+                  src={preview}
+                  className="hidden"
+                  onLoadedMetadata={(e) =>
+                    setDurationMs(Math.round(e.currentTarget.duration * 1000))
+                  }
+                />
+              ) : null}
+              <Input
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Add a caption (optional)"
+                className="border-white/30 bg-white/15 text-white placeholder:text-white/70"
+              />
+              <BackgroundPicker value={bg} onChange={setBg} />
+            </div>
           ) : (
             <>
-              <label className="flex h-40 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-dashed border-border-strong bg-surface-raised text-label text-text-muted">
+              <label className="flex h-48 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-dashed border-border-strong bg-surface-raised text-label text-text-muted">
                 {preview ? (
                   kind === 'image' ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={preview} alt="" className="h-full w-full object-cover" />
                   ) : (
-                    <video src={preview} className="h-full w-full object-cover" muted />
+                    <video
+                      src={preview}
+                      className="h-full w-full object-cover"
+                      muted
+                      onLoadedMetadata={(e) =>
+                        setDurationMs(Math.round(e.currentTarget.duration * 1000))
+                      }
+                    />
                   )
                 ) : (
                   <span className="flex items-center gap-2">
                     {kind === 'image' ? (
                       <ImagePlus className="size-5" />
                     ) : (
-                      <Video className="size-5" />
-                    )}{' '}
+                      <Clapperboard className="size-5" />
+                    )}
                     Choose a {kind === 'image' ? 'photo' : 'video'}
                   </span>
                 )}
@@ -732,20 +1575,86 @@ export function StatusComposer({
               />
             </>
           )}
+          {tooLong ? (
+            <p className="text-meta text-danger">
+              Keep it under 3 minutes ({fmtTime(durationMs ?? 0)} now).
+            </p>
+          ) : null}
+
           <Field label="Who can see it" htmlFor="st-audience">
-            <select
+            <div
+              className="grid grid-cols-2 gap-1.5"
+              role="radiogroup"
               id="st-audience"
-              value={audience}
-              onChange={(e) => setAudience(e.target.value as keyof typeof AUDIENCE_LABEL)}
-              className="h-10 w-full rounded-md border border-border bg-surface px-3 text-label text-text"
+              aria-label="Who can see it"
             >
-              {(['connections', 'followers', 'public'] as const).map((a) => (
-                <option key={a} value={a}>
-                  {AUDIENCE_LABEL[a]}
-                </option>
+              {(Object.keys(AUDIENCE_LABEL) as StatusAudience[]).map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  role="radio"
+                  aria-checked={audience === a}
+                  onClick={() => setAudience(a)}
+                  className={cn(
+                    'flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors',
+                    audience === a
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-border hover:bg-surface-raised',
+                  )}
+                >
+                  <span className="flex items-center gap-1 text-label text-text">
+                    {a === 'selected' || a === 'lists' ? <Lock className="size-3.5" /> : null}
+                    {AUDIENCE_LABEL[a]}
+                  </span>
+                  <span className="text-meta text-text-subtle">{AUDIENCE_HINT[a]}</span>
+                </button>
               ))}
-            </select>
+            </div>
           </Field>
+          {audience === 'selected' ? (
+            <PeoplePicker value={userIds} onChange={setUserIds} label="Only these people" />
+          ) : audience === 'except' ? (
+            <PeoplePicker value={exceptIds} onChange={setExceptIds} label="Hide from" />
+          ) : audience === 'lists' ? (
+            <div className="flex flex-col gap-1.5">
+              {(lists ?? []).map((l) => {
+                const on = listIds.includes(l.listId);
+                return (
+                  <button
+                    key={l.listId}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
+                    onClick={() =>
+                      setListIds(
+                        on ? listIds.filter((x) => x !== l.listId) : [...listIds, l.listId],
+                      )
+                    }
+                    className={cn(
+                      'flex items-center gap-3 rounded-lg border px-3 py-2 text-left',
+                      on ? 'border-accent bg-accent-soft' : 'border-border',
+                    )}
+                  >
+                    <span className="text-[20px]">{l.emoji}</span>
+                    <span className="flex-1 text-label text-text">{l.name}</span>
+                    <span className="text-meta text-text-subtle">{l.members.length}</span>
+                  </button>
+                );
+              })}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="self-start"
+                onClick={() => setGroups(true)}
+              >
+                <Settings2 /> {(lists ?? []).length ? 'Manage groups' : 'Create a group'}
+              </Button>
+            </div>
+          ) : null}
+          <div className="flex items-center gap-2 rounded-lg bg-surface-raised px-3 py-2 text-meta text-text-muted">
+            Ring your connections will see: <RingChip tone={tone} />
+          </div>
+
           <Field label="Visible for" htmlFor="st-hours">
             <div className="flex flex-wrap gap-1.5">
               {[6, 24, 72, 168].map((h) => (
@@ -774,27 +1683,21 @@ export function StatusComposer({
               />
             </div>
           </Field>
-          <div className="flex items-center justify-between">
-            <span className="text-label text-text">Allow private replies</span>
-            <Switch
-              checked={allowReplies}
-              onChange={setAllowReplies}
-              label="Allow private replies"
-            />
-          </div>
+          <Toggles
+            replies={[allowReplies, setAllowReplies]}
+            comments={[allowComments, setAllowComments]}
+            sharing={[allowSharing, setAllowSharing]}
+          />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button
-              loading={busy}
-              onClick={() => void post()}
-              disabled={kind === 'text' ? !text.trim() : !file}
-            >
+            <Button loading={busy} onClick={() => void post()} disabled={!ready}>
               Post status
             </Button>
           </div>
         </div>
+        <StatusGroupsDialog open={groups} onOpenChange={setGroups} />
       </DialogContent>
     </Dialog>
   );

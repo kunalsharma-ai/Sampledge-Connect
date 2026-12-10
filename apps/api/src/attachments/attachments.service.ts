@@ -369,7 +369,8 @@ export class AttachmentsService {
       conversationId: `status:${ctx.userId}`,
       uploaderId: ctx.userId,
       fileName: req.fileName,
-      mimeType: req.mimeType.toLowerCase(),
+      // "audio/webm;codecs=opus" from a recorder is stored as "audio/webm", so it plays inline.
+      mimeType: req.mimeType.toLowerCase().split(';')[0]!.trim(),
       sizeBytes: req.sizeBytes,
       storedBytes: null,
       sha256: null,
@@ -406,6 +407,17 @@ export class AttachmentsService {
     }
     const a = await this.db.for(tenantId).attachments.findOne({ _id: id });
     if (!a || a.status !== 'ready' || !a.storageKey || a.deletedAt) throw notFound('Attachment');
+    // Status media: the link only works while its status is still up. Links are handed out
+    // only to people allowed to see the status, and last minutes, not the status's lifetime.
+    if (a.conversationId.startsWith('status:')) {
+      const live = await this.db
+        .for(tenantId)
+        .network_statuses.findOne(
+          { attachmentId: a._id, expiresAt: { $gt: new Date() } },
+          { projection: { _id: 1 } },
+        );
+      if (!live) throw notFound('Attachment');
+    }
     const key = a.storageKey;
     return {
       /** Opens the bytes, optionally an inclusive byte range. */

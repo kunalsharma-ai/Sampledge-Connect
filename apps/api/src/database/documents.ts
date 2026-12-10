@@ -404,6 +404,8 @@ export interface NotificationDoc extends TenantOwned {
   /** Network events: the actor's name and photo when it was sent. */
   actorName?: string | null;
   actorAvatarUrl?: string | null;
+  /** Status notifications: the status to open. */
+  statusId?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
@@ -1095,6 +1097,8 @@ export interface TenantCollections {
   network_invites: NetworkInviteDoc;
   network_statuses: NetworkStatusDoc;
   network_status_views: NetworkStatusViewDoc;
+  network_status_comments: NetworkStatusCommentDoc;
+  network_status_lists: NetworkStatusListDoc;
   network_actions: NetworkActionDoc;
   communities: CommunityDoc;
   community_members: CommunityMemberDoc;
@@ -1212,13 +1216,27 @@ export interface NetworkInviteDoc extends TenantOwned {
 export interface NetworkStatusDoc extends TenantOwned {
   authorId: string;
   clientStatusId: string;
-  kind: 'text' | 'image' | 'video';
+  kind: import('@sampledge/contracts').StatusKind;
   text: string;
   background: string;
+  /** Typeface of a text status ('sans' on statuses posted before fonts existed). */
+  font?: string;
   attachmentId: string | null;
-  audience: 'connections' | 'followers' | 'public' | 'selected';
+  /** Voice or video length reported by the device. */
+  durationMs?: number | null;
+  audience: import('@sampledge/contracts').StatusAudience;
+  /**
+   * Who may see it: the chosen people (selected), or every member of the chosen groups when
+   * it was posted (lists). Empty for the other audiences.
+   */
   userIds: string[];
+  /** The custom groups it went to (lists), for the author's "Shared with" line. */
+  listIds?: string[];
+  /** Left out (except). */
+  exceptUserIds?: string[];
   allowReplies: boolean;
+  allowComments?: boolean;
+  allowSharing?: boolean;
   createdAt: Date;
   /** The author changed the words, background or replies after posting. */
   editedAt?: Date | null;
@@ -1231,11 +1249,38 @@ export interface NetworkStatusDoc extends TenantOwned {
   authorViewedAt?: Date | null;
 }
 
+/** One per viewer per status: the view, and that viewer's like and emoji reaction. */
 export interface NetworkStatusViewDoc extends TenantOwned {
   statusId: string;
   authorId: string;
   viewerId: string;
   viewedAt: Date;
+  liked?: boolean;
+  reaction?: string | null;
+  reactedAt?: Date | null;
+}
+
+export interface NetworkStatusCommentDoc extends TenantOwned {
+  statusId: string;
+  /** The status author (for "comments on my statuses"). */
+  authorId: string;
+  userId: string;
+  clientCommentId: string;
+  text: string;
+  createdAt: Date;
+  /** Same as the status: a TTL index removes it then. */
+  expiresAt: Date;
+}
+
+/** A custom audience group, e.g. "Close friends". */
+export interface NetworkStatusListDoc extends TenantOwned {
+  ownerId: string;
+  clientListId: string;
+  name: string;
+  emoji: string;
+  userIds: string[];
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 /** Idempotency record for network mutations (offline replays). Expires after 7 days. */

@@ -35,6 +35,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   actorId: n.actorId,
   ...(n.actorName !== undefined ? { actorName: n.actorName } : {}),
   ...(n.actorAvatarUrl !== undefined ? { actorAvatarUrl: n.actorAvatarUrl } : {}),
+  ...(n.statusId ? { statusId: n.statusId } : {}),
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
@@ -481,6 +482,72 @@ export class NotificationsService {
       kind,
       notificationId: d._id,
     }).catch((e) => this.log.warn(`network push failed: ${String(e)}`));
+  }
+
+  /**
+   * Status events: someone you can see posted a status (kind `status`, one per status), or
+   * someone liked, reacted to or commented on yours. `key` makes it idempotent and lets a
+   * later change (a like turning into a 🔥) replace the earlier notification instead of adding
+   * one. Callers only pass people allowed to see the status, so nothing leaks to others.
+   */
+  async notifyStatus(
+    userIds: string[],
+    kind: 'status' | 'status_like' | 'status_comment',
+    actor: { userId: string; displayName: string; avatarUrl?: string | null },
+    statusId: string,
+    key: string,
+    preview: string,
+    pushBody: string,
+  ): Promise<void> {
+    const tenantId = await this.network.id();
+    const t = this.db.for(tenantId);
+    const now = new Date();
+    for (const userId of new Set(userIds)) {
+      if (userId === actor.userId) continue;
+      // Replace any earlier one, so the newest version sits at the top of the inbox.
+      await t.notifications.deleteMany({ userId, messageId: key });
+      let d: NotificationDoc;
+      try {
+        d = await t.notifications.insertOne({
+          userId,
+          kind,
+          conversationId: null,
+          messageId: key,
+          actorId: actor.userId,
+          actorName: actor.displayName,
+          actorAvatarUrl: actor.avatarUrl ?? null,
+          statusId,
+          preview: preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
+          createdAt: now,
+          readAt: null,
+        });
+      } catch (e) {
+        if (e instanceof MongoServerError && e.code === 11000) continue;
+        throw e;
+      }
+      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      void this.pushToUsers(tenantId, [userId], actor.displayName, pushBody, {
+        type: 'network',
+        kind,
+        notificationId: d._id,
+        statusId,
+      }).catch((e) => this.log.warn(`status push failed: ${String(e)}`));
+    }
+  }
+
+  /** A status (or a like or comment on it) went away: its notifications go too. */
+  async removeStatusNotifications(filter: { statusId?: string; messageId?: string }) {
+    const tenantId = await this.network.id();
+    const t = this.db.for(tenantId);
+    const rows = await t.notifications
+      .find(filter as never, { projection: { userId: 1, readAt: 1 } })
+      .toArray();
+    if (rows.length === 0) return;
+    await t.notifications.deleteMany(filter as never);
+    for (const userId of new Set(rows.filter((r) => !r.readAt).map((r) => r.userId))) {
+      const unreadCount = await this.unreadCount({ tenantId, userId } as TenantContext);
+      this.realtime.toUser(tenantId, userId, 'notification:read', { unreadCount });
+    }
   }
 
   /** A network request was answered: its "wants to connect" notification is no longer new. */

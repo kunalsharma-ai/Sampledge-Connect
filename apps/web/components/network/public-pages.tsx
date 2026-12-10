@@ -215,14 +215,29 @@ export function PublicProfilePage({ handle }: { handle: string }) {
                   >
                     {s.kind === 'text' ? (
                       s.text
-                    ) : s.media ? (
+                    ) : !s.media ? null : s.kind === 'video' ? (
+                      <video
+                        src={s.media.url}
+                        controls
+                        playsInline
+                        className="h-full w-full rounded-lg object-cover"
+                      />
+                    ) : s.kind === 'audio' ? (
+                      <span className="flex w-full flex-col items-center gap-3 text-[16px]">
+                        <span aria-hidden className="text-[40px]">
+                          🎙️
+                        </span>
+                        {s.text}
+                        <audio src={s.media.url} controls className="w-full" />
+                      </span>
+                    ) : (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={s.media.url}
                         alt={s.text}
                         className="h-full w-full rounded-lg object-cover"
                       />
-                    ) : null}
+                    )}
                   </div>
                 ))}
               </div>

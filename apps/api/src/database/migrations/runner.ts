@@ -35,6 +35,7 @@ import { privateProjectsMigration } from './061-private-projects.js';
 import { normalizeEmailsMigration } from './063-normalize-emails.js';
 import { callLogMigration } from './065-call-log.js';
 import { insightsMigration } from './070-insights.js';
+import { statusOverhaulMigration } from './064-status-overhaul.js';
 
 export interface Migration {
   id: string;
@@ -79,6 +80,7 @@ export const MIGRATIONS: Migration[] = [
   normalizeEmailsMigration,
   callLogMigration,
   insightsMigration,
+  statusOverhaulMigration,
 ];
 
 /**

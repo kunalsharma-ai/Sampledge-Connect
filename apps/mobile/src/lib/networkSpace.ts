@@ -43,6 +43,7 @@ export const NETWORK_SCOPES: NetworkScope[] = [
   'follows',
   'blocks',
   'statuses',
+  'statusLists',
   'communities',
   'invites',
   'reports',
@@ -57,6 +58,7 @@ const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
   follows: /^\/v1\/network\/(follows|search|people|statuses)/,
   blocks: /^\/v1\/network\/(blocks|search|people|connections|follows)/,
   statuses: /^\/v1\/network\/statuses/,
+  statusLists: /^\/v1\/network\/status-lists/,
   communities: /^\/v1\/network\/communit/,
   invites: /^\/v1\/network\/invites/,
   /** A community's report queue (moderators). */

@@ -6,7 +6,10 @@ import {
   Bell,
   CheckCheck,
   CheckSquare,
+  CircleDashed,
   CornerUpLeft,
+  Heart,
+  MessageCircle,
   MessageSquare,
   Stamp,
   UserCheck,
@@ -39,6 +42,10 @@ export const NOTIFICATION_KIND: Record<
   follow_request: { icon: UserRoundPlus, verb: 'asked to follow you' },
   follow_accepted: { icon: UserCheck, verb: 'accepted your follow request' },
   message: { icon: MessageSquare, verb: 'sent you a message in' },
+  // Status updates: these open the status viewer.
+  status: { icon: CircleDashed, verb: 'posted a new status' },
+  status_like: { icon: Heart, verb: 'reacted to your status' },
+  status_comment: { icon: MessageCircle, verb: 'commented on a status' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */

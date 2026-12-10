@@ -192,6 +192,65 @@ export class NetworkController {
   editStatus(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.statuses.edit(ctx, id, body);
   }
+  @Get('statuses/:id')
+  oneStatus(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.statuses.one(ctx, id);
+  }
+  @Put('statuses/:id/like')
+  like(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.statuses.like(ctx, id, true);
+  }
+  @Delete('statuses/:id/like')
+  unlike(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.statuses.like(ctx, id, false);
+  }
+  @Put('statuses/:id/reaction')
+  react(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.statuses.react(ctx, id, body ?? {});
+  }
+  @Delete('statuses/:id/reaction')
+  unreact(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.statuses.react(ctx, id, null);
+  }
+  @Get('statuses/:id/comments')
+  comments(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.statuses.comments(ctx, id);
+  }
+  @Post('statuses/:id/comments')
+  comment(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.statuses.comment(ctx, id, body);
+  }
+  @Delete('statuses/:id/comments/:commentId')
+  @HttpCode(204)
+  deleteComment(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+  ) {
+    return this.statuses.deleteComment(ctx, id, commentId);
+  }
+  @Post('statuses/:id/share')
+  @HttpCode(200)
+  share(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.statuses.share(ctx, id, body);
+  }
+  @Get('status-lists')
+  statusLists(@Ctx() ctx: TenantContext) {
+    return this.statuses.lists(ctx);
+  }
+  @Post('status-lists')
+  createStatusList(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.statuses.createList(ctx, body);
+  }
+  @Patch('status-lists/:id')
+  updateStatusList(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.statuses.updateList(ctx, id, body);
+  }
+  @Delete('status-lists/:id')
+  @HttpCode(204)
+  deleteStatusList(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.statuses.deleteList(ctx, id);
+  }
   @Put('statuses/:id/view')
   @HttpCode(204)
   view(@Ctx() ctx: TenantContext, @Param('id') id: string) {
