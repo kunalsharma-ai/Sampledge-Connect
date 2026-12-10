@@ -3,8 +3,9 @@
  * Message data is never cached here; it lives in IndexedDB and is managed by the offline engine.
  * API requests always go to the network (no stale auth or data responses from cache).
  */
-const VERSION = 'sc-shell-v1';
-const SHELL = ['/app', '/login', '/register', '/icon.svg', '/manifest.webmanifest'];
+const VERSION = 'sc-shell-v2';
+// The manifest and /app-icon/* follow your chosen app icon, so they are never cached here.
+const SHELL = ['/app', '/login', '/register', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -81,7 +82,7 @@ self.addEventListener('push', (event) => {
         self.navigator.setAppBadge(p.badge).catch(() => undefined);
       return self.registration.showNotification(p.title || 'SampConnect', {
         body: p.body || '',
-        icon: '/icon.svg',
+        icon: '/app-icon/192', // your chosen app icon
         badge: '/icon.svg',
         tag: p.tag || undefined,
         renotify: !!p.tag,

@@ -452,7 +452,7 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
             body,
             tag: `call-${callId}`,
             requireInteraction: true,
-            icon: '/icon.svg',
+            icon: '/app-icon/192',
             actions: [
               { action: 'answer', title: 'Answer' },
               { action: 'decline', title: 'Decline' },

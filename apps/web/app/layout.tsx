@@ -8,8 +8,11 @@ export const metadata: Metadata = {
   title: { default: 'SampConnect', template: '%s · SampConnect' },
   description: 'One Workspace. Every Conversation. Connected.',
   applicationName: 'SampConnect',
-  manifest: '/manifest.webmanifest',
-  icons: { icon: '/icon.svg', apple: '/icon.svg' },
+  // Your app icon (lib/app-icon.ts): the same addresses answer with the icon you chose.
+  icons: {
+    icon: { url: '/app-icon/svg', type: 'image/svg+xml' },
+    apple: { url: '/app-icon/180', sizes: '180x180' },
+  },
 };
 
 export const viewport: Viewport = {
@@ -28,6 +31,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: languageInitScript }} />
+        {/* With your cookie, so the installed desktop app gets your icon (lib/app-icon.ts). */}
+        <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
       </head>
       <body className="antialiased">
         <Providers>{children}</Providers>
