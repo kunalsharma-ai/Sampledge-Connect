@@ -636,25 +636,30 @@ export function daysUntilBirthday(b: Pick<Birthday, 'day' | 'month'>, today = ne
 
 /** Mood emoji picks shown first in the mood picker. */
 export const MOOD_SUGGESTIONS: { emoji: string; text: string }[] = [
+  // The 12 dashboard moods first: each one gives Home its own look (home.ts).
   { emoji: '😊', text: 'Happy' },
-  { emoji: '🚀', text: 'Productive' },
-  { emoji: '😎', text: 'Chilling' },
+  { emoji: '🎯', text: 'Focused' },
+  { emoji: '🚀', text: 'Motivated' },
+  { emoji: '🎨', text: 'Creative' },
+  { emoji: '🌿', text: 'Relaxed' },
+  { emoji: '😎', text: 'Confident' },
+  { emoji: '💼', text: 'Busy' },
+  { emoji: '🥳', text: 'Social' },
+  { emoji: '🌙', text: 'Night Owl' },
+  { emoji: '❤️', text: 'Romantic' },
+  { emoji: '⚡', text: 'Productive' },
   { emoji: '🤩', text: 'Excited' },
-  { emoji: '🧠', text: 'Focused' },
+  { emoji: '🧠', text: 'Thinking' },
   { emoji: '☕', text: 'Coffee time' },
   { emoji: '🎉', text: 'Celebrating' },
-  { emoji: '💪', text: 'Motivated' },
+  { emoji: '💪', text: 'Determined' },
   { emoji: '🙏', text: 'Grateful' },
-  { emoji: '🥳', text: 'Partying' },
   { emoji: '😴', text: 'Sleepy' },
   { emoji: '🤒', text: 'Unwell' },
   { emoji: '✈️', text: 'Travelling' },
   { emoji: '🏖️', text: 'On holiday' },
   { emoji: '📚', text: 'Learning' },
   { emoji: '🎧', text: 'In the zone' },
-  { emoji: '❤️', text: 'In love' },
-  { emoji: '😤', text: 'Determined' },
-  { emoji: '🤔', text: 'Thinking' },
   { emoji: '😢', text: 'Sad' },
 ];
 

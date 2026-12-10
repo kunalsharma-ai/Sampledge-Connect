@@ -164,6 +164,7 @@ import { NetworkRules } from './network/network-rules.js';
 import { NetworkService } from './network/network.service.js';
 import { InsightsService } from './insights/insights.service.js';
 import { InsightsController } from './insights/insights.controller.js';
+import { HomeSummaryController, HomeSummaryService } from './insights/home.controller.js';
 import { PostsService } from './posts/posts.service.js';
 import { PostsController } from './posts/posts.controller.js';
 import { ContentPolicyController } from './posts/content-policy.controller.js';
@@ -260,6 +261,7 @@ export class AppModule {
         NetworkController,
         NetworkModerationController,
         InsightsController,
+        HomeSummaryController,
         PostsController,
         ContentPolicyController,
         MinutesController,
@@ -350,6 +352,7 @@ export class AppModule {
         NetworkRules,
         NetworkService,
         InsightsService,
+        HomeSummaryService,
         PostsService,
         ContentPolicyService,
         StatusService,

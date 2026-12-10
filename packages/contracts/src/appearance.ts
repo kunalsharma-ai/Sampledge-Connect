@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HomePrefsSchema } from './home.js';
 
 /**
  * A person's app appearance, chosen from the header and synced to all of their devices
@@ -90,6 +91,8 @@ export const AppearanceSchema = z
     presetId: z.string().max(40).nullable().optional(),
     /** Your app icon (see APP_ICONS). Each phone applies it when you choose it there. */
     appIcon: z.string().max(40).nullable().optional(),
+    /** Home dashboard: clock format and look (mood-driven or fixed). See home.ts. */
+    home: HomePrefsSchema.nullable().optional(),
   })
   .strict();
 export type Appearance = z.infer<typeof AppearanceSchema>;

@@ -38,6 +38,16 @@ import { FeedAction, FeedCard } from '../../ui/FeedCard';
 import { GradientIcon } from '../../ui/GradientIcon';
 import { PressableScale } from '../../ui/PressableScale';
 import { Rise } from '../../components/home/Dashboard';
+import {
+  ExploreFeedCard,
+  GrowthCard,
+  JoinNetworkCard,
+  MoodHero,
+  SocialStats,
+  WhatsNewCard,
+  useHomeLook,
+  useHomeSummary,
+} from '../../components/home/MoodHome';
 
 type FeedItem =
   | { kind: 'note'; at: string; note: LocalNotification }
@@ -77,8 +87,9 @@ const VERB: Partial<Record<LocalNotification['kind'], string>> = {
 };
 
 /**
- * Home: a social feed built for the phone. Stories along the top, a "What's happening?"
- * prompt, a one-line summary of your day, then compact cards for what is new for you.
+ * Home: stories along the top, the mood hero (live clock, greeting, your photo and mood), your
+ * connections/followers at a glance with Explore Feed and a growth teaser, a "What's
+ * happening?" prompt, then the newest posts. Activity lives in Notifications (docs/home.md).
  */
 export default function HomeFeed() {
   const { theme } = useTheme();
@@ -127,21 +138,25 @@ export default function HomeFeed() {
   // Notifications and conversations with new messages, newest first, one card each.
   // Posts from people you follow (and your own), mixed in by time. The offline demo has none.
   const posts = usePostFeed(demo ? null : `${POSTS}/feed`);
-  const feed = useMemo<FeedItem[]>(() => {
-    const noted = new Set(notes.items.filter((n) => !n.readAt).map((n) => n.conversationId));
-    const items: FeedItem[] = [
-      ...notes.items.slice(0, 20).map((n) => ({ kind: 'note' as const, at: n.createdAt, note: n })),
-      ...unreadConvs
-        .filter((x) => !noted.has(x.conversationId) && x.lastMessageAt)
-        .map((x) => ({ kind: 'chat' as const, at: x.lastMessageAt!, conv: x })),
-      ...posts.items.slice(0, 15).map((p) => ({
+  // Home shows posts only: the activity list made Home messy (Kunal); it lives in Notifications.
+  const feed = useMemo<FeedItem[]>(
+    () =>
+      posts.items.slice(0, 15).map((p) => ({
         kind: 'post' as const,
         at: p.repostedAt ?? p.post.publishAt ?? p.post.createdAt,
         post: p,
       })),
-    ];
-    return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 40);
-  }, [notes.items, unreadConvs, posts.items]);
+    [posts.items],
+  );
+  const look = useHomeLook();
+  const summary = useHomeSummary(!demo);
+  const linked = summary.data?.linked ?? false;
+  const fresh = feed.filter(
+    (x) =>
+      x.kind === 'post' &&
+      x.post.post.author.userId !== summary.data?.profile?.userId &&
+      Date.parse(x.at) > now - 86_400_000,
+  ).length;
 
   const name = demo ? 'Demo user' : (me.data?.displayName ?? session?.user.displayName ?? 'You');
   const quick = createActionsFor(where, demo).filter((a) => a.quick);
@@ -149,7 +164,12 @@ export default function HomeFeed() {
   const refresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([engine.refreshNotifications(), req.reload(), me.reload()]);
+      await Promise.all([
+        engine.refreshNotifications(),
+        req.reload(),
+        me.reload(),
+        summary.reload(),
+      ]);
     } catch {
       // Offline: the cached feed stays.
     } finally {
@@ -220,6 +240,34 @@ export default function HomeFeed() {
       </View>
 
       <Rise index={1} style={{ paddingHorizontal: space.lg }}>
+        <MoodHero
+          look={look}
+          name={look.profile?.displayName ?? name}
+          context={me.data ? `@${me.data.handle}` : (session?.tenant.name ?? 'SampConnect')}
+          chips={[
+            ...(unread ? [{ label: `💬 ${unread} unread`, href: '/messages' as Href }] : []),
+            ...(forYou ? [{ label: `🔔 ${forYou} for you`, href: '/activity' as Href }] : []),
+            ...(meetingsToday
+              ? [{ label: `📅 ${meetingsToday} today`, href: '/calendar' as Href }]
+              : []),
+          ]}
+        />
+      </Rise>
+
+      <Rise index={2} style={{ paddingHorizontal: space.lg, gap: space.md }}>
+        {demo ? null : linked ? (
+          <>
+            <SocialStats summary={summary.data} />
+            <WhatsNewCard summary={summary.data} look={look} />
+            <ExploreFeedCard theme={look.theme} fresh={fresh} />
+            <GrowthCard summary={summary.data} accent={look.theme.accent} />
+          </>
+        ) : summary.data ? (
+          <JoinNetworkCard theme={look.theme} />
+        ) : null}
+      </Rise>
+
+      <Rise index={3} style={{ paddingHorizontal: space.lg }}>
         <View style={[styles.compose, { backgroundColor: c.surface, borderColor: c.border }]}>
           <PressableScale
             onPress={openCreateSheet}
@@ -271,7 +319,7 @@ export default function HomeFeed() {
         </View>
       </Rise>
 
-      <Rise index={2}>
+      <Rise index={4}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -343,7 +391,7 @@ export default function HomeFeed() {
           tone="subtle"
           style={{ paddingHorizontal: space.lg, marginTop: space.xs }}
         >
-          New for you
+          Latest posts
         </Text>
       ) : null}
     </View>
@@ -383,7 +431,7 @@ export default function HomeFeed() {
         windowSize={7}
         removeClippedSubviews
         renderItem={({ item, index }) => (
-          <Rise index={Math.min(index, 6) + 3} style={{ paddingHorizontal: space.lg }}>
+          <Rise index={Math.min(index, 6) + 5} style={{ paddingHorizontal: space.lg }}>
             {item.kind === 'post' ? (
               <PostCard item={item.post} compact />
             ) : item.kind === 'note' ? (

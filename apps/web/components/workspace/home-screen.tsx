@@ -1,8 +1,6 @@
 'use client';
 import * as React from 'react';
 import {
-  Activity,
-  AtSign,
   Bell,
   CalendarClock,
   CalendarPlus,
@@ -13,13 +11,11 @@ import {
   Lock,
   MessageSquarePlus,
   MessagesSquare,
-  Reply,
+  Newspaper,
   Search,
   ShieldCheck,
   Sparkles,
-  UserPlus,
   Users,
-  Video,
   X,
 } from 'lucide-react';
 import type { Approval, Conversation, Notification, Task } from '@sampledge/contracts';
@@ -34,15 +30,25 @@ import { FeatureHelp } from '../feature-help';
 import {
   DashPanel,
   EmptyLine,
-  HomeHero,
   LoadingLines,
   Rise,
   SectionIcon,
   Segments,
   Stagger,
   StatTile,
-  TimelineRow,
 } from '../home/dashboard';
+import { HeroButton, MoodHero, moodVars, useHomeLook } from '../home/mood-hero';
+import { WhatsNew } from '../home/whats-new';
+import {
+  FeedSection,
+  GrowthTeaser,
+  JoinNetworkCard,
+  QuickNav,
+  SocialStats,
+  useHomeSummary,
+  type PeopleListKind,
+  type QuickTarget,
+} from '../home/social-overview';
 import { BirthdayTakeover } from '../celebrations/birthday-page';
 import { BirthdaysTodayCard } from '../celebrations/celebrations-screen';
 
@@ -63,6 +69,10 @@ export interface HomeScreenProps {
   onNewConversation: () => void;
   onNewMeeting: () => void;
   onNewTask: () => void;
+  /** Opens your connections, followers, following or requests list. */
+  onOpenList: (kind: PeopleListKind) => void;
+  /** Opens another part of the app (profile, feed, insights, shortcuts). */
+  onNavigate: (to: QuickTarget) => void;
 }
 
 /**
@@ -122,13 +132,6 @@ export function HomeScreen(p: HomeScreenProps) {
     await work.queueDecision(a, { decision, comment: '' });
   };
 
-  const summary = [
-    unreadTotal ? `${unreadTotal} unread` : null,
-    mentions.length ? `${mentions.length} new for you` : null,
-    today.length ? `${today.length} meeting${today.length === 1 ? '' : 's'} today` : null,
-    waiting?.length ? `${waiting.length} approval${waiting.length === 1 ? '' : 's'} waiting` : null,
-  ].filter((x): x is string => !!x);
-
   const [convTab, setConvTab] = React.useState<'direct' | 'channels'>('direct');
   const isDirect = (c: Conversation) => c.kind === 'dm' || c.kind === 'group';
   const directUnread = unreadConvs.filter(isDirect);
@@ -140,87 +143,72 @@ export function HomeScreen(p: HomeScreenProps) {
     ? `${myEntry.userStatus.emoji ?? ''} ${myEntry.userStatus.text}`.trim()
     : null;
 
-  // One timeline of what happened and what's next: notifications plus today's meetings.
-  const timeline = [
-    ...(p.notifications.items ?? []).slice(0, 12).map((n) => ({
-      key: `n:${n.notificationId}`,
-      at: n.createdAt,
-      section: (n.kind === 'task'
-        ? 'tasks'
-        : n.kind === 'approval'
-          ? 'approvals'
-          : n.kind === 'alert'
-            ? 'notifications'
-            : 'messages') as SectionId,
-      icon: NOTE_ICON[n.kind] ?? Bell,
-      title: (
-        <>
-          <span className="font-medium">
-            {(n as { actorName?: string | null }).actorName ?? nameOf(n.actorId, p.directory)}
-          </span>{' '}
-          <span className="font-normal text-text-muted">
-            {VERB[n.kind] ?? 'notified you'}
-            {n.conversationId ? ` in ${where(n.conversationId)}` : ''}
-          </span>
-        </>
-      ),
-      detail: n.preview,
-      unread: !n.readAt,
-      run: () => p.onOpenNotification(n),
-    })),
-    ...today.map((m) => ({
-      key: `m:${m.meetingId}`,
-      at: m.startsAt,
-      section: 'meetings' as SectionId,
-      icon: Video,
-      title: (
-        <>
-          <span className="font-medium">{m.title}</span>{' '}
-          <span className="font-normal text-text-muted">at {formatTime(m.startsAt)}</span>
-        </>
-      ),
-      detail: `${m.attendees.length} people`,
-      unread: false,
-      run: () => p.onOpenMeeting({ meetingId: m.meetingId, startsAt: m.startsAt }),
-    })),
-  ]
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .slice(0, 8);
+  const look = useHomeLook();
+  const { data: social } = useHomeSummary();
+  const linked = social?.linked ?? false;
+  const chips = [
+    unreadTotal
+      ? { label: `💬 ${unreadTotal} unread`, onClick: () => p.onOpenModule('messages') }
+      : null,
+    mentions.length
+      ? { label: `🔔 ${mentions.length} for you`, onClick: () => p.onOpenModule('notifications') }
+      : null,
+    today.length
+      ? {
+          label: `📅 ${today.length} meeting${today.length === 1 ? '' : 's'} today`,
+          onClick: () => p.onOpenModule('meetings'),
+        }
+      : null,
+    waiting?.length
+      ? {
+          label: `✅ ${waiting.length} approval${waiting.length === 1 ? '' : 's'}`,
+          onClick: () => p.onOpenModule('tasks'),
+        }
+      : null,
+  ].filter((x): x is { label: string; onClick: () => void } => !!x);
 
   return (
-    <main className="min-w-0 flex-1 overflow-y-auto pb-20 md:pb-0" data-testid="home-screen">
-      <Stagger className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
+    <main
+      className="min-w-0 flex-1 overflow-y-auto pb-20 md:pb-0"
+      data-testid="home-screen"
+      style={moodVars(look.theme)}
+    >
+      <Stagger className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
         <BirthdayTakeover />
         {p.onOpenBirthday ? <BirthdaysTodayCard onOpen={p.onOpenBirthday} /> : null}
         <Rise>
-          <HomeHero
-            name={p.myName}
-            avatarSrc={avatarOf(p.me, p.directory)}
-            context={`${now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · ${p.tenantName}`}
-            statusLine={statusLine}
-            summary={summary}
+          <MoodHero
+            look={look}
+            name={look.profile.data?.displayName ?? p.myName}
+            avatarSrc={look.profile.data?.avatarUrl ?? avatarOf(p.me, p.directory)}
+            context={`${p.tenantName}${statusLine ? ` · ${statusLine}` : ''}`}
+            summary={chips}
             offline={offline}
             help={<FeatureHelp id="home" />}
+            onOpenProfile={() => p.onNavigate('profile')}
             actions={
               <>
-                <Button size="sm" onClick={p.onNewConversation}>
+                <HeroButton onClick={p.onNewConversation}>
                   <MessageSquarePlus /> New message
-                </Button>
-                <Button variant="secondary" size="sm" onClick={p.onNewMeeting} disabled={offline}>
+                </HeroButton>
+                <HeroButton onClick={p.onNewMeeting} disabled={offline}>
                   <CalendarPlus /> Schedule
-                </Button>
-                <Button variant="secondary" size="sm" onClick={p.onNewTask} disabled={offline}>
+                </HeroButton>
+                <HeroButton onClick={p.onNewTask} disabled={offline}>
                   <CheckSquare /> New task
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => p.onOpenModule('search')}>
+                </HeroButton>
+                <HeroButton onClick={() => p.onNavigate('feed')}>
+                  <Newspaper /> Explore Feed
+                </HeroButton>
+                <HeroButton onClick={() => p.onOpenModule('search')}>
                   <Search /> Search
-                </Button>
+                </HeroButton>
               </>
             }
           />
         </Rise>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <StatTile
             section="messages"
             icon={MessagesSquare}
@@ -267,8 +255,31 @@ export function HomeScreen(p: HomeScreenProps) {
           />
         </div>
 
-        <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
+        {linked ? (
+          <SocialStats
+            summary={social}
+            onOpenList={p.onOpenList}
+            onOpenInsights={() => p.onNavigate('insights')}
+          />
+        ) : social ? (
+          <JoinNetworkCard allowed={social.allowed} />
+        ) : null}
+
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-5">
+            {linked ? (
+              <Rise>
+                <WhatsNew
+                  summary={social}
+                  look={look}
+                  name={look.profile.data?.displayName ?? p.myName}
+                  onOpenList={p.onOpenList}
+                  onOpenStatus={() => p.onNavigate('network')}
+                  onComposeStatus={() => p.onNavigate('network')}
+                  onExploreFeed={() => p.onNavigate('feed')}
+                />
+              </Rise>
+            ) : null}
             <DashPanel
               section="messages"
               icon={MessagesSquare}
@@ -346,38 +357,15 @@ export function HomeScreen(p: HomeScreenProps) {
               )}
             </DashPanel>
 
-            <DashPanel
-              section="notifications"
-              icon={Activity}
-              title="Activity"
-              count={mentions.length}
-              action={{ label: 'All notifications', run: () => p.onOpenModule('notifications') }}
-              testId="home-activity"
-            >
-              {p.notifications.items === null ? (
-                <LoadingLines />
-              ) : timeline.length === 0 ? (
-                <EmptyLine text="No activity yet today." icon={Sparkles} />
-              ) : (
-                <ul className="flex flex-col" data-testid="home-mentions">
-                  {timeline.map((t) => (
-                    <TimelineRow
-                      key={t.key}
-                      section={t.section}
-                      icon={t.icon}
-                      title={t.title}
-                      detail={t.detail}
-                      when={relativeShort(t.at)}
-                      unread={t.unread}
-                      onClick={t.run}
-                    />
-                  ))}
-                </ul>
-              )}
-            </DashPanel>
+            {linked ? (
+              <FeedSection onExplore={() => p.onNavigate('feed')} meId={social?.profile?.userId} />
+            ) : null}
           </div>
 
           <div className="flex min-w-0 flex-col gap-5">
+            {linked ? (
+              <GrowthTeaser summary={social} onOpenInsights={() => p.onNavigate('insights')} />
+            ) : null}
             <DashPanel
               section="meetings"
               icon={CalendarClock}
@@ -531,42 +519,17 @@ export function HomeScreen(p: HomeScreenProps) {
                 </ul>
               )}
             </DashPanel>
+            <QuickNav
+              onGo={p.onNavigate}
+              counts={{ messages: unreadTotal, notifications: mentions.length }}
+              hide={linked ? [] : ['connections', 'followers', 'following', 'feed']}
+            />
           </div>
         </div>
       </Stagger>
     </main>
   );
 }
-
-const NOTE_ICON: Record<string, typeof Hash> = {
-  mention: AtSign,
-  reply: Reply,
-  task: CheckSquare,
-  approval: ShieldCheck,
-  alert: Bell,
-  request: UserPlus,
-  connected: Users,
-  follow: UserPlus,
-  message: MessagesSquare,
-};
-
-const VERB: Record<string, string> = {
-  mention: 'mentioned you',
-  reply: 'replied',
-  task: 'gave you a task',
-  approval: 'asked for your approval',
-  alert: 'sent an alert',
-  request: 'wants to connect',
-  connected: 'accepted your request',
-  follow: 'followed you',
-  follow_request: 'asked to follow you',
-  follow_accepted: 'accepted your follow request',
-  message: 'messaged you',
-  birthday_today: 'has a birthday today 🎂',
-  birthday_tomorrow: 'has a birthday tomorrow',
-  birthday_wish: 'sent you birthday wishes',
-  achievement: 'you earned an achievement',
-};
 
 function avatarOf(id: string | undefined, dir: Map<string, DirectoryEntry>) {
   return id
