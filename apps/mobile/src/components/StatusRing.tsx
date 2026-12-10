@@ -14,7 +14,7 @@ import {
   STATUS_RINGS,
 } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useId, type ReactNode } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -60,6 +60,8 @@ export function StatusRing({
   const { theme, motion } = useTheme();
   const tone = statusRingKind(statuses);
   const unseen = statuses.some((s) => !s.viewedByMe);
+  // Gradient ids are global in a web page: each ring needs its own.
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const spin = useSharedValue(0);
   const single = statuses.length === 1;
   useEffect(() => {
@@ -109,7 +111,7 @@ export function StatusRing({
             {segs.map((s, k) => {
               const stops = s.seen ? STATUS_RING_SEEN.stops : STATUS_RINGS[s.ring].stops;
               return (
-                <SvgGradient key={k} id={`g${k}`} x1="0" y1="0" x2="1" y2="1">
+                <SvgGradient key={k} id={`sr${uid}g${k}`} x1="0" y1="0" x2="1" y2="1">
                   {stops.map((c, j) => (
                     <Stop key={j} offset={j / Math.max(1, stops.length - 1)} stopColor={c} />
                   ))}
@@ -123,7 +125,7 @@ export function StatusRing({
               cx={outer / 2}
               cy={outer / 2}
               r={r}
-              stroke={`url(#g${k})`}
+              stroke={`url(#sr${uid}g${k})`}
               strokeWidth={w}
               strokeLinecap={n > 1 ? 'round' : 'butt'}
               fill="none"
