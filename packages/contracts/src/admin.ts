@@ -155,6 +155,8 @@ const LABELS: Record<string, string> = {
   'tenant.deletion_scheduled': 'Organization scheduled for deletion by SampConnect',
   'tenant.deletion_cancelled': 'Organization deletion cancelled by SampConnect',
   'tenant.support_viewed': 'SampConnect support opened the support view',
+  'tenant.support_person_viewed':
+    'SampConnect support opened a member’s sign-in and activity details',
   'billing.plan_created': 'Created a plan',
   'billing.plan_updated': 'Edited a plan',
   'integration.updated': 'Changed an integration',

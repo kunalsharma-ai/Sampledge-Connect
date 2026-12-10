@@ -28,6 +28,10 @@ import {
   type PlatformOrgPermissions,
   type PlatformPermissionDefaults,
   type TenantPermissionPolicy,
+  type DirectoryPage,
+  type DirectoryPersonDetail,
+  type DirectoryQuery,
+  type PlatformDashboard,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { API_URL } from '@/lib/config';
@@ -54,6 +58,13 @@ export function usePlatformApi() {
     return {
       me: () => req<PlatformMe>('GET', '/v1/platform/me'),
       overview: () => req<PlatformOverview>('GET', '/v1/platform/overview'),
+      dashboard: () => req<PlatformDashboard>('GET', '/v1/platform/dashboard'),
+      people: (q: DirectoryQuery) => req<DirectoryPage>('GET', `/v1/platform/people?${qs(q)}`),
+      person: (tenantId: string, userId: string) =>
+        req<DirectoryPersonDetail>(
+          'GET',
+          `/v1/platform/people/${encodeURIComponent(tenantId)}/${encodeURIComponent(userId)}`,
+        ),
       orgs: (q: PlatformOrgQuery) => req<PlatformOrgPage>('GET', `/v1/platform/orgs?${qs(q)}`),
       org: (id: string) => req<PlatformOrgDetail>('GET', o(id)),
       support: (id: string) => req<PlatformSupportView>('GET', `${o(id)}/support`),

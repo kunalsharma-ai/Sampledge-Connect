@@ -102,6 +102,26 @@ A refusal is `403 FORBIDDEN` with `details: PlanBlockDetails` (`reason: 'plan'`,
 `kind: locked|limit`, the limit and who can upgrade). The web shows the upgrade prompt for any
 such error; the phone shows an alert that opens Plan & usage.
 
+## Dashboard and Users & identity
+
+- **Super admin → Overview** now opens with _People on SampConnect_: work vs personal accounts,
+  active today / 7 / 30 days (people with a device seen), new people per day for 30 days,
+  how people sign in (password, company SSO, each social provider), people per plan (default
+  plans count everyone not on another), the most used features, and the largest workspaces
+  with their owner. The older platform figures and health stay below it.
+- **Super admin → Users & identity**: everyone, work and personal, searchable by name, email
+  or phone and filterable by account type, sign-in method, activity and role. Each row shows
+  the workspace (owner marked with a crown), every way the person can sign in (password,
+  company SSO, linked social accounts from `social_identities`), last sign-in and how, last
+  seen, live devices and plan.
+- **Organization page → Owner & members**: the same list for one workspace, owner card first.
+- Opening a person shows sign-in methods, password _status_ (set or not, when changed, must
+  change), linked social accounts, profile, recent sign-ins and failures with IP, devices,
+  their audit trail, the linked work or personal account, and Features & limits. Opening it is
+  written to the super admin audit log (Support) and to the organization's own audit log.
+- Passwords, hashes, MFA secrets and tokens are never read out: the queries project only the
+  fields shown. Needs the `support.view` platform permission (dashboard: `overview.view`).
+
 ## API
 
 | Route                                                        | Who                |
@@ -118,6 +138,9 @@ such error; the phone shows an alert that opens Plan & usage.
 | `PUT /v1/platform/orgs/:tenantId/addons`                     | Billing permission |
 | `GET/PUT /v1/platform/people/:tenantId/:userId/entitlements` | View / billing     |
 | `PUT /v1/platform/people/:userId/plan`                       | Billing (personal) |
+| `GET /v1/platform/dashboard`                                 | Overview           |
+| `GET /v1/platform/people` (q, space, method, activity, role) | Support view       |
+| `GET /v1/platform/people/:tenantId/:userId`                  | Support view       |
 
 Every change is in the super admin audit log (Billing area); workspace overrides are also
 written to the organization's own audit log.

@@ -38,7 +38,13 @@ export function useMyEntitlements(): MyEntitlements | null {
 const when = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
-export function UsageMeter({ l, color = 'var(--sc-accent)' }: { l: LimitUsage; color?: string }) {
+export function UsageMeter({
+  l,
+  color = 'var(--sc-color-accent)',
+}: {
+  l: LimitUsage;
+  color?: string;
+}) {
   const pct = l.amount ? Math.min(100, (l.used / l.amount) * 100) : 100;
   const tone = pct >= 100 ? '#ef4444' : pct >= 80 ? '#f59e0b' : color;
   const per = l.period === 'custom' ? `every ${l.days} days` : LIMIT_PERIOD_LABELS[l.period];

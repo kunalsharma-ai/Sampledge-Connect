@@ -345,6 +345,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.plan_created': 'Added a plan',
   'platform.plan_updated': 'Edited a plan',
   'platform.support_viewed': 'Opened the support view',
+  'platform.support_person_viewed': 'Opened a person’s sign-in and activity details',
   'platform.admin_added': 'Added a platform admin',
   'platform.admin_role_changed': 'Changed a platform admin’s role',
   'platform.admin_removed': 'Removed a platform admin',

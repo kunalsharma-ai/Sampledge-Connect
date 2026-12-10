@@ -37,6 +37,8 @@ import { ContentPolicyTab } from './content-policy';
 import { PlansStudio } from '../plans/plans-studio';
 import { FeatureCatalogue } from '../plans/feature-catalogue';
 import { AddOnsTab } from '../plans/addons';
+import { UsersTab } from './directory';
+import { PlatformInsights } from './dashboard';
 import { FeatureHelp } from '../feature-help';
 import { PlatformSupportTab } from '../workspace/help-center';
 
@@ -45,6 +47,7 @@ export { usePlatformRole } from './api';
 type Tab =
   | 'overview'
   | 'orgs'
+  | 'users'
   | 'activity'
   | 'permissions'
   | 'billing'
@@ -58,6 +61,7 @@ type Tab =
 const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'overview', label: 'Overview', needs: 'overview.view' },
   { id: 'orgs', label: 'Organizations', needs: 'orgs.view' },
+  { id: 'users', label: 'Users & identity', needs: 'support.view' },
   { id: 'activity', label: 'Activity', needs: 'activity.view' },
   { id: 'permissions', label: 'Permissions', needs: 'orgs.view' },
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
@@ -139,6 +143,16 @@ export function PlatformConsole({ me, online }: { me: PlatformMe; online: boolea
             />
           ) : current === 'orgs' ? (
             <OrganizationsTab me={me} online={online} focus={orgFocus} onFocus={setOrgFocus} />
+          ) : current === 'users' ? (
+            <UsersTab
+              me={me}
+              online={online}
+              onOpenOrg={
+                platformCan(me.role, 'orgs.view')
+                  ? (id) => (setTab('orgs'), setOrgFocus(id))
+                  : undefined
+              }
+            />
           ) : current === 'activity' ? (
             <ActivityTab
               me={me}
@@ -282,6 +296,10 @@ function OverviewTab({
 
   return (
     <div className="flex flex-col gap-6" data-testid="platform-overview">
+      <PlatformInsights
+        onOpenOrg={platformCan(me.role, 'orgs.view') ? (id) => onOpen('orgs', id) : undefined}
+        onOpenUsers={platformCan(me.role, 'support.view') ? () => onOpen('users') : undefined}
+      />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi
           icon={Building2}

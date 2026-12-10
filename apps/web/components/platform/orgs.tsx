@@ -44,6 +44,7 @@ import {
 import { errorText, usePlatformApi, usePlatformChange, type PlatformApi } from './api';
 import { day, gb, when } from './console';
 import { ActivityTab, OrgPermissions } from './controls';
+import { UsersTab } from './directory';
 
 const FILTER_LABEL: Record<PlatformOrgFilter, string> = {
   all: 'All',
@@ -275,7 +276,7 @@ function OrgDetail({
   const [d, setD] = React.useState<PlatformOrgDetail | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [view, setView] = React.useState<
-    'summary' | 'support' | 'activity' | 'permissions' | 'features'
+    'summary' | 'members' | 'support' | 'activity' | 'permissions' | 'features'
   >('summary');
   const [dialog, setDialog] = React.useState<null | 'rename' | 'suspend' | 'delete'>(null);
   const load = React.useCallback(() => {
@@ -389,36 +390,40 @@ function OrgDetail({
         role="tablist"
         className="flex w-fit gap-1 rounded-md border border-border bg-surface p-0.5"
       >
-        {(['summary', 'features', 'support', 'activity', 'permissions'] as const).map((v) =>
-          (v === 'support' && !platformCan(me.role, 'support.view')) ||
-          (v === 'activity' && !platformCan(me.role, 'activity.view')) ? null : (
-            <button
-              key={v}
-              role="tab"
-              aria-selected={view === v}
-              onClick={() => setView(v)}
-              className={cn(
-                'h-8 rounded-sm px-3 text-label',
-                view === v
-                  ? 'bg-surface-raised text-text shadow-sm'
-                  : 'text-text-muted hover:text-text',
-              )}
-            >
-              {
+        {(['summary', 'members', 'features', 'support', 'activity', 'permissions'] as const).map(
+          (v) =>
+            ((v === 'support' || v === 'members') && !platformCan(me.role, 'support.view')) ||
+            (v === 'activity' && !platformCan(me.role, 'activity.view')) ? null : (
+              <button
+                key={v}
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => setView(v)}
+                className={cn(
+                  'h-8 rounded-sm px-3 text-label',
+                  view === v
+                    ? 'bg-surface-raised text-text shadow-sm'
+                    : 'text-text-muted hover:text-text',
+                )}
+              >
                 {
-                  summary: 'Summary',
-                  features: 'Features & limits',
-                  support: 'Support view',
-                  activity: 'Activity',
-                  permissions: 'Permissions',
-                }[v]
-              }
-            </button>
-          ),
+                  {
+                    summary: 'Summary',
+                    members: 'Owner & members',
+                    features: 'Features & limits',
+                    support: 'Support view',
+                    activity: 'Activity',
+                    permissions: 'Permissions',
+                  }[v]
+                }
+              </button>
+            ),
         )}
       </div>
 
-      {view === 'features' ? (
+      {view === 'members' ? (
+        <UsersTab me={me} online={online} tenantId={id} />
+      ) : view === 'features' ? (
         <AccountFeatures tenantId={id} canEdit={platformCan(me.role, 'billing.manage') && online} />
       ) : view === 'support' ? (
         <SupportView id={id} api={api} canReset={platformCan(me.role, 'orgs.manage')} />

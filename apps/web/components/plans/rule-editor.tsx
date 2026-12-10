@@ -133,7 +133,7 @@ export function RulesBoard({
       <nav aria-label="Feature categories" className="flex gap-1 overflow-x-auto md:flex-col">
         <RailButton
           active={cat === 'all'}
-          color="var(--sc-accent, #10b981)"
+          color="var(--sc-color-accent)"
           icon={Sparkles}
           label="All features"
           count={`${usable.filter((f) => rules[f.key]).length}/${usable.length}`}
