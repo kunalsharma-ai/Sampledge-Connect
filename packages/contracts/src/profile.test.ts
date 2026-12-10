@@ -4,6 +4,9 @@ import {
   MoodSchema,
   UpdateRichProfileSchema,
   daysUntilBirthday,
+  experienceSpan,
+  normalizeUrl,
+  sortExperience,
   socialLink,
 } from './profile.js';
 
@@ -47,5 +50,68 @@ describe('profile schemas', () => {
     expect(daysUntilBirthday({ day: 10, month: 12 }, today)).toBe(0);
     expect(daysUntilBirthday({ day: 12, month: 12 }, today)).toBe(2);
     expect(daysUntilBirthday({ day: 9, month: 12 }, today)).toBe(364);
+  });
+});
+
+describe('profile sections (part 2)', () => {
+  it('normalizes links and refuses non-web ones', () => {
+    expect(normalizeUrl('example.com/me')).toBe('https://example.com/me');
+    expect(normalizeUrl('http://example.com')).toBe('https://example.com/');
+    expect(normalizeUrl('javascript:alert(1)')).toBeNull();
+    expect(normalizeUrl('not a link')).toBeNull();
+    const r = UpdateRichProfileSchema.safeParse({ websites: [{ url: 'ftp://x', label: '' }] });
+    expect(r.success).toBe(false);
+  });
+
+  it('validates experience dates and keeps current roles first', () => {
+    const bad = UpdateRichProfileSchema.safeParse({
+      experience: [
+        {
+          id: 'a',
+          title: 'Designer',
+          company: 'Acme',
+          employmentType: 'full_time',
+          location: '',
+          workplace: null,
+          start: { month: 5, year: 2022 },
+          end: { month: 1, year: 2021 },
+          description: '',
+        },
+      ],
+    });
+    expect(bad.success).toBe(false);
+    const list = sortExperience([
+      {
+        id: 'old',
+        title: 'A',
+        company: 'X',
+        employmentType: null,
+        location: null,
+        workplace: null,
+        start: { month: 1, year: 2015 },
+        end: { month: 6, year: 2018 },
+        description: null,
+      },
+      {
+        id: 'now',
+        title: 'B',
+        company: 'Y',
+        employmentType: null,
+        location: null,
+        workplace: null,
+        start: { month: 3, year: 2021 },
+        end: null,
+        description: null,
+      },
+    ]);
+    expect(list.map((e) => e.id)).toEqual(['now', 'old']);
+    expect(
+      experienceSpan({ start: { month: 3, year: 2021 }, end: null }, new Date(2024, 11, 10)),
+    ).toBe('Mar 2021 – Present · 3 yrs 10 mos');
+  });
+
+  it('dedupes skills and interests case-insensitively', () => {
+    const r = UpdateRichProfileSchema.parse({ skills: ['Figma', 'figma', 'UX'] });
+    expect(r.skills).toEqual(['figma', 'UX']);
   });
 });

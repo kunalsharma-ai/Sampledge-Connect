@@ -112,6 +112,116 @@ describe('rich profiles in a workspace', () => {
     expect(seen.body.limited).toBe(false);
   });
 
+  it('saves work, education, skills, languages, websites and personal details, each with its own audience', async () => {
+    const r = await patch(ravi, {
+      category: 'Designer',
+      websites: [{ url: 'ravi.design', label: 'Portfolio' }],
+      gender: 'Man',
+      relationship: 'married',
+      hometown: 'Pune',
+      interests: ['Cricket', 'Photography'],
+      skills: ['Figma', 'figma', 'Design systems'],
+      languages: [
+        { name: 'Hindi', proficiency: 'native' },
+        { name: 'English', proficiency: 'full_professional' },
+      ],
+      experience: [
+        {
+          id: 'e1',
+          title: 'Designer',
+          company: 'Old Co',
+          employmentType: 'full_time',
+          location: 'Pune',
+          workplace: 'on_site',
+          start: { month: 1, year: 2016 },
+          end: { month: 6, year: 2019 },
+          description: '',
+        },
+        {
+          id: 'e2',
+          title: 'Lead designer',
+          company: 'Rich Profiles Co',
+          employmentType: 'full_time',
+          location: null,
+          workplace: 'hybrid',
+          start: { month: 7, year: 2019 },
+          end: null,
+          description: 'Design system owner',
+        },
+      ],
+      education: [
+        {
+          id: 'u1',
+          school: 'NID',
+          degree: 'B.Des',
+          field: 'Communication design',
+          startYear: 2011,
+          endYear: 2015,
+          grade: null,
+          activities: null,
+          description: null,
+        },
+      ],
+      certifications: [
+        {
+          id: 'c1',
+          name: 'Google UX',
+          issuer: 'Google',
+          issued: { month: 3, year: 2022 },
+          expires: null,
+          credentialId: null,
+          url: 'coursera.org/verify/abc',
+        },
+      ],
+      featured: [{ id: 'f1', title: 'Case study', url: 'ravi.design/case', description: null }],
+      openToWork: { enabled: true, roles: ['Design lead'], workplaces: ['remote', 'hybrid'] },
+      privacy: { personal: 'nobody' },
+    });
+    expect(r.status).toBe(200);
+    const sec = r.body.sections;
+    expect(sec.websites[0]!.url).toBe('https://ravi.design/');
+    expect(sec.skills).toEqual(['figma', 'Design systems']);
+    expect(sec.experience.map((e) => e.id)).toEqual(['e2', 'e1']); // current role first
+    expect(sec.certifications[0]!.url).toBe('https://coursera.org/verify/abc');
+    expect(sec.relationship).toBe('married'); // you always see your own
+
+    const seen = (await view(owner, ravi.user.userId)).body.sections;
+    expect(seen.relationship).toBeNull();
+    expect(seen.gender).toBeNull();
+    expect(seen.hometown).toBeNull();
+    expect(seen.experience).toHaveLength(2);
+    expect(seen.openToWork?.roles).toEqual(['Design lead']);
+    expect(seen.category).toBe('Designer');
+
+    // Hidden work: experience, certifications, featured and open to work all disappear.
+    await patch(ravi, { privacy: { work: 'nobody' } });
+    const w = (await view(owner, ravi.user.userId)).body;
+    expect(w.sections.experience).toEqual([]);
+    expect(w.sections.featured).toEqual([]);
+    expect(w.sections.openToWork).toBeNull();
+    expect(w.hidden).toEqual(expect.arrayContaining(['work', 'personal']));
+    expect(
+      (
+        await patch(ravi, {
+          experience: [
+            {
+              id: 'x',
+              title: 'T',
+              company: 'C',
+              employmentType: null,
+              location: null,
+              workplace: null,
+              start: { month: 5, year: 2020 },
+              end: { month: 1, year: 2019 },
+              description: null,
+            },
+          ],
+        })
+      ).status,
+    ).toBe(400);
+    await patch(ravi, { privacy: { work: 'everyone', personal: 'connections' } });
+  });
+
   it('rejects bad dates, fake emoji and duplicate networks', async () => {
     expect(
       (await patch(owner, { birthday: { day: 31, month: 2, year: null, showYear: false } })).status,

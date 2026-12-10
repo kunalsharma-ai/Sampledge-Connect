@@ -142,6 +142,8 @@ export interface UserDoc extends TenantOwned {
   chatTheme?: string | null;
   /** App appearance from the header switcher, synced across devices. */
   appearance?: { palette: string; mode: string } | null;
+  /** Profile sections (work, education, skills, websites…): docs/profiles.md. */
+  profileSections?: Record<string, unknown>;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
   /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */

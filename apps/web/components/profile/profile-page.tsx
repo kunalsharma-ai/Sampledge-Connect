@@ -1,4 +1,5 @@
 'use client';
+import { ProfileBadges, ProfileSectionsMain, ProfileSectionsSide } from './profile-sections-view';
 import * as React from 'react';
 import { motion } from 'motion/react';
 import {
@@ -238,6 +239,7 @@ export function ProfilePage({
                 </button>
               ) : null}
               {p.pronouns ? <span>· {p.pronouns}</span> : null}
+              <ProfileBadges p={p} />
             </p>
             {p.headline ? (
               <p className="mt-2 text-body text-text" data-testid="profile-headline">
@@ -311,6 +313,7 @@ export function ProfilePage({
             ) : null}
             {hiddenNote('birthday')}
             {hiddenNote('location')}
+            <ProfileSectionsMain p={p} />
           </div>
 
           <div className="flex flex-col gap-4">
@@ -416,6 +419,7 @@ export function ProfilePage({
                 </p>
               )}
             </motion.section>
+            <ProfileSectionsSide p={p} />
           </div>
         </div>
       ) : null}

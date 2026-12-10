@@ -5,14 +5,19 @@ import {
   ChangeEmailRequestSchema,
   DEFAULT_PROFILE_PRIVACY,
   DEFAULT_PROFILE_VISIBILITY,
+  EMPTY_PROFILE_SECTIONS,
   MAX_BANNER_BYTES,
   PROFILE_FIELDS,
+  SECTION_FIELD,
   SetBannerRequestSchema,
   UpdateRichProfileSchema,
+  sortExperience,
   tenantCan,
+  type Experience,
   type MyRichProfile,
   type ProfileAudience,
   type ProfileField,
+  type ProfileSections,
   type RichProfile,
   type SocialAccount,
 } from '@sampledge/contracts';
@@ -143,6 +148,7 @@ export class RichProfileController {
       email: can('contact') ? email : null,
       phone: can('contact') ? phone : null,
       socials: can('socials') ? ((user.socials ?? []) as SocialAccount[]) : [],
+      sections: this.sections(user, can),
       title: net || limited ? null : user.title,
       department: net || limited ? null : (user.department ?? null),
       organizationName: net
@@ -157,6 +163,18 @@ export class RichProfileController {
       isSelf: rel.self,
       isConnection: rel.connection,
     };
+  }
+
+  /** Profile sections, each withheld (empty) when its privacy part is hidden from the viewer. */
+  private sections(user: UserDoc, can: (f: ProfileField) => boolean): ProfileSections {
+    const out = { ...EMPTY_PROFILE_SECTIONS } as Record<keyof ProfileSections, unknown>;
+    const stored = (user.profileSections ?? {}) as Partial<ProfileSections>;
+    for (const k of Object.keys(EMPTY_PROFILE_SECTIONS) as (keyof ProfileSections)[]) {
+      const v = stored[k];
+      if (v === undefined || !can(SECTION_FIELD[k])) continue;
+      out[k] = k === 'experience' ? sortExperience(v as Experience[]) : v;
+    }
+    return out as unknown as ProfileSections;
   }
 
   private async load(ctx: TenantContext, userId: string) {
@@ -228,6 +246,8 @@ export class RichProfileController {
         netSet.phone = digits;
       } else $set.phone = req.phone;
     }
+    for (const k of Object.keys(EMPTY_PROFILE_SECTIONS) as (keyof ProfileSections)[])
+      if (req[k] !== undefined) $set[`profileSections.${k}`] = req[k];
     if (req.privacy)
       $set.profilePrivacy = {
         ...DEFAULT_PROFILE_PRIVACY,

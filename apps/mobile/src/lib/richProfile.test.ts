@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EMPTY_PROFILE_SECTIONS,
   DEFAULT_PROFILE_PRIVACY,
   DEFAULT_PROFILE_VISIBILITY,
   type MyRichProfile,
@@ -22,6 +23,7 @@ const base: MyRichProfile = {
   email: 'ava@example.com',
   phone: null,
   socials: [{ network: 'github', value: 'ava' }],
+  sections: EMPTY_PROFILE_SECTIONS,
   title: null,
   department: null,
   organizationName: null,
