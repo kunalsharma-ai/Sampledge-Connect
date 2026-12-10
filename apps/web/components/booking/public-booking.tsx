@@ -474,9 +474,9 @@ export function PublicBooking({ slug }: { slug: string }) {
 
   return (
     <Shell color={color}>
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <section
-          className="overflow-hidden rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur"
+          className="overflow-hidden rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur lg:sticky lg:top-6 lg:self-start"
           data-testid="booking-info"
         >
           <div
@@ -490,7 +490,7 @@ export function PublicBooking({ slug }: { slug: string }) {
                   name={host.name}
                   src={img(host.avatarUrl)}
                   size="lg"
-                  className="size-24 text-h2 ring-4 ring-surface"
+                  className="rounded-full ring-4 ring-surface [&>span:first-child]:!size-24 [&>span:first-child]:!text-h2"
                 />
                 <h1 className="mt-3 font-display text-h2 text-text">{host.name}</h1>
                 {host.title || host.headline ? (
@@ -522,7 +522,7 @@ export function PublicBooking({ slug }: { slug: string }) {
                       name={h.name}
                       src={img(h.avatarUrl)}
                       size="lg"
-                      className="ring-4 ring-surface"
+                      className="rounded-full ring-4 ring-surface"
                     />
                   ))}
                 </div>
