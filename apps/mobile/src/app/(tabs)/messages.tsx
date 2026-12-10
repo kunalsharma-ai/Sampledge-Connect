@@ -32,6 +32,7 @@ import { useChatPrefs } from '../../state/useChatSpaces';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
+import { confirmThen } from '../../lib/confirm';
 import { AppHeader, HeaderButton } from '../../ui/AppHeader';
 import { ConnectShortcuts } from '../../ui/ConnectShortcuts';
 
@@ -43,7 +44,8 @@ const asShared = (c: LocalConversation) => ({
   createdBy: c.createdBy ?? '',
 });
 
-type MenuKey = 'archive' | 'unarchive' | 'favourite' | 'unfavourite' | 'select' | 'open';
+type MenuKey =
+  'archive' | 'unarchive' | 'favourite' | 'unfavourite' | 'select' | 'open' | 'deleteChat';
 
 interface ArchivedHit {
   messageId: string;
@@ -76,7 +78,11 @@ export default function Messages() {
   }, [params.filter]);
 
   // Public channels you have not joined live in Browse channels, not your list.
-  const mine = useMemo(() => conversations.filter((x) => !isUnjoinedChannel(x)), [conversations]);
+  // Delete chat (for me) hides a chat until a new message arrives (docs/messaging.md).
+  const mine = useMemo(
+    () => conversations.filter((x) => !isUnjoinedChannel(x) && !x.myDeleted),
+    [conversations],
+  );
   const counts = useMemo(
     () => chatFilterCounts(mine.map(asShared), selfId, (x) => x.unread),
     [mine, selfId],
@@ -362,6 +368,11 @@ export default function Messages() {
                   onPress={() => setSelected(new Set())}
                 />
                 <HeaderButton
+                  icon="refresh-circle-outline"
+                  label="Recently Deleted"
+                  onPress={() => router.push('/recently-deleted')}
+                />
+                <HeaderButton
                   icon="compass-outline"
                   label="Browse channels"
                   onPress={() => router.push('/channels')}
@@ -500,6 +511,15 @@ export default function Messages() {
                           },
                     ]),
                 { key: 'select', label: 'Select chats', icon: 'checkmark-circle-outline' },
+                ...(menuFor.kind === 'personal'
+                  ? []
+                  : [
+                      {
+                        key: 'deleteChat' as const,
+                        label: 'Delete chat',
+                        icon: 'trash-outline' as const,
+                      },
+                    ]),
               ]
             : []
         }
@@ -511,6 +531,17 @@ export default function Messages() {
           if (k === 'favourite' || k === 'unfavourite')
             favourite([x.conversationId], k === 'favourite');
           if (k === 'select') setSelected(new Set([x.conversationId]));
+          if (k === 'deleteChat')
+            confirmThen(
+              'Delete this chat?',
+              'Its messages are removed from your devices only. Others keep theirs and aren’t told. Restore it from Recently Deleted.',
+              'Delete chat',
+              () =>
+                void engine
+                  .deleteChat(x.conversationId)
+                  .then(() => flash('Chat deleted. Restore it from Recently Deleted.'))
+                  .catch((e: unknown) => flash(e instanceof Error ? e.message : String(e))),
+            );
         }}
         onClose={() => setMenuFor(null)}
       />

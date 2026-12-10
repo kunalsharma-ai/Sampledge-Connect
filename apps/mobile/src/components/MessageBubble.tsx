@@ -301,6 +301,15 @@ function MessageBubbleImpl({
               {m.pendingOp === 'edit' ? 'saving edit' : 'edited'}
             </Text>
           ) : null}
+          {typeof m.metadata?.expiresAt === 'string' && !deleted ? (
+            <Ionicons
+              name="timer-outline"
+              size={12}
+              color={alpha(textColor, 0.7)}
+              accessibilityLabel="Disappearing message"
+              testID="expires-mark"
+            />
+          ) : null}
           <Text variant="meta" style={{ color: textColor, opacity: 0.7 }}>
             {time(m.createdAt)}
           </Text>
@@ -378,7 +387,9 @@ function SystemEvent({ message: m, animate }: { message: LocalMessage; animate: 
         : 'call'
       : meeting
         ? 'calendar'
-        : 'information-circle-outline';
+        : m.metadata?.disappearing
+          ? 'timer-outline'
+          : 'information-circle-outline';
   const label = systemText(m.text, m.metadata);
   const minutesCallId =
     mins && !mins.deleted ? mins.callId : call?.status === 'ended' ? call.callId : undefined;

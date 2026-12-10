@@ -141,6 +141,9 @@ import {
   type CallSoundPrefs,
   type CallServerDiagnostics,
   type CallDiagnosticSession,
+  type RecentlyDeletedAction,
+  type RecentlyDeletedActionResult,
+  type RecentlyDeletedList,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -269,7 +272,8 @@ export interface ApiTransport {
   sync(req: SyncRequest): Promise<SyncResponse>;
   ackReceipt(req: AckReceiptRequest): Promise<Receipt>;
   editMessage(messageId: string, req: EditMessageRequest): Promise<Message>;
-  deleteMessage(messageId: string): Promise<Message>;
+  /** Delete for everyone (default) or only for me. */
+  deleteMessage(messageId: string, scope?: 'me' | 'everyone'): Promise<Message>;
   setReaction(req: SetReactionRequest): Promise<Message>;
   /** Ticket, bytes, complete. Returns the ready attachment. */
   uploadFile(req: CreateUploadRequest, localUri: string): Promise<Attachment>;
@@ -285,6 +289,12 @@ export interface ApiTransport {
   richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile>;
   /** The preview card for a link in a message (GET /v1/link-preview); null when none. */
   linkPreview?(url: string): Promise<LinkPreview | null>;
+  /** Recently Deleted, Undo, Delete chat and disappearing messages (docs/messaging.md). */
+  recentlyDeleted?(): Promise<RecentlyDeletedList>;
+  restoreDeleted?(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult>;
+  purgeDeleted?(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult>;
+  deleteChat?(conversationId: string): Promise<Conversation>;
+  setDisappearing?(conversationId: string, seconds: number | null): Promise<Conversation>;
   updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile>;
   /** A cropped, compressed cover photo as a data URL (PUT /v1/me/banner). */
   setBanner(image: string): Promise<MyRichProfile>;
@@ -703,8 +713,40 @@ export class HttpTransport implements ApiTransport {
     return this.request('PATCH', `/v1/messages/${encodeURIComponent(messageId)}`, req);
   }
 
-  deleteMessage(messageId: string): Promise<Message> {
-    return this.request('DELETE', `/v1/messages/${encodeURIComponent(messageId)}`, undefined);
+  deleteMessage(messageId: string, scope: 'me' | 'everyone' = 'everyone'): Promise<Message> {
+    return this.request(
+      'DELETE',
+      `/v1/messages/${encodeURIComponent(messageId)}?scope=${scope}`,
+      undefined,
+    );
+  }
+
+  recentlyDeleted(): Promise<RecentlyDeletedList> {
+    return this.request('GET', '/v1/recently-deleted', undefined);
+  }
+
+  restoreDeleted(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult> {
+    return this.request('POST', '/v1/recently-deleted/restore', { items });
+  }
+
+  purgeDeleted(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult> {
+    return this.request('POST', '/v1/recently-deleted/purge', { items });
+  }
+
+  deleteChat(conversationId: string): Promise<Conversation> {
+    return this.request(
+      'POST',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/delete-for-me`,
+      undefined,
+    );
+  }
+
+  setDisappearing(conversationId: string, seconds: number | null): Promise<Conversation> {
+    return this.request(
+      'PUT',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/disappearing`,
+      { seconds },
+    );
   }
 
   setReaction(req: SetReactionRequest): Promise<Message> {

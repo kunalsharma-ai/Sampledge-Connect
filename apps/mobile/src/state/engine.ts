@@ -407,7 +407,7 @@ export class ConnectEngine {
       store,
       send: (req) => this.sendOne(req),
       edit: (id, text, mentions) => api.editMessage(id, { content: { text, mentions } }),
-      remove: (id) => api.deleteMessage(id),
+      remove: (id, scope) => api.deleteMessage(id, scope),
       react: (req) => this.reactOne(req),
       upload: async (f, conversationId) =>
         (
@@ -4044,10 +4044,65 @@ export class ConnectEngine {
     void this.outbox.kick();
   }
 
-  /** Deletes a message for everyone (or discards it if it was never sent). */
-  async remove(clientId: string): Promise<void> {
-    await this.store.enqueueDelete(clientId);
+  /** Deletes a message for everyone or only for me (or discards it if it was never sent). */
+  async remove(clientId: string, scope: 'me' | 'everyone' = 'everyone'): Promise<void> {
+    await this.store.enqueueDelete(clientId, scope);
     void this.outbox.kick();
+  }
+
+  /**
+   * Undo a delete. Still queued here: just cancel it. Already sent: the server decides whether it
+   * can still be reversed (docs/messaging.md). Returns why it failed, or null.
+   */
+  async undoDelete(m: { clientId: string; messageId: string | null }): Promise<string | null> {
+    if (await this.store.cancelPendingDelete(m.clientId)) return null;
+    if (!m.messageId || !this.api.restoreDeleted) return 'It can’t be restored any more.';
+    const items = [{ id: m.messageId, type: 'message' as const }];
+    try {
+      let r = await this.api.restoreDeleted(items);
+      if (r.failed.length && !r.done.length) {
+        await new Promise((res) => setTimeout(res, 900));
+        r = await this.api.restoreDeleted(items);
+      }
+      if (r.messages.length) await this.store.applyServerMessages(r.messages);
+      void this.runSync();
+      return r.failed[0]?.reason ?? null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  /** Recently Deleted (needs a connection). */
+  recentlyDeleted() {
+    if (!this.api.recentlyDeleted) throw new Error('Not available');
+    return this.api.recentlyDeleted();
+  }
+
+  async restoreDeleted(items: { id: string; type: 'message' | 'chat' }[]) {
+    const r = await this.api.restoreDeleted!(items);
+    if (r.conversations.length) await this.store.upsertConversations(r.conversations);
+    if (r.messages.length) await this.store.applyServerMessages(r.messages);
+    void this.runSync();
+    return r;
+  }
+
+  purgeDeleted(items: { id: string; type: 'message' | 'chat' }[]) {
+    return this.api.purgeDeleted!(items);
+  }
+
+  /** Delete chat: clears and hides it for me only. */
+  async deleteChat(conversationId: string) {
+    const c = await this.api.deleteChat!(conversationId);
+    await this.store.upsertConversations([c]);
+    return c;
+  }
+
+  /** Disappearing messages timer (seconds, or null for off). */
+  async setDisappearing(conversationId: string, seconds: number | null) {
+    const c = await this.api.setDisappearing!(conversationId, seconds);
+    await this.store.upsertConversations([c]);
+    void this.runSync();
+    return c;
   }
 
   async retry(clientId: string): Promise<void> {

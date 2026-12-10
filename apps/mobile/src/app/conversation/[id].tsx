@@ -50,6 +50,15 @@ import { defaultTargetLanguage, TRANSLATE_LANGUAGES } from '../../lib/ai';
 import { guestSenderLabel } from '../../lib/guests';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import {
+  ChatSearchBar,
+  DisappearingChip,
+  DisappearingSheet,
+  OptionSheet,
+  UndoBar,
+  type UndoToast,
+} from '../../components/MessageLifecycle';
+import { deleteForEveryoneBlockedReason, disappearingLabel } from '@sampledge/contracts';
+import {
   conversationTitle,
   useCalls,
   useMessages,
@@ -126,6 +135,13 @@ export default function ConversationScreen() {
     (m) => m.status === 'scheduled' || m.status === 'failed',
   );
   const [notifyOpen, setNotifyOpen] = useState(false);
+  // Delete for me / for everyone, Undo, chat menu, disappearing timer, search (docs/messaging.md).
+  const [deleteFor, setDeleteFor] = useState<LocalMessage | null>(null);
+  const [undo, setUndo] = useState<UndoToast | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [confirmDeleteChat, setConfirmDeleteChat] = useState(false);
+  const [timerOpen, setTimerOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
   const calls = useCalls();
   const { engineState } = useApp();
   const inNetwork = useInNetwork();
@@ -353,19 +369,50 @@ export default function ConversationScreen() {
         ]);
       }
       case 'delete': {
-        const go = () => void engine.remove(m.clientId);
-        if (Platform.OS === 'web') return go();
-        Alert.alert(
-          'Delete for everyone?',
-          'Everyone in the conversation will see that it was deleted.',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete', style: 'destructive', onPress: go },
-          ],
-        );
+        return setDeleteFor(m);
       }
     }
   };
+
+  const canModerate =
+    conv?.myRole === 'owner' ||
+    conv?.myRole === 'moderator' ||
+    tenantRole === 'owner' ||
+    tenantRole === 'admin';
+  const everyoneBlocked = (m: LocalMessage): string | null => {
+    if (m.deletedAt) return 'Already deleted for everyone.';
+    if (m.messageType === 'system') return 'Notices can only be deleted for you.';
+    const own = m.senderId === selfId;
+    if (!own && !canModerate) return 'Only the sender can delete this for everyone.';
+    if (own && !canModerate) return deleteForEveryoneBlockedReason(m.createdAt, editRules.policy);
+    return null;
+  };
+  const doDelete = (m: LocalMessage, scope: 'me' | 'everyone') => {
+    setDeleteFor(null);
+    void engine.remove(m.clientId, scope).then(() =>
+      setUndo({
+        id: Date.now(),
+        title: scope === 'me' ? 'Deleted for you' : 'Deleted for everyone',
+        detail:
+          scope === 'me'
+            ? `In Recently Deleted for ${editRules.policy.recentlyDeletedDays} days.`
+            : undefined,
+        seconds: editRules.policy.undoSeconds,
+        onUndo: () => engine.undoDelete({ clientId: m.clientId, messageId: m.messageId }),
+      }),
+    );
+  };
+  const deleteChat = () => {
+    setConfirmDeleteChat(false);
+    void engine
+      .deleteChat(id)
+      .then(() => router.back())
+      .catch((e: unknown) => setActionError(e instanceof Error ? e.message : String(e)));
+  };
+  const setTimer = (seconds: number | null) =>
+    void engine
+      .setDisappearing(id, seconds)
+      .catch((e: unknown) => setActionError(e instanceof Error ? e.message : String(e)));
 
   return (
     <ChatThemeScope
@@ -405,6 +452,10 @@ export default function ConversationScreen() {
                   <Text variant="heading" numberOfLines={1}>
                     {title}
                   </Text>
+                  <DisappearingChip
+                    seconds={conv?.disappearingSeconds}
+                    onPress={() => setTimerOpen(true)}
+                  />
                 </View>
                 {personal ? (
                   <Text variant="meta" tone="muted" numberOfLines={1}>
@@ -496,6 +547,16 @@ export default function ConversationScreen() {
                       color={theme.colors.accent}
                     />
                   </Pressable>
+                  <Pressable
+                    onPress={() => setMoreOpen(true)}
+                    hitSlop={10}
+                    testID="chat-more"
+                    accessibilityRole="button"
+                    accessibilityLabel="More for this chat"
+                    style={{ paddingLeft: space.xs, paddingRight: space.sm }}
+                  >
+                    <Ionicons name="ellipsis-vertical" size={20} color={theme.colors.accent} />
+                  </Pressable>
                 </View>
               ) : null,
           }}
@@ -506,6 +567,119 @@ export default function ConversationScreen() {
           pending={!!conv?.notifyLevelPending}
           onPick={(level) => void engine.setNotifyLevel(id, level)}
           onClose={() => setNotifyOpen(false)}
+        />
+        <OptionSheet
+          visible={moreOpen}
+          title={title}
+          onClose={() => setMoreOpen(false)}
+          options={[
+            {
+              key: 'search',
+              label: 'Search in this chat',
+              icon: 'search',
+              testID: 'menu-search',
+              onPress: () => {
+                setMoreOpen(false);
+                setSearching(true);
+              },
+            },
+            ...(personal || conv?.myRole == null
+              ? []
+              : [
+                  {
+                    key: 'timer',
+                    label: 'Disappearing messages',
+                    detail: disappearingLabel(conv?.disappearingSeconds),
+                    icon: 'timer-outline' as const,
+                    testID: 'menu-disappearing',
+                    onPress: () => {
+                      setMoreOpen(false);
+                      setTimerOpen(true);
+                    },
+                  },
+                ]),
+            {
+              key: 'recent',
+              label: 'Recently Deleted',
+              icon: 'refresh-circle-outline',
+              testID: 'menu-recently-deleted',
+              onPress: () => {
+                setMoreOpen(false);
+                router.push('/recently-deleted');
+              },
+            },
+            ...(personal || conv?.myRole == null
+              ? []
+              : [
+                  {
+                    key: 'deleteChat',
+                    label: 'Delete chat',
+                    detail: 'Only for you. Restore it from Recently Deleted.',
+                    icon: 'trash-outline' as const,
+                    danger: true,
+                    testID: 'menu-delete-chat',
+                    onPress: () => {
+                      setMoreOpen(false);
+                      setConfirmDeleteChat(true);
+                    },
+                  },
+                ]),
+          ]}
+        />
+        <OptionSheet
+          visible={confirmDeleteChat}
+          title={`Delete chat with ${title}?`}
+          detail="The chat and its messages are removed from your devices only. Others keep theirs and aren’t told. A new message brings the chat back, without the old messages."
+          onClose={() => setConfirmDeleteChat(false)}
+          options={[
+            {
+              key: 'go',
+              label: 'Delete chat',
+              icon: 'trash-outline',
+              danger: true,
+              testID: 'confirm-delete-chat',
+              onPress: deleteChat,
+            },
+          ]}
+        />
+        <DisappearingSheet
+          visible={timerOpen}
+          current={conv?.disappearingSeconds ?? null}
+          isDm={conv?.kind === 'dm'}
+          onPick={setTimer}
+          onClose={() => setTimerOpen(false)}
+        />
+        <OptionSheet
+          visible={!!deleteFor}
+          title="Delete message?"
+          detail={`You can undo for ${editRules.policy.undoSeconds} seconds.`}
+          onClose={() => setDeleteFor(null)}
+          options={
+            deleteFor
+              ? [
+                  {
+                    key: 'me',
+                    label: 'Delete for me',
+                    detail: `Gone from your devices only. Others still see it. Restore it from Recently Deleted for ${editRules.policy.recentlyDeletedDays} days.`,
+                    icon: 'trash-outline',
+                    testID: 'delete-for-me',
+                    onPress: () => doDelete(deleteFor, 'me'),
+                  },
+                  {
+                    key: 'everyone',
+                    label: 'Delete for everyone',
+                    detail:
+                      everyoneBlocked(deleteFor) ??
+                      'Everyone sees “This message was deleted”. After the Undo seconds it can’t be brought back.',
+                    icon: 'trash',
+                    danger: true,
+                    disabled: !!everyoneBlocked(deleteFor),
+                    testID: 'delete-for-everyone',
+                    onPress: () => doDelete(deleteFor, 'everyone'),
+                  },
+                ]
+              : []
+          }
         />
         <KeyboardAvoidingView
           style={{ flex: 1 }}
@@ -616,6 +790,14 @@ export default function ConversationScreen() {
               </View>
             ) : null}
           </View>
+          {searching ? (
+            <ChatSearchBar
+              messages={messages ?? []}
+              nameOf={(uid) => nameOf(uid)}
+              onJump={jumpTo}
+              onClose={() => setSearching(false)}
+            />
+          ) : null}
           <View style={{ flex: 1 }}>
             <ChatBackdrop look={chat.look} image={chatImage} />
             <FlatList
@@ -684,6 +866,7 @@ export default function ConversationScreen() {
               </Text>
             </Animated.View>
           ) : null}
+          <UndoBar toast={undo} onDone={() => setUndo(null)} />
           {conv && isUnjoinedChannel(conv) ? (
             <View style={[styles.bar, { borderTopColor: theme.colors.border }]}>
               <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>

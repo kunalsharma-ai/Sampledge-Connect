@@ -141,15 +141,10 @@ export function MessageActions({
         label: !message.text.trim() && message.attachments.length ? 'Add a caption' : 'Edit',
         icon: 'create-outline',
       });
-    if (own) {
-      rows.push({
-        key: 'delete',
-        label: 'Delete for everyone',
-        icon: 'trash-outline',
-        danger: true,
-      });
-    }
   }
+  // Delete for me works on any sent message (also a deleted one); the next sheet offers
+  // "for everyone" when the rules allow it.
+  if (!unsent) rows.push({ key: 'delete', label: 'Delete', icon: 'trash-outline', danger: true });
 
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose}>
