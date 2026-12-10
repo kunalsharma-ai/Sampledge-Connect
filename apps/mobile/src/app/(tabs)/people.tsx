@@ -13,6 +13,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'reac
 import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
 import {
+  DegreeTags,
   Empty,
   PersonRow,
   QueuedTag,
@@ -99,6 +100,26 @@ export default function People() {
   );
 }
 
+/** People you may know: 2nd-degree people with the most shared connections. */
+function Suggestions() {
+  const { theme } = useTheme();
+  const { data } = useNet<PersonWithRelationship[]>('/v1/network/suggestions');
+  if (!data?.length) return null;
+  return (
+    <Section title="People you may know">
+      {data.map((r, i) => (
+        <PersonRow
+          key={r.person.userId}
+          person={r.person}
+          divider={i > 0}
+          tags={<DegreeTags degree={r.relationship.degree} mutual={r.relationship.mutualConnections} />}
+          actions={<Ionicons name="chevron-forward" size={16} color={theme.colors.textSubtle} />}
+        />
+      ))}
+    </Section>
+  );
+}
+
 function Find() {
   const { theme } = useTheme();
   const { engine } = useWorkspace();
@@ -179,6 +200,7 @@ function Find() {
           body="Check the Connect ID, or invite them to SampConnect."
         />
       ) : null}
+      {q.trim().length < 2 ? <Suggestions /> : null}
       {results?.length ? (
         <Section title={`${results.length} ${results.length === 1 ? 'person' : 'people'}`}>
           {results.map((r, i) => {
@@ -190,12 +212,17 @@ function Find() {
                 divider={i > 0}
                 tags={
                   <>
+                    <DegreeTags degree={rel.degree} mutual={rel.mutualConnections} />
                     {rel.connection === 'connected' && rel.circle ? (
                       <Tag accent text={CIRCLE_LABEL[rel.circle]} />
                     ) : null}
                     {rel.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
                     {rel.connection === 'incoming' ? <Tag accent text="Wants to connect" /> : null}
-                    {rel.following ? <Tag text="Following" /> : null}
+                    {rel.following && rel.connection !== 'connected' ? (
+                      <Tag text="Following · connect to chat" />
+                    ) : rel.following ? (
+                      <Tag text="Following" />
+                    ) : null}
                     {rel.followsYou ? <Tag text="Follows you" /> : null}
                     {rel.blocked ? <Tag text="Blocked" /> : null}
                     {pendingFor(r.person.userId, pending) ? <QueuedTag /> : null}

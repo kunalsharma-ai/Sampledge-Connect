@@ -600,6 +600,7 @@ export class NetworkService {
         })
         .toArray(),
     ]);
+    const degrees = await this.degrees(meId, ids);
     const out = new Map<string, Relationship>();
     for (const o of others) {
       const c = conns.find((x) => x.otherUserId === o.userId);
@@ -621,6 +622,8 @@ export class NetworkService {
         followRequested: followReqs.some((f) => f.followerId === meId && f.targetId === o.userId),
         wantsToFollowYou: followReqs.some((f) => f.followerId === o.userId && f.targetId === meId),
         privateAccount: !!o.privacy.privateAccount,
+        degree: c ? 1 : (degrees.get(o.userId)?.degree ?? null),
+        mutualConnections: degrees.get(o.userId)?.mutual ?? 0,
         followsYou: followMe.some((f) => f.followerId === o.userId),
         blocked,
         canRequest:
@@ -633,6 +636,94 @@ export class NetworkService {
       });
     }
     return out;
+  }
+
+  /**
+   * LinkedIn-style degrees for a set of people: 2nd = connected to one of my connections (with the
+   * number of shared connections), 3rd = connected to a 2nd-degree person. Bounded so a large
+   * network stays fast; anyone further away is out of network (null).
+   */
+  async degrees(
+    meId: string,
+    ids: string[],
+  ): Promise<Map<string, { degree: 1 | 2 | 3; mutual: number }>> {
+    const out = new Map<string, { degree: 1 | 2 | 3; mutual: number }>();
+    const targets = ids.filter((id) => id !== meId);
+    if (!targets.length) return out;
+    const net = await this.net();
+    const mine = (
+      await net.network_connections
+        .find({ userId: meId }, { projection: { otherUserId: 1 }, limit: 5000 })
+        .toArray()
+    ).map((c) => c.otherUserId);
+    if (!mine.length) return out;
+    const firsts = new Set(mine);
+    for (const id of targets) if (firsts.has(id)) out.set(id, { degree: 1, mutual: 0 });
+    const rest = targets.filter((id) => !firsts.has(id));
+    if (!rest.length) return out;
+    const links = await net.network_connections
+      .find(
+        { userId: { $in: rest }, otherUserId: { $in: mine } },
+        { projection: { userId: 1 }, limit: 20000 },
+      )
+      .toArray();
+    for (const l of links) {
+      const cur = out.get(l.userId);
+      out.set(l.userId, { degree: 2, mutual: (cur?.mutual ?? 0) + 1 });
+    }
+    const third = rest.filter((id) => !out.has(id));
+    if (!third.length) return out;
+    const seconds = [
+      ...new Set(
+        (
+          await net.network_connections
+            .find(
+              { userId: { $in: mine }, otherUserId: { $nin: [meId] } },
+              { projection: { otherUserId: 1 }, limit: 20000 },
+            )
+            .toArray()
+        )
+          .map((c) => c.otherUserId)
+          .filter((id) => !firsts.has(id)),
+      ),
+    ];
+    if (!seconds.length) return out;
+    const far = await net.network_connections
+      .find(
+        { userId: { $in: third }, otherUserId: { $in: seconds } },
+        { projection: { userId: 1 }, limit: 20000 },
+      )
+      .toArray();
+    for (const l of far) if (!out.has(l.userId)) out.set(l.userId, { degree: 3, mutual: 0 });
+    return out;
+  }
+
+  /** People you may know: 2nd-degree people, most shared connections first. */
+  async suggestions(ctx: TenantContext): Promise<PersonWithRelationship[]> {
+    const net = await this.assertNetwork(ctx);
+    const mine = (
+      await net.network_connections
+        .find({ userId: ctx.userId }, { projection: { otherUserId: 1 }, limit: 5000 })
+        .toArray()
+    ).map((c) => c.otherUserId);
+    if (!mine.length) return [];
+    const hidden = await this.hiddenFor(ctx.userId);
+    const counts = new Map<string, number>();
+    const rows = await net.network_connections
+      .find({ userId: { $in: mine } }, { projection: { otherUserId: 1 }, limit: 20000 })
+      .toArray();
+    const skip = new Set([ctx.userId, ...mine, ...hidden]);
+    for (const r of rows)
+      if (!skip.has(r.otherUserId)) counts.set(r.otherUserId, (counts.get(r.otherUserId) ?? 0) + 1);
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30);
+    const people = await net.network_profiles
+      .find({ userId: { $in: top.map(([id]) => id) }, suspendedAt: { $not: { $type: 'date' } } } as never)
+      .toArray();
+    const order = new Map(top.map(([id], i) => [id, i]));
+    people.sort((a, b) => order.get(a.userId)! - order.get(b.userId)!);
+    const withRel = await this.withRelationships(ctx.userId, people);
+    // Already asked either way: not a suggestion.
+    return withRel.filter((p) => p.relationship.connection === 'none').slice(0, 20);
   }
 
   private async withRelationships(

@@ -172,6 +172,7 @@ function FindPeople({ onMessage }: { onMessage: (userId: string) => void }) {
           description="Check the Connect ID, or invite them to SampConnect from the Invite tab."
         />
       ) : null}
+      {!q.trim() ? <Suggestions onMessage={onMessage} /> : null}
       {results?.length ? (
         <Section title={`${results.length} ${results.length === 1 ? 'person' : 'people'}`}>
           {results.map((r) => (
@@ -185,6 +186,53 @@ function FindPeople({ onMessage }: { onMessage: (userId: string) => void }) {
         </Section>
       ) : null}
     </>
+  );
+}
+
+const DEGREE = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
+
+/** LinkedIn-style distance: 1st (connected), 2nd (via a connection), 3rd (one step further). */
+export function DegreeBadge({
+  degree,
+  mutual,
+}: {
+  degree?: 1 | 2 | 3 | null;
+  mutual?: number;
+}) {
+  if (!degree) return null;
+  return (
+    <>
+      <Badge tone={degree === 1 ? 'accent' : 'neutral'} data-testid="degree">
+        {DEGREE[degree]}
+      </Badge>
+      {degree === 2 && mutual ? (
+        <span className="text-meta text-text-subtle">
+          {mutual} mutual connection{mutual === 1 ? '' : 's'}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** People you may know: 2nd-degree people with the most shared connections. */
+function Suggestions({ onMessage }: { onMessage: (userId: string) => void }) {
+  const { data } = useNet<PersonWithRelationship[]>('/v1/network/suggestions', [
+    'connections',
+    'requests',
+    'blocks',
+  ]);
+  if (!data?.length) return null;
+  return (
+    <Section title="People you may know">
+      {data.map((r) => (
+        <PersonRow
+          key={r.person.userId}
+          person={r.person}
+          relationship={r.relationship}
+          onMessage={onMessage}
+        />
+      ))}
+    </Section>
   );
 }
 
@@ -235,6 +283,10 @@ export function PersonRow({
           person={person}
           extra={
             <div className="mt-1 flex flex-wrap gap-1">
+              <DegreeBadge degree={r.degree} mutual={r.mutualConnections} />
+              {r.following && r.connection !== 'connected' ? (
+                <Badge>Following · connect to chat</Badge>
+              ) : null}
               {r.connection === 'connected' && r.circle ? (
                 <Badge tone="accent">{CIRCLE_LABEL[r.circle]}</Badge>
               ) : null}

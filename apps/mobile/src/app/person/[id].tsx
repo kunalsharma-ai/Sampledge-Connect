@@ -112,7 +112,9 @@ export default function Person() {
             <RichProfileView
               p={rich}
               onEdit={self ? () => router.push('/profile/edit') : undefined}
-              onMessage={self ? undefined : () => void message()}
+              onMessage={
+                self || (rich.handle && !rich.isConnection) ? undefined : () => void message()
+              }
               messageBusy={busy}
             />
             <StatusLine status={u.userStatus} schedule={u.dndSchedule} center />

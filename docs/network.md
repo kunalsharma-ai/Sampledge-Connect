@@ -129,6 +129,26 @@ approved followers. API: `GET /follow-requests`, `POST /follow-requests/:userId/
 `privateAccount`. Migration 066 also relaxes the database check on notification `kind` to any
 string, so new kinds need only the contract (`NOTIFICATION_KINDS`).
 
+## Connection degrees and following
+
+SampConnect follows the LinkedIn model:
+
+- **Following is open.** Anyone can follow anyone (a private account approves follow requests
+  first). Following shows you their public statuses and posts. It never opens a chat.
+- **Connecting needs a yes.** Only accepted connections (1st degree) can message or call each
+  other. The server enforces this (`NetworkRules.assertCanDm`), and web and phone hide Message
+  for followers and show "Following · connect to chat" instead.
+- **Degrees.** Every relationship carries `degree` (1, 2, 3 or null) and, for 2nd degree,
+  `mutualConnections`. 1st = connected; 2nd = connected to one of your connections; 3rd =
+  connected to a 2nd-degree person; anyone further is out of network. Shown as 1st/2nd/3rd
+  badges in search, lists, People you may know and on profiles (`RichProfile.degree`).
+- **People you may know.** `GET /v1/network/suggestions` returns up to 20 2nd-degree people,
+  most shared connections first, excluding blocked, suspended and already-requested people.
+  It shows in Find before you type.
+
+Degrees are computed on read from `network_connections` with bounded lookups, so they are
+always current after a connect, remove or block on any device.
+
 ## Block and report
 
 Block and Report sit on every profile (web: the flag and ban buttons beside Message; phone:

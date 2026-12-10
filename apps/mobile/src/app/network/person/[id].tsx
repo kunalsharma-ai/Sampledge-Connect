@@ -14,7 +14,14 @@ import { Avatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Chips } from '../../../components/Chips';
 import { Glass } from '../../../components/Glass';
-import { Empty, Field, QueuedTag, Tag, useMessagePerson } from '../../../components/NetworkBits';
+import {
+  DegreeTags,
+  Empty,
+  Field,
+  QueuedTag,
+  Tag,
+  useMessagePerson,
+} from '../../../components/NetworkBits';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
 import {
@@ -116,6 +123,10 @@ export default function NetworkPerson() {
                   <Tag accent text={`Connected · ${CIRCLE_LABEL[r.circle]}`} />
                 ) : null}
                 {r.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
+                <DegreeTags degree={r.degree} mutual={r.mutualConnections} />
+                {r.following && r.connection !== 'connected' ? (
+                  <Tag text="Following · connect to chat" />
+                ) : null}
                 {r.followsYou ? <Tag text="Follows you" /> : null}
                 {r.blocked ? <Tag text="Blocked" /> : null}
                 {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
@@ -142,6 +153,10 @@ export default function NetworkPerson() {
                   <Tag accent text={`Connected · ${CIRCLE_LABEL[r.circle]}`} />
                 ) : null}
                 {r.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
+                <DegreeTags degree={r.degree} mutual={r.mutualConnections} />
+                {r.following && r.connection !== 'connected' ? (
+                  <Tag text="Following · connect to chat" />
+                ) : null}
                 {r.followsYou ? <Tag text="Follows you" /> : null}
                 {r.blocked ? <Tag text="Blocked" /> : null}
                 {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
