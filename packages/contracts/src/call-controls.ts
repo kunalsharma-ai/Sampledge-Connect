@@ -107,7 +107,7 @@ export function readCallPacket<T>(schema: z.ZodType<T>, payload: Uint8Array): T 
     return null;
   }
 }
-export function encodeCallPacket(value: unknown): Uint8Array {
+export function encodeCallPacket(value: unknown): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(JSON.stringify(value));
 }
 

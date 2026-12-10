@@ -7,7 +7,11 @@ import {
   CircleStop,
   DoorOpen,
   Hand,
+  LayoutGrid,
   Maximize2,
+  MoreHorizontal,
+  Smile,
+  UserPlus,
   MessageSquare,
   PictureInPicture2,
   Expand,
@@ -51,6 +55,20 @@ import { useLiveCaptions } from '@/lib/captions';
 import { MinutesButton } from './minutes';
 import { useMemberCallBackground } from '@/lib/call-backgrounds';
 import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
+import type { CallLayout } from '@sampledge/contracts';
+import {
+  AddPeoplePanel,
+  BurstsOverlay,
+  ControlPopover,
+  LayoutPicker,
+  LocalRecordingChips,
+  PeoplePanel,
+  ReactionsPicker,
+  RecordPanel,
+  SwitchedNotice,
+  VideoMoreMenu,
+  VoiceCallStage,
+} from './call-controls';
 
 const iconBtn =
   'rounded-sm p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:pointer-events-none disabled:opacity-40';
@@ -199,7 +217,15 @@ export function TrackVideo({
 }
 
 /** Plays every remote microphone and screen-share audio track. */
-export function RemoteAudio({ participants }: { participants: Participant[] }) {
+export function RemoteAudio({
+  participants,
+  muted,
+}: {
+  participants: Participant[];
+  /** On hold: I hear nobody. */
+  muted?: boolean;
+}) {
+  if (muted) return null;
   return (
     <>
       {participants.flatMap((p) =>
@@ -277,7 +303,7 @@ export function Tile({
   );
 }
 
-function useElapsed(since: string) {
+export function useElapsed(since: string) {
   const [, setN] = React.useState(0);
   React.useEffect(() => {
     const t = setInterval(() => setN((n) => n + 1), 1000);
@@ -344,10 +370,15 @@ export function CallStage({
   const [confirmEnd, setConfirmEnd] = React.useState(false);
   const [chatOpen, setChatOpen] = React.useState(false);
   const [chatSeen, setChatSeen] = React.useState(0);
+  const [side, setSide] = React.useState<null | 'people' | 'add'>(null);
+  const [layout, setLayout] = React.useState<CallLayout>('grid');
+  const [pinned, setPinned] = React.useState<string | null>(null);
   React.useEffect(() => {
     setConfirmEnd(false);
     setChatOpen(false);
     setChatSeen(0);
+    setSide(null);
+    setPinned(null);
   }, [cur?.call.callId]);
   const chatCount = useCallChatCount(
     cur?.call.conversationId ?? null,
@@ -447,12 +478,39 @@ export function CallStage({
         >
           <PhoneOff className="size-4" />
         </button>
-        <RemoteAudio participants={remotes} />
+        <RemoteAudio participants={remotes} muted={cur.onHold} />
       </motion.div>
     );
   }
 
+  // A voice call has its own screen: sound only, phone controls, no camera anywhere.
+  if (call.media === 'audio')
+    return (
+      <VoiceCallStage
+        cur={cur}
+        title={title}
+        me={me}
+        directory={directory}
+        statusLine={statusLine}
+        canEndForAll={canEndForAll}
+        onMinimize={() => {
+          calls.setMinimized(true);
+          onOpenConversation(call.conversationId);
+        }}
+      />
+    );
+
   const n = everyone.length;
+  // Spotlight and sidebar: the pinned person, else whoever is talking, else the first other.
+  const focus =
+    everyone.find((p) => p.identity === pinned) ??
+    remotes.find((r) => speakers.has(r.identity)) ??
+    remotes[0] ??
+    lp;
+  const pin = (id: string) => {
+    setPinned((x) => (x === id ? null : id));
+    if (layout === 'grid') setLayout('sidebar');
+  };
   const narrow = typeof window !== 'undefined' && window.innerWidth < 640;
   const cols = narrow ? (n <= 2 ? 1 : 2) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
 
@@ -483,6 +541,12 @@ export function CallStage({
           </p>
         </div>
         <RecordingBadge call={call} me={me} directory={directory} />
+        <LocalRecordingChips cur={cur} me={me} directory={directory} />
+        {cur.onHold ? (
+          <span className="rounded-full bg-warning px-2.5 py-1 text-meta font-semibold text-bg">
+            On hold
+          </span>
+        ) : null}
         <QualityBadge quality={lp.connectionQuality} phase={cur.phase} />
         <span className="hidden rounded-full border border-white/15 px-2.5 py-1 text-meta text-white/70 lg:inline">
           Self-hosted media
@@ -529,6 +593,7 @@ export function CallStage({
         </p>
       ) : null}
       <LobbyPanel call={call} onDecide={(id, allow) => void calls.decideGuest(id, allow)} />
+      <SwitchedNotice cur={cur} me={me} directory={directory} />
 
       <div className="relative flex min-h-0 flex-1 gap-3 p-3 sm:p-4">
         {share && sharer ? (
@@ -555,22 +620,107 @@ export function CallStage({
               ))}
             </div>
           </>
+        ) : layout !== 'grid' && n > 1 ? (
+          <div
+            className={cn(
+              'relative flex min-h-0 min-w-0 flex-1 gap-3',
+              layout === 'speaker' && 'block',
+            )}
+            data-testid={`call-layout-${layout}`}
+          >
+            <button
+              className="relative h-full min-w-0 flex-[3] text-left"
+              style={layout === 'speaker' ? { height: '100%', width: '100%' } : undefined}
+              onClick={() => pin(focus.identity)}
+              aria-label={`${pinned === focus.identity ? 'Unpin' : 'Pin'} ${focus === lp ? 'yourself' : focus.name || nameOf(focus.identity, directory)}`}
+            >
+              <Tile
+                p={focus}
+                isLocal={focus === lp}
+                speaking={speakers.has(focus.identity)}
+                directory={directory}
+              />
+            </button>
+            {layout === 'sidebar' ? (
+              <div className="hidden w-56 flex-col gap-3 overflow-y-auto md:flex">
+                {everyone
+                  .filter((p) => p !== focus)
+                  .map((p) => (
+                    <button
+                      key={p.identity}
+                      className="aspect-video w-full shrink-0 text-left"
+                      onClick={() => pin(p.identity)}
+                      aria-label={`Pin ${p === lp ? 'yourself' : p.name || nameOf(p.identity, directory)}`}
+                    >
+                      <Tile
+                        p={p}
+                        isLocal={p === lp}
+                        speaking={speakers.has(p.identity)}
+                        directory={directory}
+                        compact
+                      />
+                    </button>
+                  ))}
+              </div>
+            ) : focus !== lp ? (
+              <div className="absolute bottom-3 right-3 aspect-video w-48 shadow-2xl">
+                <Tile
+                  p={lp}
+                  isLocal
+                  speaking={speakers.has(lp.identity)}
+                  directory={directory}
+                  compact
+                />
+              </div>
+            ) : null}
+          </div>
         ) : (
           <div
             className="grid min-h-0 flex-1 gap-3"
             style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridAutoRows: '1fr' }}
+            data-testid="call-layout-grid"
           >
             {everyone.map((p) => (
-              <Tile
+              <button
                 key={p.identity}
-                p={p}
-                isLocal={p === lp}
-                speaking={speakers.has(p.identity)}
-                directory={directory}
-              />
+                className="h-full min-h-0 w-full text-left"
+                onDoubleClick={() => pin(p.identity)}
+                aria-label={`${p === lp ? 'You' : p.name || nameOf(p.identity, directory)} (double-click to pin)`}
+              >
+                <Tile
+                  p={p}
+                  isLocal={p === lp}
+                  speaking={speakers.has(p.identity)}
+                  directory={directory}
+                />
+              </button>
             ))}
           </div>
         )}
+        <BurstsOverlay bursts={cur.bursts} me={me} directory={directory} room={room} />
+        {side === 'people' ? (
+          <div className="absolute inset-3 z-10 sm:static sm:inset-auto">
+            <PeoplePanel
+              cur={cur}
+              me={me}
+              directory={directory}
+              canModerate={canEndForAll}
+              onClose={() => setSide(null)}
+              onAdd={() => setSide('add')}
+            />
+          </div>
+        ) : side === 'add' ? (
+          <div className="absolute inset-3 z-10 sm:static sm:inset-auto sm:w-80">
+            <div className="h-full rounded-xl border border-white/10 bg-[#0b1220]/95 p-3">
+              <AddPeoplePanel
+                call={call}
+                directory={directory}
+                me={me}
+                onDone={() => setSide(null)}
+              />
+            </div>
+          </div>
+        ) : null}
         {remotes.length === 0 && !share ? (
           <CallingOverlay
             call={call}
@@ -640,27 +790,61 @@ export function CallStage({
             </span>
           ) : null}
         </span>
-        {calls.config?.recordingEnabled ? (
-          <ControlButton
-            label={
-              call.recording?.status === 'stopping'
-                ? 'Saving the recording…'
-                : call.recording
-                  ? 'Stop recording'
-                  : 'Record this call'
-            }
-            onClick={() => void calls.toggleRecording()}
-            disabled={call.recording?.status === 'stopping'}
-          >
-            {call.recording ? (
+        <ControlButton
+          on={side === 'people' ? true : undefined}
+          label="People"
+          onClick={() => setSide((x) => (x === 'people' ? null : 'people'))}
+        >
+          <Users />
+        </ControlButton>
+        <ControlButton
+          on={side === 'add' ? true : undefined}
+          label="Add people"
+          onClick={() => setSide((x) => (x === 'add' ? null : 'add'))}
+        >
+          <UserPlus />
+        </ControlButton>
+        <ControlPopover label="Reactions" icon={<Smile />} width={240}>
+          {(close) => (
+            <ReactionsPicker
+              onPick={(e) => {
+                calls.sendReaction(e);
+                close();
+              }}
+            />
+          )}
+        </ControlPopover>
+        <ControlPopover
+          label="Record"
+          on={!!call.recording || !!cur.localRec}
+          testId="video-record"
+          icon={
+            call.recording || cur.localRec ? (
               <CircleStop className="text-[#ff6b6b]" />
             ) : (
               <Circle className="fill-[#ff6b6b] text-[#ff6b6b]" />
-            )}
-          </ControlButton>
-        ) : null}
+            )
+          }
+        >
+          {(close) => <RecordPanel cur={cur} video close={close} />}
+        </ControlPopover>
+        <ControlPopover label="Layout" icon={<LayoutGrid />} width={340}>
+          {(close) => (
+            <LayoutPicker
+              layout={layout}
+              onChange={(l) => {
+                setLayout(l);
+                if (l === 'grid') setPinned(null);
+                close();
+              }}
+            />
+          )}
+        </ControlPopover>
         {calls.config?.captionsEnabled ? <CaptionsButton state={captions} /> : null}
         <CallDeviceSettings room={cur.room} backgrounds={backgrounds} />
+        <ControlPopover label="More" icon={<MoreHorizontal />} width={280}>
+          {(close) => <VideoMoreMenu cur={cur} close={close} />}
+        </ControlPopover>
         <ControlButton tone="danger" label="Leave call" onClick={() => void calls.leave()}>
           <PhoneOff />
         </ControlButton>
@@ -681,7 +865,7 @@ export function CallStage({
           )
         ) : null}
       </footer>
-      <RemoteAudio participants={remotes} />
+      <RemoteAudio participants={remotes} muted={cur.onHold} />
     </motion.div>
   );
 }
@@ -910,7 +1094,7 @@ export function JitsiCallStage({
  * External guests waiting to be let in. Everyone in the call sees it and anyone can decide;
  * the first answer wins and the list updates for everyone.
  */
-function LobbyPanel({
+export function LobbyPanel({
   call,
   onDecide,
 }: {
@@ -977,7 +1161,7 @@ function LobbyPanel({
  * Shown to everyone in the call while it is being recorded (consent indicator), with who
  * started it. Announced to screen readers when it changes.
  */
-function RecordingBadge({
+export function RecordingBadge({
   call,
   me,
   directory,
@@ -1102,7 +1286,7 @@ export function CallCard({
  * Sounds around a call: the soft "calling" tone while the other side rings, a chime when the
  * first person joins, and a closing tone when the call ends for me.
  */
-function useCallCues(cur: ReturnType<typeof useCalls>['current']) {
+export function useCallCues(cur: ReturnType<typeof useCalls>['current']) {
   const { prefs } = useCallSounds();
   const remotes = cur ? cur.room.remoteParticipants.size : 0;
   const ringing = cur ? cur.call.participants.some((p) => p.state === 'ringing') : false;
@@ -1122,7 +1306,7 @@ function useCallCues(cur: ReturnType<typeof useCalls>['current']) {
   }, [callId, remotes, prefs.volume]);
 }
 
-function useFullscreen() {
+export function useFullscreen() {
   const [on, setOn] = React.useState(false);
   React.useEffect(() => {
     const f = () => setOn(!!document.fullscreenElement);
@@ -1165,7 +1349,7 @@ async function openPictureInPicture(remotes: Participant[]) {
   }
 }
 
-function QualityBadge({
+export function QualityBadge({
   quality,
   phase,
 }: {

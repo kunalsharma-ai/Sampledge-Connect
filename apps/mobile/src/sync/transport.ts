@@ -498,6 +498,12 @@ export interface ApiTransport {
   transcribeCaption(callId: string, clip: Blob): Promise<CallCaptionResponse>;
   /** Let a guest in from the lobby, or turn them away (anyone in the call; first answer wins). */
   lobbyDecision(callId: string, guestId: string, decision: 'admit' | 'deny'): Promise<Call>;
+  /** Switch the call between voice and video for everyone (anyone in the call). */
+  switchCallMedia?(callId: string, media: 'audio' | 'video'): Promise<Call>;
+  /** "Add people": ring more people into the call. */
+  inviteToCall?(callId: string, userIds: readonly string[]): Promise<Call>;
+  /** Mute someone or take them out of the call (caller and moderators). */
+  moderateCall?(callId: string, userId: string, action: 'mute' | 'remove'): Promise<Call>;
   guestLink(meetingId: string, guestId: string): Promise<{ url: string }>;
   resendGuestInvite(meetingId: string, guestId: string): Promise<void>;
   /** Administration, Integrations (integrations.manage): settings stored in the database. */
@@ -1666,6 +1672,24 @@ export class HttpTransport implements ApiTransport {
 
   stopCallRecording(callId: string): Promise<Call> {
     return this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/recording/stop`, {});
+  }
+
+  switchCallMedia(callId: string, media: 'audio' | 'video'): Promise<Call> {
+    return this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/media`, { media });
+  }
+
+  inviteToCall(callId: string, userIds: readonly string[]): Promise<Call> {
+    return this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/invite`, {
+      userIds: [...userIds],
+    });
+  }
+
+  moderateCall(callId: string, userId: string, action: 'mute' | 'remove'): Promise<Call> {
+    return this.request(
+      'POST',
+      `/v1/calls/${encodeURIComponent(callId)}/participants/${encodeURIComponent(userId)}/${action}`,
+      {},
+    );
   }
 
   lobbyDecision(callId: string, guestId: string, decision: 'admit' | 'deny'): Promise<Call> {

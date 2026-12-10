@@ -294,7 +294,7 @@ export function CallsScreen({
                           e={e}
                           canCall={enabled && log.online}
                           onOpen={() => setDetail(e)}
-                          onCall={() => callBack(e)}
+                          onCall={(media) => callBack(e, media)}
                         />
                       </motion.li>
                     ))}
@@ -365,7 +365,7 @@ function CallRow({
   e: CallLogEntry;
   canCall: boolean;
   onOpen: () => void;
-  onCall: () => void;
+  onCall: (media: 'audio' | 'video') => void;
 }) {
   const MediaIcon = e.media === 'video' ? Video : Phone;
   const title = callTitle(e);
@@ -414,25 +414,41 @@ function CallRow({
         </span>
         <span className="shrink-0 text-meta text-text-subtle">{formatTime(e.startedAt)}</span>
       </button>
-      <Tooltip
-        content={
-          e.outcome === 'ongoing' ? 'Join call' : e.media === 'video' ? 'Video call' : 'Voice call'
-        }
-      >
-        <button
-          onClick={onCall}
-          disabled={!canCall}
-          aria-label={`${e.outcome === 'ongoing' ? 'Join' : 'Call back'} ${title}`}
-          className={cn(
-            'flex size-9 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40',
-            e.outcome === 'ongoing'
-              ? 'bg-success text-white shadow-md'
-              : 'text-success hover:bg-success/15',
-          )}
-        >
-          <MediaIcon className="size-[18px]" />
-        </button>
-      </Tooltip>
+      {e.outcome === 'ongoing' ? (
+        <Tooltip content="Join call">
+          <button
+            onClick={() => onCall(e.media)}
+            disabled={!canCall}
+            aria-label={`Join ${title}`}
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-success px-3 text-label text-white shadow-md transition disabled:opacity-40"
+          >
+            <MediaIcon className="size-4" /> Join
+          </button>
+        </Tooltip>
+      ) : (
+        <span className="flex shrink-0 items-center gap-1" data-testid="call-row-actions">
+          <Tooltip content="Voice call">
+            <button
+              onClick={() => onCall('audio')}
+              disabled={!canCall}
+              aria-label={`Voice call ${title}`}
+              className="flex size-9 items-center justify-center rounded-full text-success transition hover:bg-success/15 disabled:opacity-40"
+            >
+              <Phone className="size-[18px]" />
+            </button>
+          </Tooltip>
+          <Tooltip content="Video call">
+            <button
+              onClick={() => onCall('video')}
+              disabled={!canCall}
+              aria-label={`Video call ${title}`}
+              className="flex size-9 items-center justify-center rounded-full text-[#8B5CF6] transition hover:bg-[#8B5CF6]/15 disabled:opacity-40"
+            >
+              <Video className="size-[18px]" />
+            </button>
+          </Tooltip>
+        </span>
+      )}
       <Tooltip content="Call info">
         <button
           onClick={onOpen}

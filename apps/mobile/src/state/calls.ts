@@ -91,8 +91,51 @@ export class CallController {
     return this.enter(() => this.api.startCall(conversationId, media), media);
   }
 
+  /** Joins a live call. A voice call never starts the camera, whatever was asked. */
   async join(callId: string, media: CallMedia): Promise<CurrentCall | null> {
     return this.enter(() => this.api.joinCall(callId), media);
+  }
+
+  /** Switches the call you are in between voice and video, for everyone. */
+  async switchMedia(media: CallMedia): Promise<boolean> {
+    const cur = this._state.current;
+    if (!cur || !this.api.switchCallMedia) return false;
+    try {
+      this.applyCall(await this.api.switchCallMedia(cur.call.callId, media));
+      return true;
+    } catch (err) {
+      this.patch({ error: describe(err) });
+      return false;
+    }
+  }
+
+  /** "Add people": rings more people into the call you are in. */
+  async invite(userIds: readonly string[]): Promise<boolean> {
+    const cur = this._state.current;
+    if (!cur || !userIds.length || !this.api.inviteToCall) return false;
+    try {
+      this.applyCall(await this.api.inviteToCall(cur.call.callId, userIds));
+      return true;
+    } catch (err) {
+      this.patch({ error: describe(err) });
+      return false;
+    }
+  }
+
+  /** Mutes someone or takes them out of the call (whoever started it, or moderators). */
+  async moderate(userId: string, action: 'mute' | 'remove'): Promise<boolean> {
+    const cur = this._state.current;
+    if (!cur || !this.api.moderateCall) return false;
+    try {
+      this.applyCall(await this.api.moderateCall(cur.call.callId, userId, action));
+      return true;
+    } catch (err) {
+      this.patch({
+        error:
+          err instanceof TransportError && err.code === 'FORBIDDEN' ? err.message : describe(err),
+      });
+      return false;
+    }
   }
 
   /** Answers the ringing call. */
@@ -277,7 +320,8 @@ export class CallController {
   ): Promise<CurrentCall | null> {
     try {
       const { call, join } = await req();
-      const current: CurrentCall = { call, join, media };
+      // Voice calls are sound only: the camera starts only in a video call.
+      const current: CurrentCall = { call, join, media: call.media === 'audio' ? 'audio' : media };
       this.patch({
         current,
         live: { ...this._state.live, [call.conversationId]: call },
