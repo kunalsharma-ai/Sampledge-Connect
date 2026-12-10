@@ -39,6 +39,7 @@ import { useWorkspace } from '../../../state/AppProvider';
 import { useNet, useNetPending } from '../../../state/useNetwork';
 import { useRichProfile } from '../../../state/hooks';
 import { RichProfileView } from '../../../components/RichProfileView';
+import { ProfilePosts } from '../../../components/posts/ProfilePosts';
 import { space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 
@@ -459,6 +460,7 @@ export default function NetworkPerson() {
             />
           </Glass>
         ) : null}
+        {rich && !rich.blockedByMe && !rich.limited ? <ProfilePosts userId={p.userId} /> : null}
       </ScrollView>
     </Screen>
   );

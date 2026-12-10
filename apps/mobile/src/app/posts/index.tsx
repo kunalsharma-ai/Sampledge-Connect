@@ -9,11 +9,12 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
-import { PostCard } from '../../components/posts/PostCard';
+import { PostCard, PostThumb } from '../../components/posts/PostCard';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { pendingPosts, POST_CREATE_ACTIONS, POSTS } from '../../lib/posts';
@@ -29,6 +30,9 @@ export default function Feed() {
   const me = usePostingMe();
   const [tab, setTab] = useState<'feed' | 'discover'>('feed');
   const [format, setFormat] = useState<PostFormat | null>(null);
+  const [layout, setLayout] = useState<'list' | 'grid'>('list');
+  const { width } = useWindowDimensions();
+  const tile = Math.floor((width - space.lg * 2 - 4) / 3);
   const q = format ? `?format=${format}` : '';
   const path = tag ? `${POSTS}/tags/${encodeURIComponent(tag)}${q}` : `${POSTS}/${tab}${q}`;
   const feed = usePostFeed(path);
@@ -74,6 +78,41 @@ export default function Feed() {
           </ScrollView>
         </View>
       )}
+      <View style={styles.row}>
+        <View
+          style={[styles.layout, { backgroundColor: c.surfaceSunken }]}
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Layout"
+        >
+          {(
+            [
+              ['list', 'list-outline', 'List'],
+              ['grid', 'grid-outline', 'Grid'],
+            ] as const
+          ).map(([k, icon, label]) => (
+            <Pressable
+              key={k}
+              onPress={() => setLayout(k)}
+              accessibilityRole="radio"
+              accessibilityLabel={label}
+              accessibilityState={{ selected: layout === k }}
+              style={[styles.layoutBtn, layout === k && { backgroundColor: c.surface }]}
+            >
+              <Ionicons name={icon} size={17} color={layout === k ? c.accent : c.textMuted} />
+            </Pressable>
+          ))}
+        </View>
+        <Pressable
+          onPress={() => router.push('/posts/reels')}
+          accessibilityRole="button"
+          style={[styles.reels, { backgroundColor: alpha(c.accent, 0.12) }]}
+        >
+          <Ionicons name="film-outline" size={16} color={c.accent} />
+          <Text variant="label" style={{ color: c.accent }}>
+            Reels
+          </Text>
+        </Pressable>
+      </View>
       {tag ? null : (
         <View style={[styles.tabs, { backgroundColor: c.surfaceSunken }]}>
           {(['feed', 'discover'] as const).map((t) => (
@@ -132,9 +171,24 @@ export default function Feed() {
       <FlatList
         data={feed.items}
         keyExtractor={(i) => i.key}
-        renderItem={({ item }) => <PostCard item={item} />}
+        key={layout}
+        numColumns={layout === 'grid' ? 3 : 1}
+        columnWrapperStyle={layout === 'grid' ? { gap: 2 } : undefined}
+        renderItem={({ item }) =>
+          layout === 'grid' ? (
+            <Pressable
+              onPress={() => router.push(`/posts/${item.post.postId}`)}
+              accessibilityRole="button"
+              accessibilityLabel={item.post.title || item.post.text || 'Open post'}
+            >
+              <PostThumb post={item.post} size={tile} />
+            </Pressable>
+          ) : (
+            <PostCard item={item} />
+          )
+        }
         ListHeaderComponent={header}
-        ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
+        ItemSeparatorComponent={() => <View style={{ height: layout === 'grid' ? 2 : space.md }} />}
         contentContainerStyle={{ padding: space.lg, paddingBottom: 100 }}
         onEndReached={() => void feed.loadMore()}
         onEndReachedThreshold={0.5}
@@ -203,6 +257,17 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   tabs: { flexDirection: 'row', borderRadius: radius.pill, padding: 3 },
+  layout: { flexDirection: 'row', borderRadius: radius.pill, padding: 3 },
+  layoutBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill },
+  reels: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    marginLeft: 'auto',
+  },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: radius.pill },
   chip: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 5 },
   posting: {

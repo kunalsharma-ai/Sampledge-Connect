@@ -83,7 +83,21 @@ export default function Content() {
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: 'My content' }} />
+      <Stack.Screen
+        options={{
+          title: 'My content',
+          headerRight: () => (
+            <Pressable
+              onPress={() => router.push('/posts/calendar')}
+              accessibilityRole="button"
+              accessibilityLabel="Publishing calendar"
+              hitSlop={8}
+            >
+              <Ionicons name="calendar-outline" size={22} color={c.accent} />
+            </Pressable>
+          ),
+        }}
+      />
       <FlatList
         data={list.items}
         numColumns={3}

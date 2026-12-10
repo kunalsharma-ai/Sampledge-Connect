@@ -11,6 +11,8 @@ import {
   POST_FORMATS,
   POST_FORMAT_LABEL,
   POST_MEDIA_COUNT,
+  STORY_FORMATS,
+  playedMs,
   cleanHashtag,
   hashtagsOf,
   type CelebrationKind,
@@ -32,9 +34,11 @@ import { Field } from '../../components/NetworkBits';
 import { ScheduleSheet } from '../../components/ScheduleSheet';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
+import { LookImage } from '../../components/posts/LookImage';
+import { MediaEditSheet } from '../../components/posts/MediaEditSheet';
 import type { PostMediaLocal } from '../../db/work';
 import { localZone } from '../../lib/insights';
-import { keepPickedFile } from '../../lib/localFiles';
+import { keepPickedFile, localFileSize } from '../../lib/localFiles';
 import { formatSendAt } from '../../lib/schedule';
 import { useNet } from '../../state/useNetwork';
 import { usePost, usePostActions } from '../../state/usePosts';
@@ -72,7 +76,13 @@ const WHO: { key: EngageWho; label: string }[] = [
 
 /** Create Post studio on the phone: format, words, files, audience, controls, publish/schedule/draft. */
 export default function NewPost() {
-  const params = useLocalSearchParams<{ format?: string; quote?: string; edit?: string }>();
+  const params = useLocalSearchParams<{
+    format?: string;
+    quote?: string;
+    edit?: string;
+    /** Planned from the calendar: schedule for this time. */
+    at?: string;
+  }>();
   const { theme } = useTheme();
   const c = theme.colors;
   const actions = usePostActions();
@@ -101,6 +111,8 @@ export default function NewPost() {
   const [controls, setControls] = useState<PostControls>(DEFAULT_POST_CONTROLS);
   const [sheet, setSheet] = useState<null | 'schedule' | 'event'>(null);
   const [error, setError] = useState<string | null>(null);
+  const [story, setStory] = useState(false);
+  const [editKey, setEditKey] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const { data: people } = useNet<(NetworkPerson & { connected: boolean })[]>(
     '/v1/network/posts/people',
@@ -126,8 +138,12 @@ export default function NewPost() {
         sizeBytes: m.sizeBytes,
         alt: m.alt,
         caption: m.caption,
+        look: m.look,
+        trim: m.trim,
+        ...(m.durationMs ? { durationMs: m.durationMs } : {}),
       })),
     );
+    setStory(editing.story);
     setLink(editing.link?.url ?? '');
     setLocation(editing.location);
     setCta(editing.cta ?? { label: '', url: '' });
@@ -183,11 +199,11 @@ export default function NewPost() {
     for (const a of assets.slice(0, room)) {
       const mimeType = a.mimeType ?? (a.type === 'video' ? 'video/mp4' : 'image/jpeg');
       const fileName = a.fileName ?? `post.${mimeType.split('/')[1] ?? 'bin'}`;
-      if (format === 'reel' && a.duration && a.duration > (MAX_REEL_SECONDS + 1) * 1000) {
-        setError(`Reels are up to ${MAX_REEL_SECONDS} seconds.`);
-        continue;
-      }
+      const tooLong =
+        format === 'reel' && !!a.duration && a.duration > (MAX_REEL_SECONDS + 1) * 1000;
+      if (tooLong) setError(`Reels are up to ${MAX_REEL_SECONDS} seconds. Pick the part to keep.`);
       out.push({
+        ...(tooLong ? { trim: { startMs: 0, endMs: MAX_REEL_SECONDS * 1000 } } : {}),
         key: `${Date.now()}-${out.length}`,
         localUri: await keepPickedFile(a.uri, fileName),
         previewUri: a.uri,
@@ -199,6 +215,8 @@ export default function NewPost() {
       });
     }
     setFiles((f) => [...f, ...out]);
+    const long = out.find((o) => o.trim);
+    if (long) setEditKey(long.key);
   };
   const pickMedia = async () => {
     setError(null);
@@ -266,7 +284,14 @@ export default function NewPost() {
       b.format = format;
       b.media = files
         .filter((f) => f.attachmentId)
-        .map((f) => ({ attachmentId: f.attachmentId, alt: f.alt ?? '', caption: f.caption ?? '' }));
+        .map((f) => ({
+          attachmentId: f.attachmentId,
+          alt: f.alt ?? '',
+          caption: f.caption ?? '',
+          look: f.look ?? null,
+          trim: f.trim ?? null,
+        }));
+      b.story = STORY_FORMATS.includes(format) && audience !== 'only_me' && !params.quote && story;
       b.poll =
         format === 'poll'
           ? {
@@ -292,6 +317,14 @@ export default function NewPost() {
       return 'Add a link starting with https://';
     if (format === 'event' && !eventAt) return 'Pick when the event starts.';
     if (audience === 'selected' && !userIds.length) return 'Choose who can see it.';
+    if (
+      format === 'reel' &&
+      files.some(
+        (f) =>
+          (playedMs(f.durationMs ?? null, f.trim ?? null) ?? 0) > (MAX_REEL_SECONDS + 1) * 1000,
+      )
+    )
+      return `Reels are up to ${MAX_REEL_SECONDS} seconds. Tap Edit to trim it.`;
     return null;
   };
   const submit = async (mode: 'now' | 'schedule' | 'draft', at?: Date) => {
@@ -397,7 +430,7 @@ export default function NewPost() {
               {files.map((f, i) => (
                 <View key={f.key} style={[styles.thumb, { backgroundColor: c.surfaceRaised }]}>
                   {f.mimeType.startsWith('image/') ? (
-                    <Image source={{ uri: f.previewUri }} style={StyleSheet.absoluteFill} />
+                    <LookImage uri={f.previewUri} look={f.look} style={StyleSheet.absoluteFill} />
                   ) : (
                     <View style={styles.center}>
                       <Ionicons
@@ -423,6 +456,19 @@ export default function NewPost() {
                   >
                     <Ionicons name="close" size={14} color="#fff" />
                   </Pressable>
+                  {f.mimeType.startsWith('image/') || f.mimeType.startsWith('video/') ? (
+                    <Pressable
+                      onPress={() => setEditKey(f.key)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Edit ${f.fileName}`}
+                      style={styles.edit}
+                    >
+                      <Ionicons name="color-wand-outline" size={12} color="#fff" />
+                      <Text variant="meta" style={{ color: '#fff', fontSize: 11 }}>
+                        {f.trim ? 'Trimmed' : f.look ? 'Edited' : 'Edit'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   {maxFiles > 1 ? (
                     <View style={styles.num}>
                       <Text variant="meta" style={{ color: '#fff' }}>
@@ -616,6 +662,35 @@ export default function NewPost() {
             })}
           </View>
         ) : null}
+        {STORY_FORMATS.includes(format) && !params.quote && !locked ? (
+          <View
+            style={[
+              styles.story,
+              {
+                borderColor: story ? c.accent : c.border,
+                backgroundColor: story ? alpha(c.accent, 0.1) : 'transparent',
+              },
+            ]}
+          >
+            <View style={[styles.storyRing, { borderColor: c.accent }]}>
+              <Ionicons name="add-circle-outline" size={18} color={c.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text variant="label">Also share to your story</Text>
+              <Text variant="meta" tone="subtle">
+                {audience === 'only_me'
+                  ? 'Posts only you can see stay off your story.'
+                  : 'For 24 hours when it goes live, same audience as the post.'}
+              </Text>
+            </View>
+            <Switch
+              value={story && audience !== 'only_me'}
+              onValueChange={setStory}
+              disabled={audience === 'only_me'}
+              accessibilityLabel="Also share to your story"
+            />
+          </View>
+        ) : null}
         <Chips
           label="Who can comment"
           options={WHO}
@@ -677,9 +752,64 @@ export default function NewPost() {
           style={{ flex: 1 }}
         />
       </View>
+      <MediaEditSheet
+        format={format}
+        item={(() => {
+          const f = files.find((x) => x.key === editKey);
+          return f
+            ? {
+                uri: f.localUri || f.previewUri,
+                mimeType: f.mimeType,
+                width: f.width,
+                height: f.height,
+                durationMs: f.durationMs,
+                look: f.look ?? null,
+                trim: f.trim ?? null,
+                canCrop: !f.attachmentId,
+              }
+            : null;
+        })()}
+        onClose={() => setEditKey(null)}
+        onApply={(r) => {
+          const key = editKey;
+          setEditKey(null);
+          if (!key) return;
+          void (async () => {
+            const cur = files.find((x) => x.key === key);
+            if (!cur) return;
+            let next: Picked = { ...cur, look: r.look, trim: r.trim };
+            if (r.uri) {
+              const name = cur.fileName.replace(/\.[^.]+$/, '') + '-edited.jpg';
+              const localUri = await keepPickedFile(r.uri, name);
+              next = {
+                ...next,
+                localUri,
+                previewUri: r.uri,
+                fileName: name,
+                mimeType: 'image/jpeg',
+                sizeBytes: await localFileSize(localUri),
+                ...(r.width ? { width: r.width, height: r.height } : {}),
+              };
+            }
+            setFiles((xs) => xs.map((x) => (x.key === key ? next : x)));
+            setError(null);
+          })();
+        }}
+      />
       <ScheduleSheet
         visible={!!sheet}
         title={sheet === 'event' ? 'When does it start?' : 'Schedule post'}
+        quickPicks={
+          sheet === 'schedule' && params.at && new Date(params.at).getTime() > Date.now()
+            ? () => [
+                {
+                  key: 'planned',
+                  label: `Planned: ${formatSendAt(params.at!, new Date())}`,
+                  at: new Date(params.at!),
+                },
+              ]
+            : undefined
+        }
         onClose={() => setSheet(null)}
         onPick={(at) => {
           const s = sheet;
@@ -718,6 +848,34 @@ const styles = StyleSheet.create({
   box: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: space.md },
   thumb: { width: 88, height: 88, borderRadius: radius.md, overflow: 'hidden' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 4 },
+  story: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    padding: space.md,
+  },
+  storyRing: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  edit: {
+    position: 'absolute',
+    bottom: 4,
+    left: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#0009',
+    borderRadius: 8,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
   remove: {
     position: 'absolute',
     top: 4,
