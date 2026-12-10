@@ -69,6 +69,195 @@
           "cameraPermission": "SampConnect uses your camera for video calls and video messages.",
           "microphonePermission": "SampConnect uses your microphone for calls, voice messages and video messages."
         }
+      ],
+      [
+        "expo-alternate-app-icons",
+        [
+          {
+            "name": "Dark",
+            "ios": "./assets/app-icons/dark.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/dark-foreground.png",
+              "backgroundColor": "#0B1220"
+            }
+          },
+          {
+            "name": "Light",
+            "ios": "./assets/app-icons/light.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/light-foreground.png",
+              "backgroundColor": "#FFFFFF"
+            }
+          },
+          {
+            "name": "Black",
+            "ios": "./assets/app-icons/black.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/black-foreground.png",
+              "backgroundColor": "#000000"
+            }
+          },
+          {
+            "name": "Minimal",
+            "ios": "./assets/app-icons/minimal.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/minimal-foreground.png",
+              "backgroundColor": "#4F6BF5"
+            }
+          },
+          {
+            "name": "Blue",
+            "ios": "./assets/app-icons/blue.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/blue-foreground.png",
+              "backgroundColor": "#2563EB"
+            }
+          },
+          {
+            "name": "Purple",
+            "ios": "./assets/app-icons/purple.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/purple-foreground.png",
+              "backgroundColor": "#8B5CF6"
+            }
+          },
+          {
+            "name": "Green",
+            "ios": "./assets/app-icons/green.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/green-foreground.png",
+              "backgroundColor": "#10B981"
+            }
+          },
+          {
+            "name": "Teal",
+            "ios": "./assets/app-icons/teal.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/teal-foreground.png",
+              "backgroundColor": "#14B8A6"
+            }
+          },
+          {
+            "name": "Red",
+            "ios": "./assets/app-icons/red.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/red-foreground.png",
+              "backgroundColor": "#EF4444"
+            }
+          },
+          {
+            "name": "Pink",
+            "ios": "./assets/app-icons/pink.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/pink-foreground.png",
+              "backgroundColor": "#EC4899"
+            }
+          },
+          {
+            "name": "Orange",
+            "ios": "./assets/app-icons/orange.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/orange-foreground.png",
+              "backgroundColor": "#FB923C"
+            }
+          },
+          {
+            "name": "Sunset",
+            "ios": "./assets/app-icons/sunset.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/sunset-foreground.png",
+              "backgroundColor": "#FB7185"
+            }
+          },
+          {
+            "name": "Ocean",
+            "ios": "./assets/app-icons/ocean.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/ocean-foreground.png",
+              "backgroundColor": "#2563EB"
+            }
+          },
+          {
+            "name": "Aurora",
+            "ios": "./assets/app-icons/aurora.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/aurora-foreground.png",
+              "backgroundColor": "#06B6D4"
+            }
+          },
+          {
+            "name": "Pastel",
+            "ios": "./assets/app-icons/pastel.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/pastel-foreground.png",
+              "backgroundColor": "#E9D5FF"
+            }
+          },
+          {
+            "name": "Gold",
+            "ios": "./assets/app-icons/gold.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/gold-foreground.png",
+              "backgroundColor": "#141414"
+            }
+          },
+          {
+            "name": "Silver",
+            "ios": "./assets/app-icons/silver.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/silver-foreground.png",
+              "backgroundColor": "#9CA3AF"
+            }
+          },
+          {
+            "name": "RoseGold",
+            "ios": "./assets/app-icons/rose-gold.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/rose-gold-foreground.png",
+              "backgroundColor": "#E8B4A6"
+            }
+          },
+          {
+            "name": "Depth",
+            "ios": "./assets/app-icons/depth.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/depth-foreground.png",
+              "backgroundColor": "#4F8BFF"
+            }
+          },
+          {
+            "name": "Neon",
+            "ios": "./assets/app-icons/neon.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/neon-foreground.png",
+              "backgroundColor": "#0A0420"
+            }
+          },
+          {
+            "name": "Glass",
+            "ios": "./assets/app-icons/glass.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/glass-foreground.png",
+              "backgroundColor": "#A78BFA"
+            }
+          },
+          {
+            "name": "Corporate",
+            "ios": "./assets/app-icons/corporate.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/corporate-foreground.png",
+              "backgroundColor": "#1E2A4A"
+            }
+          },
+          {
+            "name": "Carbon",
+            "ios": "./assets/app-icons/carbon.png",
+            "android": {
+              "foregroundImage": "./assets/app-icons/carbon-foreground.png",
+              "backgroundColor": "#1F2125"
+            }
+          }
+        ]
       ]
     ],
     "experiments": {

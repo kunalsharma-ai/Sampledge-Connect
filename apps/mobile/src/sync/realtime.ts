@@ -75,7 +75,7 @@ type RealtimeEvents = {
   /** A booking page you host was created, changed or deleted (page is null when deleted). */
   booking: { bookingPageId: string; page: BookingPage | null };
   /** You picked a chat theme on one of your devices. */
-  chatTheme: { themeId: ChatThemeId | null };
+  chatTheme: { themeId: string | null; refetch?: boolean };
   /** You picked an app palette or light/dark mode on one of your devices. */
   appearance: { appearance: Appearance | null };
   /** Your recent searches changed on one of your devices. */

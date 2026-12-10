@@ -11,8 +11,16 @@ export function Text({
   style,
   ...rest
 }: TextProps & { variant?: Variant; tone?: Tone }) {
-  const { theme } = useTheme();
+  const { theme, textScale } = useTheme();
   const c = theme.colors;
+  const t = typeScale[variant] as { fontSize?: number; lineHeight?: number };
+  const scaled =
+    textScale !== 1
+      ? {
+          fontSize: t.fontSize ? Math.round(t.fontSize * textScale * 10) / 10 : undefined,
+          lineHeight: t.lineHeight ? Math.round(t.lineHeight * textScale) : undefined,
+        }
+      : null;
   const color = {
     default: c.text,
     muted: c.textMuted,
@@ -22,6 +30,10 @@ export function Text({
     onAccent: c.onAccent,
   }[tone];
   return (
-    <RNText maxFontSizeMultiplier={1.6} {...rest} style={[typeScale[variant], { color }, style]} />
+    <RNText
+      maxFontSizeMultiplier={1.6}
+      {...rest}
+      style={[typeScale[variant], scaled, { color }, style]}
+    />
   );
 }

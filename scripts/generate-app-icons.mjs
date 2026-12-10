@@ -3,7 +3,7 @@
  * Rasterises the SampConnect app icon variations (packages/design-tokens appIconSvg) into the PNGs
  * the apps ship:
  *   apps/mobile/assets/app-icons/<id>.png              1024 full-bleed (iOS alternate icon)
- *   apps/mobile/assets/app-icons/<id>-foreground.png   1024 Android adaptive foreground (safe zone)
+ *   apps/mobile/assets/app-icons/<id>-foreground.png   1024 Android adaptive foreground (mark in the safe zone)
  *   apps/web/public/app-icons/<id>-{180,192,512}.png   web apple-touch-icon / PWA icons
  *   apps/web/public/app-icons/<id>-maskable-512.png    PWA maskable icon
  * Run after `pnpm build` in packages/design-tokens:
@@ -42,7 +42,7 @@ for (const icon of contracts.APP_ICONS) {
   const square = tokens.appIconSvg(id, { rounded: false });
   await render(square, 1024, path.join(mobileDir, `${id}.png`));
   await render(
-    tokens.appIconSvg(id, { rounded: false, safe: true, transparent: true }),
+    tokens.appIconSvg(id, { rounded: false, safe: true }),
     1024,
     path.join(mobileDir, `${id}-foreground.png`),
   );

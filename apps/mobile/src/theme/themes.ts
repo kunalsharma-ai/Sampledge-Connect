@@ -46,6 +46,8 @@ export interface Palette {
   bubbleOwn: string;
   bubbleOwnText: string;
   bubbleOther: string;
+  /** Text on incoming bubbles when a chat theme sets it (else `text`). */
+  bubbleOtherText?: string;
   success: string;
   warning: string;
   danger: string;

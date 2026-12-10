@@ -5,7 +5,6 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-nat
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Appearance } from '@sampledge/contracts';
-import { useApp } from '../state/AppProvider';
 import { useNotifications } from '../state/hooks';
 import {
   alpha,
@@ -18,6 +17,7 @@ import {
   THEMES,
   type Theme,
 } from '../theme/themes';
+import { useAppearanceChoice } from '../state/useAppearanceChoice';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
 
@@ -33,12 +33,10 @@ const MODES: { id: Appearance['mode']; label: string; icon: keyof typeof Ionicon
 
 /** Picks a palette and mode here, then saves it to the account (synced to every device). */
 function useChoose() {
-  const { workspace } = useApp();
-  const { setAppearance } = useTheme();
-  return (a: Appearance) => {
-    setAppearance(a);
-    void workspace?.engine.setAppearance(a).catch(() => undefined);
-  };
+  const { choose } = useAppearanceChoice();
+  // Picking a mode here turns off a light/dark schedule; other settings are kept.
+  return (a: Pick<Appearance, 'palette' | 'mode'>) =>
+    choose({ ...a, schedule: null, custom: null });
 }
 
 function Swatch({
@@ -179,6 +177,21 @@ export function AppearanceSheet({ visible, onClose }: { visible: boolean; onClos
             />
           ) : null}
         </ScrollView>
+        <Pressable
+          onPress={() => {
+            onClose();
+            router.push('/settings/appearance');
+          }}
+          accessibilityRole="link"
+          testID="more-appearance"
+          style={styles.more}
+        >
+          <Ionicons name="color-wand-outline" size={18} color={c.accent} />
+          <Text variant="label" tone="accent" style={{ flex: 1 }}>
+            More appearance settings
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
+        </Pressable>
       </Animated.View>
     </Modal>
   );
@@ -299,6 +312,7 @@ export function AppTopBar({ title }: { title: string }) {
 }
 
 const styles = StyleSheet.create({
+  more: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
   bar_: {
     flexDirection: 'row',
     alignItems: 'center',

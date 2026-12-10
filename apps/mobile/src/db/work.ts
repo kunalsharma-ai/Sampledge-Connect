@@ -1,4 +1,6 @@
 import {
+  chatThemeChangeRequest,
+  type ChatThemeChange,
   uuidv7,
   type Approval,
   type Bookmark,
@@ -95,6 +97,8 @@ export type ActionInput =
   /** Your working hours, replaced as a whole (the latest wins). */
   | { kind: 'hours.set'; hours: WorkingHours }
   | { kind: 'theme.set'; themeId: ChatThemeId | null }
+  /** One change to your chat themes (all chats, one chat, My themes, favourites), in order. */
+  | { kind: 'chatTheme.change'; change: ChatThemeChange }
   /** App palette and light/dark mode (the latest wins). */
   | { kind: 'appearance.set'; appearance: Appearance }
   /** Your background in calls (the latest wins). */
@@ -320,6 +324,7 @@ const targetOf = (a: ActionInput): string => {
     case 'hours.set':
       return 'hours:me';
     case 'theme.set':
+    case 'chatTheme.change':
       return 'my-chat-theme';
     case 'appearance.set':
       return 'appearance:me';
@@ -356,6 +361,7 @@ const kindOfCache = (k: ActionKind): CacheKind =>
   k === 'dnd.set' ||
   k === 'hours.set' ||
   k === 'theme.set' ||
+  k === 'chatTheme.change' ||
   k === 'appearance.set' ||
   k.startsWith('callbg.')
     ? 'profile'
@@ -660,7 +666,6 @@ export class WorkStore {
         case 'status.set':
         case 'dnd.set':
         case 'hours.set':
-        case 'theme.set':
         case 'appearance.set':
         case 'avatar.set':
         case 'avatar.remove':
@@ -670,6 +675,35 @@ export class WorkStore {
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
           break;
+        case 'theme.set':
+        case 'chatTheme.change': {
+          // One queue for all theme changes, so a new theme is saved before a chat uses it.
+          // A later change to the same thing replaces the one still waiting.
+          const c: ChatThemeChange =
+            input.kind === 'theme.set' ? { op: 'all', themeId: input.themeId } : input.change;
+          const key = chatThemeChangeRequest(c).key;
+          const keyOf = (a: QueuedAction) =>
+            a.input.kind === 'chatTheme.change'
+              ? chatThemeChangeRequest(a.input.change).key
+              : a.input.kind === 'theme.set'
+                ? 'my-chat-theme'
+                : '';
+          const pending = waiting.filter((a) => a.state === 'pending');
+          const gone = pending.filter((a) => {
+            const k = keyOf(a);
+            if (k === key) return true;
+            if (c.op === 'resetChats') return k.startsWith('my-chat-theme:chat:');
+            if (c.op === 'deleteMine' && a.input.kind === 'chatTheme.change') {
+              const o = a.input.change;
+              const ref = `my:${c.id}`;
+              return (o.op === 'all' || o.op === 'chat') && o.themeId === ref;
+            }
+            return false;
+          });
+          await drop(gone.map((a) => a.id));
+          await insert(input);
+          break;
+        }
         case 'minutes.update': {
           // Later edits merge per field into the one still waiting, from the first base revision.
           const prior = waiting.find(
@@ -1241,6 +1275,22 @@ export class WorkStore {
       if (a.input.kind === 'banner.remove') out.banner = null;
     }
     return out;
+  }
+
+  /** Chat theme changes made on this device and not on the server yet, in order. */
+  async pendingChatThemeChanges(): Promise<ChatThemeChange[]> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'my-chat-theme' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    return rows.flatMap((a): ChatThemeChange[] =>
+      a.input.kind === 'chatTheme.change'
+        ? [a.input.change]
+        : a.input.kind === 'theme.set'
+          ? [{ op: 'all', themeId: a.input.themeId }]
+          : [],
+    );
   }
 
   /** A chat theme picked on this device and not on the server yet (undefined: none). */

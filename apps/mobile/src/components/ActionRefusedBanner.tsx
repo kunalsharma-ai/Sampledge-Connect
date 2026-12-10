@@ -43,6 +43,7 @@ const WHAT: Record<ActionKind, string> = {
   'dnd.set': 'Changing your quiet hours',
   'hours.set': 'Saving your working hours',
   'theme.set': 'Changing your chat theme',
+  'chatTheme.change': 'Changing your chat themes',
   'appearance.set': 'Changing your theme and colours',
   'callbg.set': 'Changing your call background',
   'callbg.image': 'Uploading your call background',

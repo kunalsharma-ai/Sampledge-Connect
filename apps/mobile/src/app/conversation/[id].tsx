@@ -30,7 +30,8 @@ import { useChatTheme } from '../../state/useChatTheme';
 import { useMessageEditing } from '../../state/useMessageEditing';
 import { editBlockedReason } from '@sampledge/contracts';
 import { useInNetwork } from '../../state/useNetwork';
-import { useChatImage } from '../../lib/chatImageStore';
+import { useChatImageSlot } from '../../lib/chatImageStore';
+import { pickChatImage } from '../../lib/chatImage';
 import { useSharedChatImage } from '../../lib/sharedChatImage';
 import { customImagesAllowed } from '@sampledge/contracts';
 import { Button } from '../../components/Button';
@@ -56,17 +57,25 @@ import { useTheme } from '../../theme/ThemeProvider';
 export default function ConversationScreen() {
   const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>();
   const { theme } = useTheme();
-  const chat = useChatTheme();
+  const chat = useChatTheme(id);
   const editRules = useMessageEditing();
-  const storedImage = useChatImage(id);
+  const deviceChatImage = useChatImageSlot(id);
+  const deviceAllImage = useChatImageSlot(null);
   const { store, engine, selfId } = useWorkspace();
   const [conv, setConv] = useState<LocalConversation | undefined>();
   const signedUrl = useCallback((a: string) => engine.attachmentUrl(a), [engine]);
   // The chat's shared picture (everyone in it sees it) wins over pictures kept on this phone.
   const sharedImage = useSharedChatImage(conv, signedUrl);
   // The organization can turn own pictures off; they stay saved but aren't shown.
+  // Your own theme for this chat wins (personal), then the shared picture, then a picture kept
+  // on this phone for this chat, then your synced all-chats theme, then an older phone picture.
+  const ownForChat = !!chat.state?.perChat?.[id] && chat.look?.id === chat.state.perChat[id];
+  const storedImage =
+    deviceChatImage ?? (chat.state?.themeId ? null : pickChatImage(deviceAllImage, null));
   const chatImage =
-    chat.state && !customImagesAllowed(chat.state.policy) ? null : (sharedImage ?? storedImage);
+    ownForChat || (chat.state && !customImagesAllowed(chat.state.policy))
+      ? null
+      : (sharedImage ?? storedImage);
   const nameOf = usePeople();
   const { messages } = useMessages(id);
   const [typers, setTypers] = useState<Record<string, number>>({});
@@ -339,7 +348,13 @@ export default function ConversationScreen() {
   return (
     <ChatThemeScope
       look={chat.look}
-      halo={chatImage ? (chat.look?.base ?? theme.colors.background) : null}
+      halo={
+        chatImage
+          ? (chat.look?.base ?? theme.colors.background)
+          : chat.look?.rich
+            ? chat.look.halo
+            : null
+      }
     >
       <Screen edges={['bottom']}>
         <Stack.Screen

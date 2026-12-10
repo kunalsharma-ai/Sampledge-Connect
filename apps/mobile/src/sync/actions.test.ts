@@ -257,7 +257,7 @@ async function setup(opts: { network?: boolean } = {}) {
       return h;
     },
     getAppearance: async () => {
-      step('getAppearance');
+      step('listAppearance'); // a read, like the other list* steps
       return { appearance: server.appearance };
     },
     setAppearance: async (a: Appearance) => {
@@ -283,6 +283,17 @@ async function setup(opts: { network?: boolean } = {}) {
         );
       server.theme = { ...server.theme, themeId };
       return { ...server.theme, effective: effectiveChatTheme(themeId, p) };
+    },
+    // The fake server keeps only the all-chats theme; other changes are accepted as they are.
+    changeChatTheme: async (c: { op: string; themeId?: ChatThemeId | null }) => {
+      if (c.op !== 'all') {
+        step(`changeChatTheme ${c.op}`);
+        return {
+          ...server.theme,
+          effective: effectiveChatTheme(server.theme.themeId, server.theme.policy),
+        };
+      }
+      return api.setChatTheme(c.themeId ?? null);
     },
     callMinutes: async (callId: string) => {
       step(`listCallMinutes ${callId}`);
@@ -1345,7 +1356,9 @@ describe('chat theme offline and across devices', () => {
     t.engine.setNetworkUp(false);
     await t.engine.setChatTheme('aurora');
     await t.online();
-    expect(t.refused).toEqual(['theme.set: Your organization doesn’t offer that chat theme']);
+    expect(t.refused).toEqual([
+      'chatTheme.change: Your organization doesn’t offer that chat theme',
+    ]);
     expect((await t.engine.getChatTheme())?.effective).toBe('graphite');
   });
 });

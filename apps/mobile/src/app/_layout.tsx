@@ -77,7 +77,11 @@ function RootStack() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="conversation/[id]" options={{ title: '' }} />
           <Stack.Screen name="search" options={{ title: 'Search', presentation: 'modal' }} />
-          <Stack.Screen name="settings/appearance" options={{ title: 'Appearance' }} />
+          <Stack.Screen
+            name="settings/appearance"
+            options={{ title: 'Appearance & Personalisation' }}
+          />
+          <Stack.Screen name="settings/app-icon" options={{ title: 'App icon' }} />
           <Stack.Screen name="settings/storage" options={{ title: 'Offline & storage' }} />
           <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
           <Stack.Screen name="settings/devices" options={{ title: 'Devices' }} />
@@ -123,7 +127,7 @@ function RootStack() {
           <Stack.Screen name="booking-pages/[id]" options={{ title: 'Booking page' }} />
           <Stack.Screen name="settings/working-hours" options={{ title: 'Working hours' }} />
           <Stack.Screen name="settings/status" options={{ title: 'Status' }} />
-          <Stack.Screen name="settings/chat-theme" options={{ title: 'Chat theme' }} />
+          <Stack.Screen name="settings/chat-theme" options={{ title: 'Chat themes' }} />
           <Stack.Screen name="settings/call-background" options={{ title: 'Call background' }} />
           <Stack.Screen name="settings/call-appearance" options={{ title: 'How you look' }} />
           <Stack.Screen name="minutes/index" options={{ title: 'Minutes of meetings' }} />
