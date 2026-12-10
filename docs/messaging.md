@@ -62,9 +62,9 @@ On the phone, open it from the chat's **⋮** menu → **Search in this chat**.
 
 Choose **Delete** on any message you sent (or **Delete for me** on anyone's):
 
-| Option | Who it affects | Can it come back? |
-| --- | --- | --- |
-| **Delete for me** | Only you, on all your devices | Undo for `undoSeconds`, then from **Recently Deleted** for `recentlyDeletedDays` |
+| Option                  | Who it affects                           | Can it come back?                                                                                      |
+| ----------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Delete for me**       | Only you, on all your devices            | Undo for `undoSeconds`, then from **Recently Deleted** for `recentlyDeletedDays`                       |
 | **Delete for everyone** | Everyone sees "This message was deleted" | Undo for `undoSeconds` only. After that the original is erased on the server and nobody can restore it |
 
 - **Delete for everyone** is offered on your own messages within `deleteWindowMinutes` of sending

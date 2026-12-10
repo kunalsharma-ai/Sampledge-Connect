@@ -183,16 +183,16 @@ export function ChatManagementScreen({
       filter === 'favourites'
         ? !!c.myFavouriteAt
         : filter === 'muted'
-        ? (c.myNotifyLevel ?? 'all') !== 'all'
-        : filter === 'archived'
-          ? !!c.myArchivedAt
-          : filter === 'disappearing'
-            ? !!c.disappearingSeconds
-            : filter === 'themed'
-              ? themed(c)
-              : filter === 'groups'
-                ? c.kind !== 'dm'
-                : true,
+          ? (c.myNotifyLevel ?? 'all') !== 'all'
+          : filter === 'archived'
+            ? !!c.myArchivedAt
+            : filter === 'disappearing'
+              ? !!c.disappearingSeconds
+              : filter === 'themed'
+                ? themed(c)
+                : filter === 'groups'
+                  ? c.kind !== 'dm'
+                  : true,
     )
     .filter((c) => !s || title(c).toLowerCase().includes(s))
     .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
@@ -292,7 +292,12 @@ export function ChatManagementScreen({
                     className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   >
                     {other ? (
-                      <Avatar name={name} src={avatarOf(other, directory)} size="sm" userId={other} />
+                      <Avatar
+                        name={name}
+                        src={avatarOf(other, directory)}
+                        size="sm"
+                        userId={other}
+                      />
                     ) : (
                       <span className="flex size-8 items-center justify-center rounded-md border border-border bg-surface-sunken text-text-muted">
                         {c.kind === 'channel_private' ? (
