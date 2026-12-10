@@ -229,8 +229,11 @@ function TimeGrid({
       ) : null}
       <div
         ref={scroller}
-        className="relative min-h-0 flex-1 overflow-y-auto"
+        className="relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         data-testid="time-grid"
+        tabIndex={0}
+        role="region"
+        aria-label="Time grid"
       >
         <div className="relative flex" style={{ height: HOUR_PX * 24 }}>
           <div className="w-14 shrink-0">

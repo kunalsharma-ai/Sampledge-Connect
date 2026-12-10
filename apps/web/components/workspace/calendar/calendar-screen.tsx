@@ -249,6 +249,7 @@ export function CalendarScreen({
           size="sm"
           onClick={() => setBookingOpen(true)}
           disabled={!online}
+          aria-label="Booking links"
         >
           <Link2 /> <span className="hidden md:inline">Booking links</span>
         </Button>
@@ -310,7 +311,12 @@ export function CalendarScreen({
             </div>
           ) : null}
         </div>
-        <Button size="sm" onClick={() => setCreating({})} disabled={!online}>
+        <Button
+          size="sm"
+          onClick={() => setCreating({})}
+          disabled={!online}
+          aria-label="New meeting"
+        >
           <CalendarPlus /> <span className="hidden sm:inline">New meeting</span>
         </Button>
       </header>
@@ -323,7 +329,12 @@ export function CalendarScreen({
             className="shrink-0 border-b border-border px-4 py-3 sm:px-6"
             data-testid="cal-stats"
           >
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div
+              className="flex gap-2 overflow-x-auto pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              tabIndex={0}
+              role="group"
+              aria-label="Statistics"
+            >
               {cards.map((c, i) => {
                 const Icon = c.icon;
                 return (

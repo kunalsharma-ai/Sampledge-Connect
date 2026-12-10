@@ -1514,6 +1514,11 @@ function MobileNav({
                 onSelect(id);
               }}
               aria-current={on ? 'page' : undefined}
+              aria-label={
+                id === 'notifications' && notificationCount > 0
+                  ? `${m.label}, ${notificationCount} new`
+                  : m.label
+              }
               className={tab(on)}
             >
               <m.icon className="size-5" />
