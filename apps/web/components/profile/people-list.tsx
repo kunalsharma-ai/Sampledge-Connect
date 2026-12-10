@@ -8,7 +8,17 @@ import {
   type ProfilePeopleKind,
   type ProfilePeopleList,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Dialog, DialogContent, Input, Skeleton, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  Input,
+  Skeleton,
+  cn,
+  useToast,
+} from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
@@ -82,13 +92,18 @@ export function PeopleListDialog({
       await net.act({ method, path, label, scopes: scopes as never });
       void load();
     } catch (e) {
-      toast({ title: `Couldn’t ${label.toLowerCase()}`, description: errorText(e), tone: 'danger' });
+      toast({
+        title: `Couldn’t ${label.toLowerCase()}`,
+        description: errorText(e),
+        tone: 'danger',
+      });
     }
   };
 
   const items = React.useMemo(() => {
     const list = [...(data?.items ?? [])];
-    if (sort === 'name') list.sort((a, b) => a.person.displayName.localeCompare(b.person.displayName));
+    if (sort === 'name')
+      list.sort((a, b) => a.person.displayName.localeCompare(b.person.displayName));
     if (sort === 'mutual') list.sort((a, b) => Number(b.mutual) - Number(a.mutual));
     return list;
   }, [data, sort]);
@@ -128,7 +143,10 @@ export function PeopleListDialog({
           </div>
           <div className="flex gap-2">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" aria-hidden />
+              <Search
+                className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle"
+                aria-hidden
+              />
               <Input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
@@ -137,7 +155,11 @@ export function PeopleListDialog({
                 aria-label="Search this list"
               />
             </div>
-            <div className="flex rounded-xl border border-border p-0.5" role="radiogroup" aria-label="Sort">
+            <div
+              className="flex rounded-xl border border-border p-0.5"
+              role="radiogroup"
+              aria-label="Sort"
+            >
               {(
                 [
                   ['recent', Clock, 'Newest first'],
@@ -249,9 +271,21 @@ function PersonRow({
   const p = x.person;
   const r = x.relationship;
   return (
-    <div className="group flex items-center gap-3 rounded-2xl p-2 transition hover:bg-surface-raised" data-testid="people-row">
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <Avatar name={p.displayName} src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null} size="md" userId={p.userId} />
+    <div
+      className="group flex items-center gap-3 rounded-2xl p-2 transition hover:bg-surface-raised"
+      data-testid="people-row"
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+      >
+        <Avatar
+          name={p.displayName}
+          src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
+          size="md"
+          userId={p.userId}
+        />
         <span className="min-w-0">
           <span className="flex items-center gap-1.5 truncate text-label text-text">
             {p.displayName}
@@ -269,7 +303,12 @@ function PersonRow({
       {x.isSelf || !canAct ? null : (
         <div className="flex shrink-0 items-center gap-1.5">
           {r.connection === 'connected' && onMessage ? (
-            <Button size="icon-sm" variant="ghost" aria-label={`Message ${p.displayName}`} onClick={onMessage}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={`Message ${p.displayName}`}
+              onClick={onMessage}
+            >
               <MessageCircle />
             </Button>
           ) : null}

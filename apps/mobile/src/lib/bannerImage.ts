@@ -54,7 +54,8 @@ export async function prepareCoverFile(
 ): Promise<{ uri: string; width: number; height: number }> {
   const ctx = ImageManipulator.manipulate(uri);
   const scale = width && height ? Math.min(1, COVER_MAX_EDGE / Math.max(width, height)) : 1;
-  if (scale < 1) ctx.resize({ width: Math.round(width * scale), height: Math.round(height * scale) });
+  if (scale < 1)
+    ctx.resize({ width: Math.round(width * scale), height: Math.round(height * scale) });
   const image = await ctx.renderAsync();
   for (const compress of [0.88, 0.78, 0.66, 0.52]) {
     const r = await image.saveAsync({ base64: true, compress, format: SaveFormat.JPEG });

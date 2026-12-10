@@ -1,12 +1,7 @@
 'use client';
 import * as React from 'react';
 import { Check, Lock, UserCheck, UserPlus } from 'lucide-react';
-import type {
-  NetworkProfile,
-  NetworkStatus,
-  Relationship,
-  StatusFeed,
-} from '@sampledge/contracts';
+import type { NetworkProfile, NetworkStatus, Relationship, StatusFeed } from '@sampledge/contracts';
 import { Button, useToast } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { newActionId, useNet, useNetwork, useNetworkOptional } from '@/lib/network';
@@ -75,9 +70,16 @@ function RelationshipButtons({ profile, r }: { profile: NetworkProfile; r: Relat
     try {
       const res = await run();
       if (res === null)
-        toast({ title: `${label} queued`, description: 'It will be sent when you’re back online.' });
+        toast({
+          title: `${label} queued`,
+          description: 'It will be sent when you’re back online.',
+        });
     } catch (e) {
-      toast({ title: `Couldn’t ${label.toLowerCase()}`, description: errorText(e), tone: 'danger' });
+      toast({
+        title: `Couldn’t ${label.toLowerCase()}`,
+        description: errorText(e),
+        tone: 'danger',
+      });
     }
   };
   const follow = (on: boolean) =>
@@ -128,7 +130,13 @@ function RelationshipButtons({ profile, r }: { profile: NetworkProfile; r: Relat
           data-testid="profile-follow"
         >
           {r.privateAccount && !r.following ? <Lock /> : null}
-          {r.following ? 'Following' : r.followRequested ? 'Requested' : r.followsYou ? 'Follow back' : 'Follow'}
+          {r.following
+            ? 'Following'
+            : r.followRequested
+              ? 'Requested'
+              : r.followsYou
+                ? 'Follow back'
+                : 'Follow'}
         </Button>
       ) : null}
       <ConnectDialog person={profile} open={connectOpen} onOpenChange={setConnectOpen} />

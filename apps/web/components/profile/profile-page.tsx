@@ -57,7 +57,12 @@ import { CountUp } from '../home/dashboard';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { ProfilePostsSection } from '@/components/posts/feed-screen';
 import { birthdayText } from '@/lib/profile';
-import { ProfileBadges, ProfileSectionsMain, ProfileSectionsSide, SectionCard } from './profile-sections-view';
+import {
+  ProfileBadges,
+  ProfileSectionsMain,
+  ProfileSectionsSide,
+  SectionCard,
+} from './profile-sections-view';
 import { ImageLightbox, ProfileCover } from './profile-cover';
 import { profileStrength, type StrengthTab } from './profile-strength';
 import { SocialIcon, socialTint } from './social-icon';
@@ -203,8 +208,7 @@ function ProfileBody({
       icon: <Briefcase />,
       text: [p.title, p.department].filter(Boolean).join(' · '),
     });
-  if (p.organizationName)
-    facts.push({ key: 'org', icon: <Building2 />, text: p.organizationName });
+  if (p.organizationName) facts.push({ key: 'org', icon: <Building2 />, text: p.organizationName });
   if (p.location) facts.push({ key: 'loc', icon: <MapPin />, text: p.location });
   if (p.sections?.websites[0] && !p.hidden.includes('websites')) {
     const w = p.sections.websites[0];
@@ -212,7 +216,12 @@ function ProfileBody({
       key: 'web',
       icon: <Globe2 />,
       text: (
-        <a href={w.url} target="_blank" rel="noopener noreferrer nofollow" className="text-accent hover:underline">
+        <a
+          href={w.url}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          className="text-accent hover:underline"
+        >
           {w.label || host(w.url)}
         </a>
       ),
@@ -246,7 +255,9 @@ function ProfileBody({
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] opacity-30 blur-3xl"
-        style={{ background: `radial-gradient(60% 60% at 30% 10%, var(--sc-color-accent) 0%, transparent 70%), radial-gradient(50% 50% at 80% 0%, var(--sc-color-accent-2, #f5b700) 0%, transparent 70%)` }}
+        style={{
+          background: `radial-gradient(60% 60% at 30% 10%, var(--sc-color-accent) 0%, transparent 70%), radial-gradient(50% 50% at 80% 0%, var(--sc-color-accent-2, #f5b700) 0%, transparent 70%)`,
+        }}
       />
       <motion.div
         initial={{ opacity: 0, y: 18, scale: 0.985 }}
@@ -291,7 +302,9 @@ function ProfileBody({
             <TiltPhoto
               name={p.displayName}
               src={photo}
-              ring={statuses.length ? (statuses.some((s) => !s.viewedByMe) ? 'unseen' : 'seen') : 'none'}
+              ring={
+                statuses.length ? (statuses.some((s) => !s.viewedByMe) ? 'unseen' : 'seen') : 'none'
+              }
               mood={p.mood}
               onClick={
                 statuses.length && onOpenStatus
@@ -300,7 +313,9 @@ function ProfileBody({
                     ? () => setViewing('photo')
                     : undefined
               }
-              clickLabel={statuses.length && onOpenStatus ? `View ${first}’s status` : 'View profile photo'}
+              clickLabel={
+                statuses.length && onOpenStatus ? `View ${first}’s status` : 'View profile photo'
+              }
               birthday={days === 0}
             />
             <div className="flex flex-wrap items-center gap-2 pb-1">
@@ -406,12 +421,17 @@ function ProfileBody({
                 </span>
               ) : null}
               {net?.followsYou ? (
-                <span className="rounded-full bg-surface-raised px-2 py-0.5 text-meta">Follows you</span>
+                <span className="rounded-full bg-surface-raised px-2 py-0.5 text-meta">
+                  Follows you
+                </span>
               ) : null}
               <ProfileBadges p={p} />
             </p>
             {p.headline ? (
-              <p className="mt-2 max-w-3xl text-body font-medium text-text" data-testid="profile-headline">
+              <p
+                className="mt-2 max-w-3xl text-body font-medium text-text"
+                data-testid="profile-headline"
+              >
                 {p.headline}
               </p>
             ) : null}
@@ -428,7 +448,10 @@ function ProfileBody({
               data-testid="profile-facts"
             >
               {facts.map((f) => (
-                <li key={f.key} className="flex items-center gap-1.5 [&>svg]:size-4 [&>svg]:text-text-subtle">
+                <li
+                  key={f.key}
+                  className="flex items-center gap-1.5 [&>svg]:size-4 [&>svg]:text-text-subtle"
+                >
                   {f.icon}
                   {f.text}
                 </li>
@@ -539,7 +562,12 @@ function ProfileBody({
               <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_330px]">
                 <div className="flex min-w-0 flex-col gap-4">
                   {p.bio ? null : (
-                  <SectionCard title="About" icon={<Sparkles />} tone="featured" testId="profile-about">
+                    <SectionCard
+                      title="About"
+                      icon={<Sparkles />}
+                      tone="featured"
+                      testId="profile-about"
+                    >
                       <p className="text-label font-normal text-text-subtle">
                         {p.hidden.includes('about')
                           ? `${first} keeps this private.`
@@ -547,7 +575,7 @@ function ProfileBody({
                             ? 'Add a bio so people know what you do.'
                             : 'No bio yet.'}
                       </p>
-                  </SectionCard>
+                    </SectionCard>
                   )}
                   <ProfileSectionsMain p={p} />
                 </div>
@@ -588,15 +616,24 @@ function ProfileBody({
 
       <ImageLightbox
         src={viewing === 'cover' ? banner : viewing === 'photo' ? photo : null}
-        title={viewing === 'cover' ? `${p.displayName}’s cover photo` : `${p.displayName}’s profile photo`}
+        title={
+          viewing === 'cover'
+            ? `${p.displayName}’s cover photo`
+            : `${p.displayName}’s profile photo`
+        }
         round={viewing === 'photo'}
         open={!!viewing}
         onOpenChange={(o) => !o && setViewing(null)}
       />
       {days === 0 && !p.isSelf ? (
         <Dialog open={celebrating} onOpenChange={setCelebrating}>
-          <DialogContent title={`Celebrate ${p.displayName}`} className="w-[min(1000px,calc(100vw-2rem))]">
-            {celebrating ? <BirthdayPage userId={p.userId} onMessage={() => onMessage?.()} /> : null}
+          <DialogContent
+            title={`Celebrate ${p.displayName}`}
+            className="w-[min(1000px,calc(100vw-2rem))]"
+          >
+            {celebrating ? (
+              <BirthdayPage userId={p.userId} onMessage={() => onMessage?.()} />
+            ) : null}
           </DialogContent>
         </Dialog>
       ) : null}
@@ -619,13 +656,19 @@ function BioText({ text }: { text: string }) {
   return (
     <div className="mt-2 max-w-3xl">
       <p
-        className={cn('whitespace-pre-wrap text-label font-normal text-text', !open && long && 'line-clamp-3')}
+        className={cn(
+          'whitespace-pre-wrap text-label font-normal text-text',
+          !open && long && 'line-clamp-3',
+        )}
         data-testid="profile-bio"
       >
         {text}
       </p>
       {long ? (
-        <button className="text-label text-text-muted hover:text-text" onClick={() => setOpen((v) => !v)}>
+        <button
+          className="text-label text-text-muted hover:text-text"
+          onClick={() => setOpen((v) => !v)}
+        >
           {open ? 'less' : '…more'}
         </button>
       ) : null}
@@ -699,11 +742,14 @@ function TiltPhoto({
                 : ring === 'unseen'
                   ? 'conic-gradient(from 0deg, #f9ce34, #ee2a7b, #6228d7, #22c55e, #f9ce34)'
                   : 'conic-gradient(from 0deg, var(--sc-color-accent), var(--sc-color-accent-2, #f5b700), #ec4899, var(--sc-color-accent))',
-            boxShadow: ring === 'unseen' ? '0 0 28px rgba(238,42,123,.45)' : '0 12px 40px rgba(0,0,0,.25)',
+            boxShadow:
+              ring === 'unseen' ? '0 0 28px rgba(238,42,123,.45)' : '0 12px 40px rgba(0,0,0,.25)',
           }}
         />
         <Tag
-          {...(Tag === 'button' ? { type: 'button' as const, onClick, 'aria-label': clickLabel } : {})}
+          {...(Tag === 'button'
+            ? { type: 'button' as const, onClick, 'aria-label': clickLabel }
+            : {})}
           className="relative block rounded-full bg-surface p-[5px]"
           data-ring={ring}
           data-testid="profile-photo"
@@ -784,26 +830,26 @@ function StatsRow({
       {items.map((i, n) => {
         const opens = !!stats && (i.key === 'posts' || canOpen);
         return (
-        <motion.button
-          type="button"
-          disabled={!opens}
-          onClick={() => opens && onOpen(i.key as 'posts' | ProfilePeopleKind)}
-          aria-label={opens ? `${i.value} ${i.label}, open the list` : undefined}
-          key={i.key}
-          initial={{ opacity: 0, y: 10, rotateX: -40 }}
-          animate={{ opacity: 1, y: 0, rotateX: 0 }}
-          transition={{ delay: 0.25 + n * 0.07, type: 'spring', stiffness: 200, damping: 18 }}
-          whileHover={{ y: -3 }}
-          className="rounded-2xl border border-border bg-gradient-to-b from-surface-raised to-surface px-2 py-2.5 text-center shadow-sm transition enabled:hover:border-accent enabled:hover:shadow-md disabled:cursor-default"
-          data-testid={`profile-stat-${i.key}`}
-        >
-          <span className="block font-display text-h2 font-bold text-text">
-            <CountUp value={i.value} />
-          </span>
-          <span className="block truncate text-[11px] font-medium uppercase tracking-wide text-text-muted">
-            {i.label}
-          </span>
-        </motion.button>
+          <motion.button
+            type="button"
+            disabled={!opens}
+            onClick={() => opens && onOpen(i.key as 'posts' | ProfilePeopleKind)}
+            aria-label={opens ? `${i.value} ${i.label}, open the list` : undefined}
+            key={i.key}
+            initial={{ opacity: 0, y: 10, rotateX: -40 }}
+            animate={{ opacity: 1, y: 0, rotateX: 0 }}
+            transition={{ delay: 0.25 + n * 0.07, type: 'spring', stiffness: 200, damping: 18 }}
+            whileHover={{ y: -3 }}
+            className="rounded-2xl border border-border bg-gradient-to-b from-surface-raised to-surface px-2 py-2.5 text-center shadow-sm transition enabled:hover:border-accent enabled:hover:shadow-md disabled:cursor-default"
+            data-testid={`profile-stat-${i.key}`}
+          >
+            <span className="block font-display text-h2 font-bold text-text">
+              <CountUp value={i.value} />
+            </span>
+            <span className="block truncate text-[11px] font-medium uppercase tracking-wide text-text-muted">
+              {i.label}
+            </span>
+          </motion.button>
         );
       })}
     </div>
@@ -813,7 +859,11 @@ function StatsRow({
 /** Round brand-coloured buttons for each social account (one tap opens it). */
 function SocialStrip({ p }: { p: RichProfile }) {
   return (
-    <ul className="flex flex-wrap gap-2" data-testid="profile-social-strip" aria-label="Social accounts">
+    <ul
+      className="flex flex-wrap gap-2"
+      data-testid="profile-social-strip"
+      aria-label="Social accounts"
+    >
       {p.socials.map((s, i) => {
         const href = socialLink(s.network, s.value);
         const label = `${SOCIAL_LABELS[s.network].label}: ${s.value}`;
@@ -832,7 +882,13 @@ function SocialStrip({ p }: { p: RichProfile }) {
         return (
           <li key={s.network}>
             {href ? (
-              <a href={href} target="_blank" rel="noopener noreferrer nofollow" aria-label={label} title={label}>
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                aria-label={label}
+                title={label}
+              >
                 {icon}
               </a>
             ) : (
@@ -906,7 +962,9 @@ function SocialCard({ p }: { p: RichProfile }) {
                   <SocialIcon network={s.network} className="size-5" />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-meta text-text-muted">{SOCIAL_LABELS[s.network].label}</span>
+                  <span className="block text-meta text-text-muted">
+                    {SOCIAL_LABELS[s.network].label}
+                  </span>
                   <span className="block truncate text-label text-text">{s.value}</span>
                 </span>
               </>
@@ -923,7 +981,9 @@ function SocialCard({ p }: { p: RichProfile }) {
                     {inner}
                   </a>
                 ) : (
-                  <div className="flex items-center gap-3 rounded-2xl border border-border p-2.5">{inner}</div>
+                  <div className="flex items-center gap-3 rounded-2xl border border-border p-2.5">
+                    {inner}
+                  </div>
                 )}
               </li>
             );
@@ -969,7 +1029,8 @@ function SocialCard({ p }: { p: RichProfile }) {
 function StrengthCard({ p, onEdit }: { p: RichProfile; onEdit: (tab?: StrengthTab) => void }) {
   const { score, missing } = profileStrength(p);
   if (score >= 100) return null;
-  const level = score >= 85 ? 'All-star' : score >= 60 ? 'Advanced' : score >= 35 ? 'Intermediate' : 'Beginner';
+  const level =
+    score >= 85 ? 'All-star' : score >= 60 ? 'Advanced' : score >= 35 ? 'Intermediate' : 'Beginner';
   return (
     <motion.section
       initial={{ opacity: 0, y: 10 }}
@@ -980,7 +1041,15 @@ function StrengthCard({ p, onEdit }: { p: RichProfile; onEdit: (tab?: StrengthTa
     >
       <div className="relative grid size-20 shrink-0 place-items-center">
         <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90">
-          <circle cx="18" cy="18" r="15.5" fill="none" stroke="currentColor" strokeWidth="3" className="text-surface-sunken" />
+          <circle
+            cx="18"
+            cy="18"
+            r="15.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            className="text-surface-sunken"
+          />
           <motion.circle
             cx="18"
             cy="18"
@@ -1007,7 +1076,9 @@ function StrengthCard({ p, onEdit }: { p: RichProfile; onEdit: (tab?: StrengthTa
         <p className="text-label text-text">
           Profile strength: <span className="font-semibold text-accent">{level}</span>
         </p>
-        <p className="text-meta text-text-muted">Complete profiles get more visits, follows and connections.</p>
+        <p className="text-meta text-text-muted">
+          Complete profiles get more visits, follows and connections.
+        </p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {missing.slice(0, 5).map((m) => (
             <button

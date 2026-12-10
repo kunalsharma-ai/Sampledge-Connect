@@ -80,7 +80,8 @@ export default function Person() {
         (x) => x.kind === 'dm' && x.memberIds.includes(u.userId) && x.memberIds.length === 2,
       );
       const cid =
-        dm?.conversationId ?? (await engine.createConversation({ kind: 'dm', memberIds: [u.userId] }));
+        dm?.conversationId ??
+        (await engine.createConversation({ kind: 'dm', memberIds: [u.userId] }));
       const cur = await engine.calls.start(cid, media);
       if (cur) router.push({ pathname: '/call/[id]', params: { id: cur.call.callId } });
     } catch (e) {
@@ -138,7 +139,8 @@ export default function Person() {
               }
               onEditCover={
                 self
-                  ? () => (rich.bannerUrl ? router.push('/profile/cover') : router.push('/profile/edit'))
+                  ? () =>
+                      rich.bannerUrl ? router.push('/profile/cover') : router.push('/profile/edit')
                   : undefined
               }
               onMessage={
@@ -146,7 +148,13 @@ export default function Person() {
               }
               onCall={self ? undefined : (media) => void call(media)}
               onShare={self ? () => router.push('/scan-profile') : undefined}
-              statuses={statusFeed.feed ? (self ? statusFeed.feed.mine : statusFeed.feed.people.find((x) => x.person.userId === u.userId)?.statuses) : undefined}
+              statuses={
+                statusFeed.feed
+                  ? self
+                    ? statusFeed.feed.mine
+                    : statusFeed.feed.people.find((x) => x.person.userId === u.userId)?.statuses
+                  : undefined
+              }
               onOpenStatus={
                 inNetwork
                   ? () =>

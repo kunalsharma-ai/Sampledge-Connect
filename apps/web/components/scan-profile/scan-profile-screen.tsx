@@ -478,7 +478,13 @@ function MyCodeTab({
                 transition={{ delay: 0.12 + i * 0.05, type: 'spring', stiffness: 260, damping: 22 }}
               >
                 {t.href ? (
-                  <a href={t.href} target="_blank" rel="noopener" className={cn(cls, 'block')} data-testid={t.testId}>
+                  <a
+                    href={t.href}
+                    target="_blank"
+                    rel="noopener"
+                    className={cn(cls, 'block')}
+                    data-testid={t.testId}
+                  >
                     {inner}
                   </a>
                 ) : (
@@ -612,7 +618,10 @@ function IdentityPass({
           style={{ transformStyle: 'preserve-3d' }}
           className="relative"
         >
-          <div className="relative overflow-hidden rounded-[30px] drop-shadow-2xl" style={{ backfaceVisibility: 'hidden' }}>
+          <div
+            className="relative overflow-hidden rounded-[30px] drop-shadow-2xl"
+            style={{ backfaceVisibility: 'hidden' }}
+          >
             {front}
             {!reduce && !off ? (
               <>
@@ -626,7 +635,12 @@ function IdentityPass({
                   aria-hidden
                   className="pointer-events-none absolute inset-y-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent"
                   animate={{ left: ['-40%', '140%'] }}
-                  transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 2.5, ease: 'easeInOut' }}
+                  transition={{
+                    duration: 2.8,
+                    repeat: Infinity,
+                    repeatDelay: 2.5,
+                    ease: 'easeInOut',
+                  }}
                 />
               </>
             ) : null}

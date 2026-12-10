@@ -128,7 +128,9 @@ export default function NetworkPerson() {
                 router.push({ pathname: '/network/status/[userId]', params: { userId: p.userId } })
               }
               onShare={
-                p.publicUrl ? () => void shareLink(p.publicUrl!, `${p.displayName} on SampConnect`) : undefined
+                p.publicUrl
+                  ? () => void shareLink(p.publicUrl!, `${p.displayName} on SampConnect`)
+                  : undefined
               }
             />
             <View style={styles.hero}>

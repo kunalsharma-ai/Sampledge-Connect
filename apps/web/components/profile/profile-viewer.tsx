@@ -66,9 +66,7 @@ export function ProfileViewerProvider({
     }),
     [],
   );
-  const [list, setList] = React.useState<{ userId: string; kind: ProfilePeopleKind } | null>(
-    null,
-  );
+  const [list, setList] = React.useState<{ userId: string; kind: ProfilePeopleKind } | null>(null);
   const handlers = React.useMemo<ProfileHandlers>(
     () => ({ onMessage, onCall, onOpenStatus, onShareProfile }),
     [onMessage, onCall, onOpenStatus, onShareProfile],
@@ -76,37 +74,37 @@ export function ProfileViewerProvider({
   return (
     <Ctx.Provider value={value}>
       <HandlersCtx.Provider value={handlers}>
-      {children}
-      <ProfileSheet
-        userId={userId}
-        onClose={() => setUserId(null)}
-        onEdit={(tab) => setEdit({ tab: tab ?? 'basics' })}
-        onMessage={onMessage && ((id) => (setUserId(null), onMessage(id)))}
-        onCall={onCall && ((id, m) => (setUserId(null), onCall(id, m)))}
-        onOpenStatus={onOpenStatus && ((id) => (setUserId(null), onOpenStatus(id)))}
-        onShareProfile={onShareProfile && (() => (setUserId(null), onShareProfile()))}
-      />
-      <ProfileEditor
-        open={!!edit}
-        initialTab={edit?.tab ?? 'basics'}
-        onOpenChange={(o) => !o && setEdit(null)}
-      />
-      <PeopleListDialog
-        target={list}
-        onClose={() => setList(null)}
-        onOpenProfile={(id) => {
-          setList(null);
-          setUserId(id);
-        }}
-        onMessage={
-          onMessage &&
-          ((id) => {
+        {children}
+        <ProfileSheet
+          userId={userId}
+          onClose={() => setUserId(null)}
+          onEdit={(tab) => setEdit({ tab: tab ?? 'basics' })}
+          onMessage={onMessage && ((id) => (setUserId(null), onMessage(id)))}
+          onCall={onCall && ((id, m) => (setUserId(null), onCall(id, m)))}
+          onOpenStatus={onOpenStatus && ((id) => (setUserId(null), onOpenStatus(id)))}
+          onShareProfile={onShareProfile && (() => (setUserId(null), onShareProfile()))}
+        />
+        <ProfileEditor
+          open={!!edit}
+          initialTab={edit?.tab ?? 'basics'}
+          onOpenChange={(o) => !o && setEdit(null)}
+        />
+        <PeopleListDialog
+          target={list}
+          onClose={() => setList(null)}
+          onOpenProfile={(id) => {
             setList(null);
-            setUserId(null);
-            onMessage(id);
-          })
-        }
-      />
+            setUserId(id);
+          }}
+          onMessage={
+            onMessage &&
+            ((id) => {
+              setList(null);
+              setUserId(null);
+              onMessage(id);
+            })
+          }
+        />
       </HandlersCtx.Provider>
     </Ctx.Provider>
   );

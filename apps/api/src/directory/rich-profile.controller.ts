@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, Param, Patch, Put, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
@@ -57,7 +68,9 @@ export function sniffImage(b: Buffer): UserAvatarDoc['mimeType'] | null {
 }
 
 /** The cover's framing and size for a user with a cover (null without one). */
-export function coverInfo(user: Pick<UserDoc, 'bannerKey' | 'bannerFraming' | 'bannerSize'>): CoverInfo | null {
+export function coverInfo(
+  user: Pick<UserDoc, 'bannerKey' | 'bannerFraming' | 'bannerSize'>,
+): CoverInfo | null {
   if (!user.bannerKey) return null;
   return {
     ...DEFAULT_COVER_FRAMING,

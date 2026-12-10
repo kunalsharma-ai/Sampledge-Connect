@@ -71,7 +71,10 @@ export function CardProfile({
       className="overflow-hidden rounded-[28px] border border-border bg-surface shadow-xl"
     >
       <div
-        className={cn('relative overflow-hidden', banner ? 'aspect-[3/1]' : compact ? 'h-24' : 'h-36 sm:h-44')}
+        className={cn(
+          'relative overflow-hidden',
+          banner ? 'aspect-[3/1]' : compact ? 'h-24' : 'h-36 sm:h-44',
+        )}
         style={{ background: fillCss(card.design.canvas) }}
       >
         {banner ? (

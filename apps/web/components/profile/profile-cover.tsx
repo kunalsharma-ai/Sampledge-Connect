@@ -156,7 +156,12 @@ export function ProfileCover({
             />
             <svg aria-hidden className="absolute inset-0 size-full opacity-[0.12]">
               <defs>
-                <pattern id={`dots-${seed.length}`} width="22" height="22" patternUnits="userSpaceOnUse">
+                <pattern
+                  id={`dots-${seed.length}`}
+                  width="22"
+                  height="22"
+                  patternUnits="userSpaceOnUse"
+                >
                   <circle cx="2" cy="2" r="1.4" fill="white" />
                 </pattern>
               </defs>
@@ -223,7 +228,9 @@ export function ImageLightbox({
               transition={{ type: 'spring', stiffness: 260, damping: 26 }}
               className={cn(
                 'max-h-full max-w-full object-contain shadow-2xl',
-                round ? 'aspect-square w-[min(80vw,80vh)] rounded-full object-cover' : 'rounded-2xl',
+                round
+                  ? 'aspect-square w-[min(80vw,80vh)] rounded-full object-cover'
+                  : 'rounded-2xl',
               )}
             />
           ) : null}

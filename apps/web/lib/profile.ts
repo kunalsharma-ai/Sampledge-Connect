@@ -171,7 +171,9 @@ export function birthdayText(b: { day: number; month: number; year: number | nul
  * Shrinks a picked cover picture to COVER_MAX_EDGE on its longest side and compresses it under
  * COVER_UPLOAD_MAX_BYTES, keeping the whole picture (framing happens on screen, not by cropping).
  */
-export async function prepareCover(file: Blob): Promise<{ blob: Blob; width: number; height: number }> {
+export async function prepareCover(
+  file: Blob,
+): Promise<{ blob: Blob; width: number; height: number }> {
   const bmp = await createImageBitmap(file);
   const scale = Math.min(1, COVER_MAX_EDGE / Math.max(bmp.width, bmp.height));
   const width = Math.max(1, Math.round(bmp.width * scale));

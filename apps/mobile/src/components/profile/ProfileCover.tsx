@@ -111,7 +111,10 @@ export function ProfileCover({
 }) {
   const f = framing ?? { ...DEFAULT_COVER_FRAMING, ...LEGACY_COVER_SIZE };
   return (
-    <View style={[{ aspectRatio: COVER_ASPECT, width: '100%', overflow: 'hidden' }, style]} testID={testID}>
+    <View
+      style={[{ aspectRatio: COVER_ASPECT, width: '100%', overflow: 'hidden' }, style]}
+      testID={testID}
+    >
       <Pressable
         style={StyleSheet.absoluteFill}
         disabled={!onPress || !uri}
@@ -120,7 +123,10 @@ export function ProfileCover({
         accessibilityLabel={onPress && uri ? 'View the whole cover photo' : undefined}
       >
         {uri ? (
-          <Animated.View entering={FadeIn.duration(500)} style={[StyleSheet.absoluteFill, { backgroundColor: '#0b1220' }]}>
+          <Animated.View
+            entering={FadeIn.duration(500)}
+            style={[StyleSheet.absoluteFill, { backgroundColor: '#0b1220' }]}
+          >
             <FramedImage uri={uri} framing={f} size={f} />
           </Animated.View>
         ) : (
@@ -159,13 +165,26 @@ export function ImageViewer({
   const insets = useSafeAreaInsets();
   const [ratio, setRatio] = useState(1.6);
   useEffect(() => {
-    if (uri && !round) Image.getSize(uri, (w, h) => h && setRatio(w / h), () => undefined);
+    if (uri && !round)
+      Image.getSize(
+        uri,
+        (w, h) => h && setRatio(w / h),
+        () => undefined,
+      );
   }, [uri, round]);
   return (
     <Modal visible={!!uri} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.viewer} onPress={onClose} accessibilityLabel="Close" testID="image-viewer">
+      <Pressable
+        style={styles.viewer}
+        onPress={onClose}
+        accessibilityLabel="Close"
+        testID="image-viewer"
+      >
         {uri ? (
-          <Animated.View entering={FadeIn.duration(250)} style={{ width: '100%', alignItems: 'center' }}>
+          <Animated.View
+            entering={FadeIn.duration(250)}
+            style={{ width: '100%', alignItems: 'center' }}
+          >
             <Image
               source={{ uri }}
               resizeMode={round ? 'cover' : 'contain'}

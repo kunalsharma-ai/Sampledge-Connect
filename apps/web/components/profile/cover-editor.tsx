@@ -250,7 +250,11 @@ export function useCoverFlow(me: {
       const r = await prepareCover(f);
       setState({ src: URL.createObjectURL(r.blob), size: r, blob: r.blob, initial: null });
     } catch (err) {
-      toast({ title: 'That picture can’t be used', description: (err as Error).message, tone: 'danger' });
+      toast({
+        title: 'That picture can’t be used',
+        description: (err as Error).message,
+        tone: 'danger',
+      });
     }
   };
   const close = () => {

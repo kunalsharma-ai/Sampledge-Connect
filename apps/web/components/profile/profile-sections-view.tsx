@@ -171,31 +171,31 @@ export function ProfileSectionsMain({ p }: { p: RichProfile }) {
                   {(e.company || e.title).trim().charAt(0).toUpperCase()}
                 </span>
                 <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 text-label font-semibold text-text">
-                  {e.title}
-                  {!e.end ? (
-                    <span className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success">
-                      Current
-                    </span>
+                  <p className="flex flex-wrap items-center gap-2 text-label font-semibold text-text">
+                    {e.title}
+                    {!e.end ? (
+                      <span className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success">
+                        Current
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="text-label font-normal text-text">
+                    {e.company}
+                    {e.employmentType ? ` · ${EMPLOYMENT_LABELS[e.employmentType]}` : ''}
+                  </p>
+                  <p className="text-meta text-text-muted">{experienceSpan(e)}</p>
+                  {e.location || e.workplace ? (
+                    <p className="text-meta text-text-muted">
+                      {[e.location, e.workplace ? WORKPLACE[e.workplace] : null]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
                   ) : null}
-                </p>
-                <p className="text-label font-normal text-text">
-                  {e.company}
-                  {e.employmentType ? ` · ${EMPLOYMENT_LABELS[e.employmentType]}` : ''}
-                </p>
-                <p className="text-meta text-text-muted">{experienceSpan(e)}</p>
-                {e.location || e.workplace ? (
-                  <p className="text-meta text-text-muted">
-                    {[e.location, e.workplace ? WORKPLACE[e.workplace] : null]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                ) : null}
-                {e.description ? (
-                  <p className="mt-1 whitespace-pre-wrap text-label font-normal text-text">
-                    {e.description}
-                  </p>
-                ) : null}
+                  {e.description ? (
+                    <p className="mt-1 whitespace-pre-wrap text-label font-normal text-text">
+                      {e.description}
+                    </p>
+                  ) : null}
                 </div>
               </motion.li>
             ))}
@@ -205,7 +205,12 @@ export function ProfileSectionsMain({ p }: { p: RichProfile }) {
         )}
       </Section>
 
-      <Section title="Education" tone="education" icon={<GraduationCap />} testId="profile-education">
+      <Section
+        title="Education"
+        tone="education"
+        icon={<GraduationCap />}
+        testId="profile-education"
+      >
         {hid('education') ? (
           <Private what="Education details" />
         ) : s.education.length ? (
@@ -219,23 +224,23 @@ export function ProfileSectionsMain({ p }: { p: RichProfile }) {
                   <GraduationCap className="size-5" />
                 </span>
                 <div className="min-w-0">
-                <p className="text-label font-semibold text-text">{e.school}</p>
-                <p className="text-label font-normal text-text">
-                  {[e.degree, e.field].filter(Boolean).join(', ')}
-                </p>
-                <p className="text-meta text-text-muted">
-                  {[
-                    e.startYear || e.endYear
-                      ? `${e.startYear ?? ''}${e.startYear && e.endYear ? ' – ' : ''}${e.endYear ?? ''}`
-                      : null,
-                    e.grade ? `Grade: ${e.grade}` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-                {e.activities ? (
-                  <p className="text-meta text-text-muted">Activities: {e.activities}</p>
-                ) : null}
+                  <p className="text-label font-semibold text-text">{e.school}</p>
+                  <p className="text-label font-normal text-text">
+                    {[e.degree, e.field].filter(Boolean).join(', ')}
+                  </p>
+                  <p className="text-meta text-text-muted">
+                    {[
+                      e.startYear || e.endYear
+                        ? `${e.startYear ?? ''}${e.startYear && e.endYear ? ' – ' : ''}${e.endYear ?? ''}`
+                        : null,
+                      e.grade ? `Grade: ${e.grade}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                  {e.activities ? (
+                    <p className="text-meta text-text-muted">Activities: {e.activities}</p>
+                  ) : null}
                 </div>
               </li>
             ))}
@@ -316,7 +321,12 @@ export function ProfileSectionsSide({ p }: { p: RichProfile }) {
           initial={{ opacity: 0, scale: 0.8 }}
           whileInView={{ opacity: 1, scale: 1 }}
           viewport={{ once: true }}
-          transition={{ delay: Math.min(i, 20) * 0.025, type: 'spring', stiffness: 380, damping: 22 }}
+          transition={{
+            delay: Math.min(i, 20) * 0.025,
+            type: 'spring',
+            stiffness: 380,
+            damping: 22,
+          }}
           whileHover={{ y: -2 }}
           className="rounded-full border border-border bg-surface-raised px-3 py-1 text-meta font-medium text-text shadow-sm"
         >

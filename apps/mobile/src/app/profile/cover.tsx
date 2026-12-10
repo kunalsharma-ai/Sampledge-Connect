@@ -113,7 +113,11 @@ export default function CoverFramer() {
                   },
                 ]}
               >
-                <Ionicons name={fit === 'cover' ? 'expand' : 'contract'} size={18} color={c.accent} />
+                <Ionicons
+                  name={fit === 'cover' ? 'expand' : 'contract'}
+                  size={18}
+                  color={c.accent}
+                />
                 <Text variant="label">{COVER_FIT_LABELS[fit].label}</Text>
                 <Text variant="meta" tone="muted">
                   {COVER_FIT_LABELS[fit].hint}
@@ -157,7 +161,12 @@ export default function CoverFramer() {
           </Text>
         ) : null}
         <View style={{ flexDirection: 'row', gap: space.sm }}>
-          <Button title="Reset" kind="quiet" icon="refresh" onPress={() => setF(DEFAULT_COVER_FRAMING)} />
+          <Button
+            title="Reset"
+            kind="quiet"
+            icon="refresh"
+            onPress={() => setF(DEFAULT_COVER_FRAMING)}
+          />
           <Button
             title="Save cover"
             icon="checkmark"

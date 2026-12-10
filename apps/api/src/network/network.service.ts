@@ -1217,7 +1217,10 @@ export class NetworkService {
                 { sort: { createdAt: -1 }, limit: 5000 },
               )
               .toArray()
-          ).map((f) => ({ id: kind === 'followers' ? f.followerId : f.targetId, since: f.createdAt }));
+          ).map((f) => ({
+            id: kind === 'followers' ? f.followerId : f.targetId,
+            since: f.createdAt,
+          }));
     const hidden = await this.hiddenFor(ctx.userId);
     const since = new Map(rows.map((r) => [r.id, r.since]));
     let profiles = await net.network_profiles
