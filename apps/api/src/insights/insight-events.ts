@@ -132,3 +132,69 @@ export const statusReply = (
   subjectId: s._id,
   key: `srep:${s._id}:${fromId}:${replyKey}`,
 });
+
+/**
+ * A like or emoji reaction on a status changed from `before` to `after` (a label such as
+ * 'like' or the emoji, null for none): -1 for what was taken back, +1 for what was added.
+ */
+export const statusReactionChange = (
+  s: { _id: string; authorId: string },
+  actorId: string,
+  before: string | null,
+  after: string | null,
+): InsightEventInput[] => {
+  if (before === after || actorId === s.authorId) return [];
+  const t = Date.now();
+  const base = {
+    kind: 'status.reaction' as const,
+    ownerId: s.authorId,
+    actorId,
+    subjectType: 'status' as const,
+    subjectId: s._id,
+  };
+  const out: InsightEventInput[] = [];
+  if (before)
+    out.push({
+      ...base,
+      value: -1,
+      meta: { reaction: before },
+      key: `sreact-:${s._id}:${actorId}:${before}:${t}`,
+    });
+  if (after)
+    out.push({
+      ...base,
+      value: 1,
+      meta: { reaction: after },
+      key: `sreact+:${s._id}:${actorId}:${after}:${t}`,
+    });
+  return out;
+};
+
+export const statusComment = (
+  s: { _id: string; authorId: string },
+  actorId: string,
+  commentId: string,
+): InsightEventInput => ({
+  kind: 'status.comment',
+  ownerId: s.authorId,
+  actorId,
+  subjectType: 'status',
+  subjectId: s._id,
+  key: `scomment:${commentId}`,
+});
+
+export const statusShare = (
+  s: { _id: string; authorId: string },
+  actorId: string,
+  clientActionId: string,
+  sent: number,
+): InsightEventInput => ({
+  kind: 'status.share',
+  ownerId: s.authorId,
+  actorId,
+  subjectType: 'status',
+  subjectId: s._id,
+  value: sent,
+  meta: { network: 'dm' },
+  key: `sshare:${s._id}:${actorId}:${clientActionId}`,
+});

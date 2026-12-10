@@ -211,6 +211,41 @@ describe('Analytics & Insights', () => {
     expect(other.status).toBe(404);
   });
 
+  it('counts status likes, reactions, comments and shares once, undoing take-backs', async () => {
+    const before = (await dash(ana)).totals;
+    const sid = statusId;
+    const T = { token: ben.accessToken };
+    await api(h, 'PUT', `/v1/network/statuses/${sid}/like`, T);
+    await api(h, 'PUT', `/v1/network/statuses/${sid}/like`, T); // repeat: no change
+    await api(h, 'DELETE', `/v1/network/statuses/${sid}/like`, T);
+    await api(h, 'PUT', `/v1/network/statuses/${sid}/like`, T);
+    await api(h, 'PUT', `/v1/network/statuses/${sid}/reaction`, { ...T, body: { emoji: '🔥' } });
+    await api(h, 'PUT', `/v1/network/statuses/${sid}/reaction`, { ...T, body: { emoji: '🎉' } });
+    const cid = uuidv7();
+    for (let i = 0; i < 2; i++)
+      await api(h, 'POST', `/v1/network/statuses/${sid}/comments`, {
+        ...T,
+        body: { clientCommentId: cid, text: 'Well done' },
+      });
+    // The author answering on their own status is not an engagement.
+    await api(h, 'POST', `/v1/network/statuses/${sid}/comments`, {
+      token: ana.accessToken,
+      body: { clientCommentId: uuidv7(), text: 'Thanks' },
+    });
+    const share = await api<{ sent: string[] }>(h, 'POST', `/v1/network/statuses/${sid}/share`, {
+      ...T,
+      body: { clientActionId: uuidv7(), userIds: [ana.user.userId] },
+    });
+    expect(share.status).toBeLessThan(300);
+    await new Promise((r) => setTimeout(r, 300));
+    const d = await dash(ana);
+    expect(d.totals.reactions - before.reactions).toBe(2); // one like + one emoji
+    expect(d.totals.comments - before.comments).toBe(1);
+    expect(d.totals.shares - before.shares).toBe(share.body.sent.length);
+    expect(d.reactionTypes.find((r) => r.key === '🔥')?.count ?? 0).toBe(0);
+    expect(d.reactionTypes.find((r) => r.key === '🎉')?.count).toBe(1);
+  });
+
   it('accepts client events once, only for things the person can see', async () => {
     const id1 = uuidv7();
     const ev = (clientEventId: string, extra: object = {}) => ({
