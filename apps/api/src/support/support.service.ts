@@ -17,6 +17,7 @@ import type { SupportQueryDoc } from '../database/documents.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { NetworkTenant } from '../network/network-tenant.js';
 
 const LIST_LIMIT = 200;
 const isAdmin = (ctx: TenantContext) => ctx.role === 'owner' || ctx.role === 'admin';
@@ -35,6 +36,7 @@ export class SupportService {
     private readonly realtime: RealtimePublisher,
     private readonly platformAdmins: PlatformAdmins,
     private readonly notifications: NotificationsService,
+    private readonly network: NetworkTenant,
   ) {}
 
   // ---------------------------------------------------------------- the person asking
@@ -52,7 +54,8 @@ export class SupportService {
         body: b.body,
         topic: b.topic,
         featureId: b.featureId ?? null,
-        route: b.route,
+        // SampConnect Network has no organization admins: questions go to SampConnect support.
+        route: (await this.network.isNetwork(ctx.tenantId)) ? 'platform' : b.route,
         status: 'open',
         replies: [],
         createdAt: now,

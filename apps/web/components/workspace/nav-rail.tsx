@@ -23,6 +23,7 @@ export function NavRail({
   notificationCount = 0,
   onSignOut,
   modules: override,
+  inNetwork = false,
   spaceSwitcher,
   networkBadge = 0,
   missedCalls = 0,
@@ -42,6 +43,8 @@ export function NavRail({
   onSignOut: () => void;
   /** SampConnect Network shows its own module list. */
   modules?: ModuleDef[];
+  /** Showing SampConnect Network (its subtitle), not the organization. */
+  inNetwork?: boolean;
   /** Work ⇄ Network switcher under the header. */
   spaceSwitcher?: React.ReactNode;
   /** Requests waiting in the network (shown on its entry). */
@@ -69,7 +72,7 @@ export function NavRail({
           <div className="min-w-0">
             <p className="truncate text-label text-text">{tenantName}</p>
             <p className="text-meta text-text-subtle">
-              {override ? t('Across organizations') : t('Workspace')}
+              {inNetwork ? t('Across organizations') : t('Workspace')}
             </p>
           </div>
         ) : null}
