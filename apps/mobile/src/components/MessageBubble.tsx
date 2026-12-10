@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  findLinks,
   forwardedOf,
   greetingOf,
   parseFormatting,
@@ -29,6 +30,8 @@ import { AttachmentList } from './Attachments';
 import { PollCard } from './PollCard';
 import { STATUS_LABEL, StatusIcon } from './StatusIcon';
 import { Text } from './Text';
+import { PersonAvatar } from './Avatar';
+import { LinkPreviewCard, LinkedText } from './LinkPreview';
 import { WorkCard } from './WorkRows';
 
 export interface ReplyPreview {
@@ -57,6 +60,8 @@ interface Props {
   onToggleReaction: (message: LocalMessage, emoji: string) => void;
   /** Names for the accessibility label of reaction chips. */
   nameOf: (userId: string) => string;
+  /** Tapping the sender's photo or name opens their profile card. */
+  onPressSender?: (userId: string) => void;
 }
 
 const time = (iso: string) =>
@@ -76,6 +81,7 @@ function MessageBubbleImpl({
   onPressReply,
   onToggleReaction,
   nameOf,
+  onPressSender,
 }: Props) {
   const { theme, motion, prefs } = useTheme();
   const halo = useChatHalo();
@@ -108,9 +114,19 @@ function MessageBubbleImpl({
       ]}
     >
       {showSender && !own ? (
-        <Text variant="label" tone="muted" style={[styles.sender, halo]}>
-          {senderName}
-        </Text>
+        <Pressable
+          onPress={m.senderId && onPressSender ? () => onPressSender(m.senderId!) : undefined}
+          disabled={!m.senderId || !onPressSender}
+          accessibilityRole="button"
+          accessibilityLabel={`${senderName}, open profile`}
+          testID="message-sender"
+          style={[styles.senderRow, styles.sender]}
+        >
+          <PersonAvatar userId={m.senderId} name={senderName} size={20} presence={false} />
+          <Text variant="label" tone="muted" style={halo}>
+            {senderName}
+          </Text>
+        </Pressable>
       ) : null}
       <Pressable
         onLongPress={() => onOpenActions(m)}
@@ -243,15 +259,22 @@ function MessageBubbleImpl({
                             ...(f.italic ? { fontStyle: 'italic' as const } : null),
                           }}
                         >
-                          {f.text}
+                          <LinkedText text={f.text} color={own ? textColor : c.accent} />
                         </RNText>
                       ) : (
-                        f.text
+                        <LinkedText
+                          key={`${i}-${j}`}
+                          text={f.text}
+                          color={own ? textColor : c.accent}
+                        />
                       ),
                     )
                   ),
                 )}
           </Text>
+        ) : null}
+        {!deleted && m.messageId && findLinks(m.text)[0] ? (
+          <LinkPreviewCard url={findLinks(m.text)[0]!} own={own} />
         ) : null}
         <View style={styles.meta}>
           {m.pinned && !deleted ? (
@@ -277,6 +300,15 @@ function MessageBubbleImpl({
             <Text variant="meta" style={{ color: textColor, opacity: 0.7 }}>
               {m.pendingOp === 'edit' ? 'saving edit' : 'edited'}
             </Text>
+          ) : null}
+          {typeof m.metadata?.expiresAt === 'string' && !deleted ? (
+            <Ionicons
+              name="timer-outline"
+              size={12}
+              color={alpha(textColor, 0.7)}
+              accessibilityLabel="Disappearing message"
+              testID="expires-mark"
+            />
           ) : null}
           <Text variant="meta" style={{ color: textColor, opacity: 0.7 }}>
             {time(m.createdAt)}
@@ -355,7 +387,11 @@ function SystemEvent({ message: m, animate }: { message: LocalMessage; animate: 
         : 'call'
       : meeting
         ? 'calendar'
-        : 'information-circle-outline';
+        : m.metadata?.disappearing
+          ? 'timer-outline'
+          : m.metadata?.sharedTheme
+            ? 'color-palette-outline'
+            : 'information-circle-outline';
   const label = systemText(m.text, m.metadata);
   const minutesCallId =
     mins && !mins.deleted ? mins.callId : call?.status === 'ended' ? call.callId : undefined;
@@ -478,6 +514,7 @@ function bubbleShape(
 }
 
 const styles = StyleSheet.create({
+  senderRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   fwdHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   systemFiles: { marginTop: 6, alignItems: 'center' },
   minutesCard: {

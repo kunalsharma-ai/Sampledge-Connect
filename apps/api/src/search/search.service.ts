@@ -1,3 +1,4 @@
+import { hiddenFor, isDue } from '../messages/visibility.js';
 import { Injectable } from '@nestjs/common';
 import type { Filter } from 'mongodb';
 import {
@@ -143,10 +144,14 @@ export class SearchService {
           replyToMessageId: 1,
           attachments: 1,
           poll: 1,
+          metadata: 1,
         },
       })
       .toArray();
-    const { rows: kept, more } = this.slice(rows, page);
+    const { rows: sliced, more } = this.slice(rows, page);
+    // Deleted for me, in a chat I deleted, or past its disappearing time: not found.
+    const hidden = await hiddenFor(this.db.for(ctx.tenantId), ctx.userId, sliced);
+    const kept = sliced.filter((m) => !hidden.has(m._id) && !isDue(m));
     return {
       more,
       items: kept.map((m) => {

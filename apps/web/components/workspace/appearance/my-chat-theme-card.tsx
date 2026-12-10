@@ -4,14 +4,21 @@ import type * as React from 'react';
 import {
   CHAT_THEMES,
   isMyChatTheme,
+  isSharedChatThemeChoice,
   myChatTheme,
   type ChatThemeChoice,
+  type SharedChatTheme,
 } from '@sampledge/contracts';
 import { Button } from '@sampledge/ui';
 import { useChatLook, useChatTheme } from '@/lib/chat-theme';
 import { ChatSurface } from './controls';
 
-function themeName(choice: ChatThemeChoice, t: ReturnType<typeof useChatTheme>) {
+function themeName(
+  choice: ChatThemeChoice,
+  t: ReturnType<typeof useChatTheme>,
+  shared?: SharedChatTheme | null,
+) {
+  if (shared && isSharedChatThemeChoice(choice)) return shared.name;
   if (isMyChatTheme(choice)) return myChatTheme(t.mine, choice)?.name ?? 'Your theme';
   return CHAT_THEMES.find((x) => x.id === choice)?.name ?? 'App theme';
 }
@@ -19,15 +26,18 @@ function themeName(choice: ChatThemeChoice, t: ReturnType<typeof useChatTheme>) 
 /** "My chat theme" in a conversation's details: personal, never changes anyone else's view. */
 export function MyChatThemeCard({
   conversationId,
+  shared,
   onOpen,
   Icon,
 }: {
   conversationId: string;
+  /** The chat's theme for everyone, if someone shared one. */
+  shared?: SharedChatTheme | null;
   onOpen: () => void;
   Icon: React.ComponentType<{ className?: string }>;
 }) {
   const t = useChatTheme();
-  const look = useChatLook(conversationId);
+  const look = useChatLook(conversationId, shared);
   const own = t.perChat[conversationId] ?? null;
   return (
     <section className="rounded-xl border border-border p-3" data-testid="my-chat-theme">
@@ -41,7 +51,9 @@ export function MyChatThemeCard({
           <p className="text-meta text-text-muted">
             {own
               ? `${themeName(own, t)}, just for this chat. Only you see it.`
-              : `${themeName(t.effective, t)} (your theme for all chats). Only you see it.`}
+              : isSharedChatThemeChoice(look.choice)
+                ? `${themeName(look.choice, t, shared)}, shared with everyone in this chat.`
+                : `${themeName(t.effective, t)} (your theme for all chats). Only you see it.`}
           </p>
         </div>
       </div>
@@ -57,7 +69,7 @@ export function MyChatThemeCard({
             onClick={() => t.chooseForChat(conversationId, null)}
             data-testid="reset-my-chat-theme"
           >
-            Use my all-chats theme
+            {shared ? 'Use the shared theme' : 'Use my all-chats theme'}
           </Button>
         ) : null}
       </div>

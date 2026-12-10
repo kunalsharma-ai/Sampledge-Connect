@@ -278,6 +278,18 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
       ALTER TABLE conversations ADD COLUMN created_by TEXT;
     `);
   },
+  // v19: Delete chat (for me) and disappearing messages (docs/messaging.md).
+  async (tx) => {
+    await tx.exec(`
+      ALTER TABLE conversations ADD COLUMN my_cleared_through INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE conversations ADD COLUMN my_deleted_at TEXT;
+      ALTER TABLE conversations ADD COLUMN disappearing_seconds INTEGER;
+    `);
+  },
+  // v20: a chat theme shared with everyone in the chat ("Apply for both", docs/chat-themes.md).
+  async (tx) => {
+    await tx.exec(`ALTER TABLE conversations ADD COLUMN shared_theme TEXT;`);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

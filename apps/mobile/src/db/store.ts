@@ -20,6 +20,9 @@ import {
   type Reaction,
   type RecordingKind,
   type Receipt,
+  shouldDropLocally,
+  SharedChatThemeSchema,
+  type SharedChatTheme,
 } from '@sampledge/contracts';
 import { Emitter } from '../lib/emitter';
 import { systemText } from '../lib/systemMessages';
@@ -210,7 +213,8 @@ export function overlayReactions(
   return out.filter((r) => r.count > 0);
 }
 
-export type MessageOpKind = 'edit' | 'delete';
+/** `hide` = Delete for me (only this person's devices). */
+export type MessageOpKind = 'edit' | 'delete' | 'hide';
 
 export interface MessageOp {
   clientId: string;
@@ -253,6 +257,12 @@ export interface LocalConversation {
   myArchived: boolean;
   /** One of your Favourites (includes a change not yet sent). */
   myFavourite: boolean;
+  /** Delete chat (for me): hidden from my list until a newer message arrives. */
+  myDeleted?: boolean;
+  /** Disappearing messages timer in seconds, or null when off. */
+  disappearingSeconds?: number | null;
+  /** A theme someone applied for everyone in this chat. */
+  sharedTheme?: SharedChatTheme | null;
   /** Who created it ("groups you created" count). */
   createdBy?: string | null;
 }
@@ -769,11 +779,44 @@ export class LocalStore {
   }
 
   /** Deletes a message. An unsent one is simply discarded; a sent one is deleted for everyone. */
-  async enqueueDelete(clientId: string): Promise<void> {
+  async enqueueDelete(clientId: string, scope: 'me' | 'everyone' = 'everyone'): Promise<void> {
     const msg = await this.getMessage(clientId);
     if (!msg) return;
     if (!msg.messageId) return this.discardUnsent(clientId);
-    await this.enqueueOp(clientId, 'delete', null, []);
+    await this.enqueueOp(clientId, scope === 'me' ? 'hide' : 'delete', null, []);
+  }
+
+  /**
+   * Undo a delete that hasn't reached the server yet. Returns false when it already went (then
+   * Undo has to ask the server).
+   */
+  async cancelPendingDelete(clientId: string): Promise<boolean> {
+    let cancelled = false;
+    let conversationId: string | null = null;
+    await this.db.transaction(async (tx) => {
+      const row = await tx.get<{
+        kind: MessageOpKind;
+        attempts: number;
+        conversation_id: string;
+        prev_text: string;
+        prev_mentions: string;
+      }>(
+        'SELECT kind, attempts, conversation_id, prev_text, prev_mentions FROM message_ops WHERE client_id = ?',
+        [clientId],
+      );
+      if (!row || (row.kind !== 'delete' && row.kind !== 'hide') || row.attempts > 0) return;
+      await tx.run('DELETE FROM message_ops WHERE client_id = ?', [clientId]);
+      if (row.kind === 'delete')
+        await tx.run(
+          'UPDATE messages SET text = ?, mentions = ?, deleted_at = NULL WHERE client_id = ?',
+          [row.prev_text, row.prev_mentions, clientId],
+        );
+      cancelled = true;
+      conversationId = row.conversation_id;
+    });
+    if (conversationId) this.events.emit('messages', { conversationId });
+    this.events.emit('outbox', undefined);
+    return cancelled;
   }
 
   private async enqueueOp(
@@ -786,7 +829,7 @@ export class LocalStore {
       clientId,
     ]);
     if (!row?.message_id) throw new Error('This message has not been sent yet');
-    if (row.deleted_at) throw new Error('This message was deleted');
+    if (row.deleted_at && kind !== 'hide') throw new Error('This message was deleted');
     if (kind === 'edit' && row.sender_id !== this.selfId)
       throw new Error('You can only edit your own messages');
     const nowIso = new Date(this.now()).toISOString();
@@ -826,6 +869,7 @@ export class LocalStore {
     );
     if (!op) return;
     const when = at ?? new Date(this.now()).toISOString();
+    if (op.kind === 'hide') return; // listMessages leaves it out while it's on its way
     if (op.kind === 'delete') {
       await tx.run(
         "UPDATE messages SET text = '', mentions = '[]', deleted_at = COALESCE(deleted_at, ?) WHERE client_id = ?",
@@ -897,6 +941,13 @@ export class LocalStore {
       ]);
       if (!row) return;
       await tx.run('DELETE FROM message_ops WHERE client_id = ?', [op.clientId]);
+      if (op.kind === 'hide') {
+        await tx.run('UPDATE messages SET error = ? WHERE client_id = ?', [
+          `Delete not saved: ${reason}`,
+          op.clientId,
+        ]);
+        return;
+      }
       await tx.run(
         'UPDATE messages SET text = ?, mentions = ?, edited_at = ?, deleted_at = NULL, error = ? WHERE client_id = ?',
         [
@@ -1192,6 +1243,12 @@ export class LocalStore {
       [m.clientMessageId],
     );
     if (existing?.change_seq != null && existing.change_seq >= m.changeSequence) return; // stale or replayed
+    // Deleted for me, or a disappearing message whose time is up: keep nothing on this device.
+    if (shouldDropLocally(m, this.now())) {
+      await tx.run('DELETE FROM messages WHERE client_id = ?', [m.clientMessageId]);
+      await tx.run('DELETE FROM outbox WHERE client_id = ?', [m.clientMessageId]);
+      return;
+    }
     // Keep a receipt-derived status (delivered/read) we already computed; otherwise it is now `sent`.
     const status: MessageStatus =
       existing && CONFIRMED.has(existing.status) ? existing.status : 'sent';
@@ -1256,18 +1313,38 @@ export class LocalStore {
   /** Upserts the authoritative conversation list from sync or a socket event. Never moves the cursor. */
   async upsertConversations(conversations: readonly Conversation[]): Promise<void> {
     if (conversations.length === 0) return;
+    const touched: string[] = [];
     await this.db.transaction(async (tx) => {
       for (const c of conversations) {
+        // Delete chat (for me): drop history up to the mark; a restore (mark goes back) re-downloads.
+        const prev = await tx.get<{ my_cleared_through: number }>(
+          'SELECT my_cleared_through FROM conversations WHERE conversation_id = ?',
+          [c.conversationId],
+        );
+        const cleared = c.myClearedThrough ?? 0;
+        if (prev && cleared > prev.my_cleared_through) {
+          await tx.run(
+            `DELETE FROM messages WHERE conversation_id = ? AND server_seq IS NOT NULL AND server_seq <= ?`,
+            [c.conversationId, cleared],
+          );
+          touched.push(c.conversationId);
+        } else if (prev && cleared < prev.my_cleared_through) {
+          await tx.run('UPDATE conversations SET cursor = 0 WHERE conversation_id = ?', [
+            c.conversationId,
+          ]);
+        }
         await tx.run(
-          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only, my_archived_at, my_favourite_at, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only, my_archived_at, my_favourite_at, created_by, my_cleared_through, my_deleted_at, disappearing_seconds, shared_theme)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(conversation_id) DO UPDATE SET
              kind = excluded.kind, name = excluded.name, topic = excluded.topic, member_ids = excluded.member_ids,
              archived_at = excluded.archived_at, my_role = excluded.my_role, notify_level = excluded.notify_level,
              posting_policy = excluded.posting_policy, allow_forwarding = excluded.allow_forwarding,
              background = excluded.background, my_read_only = excluded.my_read_only,
              my_archived_at = excluded.my_archived_at, my_favourite_at = excluded.my_favourite_at,
-             created_by = excluded.created_by,
+             created_by = excluded.created_by, my_cleared_through = excluded.my_cleared_through,
+             my_deleted_at = excluded.my_deleted_at, disappearing_seconds = excluded.disappearing_seconds,
+             shared_theme = excluded.shared_theme,
              last_change_seq = MAX(conversations.last_change_seq, excluded.last_change_seq),
              last_message_at = COALESCE(MAX(conversations.last_message_at, excluded.last_message_at), excluded.last_message_at, conversations.last_message_at)`,
           [
@@ -1288,10 +1365,15 @@ export class LocalStore {
             c.myArchivedAt ?? null,
             c.myFavouriteAt ?? null,
             c.createdBy ?? null,
+            c.myClearedThrough ?? 0,
+            c.myDeletedAt ?? null,
+            c.disappearingSeconds ?? null,
+            c.sharedTheme ? JSON.stringify(c.sharedTheme) : null,
           ],
         );
       }
     });
+    for (const id of touched) this.events.emit('messages', { conversationId: id });
     this.events.emit('conversations', undefined);
   }
 
@@ -1442,11 +1524,12 @@ export class LocalStore {
   async listMessages(conversationId: string, limit = 200): Promise<LocalMessage[]> {
     const rows = await this.db.all<MessageRow>(
       `SELECT * FROM (
-         ${MESSAGE_SELECT} WHERE m.conversation_id = ?
+         ${MESSAGE_SELECT} WHERE m.conversation_id = ? AND (o.kind IS NULL OR o.kind != 'hide')
+           AND NOT (json_extract(m.metadata, '$.expiresAt') IS NOT NULL AND json_extract(m.metadata, '$.expiresAt') <= ?)
          ORDER BY m.server_seq IS NULL DESC, m.server_seq DESC, m.created_at DESC, m.client_id DESC
          LIMIT ?
        ) ORDER BY server_seq IS NULL, server_seq, created_at, client_id`,
-      [conversationId, limit],
+      [conversationId, new Date(this.now()).toISOString(), limit],
     );
     return this.hydrate(rows);
   }
@@ -1477,6 +1560,9 @@ export class LocalStore {
       my_favourite_at: string | null;
       pending_favourite: number | null;
       created_by: string | null;
+      my_deleted_at: string | null;
+      disappearing_seconds: number | null;
+      shared_theme: string | null;
     }>(
       `SELECT c.*,
          CASE WHEN c.kind = 'channel_public' AND c.my_role IS NULL THEN 0 ELSE
@@ -1510,6 +1596,9 @@ export class LocalStore {
       myArchived: r.pending_archive != null ? r.pending_archive === 1 : !!r.my_archived_at,
       myFavourite: r.pending_favourite != null ? r.pending_favourite === 1 : !!r.my_favourite_at,
       createdBy: r.created_by,
+      myDeleted: !!r.my_deleted_at,
+      disappearingSeconds: r.disappearing_seconds ?? null,
+      sharedTheme: parseSharedTheme(r.shared_theme),
     }));
   }
 
@@ -2269,6 +2358,16 @@ function parseBackground(json: string | null): ConversationBackground | null {
   if (!json) return null;
   try {
     return JSON.parse(json) as ConversationBackground;
+  } catch {
+    return null;
+  }
+}
+
+function parseSharedTheme(raw: string | null | undefined): SharedChatTheme | null {
+  if (!raw) return null;
+  try {
+    const r = SharedChatThemeSchema.safeParse(JSON.parse(raw));
+    return r.success ? r.data : null;
   } catch {
     return null;
   }

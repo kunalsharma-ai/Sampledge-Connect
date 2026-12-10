@@ -13,6 +13,7 @@ import {
   type ChatThemePolicy,
   type ChatThemeState,
   type CustomChatTheme,
+  shareableChatTheme,
 } from '@sampledge/contracts';
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -22,6 +23,7 @@ import { Button } from '../../components/Button';
 import { PhotoBackdrop } from '../../components/ChatBackdrop';
 import { ChatPreview, ColorRow, LookTile } from '../../components/ChatThemeBits';
 import { Glass } from '../../components/Glass';
+import { OptionSheet } from '../../components/MessageLifecycle';
 import { Screen } from '../../components/Screen';
 import { Slider } from '../../components/Slider';
 import { Text } from '../../components/Text';
@@ -132,6 +134,7 @@ export default function ChatThemeScreen() {
   const [candidate, setCandidate] = useState<ChatThemeChoice | null>(null);
   const [draft, setDraft] = useState<CustomChatTheme | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [asking, setAsking] = useState(false);
   const { conversations } = useConversations();
   const nameOf = usePeople();
   const titleOf = (id: string) => {
@@ -177,7 +180,16 @@ export default function ChatThemeScreen() {
   const isFav = favourites.includes(selected as ChatThemeChoice);
   const say = (ok: boolean, text: string) => setNote({ ok, text });
 
-  const apply = async () => {
+  const scopeConv = scope ? conversations.find((x) => x.conversationId === scope) : undefined;
+  const canShare =
+    !!scopeConv &&
+    (scopeConv.kind === 'dm' || scopeConv.myRole === 'owner' || scopeConv.myRole === 'moderator');
+  const apply = async (how?: 'me' | 'both') => {
+    // One chat: ask whether it is just for me or for everyone in it.
+    if (scope && !how) {
+      setAsking(true);
+      return;
+    }
     setNote(null);
     let choice = candidate ?? inUse;
     if (draft) {
@@ -185,6 +197,24 @@ export default function ChatThemeScreen() {
       await engine.changeChatTheme({ op: 'saveMine', theme: saved });
       choice = `my:${saved.id}` as ChatThemeChoice;
       setDraft(null);
+    }
+    if (scope && how === 'both') {
+      const def = shareableChatTheme(choice, [...(draft ? [draft] : []), ...mine]);
+      if (!def) return say(false, 'This theme can’t be shared.');
+      try {
+        await engine.setSharedTheme(scope, def);
+      } catch (e) {
+        return say(false, (e as Error).message);
+      }
+      if (state.perChat?.[scope])
+        await engine.changeChatTheme({ op: 'chat', conversationId: scope, themeId: null });
+      setCandidate(null);
+      return say(
+        true,
+        scopeConv?.kind === 'dm'
+          ? `Theme shared with ${titleOf(scope)}. They see it on all their devices and got a notice.`
+          : `Theme set for everyone in ${titleOf(scope)}. They got a notice.`,
+      );
     }
     if (scope) await engine.changeChatTheme({ op: 'chat', conversationId: scope, themeId: choice });
     else
@@ -236,6 +266,39 @@ export default function ChatThemeScreen() {
   return (
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: scope ? 'Chat theme for this chat' : 'Chat themes' }} />
+      <OptionSheet
+        visible={asking}
+        title={scope ? `Share this theme with ${titleOf(scope)}?` : ''}
+        detail="Would you like to share this chat theme with the other participant?"
+        onClose={() => setAsking(false)}
+        options={[
+          {
+            key: 'me',
+            icon: 'person-outline',
+            label: 'Apply only for me',
+            detail: 'Only you see it. Nobody is told.',
+            testID: 'apply-only-me',
+            onPress: () => {
+              setAsking(false);
+              void apply('me');
+            },
+          },
+          {
+            key: 'both',
+            icon: 'people-outline',
+            label: scopeConv && scopeConv.kind !== 'dm' ? 'Apply for everyone' : 'Apply for both',
+            detail: !canShare
+              ? 'Only group admins can change the theme for everyone.'
+              : 'They see it on all their devices and get a notice. Anyone with their own theme for this chat keeps it.',
+            disabled: !canShare,
+            testID: 'apply-for-both',
+            onPress: () => {
+              setAsking(false);
+              void apply('both');
+            },
+          },
+        ]}
+      />
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 96 }}>
         <Glass>
           <View style={{ padding: space.md, gap: space.sm }}>

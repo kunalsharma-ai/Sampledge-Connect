@@ -30,6 +30,7 @@ import {
   LayoutGrid,
   CircleUserRound,
   QrCode,
+  SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -46,6 +47,7 @@ export type ModuleId =
   | 'tasks'
   | 'notifications'
   | 'saved'
+  | 'chat-management'
   | 'search'
   | 'ai'
   | 'analytics'
@@ -101,6 +103,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'notifications', label: 'Notifications', icon: Bell, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'saved', label: 'Saved', icon: Bookmark, built: true },
+  { id: 'chat-management', label: 'Chat management', icon: SlidersHorizontal, built: true },
   { id: 'search', label: 'Universal Search', icon: Search, built: true },
   { id: 'ai', label: 'AI Assistant', icon: Bot, built: true },
   { id: 'analytics', label: 'Analytics', icon: ChartNoAxesCombined, built: true },
@@ -129,6 +132,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'notifications', label: 'Notifications', icon: Bell, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'saved', label: 'Saved', icon: Bookmark, built: true },
+  { id: 'chat-management', label: 'Chat management', icon: SlidersHorizontal, built: true },
   { id: 'help', label: 'Help', icon: LifeBuoy, built: true },
   { id: 'settings', label: 'Settings', icon: Settings, built: true },
 ];

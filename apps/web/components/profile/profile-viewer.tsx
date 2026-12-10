@@ -7,10 +7,16 @@ import { useRichProfile } from '@/lib/profile';
 import { ProfileEditor } from './profile-editor';
 import { ProfilePage } from './profile-page';
 import { useProfileSafety } from './profile-safety';
+import { ProfilePreviewDialog } from './profile-preview';
 
 interface Viewer {
-  /** Open anyone's profile (your own opens with an Edit button). */
+  /** Open anyone's full profile (your own opens with an Edit button). */
   openProfile(userId: string): void;
+  /**
+   * The first-glance profile card (tapping a photo or name in chat): status, bio, counts and
+   * Message / Voice / Video / Share / Connect / Follow, with "View full profile".
+   */
+  previewProfile(userId: string): void;
   /** Open the profile editor (optionally on a tab). */
   editProfile(tab?: 'basics' | 'photos' | 'contact' | 'social' | 'privacy'): void;
 }
@@ -22,6 +28,7 @@ export function useProfileViewer(): Viewer {
   return (
     React.useContext(Ctx) ?? {
       openProfile: () => undefined,
+      previewProfile: () => undefined,
       editProfile: () => undefined,
     }
   );
@@ -30,17 +37,40 @@ export function useProfileViewer(): Viewer {
 export function ProfileViewerProvider({
   children,
   onMessage,
+  onCall,
 }: {
   children: React.ReactNode;
   onMessage?: (userId: string) => void;
+  /** Voice or video call with this person (opens or starts your chat with them first). */
+  onCall?: (userId: string, media: 'audio' | 'video') => void;
 }) {
   const [userId, setUserId] = React.useState<string | null>(null);
+  const [previewId, setPreviewId] = React.useState<string | null>(null);
+  const { session } = useAuth();
+  // The chat header (outside this provider) asks for a card with an event.
+  React.useEffect(() => {
+    const h = (e: Event) => setPreviewId((e as CustomEvent<string>).detail);
+    window.addEventListener('sc:preview-profile', h);
+    return () => window.removeEventListener('sc:preview-profile', h);
+  }, []);
+  // Shared profile links: /app?profile=<userId> opens that person's card.
+  React.useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get('profile');
+    if (id && /^[a-f0-9]{24}$/.test(id)) {
+      setPreviewId(id);
+      q.delete('profile');
+      const rest = q.toString();
+      window.history.replaceState(null, '', window.location.pathname + (rest ? `?${rest}` : ''));
+    }
+  }, []);
   const [edit, setEdit] = React.useState<{ tab: Parameters<Viewer['editProfile']>[0] } | null>(
     null,
   );
   const value = React.useMemo<Viewer>(
     () => ({
       openProfile: (id) => setUserId(id),
+      previewProfile: (id) => setPreviewId(id),
       editProfile: (tab) => setEdit({ tab }),
     }),
     [],
@@ -48,6 +78,14 @@ export function ProfileViewerProvider({
   return (
     <Ctx.Provider value={value}>
       {children}
+      <ProfilePreviewDialog
+        userId={previewId}
+        onClose={() => setPreviewId(null)}
+        onMessage={onMessage}
+        onCall={onCall}
+        onFullProfile={(id) => setUserId(id)}
+        onEdit={previewId === session?.user.userId ? () => setEdit({ tab: 'basics' }) : undefined}
+      />
       <ProfileSheet
         userId={userId}
         onClose={() => setUserId(null)}
@@ -140,7 +178,7 @@ export function ProfileButton({
   children: React.ReactNode;
   className?: string;
 }) {
-  const { openProfile } = useProfileViewer();
+  const { previewProfile } = useProfileViewer();
   if (!userId) return <>{children}</>;
   return (
     <button
@@ -149,7 +187,7 @@ export function ProfileButton({
         className ??
         'rounded-full transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
       }
-      onClick={() => openProfile(userId)}
+      onClick={() => previewProfile(userId)}
     >
       {children}
       <span className="sr-only">, open profile</span>

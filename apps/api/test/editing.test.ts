@@ -13,6 +13,7 @@ import {
   type TenantPermissionPolicy,
 } from '@sampledge/contracts';
 import { TenantDb } from '../src/database/tenant-db.js';
+import { MessageLifecycleService } from '../src/messages/message-lifecycle.service.js';
 import type { Approval, NetworkStatus, Project, Task } from '@sampledge/contracts';
 import {
   api,
@@ -102,11 +103,13 @@ describe('message edit history', () => {
     expect(act.body.items.some((i) => i.target?.id === m.messageId)).toBe(true);
   });
 
-  it('erases the history when the message is deleted', async () => {
+  it('erases the history when the message is deleted (once Undo is no longer possible)', async () => {
     const m = await send(ravi, 'draft numbers');
     await edit(ravi, m.messageId, 'final numbers');
     await as(ravi, 'DELETE', `/v1/messages/${m.messageId}`);
     expect((await as(owner, 'GET', `/v1/messages/${m.messageId}/edits`)).status).toBe(409);
+    // Kept only for the Undo seconds (docs/messaging.md), then dropped by the sweeper.
+    await h.app.get(MessageLifecycleService).sweep(new Date(Date.now() + 60_000));
     const left = await h.app
       .get(TenantDb)
       .for(acme.session.tenant.tenantId)
@@ -139,6 +142,9 @@ describe('editing rules', () => {
       allowEditing: false,
       editWindowMinutes: null,
       historyVisibleTo: 'everyone',
+      deleteWindowMinutes: null,
+      undoSeconds: 10,
+      recentlyDeletedDays: 30,
     });
     await live;
     sock.disconnect();

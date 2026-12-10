@@ -24,6 +24,21 @@ export const MessageEditingPolicySchema = z.object({
     .default(null),
   /** Who can open a message's earlier versions. */
   historyVisibleTo: z.enum(EDIT_HISTORY_AUDIENCES).default('everyone'),
+  /**
+   * Minutes after sending during which the sender can still "Delete for everyone".
+   * null = any time. Moderators can always remove messages. "Delete for me" has no limit.
+   */
+  deleteWindowMinutes: z
+    .number()
+    .int()
+    .min(1)
+    .max(30 * 24 * 60)
+    .nullable()
+    .default(null),
+  /** Seconds the Undo button stays after a delete (and a delete for everyone can be undone). */
+  undoSeconds: z.number().int().min(5).max(60).default(10),
+  /** Days things deleted "for me" (messages, chats) stay in Recently Deleted. */
+  recentlyDeletedDays: z.number().int().min(1).max(90).default(30),
 });
 export type MessageEditingPolicy = z.infer<typeof MessageEditingPolicySchema>;
 export type MessageEditingPolicyInput = z.input<typeof MessageEditingPolicySchema>;
@@ -32,7 +47,22 @@ export const DEFAULT_MESSAGE_EDITING_POLICY: MessageEditingPolicy = {
   allowEditing: true,
   editWindowMinutes: null,
   historyVisibleTo: 'everyone',
+  deleteWindowMinutes: null,
+  undoSeconds: 10,
+  recentlyDeletedDays: 30,
 };
+
+/** Why the sender can't delete this message for everyone now (moderators always can), or null. */
+export function deleteForEveryoneBlockedReason(
+  createdAt: string | Date,
+  policy: Pick<MessageEditingPolicy, 'deleteWindowMinutes'>,
+  now: number = Date.now(),
+): string | null {
+  const w = policy.deleteWindowMinutes;
+  if (w != null && now - new Date(createdAt).getTime() > w * 60_000)
+    return `Messages can only be deleted for everyone for ${editWindowLabel(w)} after sending. You can still delete it for yourself.`;
+  return null;
+}
 
 /** GET /v1/message-editing: the rules plus what they mean for the signed-in person. */
 export interface MessageEditingState {

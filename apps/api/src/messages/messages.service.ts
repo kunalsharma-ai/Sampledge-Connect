@@ -33,6 +33,7 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { withLock } from '../redis/lock.js';
 import { pollClosedAt, toMessage, toReceipt } from './message.mapper.js';
+import { hiddenFor, isDue } from './visibility.js';
 import { WebhooksService } from '../integrations/webhooks.service.js';
 import { MessageEditingService } from './message-editing.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -90,7 +91,11 @@ export class MessagesService {
     if (existing) return this.duplicateAck(ctx, existing, req.conversationId);
 
     await this.rateLimit.consume('message_send', `${ctx.tenantId}:${ctx.userId}`);
-    await this.conversations.authorize(ctx, req.conversationId, 'message.send');
+    const { conversation } = await this.conversations.authorize(
+      ctx,
+      req.conversationId,
+      'message.send',
+    );
     let replyParentSenderId: string | null = null;
     if (req.replyToMessageId) {
       const parent = await t.messages.findOne({
@@ -164,6 +169,7 @@ export class MessagesService {
             ...(req.composedAt ? { composedAt: req.composedAt } : {}),
             ...(forward ? { forwarded: forward.snapshot } : {}),
             ...(req.greeting ? { greeting: req.greeting } : {}),
+            ...expiresMeta(conversation.disappearingSeconds),
           },
         });
       });
@@ -191,6 +197,10 @@ export class MessagesService {
     void this.conversations
       .restoreOnNewMessage(ctx.tenantId, req.conversationId, ctx.userId)
       .catch((e) => this.log.warn(`archive restore failed for ${doc._id}: ${String(e)}`));
+    // Delete chat (for me): a new message brings the chat back, without the old history.
+    void this.conversations
+      .reviveDeletedChats(ctx.tenantId, req.conversationId)
+      .catch((e) => this.log.warn(`deleted chat revive failed for ${doc._id}: ${String(e)}`));
     try {
       await this.notifications.onMessageCreated(ctx.tenantId, doc, replyParentSenderId);
     } catch (e) {
@@ -497,11 +507,31 @@ export class MessagesService {
     return this.tombstone(tenantId, m, byUserId, true);
   }
 
-  private async tombstone(
+  /**
+   * Runs `fn` under the conversation lock with a fresh changeSequence (for changes made by
+   * other services, such as delete for me and restore, so cursor sync carries them).
+   */
+  async withNextSequence<T>(
+    tenantId: string,
+    conversationId: string,
+    fn: (seq: number) => Promise<T>,
+  ): Promise<T> {
+    return withLock(this.redis, this.lockKey(tenantId, conversationId), async () =>
+      fn(await this.nextSequence(tenantId, conversationId, false)),
+    );
+  }
+
+  /**
+   * Delete for everyone. With `keepHistory` the edit history stays until the Undo window ends
+   * (MessageLifecycleService drops it then); `expired` marks a disappearing message whose time
+   * is up, which apps remove entirely instead of showing "This message was deleted".
+   */
+  async tombstone(
     tenantId: string,
     m: MessageDoc,
     byUserId: string,
     moderated = false,
+    opts: { keepHistory?: boolean; expired?: boolean } = {},
   ): Promise<Message> {
     const t = this.db.for(tenantId);
     const updated = await withLock(
@@ -517,7 +547,11 @@ export class MessagesService {
               pinned: null,
               deletedAt: new Date(),
               changeSequence: seq,
-              metadata: { deletedBy: byUserId, ...(moderated ? { moderated: true } : {}) },
+              metadata: opts.expired
+                ? { expired: true, expiredAt: new Date().toISOString() }
+                : { deletedBy: byUserId, ...(moderated ? { moderated: true } : {}) },
+              // A disappearing message leaves nothing behind, not even file names.
+              ...(opts.expired ? { attachments: [], attachmentIds: [] } : {}),
             },
           },
           { returnDocument: 'after' },
@@ -526,7 +560,7 @@ export class MessagesService {
     );
     const dto = toMessage(updated!);
     this.realtime.toConversation(tenantId, m.conversationId, 'message:updated', dto);
-    await this.editing.forget(tenantId, m._id);
+    if (!opts.keepHistory) await this.editing.forget(tenantId, m._id);
     await this.notifications.onMessageDeleted(tenantId, m._id);
     return dto;
   }
@@ -596,7 +630,11 @@ export class MessagesService {
     const existing = await t.messages.findOne({ clientMessageId: req.clientMessageId });
     if (existing) return this.duplicateAck(ctx, existing, conversationId).message;
     await this.rateLimit.consume('message_send', `${ctx.tenantId}:${ctx.userId}`);
-    await this.conversations.authorize(ctx, conversationId, 'message.send');
+    const { conversation } = await this.conversations.authorize(
+      ctx,
+      conversationId,
+      'message.send',
+    );
     const closesAt = req.closesAt ? new Date(req.closesAt) : null;
     if (closesAt && closesAt.getTime() < Date.now() + 60_000)
       throw new AppError('VALIDATION_FAILED', 'The closing time must be at least a minute away');
@@ -619,7 +657,7 @@ export class MessagesService {
           createdAt: new Date(),
           editedAt: null,
           deletedAt: null,
-          metadata: {},
+          metadata: expiresMeta(conversation.disappearingSeconds),
           poll: {
             question: req.question,
             options: req.options.map((text, i) => ({ optionId: `o${i + 1}`, text })),
@@ -645,6 +683,9 @@ export class MessagesService {
     void this.conversations
       .restoreOnNewMessage(ctx.tenantId, conversationId, ctx.userId)
       .catch((e) => this.log.warn(`archive restore failed for ${doc._id}: ${String(e)}`));
+    void this.conversations
+      .reviveDeletedChats(ctx.tenantId, conversationId)
+      .catch((e) => this.log.warn(`deleted chat revive failed for ${doc._id}: ${String(e)}`));
     try {
       await this.notifications.onMessageCreated(ctx.tenantId, doc, null);
     } catch (e) {
@@ -898,7 +939,12 @@ export class MessagesService {
         { sort: { serverSequence: -1 }, limit: q.limit },
       )
       .toArray();
-    return docs.reverse().map(toMessage);
+    // Deleted for me and expired messages are left out (the page may come back shorter).
+    const hidden = await hiddenFor(this.db.for(ctx.tenantId), ctx.userId, docs);
+    return docs
+      .reverse()
+      .filter((d) => !hidden.has(d._id) && !isDue(d))
+      .map(toMessage);
   }
 
   /** Delivered/read watermarks. Watermarks only move forward. */
@@ -937,4 +983,9 @@ export class MessagesService {
     }
     return receipt;
   }
+}
+
+/** metadata.expiresAt for a message sent while disappearing messages are on. */
+function expiresMeta(seconds: number | null | undefined): { expiresAt?: string } {
+  return seconds ? { expiresAt: new Date(Date.now() + seconds * 1000).toISOString() } : {};
 }

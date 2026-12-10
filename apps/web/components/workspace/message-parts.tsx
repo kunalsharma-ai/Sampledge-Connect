@@ -18,7 +18,7 @@ import {
   Tag,
   Trash2,
 } from 'lucide-react';
-import { parseFormatting, type Reaction } from '@sampledge/contracts';
+import { findLinks, parseFormatting, splitLinks, type Reaction } from '@sampledge/contracts';
 import { Tooltip, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { nameOf, senderNameOf } from './helpers';
@@ -75,12 +75,34 @@ export function MessageText({
     if (last < chunk.length) parts.push(chunk.slice(last));
     return parts;
   };
+  // Links open in a new tab; mentions are found in the text between them.
+  const withLinks = (chunk: string, key: string): React.ReactNode[] =>
+    splitLinks(chunk).flatMap((l, j): React.ReactNode[] =>
+      l.href
+        ? [
+            <a
+              key={`${key}-l${j}`}
+              href={l.href}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              onClick={(e) => e.stopPropagation()}
+              className={cn(
+                'break-all underline decoration-1 underline-offset-2 hover:decoration-2',
+                own ? 'text-inherit' : 'text-accent',
+              )}
+            >
+              {l.text}
+            </a>,
+          ]
+        : withMentions(l.text, `${key}-${j}`),
+    );
   const spans = parseFormatting(text);
-  if (spans.length === 1 && !spans[0]!.bold && !spans[0]!.italic && !re) return <>{text}</>;
+  if (spans.length === 1 && !spans[0]!.bold && !spans[0]!.italic && !re && !findLinks(text).length)
+    return <>{text}</>;
   return (
     <>
       {spans.map((s, i) => {
-        const inner = withMentions(s.text, String(i));
+        const inner = withLinks(s.text, String(i));
         if (s.bold && s.italic)
           return (
             <strong key={i} className="font-semibold">

@@ -87,6 +87,7 @@ import {
   type UpdateProfileRequest,
   type MyRichProfile,
   type RichProfile,
+  type LinkPreview,
   type UpdateRichProfile,
   type CardInsights,
   type InsightRange,
@@ -137,6 +138,7 @@ import {
   type MessageHit,
   type PersonalFilter,
   type Reminder,
+  type SetSharedChatTheme,
 } from '@sampledge/contracts';
 import { isNetworkTenant } from '../auth/session';
 import { NETWORK_SCOPES, pathInScopes, type NetworkScope } from '../lib/networkSpace';
@@ -406,7 +408,7 @@ export class ConnectEngine {
       store,
       send: (req) => this.sendOne(req),
       edit: (id, text, mentions) => api.editMessage(id, { content: { text, mentions } }),
-      remove: (id) => api.deleteMessage(id),
+      remove: (id, scope) => api.deleteMessage(id, scope),
       react: (req) => this.reactOne(req),
       upload: async (f, conversationId) =>
         (
@@ -1337,6 +1339,33 @@ export class ConnectEngine {
    * Someone's rich profile ('me' or your own id: yours, with privacy settings and the edits this
    * phone has not sent yet). Cached per person so it opens offline; refreshed when online.
    */
+  /**
+   * A link's preview card: kept on this device for a day (so chats open offline), one request
+   * per link at a time.
+   */
+  async linkPreview(url: string): Promise<LinkPreview | null> {
+    const key = `linkpv:${url}`;
+    const raw = await this.store.getSetting(key);
+    if (raw) {
+      const v = JSON.parse(raw) as { at: number; p: LinkPreview | null };
+      if (Date.now() - v.at < 24 * 3600 * 1000) return v.p;
+    }
+    if (!this.api.linkPreview) return null;
+    let job = this.linkPreviewJobs.get(url);
+    if (!job) {
+      job = this.api
+        .linkPreview(url)
+        .then(async (p) => {
+          await this.store.setSetting(key, JSON.stringify({ at: Date.now(), p }));
+          return p;
+        })
+        .finally(() => this.linkPreviewJobs.delete(url));
+      this.linkPreviewJobs.set(url, job);
+    }
+    return job;
+  }
+  private readonly linkPreviewJobs = new Map<string, Promise<LinkPreview | null>>();
+
   async richProfile(
     userId: string,
     opts: { cachedOnly?: boolean } = {},
@@ -2118,11 +2147,13 @@ export class ConnectEngine {
     void this.refreshAppearance().catch(() => undefined);
     void this.refreshLanguage().catch(() => undefined);
     if (this.inNetwork)
-      // Only saved messages exist in the network; the rest is organization-only.
-      return this.listBookmarks().then(
-        () => undefined,
-        () => undefined,
-      );
+      // Saved messages, chat themes and the delete rules exist in the network too; the rest is
+      // organization-only.
+      return Promise.allSettled([
+        this.listBookmarks(),
+        this.refreshChatTheme(),
+        this.refreshMessageEditing(),
+      ]).then(() => undefined);
     this.workRun ??= (async () => {
       try {
         await Promise.allSettled([
@@ -4016,10 +4047,73 @@ export class ConnectEngine {
     void this.outbox.kick();
   }
 
-  /** Deletes a message for everyone (or discards it if it was never sent). */
-  async remove(clientId: string): Promise<void> {
-    await this.store.enqueueDelete(clientId);
+  /** Deletes a message for everyone or only for me (or discards it if it was never sent). */
+  async remove(clientId: string, scope: 'me' | 'everyone' = 'everyone'): Promise<void> {
+    await this.store.enqueueDelete(clientId, scope);
     void this.outbox.kick();
+  }
+
+  /**
+   * Undo a delete. Still queued here: just cancel it. Already sent: the server decides whether it
+   * can still be reversed (docs/messaging.md). Returns why it failed, or null.
+   */
+  async undoDelete(m: { clientId: string; messageId: string | null }): Promise<string | null> {
+    if (await this.store.cancelPendingDelete(m.clientId)) return null;
+    if (!m.messageId || !this.api.restoreDeleted) return 'It can’t be restored any more.';
+    const items = [{ id: m.messageId, type: 'message' as const }];
+    try {
+      let r = await this.api.restoreDeleted(items);
+      if (r.failed.length && !r.done.length) {
+        await new Promise((res) => setTimeout(res, 900));
+        r = await this.api.restoreDeleted(items);
+      }
+      if (r.messages.length) await this.store.applyServerMessages(r.messages);
+      void this.runSync();
+      return r.failed[0]?.reason ?? null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  /** Recently Deleted (needs a connection). */
+  recentlyDeleted() {
+    if (!this.api.recentlyDeleted) throw new Error('Not available');
+    return this.api.recentlyDeleted();
+  }
+
+  async restoreDeleted(items: { id: string; type: 'message' | 'chat' }[]) {
+    const r = await this.api.restoreDeleted!(items);
+    if (r.conversations.length) await this.store.upsertConversations(r.conversations);
+    if (r.messages.length) await this.store.applyServerMessages(r.messages);
+    void this.runSync();
+    return r;
+  }
+
+  purgeDeleted(items: { id: string; type: 'message' | 'chat' }[]) {
+    return this.api.purgeDeleted!(items);
+  }
+
+  /** Delete chat: clears and hides it for me only. */
+  async deleteChat(conversationId: string) {
+    const c = await this.api.deleteChat!(conversationId);
+    await this.store.upsertConversations([c]);
+    return c;
+  }
+
+  /** "Apply for both": a chat theme everyone in the chat sees (null removes it). Online only. */
+  async setSharedTheme(conversationId: string, theme: SetSharedChatTheme['theme']) {
+    const c = await this.serverAction(() => this.api.setSharedTheme!(conversationId, theme));
+    await this.store.upsertConversations([c]);
+    void this.runSync();
+    return c;
+  }
+
+  /** Disappearing messages timer (seconds, or null for off). */
+  async setDisappearing(conversationId: string, seconds: number | null) {
+    const c = await this.api.setDisappearing!(conversationId, seconds);
+    await this.store.upsertConversations([c]);
+    void this.runSync();
+    return c;
   }
 
   async retry(clientId: string): Promise<void> {

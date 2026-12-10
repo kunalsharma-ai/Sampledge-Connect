@@ -58,6 +58,8 @@ const POLICIES = {
   network_post: { points: 60, duration: 3600 },
   /** Post reactions, comments and reposts, per user (anti-spam, generous for real use). */
   post_engage: { points: 300, duration: 600 },
+  /** Link previews in chat: pages fetched for someone (cached ones are free). */
+  link_preview: { points: 60, duration: 60 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 

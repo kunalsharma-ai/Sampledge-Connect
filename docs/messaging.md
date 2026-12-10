@@ -1,0 +1,145 @@
+# Messaging: profile cards, links and search in a chat
+
+## Tap a photo or name: the profile card
+
+Tapping someone's photo or name anywhere in messaging opens a first-glance profile card
+(Instagram, WhatsApp and LinkedIn style), in both the work account and the personal account,
+on the web and on phones:
+
+- Web: the chat header (photo and name), each message's photo and name, the photo in the chat
+  list, and member lists in the details panel. `useProfileViewer().previewProfile(userId)`
+  opens it; `/app?profile=<userId>` opens it from a shared link.
+- Phone: the chat header photo and name (DMs), the sender's photo and name above messages, and
+  the photo in the chat list. `useProfilePreview().preview(userId)` from
+  `components/ProfilePreviewSheet.tsx` (mounted in the root layout).
+
+The card shows the cover, the photo with the person's status ring (tap it or **View status**
+to watch; without a status, the web opens the photo full size), name, Connect ID, pronouns,
+presence / last seen (their privacy applies), headline, counts (connections, followers,
+following in the personal account; department, local time and joined date at work), mutual
+connections, "Follows you", bio with Read more, location, and social links.
+
+Buttons: **Message**, **Voice**, **Video** (opens or creates your chat with them, then starts
+the call there), **Share** (system share sheet, or copies the link), **Connect** /
+**Accept** / **Follow** / **Unfollow** (personal account), **Report** and **Block**
+(personal account), and **View full profile**, which opens the full profile page
+(`openProfile` on the web, `person/[id]` or `network/person/[id]` on phones).
+
+Message, Voice and Video only show when you can chat with them (connected, or in the same
+organization) and you haven't blocked them; the card offers Unblock instead.
+
+## Links in messages
+
+Links (`http(s)://…` and `www.…`) are clickable in every message, and the first link in a
+message gets a preview card (site, title, description, picture). One shared rule finds links:
+`splitLinks` / `findLinks` in `packages/contracts/src/links.ts`.
+
+`GET /v1/link-preview?url=…` (signed in; allowed in the personal account) returns
+`{ preview: LinkPreview | null }`:
+
+- The server fetches the page (`apps/api/src/link-previews/safe-fetch.ts`) with protection
+  against server-side request forgery: http(s) on ports 80/443 only, no credentials in the
+  link, every address the name resolves to must be public (checked again when connecting, so
+  DNS rebinding can't swap in a private address), redirects followed by hand (3 at most) and
+  checked the same way, 5 s timeout, 512 KB of HTML at most.
+- Open Graph, Twitter card and plain `<title>` / description tags are read.
+- The page's picture (PNG, JPEG, GIF, WebP, AVIF; never SVG; 2 MB at most) is stored in Redis
+  and served from our own origin at `/v1/link-preview/images/<key>`, so a viewer's device never
+  contacts the site and the web CSP stays `img-src 'self'`.
+- Previews are cached in Redis for a day per link (a page with nothing to show for 30
+  minutes); devices keep them for a day too, so chats open offline. Fetching new links is
+  rate-limited (`link_preview`, 60 a minute per person).
+
+## Search in a chat
+
+The magnifier in the chat header searches this chat's messages on this device (works offline):
+matches as you type, text and file names, newest first, Enter / Shift+Enter or the arrows to
+step through them, and the timeline jumps to and highlights each match.
+
+On the phone, open it from the chat's **⋮** menu → **Search in this chat**.
+
+## Deleting messages
+
+Choose **Delete** on any message you sent (or **Delete for me** on anyone's):
+
+| Option                  | Who it affects                           | Can it come back?                                                                                      |
+| ----------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Delete for me**       | Only you, on all your devices            | Undo for `undoSeconds`, then from **Recently Deleted** for `recentlyDeletedDays`                       |
+| **Delete for everyone** | Everyone sees "This message was deleted" | Undo for `undoSeconds` only. After that the original is erased on the server and nobody can restore it |
+
+- **Delete for everyone** is offered on your own messages within `deleteWindowMinutes` of sending
+  (0 = no limit). People with the `message.delete.any` permission (admins) can remove anyone's
+  message at any time.
+- **Undo** shows after every delete. It only works while the server confirms the delete is still
+  reversible: the original is kept in `message_trash` for `undoSeconds`, then a sweeper drops it.
+  If the delete hadn't left the device yet (offline), Undo just cancels it.
+- Several messages can be deleted together (`POST /v1/conversations/:id/messages/delete`).
+- The rules live in **Admin → Messages → Deleting messages**: time limit for "for everyone"
+  (default 60 minutes), Undo seconds (default 10), days in Recently Deleted (default 30).
+  They are stored in the database with the other message editing rules.
+
+## Recently Deleted
+
+A private list of the messages and chats you deleted **for yourself**, kept for
+`recentlyDeletedDays`. Filter by kind (messages, photos and videos, voice, documents, links, polls, chats); restore one,
+restore all, or remove for good (**Empty**). Open it from the chat list header or the chat's ⋮ menu.
+API: `GET /v1/recently-deleted`, `POST /v1/recently-deleted/restore`, `POST /v1/recently-deleted/purge`.
+
+Messages deleted for everyone never appear here, so nobody can bring one back after the Undo time.
+
+## Delete a chat
+
+**Delete chat** (chat ⋮ menu or the chat-list row menu) removes the chat and its messages from your
+devices only. Others keep theirs and aren't told. A new message brings the chat back without the
+old messages. Restore it from Recently Deleted to get the messages back.
+
+## Disappearing messages
+
+Chat ⋮ menu → **Disappearing messages**: Off, 24 hours, 3, 7, 13, 14, 17 or 30 days, or a custom
+time (5 minutes to 1 year). New messages and their files vanish for everyone after that time.
+
+- The **server** removes them (a sweeper every 30 seconds), erasing text, attachments, files,
+  thumbnails and edit history. Devices that were offline drop them when they sync; devices also
+  hide anything past its time straight away.
+- In a direct chat either person can change it. In a group only admins can. Everyone sees a notice
+  in the chat ("Disappearing messages are on…") and a timer badge in the header; each message that
+  will disappear shows a small timer.
+- Messages sent before the change keep their old setting.
+
+## Theme for both
+
+When you apply a theme to **one chat** (web: Appearance & Personalisation → Apply to → one chat,
+or the chat's details → My chat theme → Change; phone: chat details → My chat theme), you're asked:
+
+- **Apply only for me**: personal, as before. Nobody is told.
+- **Apply for both** (groups: **Apply for everyone**): the chat gets a shared theme. Everyone in
+  it sees it on all their devices, gets a notice in the chat and a notification (in-app, live and
+  push). Anyone who picked their own theme for that chat keeps theirs; your own theme for that chat
+  is cleared so you see what they see.
+- **Cancel**.
+
+Either person can share a theme in a one-to-one chat; in groups only owners and moderators can.
+The chat details show **Theme for both / for everyone** with who set it, **Change** and **Reset
+shared theme**. Library themes and your own (colours, gradients, emoji, pictures) can be shared;
+the organization's theme rules and the pictures switch still apply to everyone.
+API: `PUT /v1/conversations/:id/theme {theme}` (`theme` is a full theme definition, null removes
+it), `DELETE /v1/conversations/:id/theme`. The conversation carries `sharedTheme`. Order of what a
+chat shows: your own theme for that chat → the shared theme → the shared picture → your all-chats
+theme → the organization default. Changing disappearing messages now notifies the others the same
+way.
+
+## Chat management
+
+Web: **Chat management** in the side menu (both accounts). Phone: the sliders button in the
+Messages header. Tiles for Recently Deleted, Archived chats, Favourite chats, Starred (saved)
+messages, Disappearing messages, Chat themes, Media and documents (storage) and Privacy and
+security, each with a count where it has one. Below, every chat with its settings as badges
+(favourite, archived, muted, disappearing timer, shared or own theme), filters, a search, and
+quick actions: notifications/mute, disappearing timer, chat theme, archive, favourite, delete chat.
+Export a chat from its details on the phone. Chat backup beyond that is not available yet.
+
+## End-to-end encryption
+
+SampConnect chats are not end-to-end encrypted today. If they become so, this design needs no
+plaintext archive: hides are only ids and dates, and the short-lived trash row would hold whatever
+the server already stores for that message (the ciphertext), and only for the Undo seconds.

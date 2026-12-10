@@ -326,7 +326,16 @@ export class ChatThemesService {
     const used = stored.mine.some(
       (m) => m.background.kind === 'image' && m.background.imageId === imageId,
     );
-    if (!used)
+    // A picture someone shared with a chat ("Apply for both") stays while that chat shows it.
+    const sharedUse = used
+      ? null
+      : await this.db
+          .for(ctx.tenantId)
+          .conversations.findOne(
+            { 'sharedTheme.background.imageId': imageId },
+            { projection: { _id: 1 } },
+          );
+    if (!used && !sharedUse)
       await this.db
         .for(ctx.tenantId)
         .chat_theme_images.deleteMany({ _id: imageId, userId: ctx.userId });

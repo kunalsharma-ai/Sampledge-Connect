@@ -13,6 +13,7 @@ import {
   Menu,
   MessageSquarePlus,
   Paintbrush,
+  Search,
   Palette,
   PanelRightClose,
   PanelRightOpen,
@@ -37,6 +38,8 @@ import {
 import { isNetworkSession, useAuth } from '@/lib/auth';
 import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
+import { ChatPersonAvatar } from './chat-person-avatar';
+import { ChatSearchBar } from './chat-search';
 import { ScanProfileScreen } from '../scan-profile/scan-profile-screen';
 import { NetworkHome } from '../network/home';
 import { openStatus } from '../network/status';
@@ -57,7 +60,14 @@ import {
   useUnreadCounts,
 } from '@/lib/engine';
 import { overlayMessage, type LocalMessage } from '@sampledge/offline';
-import { DeleteMessageDialog, EditHistoryDialog, EditMessageDialog } from './message-edit';
+import { EditHistoryDialog, EditMessageDialog } from './message-edit';
+import {
+  ChatMoreMenu,
+  DeleteMessageDialog,
+  DisappearingBadge,
+  MessageLifecycleDialogs,
+} from './message-lifecycle';
+import { useDeleteMessages } from '@/lib/message-lifecycle';
 import { useMessageEditing } from '@/lib/message-editing';
 import { EditConversationDialog } from './edit-dialogs';
 import { editBlockedReason } from '@sampledge/contracts';
@@ -76,11 +86,11 @@ import { BillingScreen } from './billing-screen';
 import { PlatformConsole, usePlatformRole } from '../platform/console';
 import { BrandingScreen } from './branding-screen';
 import { NotifyLevelMenu } from './notify-level-menu';
+import { ChatManagementScreen } from './chat-management';
 import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio';
 import { useAppIconFavicon } from './appearance/icon-section';
 import { useMoveDevicePicturesToAccount } from '@/lib/chat-background';
 import {
-  ArchiveButton,
   LabelsDialog,
   PERSONAL_SPACE_SUBTITLE,
   PersonalSpaceIcon,
@@ -302,17 +312,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const byMessage = new Map<string, typeof pendingMessageActions>();
     for (const a of pendingMessageActions)
       if (a.messageId) byMessage.set(a.messageId, [...(byMessage.get(a.messageId) ?? []), a]);
-    return rawMessages.map((m) =>
-      m.messageId && byMessage.has(m.messageId)
-        ? overlayMessage(m, byMessage.get(m.messageId)!, me)
-        : m,
-    );
+    return rawMessages
+      .map((m) =>
+        m.messageId && byMessage.has(m.messageId)
+          ? overlayMessage(m, byMessage.get(m.messageId)!, me)
+          : m,
+      )
+      .filter((m) => !m.hiddenForMe); // deleted for me, still on its way
   }, [rawMessages, pendingMessageActions, me]);
   const [editing, setEditing] = React.useState<LocalMessage | null>(null);
   const [historyOf, setHistoryOf] = React.useState<string | null>(null);
   const [editingConversation, setEditingConversation] = React.useState<Conversation | null>(null);
   const editRules = useMessageEditing();
-  const [deleting, setDeleting] = React.useState<LocalMessage | null>(null);
+  const [deleting, setDeleting] = React.useState<LocalMessage[] | null>(null);
   const [forwarding, setForwarding] = React.useState<LocalMessage | null>(null);
   const [reporting, setReporting] = React.useState<LocalMessage | null>(null);
   // Archived Chats and My Personal Space (docs/chat-spaces.md).
@@ -367,16 +379,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       messageId: m.messageId!,
       intent: { kind: 'edit', text },
     });
-  const deleteMessage = (m: LocalMessage) =>
-    void engine.queueAction({
-      key: `delete|${m.messageId}`,
-      method: 'DELETE',
-      path: `/v1/messages/${m.messageId}`,
-      label: 'Delete message',
-      conversationId: m.conversationId,
-      messageId: m.messageId!,
-      intent: { kind: 'delete' },
-    });
+  const deleteMessages = useDeleteMessages();
   // A queued change the server refused: say so, and point at the Sync Center.
   useEngineChange(['action'], (e) => {
     if (e.type === 'action' && !e.ok && e.error)
@@ -558,11 +561,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
   }, []);
 
   /** Opens your DM with someone, creating it if needed (the server keeps one DM per pair). */
-  const messagePerson = async (userId: string) => {
+  /** Your chat with this person (created when there isn't one yet), or null offline. */
+  const dmWith = async (userId: string): Promise<string | null> => {
     const existing = conversations?.find(
       (c) => c.kind === 'dm' && c.memberIds.includes(userId) && c.memberIds.includes(me),
     );
-    if (existing) return openConversation(existing.conversationId);
+    if (existing) return existing.conversationId;
     try {
       const conv = await apiRequest<Conversation>('POST', '/v1/conversations', {
         token: await getAccessToken(),
@@ -570,10 +574,28 @@ function WorkspaceInner({ network }: { network: boolean }) {
       });
       await db.conversations.put(conv);
       void engine.syncNow();
-      openConversation(conv.conversationId);
+      return conv.conversationId;
     } catch {
       toast({ title: 'Starting a chat needs a connection', tone: 'danger' });
+      return null;
     }
+  };
+  const messagePerson = async (userId: string) => {
+    const id = await dmWith(userId);
+    if (id) openConversation(id);
+  };
+  /** Voice or video call from a profile: opens your chat with them and starts the call there. */
+  const callPerson = async (userId: string, media: 'audio' | 'video') => {
+    const id = await dmWith(userId);
+    if (!id) return;
+    openConversation(id);
+    if (!callsApi.config?.enabled)
+      return toast({
+        title: 'Calls aren’t set up on this server yet',
+        description: 'An admin needs to configure the media server.',
+        tone: 'danger',
+      });
+    void callsApi.start(id, media);
   };
 
   const openNetwork = async () => {
@@ -618,6 +640,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
       blockedDm ||
       !!active.myReadOnly
     : false;
+  // Delete chat (for me): leave it once it's gone from the list.
+  React.useEffect(() => {
+    if (active?.myDeletedAt) setActiveId(null);
+  }, [active?.myDeletedAt]);
+  const [chatSearch, setChatSearch] = React.useState(false);
+  React.useEffect(() => setChatSearch(false), [activeId]);
+  const jumpToMessage = React.useCallback((id: string) => setHighlightId(id), []);
+  const previewFromHeader = (id: string) =>
+    window.dispatchEvent(new CustomEvent('sc:preview-profile', { detail: id }));
   const messageActions = (m: LocalMessage) => {
     const own = m.senderId === me;
     const editable =
@@ -644,9 +675,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
           ? () => setHistoryOf(m.messageId!)
           : undefined,
       onDelete:
-        (own || canModerate) && m.messageType !== 'system' && !m.deletedAt && !readOnly
-          ? () => setDeleting(m)
-          : undefined,
+        // Delete for me is always possible; the dialog says when "for everyone" isn't.
+        m.messageId ? () => setDeleting([m]) : undefined,
       onForward:
         m.messageType === 'text' && !m.poll && active?.allowForwarding !== false
           ? () => setForwarding(m)
@@ -700,7 +730,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }));
 
   return (
-    <ProfileViewerProvider onMessage={(id) => void messagePerson(id)}>
+    <ProfileViewerProvider
+      onMessage={(id) => void messagePerson(id)}
+      onCall={(id, media) => void callPerson(id, media)}
+    >
       <AiContext.Provider value={ai}>
         <AiTaskContext.Provider value={aiTasks}>
           <div className="flex h-dvh overflow-hidden">
@@ -958,6 +991,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       if (messageId) setTimeout(() => setHighlightId(messageId), 300);
                     }}
                   />
+                ) : module === 'chat-management' ? (
+                  <ChatManagementScreen
+                    conversations={conversations ?? []}
+                    me={me}
+                    directory={directory}
+                    bookmarks={bookmarks}
+                    onOpenChat={(conversationId) => {
+                      setModule('messages');
+                      setActiveId(conversationId);
+                    }}
+                    onOpenModule={(m) => setModule(m)}
+                  />
                 ) : module === 'saved' ? (
                   <SavedScreen
                     api={bookmarks}
@@ -1025,13 +1070,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               <PersonalSpaceIcon me={me} directory={directory} />
                             ) : active.kind === 'dm' ? (
                               <ProfileButton userId={active.memberIds.find((id) => id !== me)}>
-                                <Avatar
+                                <ChatPersonAvatar
                                   name={conversationTitle(active, me, directory)}
                                   src={avatarOf(
                                     active.memberIds.find((id) => id !== me),
                                     directory,
                                   )}
-                                  size="sm"
                                   userId={active.memberIds.find((id) => id !== me)}
                                 />
                               </ProfileButton>
@@ -1046,7 +1090,29 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 )}
                               </span>
                             )}
-                            <div className="min-w-0 flex-1">
+                            <div
+                              className={cn(
+                                'min-w-[7.5rem] flex-1',
+                                dmOther && 'cursor-pointer rounded-md transition hover:opacity-85',
+                              )}
+                              role={dmOther ? 'button' : undefined}
+                              tabIndex={dmOther ? 0 : undefined}
+                              aria-label={
+                                dmOther ? `${nameOf(dmOther, directory)}, open profile` : undefined
+                              }
+                              data-testid="chat-header-person"
+                              onClick={dmOther ? () => previewFromHeader(dmOther) : undefined}
+                              onKeyDown={
+                                dmOther
+                                  ? (e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        previewFromHeader(dmOther);
+                                      }
+                                    }
+                                  : undefined
+                              }
+                            >
                               <h1 className="truncate font-display text-h3 text-text">
                                 {active.kind === 'personal' ? (
                                   <PersonalSpaceTitle />
@@ -1073,6 +1139,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 )}
                               </div>
                             </div>
+                            <DisappearingBadge conversation={active} />
+                            <Tooltip content="Search in this chat" side="bottom">
+                              <button
+                                type="button"
+                                aria-label="Search in this chat"
+                                aria-pressed={chatSearch}
+                                data-testid="chat-search-button"
+                                onClick={() => setChatSearch(!chatSearch)}
+                                className={cn(
+                                  'rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
+                                  chatSearch && 'bg-accent-soft text-accent',
+                                )}
+                              >
+                                <Search className="size-4" />
+                              </button>
+                            </Tooltip>
                             <button onClick={() => setDialog('sync')} aria-label="Open Sync Center">
                               <ConnectivityIndicator
                                 state={state.connectivity}
@@ -1147,7 +1229,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               </button>
                             </Tooltip>
                             <NotifyLevelMenu conversation={active} offline={offline} />
-                            <ArchiveButton conversation={active} />
+                            <ChatMoreMenu conversation={active} />
                             <ChatExportButton
                               conversation={active}
                               title={
@@ -1174,6 +1256,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               </button>
                             </Tooltip>
                           </header>
+                          {chatSearch ? (
+                            <ChatSearchBar
+                              key={active.conversationId}
+                              messages={messages ?? []}
+                              directory={directory}
+                              me={me}
+                              onJump={jumpToMessage}
+                              onClose={() => setChatSearch(false)}
+                            />
+                          ) : null}
                           <LiveCallBanner
                             conversation={active}
                             directory={directory}
@@ -1656,10 +1748,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
               />
             ) : null}
             <DeleteMessageDialog
-              message={deleting}
+              messages={deleting}
+              me={me}
+              canModerate={canModerate && !readOnly}
               onOpenChange={(o) => !o && setDeleting(null)}
-              onConfirm={deleteMessage}
+              onConfirm={deleteMessages}
             />
+            <MessageLifecycleDialogs me={me} />
             <SyncCenterDialog
               open={dialog === 'sync'}
               onOpenChange={(o) => setDialog(o ? 'sync' : null)}

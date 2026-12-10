@@ -75,6 +75,10 @@ import {
   TenantIntegrationsController,
 } from './integration-settings/integration-settings.controller.js';
 import { BookmarksController } from './bookmarks/bookmarks.controller.js';
+import { LinkPreviewsController } from './link-previews/link-previews.controller.js';
+import { LinkPreviewsService } from './link-previews/link-previews.service.js';
+import { MessageLifecycleService } from './messages/message-lifecycle.service.js';
+import { RecentlyDeletedController } from './messages/message-lifecycle.controller.js';
 import { BookmarksService } from './bookmarks/bookmarks.service.js';
 import { SupportController } from './support/support.controller.js';
 import { SupportService } from './support/support.service.js';
@@ -83,6 +87,7 @@ import { SearchService } from './search/search.service.js';
 import { FilesController, FilesService } from './files/files.controller.js';
 import { AnalyticsController, AnalyticsService } from './analytics/analytics.controller.js';
 import { ChatThemesController, ChatThemesService } from './chat-themes/chat-themes.controller.js';
+import { ChatSettingsService } from './messages/chat-settings.service.js';
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
 import { CelebrationsController } from './celebrations/celebrations.controller.js';
 import { CelebrationsService } from './celebrations/celebrations.service.js';
@@ -222,6 +227,7 @@ export class AppModule {
         ScanPublicController,
         ConversationsController,
         MessagesController,
+        RecentlyDeletedController,
         MessageEditingController,
         SyncController,
         HealthController,
@@ -229,6 +235,7 @@ export class AppModule {
         NotificationsController,
         PushController,
         BookmarksController,
+        LinkPreviewsController,
         SupportController,
         SearchController,
         FilesController,
@@ -301,11 +308,14 @@ export class AppModule {
         AttachmentsService,
         NotificationsService,
         BookmarksService,
+        LinkPreviewsService,
+        MessageLifecycleService,
         SupportService,
         SearchService,
         FilesService,
         AnalyticsService,
         ChatThemesService,
+        ChatSettingsService,
         GreetingsService,
         CelebrationsService,
         AchievementsService,

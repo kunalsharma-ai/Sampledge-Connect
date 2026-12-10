@@ -318,7 +318,9 @@ export function effectiveChatTheme(
 export function resolveChatThemeChoice(
   state: Pick<ChatThemeState, 'themeId' | 'policy' | 'perChat' | 'mine'>,
   conversationId?: string | null,
+  shared?: SharedChatTheme | null,
 ): ChatThemeChoice {
+  if (shared) state = { ...state, mine: mineWithShared(state.mine, shared) };
   const usable = (c: ChatThemeChoice | null | undefined): c is ChatThemeChoice => {
     if (!c) return false;
     if (isMyChatTheme(c)) {
@@ -333,8 +335,67 @@ export function resolveChatThemeChoice(
   };
   const perChat = conversationId ? state.perChat[conversationId] : null;
   if (usable(perChat)) return perChat;
+  if (shared && usable(SHARED_CHAT_THEME_CHOICE)) return SHARED_CHAT_THEME_CHOICE;
   if (usable(state.themeId)) return state.themeId;
   return state.policy.defaultThemeId;
+}
+
+// ---------- Shared theme for one chat (docs/chat-themes.md → Theme for both) ----------
+
+/**
+ * A theme someone applied for everyone in a chat. It is a full theme definition (a library
+ * theme is `{ kind: 'preset' }`), so the others can draw it without the setter's My themes.
+ */
+export const SharedChatThemeSchema = SaveCustomChatThemeSchema.extend({
+  setBy: z.string(),
+  updatedAt: z.string(),
+});
+export type SharedChatTheme = z.infer<typeof SharedChatThemeSchema>;
+
+/** PUT /v1/conversations/:id/theme. `theme: null` (or DELETE) removes the shared theme. */
+export const SetSharedChatThemeSchema = z.object({
+  theme: SaveCustomChatThemeSchema.nullable(),
+});
+export type SetSharedChatTheme = z.input<typeof SetSharedChatThemeSchema>;
+
+/** The id the shared theme takes among "my" themes, so the usual look code can draw it. */
+export const SHARED_CHAT_THEME_ID = 'sharedchat';
+export const SHARED_CHAT_THEME_CHOICE: ChatThemeChoice = `my:${SHARED_CHAT_THEME_ID}`;
+export const isSharedChatThemeChoice = (c: string | null | undefined) =>
+  c === SHARED_CHAT_THEME_CHOICE;
+
+/** Your themes plus the chat's shared one (as `my:sharedchat`). */
+export function mineWithShared(
+  mine: readonly CustomChatTheme[],
+  shared: SharedChatTheme | null | undefined,
+): CustomChatTheme[] {
+  const rest = mine.filter((m) => m.id !== SHARED_CHAT_THEME_ID);
+  if (!shared) return rest;
+  return [
+    ...rest,
+    {
+      id: SHARED_CHAT_THEME_ID,
+      name: shared.name,
+      background: shared.background,
+      bubbles: shared.bubbles,
+      createdAt: shared.updatedAt,
+      updatedAt: shared.updatedAt,
+    },
+  ];
+}
+
+/** The theme definition to share for a choice: a library theme or one of your own. */
+export function shareableChatTheme(
+  choice: ChatThemeChoice,
+  mine: readonly CustomChatTheme[],
+): SaveCustomChatTheme | null {
+  if (isMyChatTheme(choice)) {
+    const m = mine.find((x) => `my:${x.id}` === choice);
+    return m ? { name: m.name, background: m.background, bubbles: m.bubbles } : null;
+  }
+  const lib = CHAT_THEMES.find((t) => t.id === choice);
+  if (!lib) return null;
+  return { name: lib.name, background: { kind: 'preset', presetId: lib.id }, bubbles: {} };
 }
 
 /** The custom theme behind a `my:` choice, if any. */

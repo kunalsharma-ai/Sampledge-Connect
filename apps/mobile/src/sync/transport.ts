@@ -18,6 +18,7 @@ import {
   type UpdateProfileRequest,
   type MyRichProfile,
   type RichProfile,
+  type LinkPreview,
   type UpdateRichProfile,
   type BrandingInput,
   type BrandingView,
@@ -140,6 +141,10 @@ import {
   type CallSoundPrefs,
   type CallServerDiagnostics,
   type CallDiagnosticSession,
+  type RecentlyDeletedAction,
+  type RecentlyDeletedActionResult,
+  type RecentlyDeletedList,
+  type SetSharedChatTheme,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -268,7 +273,8 @@ export interface ApiTransport {
   sync(req: SyncRequest): Promise<SyncResponse>;
   ackReceipt(req: AckReceiptRequest): Promise<Receipt>;
   editMessage(messageId: string, req: EditMessageRequest): Promise<Message>;
-  deleteMessage(messageId: string): Promise<Message>;
+  /** Delete for everyone (default) or only for me. */
+  deleteMessage(messageId: string, scope?: 'me' | 'everyone'): Promise<Message>;
   setReaction(req: SetReactionRequest): Promise<Message>;
   /** Ticket, bytes, complete. Returns the ready attachment. */
   uploadFile(req: CreateUploadRequest, localUri: string): Promise<Attachment>;
@@ -282,6 +288,18 @@ export interface ApiTransport {
   removeAvatar(): Promise<DirectoryUser>;
   /** Rich profile: someone's (GET /v1/profiles/:id) or yours with privacy ('me'). */
   richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile>;
+  /** The preview card for a link in a message (GET /v1/link-preview); null when none. */
+  linkPreview?(url: string): Promise<LinkPreview | null>;
+  /** Recently Deleted, Undo, Delete chat and disappearing messages (docs/messaging.md). */
+  recentlyDeleted?(): Promise<RecentlyDeletedList>;
+  restoreDeleted?(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult>;
+  purgeDeleted?(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult>;
+  deleteChat?(conversationId: string): Promise<Conversation>;
+  setDisappearing?(conversationId: string, seconds: number | null): Promise<Conversation>;
+  setSharedTheme?(
+    conversationId: string,
+    theme: SetSharedChatTheme['theme'],
+  ): Promise<Conversation>;
   updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile>;
   /** A cropped, compressed cover photo as a data URL (PUT /v1/me/banner). */
   setBanner(image: string): Promise<MyRichProfile>;
@@ -706,8 +724,49 @@ export class HttpTransport implements ApiTransport {
     return this.request('PATCH', `/v1/messages/${encodeURIComponent(messageId)}`, req);
   }
 
-  deleteMessage(messageId: string): Promise<Message> {
-    return this.request('DELETE', `/v1/messages/${encodeURIComponent(messageId)}`, undefined);
+  deleteMessage(messageId: string, scope: 'me' | 'everyone' = 'everyone'): Promise<Message> {
+    return this.request(
+      'DELETE',
+      `/v1/messages/${encodeURIComponent(messageId)}?scope=${scope}`,
+      undefined,
+    );
+  }
+
+  recentlyDeleted(): Promise<RecentlyDeletedList> {
+    return this.request('GET', '/v1/recently-deleted', undefined);
+  }
+
+  restoreDeleted(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult> {
+    return this.request('POST', '/v1/recently-deleted/restore', { items });
+  }
+
+  purgeDeleted(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult> {
+    return this.request('POST', '/v1/recently-deleted/purge', { items });
+  }
+
+  deleteChat(conversationId: string): Promise<Conversation> {
+    return this.request(
+      'POST',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/delete-for-me`,
+      undefined,
+    );
+  }
+
+  setSharedTheme(
+    conversationId: string,
+    theme: SetSharedChatTheme['theme'],
+  ): Promise<Conversation> {
+    return this.request('PUT', `/v1/conversations/${encodeURIComponent(conversationId)}/theme`, {
+      theme,
+    });
+  }
+
+  setDisappearing(conversationId: string, seconds: number | null): Promise<Conversation> {
+    return this.request(
+      'PUT',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/disappearing`,
+      { seconds },
+    );
   }
 
   setReaction(req: SetReactionRequest): Promise<Message> {
@@ -832,6 +891,18 @@ export class HttpTransport implements ApiTransport {
       avatarUrl: p.avatarUrl ? apiUrl(this.base, p.avatarUrl) : null,
       bannerUrl: p.bannerUrl ? apiUrl(this.base, p.bannerUrl) : null,
     };
+  }
+
+  linkPreview(url: string): Promise<LinkPreview | null> {
+    return this.request<{ preview: LinkPreview | null }>(
+      'GET',
+      `/v1/link-preview?url=${encodeURIComponent(url)}`,
+      undefined,
+    ).then((r) =>
+      r.preview && r.preview.imageUrl?.startsWith('/')
+        ? { ...r.preview, imageUrl: apiUrl(this.base, r.preview.imageUrl) }
+        : r.preview,
+    );
   }
 
   richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile> {

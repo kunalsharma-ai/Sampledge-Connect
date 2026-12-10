@@ -1,4 +1,9 @@
-import { resolveChatThemeChoice, type ChatThemeState } from '@sampledge/contracts';
+import {
+  mineWithShared,
+  resolveChatThemeChoice,
+  type ChatThemeState,
+  type SharedChatTheme,
+} from '@sampledge/contracts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { chatLook, type ChatLook, type LookContext } from '../lib/chatTheme';
 import { useTheme } from '../theme/ThemeProvider';
@@ -9,7 +14,11 @@ import { useWorkspace } from './AppProvider';
  * app theme: your theme for that chat, else your theme for all chats. Personal: nobody else
  * sees it. Without a conversation id, the all-chats look.
  */
-export function useChatTheme(conversationId?: string | null): {
+export function useChatTheme(
+  conversationId?: string | null,
+  /** The chat's shared theme ("Apply for both"); your own theme for the chat still wins. */
+  shared?: SharedChatTheme | null,
+): {
   state: ChatThemeState | null;
   look: ChatLook | null;
   /** Look for any choice (tiles and previews), with your own themes resolved. */
@@ -29,13 +38,17 @@ export function useChatTheme(conversationId?: string | null): {
     };
   }, [engine]);
   const ctx = useMemo<LookContext>(
-    () => ({ mine: state?.mine ?? [], imageUrl: (id) => engine.chatThemeImageUrl(id) }),
-    [state?.mine, engine],
+    () => ({
+      mine: mineWithShared(state?.mine ?? [], shared),
+      imageUrl: (id) => engine.chatThemeImageUrl(id),
+    }),
+    [state?.mine, shared, engine],
   );
   const choice = state
     ? resolveChatThemeChoice(
         { ...state, perChat: state.perChat ?? {}, mine: state.mine ?? [] },
         conversationId,
+        shared,
       )
     : 'default';
   const look = useMemo(

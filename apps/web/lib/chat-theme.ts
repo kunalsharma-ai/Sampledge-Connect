@@ -10,6 +10,8 @@ import {
   isMyChatTheme,
   myChatTheme,
   resolveChatThemeChoice,
+  mineWithShared,
+  type SharedChatTheme,
   type ChatBackgroundAdjust,
   type ChatThemeChange,
   type ChatThemeChoice,
@@ -241,8 +243,8 @@ export function useChatTheme() {
     /** Your theme for all chats, as it shows (falls back when no longer allowed). */
     effective: resolveChatThemeChoice(s),
     /** What a conversation shows. */
-    forChat: (conversationId: string | null | undefined) =>
-      resolveChatThemeChoice(s, conversationId),
+    forChat: (conversationId: string | null | undefined, shared?: SharedChatTheme | null) =>
+      resolveChatThemeChoice(s, conversationId, shared),
     choose,
     chooseForChat,
     resetChats,
@@ -321,14 +323,19 @@ export function chatStyleCss(s: ChatThemeStyle): React.CSSProperties {
 }
 
 /** The look of one conversation (or of all chats when no id is given). */
-export function useChatLook(conversationId?: string | null): ChatLook {
+export function useChatLook(
+  conversationId?: string | null,
+  /** The chat's shared theme ("Apply for both"), shown unless you set your own for it. */
+  shared?: SharedChatTheme | null,
+): ChatLook {
   const t = useChatTheme();
   const { theme } = useTheme();
   const tenantId = useAuth().session?.tenant.tenantId;
-  const choice = t.forChat(conversationId);
+  const choice = t.forChat(conversationId, shared);
+  const mine = React.useMemo(() => mineWithShared(t.mine, shared), [t.mine, shared]);
   return React.useMemo(
-    () => resolveLook(choice, t.mine, t.policy, theme, tenantId),
-    [choice, t.mine, t.policy, theme, tenantId],
+    () => resolveLook(choice, mine, t.policy, theme, tenantId),
+    [choice, mine, t.policy, theme, tenantId],
   );
 }
 

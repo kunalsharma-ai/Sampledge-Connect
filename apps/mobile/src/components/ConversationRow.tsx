@@ -10,6 +10,7 @@ import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Avatar, PersonAvatar } from './Avatar';
 import { PersonalSpaceAvatar, Pill } from './ChatSpaces';
+import { useProfilePreview } from './ProfilePreviewSheet';
 import { alpha } from '../theme/themes';
 import { Text } from './Text';
 import { UnreadBadge } from './UnreadBadge';
@@ -49,6 +50,7 @@ export function ConversationRow({
   onSwipe?: (action: 'archive' | 'favourite') => void;
 }) {
   const { theme } = useTheme();
+  const { preview } = useProfilePreview();
   const personal = c.kind === 'personal';
   const title = conversationTitle(c, nameOf, selfId);
   const isChannel = c.kind.startsWith('channel');
@@ -88,7 +90,18 @@ export function ConversationRow({
       {personal ? (
         <PersonalSpaceAvatar />
       ) : c.kind === 'dm' ? (
-        <PersonAvatar userId={c.memberIds.find((m) => m !== selfId) ?? selfId} name={title} />
+        <Pressable
+          onPress={
+            selecting ? undefined : () => preview(c.memberIds.find((m) => m !== selfId) ?? selfId)
+          }
+          disabled={selecting}
+          hitSlop={4}
+          accessibilityRole="button"
+          accessibilityLabel={`${title}, open profile`}
+          testID="row-avatar"
+        >
+          <PersonAvatar userId={c.memberIds.find((m) => m !== selfId) ?? selfId} name={title} />
+        </Pressable>
       ) : (
         <Avatar name={title} channel={isChannel} />
       )}
