@@ -18,6 +18,7 @@ import {
   Sparkles,
   Users,
   X,
+  Radar,
 } from 'lucide-react';
 import type { Approval, Conversation, Notification, Task } from '@sampledge/contracts';
 import { Avatar, Badge, Button, cn } from '@sampledge/ui';
@@ -201,6 +202,9 @@ export function HomeScreen(p: HomeScreenProps) {
                 <HeroButton onClick={() => p.onNavigate('feed')}>
                   <Newspaper /> Explore Feed
                 </HeroButton>
+                <HeroButton onClick={() => p.onNavigate('team-status')}>
+                  <Radar /> Team status
+                </HeroButton>
                 <HeroButton onClick={() => p.onOpenModule('search')}>
                   <Search /> Search
                 </HeroButton>
@@ -364,6 +368,7 @@ export function HomeScreen(p: HomeScreenProps) {
           </div>
 
           <div className="flex min-w-0 flex-col gap-5">
+            <TeamPulse onOpen={() => p.onNavigate('team-status')} />
             {linked ? (
               <GrowthTeaser summary={social} onOpenInsights={() => p.onNavigate('insights')} />
             ) : null}
@@ -520,7 +525,6 @@ export function HomeScreen(p: HomeScreenProps) {
                 </ul>
               )}
             </DashPanel>
-            <TeamPulse onOpen={() => p.onNavigate('team-status')} />
             <QuickNav
               onGo={p.onNavigate}
               counts={{ messages: unreadTotal, notifications: mentions.length }}

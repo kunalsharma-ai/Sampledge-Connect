@@ -10,6 +10,7 @@ import {
   Trash2,
   UserPlus,
   Users,
+  Radar,
 } from 'lucide-react';
 import type {
   Community,
@@ -149,6 +150,9 @@ export function NetworkHome({
                 <HeroButton onClick={() => onNavigate('feed')}>
                   <Newspaper /> Explore Feed
                 </HeroButton>
+                <HeroButton onClick={() => onNavigate('team-status')}>
+                  <Radar /> Team status
+                </HeroButton>
                 <HeroButton onClick={() => onGo('people')}>
                   <UserPlus /> Find people
                 </HeroButton>
@@ -184,6 +188,7 @@ export function NetworkHome({
             <FeedSection onExplore={() => onNavigate('feed')} meId={summary?.profile?.userId} />
           </div>
           <div className="flex min-w-0 flex-col gap-5">
+            <TeamPulse onOpen={() => onNavigate('team-status')} />
             <GrowthTeaser summary={summary} onOpenInsights={() => onNavigate('insights')} />
             {req?.incoming.length ? (
               <DashPanel
@@ -205,7 +210,6 @@ export function NetworkHome({
                 ))}
               </DashPanel>
             ) : null}
-            <TeamPulse onOpen={() => onNavigate('team-status')} />
             <QuickNav
               onGo={onNavigate}
               hide={['meetings']}
