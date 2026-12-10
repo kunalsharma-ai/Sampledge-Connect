@@ -266,6 +266,8 @@ export interface ApiTransport {
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
   celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Contacts (`/v1/contacts...`); photo links made absolute. */
+  contacts<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /**
    * Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md): /v1/conversations/my-*,
    * /v1/personal-space, /v1/reminders, /v1/me/chat-prefs, /v1/messages/:id/labels.
@@ -696,6 +698,17 @@ export class HttpTransport implements ApiTransport {
     });
     if (!res.ok) throw new TransportError(`HTTP ${res.status}`, 'api', 'NOT_FOUND');
     return res.text();
+  }
+
+  /** Contacts (`/v1/contacts...`); photo links made absolute. */
+  contacts<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (
+      path !== '/v1/contacts' &&
+      !path.startsWith('/v1/contacts/') &&
+      !path.startsWith('/v1/contacts?')
+    )
+      throw new Error(`Not a contacts path: ${path}`);
+    return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
@@ -2017,6 +2030,7 @@ export class NoServerTransport implements ApiTransport {
   scanVcard = async (): Promise<string> => this.fail();
   schedule = async <T>(): Promise<T> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();
+  contacts = async <T>(): Promise<T> => this.fail();
   chatSpaces = async <T>(): Promise<T> => this.fail();
   uploadStatusMedia = async (): Promise<string> => this.fail();
   uploadPostMedia = async (): Promise<string> => this.fail();

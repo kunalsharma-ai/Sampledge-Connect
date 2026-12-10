@@ -48,6 +48,8 @@ const POLICIES = {
   mfa: { points: 10, duration: 300 },
   /** SampConnect Network people search, per user. */
   network_search: { points: 60, duration: 60 },
+  /** Contacts: address-book match calls (up to 500 numbers each), per user per hour. */
+  contacts_match: { points: 10, duration: 3600 },
   /** Connection requests and reports, per user per hour (anti-spam). */
   network_request: { points: 40, duration: 3600 },
   /** Invites to people not on the platform, per user per hour. */

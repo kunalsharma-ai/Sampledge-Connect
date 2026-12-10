@@ -198,3 +198,24 @@ export const PhoneE164Schema = z
   .max(32)
   .refine((v) => checkPhone(v, '').valid && v.startsWith('+'), 'Enter a valid phone number')
   .transform((v) => checkPhone(v, '').e164!);
+
+/**
+ * Any way of writing a number ("+91 98765-43210", "098765 43210", "(415) 555-0100") as E.164, or
+ * null when it isn't a real number. `country` is used for numbers typed without a country code.
+ */
+export function toE164(raw: string | null | undefined, country?: string | null): string | null {
+  if (!raw || !/\d/.test(raw)) return null;
+  const s = raw.trim().replace(/^00(?=[1-9])/, '+');
+  const p = parsePhoneNumberFromString(
+    s,
+    country && isCountryCode(country) ? (country as CountryCode) : undefined,
+  );
+  // Possible (right length for the country) is enough: number ranges change faster than apps
+  // update, and reserved test ranges (07700 900xxx in the UK) are still real-looking numbers.
+  return p && (p.isValid() || p.isPossible()) ? p.number : null;
+}
+
+/** Digits only ("+91 98765 43210" -> "919876543210"), for matching what someone typed. */
+export function phoneDigits(raw: string | null | undefined): string {
+  return (raw ?? '').replace(/\D/g, '');
+}

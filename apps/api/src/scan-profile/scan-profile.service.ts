@@ -4,7 +4,7 @@ import { createHash, randomInt } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
 import {
   DEFAULT_CARD_SHOW,
-  DEFAULT_PROFILE_PRIVACY,
+  profilePrivacyOf,
   DEFAULT_QR_DESIGN,
   DEFAULT_SHARE_MESSAGE,
   INSIGHT_RANGES,
@@ -343,7 +343,7 @@ export class ScanProfileService {
     o: NonNullable<Awaited<ReturnType<ScanProfileService['owner']>>>,
   ): Promise<PublicCard> {
     const s = this.settingsOf(card);
-    const privacy = { ...DEFAULT_PROFILE_PRIVACY, ...(o.user.profilePrivacy ?? {}) };
+    const privacy = profilePrivacyOf(o.user.profilePrivacy);
     // Your profile's "Only me" always wins; anything else shows when you switch it on here.
     const may = (a: ProfileAudience) => a !== 'nobody';
     const { user, net, linked } = o;
@@ -375,7 +375,7 @@ export class ScanProfileService {
       bio: s.show.bio && may(privacy.about) ? bio : null,
       location: s.show.location && may(privacy.location) ? (user.location ?? null) : null,
       email: s.show.email && may(privacy.contact) ? email : null,
-      phone: s.show.phone && may(privacy.contact) ? phone : null,
+      phone: s.show.phone && may(privacy.phone) ? phone : null,
       socials:
         s.show.socials && may(privacy.socials) ? ((user.socials ?? []) as SocialAccount[]) : [],
       mood: user.mood ?? null,

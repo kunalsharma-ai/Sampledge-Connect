@@ -105,6 +105,7 @@ function RootStack() {
               <Stack.Screen name="settings/password" options={{ title: 'Password' }} />
               <Stack.Screen name="settings/profile" options={{ title: 'Profile' }} />
               <Stack.Screen name="person/[id]" options={{ title: '' }} />
+              <Stack.Screen name="contacts" options={{ title: 'Contacts' }} />
               <Stack.Screen name="profile/edit" options={{ title: 'Edit profile' }} />
               <Stack.Screen name="profile/cover" options={{ title: 'Frame your cover' }} />
               <Stack.Screen name="people-list/[kind]" options={{ title: 'People' }} />

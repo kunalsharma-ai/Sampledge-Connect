@@ -124,6 +124,8 @@ export type ChangeEvent =
       callIds: string[];
       missedUnseen?: number;
     }
+  /** Your Contacts changed on one of your devices (a favourite, your number's privacy). */
+  | { type: 'contacts'; scope: 'favourites' | 'me' | 'list' }
   /** Minutes of a call in this conversation were made, edited, shared or deleted. */
   | {
       type: 'minutes';
@@ -385,6 +387,7 @@ export class HttpSocketTransport implements Transport {
     s.on('calendar:changed', (e) => this.handlers?.onChange?.({ type: 'calendar', ...e }));
     s.on('recording:changed', (e) => this.handlers?.onChange?.({ type: 'recording', ...e }));
     s.on('calllog:changed', (e) => this.handlers?.onChange?.({ type: 'callLog', ...e }));
+    s.on('contacts:changed', (e) => this.handlers?.onChange?.({ type: 'contacts', ...e }));
     s.on('record:changed', (e) => this.handlers?.onChange?.({ type: 'records', ...e }));
     s.on('minutes:changed', (e) => this.handlers?.onChange?.({ type: 'minutes', ...e }));
     s.on('transcript:changed', (e) => this.handlers?.onChange?.({ type: 'transcript', ...e }));

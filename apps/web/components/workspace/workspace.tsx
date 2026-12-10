@@ -112,6 +112,7 @@ import { MeetingReminderToast, NewMeetingDialog } from './meetings';
 import { CalendarScreen } from './calendar/calendar-screen';
 import { RecordingsScreen } from './recordings-screen';
 import { CallsScreen } from './calls-screen';
+import { ContactsScreen } from './contacts-screen';
 import { useMissedCalls } from '@/lib/call-log';
 import { useCalls } from '@/lib/calls';
 import { ClientInboxScreen } from './inbox/inbox-screen';
@@ -673,8 +674,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  /** Opens your DM with someone, creating it if needed (the server keeps one DM per pair). */
-  /** Your chat with this person (created when there isn't one yet), or null offline. */
+  /** Your DM with someone, created if needed (the server keeps one DM per pair). */
   const dmWith = async (userId: string): Promise<string | null> => {
     const existing = conversations?.find(
       (c) => c.kind === 'dm' && c.memberIds.includes(userId) && c.memberIds.includes(me),
@@ -693,12 +693,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return null;
     }
   };
+  /** Opens your DM with someone, creating it if needed. */
   const messagePerson = async (userId: string) => {
     const id = await dmWith(userId);
     if (id) openConversation(id);
   };
-  /** Voice or video call from a profile: opens your chat with them and starts the call there. */
-  const callPerson = async (userId: string, media: 'audio' | 'video') => {
+  /**
+   * Voice or video call from a profile or Contacts: opens your DM with them (created if needed),
+   * joins a call already running there, or starts one.
+   */
+  const callPerson = async (userId: string, media: CallMedia) => {
     const id = await dmWith(userId);
     if (!id) return;
     openConversation(id);
@@ -708,28 +712,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
         description: 'An admin needs to configure the media server.',
         tone: 'danger',
       });
+    const live = callsApi.live.get(id);
+    if (live) return void callsApi.join(live.callId, { video: media === 'video' });
     void callsApi.start(id, media);
-  };
-
-  /** Voice or video call someone from their profile (your DM with them, created if needed). */
-  const callPerson = async (userId: string, media: CallMedia) => {
-    let conv = conversations?.find(
-      (c) => c.kind === 'dm' && c.memberIds.includes(userId) && c.memberIds.includes(me),
-    );
-    try {
-      if (!conv) {
-        conv = await apiRequest<Conversation>('POST', '/v1/conversations', {
-          token: await getAccessToken(),
-          body: { kind: 'dm', memberIds: [userId] },
-        });
-        await db.conversations.put(conv);
-        void engine.syncNow();
-      }
-      openConversation(conv.conversationId);
-      await callsRef.current.start(conv.conversationId, media);
-    } catch {
-      toast({ title: 'Calling needs a connection', tone: 'danger' });
-    }
   };
 
   const openNetwork = async () => {
@@ -1066,6 +1051,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     isAdmin={isAdmin}
                     onOpenConversation={openConversation}
                     focus={focusMeeting}
+                  />
+                ) : module === 'contacts' ? (
+                  <ContactsScreen
+                    onMessage={(id) => void messagePerson(id)}
+                    onCall={(id, media) => void callPerson(id, media)}
                   />
                 ) : module === 'calls' ? (
                   <CallsScreen

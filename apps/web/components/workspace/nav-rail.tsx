@@ -113,10 +113,14 @@ export function NavRail({
                   <span
                     className={cn(
                       'relative -ml-1 flex size-[26px] shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm transition-transform group-hover:scale-110',
-                      alert ? 'from-rose-500 to-red-600' : 'from-emerald-400 to-teal-600',
+                      alert
+                        ? 'from-rose-500 to-red-600'
+                        : m.id === 'contacts'
+                          ? 'from-cyan-400 to-blue-600'
+                          : 'from-emerald-400 to-teal-600',
                     )}
                   >
-                    {alert || inCall ? (
+                    {alert || (inCall && m.id === 'calls') ? (
                       <span
                         aria-hidden
                         className={cn(

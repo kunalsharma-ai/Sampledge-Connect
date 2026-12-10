@@ -147,6 +147,10 @@ import {
   type SetSharedChatTheme,
   DEFAULT_COVER_FRAMING,
   type CoverFraming,
+  MAX_CONTACT_MATCH,
+  type ContactsList,
+  type ContactsMatchResult,
+  type ContactsSearchResult,
 } from '@sampledge/contracts';
 import { isNetworkTenant } from '../auth/session';
 import { NETWORK_SCOPES, pathInScopes, type NetworkScope } from '../lib/networkSpace';
@@ -267,6 +271,7 @@ const NET_PREFIX = 'net:';
 /** Settings keys for Help center questions, by their API path. */
 const SUPPORT_PREFIX = 'support:';
 const supportKey = (path: string) => `${SUPPORT_PREFIX}${path}`;
+const CONTACTS_KEY = 'contacts:list';
 const CELEBR_PREFIX = 'celebr:';
 const celebrKey = (path: string) => `${CELEBR_PREFIX}${path}`;
 const netKey = (path: string) => `${NET_PREFIX}${path}`;
@@ -364,6 +369,9 @@ export class ConnectEngine {
     calendar: { area: 'blocks' | 'prefs' | 'sync' | 'meetings' };
     /** Birthdays, wishes or achievements changed (here, on another device or by someone else). */
     celebration: { scope: string | null; userId: string | null };
+    /** Contacts changed: a star here or on another device, someone's number or privacy, or your
+     * connections and follows. The Contacts screen re-reads its cached copy. */
+    contacts: null;
     /** Archived Chats setting, your reminders or saved items changed (docs/chat-spaces.md). */
     chatSpaces: { area: 'prefs' | 'reminders' | 'items' };
   }>();
@@ -570,6 +578,15 @@ export class ConnectEngine {
           'celebration',
           (e) => void this.refreshCelebrations(e.scope, e.userId ?? null),
         ),
+        this.realtime.events.on('contacts', () => void this.refreshContacts()),
+        this.realtime.events.on('directory', () => void this.refreshContacts()),
+        this.realtime.events.on(
+          'network',
+          (e) =>
+            ['connections', 'follows', 'blocks', 'profile', 'requests'].includes(e.scope) &&
+            void this.refreshContacts(),
+        ),
+        this.realtime.events.on('state', (s) => s === 'connected' && void this.refreshContacts()),
         this.realtime.events.on(
           'state',
           (s) => s === 'connected' && this.events.emit('platform', { area: null }),
@@ -2043,6 +2060,9 @@ export class ConnectEngine {
       case 'celebrations.act':
         await this.api.celebrations(i.method, i.path, i.body);
         break;
+      case 'contacts.act':
+        await this.api.contacts(i.method, i.path, i.body);
+        break;
       case 'chat.act':
         await this.runChatAct(i);
         break;
@@ -2115,6 +2135,13 @@ export class ConnectEngine {
       this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
       return;
     }
+    if (i.kind === 'contacts.act') {
+      // The server's copy shows again (they left, blocked you...).
+      await this.store.work.complete(a);
+      this.afterAction(a);
+      this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
+      return;
+    }
     if (i.kind === 'celebrations.act') {
       // The server's copy shows again (wishes closed, too many wishes, removed...).
       await this.store.work.complete(a);
@@ -2169,6 +2196,7 @@ export class ConnectEngine {
     if (i.kind === 'bookmark') void this.emitSaved();
     if (i.kind === 'support.act') void this.refreshSupport();
     if (i.kind === 'celebrations.act') void this.refreshCelebrations(null, null);
+    if (i.kind === 'contacts.act') void this.refreshContacts();
     if (i.kind === 'chat.act') void this.refreshChatSpaces();
     if (i.kind === 'net.act') {
       this.events.emit('network', { scope: null });
@@ -2498,6 +2526,76 @@ export class ConnectEngine {
     const keys = await this.store.settingKeys(SUPPORT_PREFIX);
     await Promise.allSettled(keys.map((k) => this.supportLoad(k.slice(SUPPORT_PREFIX.length))));
     this.events.emit('support', { queryId });
+  }
+
+  // ------------------------------------------------------------ Contacts (docs/contacts.md)
+
+  /** The Contacts list this phone saw last (shown at once, and offline). */
+  async contactsCached(): Promise<ContactsList | undefined> {
+    const raw = await this.store.getSetting(CONTACTS_KEY);
+    return raw ? (JSON.parse(raw) as ContactsList) : undefined;
+  }
+
+  /** Reads Contacts from the server and caches them; offline it keeps the cached copy. */
+  async contactsLoad(): Promise<ContactsList | undefined> {
+    if (this.online && this.session.state !== 'demo') {
+      try {
+        const v = await this.api.contacts<ContactsList>('GET', '/v1/contacts');
+        await this.store.setSetting(CONTACTS_KEY, JSON.stringify(v));
+      } catch {
+        // Kept as it was; the next reconnect tries again.
+      }
+    }
+    return this.contactsCached();
+  }
+
+  /** Re-reads Contacts (live change, a sent star, a reconnect), then tells the screen. */
+  async refreshContacts(): Promise<void> {
+    if (!(await this.store.getSetting(CONTACTS_KEY)))
+      return void this.events.emit('contacts', null);
+    await this.contactsLoad();
+    this.events.emit('contacts', null);
+  }
+
+  /** Star or unstar someone: shown at once, queued offline, every device updates once sent. */
+  async setContactFavourite(userId: string, name: string, favourite: boolean): Promise<void> {
+    await this.queue({
+      kind: 'contacts.act',
+      method: 'PUT',
+      path: `/v1/contacts/favourites/${userId}`,
+      body: { favourite },
+      label: favourite ? `Add ${name} to favourites` : `Remove ${name} from favourites`,
+    });
+    this.events.emit('contacts', null);
+  }
+
+  contactsPending(): Promise<Extract<ActionInput, { kind: 'contacts.act' }>[]> {
+    return this.store.work.pendingContacts();
+  }
+
+  /** People outside your Contacts (needs the server: people choose who can find them). */
+  searchContacts(q: string, country?: string | null): Promise<ContactsSearchResult> {
+    const qs = new URLSearchParams({ q: q.trim() });
+    if (country) qs.set('country', country);
+    return this.serverAction(() =>
+      this.api.contacts<ContactsSearchResult>('GET', `/v1/contacts/search?${qs}`),
+    );
+  }
+
+  /** Which numbers from your address book are on SampConnect (sent in pages, never stored). */
+  async matchAddressBook(phones: string[], country?: string | null): Promise<ContactsMatchResult> {
+    const out: ContactsMatchResult = { matches: [], checked: 0 };
+    for (let at = 0; at < phones.length; at += MAX_CONTACT_MATCH) {
+      const page = await this.serverAction(() =>
+        this.api.contacts<ContactsMatchResult>('POST', '/v1/contacts/match', {
+          phones: phones.slice(at, at + MAX_CONTACT_MATCH),
+          ...(country ? { country } : {}),
+        }),
+      );
+      out.matches.push(...page.matches);
+      out.checked += page.checked;
+    }
+    return out;
   }
 
   // ------------------------------------------------------------ birthdays and achievements

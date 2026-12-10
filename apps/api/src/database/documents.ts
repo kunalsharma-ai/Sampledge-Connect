@@ -242,6 +242,8 @@ export interface UserDoc extends TenantOwned {
   profileVisibility?: import('@sampledge/contracts').ProfileVisibility;
   /** Birthday and reminder settings (docs/celebrations.md); absent = defaults. */
   celebrationPrefs?: Partial<import('@sampledge/contracts').CelebrationPrefs>;
+  /** People you starred in Contacts (docs/contacts.md). */
+  contactFavourites?: string[];
   /** The device time zone apps last reported, used for birthdays when `timeZone` is empty. */
   detectedTimeZone?: string | null;
 }
