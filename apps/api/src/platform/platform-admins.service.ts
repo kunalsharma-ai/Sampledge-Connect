@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import {
   AddPlatformAdminSchema,
+  CreateConsoleAdminSchema,
+  type CreatedConsoleAdmin,
   PLATFORM_ROLE_INFO,
   UpdatePlatformAdminSchema,
   platformCan,
@@ -18,6 +20,11 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { PlatformAdmins } from './platform-admins.js';
 import { PlatformAudit } from './platform-audit.service.js';
+import { upsertConsoleAccount } from './console-tenant.js';
+import { PasswordResetService } from '../auth/password-reset.service.js';
+import { ARGON2_OPTIONS } from '../auth/auth.service.js';
+import argon2 from 'argon2';
+import { randomBytes } from 'node:crypto';
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -30,16 +37,58 @@ export class PlatformAdminsService {
     private readonly audit: PlatformAudit,
     private readonly realtime: RealtimePublisher,
     private readonly network: NetworkTenant,
+    private readonly resets: PasswordResetService,
   ) {}
+
+  /** A new console account: emailed a link to choose a password (2-step is required at /console). */
+  async createConsoleAdmin(ctx: TenantContext, body: unknown): Promise<CreatedConsoleAdmin> {
+    await this.admins.assert(ctx, 'admins.manage');
+    const req = parse(CreateConsoleAdminSchema, body);
+    const r = await upsertConsoleAccount(this.db.raw, {
+      name: req.name,
+      email: req.email,
+      role: req.role,
+      // Unusable until the person chooses one from the link.
+      passwordHash: await argon2.hash(randomBytes(32).toString('base64url'), ARGON2_OPTIONS),
+      mustChangePassword: false,
+      addedBy: ctx.userId,
+    });
+    if (!r.created)
+      throw new AppError('CONFLICT', 'There is already a console account with that email.');
+    this.admins.forget(r.tenantId, r.userId);
+    const doc = (await this.db.platformAdmins.findOne({ _id: r.adminId }))!;
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    const invite = await this.resets.welcome(r.tenantId, r.userId, {
+      invitedBy: me?.displayName ?? 'The SampConnect team',
+      send: true,
+    });
+    await this.after(ctx, doc, 'platform.admin_added', {
+      role: req.role,
+      org: 'SampConnect Console',
+    });
+    return {
+      admin: (await this.toDtos(ctx, [doc]))[0]!,
+      invite: { ...invite, expiresAt: invite.expiresAt.toISOString() },
+    };
+  }
 
   async me(ctx: TenantContext): Promise<PlatformMe> {
     if (await this.network.isNetwork(ctx.tenantId)) throw forbidden();
-    const role = await this.admins.assert(ctx);
+    // Answers before two-step is on, so the console can ask the person to turn it on.
+    const { role, twoStep } = await this.admins.standing(ctx);
+    if (!role) throw forbidden();
     const doc = await this.db.platformAdmins.findOne(
       { tenantId: ctx.tenantId, userId: ctx.userId },
       { projection: { bootstrap: 1 } },
     );
-    return { role, permissions: platformPermissions(role), bootstrap: !!doc?.bootstrap };
+    return {
+      role,
+      permissions: twoStep ? platformPermissions(role) : [],
+      bootstrap: !!doc?.bootstrap,
+      twoStepRequired: !twoStep,
+    };
   }
 
   async list(ctx: TenantContext): Promise<PlatformAdmin[]> {
@@ -53,12 +102,13 @@ export class PlatformAdminsService {
     await this.admins.assert(ctx, 'admins.manage');
     const term = (q ?? '').trim();
     if (term.length < 2) return [];
-    const netId = await this.network.id();
+    // Only SampConnect Console accounts can hold a platform role.
+    const consoleId = await this.admins.consoleId();
     const re = new RegExp(escapeRe(term), 'i');
     const users = await this.db.raw
       .collection<UserDoc>('users')
       .find(
-        { tenantId: { $ne: netId }, status: 'active', $or: [{ email: re }, { displayName: re }] },
+        { tenantId: consoleId, status: 'active', $or: [{ email: re }, { displayName: re }] },
         { projection: { tenantId: 1, email: 1, displayName: 1 }, limit: 20 },
       )
       .toArray();
@@ -95,7 +145,11 @@ export class PlatformAdminsService {
     await this.admins.assert(ctx, 'admins.manage');
     const req = parse(AddPlatformAdminSchema, body);
     const t = await this.db.tenants.findOne({ _id: req.tenantId });
-    if (!t || t.kind === 'network') throw notFound('Organization');
+    if (!t || t.kind !== 'console')
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'Platform admins need a SampConnect Console account.',
+      );
     const u = await this.db.for(req.tenantId).users.findOne({ _id: req.userId });
     if (!u || u.status !== 'active') throw notFound('Account');
     const existing = await this.db.platformAdmins.findOne({

@@ -28,6 +28,16 @@ import {
   type PlatformOrgPermissions,
   type PlatformPermissionDefaults,
   type TenantPermissionPolicy,
+  type DirectoryPage,
+  type DirectoryPersonDetail,
+  type DirectoryQuery,
+  type PlatformDashboard,
+  type CreateClientRequest,
+  type CreatedClient,
+  type CreateConsoleAdminRequest,
+  type CreatedConsoleAdmin,
+  type OwnerInvite,
+  type SignupPolicy,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { API_URL } from '@/lib/config';
@@ -54,6 +64,13 @@ export function usePlatformApi() {
     return {
       me: () => req<PlatformMe>('GET', '/v1/platform/me'),
       overview: () => req<PlatformOverview>('GET', '/v1/platform/overview'),
+      dashboard: () => req<PlatformDashboard>('GET', '/v1/platform/dashboard'),
+      people: (q: DirectoryQuery) => req<DirectoryPage>('GET', `/v1/platform/people?${qs(q)}`),
+      person: (tenantId: string, userId: string) =>
+        req<DirectoryPersonDetail>(
+          'GET',
+          `/v1/platform/people/${encodeURIComponent(tenantId)}/${encodeURIComponent(userId)}`,
+        ),
       orgs: (q: PlatformOrgQuery) => req<PlatformOrgPage>('GET', `/v1/platform/orgs?${qs(q)}`),
       org: (id: string) => req<PlatformOrgDetail>('GET', o(id)),
       support: (id: string) => req<PlatformSupportView>('GET', `${o(id)}/support`),
@@ -77,6 +94,14 @@ export function usePlatformApi() {
       setRole: (adminId: string, role: PlatformRole) =>
         req<PlatformAdmin>('PATCH', `/v1/platform/admins/${adminId}`, { role }),
       removeAdmin: (adminId: string) => req('DELETE', `/v1/platform/admins/${adminId}`),
+      createConsoleAdmin: (a: CreateConsoleAdminRequest) =>
+        req<CreatedConsoleAdmin>('POST', '/v1/platform/admins/console', a),
+      createClient: (body: CreateClientRequest) =>
+        req<CreatedClient>('POST', '/v1/platform/clients', body),
+      ownerInvite: (id: string) => req<OwnerInvite>('POST', `${o(id)}/owner-invite`),
+      signupPolicy: () => req<SignupPolicy>('GET', '/v1/platform/signup-policy'),
+      setSignupPolicy: (workspaceSignup: boolean) =>
+        req<SignupPolicy>('PUT', '/v1/platform/signup-policy', { workspaceSignup }),
       audit: (q: PlatformAuditQuery) =>
         req<PlatformAuditPage>('GET', `/v1/platform/audit?${qs(q)}`),
       permissions: () => req<PlatformPermissionDefaults>('GET', '/v1/platform/permissions'),

@@ -13,20 +13,33 @@ export interface StoredSession {
   workspaceId: string;
 }
 
+/**
+ * 'app' holds workspace and Network sessions; 'console' holds the SampConnect Console session,
+ * kept apart so signing in to one never signs you out of (or into) the other.
+ */
+export type AuthScope = 'app' | 'console';
+
 class AuthDb extends Dexie {
   session!: EntityTable<StoredSession, 'id'>;
-  constructor() {
-    super('sampledge-connect:auth');
+  constructor(scope: AuthScope) {
+    super(scope === 'console' ? 'sampconnect-console:auth' : 'sampledge-connect:auth');
     this.version(1).stores({ session: 'id' });
   }
 }
 
-let db: AuthDb | null = null;
-const authDb = () => (db ??= new AuthDb());
+const dbs = new Map<AuthScope, AuthDb>();
+const authDb = (scope: AuthScope = 'app') => {
+  let d = dbs.get(scope);
+  if (!d) dbs.set(scope, (d = new AuthDb(scope)));
+  return d;
+};
 
-export async function loadSession(slot: SessionSlot = 'current'): Promise<StoredSession | null> {
+export async function loadSession(
+  slot: SessionSlot = 'current',
+  scope: AuthScope = 'app',
+): Promise<StoredSession | null> {
   try {
-    return (await authDb().session.get(slot)) ?? null;
+    return (await authDb(scope).session.get(slot)) ?? null;
   } catch {
     return null;
   }
@@ -35,6 +48,7 @@ export async function loadSession(slot: SessionSlot = 'current'): Promise<Stored
 export async function saveSession(
   s: Session,
   slot: SessionSlot = 'current',
+  scope: AuthScope = 'app',
 ): Promise<StoredSession> {
   const row: StoredSession = {
     id: slot,
@@ -43,13 +57,13 @@ export async function saveSession(
     tenant: s.tenant,
     workspaceId: s.workspaceId,
   };
-  await authDb().session.put(row);
+  await authDb(scope).session.put(row);
   return row;
 }
 
-export async function clearSession(slot?: SessionSlot) {
-  if (slot) await authDb().session.delete(slot);
-  else await authDb().session.clear();
+export async function clearSession(slot?: SessionSlot, scope: AuthScope = 'app') {
+  if (slot) await authDb(scope).session.delete(slot);
+  else await authDb(scope).session.clear();
 }
 
 /** Stable per-installation device id. */

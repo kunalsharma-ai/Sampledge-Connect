@@ -1,0 +1,203 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import { EntitlementsAdminService } from './entitlements-admin.service.js';
+import { EntitlementsService } from './entitlements.service.js';
+
+const ip = (req: Request) => req.ip ?? null;
+
+/** What the signed-in person's plan gives them, with usage (docs/entitlements.md). */
+@Controller('v1/me/entitlements')
+@UseGuards(AuthGuard)
+export class MyEntitlementsController {
+  constructor(private readonly engine: EntitlementsService) {}
+
+  @Get()
+  mine(@Ctx() ctx: TenantContext) {
+    return this.engine.mine(ctx);
+  }
+}
+
+/** Workspace owners: narrow features for roles or members within the plan. */
+@Controller('v1/admin/entitlements')
+@UseGuards(AuthGuard)
+export class WorkspaceEntitlementsController {
+  constructor(private readonly admin: EntitlementsAdminService) {}
+
+  @Get()
+  get(@Ctx() ctx: TenantContext) {
+    return this.admin.workspace(ctx);
+  }
+
+  @Put('roles/:role')
+  role(@Ctx() ctx: TenantContext, @Param('role') role: string, @Body() body: unknown) {
+    return this.admin.setRestriction(ctx, 'role', role, body);
+  }
+
+  @Put('members/:userId')
+  member(@Ctx() ctx: TenantContext, @Param('userId') userId: string, @Body() body: unknown) {
+    return this.admin.setRestriction(ctx, 'member', userId, body);
+  }
+}
+
+/** Super admin console: feature catalogue, plan studio, add-ons and overrides. */
+@Controller('v1/platform')
+@UseGuards(AuthGuard)
+export class PlatformEntitlementsController {
+  constructor(private readonly admin: EntitlementsAdminService) {}
+
+  @Get('features')
+  features(@Ctx() ctx: TenantContext) {
+    return this.admin.features(ctx);
+  }
+
+  @Post('features')
+  addFeature(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.admin.addFeature(ctx, body, ip(req));
+  }
+
+  @Put('features/:key')
+  updateFeature(
+    @Ctx() ctx: TenantContext,
+    @Param('key') key: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.updateFeature(ctx, key, body, ip(req));
+  }
+
+  @Delete('features/:key')
+  removeFeature(@Ctx() ctx: TenantContext, @Param('key') key: string, @Req() req: Request) {
+    return this.admin.removeFeature(ctx, key, ip(req));
+  }
+
+  @Get('plans')
+  plans(@Ctx() ctx: TenantContext) {
+    return this.admin.plans(ctx);
+  }
+
+  @Put('plans/:planId/entitlements')
+  planEntitlements(
+    @Ctx() ctx: TenantContext,
+    @Param('planId') planId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.setPlanEntitlements(ctx, planId, body, ip(req));
+  }
+
+  @Post('plans/:planId/duplicate')
+  duplicate(@Ctx() ctx: TenantContext, @Param('planId') planId: string, @Req() req: Request) {
+    return this.admin.duplicatePlan(ctx, planId, ip(req));
+  }
+
+  @Delete('plans/:planId')
+  deletePlan(@Ctx() ctx: TenantContext, @Param('planId') planId: string, @Req() req: Request) {
+    return this.admin.deletePlan(ctx, planId, ip(req));
+  }
+
+  @Get('addons')
+  addOns(@Ctx() ctx: TenantContext) {
+    return this.admin.addOns(ctx);
+  }
+
+  @Post('addons')
+  createAddOn(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.admin.saveAddOn(ctx, null, body, ip(req));
+  }
+
+  @Put('addons/:id')
+  saveAddOn(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.saveAddOn(ctx, id, body, ip(req));
+  }
+
+  @Delete('addons/:id')
+  removeAddOn(@Ctx() ctx: TenantContext, @Param('id') id: string, @Req() req: Request) {
+    return this.admin.removeAddOn(ctx, id, ip(req));
+  }
+
+  @Get('orgs/:tenantId/entitlements')
+  org(@Ctx() ctx: TenantContext, @Param('tenantId') tenantId: string) {
+    return this.admin.account(ctx, tenantId, null);
+  }
+
+  @Put('orgs/:tenantId/entitlements')
+  setOrg(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.setOverride(ctx, tenantId, null, body, ip(req));
+  }
+
+  @Put('orgs/:tenantId/addons')
+  setOrgAddOns(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.setAddOns(ctx, tenantId, null, body, ip(req));
+  }
+
+  @Get('people/:tenantId/:userId/entitlements')
+  person(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+  ) {
+    return this.admin.account(ctx, tenantId, userId);
+  }
+
+  @Put('people/:tenantId/:userId/entitlements')
+  setPerson(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.setOverride(ctx, tenantId, userId, body, ip(req));
+  }
+
+  @Put('people/:tenantId/:userId/addons')
+  setPersonAddOns(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.setAddOns(ctx, tenantId, userId, body, ip(req));
+  }
+
+  /** Personal (SampConnect Network) accounts only. */
+  @Put('people/:userId/plan')
+  @HttpCode(200)
+  personalPlan(
+    @Ctx() ctx: TenantContext,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.setPersonalPlan(ctx, userId, body, ip(req));
+  }
+}

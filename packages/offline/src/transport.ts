@@ -148,6 +148,8 @@ export type ChangeEvent =
   | { type: 'moderation'; scope: 'reports' | 'suspensions' }
   /** Platform admins: an area of the super admin console changed (`me`: your own role). */
   | { type: 'platform'; area: PlatformChangedEvent['area']; tenantId?: string }
+  /** Your plan, its features or your usage changed: refetch GET /v1/me/entitlements. */
+  | { type: 'entitlements'; reason: 'plan' | 'catalogue' | 'override' | 'usage' }
   /** A Help center query you asked or handle changed (any device, admins, support). */
   | { type: 'support'; queryId: string }
   /** Birthdays, wishes, achievements or celebration settings changed (docs/celebrations.md). */
@@ -358,6 +360,9 @@ export class HttpSocketTransport implements Transport {
     s.on('network:changed', (e) => this.handlers?.onNetwork?.(e));
     s.on('moderation:changed', (e) => this.handlers?.onChange?.({ type: 'moderation', ...e }));
     s.on('platform:changed', (e) => this.handlers?.onChange?.({ type: 'platform', ...e }));
+    s.on('entitlements:changed', (e) =>
+      this.handlers?.onChange?.({ type: 'entitlements', reason: e.reason }),
+    );
     s.on('support:changed', (e) =>
       this.handlers?.onChange?.({ type: 'support', queryId: e.queryId }),
     );

@@ -84,7 +84,8 @@ import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
 import { IntegrationsScreen } from './integrations-screen';
 import { BillingScreen } from './billing-screen';
-import { PlatformConsole, usePlatformRole } from '../platform/console';
+import { ConsoleMoved, usePlatformRole } from '../platform/console';
+import { UpgradePrompt } from '../plans/usage';
 import { BrandingScreen } from './branding-screen';
 import { NotifyLevelMenu } from './notify-level-menu';
 import { ChatManagementScreen } from './chat-management';
@@ -630,6 +631,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
     return () => window.removeEventListener('sampconnect:open-call-test', open);
   }, []);
 
+  // "Upgrade" in an upgrade prompt or Plan & usage (docs/entitlements.md): open Billing.
+  React.useEffect(() => {
+    const open = () => {
+      setDialog(null);
+      setModule('billing');
+    };
+    window.addEventListener('sampconnect:open-billing', open);
+    return () => window.removeEventListener('sampconnect:open-billing', open);
+  }, []);
+
   // A click on a browser notification while this tab is open (see public/sw.js).
   React.useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
@@ -1108,7 +1119,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 ) : module === 'admin' && isAdmin ? (
                   <AdminScreen onOpenModule={selectModule} />
                 ) : module === 'platform' && platformRole ? (
-                  <PlatformConsole me={platformRole} online={state.connectivity === 'online'} />
+                  <ConsoleMoved />
                 ) : module === 'search' ? (
                   <SearchScreen
                     conversations={conversations ?? []}
@@ -1787,6 +1798,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
             </div>
 
             <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
+            <UpgradePrompt />
             <IncomingCall conversations={conversations ?? []} me={me} directory={directory} />
             <NotificationCenter
               me={me}

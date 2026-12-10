@@ -1,15 +1,21 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { platformCan, type PlatformPermission, type PlatformRole } from '@sampledge/contracts';
+import {
+  CONSOLE_TENANT_SLUG,
+  TWO_STEP_REQUIRED,
+  platformCan,
+  type PlatformPermission,
+  type PlatformRole,
+} from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
-import { forbidden } from '../common/errors.js';
+import { AppError, forbidden } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { PlatformAudit } from './platform-audit.service.js';
 
 const CACHE_MS = 10_000;
 
 /**
- * Platform admins: work accounts (an organization + a person) with a platform role, kept in
+ * Platform admins: SampConnect Console accounts (reserved console tenant) with a platform role, kept in
  * the `platform_admins` collection and managed in the super admin console.
  *
  * PLATFORM_ADMIN_EMAILS only bootstraps the first super admin: while nobody holds the
@@ -20,7 +26,10 @@ const CACHE_MS = 10_000;
 export class PlatformAdmins {
   private readonly log = new Logger('PlatformAdmins');
   private readonly bootstrap: { slug: string | null; email: string }[];
-  private readonly cache = new Map<string, { role: PlatformRole | null; at: number }>();
+  private readonly cache = new Map<
+    string,
+    { role: PlatformRole | null; twoStep: boolean; at: number }
+  >();
 
   constructor(
     private readonly db: TenantDb,
@@ -36,18 +45,40 @@ export class PlatformAdmins {
       });
   }
 
-  /** The person's platform role, or null. */
+  /**
+   * The person's platform role, or null. A console account without two-step verification has
+   * no role yet: the console asks them to turn it on first (see `standing`).
+   */
   async roleOf(ctx: Pick<TenantContext, 'tenantId' | 'userId'>): Promise<PlatformRole | null> {
+    const s = await this.standing(ctx);
+    return s.twoStep ? s.role : null;
+  }
+
+  /** Role on file and whether two-step verification is on (required to use it). */
+  async standing(
+    ctx: Pick<TenantContext, 'tenantId' | 'userId'>,
+  ): Promise<{ role: PlatformRole | null; twoStep: boolean }> {
     const key = `${ctx.tenantId}:${ctx.userId}`;
     const hit = this.cache.get(key);
-    if (hit && Date.now() - hit.at < CACHE_MS) return hit.role;
-    const doc = await this.db.platformAdmins.findOne(
-      { tenantId: ctx.tenantId, userId: ctx.userId },
-      { projection: { role: 1 } },
-    );
+    if (hit && Date.now() - hit.at < CACHE_MS) return hit;
+    // Only SampConnect Console accounts are platform admins; workspace accounts never are.
+    if (ctx.tenantId !== (await this.consoleId())) {
+      this.cache.set(key, { role: null, twoStep: false, at: Date.now() });
+      return { role: null, twoStep: false };
+    }
+    const [doc, user] = await Promise.all([
+      this.db.platformAdmins.findOne(
+        { tenantId: ctx.tenantId, userId: ctx.userId },
+        { projection: { role: 1 } },
+      ),
+      this.db
+        .for(ctx.tenantId)
+        .users.findOne({ _id: ctx.userId }, { projection: { 'mfa.enabledAt': 1 } }),
+    ]);
     const role = doc?.role ?? (await this.tryBootstrap(ctx));
-    this.cache.set(key, { role, at: Date.now() });
-    return role;
+    const twoStep = !!user?.mfa?.enabledAt;
+    this.cache.set(key, { role, twoStep, at: Date.now() });
+    return { role, twoStep };
   }
 
   async is(ctx: Pick<TenantContext, 'tenantId' | 'userId'>): Promise<boolean> {
@@ -60,9 +91,27 @@ export class PlatformAdmins {
 
   /** Throws FORBIDDEN unless the person has the permission; returns their role. */
   async assert(ctx: TenantContext, p: PlatformPermission = 'overview.view'): Promise<PlatformRole> {
-    const role = await this.roleOf(ctx);
+    const { role, twoStep } = await this.standing(ctx);
     if (!role || !platformCan(role, p)) throw forbidden();
+    if (!twoStep)
+      throw new AppError(
+        'FORBIDDEN',
+        'Turn on two-step verification to use the SampConnect Console',
+        { reason: TWO_STEP_REQUIRED },
+      );
     return role;
+  }
+
+  private console: string | null = null;
+  /** The reserved console tenant's id ('' while it doesn't exist yet). */
+  async consoleId(): Promise<string> {
+    if (this.console) return this.console;
+    const t = await this.db.tenants.findOne(
+      { slug: CONSOLE_TENANT_SLUG },
+      { projection: { _id: 1 } },
+    );
+    if (t) this.console = t._id;
+    return t?._id ?? '';
   }
 
   forget(tenantId?: string, userId?: string) {
@@ -79,7 +128,7 @@ export class PlatformAdmins {
         .users.findOne({ _id: ctx.userId }, { projection: { email: 1, status: 1 } }),
       this.db.tenants.findOne({ _id: ctx.tenantId }, { projection: { slug: 1, kind: 1 } }),
     ]);
-    if (!u || !t || t.kind === 'network' || u.status !== 'active') return null;
+    if (!u || !t || t.kind !== 'console' || u.status !== 'active') return null;
     const email = u.email.toLowerCase();
     if (!this.bootstrap.some((b) => b.email === email && (!b.slug || b.slug === t.slug)))
       return null;

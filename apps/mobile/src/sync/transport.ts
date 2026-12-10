@@ -1,3 +1,4 @@
+import { reportPlanBlock } from '../lib/planBlock';
 import {
   type CallLogFilter,
   type CallLogPage,
@@ -1971,6 +1972,7 @@ export class HttpTransport implements ApiTransport {
         : undefined;
     const code = error?.code ?? codeForStatus(res.status);
     const retryAfter = error?.retryAfterMs ?? retryAfterHeader(res.headers.get('retry-after'));
+    reportPlanBlock(error?.message ?? '', error?.details);
     throw new TransportError(
       error?.message ?? `HTTP ${res.status}`,
       'api',

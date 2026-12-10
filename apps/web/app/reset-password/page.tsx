@@ -3,7 +3,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LockKeyhole } from 'lucide-react';
-import { NETWORK_TENANT_SLUG } from '@sampledge/contracts';
+import { CONSOLE_TENANT_SLUG, NETWORK_TENANT_SLUG } from '@sampledge/contracts';
 import { AuthShell } from '@/components/auth-shell';
 import {
   AuthField,
@@ -26,10 +26,13 @@ export default function ResetPasswordPage() {
   const [pending, setPending] = React.useState(false);
   const [done, setDone] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  /** Opened from a welcome invite (new workspace owner or console colleague). */
+  const [welcome, setWelcome] = React.useState(false);
 
   React.useEffect(() => {
     const h = new URLSearchParams(window.location.hash.slice(1));
     setToken(h.get('token'));
+    setWelcome(h.get('welcome') === '1');
     // Keep the token out of history and referrers.
     window.history.replaceState(null, '', window.location.pathname);
   }, []);
@@ -51,6 +54,16 @@ export default function ResetPasswordPage() {
         },
       );
       setDone(true);
+      // SampConnect Console accounts sign in at /console, never at the workspace sign-in.
+      if (r.tenantSlug === CONSOLE_TENANT_SLUG) {
+        try {
+          localStorage.setItem('sampconnect-console.lastEmail', r.email);
+        } catch {
+          /* storage blocked */
+        }
+        router.replace('/console');
+        return;
+      }
       try {
         if (r.tenantSlug !== NETWORK_TENANT_SLUG)
           localStorage.setItem('sampledge.lastWorkspace', r.tenantSlug);
@@ -71,8 +84,12 @@ export default function ResetPasswordPage() {
 
   return (
     <AuthShell
-      title="Choose a new password"
-      subtitle="Every device signed in to your account will be signed out, then you can sign in with the new password."
+      title={welcome ? 'Welcome to SampConnect' : 'Choose a new password'}
+      subtitle={
+        welcome
+          ? 'Choose a password for your account, then sign in.'
+          : 'Every device signed in to your account will be signed out, then you can sign in with the new password.'
+      }
       footer={
         <>
           Link expired?{' '}

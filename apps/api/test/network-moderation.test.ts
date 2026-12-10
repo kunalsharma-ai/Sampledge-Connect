@@ -19,6 +19,7 @@ import {
   registerTenant,
   startHarness,
   type Harness,
+  grantPlatformRole,
 } from './harness.js';
 
 /** SMS invites through the database-configured provider, and the moderation queues. */
@@ -32,6 +33,7 @@ const act = () => ({ clientActionId: uuidv7() });
 let acme: Awaited<ReturnType<typeof registerTenant>>;
 let globex: Awaited<ReturnType<typeof registerTenant>>;
 let operator: Session;
+let operatorOrg: Session; // the same person's workspace account
 let priyaNet: Session;
 let gloriaNet: Session;
 let samNet: Session;
@@ -104,6 +106,9 @@ beforeAll(async () => {
     },
   });
   operator = reg.body;
+  operatorOrg = { ...reg.body };
+  // Platform roles belong to SampConnect Console accounts only.
+  await grantPlatformRole(h, operator);
   priyaNet = await link(acme.session);
   gloriaNet = await link(globex.session);
   samWork = sam.session;
@@ -214,10 +219,11 @@ describe('SMS invites', () => {
 
 describe('reports and moderation', () => {
   it('only operators see the queue, and reports carry a snapshot', async () => {
+    // Moderation happens in the SampConnect Console; a workspace account never moderates.
     const view = await api<NetworkAdminView>(h, 'GET', '/v1/admin/network', {
-      token: operator.accessToken,
+      token: operatorOrg.accessToken,
     });
-    expect(view.body.canModerate).toBe(true);
+    expect(view.body.canModerate).toBe(false);
     const notOp = await api<NetworkAdminView>(h, 'GET', '/v1/admin/network', {
       token: acme.session.accessToken,
     });

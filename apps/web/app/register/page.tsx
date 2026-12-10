@@ -7,7 +7,8 @@ import { AuthShell } from '@/components/auth-shell';
 import { AuthField, FormError, SubmitButton, type FieldState } from '@/components/auth/fields';
 import { phoneE164 } from '@/components/auth/country';
 import { PersonFields, personProblem, usePersonDraft } from '@/components/auth/signup-parts';
-import { ApiFailure } from '@/lib/api';
+import { ApiFailure, apiRequest } from '@/lib/api';
+import type { SignupOptions } from '@sampledge/contracts';
 import { useAuth } from '@/lib/auth';
 import { requestGreeting, setRememberChoice } from '@/lib/remember-me';
 
@@ -28,6 +29,13 @@ export default function RegisterPage() {
   const [slugTouched, setSlugTouched] = React.useState(false);
   const [d, set] = usePersonDraft();
   const [tried, setTried] = React.useState(false);
+  /** False when the SampConnect team sets up new workspaces (Console → Sign-up). */
+  const [open, setOpen] = React.useState<boolean | null>(null);
+  React.useEffect(() => {
+    apiRequest<SignupOptions>('GET', '/v1/auth/signup-options')
+      .then((o) => setOpen(o.workspaceSignup))
+      .catch(() => setOpen(true));
+  }, []);
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string[]>>({});
   const [pending, setPending] = React.useState(false);
@@ -91,6 +99,32 @@ export default function RegisterPage() {
       setPending(false);
     }
   }
+
+  if (open === false)
+    return (
+      <AuthShell
+        title="Workspaces are set up for you"
+        subtitle="New organization workspaces are created by the SampConnect team. Contact us and we’ll set yours up, then send the owner an invitation by email."
+        footer={
+          <>
+            Already invited?{' '}
+            <Link href="/login" className="font-semibold text-accent hover:underline">
+              Sign in
+            </Link>
+            <span className="mx-2 text-text-subtle">·</span>
+            Just for you?{' '}
+            <Link href="/signup" className="font-semibold text-accent hover:underline">
+              Free personal account
+            </Link>
+          </>
+        }
+      >
+        <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-sunken/60 p-4 text-label text-text-muted">
+          <Building2 className="size-5 shrink-0 text-accent" aria-hidden />
+          The owner gets an email to choose a password, then adds their members.
+        </div>
+      </AuthShell>
+    );
 
   return (
     <AuthShell

@@ -1,5 +1,6 @@
 'use client';
 import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
+import { PlanUsageCard } from '../plans/usage';
 import { ChatThemesCard } from './chat-themes';
 import * as React from 'react';
 import { LanguageCard } from '../language-picker';
@@ -451,6 +452,7 @@ export function SettingsDialog({
         description={t('Your profile, appearance, language, notifications and sign-in security.')}
       >
         <ProfileCard />
+        <PlanUsageCard />
         {themeLocked ? (
           <p className="mb-3 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-meta text-text-muted">
             {branding?.organizationName ?? 'Your organization'} sets the theme colours for everyone.

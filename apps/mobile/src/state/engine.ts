@@ -310,6 +310,8 @@ export class ConnectEngine {
     moderation: { scope: 'reports' | 'suspensions' | null };
     /** Platform admins: a console area changed (live), or null after a reconnect: reload. */
     platform: { area: PlatformChangedEvent['area'] | null; tenantId?: string };
+    /** Your plan or usage changed (live), or null after a reconnect: re-read entitlements. */
+    entitlements: { reason: string | null };
     branding: BrandingView;
     /** An admin added or changed a member on this device (other devices see it on sync). */
     members: UserSummary;
@@ -552,6 +554,11 @@ export class ConnectEngine {
           (s) => s === 'connected' && this.events.emit('moderation', { scope: null }),
         ),
         this.realtime.events.on('platform', (e) => this.events.emit('platform', e)),
+        this.realtime.events.on('entitlements', (e) => this.events.emit('entitlements', e)),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('entitlements', { reason: null }),
+        ),
         this.realtime.events.on('support', (e) => void this.refreshSupport(e.queryId)),
         this.realtime.events.on('callLog', (e) => {
           if (typeof e.missedUnseen === 'number') void this.setMissedCalls(e.missedUnseen);

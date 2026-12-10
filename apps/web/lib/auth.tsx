@@ -14,10 +14,11 @@ import { ApiFailure, apiRequest } from './api';
 import { endSocialProviderSession } from './social';
 import { API_URL } from './config';
 import {
-  clearSession,
+  clearSession as clearStored,
   deviceInfo,
-  loadSession,
-  saveSession,
+  loadSession as loadStored,
+  saveSession as saveStored,
+  type AuthScope,
   type SessionSlot,
   type StoredSession,
 } from './auth-store';
@@ -25,10 +26,10 @@ import {
 type Status = 'loading' | 'signed-out' | 'signed-in';
 export type Space = 'work' | 'network';
 
-const LS_SPACE = 'sampledge.space';
+const LS_SPACE_APP = 'sampledge.space';
 /** Refresh this long before the access token expires. */
 const REFRESH_MARGIN_MS = 60_000;
-const AUTH_CHANNEL = 'sampconnect-auth';
+const AUTH_CHANNEL_APP = 'sampconnect-auth';
 
 type AuthBroadcast =
   | { type: 'session'; slot: SessionSlot; token: string; expiresAt: number; stored: StoredSession }
@@ -74,6 +75,8 @@ interface AuthContextValue {
   logout(): Promise<void>;
   /** Set only when the server rejected the session (revoked, expired, deactivated); never for network or server errors. */
   expired: boolean;
+  /** 'console' inside the SampConnect Console (/console), which keeps its own session. */
+  scope: AuthScope;
 }
 
 const AuthContext = React.createContext<AuthContextValue | null>(null);
@@ -87,7 +90,21 @@ export function useAuth() {
 export const isNetworkSession = (s: { tenant: { slug: string } } | null | undefined) =>
   s?.tenant.slug === NETWORK_TENANT_SLUG;
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+export function AuthProvider({
+  children,
+  scope = 'app',
+}: {
+  children: React.ReactNode;
+  scope?: AuthScope;
+}) {
+  const loadSession = React.useCallback((slot: SessionSlot) => loadStored(slot, scope), [scope]);
+  const saveSession = React.useCallback(
+    (s: Session, slot: SessionSlot) => saveStored(s, slot, scope),
+    [scope],
+  );
+  const clearSession = React.useCallback((slot?: SessionSlot) => clearStored(slot, scope), [scope]);
+  const LS_SPACE = scope === 'console' ? 'sampconnect-console.space' : LS_SPACE_APP;
+  const AUTH_CHANNEL = scope === 'console' ? 'sampconnect-console-auth' : AUTH_CHANNEL_APP;
   const [status, setStatus] = React.useState<Status>('loading');
   const [primary, setPrimary] = React.useState<StoredSession | null>(null);
   const [linked, setLinked] = React.useState<StoredSession | null>(null);
@@ -165,30 +182,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    */
   const refreshSlot = React.useCallback(
     async (slot: SessionSlot): Promise<string | null> =>
-      withLock(`sampconnect-refresh-${slot}`, async () => {
-        // Another tab refreshed while we waited for the lock: its token reached us by broadcast.
-        const fresh = access.current.get(slot);
-        if (fresh && fresh.expiresAt - Date.now() > REFRESH_MARGIN_MS) return fresh.token;
-        for (let attempt = 0; ; attempt++) {
-          const stored = (await loadSession(slot)) ?? slots.current.get(slot) ?? null;
-          if (!stored) return null;
-          slots.current.set(slot, stored);
-          try {
-            const next = await apiRequest<Session>('POST', '/v1/auth/refresh', {
-              body: { refreshToken: stored.refreshToken },
-            });
-            await adopt(next, slot);
-            return next.accessToken;
-          } catch (e) {
-            if (!(e instanceof ApiFailure) || !e.isAuth) throw e; // offline or server trouble: later
-            // Rejected: if storage moved on meanwhile (another tab, a new sign-in), try that once.
-            const now = await loadSession(slot);
-            if (attempt === 0 && now && now.refreshToken !== stored.refreshToken) continue;
-            await sessionEnded(slot);
-            return null;
+      withLock(
+        scope === 'console' ? `sampconnect-console-refresh-${slot}` : `sampconnect-refresh-${slot}`,
+        async () => {
+          // Another tab refreshed while we waited for the lock: its token reached us by broadcast.
+          const fresh = access.current.get(slot);
+          if (fresh && fresh.expiresAt - Date.now() > REFRESH_MARGIN_MS) return fresh.token;
+          for (let attempt = 0; ; attempt++) {
+            const stored = (await loadSession(slot)) ?? slots.current.get(slot) ?? null;
+            if (!stored) return null;
+            slots.current.set(slot, stored);
+            try {
+              const next = await apiRequest<Session>('POST', '/v1/auth/refresh', {
+                body: { refreshToken: stored.refreshToken },
+              });
+              await adopt(next, slot);
+              return next.accessToken;
+            } catch (e) {
+              if (!(e instanceof ApiFailure) || !e.isAuth) throw e; // offline or server trouble: later
+              // Rejected: if storage moved on meanwhile (another tab, a new sign-in), try that once.
+              const now = await loadSession(slot);
+              if (attempt === 0 && now && now.refreshToken !== stored.refreshToken) continue;
+              await sessionEnded(slot);
+              return null;
+            }
           }
-        }
-      }),
+        },
+      ),
     [adopt, sessionEnded],
   );
 
@@ -378,6 +398,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signupPersonal,
       logout,
       expired,
+      scope,
     }),
     [
       status,
@@ -398,6 +419,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signupPersonal,
       logout,
       expired,
+      scope,
     ],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

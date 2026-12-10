@@ -1,5 +1,8 @@
 'use client';
+import { NewClientDialog, ResendOwnerInvite } from './clients';
+import type { ClientAccountProfile } from '@sampledge/contracts';
 import * as React from 'react';
+import { AccountFeatures } from '../plans/account-features';
 import {
   ArrowLeft,
   Ban,
@@ -43,6 +46,7 @@ import {
 import { errorText, usePlatformApi, usePlatformChange, type PlatformApi } from './api';
 import { day, gb, when } from './console';
 import { ActivityTab, OrgPermissions } from './controls';
+import { UsersTab } from './directory';
 
 const FILTER_LABEL: Record<PlatformOrgFilter, string> = {
   all: 'All',
@@ -150,8 +154,8 @@ export function OrganizationsTab({
           ))}
         </div>
         {platformCan(me.role, 'orgs.manage') ? (
-          <Button onClick={() => setCreating(true)} disabled={!online}>
-            <Plus /> New organization
+          <Button onClick={() => setCreating(true)} disabled={!online} data-testid="new-client">
+            <Plus /> New client
           </Button>
         ) : null}
       </div>
@@ -243,13 +247,12 @@ export function OrganizationsTab({
       ) : data ? (
         <p className="text-right text-meta text-text-subtle">{data.total} organizations</p>
       ) : null}
-      <CreateOrgDialog
+      <NewClientDialog
         open={creating}
         onClose={() => setCreating(false)}
-        api={api}
-        onCreated={(o) => {
+        onCreated={(c) => {
           setCreating(false);
-          onFocus(o.tenantId);
+          onFocus(c.org.tenantId);
         }}
       />
     </div>
@@ -273,9 +276,9 @@ function OrgDetail({
   const { toast } = useToast();
   const [d, setD] = React.useState<PlatformOrgDetail | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [view, setView] = React.useState<'summary' | 'support' | 'activity' | 'permissions'>(
-    'summary',
-  );
+  const [view, setView] = React.useState<
+    'summary' | 'members' | 'support' | 'activity' | 'permissions' | 'features'
+  >('summary');
   const [dialog, setDialog] = React.useState<null | 'rename' | 'suspend' | 'delete'>(null);
   const load = React.useCallback(() => {
     api
@@ -366,6 +369,8 @@ function OrgDetail({
         </div>
       </div>
 
+      {d.client ? <ClientPanel client={d.client} tenantId={id} manage={manage} /> : null}
+
       {o.status === 'suspended' && o.suspension ? (
         <div className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-label font-normal text-text">
           {o.deletionScheduledFor ? (
@@ -388,35 +393,42 @@ function OrgDetail({
         role="tablist"
         className="flex w-fit gap-1 rounded-md border border-border bg-surface p-0.5"
       >
-        {(['summary', 'support', 'activity', 'permissions'] as const).map((v) =>
-          (v === 'support' && !platformCan(me.role, 'support.view')) ||
-          (v === 'activity' && !platformCan(me.role, 'activity.view')) ? null : (
-            <button
-              key={v}
-              role="tab"
-              aria-selected={view === v}
-              onClick={() => setView(v)}
-              className={cn(
-                'h-8 rounded-sm px-3 text-label',
-                view === v
-                  ? 'bg-surface-raised text-text shadow-sm'
-                  : 'text-text-muted hover:text-text',
-              )}
-            >
-              {
+        {(['summary', 'members', 'features', 'support', 'activity', 'permissions'] as const).map(
+          (v) =>
+            ((v === 'support' || v === 'members') && !platformCan(me.role, 'support.view')) ||
+            (v === 'activity' && !platformCan(me.role, 'activity.view')) ? null : (
+              <button
+                key={v}
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => setView(v)}
+                className={cn(
+                  'h-8 rounded-sm px-3 text-label',
+                  view === v
+                    ? 'bg-surface-raised text-text shadow-sm'
+                    : 'text-text-muted hover:text-text',
+                )}
+              >
                 {
-                  summary: 'Summary',
-                  support: 'Support view',
-                  activity: 'Activity',
-                  permissions: 'Permissions',
-                }[v]
-              }
-            </button>
-          ),
+                  {
+                    summary: 'Summary',
+                    members: 'Owner & members',
+                    features: 'Features & limits',
+                    support: 'Support view',
+                    activity: 'Activity',
+                    permissions: 'Permissions',
+                  }[v]
+                }
+              </button>
+            ),
         )}
       </div>
 
-      {view === 'support' ? (
+      {view === 'members' ? (
+        <UsersTab me={me} online={online} tenantId={id} />
+      ) : view === 'features' ? (
+        <AccountFeatures tenantId={id} canEdit={platformCan(me.role, 'billing.manage') && online} />
+      ) : view === 'support' ? (
         <SupportView id={id} api={api} canReset={platformCan(me.role, 'orgs.manage')} />
       ) : view === 'activity' ? (
         <ActivityTab me={me} online={online} tenantId={id} />
@@ -886,138 +898,65 @@ function SupportView({ id, api, canReset }: { id: string; api: PlatformApi; canR
   );
 }
 
-// ─── dialogs ────────────────────────────────────────────────────────────────
+// ─── client details ─────────────────────────────────────────────────────────
 
-function CreateOrgDialog({
-  open,
-  onClose,
-  api,
-  onCreated,
+/** What the SampConnect team captured when it created this client (New client). */
+function ClientPanel({
+  client: c,
+  tenantId,
+  manage,
 }: {
-  open: boolean;
-  onClose: () => void;
-  api: PlatformApi;
-  onCreated: (o: PlatformOrg) => void;
+  client: ClientAccountProfile;
+  tenantId: string;
+  manage: boolean;
 }) {
-  const [f, setF] = React.useState({
-    name: '',
-    slug: '',
-    ownerName: '',
-    ownerEmail: '',
-    temporaryPassword: '',
-    planId: '',
-  });
-  const [plans, setPlans] = React.useState<BillingPlan[]>([]);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  React.useEffect(() => {
-    if (!open) return;
-    setError(null);
-    setF({
-      name: '',
-      slug: '',
-      ownerName: '',
-      ownerEmail: '',
-      temporaryPassword: suggestPassword(),
-      planId: '',
-    });
-    void api
-      .plans()
-      .then(setPlans)
-      .catch(() => setPlans([]));
-  }, [open, api]);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setF((x) => ({
-      ...x,
-      [k]: e.target.value,
-      ...(k === 'name' && (!x.slug || x.slug === slugify(x.name))
-        ? { slug: slugify(e.target.value) }
-        : {}),
-    }));
+  const rows: [string, string | null][] = [
+    ['Legal name', c.legalName],
+    ['Industry', c.industry],
+    ['Size', c.size ? `${c.size} people` : null],
+    ['Country', c.country],
+    ['Website', c.website],
+    ['Tax ID', c.taxId],
+    ['Address', c.address],
+    ['Owner', `${c.owner.name} · ${c.owner.email}${c.owner.title ? ` · ${c.owner.title}` : ''}`],
+    ['Owner phone', c.owner.phone],
+    [
+      'Billing contact',
+      [c.billingContact.name, c.billingContact.email, c.billingContact.phone]
+        .filter(Boolean)
+        .join(' · ') || null,
+    ],
+    ['Notes', c.notes],
+  ];
   return (
-    <Dialog open={open} onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent
-        title="New organization"
-        description="The owner signs in with the temporary password below. Share it with them securely."
-        className="w-[min(600px,calc(100vw-2rem))]"
-      >
-        <form
-          className="grid gap-3 sm:grid-cols-2"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setBusy(true);
-            setError(null);
-            try {
-              onCreated(await api.create({ ...f, planId: f.planId || null }));
-            } catch (err) {
-              setError(errorText(err));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <Field label="Organization name" htmlFor="co-name">
-            <Input id="co-name" required value={f.name} onChange={set('name')} />
-          </Field>
-          <Field label="Workspace address" htmlFor="co-slug" hint="Used to sign in.">
-            <Input id="co-slug" required value={f.slug} onChange={set('slug')} />
-          </Field>
-          <Field label="Owner’s name" htmlFor="co-owner">
-            <Input id="co-owner" required value={f.ownerName} onChange={set('ownerName')} />
-          </Field>
-          <Field label="Owner’s email" htmlFor="co-email">
-            <Input
-              id="co-email"
-              type="email"
-              required
-              value={f.ownerEmail}
-              onChange={set('ownerEmail')}
-            />
-          </Field>
-          <Field label="Temporary password" htmlFor="co-pw" hint="At least 12 characters.">
-            <Input
-              id="co-pw"
-              required
-              minLength={12}
-              value={f.temporaryPassword}
-              onChange={set('temporaryPassword')}
-            />
-          </Field>
-          <Field label="Plan (optional)" htmlFor="co-plan">
-            <select
-              id="co-plan"
-              value={f.planId}
-              onChange={set('planId')}
-              className="h-10 w-full rounded-md border border-border bg-surface-sunken px-3 text-label text-text"
-            >
-              <option value="">No plan yet</option>
-              {plans
-                .filter((p) => p.active)
-                .map((p) => (
-                  <option key={p.planId} value={p.planId}>
-                    {p.name}
-                  </option>
-                ))}
-            </select>
-          </Field>
-          {error ? (
-            <p role="alert" className="text-label font-normal text-danger sm:col-span-2">
-              {error}
-            </p>
-          ) : null}
-          <div className="flex justify-end gap-2 sm:col-span-2">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={busy}>
-              Create organization
-            </Button>
+    <section className="rounded-xl border border-border bg-surface p-5" data-testid="client-panel">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-label text-text">Client details</h3>
+        <span className="text-meta text-text-subtle">
+          Set up {day(c.createdAt)}
+          {c.createdByName ? ` by ${c.createdByName}` : ''}
+        </span>
+        {manage ? (
+          <div className="ml-auto">
+            <ResendOwnerInvite tenantId={tenantId} email={c.owner.email} />
           </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        ) : null}
+      </div>
+      <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        {rows
+          .filter(([, v]) => !!v)
+          .map(([k, v]) => (
+            <div key={k} className="min-w-0">
+              <dt className="text-meta text-text-subtle">{k}</dt>
+              <dd className="break-words text-label font-normal text-text">{v}</dd>
+            </div>
+          ))}
+      </dl>
+    </section>
   );
 }
+
+// ─── dialogs ────────────────────────────────────────────────────────────────
 
 function RenameDialog({
   open,
@@ -1190,22 +1129,4 @@ function DeleteDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-const slugify = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
-
-function suggestPassword() {
-  const words =
-    'amber,birch,cobalt,delta,ember,fjord,granite,harbor,indigo,juniper,kestrel,lumen,meadow,nimbus,orchid,prairie,quartz,raven,summit,tundra'.split(
-      ',',
-    );
-  const r = new Uint32Array(4);
-  crypto.getRandomValues(r);
-  return `${words[r[0]! % 20]}-${words[r[1]! % 20]}-${words[r[2]! % 20]}-${(r[3]! % 9000) + 1000}`;
 }

@@ -2,30 +2,37 @@
 import * as React from 'react';
 import {
   Activity,
+  LifeBuoy,
+  LogOut,
+  Sparkles,
+  Menu,
   Building2,
   CheckCircle2,
   Cpu,
   Crown,
   Database,
-  Flag,
-  HardDrive,
-  MessagesSquare,
-  MonitorSmartphone,
+  Fingerprint,
+  LayoutDashboard,
+  type LucideIcon,
   Plug,
   Server,
+  Settings2,
+  ShieldCheck,
   Users,
   Wallet,
   XCircle,
 } from 'lucide-react';
 import {
   PLATFORM_ROLE_INFO,
-  formatMoney,
   platformCan,
   type PlatformMe,
   type PlatformOverview,
+  type FeatureCategory,
   type PlatformPermission,
 } from '@sampledge/contracts';
-import { Badge, Button, StateView, cn } from '@sampledge/ui';
+import { Avatar, Badge, Button, StateView, cn } from '@sampledge/ui';
+import { LogoMark } from '../brand';
+import { toApiUrl } from '@/lib/config';
 import { CatalogTab, PaymentsTab } from '../workspace/billing-screen';
 import { IntegrationsScreen } from '../workspace/integrations-screen';
 import { PlatformModeration } from '../network/moderation';
@@ -35,37 +42,189 @@ import { AdminsTab, AuditTab } from './people';
 import { ActivityTab, PermissionsTab } from './controls';
 import { ContentPolicyTab } from './content-policy';
 import { SocialSignInTab } from './social-sign-in';
+import { PlansStudio } from '../plans/plans-studio';
+import { FeatureCatalogue } from '../plans/feature-catalogue';
+import { AddOnsTab } from '../plans/addons';
+import { UsersTab } from './directory';
+import { SignupTab } from './clients';
+import { CommandCentre } from './command-centre';
+import { PlatformInsights } from './dashboard';
 import { FeatureHelp } from '../feature-help';
 import { PlatformSupportTab } from '../workspace/help-center';
 
 export { usePlatformRole } from './api';
 
+/** Old links to the in-app "Super admin" page: the console now has its own address. */
+export function ConsoleMoved() {
+  React.useEffect(() => {
+    window.location.assign('/console');
+  }, []);
+  return (
+    <main className="grid flex-1 place-items-center p-6 text-center">
+      <div className="flex flex-col items-center gap-3">
+        <LogoMark className="size-12" />
+        <p className="text-label text-text">The SampConnect Console has its own address now.</p>
+        <a href="/console" className="text-label text-accent underline">
+          Open the console
+        </a>
+      </div>
+    </main>
+  );
+}
+
 type Tab =
   | 'overview'
   | 'orgs'
+  | 'users'
   | 'activity'
   | 'permissions'
   | 'billing'
+  | 'features'
   | 'moderation'
   | 'content'
   | 'integrations'
   | 'social'
   | 'admins'
   | 'audit'
-  | 'support';
+  | 'support'
+  | 'signup'
+  | 'system'
+  | 'f-social'
+  | 'f-communication'
+  | 'f-professional'
+  | 'f-workspace'
+  | 'f-ai'
+  | 'f-personalisation'
+  | 'f-platform';
 const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
-  { id: 'overview', label: 'Overview', needs: 'overview.view' },
-  { id: 'orgs', label: 'Organizations', needs: 'orgs.view' },
+  { id: 'overview', label: 'Command centre', needs: 'overview.view' },
+  { id: 'orgs', label: 'Client workspaces', needs: 'orgs.view' },
+  { id: 'signup', label: 'Who creates workspaces', needs: 'orgs.view' },
+  { id: 'system', label: 'System health', needs: 'overview.view' },
+  { id: 'users', label: 'Users & identity', needs: 'support.view' },
   { id: 'activity', label: 'Activity', needs: 'activity.view' },
   { id: 'permissions', label: 'Permissions', needs: 'orgs.view' },
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
+  { id: 'features', label: 'Features', needs: 'overview.view' },
   { id: 'support', label: 'Support', needs: 'support.view' },
   { id: 'moderation', label: 'Moderation', needs: 'moderation' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
   { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
-  { id: 'admins', label: 'Platform admins', needs: 'overview.view' },
+  { id: 'admins', label: 'Console admins', needs: 'overview.view' },
   { id: 'audit', label: 'Audit log', needs: 'audit.view' },
+  { id: 'f-social', label: 'Social features', needs: 'overview.view' },
+  { id: 'f-communication', label: 'Chat, calls & alerts', needs: 'overview.view' },
+  { id: 'f-professional', label: 'Professional features', needs: 'overview.view' },
+  { id: 'f-workspace', label: 'Workspace features', needs: 'overview.view' },
+  { id: 'f-ai', label: 'AI features', needs: 'overview.view' },
+  { id: 'f-personalisation', label: 'Themes, icons & looks', needs: 'overview.view' },
+  { id: 'f-platform', label: 'Storage & uploads', needs: 'overview.view' },
+];
+
+/** Feature catalogue sections: which categories each console group shows. */
+const FEATURE_SECTIONS: Partial<Record<Tab, FeatureCategory[]>> = {
+  'f-social': ['social'],
+  'f-communication': ['messaging', 'calls', 'notifications'],
+  'f-professional': ['professional'],
+  'f-workspace': ['workspace'],
+  'f-ai': ['ai'],
+  'f-personalisation': ['personalisation'],
+  'f-platform': ['storage'],
+};
+
+/**
+ * Console navigation (docs/entitlements.md → Console layout): Kunal's sections A–H, with the
+ * earlier product-area groups (social, communication, professional, AI, personalisation)
+ * merged into "Features & modules". Every section has its own colour and 3D tile.
+ */
+const GROUPS: {
+  id: string;
+  label: string;
+  hint: string;
+  icon: LucideIcon;
+  color: string;
+  tabs: Tab[];
+}[] = [
+  {
+    id: 'overview',
+    label: 'Overview',
+    hint: 'Command centre',
+    icon: LayoutDashboard,
+    color: '#10b981',
+    tabs: ['overview'],
+  },
+  {
+    id: 'orgs',
+    label: 'Organizations',
+    hint: 'Clients and their workspaces',
+    icon: Building2,
+    color: '#3b82f6',
+    tabs: ['orgs', 'signup'],
+  },
+  {
+    id: 'users',
+    label: 'Users & access',
+    hint: 'People, console admins, roles',
+    icon: Fingerprint,
+    color: '#8b5cf6',
+    tabs: ['users', 'admins', 'permissions'],
+  },
+  {
+    id: 'billing',
+    label: 'Subscriptions & billing',
+    hint: 'Plans, add-ons, prices, payments',
+    icon: Wallet,
+    color: '#22c55e',
+    tabs: ['billing', 'features'],
+  },
+  {
+    id: 'modules',
+    label: 'Features & modules',
+    hint: 'Social, chat, calls, AI, looks',
+    icon: Sparkles,
+    color: '#ec4899',
+    tabs: [
+      'f-social',
+      'f-communication',
+      'f-professional',
+      'f-workspace',
+      'f-ai',
+      'f-personalisation',
+    ],
+  },
+  {
+    id: 'config',
+    label: 'Platform configuration',
+    hint: 'Integrations, storage, content',
+    icon: Settings2,
+    color: '#0ea5e9',
+    tabs: ['integrations', 'social', 'content', 'f-platform'],
+  },
+  {
+    id: 'security',
+    label: 'Security & compliance',
+    hint: 'Audit, activity, moderation',
+    icon: ShieldCheck,
+    color: '#14b8a6',
+    tabs: ['audit', 'activity', 'moderation'],
+  },
+  {
+    id: 'system',
+    label: 'System management',
+    hint: 'Health, database, live updates',
+    icon: Server,
+    color: '#f59e0b',
+    tabs: ['system'],
+  },
+  {
+    id: 'support',
+    label: 'Support & notifications',
+    hint: 'Help requests from workspaces',
+    icon: LifeBuoy,
+    color: '#f43f5e',
+    tabs: ['support'],
+  },
 ];
 
 export const gb = (b: number) =>
@@ -84,103 +243,313 @@ const n = (v: number) => v.toLocaleString();
  * The super admin console: everything about running SampConnect itself, for platform admins.
  * Tabs follow the person's platform role; every list updates live when another admin acts.
  */
-export function PlatformConsole({ me, online }: { me: PlatformMe; online: boolean }) {
+export function PlatformConsole({
+  me,
+  online,
+  account,
+}: {
+  me: PlatformMe;
+  online: boolean;
+  /** The signed-in operator, shown in the console's own sidebar. */
+  account: { name: string; email: string; avatarUrl: string | null; onSignOut: () => void };
+}) {
   const tabs = TABS.filter((t) => platformCan(me.role, t.needs));
   const [tab, setTab] = React.useState<Tab>('overview');
   const [orgFocus, setOrgFocus] = React.useState<string | null>(null);
+  const [navOpen, setNavOpen] = React.useState(false);
   const current = tabs.some((t) => t.id === tab) ? tab : 'overview';
+  const open = (t: Tab) => {
+    setTab(t);
+    setNavOpen(false);
+    if (t !== 'orgs') setOrgFocus(null);
+  };
+  const groups = GROUPS.map((g) => ({
+    ...g,
+    visible: g.tabs
+      .map((id) => tabs.find((t) => t.id === id))
+      .filter((t): t is (typeof tabs)[number] => !!t),
+  })).filter((g) => g.visible.length);
+  const group = groups.find((g) => g.tabs.includes(current));
+  const GroupIcon = group?.icon ?? LayoutDashboard;
   return (
-    <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="platform-console">
-      <header className="flex min-h-[60px] shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface/40 px-4 py-2 backdrop-blur-xl sm:px-6">
-        <Crown className="size-5 text-accent" aria-hidden />
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="font-display text-h3 text-text">Super admin</h1>
-          <FeatureHelp id="platform" />
-        </div>
-        <Badge tone="accent">{PLATFORM_ROLE_INFO[me.role].label}</Badge>
-        <nav className="flex gap-1 overflow-x-auto md:ml-4" aria-label="Super admin sections">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => {
-                setTab(t.id);
-                if (t.id !== 'orgs') setOrgFocus(null);
-              }}
-              aria-current={current === t.id ? 'page' : undefined}
-              className={cn(
-                'h-8 shrink-0 rounded-md px-3 text-label',
-                current === t.id
-                  ? 'bg-surface-raised text-text shadow-sm'
-                  : 'text-text-muted hover:text-text',
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
-          {!online && current !== 'overview' ? (
-            <p className="mb-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-meta text-text">
-              You’re offline. The console shows what it last loaded; changes need a connection.
+    <div className="flex h-dvh min-h-0 w-full overflow-hidden bg-bg" data-testid="platform-console">
+      {navOpen ? (
+        <button
+          aria-label="Close menu"
+          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          onClick={() => setNavOpen(false)}
+        />
+      ) : null}
+      <aside
+        className={cn(
+          'fixed inset-y-0 left-0 z-40 flex w-[272px] shrink-0 flex-col border-r border-border bg-surface/95 backdrop-blur-xl transition-transform duration-300 lg:static lg:translate-x-0',
+          navOpen ? 'translate-x-0' : '-translate-x-full',
+        )}
+      >
+        <div className="flex items-center gap-3 px-5 pb-4 pt-5">
+          <LogoMark className="size-10 drop-shadow-sm" />
+          <div className="min-w-0">
+            <p className="font-display text-h3 leading-tight text-text">SampConnect</p>
+            <p className="flex items-center gap-1 text-meta font-medium uppercase tracking-[0.14em] text-accent">
+              <Crown className="size-3.5" aria-hidden /> Console
             </p>
-          ) : null}
-          {current === 'overview' ? (
-            <OverviewTab
-              me={me}
-              online={online}
-              onOpen={(t, org) => {
-                setTab(t);
-                setOrgFocus(org ?? null);
-              }}
-            />
-          ) : current === 'orgs' ? (
-            <OrganizationsTab me={me} online={online} focus={orgFocus} onFocus={setOrgFocus} />
-          ) : current === 'activity' ? (
-            <ActivityTab
-              me={me}
-              online={online}
-              onOpenOrg={(id) => (setTab('orgs'), setOrgFocus(id))}
-            />
-          ) : current === 'permissions' ? (
-            <PermissionsTab me={me} online={online} />
-          ) : current === 'billing' ? (
-            <div className="flex flex-col gap-8">
-              <CatalogTab onChanged={async () => undefined} />
-              <section>
-                <h2 className="mb-3 text-h3 text-text">Online payments</h2>
-                <PaymentsTab onChanged={async () => undefined} />
-              </section>
-            </div>
-          ) : current === 'support' ? (
-            <PlatformSupportTab online={online} />
-          ) : current === 'moderation' ? (
-            <PlatformModeration online={online} />
-          ) : current === 'content' ? (
-            <ContentPolicyTab me={me} online={online} />
-          ) : current === 'integrations' ? (
-            <div className="flex flex-col gap-3">
-              <p className="text-meta text-text-muted">
-                Platform defaults: every organization without its own settings uses these. Stored
-                encrypted in the database; changes apply immediately.
-              </p>
-              <IntegrationsScreen online={online} platform />
-            </div>
-          ) : current === 'social' ? (
-            <SocialSignInTab
-              me={me}
-              online={online}
-              onOpenIntegrations={() => setTab('integrations')}
-            />
-          ) : current === 'admins' ? (
-            <AdminsTab me={me} online={online} />
-          ) : (
-            <AuditTab onOpenOrg={(id) => (setTab('orgs'), setOrgFocus(id))} />
-          )}
+          </div>
         </div>
+        <nav aria-label="Super admin sections" className="flex-1 overflow-y-auto px-3 pb-3">
+          <ul className="flex flex-col gap-0.5">
+            {groups.map((g, i) => {
+              const Icon = g.icon;
+              const on = g.id === group?.id;
+              return (
+                <li
+                  key={g.id}
+                  style={{ animationDelay: `${i * 25}ms` }}
+                  className="sc-console-item"
+                >
+                  <button
+                    onClick={() => open(g.visible[0]!.id)}
+                    aria-current={on ? 'page' : undefined}
+                    className={cn(
+                      'group relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-label transition-colors duration-200',
+                      on
+                        ? 'text-text'
+                        : 'text-text-muted hover:bg-surface-raised/70 hover:text-text',
+                    )}
+                    style={on ? { background: `${g.color}1f` } : undefined}
+                  >
+                    {on ? (
+                      <span
+                        className="absolute inset-y-1.5 left-0 w-1 rounded-full"
+                        style={{ background: g.color }}
+                        aria-hidden
+                      />
+                    ) : null}
+                    <span
+                      className="sc-console-tile size-8 shrink-0 rounded-[10px]"
+                      style={{ ['--tile' as string]: g.color }}
+                    >
+                      <Icon className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1 leading-tight">
+                      <span className="block truncate">{g.label}</span>
+                      <span className="block truncate text-[11px] font-normal text-text-subtle">
+                        {g.hint}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+        <div className="border-t border-border p-3">
+          <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
+            <Avatar
+              size="sm"
+              name={account.name}
+              src={account.avatarUrl ? toApiUrl(account.avatarUrl) : null}
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-label text-text">{account.name}</p>
+              <p className="truncate text-meta text-text-subtle">
+                {PLATFORM_ROLE_INFO[me.role].label}
+              </p>
+            </div>
+          </div>
+          <div className="mt-2">
+            <button
+              onClick={account.onSignOut}
+              className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-border text-meta text-text-muted hover:text-danger"
+              data-testid="console-sign-out"
+            >
+              <LogOut className="size-3.5" aria-hidden /> Sign out
+            </button>
+          </div>
+        </div>
+      </aside>
+      <main className="flex min-w-0 flex-1 flex-col">
+        <header className="flex min-h-[64px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+          <button
+            className="grid size-9 place-items-center rounded-md border border-border text-text-muted lg:hidden"
+            aria-label="Open menu"
+            onClick={() => setNavOpen(true)}
+          >
+            <Menu className="size-4" />
+          </button>
+          <span
+            className="sc-console-tile size-10"
+            style={{ ['--tile' as string]: group?.color ?? '#10b981' }}
+          >
+            <GroupIcon className="size-5" />
+          </span>
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="truncate font-display text-h3 text-text">
+              {group?.label ?? 'Overview'}
+            </h1>
+            <FeatureHelp id="platform" />
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            {!online ? <Badge tone="warning">Offline</Badge> : null}
+            <Badge tone="accent">{PLATFORM_ROLE_INFO[me.role].label}</Badge>
+          </div>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div
+            key={group?.id}
+            className="sc-console-page mx-auto w-full max-w-6xl px-4 py-6 sm:px-6"
+          >
+            {group && group.visible.length > 1 ? (
+              <div
+                role="tablist"
+                aria-label={group.label}
+                className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1"
+              >
+                {group.visible.map((t) => (
+                  <button
+                    key={t.id}
+                    role="tab"
+                    aria-selected={current === t.id}
+                    onClick={() => open(t.id)}
+                    className={cn(
+                      'h-8 shrink-0 rounded-md px-3 text-label transition-colors',
+                      current === t.id
+                        ? 'bg-surface-raised text-text shadow-sm'
+                        : 'text-text-muted hover:text-text',
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {!online && current !== 'overview' ? (
+              <p className="mb-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-meta text-text">
+                You’re offline. The console shows what it last loaded; changes need a connection.
+              </p>
+            ) : null}
+            {current === 'overview' ? (
+              <OverviewTab
+                me={me}
+                online={online}
+                name={account.name}
+                onOpen={(t, org) => {
+                  setTab(t);
+                  setOrgFocus(org ?? null);
+                }}
+              />
+            ) : current === 'orgs' ? (
+              <OrganizationsTab me={me} online={online} focus={orgFocus} onFocus={setOrgFocus} />
+            ) : current === 'users' ? (
+              <UsersTab
+                me={me}
+                online={online}
+                onOpenOrg={
+                  platformCan(me.role, 'orgs.view')
+                    ? (id) => (setTab('orgs'), setOrgFocus(id))
+                    : undefined
+                }
+              />
+            ) : current === 'activity' ? (
+              <ActivityTab
+                me={me}
+                online={online}
+                onOpenOrg={(id) => (setTab('orgs'), setOrgFocus(id))}
+              />
+            ) : current === 'permissions' ? (
+              <PermissionsTab me={me} online={online} />
+            ) : current === 'billing' ? (
+              <PlansAndBilling canEdit={online && platformCan(me.role, 'billing.manage')} />
+            ) : current === 'features' ? (
+              <FeatureCatalogue canEdit={online && platformCan(me.role, 'billing.manage')} />
+            ) : FEATURE_SECTIONS[current] ? (
+              <FeatureCatalogue
+                key={current}
+                only={FEATURE_SECTIONS[current]}
+                canEdit={online && platformCan(me.role, 'billing.manage')}
+              />
+            ) : current === 'support' ? (
+              <PlatformSupportTab online={online} />
+            ) : current === 'moderation' ? (
+              <PlatformModeration online={online} />
+            ) : current === 'content' ? (
+              <ContentPolicyTab me={me} online={online} />
+            ) : current === 'integrations' ? (
+              <div className="flex flex-col gap-3">
+                <p className="text-meta text-text-muted">
+                  Platform defaults: every organization without its own settings uses these. Stored
+                  encrypted in the database; changes apply immediately.
+                </p>
+                <IntegrationsScreen online={online} platform />
+              </div>
+            ) : current === 'social' ? (
+              <SocialSignInTab
+                me={me}
+                online={online}
+                onOpenIntegrations={() => setTab('integrations')}
+              />
+            ) : current === 'admins' ? (
+              <AdminsTab me={me} online={online} />
+            ) : current === 'signup' ? (
+              <SignupTab me={me} online={online} />
+            ) : current === 'system' ? (
+              <OverviewTab me={me} online={online} view="system" onOpen={open} />
+            ) : (
+              <AuditTab onOpenOrg={(id) => (setTab('orgs'), setOrgFocus(id))} />
+            )}
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+// ─── plans & billing ────────────────────────────────────────────────────────
+
+type PlansView = 'studio' | 'addons' | 'prices' | 'payments';
+
+/** Plan studio (features and limits), add-ons, prices and seats, and online payments. */
+function PlansAndBilling({ canEdit }: { canEdit: boolean }) {
+  const [v, setV] = React.useState<PlansView>('studio');
+  const views: { id: PlansView; label: string }[] = [
+    { id: 'studio', label: 'Plan studio' },
+    { id: 'addons', label: 'Add-ons' },
+    { id: 'prices', label: 'Prices, seats and trials' },
+    { id: 'payments', label: 'Online payments' },
+  ];
+  return (
+    <div className="flex flex-col gap-5">
+      <div
+        role="tablist"
+        aria-label="Plans and billing"
+        className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1"
+      >
+        {views.map((x) => (
+          <button
+            key={x.id}
+            role="tab"
+            aria-selected={v === x.id}
+            onClick={() => setV(x.id)}
+            className={cn(
+              'h-8 shrink-0 rounded-md px-3 text-label transition-colors',
+              v === x.id
+                ? 'bg-surface-raised text-text shadow-sm'
+                : 'text-text-muted hover:text-text',
+            )}
+          >
+            {x.label}
+          </button>
+        ))}
       </div>
-    </main>
+      {v === 'studio' ? (
+        <PlansStudio canEdit={canEdit} />
+      ) : v === 'addons' ? (
+        <AddOnsTab canEdit={canEdit} />
+      ) : v === 'prices' ? (
+        <CatalogTab onChanged={async () => undefined} />
+      ) : (
+        <PaymentsTab onChanged={async () => undefined} />
+      )}
+    </div>
   );
 }
 
@@ -190,10 +559,16 @@ function OverviewTab({
   me,
   online,
   onOpen,
+  name,
+  view = 'overview',
 }: {
   me: PlatformMe;
   online: boolean;
   onOpen: (t: Tab, org?: string) => void;
+  /** The operator's name, for the greeting. */
+  name?: string;
+  /** 'system' shows the health board (System management). */
+  view?: 'overview' | 'system';
 }) {
   const api = usePlatformApi();
   const [o, setO] = React.useState<PlatformOverview | null>(null);
@@ -230,64 +605,104 @@ function OverviewTab({
       <StateView state="loading" title="Loading the platform" />
     );
 
-  const mrr = o.monthlyRevenue.length
-    ? o.monthlyRevenue.map((r) => formatMoney(r.amount, r.currency)).join(' · ')
-    : '—';
   const maxSignup = Math.max(1, ...o.signups.map((s) => s.count));
   const maxPlan = Math.max(1, ...o.plans.map((p) => p.organizations));
   const h = o.health;
   const healthy = h.mongo.ok && h.redis.ok && h.migrations.pending.length === 0;
 
+  if (view === 'system')
+    return (
+      <div className="flex flex-col gap-6" data-testid="platform-system">
+        <section
+          className="rounded-xl border border-border bg-surface p-5"
+          data-testid="platform-health"
+        >
+          <div className="flex items-center gap-2">
+            <Server className="size-4 text-accent" aria-hidden />
+            <h2 className="text-label text-text">Health</h2>
+            <Badge tone={healthy ? 'success' : 'danger'}>
+              {healthy ? 'All systems normal' : 'Attention needed'}
+            </Badge>
+            <span className="ml-auto text-meta text-text-subtle">
+              API {h.api.version} · Node {h.api.node} · up {uptime(h.api.uptimeSeconds)}
+            </span>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <HealthItem
+              icon={Database}
+              label="Database"
+              ok={h.mongo.ok}
+              detail={h.mongo.ok ? `${h.mongo.latencyMs} ms` : 'unreachable'}
+            />
+            <HealthItem
+              icon={Cpu}
+              label="Cache and live updates"
+              ok={h.redis.ok}
+              detail={
+                h.redis.ok
+                  ? `${h.redis.latencyMs} ms · ${n(h.realtime.sockets)} live connection${h.realtime.sockets === 1 ? '' : 's'}`
+                  : 'unreachable'
+              }
+            />
+            <HealthItem
+              icon={Server}
+              label="Database migrations"
+              ok={h.migrations.pending.length === 0}
+              detail={
+                h.migrations.pending.length
+                  ? `${h.migrations.pending.length} waiting: ${h.migrations.pending.join(', ')}`
+                  : `${h.migrations.applied} applied`
+              }
+            />
+            <HealthItem
+              icon={Activity}
+              label="Requests since start"
+              ok={h.http.requests === 0 || h.http.serverErrors / h.http.requests < 0.01}
+              detail={`${n(h.http.requests)} · ${n(h.http.serverErrors)} server errors`}
+            />
+          </div>
+          <h3 className="mt-5 flex items-center gap-2 text-meta font-medium uppercase tracking-wide text-text-subtle">
+            <Plug className="size-3.5" aria-hidden /> Platform integrations
+          </h3>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {h.integrations.map((i) => (
+              <li key={i.providerId}>
+                <Badge
+                  tone={
+                    !i.enabled ? 'neutral' : i.lastTest && !i.lastTest.ok ? 'danger' : 'success'
+                  }
+                  title={i.lastTest ? `Last test ${when(i.lastTest.at)}` : 'Not tested'}
+                >
+                  {i.name}
+                  {!i.enabled ? ' · off' : i.lastTest && !i.lastTest.ok ? ' · failing' : ''}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </section>
+        {me.bootstrap ? (
+          <p className="text-meta text-text-subtle">
+            You became the first super admin from the PLATFORM_ADMIN_EMAILS server setting. Add more
+            platform admins in Platform admins; the setting is only used while nobody is a super
+            admin.
+          </p>
+        ) : null}
+      </div>
+    );
+
   return (
     <div className="flex flex-col gap-6" data-testid="platform-overview">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi
-          icon={Building2}
-          label="Organizations"
-          value={n(o.organizations.total)}
-          note={`${n(o.organizations.newLast30Days)} new in 30 days`}
-          onClick={platformCan(me.role, 'orgs.view') ? () => onOpen('orgs') : undefined}
-        />
-        <Kpi
-          icon={Users}
-          label="Active people"
-          value={n(o.people.active)}
-          note={`${o.people.active ? Math.round((o.people.twoStepOn / o.people.active) * 100) : 0}% use two-step sign-in`}
-        />
-        <Kpi
-          icon={MonitorSmartphone}
-          label="Devices this week"
-          value={n(o.devices.seenLast7Days)}
-          note={`of ${n(o.devices.active)} signed in`}
-        />
-        <Kpi
-          icon={Wallet}
-          label="Monthly recurring revenue"
-          value={mrr}
-          note={`${n(o.subscriptions.active)} paying · ${n(o.subscriptions.trialing)} on trial`}
-          warn={o.subscriptions.pastDue > 0 ? `${o.subscriptions.pastDue} payment due` : undefined}
-        />
-        <Kpi icon={MessagesSquare} label="Messages this week" value={n(o.messagesLast7Days)} />
-        <Kpi icon={HardDrive} label="Files stored" value={gb(o.storageBytes)} />
-        <Kpi
-          icon={Activity}
-          label="Suspended"
-          value={n(o.organizations.suspended)}
-          note={
-            o.organizations.pendingDeletion
-              ? `${o.organizations.pendingDeletion} waiting to be erased`
-              : 'none waiting to be erased'
-          }
-        />
-        <Kpi
-          icon={Flag}
-          label="Open Network reports"
-          value={n(o.moderation.openReports)}
-          warn={o.moderation.openReports ? 'needs review' : undefined}
-          onClick={platformCan(me.role, 'moderation') ? () => onOpen('moderation') : undefined}
-        />
-      </div>
-
+      <CommandCentre
+        o={o}
+        name={name ?? ''}
+        healthy={healthy}
+        can={(p) => platformCan(me.role, p)}
+        onOpen={(t) => onOpen(t as Tab)}
+      />
+      <PlatformInsights
+        onOpenOrg={platformCan(me.role, 'orgs.view') ? (id) => onOpen('orgs', id) : undefined}
+        onOpenUsers={platformCan(me.role, 'support.view') ? () => onOpen('users') : undefined}
+      />
       <div className="grid gap-4 lg:grid-cols-5">
         <section className="rounded-xl border border-border bg-surface p-5 lg:col-span-3">
           <h2 className="text-label text-text">New organizations, last 30 days</h2>
@@ -333,79 +748,6 @@ function OverviewTab({
           </ul>
         </section>
       </div>
-
-      <section
-        className="rounded-xl border border-border bg-surface p-5"
-        data-testid="platform-health"
-      >
-        <div className="flex items-center gap-2">
-          <Server className="size-4 text-accent" aria-hidden />
-          <h2 className="text-label text-text">Health</h2>
-          <Badge tone={healthy ? 'success' : 'danger'}>
-            {healthy ? 'All systems normal' : 'Attention needed'}
-          </Badge>
-          <span className="ml-auto text-meta text-text-subtle">
-            API {h.api.version} · Node {h.api.node} · up {uptime(h.api.uptimeSeconds)}
-          </span>
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <HealthItem
-            icon={Database}
-            label="Database"
-            ok={h.mongo.ok}
-            detail={h.mongo.ok ? `${h.mongo.latencyMs} ms` : 'unreachable'}
-          />
-          <HealthItem
-            icon={Cpu}
-            label="Cache and live updates"
-            ok={h.redis.ok}
-            detail={
-              h.redis.ok
-                ? `${h.redis.latencyMs} ms · ${n(h.realtime.sockets)} live connection${h.realtime.sockets === 1 ? '' : 's'}`
-                : 'unreachable'
-            }
-          />
-          <HealthItem
-            icon={Server}
-            label="Database migrations"
-            ok={h.migrations.pending.length === 0}
-            detail={
-              h.migrations.pending.length
-                ? `${h.migrations.pending.length} waiting: ${h.migrations.pending.join(', ')}`
-                : `${h.migrations.applied} applied`
-            }
-          />
-          <HealthItem
-            icon={Activity}
-            label="Requests since start"
-            ok={h.http.requests === 0 || h.http.serverErrors / h.http.requests < 0.01}
-            detail={`${n(h.http.requests)} · ${n(h.http.serverErrors)} server errors`}
-          />
-        </div>
-        <h3 className="mt-5 flex items-center gap-2 text-meta font-medium uppercase tracking-wide text-text-subtle">
-          <Plug className="size-3.5" aria-hidden /> Platform integrations
-        </h3>
-        <ul className="mt-2 flex flex-wrap gap-2">
-          {h.integrations.map((i) => (
-            <li key={i.providerId}>
-              <Badge
-                tone={!i.enabled ? 'neutral' : i.lastTest && !i.lastTest.ok ? 'danger' : 'success'}
-                title={i.lastTest ? `Last test ${when(i.lastTest.at)}` : 'Not tested'}
-              >
-                {i.name}
-                {!i.enabled ? ' · off' : i.lastTest && !i.lastTest.ok ? ' · failing' : ''}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-      </section>
-      {me.bootstrap ? (
-        <p className="text-meta text-text-subtle">
-          You became the first super admin from the PLATFORM_ADMIN_EMAILS server setting. Add more
-          platform admins in Platform admins; the setting is only used while nobody is a super
-          admin.
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -416,46 +758,6 @@ const uptime = (s: number) =>
     : s >= 3600
       ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
       : `${Math.floor(s / 60)}m`;
-
-function Kpi({
-  icon: Icon,
-  label,
-  value,
-  note,
-  warn,
-  onClick,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string;
-  note?: string;
-  warn?: string;
-  onClick?: () => void;
-}) {
-  const body = (
-    <>
-      <span className="flex items-center gap-2 text-meta text-text-muted">
-        <Icon className="size-4 text-accent" />
-        {label}
-      </span>
-      <span className="mt-2 block max-w-full truncate font-display text-h2 text-text">{value}</span>
-      {warn ? (
-        <span className="mt-1 block text-meta text-warning">{warn}</span>
-      ) : note ? (
-        <span className="mt-1 block truncate text-meta text-text-subtle">{note}</span>
-      ) : null}
-    </>
-  );
-  const cls =
-    'flex flex-col items-start rounded-xl border border-border bg-surface p-4 text-left shadow-sm';
-  return onClick ? (
-    <button onClick={onClick} className={cn(cls, 'transition-colors hover:border-border-strong')}>
-      {body}
-    </button>
-  ) : (
-    <div className={cls}>{body}</div>
-  );
-}
 
 function HealthItem({
   icon: Icon,

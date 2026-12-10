@@ -1,5 +1,15 @@
 import { Module, type DynamicModule } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import {
+  MyEntitlementsController,
+  PlatformEntitlementsController,
+  WorkspaceEntitlementsController,
+} from './entitlements/entitlements.controller.js';
+import { EntitlementsService } from './entitlements/entitlements.service.js';
+import { EntitlementsAdminService } from './entitlements/entitlements-admin.service.js';
+import { EntitlementsInterceptor } from './entitlements/entitlements.interceptor.js';
+import { PlatformDirectoryController } from './platform/directory.controller.js';
+import { PlatformDirectoryService } from './platform/directory.service.js';
 import { APP_CONFIG, type AppConfig } from './config/config.js';
 import { ApiExceptionFilter } from './common/errors.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -296,9 +306,17 @@ export class AppModule {
         ContentPolicyController,
         MinutesController,
         PlatformController,
+        MyEntitlementsController,
+        WorkspaceEntitlementsController,
+        PlatformEntitlementsController,
+        PlatformDirectoryController,
       ],
       providers: [
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
+        { provide: APP_INTERCEPTOR, useClass: EntitlementsInterceptor },
+        EntitlementsService,
+        EntitlementsAdminService,
+        PlatformDirectoryService,
         { provide: Metrics, useValue: new Metrics() },
         AuditService,
         ScanProfileService,

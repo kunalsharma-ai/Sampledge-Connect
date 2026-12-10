@@ -32,6 +32,12 @@ export class AuthController {
     private readonly passwordReset: PasswordResetService,
   ) {}
 
+  /** Whether companies may create their own workspace (closed in production by default). */
+  @Get('signup-options')
+  signupOptions() {
+    return this.auth.signupOptions();
+  }
+
   /** Organization onboarding: creates tenant, owner, default workspace and #general. */
   @Post('register')
   register(@Body() body: unknown, @Req() req: Request) {

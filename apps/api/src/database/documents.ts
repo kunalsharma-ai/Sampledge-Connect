@@ -31,6 +31,22 @@ export interface TenantDoc {
   name: string;
   status: 'active' | 'suspended';
   plan: 'trial' | 'starter' | 'professional' | 'business' | 'enterprise';
+  /** Client record captured by SampConnect's team when they created this workspace. */
+  client?: {
+    legalName: string | null;
+    industry: string | null;
+    size: string | null;
+    country: string | null;
+    website: string | null;
+    address: string | null;
+    taxId: string | null;
+    notes: string | null;
+    billingContact: { name: string | null; email: string | null; phone: string | null };
+    owner: { name: string; email: string; phone: string | null; title: string | null };
+    createdBy: string | null;
+    createdByName: string | null;
+    createdAt: Date;
+  } | null;
   /** White-label settings (see BrandingInputSchema); older tenants may have none. */
   branding: Record<string, unknown> | null;
   /** Birthdays and achievements (CelebrationPolicySchema): Administration → Celebrations. */
@@ -47,7 +63,7 @@ export interface TenantDoc {
   dataPlacement: string;
   createdAt: Date;
   /** 'network' marks the one reserved SampConnect Network tenant (docs/network.md). */
-  kind?: 'organization' | 'network';
+  kind?: 'organization' | 'network' | 'console';
   /** Set by a super admin (docs/super-admin.md); nobody in it can sign in meanwhile. */
   suspension?: { at: Date; reason: string; byName: string } | null;
   /** Deletion requested by a super admin: erased at `scheduledFor` unless cancelled. */
@@ -112,7 +128,9 @@ export interface SocialPrefsDoc {
 
 /** Global: platform-wide settings kept by super admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
-  _id: 'permissions' | 'activity' | 'content';
+  _id: 'permissions' | 'activity' | 'content' | 'signup';
+  /** signup: may companies create their own workspace at /register (absent = env default). */
+  workspaceSignup?: boolean;
   /** permissions: the default policy for every organization. */
   policy?: Record<string, string[]> | null;
   /** activity: keep audit entries this many days (null = forever). */
@@ -1450,6 +1468,9 @@ export interface TenantCollections {
   post_hashtag_sets: PostHashtagSetDoc;
   message_hides: MessageHideDoc;
   message_trash: MessageTrashDoc;
+  entitlement_overrides: EntitlementOverrideDoc;
+  usage_counters: UsageCounterDoc;
+  personal_plans: PersonalPlanDoc;
 }
 
 // ─── SampConnect Network (only ever stored in the network tenant) ──────────────
@@ -1734,6 +1755,8 @@ export interface BillingSubscriptionDoc extends TenantOwned {
   /** A free trial is offered once per organization. */
   trialUsed: boolean;
   updatedAt: Date;
+  /** Add-ons on top of the plan (docs/entitlements.md). */
+  addOns?: { addOnId: string; quantity: number }[];
 }
 
 export interface BillingInvoiceDoc extends TenantOwned {
@@ -1766,6 +1789,12 @@ export interface BillingPlanDoc {
   sortOrder: number;
   updatedAt: Date;
   updatedBy: string | null;
+  /** Entitlements (docs/entitlements.md). Absent: a workspace plan with no feature rules. */
+  audience?: 'workspace' | 'personal';
+  isDefault?: boolean;
+  highlight?: string | null;
+  color?: string | null;
+  rules?: Record<string, unknown>;
 }
 
 // ─── Scan Profile (docs/scan-profile.md) ──────────────────────────────────────
@@ -1966,4 +1995,74 @@ export interface PostSaveDoc extends TenantOwned {
   postId: string;
   userId: string;
   createdAt: Date;
+}
+
+// ─── Feature catalogue and entitlements (docs/entitlements.md) ─────────────────
+
+/** Global: a super admin's change to a built-in feature, or a custom feature (`custom`). */
+export interface FeatureCatalogueDoc {
+  /** The feature key. */
+  _id: string;
+  custom: boolean;
+  label?: string;
+  category?: string;
+  description?: string;
+  audiences?: string[];
+  units?: string[];
+  dependsOn?: string[];
+  rollout: 'live' | 'beta' | 'off';
+  addOnPrice: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
+/** Global: an add-on that unlocks features or adds to their limits. */
+export interface AddOnDoc {
+  _id: string;
+  name: string;
+  description: string;
+  audience: 'workspace' | 'personal';
+  currency: string;
+  price: number;
+  interval: 'month' | 'year' | 'once';
+  rules: Record<string, unknown>;
+  active: boolean;
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
+/** Rules for a workspace, a role or one member on top of the plan. */
+export interface EntitlementOverrideDoc extends TenantOwned {
+  subject: 'workspace' | 'role' | 'member';
+  subjectId: string | null;
+  by: 'platform' | 'workspace';
+  rules: Record<string, unknown>;
+  note: string;
+  updatedAt: Date;
+  updatedBy: string | null;
+  updatedByName: string | null;
+}
+
+/** Usage of one feature by a person (`u:<id>`) or the whole workspace (`t`) in one window. */
+export interface UsageCounterDoc extends TenantOwned {
+  subject: string;
+  feature: string;
+  unit: 'uses' | 'minutes';
+  /** `day:2026-12-10`, `week:2026-12-07`, `month:2026-12`, `d30:681`. */
+  window: string;
+  amount: number;
+  /** TTL: removed a while after the window ends. */
+  expiresAt: Date;
+  updatedAt: Date;
+}
+
+/** A personal (SampConnect Network) account's own plan and add-ons. */
+export interface PersonalPlanDoc extends TenantOwned {
+  userId: string;
+  planId: string | null;
+  until: Date | null;
+  addOns: { addOnId: string; quantity: number }[];
+  updatedAt: Date;
+  updatedBy: string | null;
 }

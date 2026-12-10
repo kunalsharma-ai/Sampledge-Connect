@@ -118,6 +118,8 @@ type RealtimeEvents = {
   moderation: ModerationChangedEvent;
   /** Platform admins: an area of the super admin console changed (`me`: your own role). */
   platform: PlatformChangedEvent;
+  /** Your plan, its features or your usage changed (docs/entitlements.md). */
+  entitlements: { reason: 'plan' | 'catalogue' | 'override' | 'usage' };
   /** A Client Inbox conversation you can see changed (or you read it on another device). */
   inbox: InboxChangedEvent;
   /** A Help center query you asked or handle changed. */
@@ -230,6 +232,7 @@ export class RealtimeClient {
     socket.on('contacts:changed', (e) => this.events.emit('contacts', e));
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));
+    socket.on('entitlements:changed', (e) => this.events.emit('entitlements', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
     socket.on('support:changed', (e) => this.events.emit('support', e));
     socket.on('session:expired', () => {

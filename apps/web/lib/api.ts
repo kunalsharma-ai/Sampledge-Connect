@@ -1,4 +1,10 @@
-import type { ApiError } from '@sampledge/contracts';
+import { isPlanBlock, type ApiError } from '@sampledge/contracts';
+
+/**
+ * Fired on window when the server refuses something because of the person's plan
+ * (docs/entitlements.md); the upgrade prompt listens for it. `detail` is the ApiError.
+ */
+export const PLAN_BLOCK_EVENT = 'sampconnect:plan-block';
 import { API_URL } from './config';
 
 export class ApiFailure extends Error {
@@ -70,6 +76,8 @@ export async function apiRequest<T>(
     json = undefined;
   }
   if (!res.ok) {
+    if (json?.error && isPlanBlock(json.error.details) && typeof window !== 'undefined')
+      window.dispatchEvent(new CustomEvent(PLAN_BLOCK_EVENT, { detail: json.error }));
     throw new ApiFailure(
       res.status,
       json?.error ?? {

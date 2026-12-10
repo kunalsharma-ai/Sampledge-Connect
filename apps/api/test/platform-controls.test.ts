@@ -53,8 +53,8 @@ beforeAll(async () => {
   acme = await registerTenant(h, 'Acme Research');
   beta = await registerTenant(h, 'Beta Panels');
   superAdmin = hq.session;
-  await grantPlatformRole(h, superAdmin, 'owner');
   platformAdmin = await inviteAndLogin(h, superAdmin, hq.slug, 'Ada Admin');
+  await grantPlatformRole(h, superAdmin, 'owner');
   await grantPlatformRole(h, platformAdmin, 'admin');
   ravi = await inviteAndLogin(h, acme.session, acme.slug, 'Ravi Kumar');
   maya = await inviteAndLogin(h, beta.session, beta.slug, 'Maya Chen');

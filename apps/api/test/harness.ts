@@ -153,20 +153,72 @@ export function nextEvent<E extends keyof ServerToClientEvents>(
 }
 
 /** Makes a signed-in person a platform admin, as the console's "Add platform admin" would. */
-export async function grantPlatformRole(
-  h: Harness,
-  s: { tenant: { tenantId: string }; user: { userId: string; email: string } },
-  role: 'owner' | 'admin' | 'billing' | 'support' | 'moderator' = 'owner',
-) {
+/**
+ * Makes `s` a platform admin. Platform roles belong to SampConnect Console accounts only, so
+ * this creates a console account with the same email and role, signs it in at the console and
+ * swaps `s` over to that session (tests keep using the same variable).
+ */
+export async function grantPlatformRole<
+  S extends {
+    tenant: { tenantId: string };
+    user: { userId: string; email: string; displayName?: string };
+    accessToken?: string;
+  },
+>(h: Harness, s: S, role: 'owner' | 'admin' | 'billing' | 'support' | 'moderator' = 'owner') {
   const { TenantDb } = await import('../src/database/tenant-db.js');
   const { PlatformAdmins } = await import('../src/platform/platform-admins.js');
-  await h.app.get(TenantDb).platformAdmins.updateOne(
-    { tenantId: s.tenant.tenantId, userId: s.user.userId },
-    {
-      $set: { role, email: s.user.email },
-      $setOnInsert: { _id: `pa_${s.user.userId}`, addedAt: new Date(), addedBy: null },
-    },
-    { upsert: true },
-  );
-  h.app.get(PlatformAdmins).forget(s.tenant.tenantId, s.user.userId);
+  const { upsertConsoleAccount } = await import('../src/platform/console-tenant.js');
+  const argon2 = (await import('argon2')).default;
+  const password = 'console password for tests';
+  const r = await upsertConsoleAccount(h.app.get(TenantDb).raw, {
+    name: s.user.displayName ?? 'Console admin',
+    email: s.user.email,
+    role,
+    passwordHash: await argon2.hash(password),
+    mustChangePassword: false,
+    addedBy: null,
+  });
+  h.app.get(PlatformAdmins).forget();
+  const res = await fetch(`${h.url}/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      console: true,
+      email: s.user.email,
+      password,
+      device: { deviceId: crypto.randomUUID(), name: 'Console', platform: 'web' },
+    }),
+  });
+  const session = (await res.json()) as S;
+  if (!res.ok) throw new Error(`console login failed: ${JSON.stringify(session)}`);
+  Object.assign(s, session);
+  await enableTwoStepFor(h, r.tenantId, r.userId);
+  return session;
+}
+
+/**
+ * Console accounts must have two-step verification on to use their role. Tests mark it on
+ * directly (after signing in, so the sign-in itself isn't challenged).
+ */
+export async function enableTwoStepFor(h: Harness, tenantId: string, userId: string) {
+  const { TenantDb } = await import('../src/database/tenant-db.js');
+  const { PlatformAdmins } = await import('../src/platform/platform-admins.js');
+  await h.app
+    .get(TenantDb)
+    .for(tenantId)
+    .users.updateOne(
+      { _id: userId },
+      {
+        $set: {
+          mfa: {
+            totpSecret: 'test',
+            pendingSecret: null,
+            enabledAt: new Date(),
+            recoveryCodeHashes: [],
+            lastStep: 0,
+          },
+        },
+      },
+    );
+  h.app.get(PlatformAdmins).forget(tenantId, userId);
 }
