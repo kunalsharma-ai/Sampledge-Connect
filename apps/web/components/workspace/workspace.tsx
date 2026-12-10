@@ -1055,9 +1055,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             disabledReason={
                               active.archivedAt
                                 ? 'This conversation is archived.'
-                                : announcementOnly
-                                  ? 'This is an announcement channel. Only moderators can post here.'
-                                  : 'Join this channel to send messages.'
+                                : active.myReadOnly
+                                  ? 'You’re a guest in this project: you can read but not post.'
+                                  : announcementOnly
+                                    ? 'This is an announcement channel. Only moderators can post here.'
+                                    : 'Join this channel to send messages.'
                             }
                             onCreatePoll={() => setPollOpen(true)}
                             onGreeting={() => setGreetingOpen(true)}
@@ -1108,6 +1110,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               });
                             }}
                             members={mentionMembers}
+                            mentions={active.kind !== 'dm'}
                             replyTo={
                               replyTo
                                 ? {

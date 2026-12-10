@@ -126,6 +126,7 @@ import {
   type SyncResponse,
   type GreetingPolicy,
   type GreetingPolicyState,
+  type ChatBackgroundAdjust,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -364,6 +365,11 @@ export interface ApiTransport {
   setPostingPolicy(conversationId: string, policy: PostingPolicy): Promise<Conversation>;
   /** PUT /v1/conversations/:id/forwarding (private channels and groups). */
   setForwarding(conversationId: string, allowed: boolean): Promise<Conversation>;
+  /** PUT (or with null, DELETE) /v1/conversations/:id/background: the shared chat picture. */
+  setConversationBackground(
+    conversationId: string,
+    body: { attachmentId: string; adjust: ChatBackgroundAdjust } | null,
+  ): Promise<Conversation>;
   listTasks(q: TaskQuery): Promise<Task[]>;
   getTask(taskId: string): Promise<Task>;
   createTask(req: CreateTaskRequest): Promise<Task>;
@@ -1406,6 +1412,17 @@ export class HttpTransport implements ApiTransport {
     );
   }
 
+  setConversationBackground(
+    conversationId: string,
+    body: { attachmentId: string; adjust: ChatBackgroundAdjust } | null,
+  ): Promise<Conversation> {
+    return this.request(
+      body ? 'PUT' : 'DELETE',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/background`,
+      body ?? undefined,
+    );
+  }
+
   setForwarding(conversationId: string, allowed: boolean): Promise<Conversation> {
     return this.request(
       'PUT',
@@ -1707,6 +1724,7 @@ export class NoServerTransport implements ApiTransport {
   sendScheduledNow = async (): Promise<ScheduledMessage> => this.fail();
   setPostingPolicy = async (): Promise<Conversation> => this.fail();
   setForwarding = async (): Promise<Conversation> => this.fail();
+  setConversationBackground = async (): Promise<Conversation> => this.fail();
   listTasks = async (): Promise<Task[]> => this.fail();
   getTask = async (): Promise<Task> => this.fail();
   createTask = async (): Promise<Task> => this.fail();

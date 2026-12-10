@@ -46,3 +46,5 @@ export * from './support.js';
 export * from './profile.js';
 export * from './appearance.js';
 export * from './social-icons.js';
+export * from './formatting.js';
+export * from './emoji.js';

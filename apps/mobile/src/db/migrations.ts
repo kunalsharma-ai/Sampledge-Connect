@@ -255,6 +255,14 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
       ALTER TABLE notifications ADD COLUMN actor_avatar_url TEXT;
     `);
   },
+  // v16: the chat picture shared by everyone in a conversation (JSON), and project guests
+  // who can read but not post (issues #142, #144).
+  async (tx) => {
+    await tx.exec(`
+      ALTER TABLE conversations ADD COLUMN background TEXT;
+      ALTER TABLE conversations ADD COLUMN my_read_only INTEGER NOT NULL DEFAULT 0;
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

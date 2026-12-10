@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { MongoBulkWriteError, MongoServerError } from 'mongodb';
 import {
+  stripFormatting,
   ListNotificationsQuerySchema,
   MarkNotificationsReadRequestSchema,
   NOTIFICATION_PREVIEW_LENGTH,
@@ -47,7 +48,7 @@ export function previewOf(
   const text = (
     card
       ? greetingPreview(card, m.content.text)
-      : m.content.text || (fwd ? `Forwarded: ${fwd.text ?? ''}` : '')
+      : stripFormatting(m.content.text) || (fwd ? `Forwarded: ${fwd.text ?? ''}` : '')
   )
     .replace(/\s+/g, ' ')
     .trim();

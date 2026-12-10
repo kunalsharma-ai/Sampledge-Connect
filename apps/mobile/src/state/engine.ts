@@ -108,6 +108,7 @@ import {
   GreetingPolicySchema,
   type GreetingCard,
   type GreetingPolicy,
+  type ChatBackgroundAdjust,
 } from '@sampledge/contracts';
 import { isNetworkTenant } from '../auth/session';
 import { NETWORK_SCOPES, pathInScopes, type NetworkScope } from '../lib/networkSpace';
@@ -2178,6 +2179,43 @@ export class ConnectEngine {
     });
   }
 
+  /**
+   * The chat picture everyone in the conversation sees (issue #142). With a file, uploads it to
+   * the conversation first; with only `adjust`, keeps the current picture and updates its
+   * edits; null removes it. Needs a connection, like other settings changes.
+   */
+  setChatBackground(
+    conversationId: string,
+    change:
+      | {
+          file: { uri: string; sizeBytes: number; width: number; height: number };
+          adjust: ChatBackgroundAdjust;
+        }
+      | { attachmentId: string; adjust: ChatBackgroundAdjust }
+      | null,
+  ): Promise<void> {
+    return this.serverAction(async () => {
+      let body: { attachmentId: string; adjust: ChatBackgroundAdjust } | null = null;
+      if (change && 'file' in change) {
+        const a = await this.api.uploadFile(
+          {
+            conversationId,
+            fileName: 'chat-background.jpg',
+            mimeType: 'image/jpeg',
+            sizeBytes: change.file.sizeBytes,
+            width: change.file.width,
+            height: change.file.height,
+          },
+          change.file.uri,
+        );
+        body = { attachmentId: a.attachmentId, adjust: change.adjust };
+      } else if (change) body = change;
+      await this.store.upsertConversations([
+        await this.api.setConversationBackground(conversationId, body),
+      ]);
+    });
+  }
+
   /** Announcement channel on or off (channel owners and moderators). */
   setPostingPolicy(conversationId: string, policy: PostingPolicy): Promise<void> {
     return this.serverAction(async () => {
@@ -2999,6 +3037,23 @@ export class ConnectEngine {
     if (targets.length === 0) throw new Error('Pick where to forward it');
     if (targets.length > MAX_FORWARD_TARGETS)
       throw new Error(`You can forward to at most ${MAX_FORWARD_TARGETS} conversations at once`);
+    if (source.poll) {
+      // A poll goes as a fresh copy (votes belong to its own conversation), queued like any
+      // new poll so it works offline too.
+      const poll = source.poll;
+      for (const conversationId of targets) {
+        if (comment.trim()) await this.store.enqueueSend({ conversationId, text: comment });
+        await this.createPoll(conversationId, {
+          question: poll.question,
+          options: poll.options.map((o) => o.text),
+          multiple: poll.multiple,
+          anonymous: poll.anonymous,
+          closesAt: null,
+        });
+      }
+      void this.outbox.kick();
+      return;
+    }
     const snapshot = forwardSnapshot(source, from);
     for (const conversationId of targets)
       await this.store.enqueueSend({

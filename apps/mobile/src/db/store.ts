@@ -14,6 +14,7 @@ import {
   type MessageStatus,
   type Poll,
   type PostingPolicy,
+  type ConversationBackground,
   type RsvpResponse,
   type NotifyLevel,
   type Reaction,
@@ -244,6 +245,10 @@ export interface LocalConversation {
   postingPolicy: PostingPolicy;
   /** False when owners turned forwarding out of this private channel or group off. */
   allowForwarding: boolean;
+  /** The chat picture everyone in the conversation sees, or null. */
+  background: ConversationBackground | null;
+  /** You can read but not post (a guest in a project). */
+  myReadOnly: boolean;
 }
 
 export interface OutboxItem {
@@ -1248,12 +1253,13 @@ export class LocalStore {
     await this.db.transaction(async (tx) => {
       for (const c of conversations) {
         await tx.run(
-          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(conversation_id) DO UPDATE SET
              kind = excluded.kind, name = excluded.name, topic = excluded.topic, member_ids = excluded.member_ids,
              archived_at = excluded.archived_at, my_role = excluded.my_role, notify_level = excluded.notify_level,
              posting_policy = excluded.posting_policy, allow_forwarding = excluded.allow_forwarding,
+             background = excluded.background, my_read_only = excluded.my_read_only,
              last_change_seq = MAX(conversations.last_change_seq, excluded.last_change_seq),
              last_message_at = COALESCE(MAX(conversations.last_message_at, excluded.last_message_at), excluded.last_message_at, conversations.last_message_at)`,
           [
@@ -1269,6 +1275,8 @@ export class LocalStore {
             c.myNotifyLevel ?? 'all',
             c.postingPolicy ?? 'everyone',
             c.allowForwarding === false ? 0 : 1,
+            c.background ? JSON.stringify(c.background) : null,
+            c.myReadOnly ? 1 : 0,
           ],
         );
       }
@@ -1436,6 +1444,8 @@ export class LocalStore {
       pending_notify_level: NotifyLevel | null;
       posting_policy: PostingPolicy | null;
       allow_forwarding: number | null;
+      background: string | null;
+      my_read_only: number | null;
     }>(
       `SELECT c.*,
          CASE WHEN c.kind = 'channel_public' AND c.my_role IS NULL THEN 0 ELSE
@@ -1464,6 +1474,8 @@ export class LocalStore {
       notifyLevelPending: r.pending_notify_level != null,
       postingPolicy: r.posting_policy ?? 'everyone',
       allowForwarding: r.allow_forwarding !== 0,
+      background: parseBackground(r.background),
+      myReadOnly: r.my_read_only === 1,
     }));
   }
 
@@ -2144,4 +2156,13 @@ async function setKv(tx: SqlExecutor, key: string, value: string): Promise<void>
     'INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
     [key, value],
   );
+}
+
+function parseBackground(json: string | null): ConversationBackground | null {
+  if (!json) return null;
+  try {
+    return JSON.parse(json) as ConversationBackground;
+  } catch {
+    return null;
+  }
 }
