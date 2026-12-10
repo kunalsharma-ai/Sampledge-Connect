@@ -38,6 +38,7 @@ import {
   StatTile,
 } from '../home/dashboard';
 import { HeroButton, MoodHero, moodVars, useHomeLook } from '../home/mood-hero';
+import { WhatsNew } from '../home/whats-new';
 import {
   FeedSection,
   GrowthTeaser,
@@ -207,7 +208,7 @@ export function HomeScreen(p: HomeScreenProps) {
           />
         </Rise>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <StatTile
             section="messages"
             icon={MessagesSquare}
@@ -266,6 +267,19 @@ export function HomeScreen(p: HomeScreenProps) {
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-5">
+            {linked ? (
+              <Rise>
+                <WhatsNew
+                  summary={social}
+                  look={look}
+                  name={look.profile.data?.displayName ?? p.myName}
+                  onOpenList={p.onOpenList}
+                  onOpenStatus={() => p.onNavigate('network')}
+                  onComposeStatus={() => p.onNavigate('network')}
+                  onExploreFeed={() => p.onNavigate('feed')}
+                />
+              </Rise>
+            ) : null}
             <DashPanel
               section="messages"
               icon={MessagesSquare}

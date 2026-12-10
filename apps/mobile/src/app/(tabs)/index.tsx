@@ -44,6 +44,7 @@ import {
   JoinNetworkCard,
   MoodHero,
   SocialStats,
+  WhatsNewCard,
   useHomeLook,
   useHomeSummary,
 } from '../../components/home/MoodHome';
@@ -257,6 +258,7 @@ export default function HomeFeed() {
         {demo ? null : linked ? (
           <>
             <SocialStats summary={summary.data} />
+            <WhatsNewCard summary={summary.data} look={look} />
             <ExploreFeedCard theme={look.theme} fresh={fresh} />
             <GrowthCard summary={summary.data} accent={look.theme.accent} />
           </>

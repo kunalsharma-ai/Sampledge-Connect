@@ -120,115 +120,109 @@ export function MoodHero({
 
   return (
     <section
-      className="sc-home-scene relative isolate overflow-hidden rounded-[28px] text-white shadow-xl"
-      style={{ backgroundImage: moodSceneGradient(t.id, 120) }}
+      className="sc-home-scene relative isolate overflow-hidden rounded-2xl text-white shadow-md"
+      style={{ backgroundImage: moodSceneGradient(t.id, 110) }}
       data-testid="home-hero"
       data-mood={look.mood.id}
     >
       <Scene theme={t} />
-      <div className="relative grid gap-6 p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
-        <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
-          <button
-            onClick={onOpenProfile}
-            className="group relative w-fit shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-            data-testid="home-avatar"
+      <div className="relative flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-5">
+        <button
+          onClick={onOpenProfile}
+          className="group relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          data-testid="home-avatar"
+        >
+          <span className="sr-only">Open my profile</span>
+          <span
+            aria-hidden
+            className="sc-home-ring absolute -inset-[3px] rounded-full"
+            style={{
+              background: `conic-gradient(from 0deg, ${t.accent}, ${t.accent2}, #ffffff, ${t.accent})`,
+            }}
+          />
+          <span
+            aria-hidden
+            className="relative block rounded-full bg-black/30 p-[2px] transition-transform duration-300 group-hover:scale-105"
           >
-            <span className="sr-only">Open my profile</span>
-            <span
-              aria-hidden
-              className="sc-home-ring absolute -inset-[5px] rounded-full"
-              style={{
-                background: `conic-gradient(from 0deg, ${t.accent}, ${t.accent2}, #ffffff, ${t.accent})`,
-              }}
+            <Avatar
+              name={name}
+              src={photo ? toApiUrl(photo) : null}
+              presence={null}
+              className="[&>span:first-child]:size-12"
             />
-            <span
-              aria-hidden
-              className="relative block rounded-full bg-black/30 p-[3px] transition-transform duration-300 group-hover:scale-105"
+          </span>
+          <span
+            className="absolute -bottom-1 -right-1 grid size-6 place-items-center rounded-full bg-white text-sm shadow ring-2 ring-white/60"
+            aria-hidden
+          >
+            {look.mood.emoji}
+          </span>
+        </button>
+        <div className="min-w-0 flex-1 basis-48">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h1
+              className="font-display text-lg font-semibold leading-tight sm:truncate sm:text-xl"
+              data-testid="home-greeting"
             >
-              <Avatar
-                name={name}
-                src={photo ? toApiUrl(photo) : null}
-                presence={null}
-                className="[&>span:first-child]:size-20 [&>span:first-child]:text-h2 sm:[&>span:first-child]:size-24"
-              />
-            </span>
-            <span
-              className="absolute -bottom-1 -right-1 grid size-9 place-items-center rounded-full bg-white text-xl shadow-lg ring-2 ring-white/60"
-              aria-hidden
-            >
-              {look.mood.emoji}
-            </span>
-          </button>
-          <div className="min-w-0">
-            <p className="truncate text-meta font-medium uppercase tracking-[0.14em] text-white/75">
-              {context}
-            </p>
-            <div className="mt-1 flex items-center gap-2">
-              <h1
-                className="font-display text-[clamp(1.6rem,3.6vw,2.6rem)] font-bold leading-tight [text-shadow:0_2px_18px_rgb(0_0_0/0.25)]"
-                data-testid="home-greeting"
-              >
-                {g.title.replace(`${g.first}!`, '')}
-                <span className="bg-gradient-to-r from-white via-white to-white/70 bg-clip-text">
-                  {g.first}
-                </span>
-                !{' '}
-                <span className="sc-home-wave" aria-hidden>
-                  {g.emoji}
-                </span>
-              </h1>
-              {help}
-            </div>
-            <div className="relative mt-1 h-7 overflow-hidden" aria-live="polite">
+              {g.title}{' '}
+              <span className="sc-home-wave" aria-hidden>
+                {g.emoji}
+              </span>
+            </h1>
+            {help}
+          </div>
+          <div className="flex h-5 min-w-0 items-center gap-1.5 text-meta">
+            {context ? (
+              <span className="hidden max-w-[40%] shrink-0 truncate font-medium text-white/70 sm:inline">
+                {context} ·
+              </span>
+            ) : null}
+            <div className="relative h-5 min-w-0 flex-1 overflow-hidden" aria-live="polite">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.p
                   key={shown}
-                  initial={reduce ? false : { y: 18, opacity: 0 }}
+                  initial={reduce ? false : { y: 12, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
-                  exit={reduce ? undefined : { y: -18, opacity: 0 }}
-                  transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                  className="truncate text-body text-white/90"
+                  exit={reduce ? undefined : { y: -12, opacity: 0 }}
+                  transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                  className="truncate text-white/85"
                   data-testid="home-greeting-line"
                 >
                   {shown}
                 </motion.p>
               </AnimatePresence>
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                onClick={() => setPickerOpen(true)}
-                className="sc-home-glass inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-label font-medium transition-transform hover:scale-[1.03]"
-                data-testid="home-mood-chip"
-              >
-                <span aria-hidden className="text-base">
-                  {look.mood.emoji}
-                </span>
-                {look.mood.id === 'default' && !look.hasProfileMood
-                  ? 'Set your mood'
-                  : look.mood.mode}
-                <Palette className="size-3.5 opacity-80" aria-hidden />
-              </button>
-              {summary.map((s) => (
-                <button
-                  key={s.label}
-                  onClick={s.onClick}
-                  className="rounded-full bg-black/20 px-3 py-1.5 text-meta font-medium text-white/90 transition-colors hover:bg-black/30"
-                >
-                  {s.label}
-                </button>
-              ))}
-              {offline ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/90 px-3 py-1.5 text-meta font-medium text-black">
-                  <CloudOff className="size-3.5" aria-hidden /> Offline: saved copy
-                </span>
-              ) : null}
-            </div>
           </div>
+        </div>
+        <div className="-mx-1 flex w-full items-center gap-2 overflow-x-auto px-1 [scrollbar-width:none] sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0">
+          <button
+            onClick={() => setPickerOpen(true)}
+            className="sc-home-glass inline-flex h-8 shrink-0 items-center whitespace-nowrap gap-1.5 rounded-full px-3 text-meta font-medium transition-transform hover:scale-[1.03]"
+            data-testid="home-mood-chip"
+          >
+            <span aria-hidden>{look.mood.emoji}</span>
+            {look.mood.id === 'default' && !look.hasProfileMood ? 'Set your mood' : look.mood.mode}
+            <Palette className="size-3.5 opacity-80" aria-hidden />
+          </button>
+          {summary.map((s) => (
+            <button
+              key={s.label}
+              onClick={s.onClick}
+              className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full bg-black/20 px-3 text-meta font-medium text-white/90 transition-colors hover:bg-black/30"
+            >
+              {s.label}
+            </button>
+          ))}
+          {offline ? (
+            <span className="inline-flex h-8 shrink-0 items-center whitespace-nowrap gap-1 rounded-full bg-amber-500/90 px-3 text-meta font-medium text-black">
+              <CloudOff className="size-3.5" aria-hidden /> Offline
+            </span>
+          ) : null}
         </div>
         <LiveClock look={look} />
       </div>
       {actions ? (
-        <div className="relative flex flex-wrap gap-2 border-t border-white/15 bg-black/10 px-5 py-3 sm:px-8">
+        <div className="relative flex gap-2 overflow-x-auto border-t border-white/10 bg-black/10 px-4 py-2 [scrollbar-width:none] sm:px-5">
           {actions}
         </div>
       ) : null}
@@ -237,35 +231,23 @@ export function MoodHero({
   );
 }
 
-/** Glows, texture and floating particles of the mood scene. */
+/** Soft glows and a few small particles of the mood, kept subtle. */
 function Scene({ theme: t }: { theme: MoodTheme }) {
-  // Fixed positions per slot so the layout is stable between renders.
-  const slots = t.minimal ? SLOTS.slice(0, 5) : SLOTS;
+  const slots = t.minimal ? SLOTS.slice(0, 2) : SLOTS;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 -z-0 overflow-hidden">
       <span
-        className="sc-home-glow -right-24 -top-28 size-96 opacity-50"
+        className="sc-home-glow -right-16 -top-24 size-64 opacity-35"
         style={{ background: t.glows[0] }}
       />
       <span
-        className="sc-home-glow -bottom-36 left-1/4 size-80 opacity-35"
+        className="sc-home-glow -bottom-28 left-1/3 size-56 opacity-25"
         style={{ background: t.glows[1], animationDelay: '-7s' }}
       />
-      {t.minimal ? null : (
-        <span
-          className="absolute inset-0 opacity-30"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.35) 1px, transparent 0)',
-            backgroundSize: '26px 26px',
-            maskImage: 'radial-gradient(ellipse at 70% 40%, black 10%, transparent 70%)',
-          }}
-        />
-      )}
       {slots.map((s, i) => (
         <span
           key={`${t.id}-${i}`}
-          className="sc-home-particle"
+          className="sc-home-particle max-lg:hidden"
           data-motion={t.motion}
           style={
             {
@@ -275,6 +257,7 @@ function Scene({ theme: t }: { theme: MoodTheme }) {
               ['--d']: `${(t.minimal ? 1.6 : 1) * s.d}s`,
               ['--delay']: `${-s.delay}s`,
               ['--o']: s.o,
+              ['--rise']: '22px',
             } as React.CSSProperties
           }
         >
@@ -285,95 +268,84 @@ function Scene({ theme: t }: { theme: MoodTheme }) {
   );
 }
 
-// Particles stay clear of the greeting and buttons: only around the clock on the right.
+// A few small particles in the empty right end of the shortcuts row, rising only a little,
+// so they never cross the greeting, chips or clock.
 const SLOTS = [
-  { x: '74%', y: '62%', size: 24, d: 11, delay: 0, o: 0.75 },
-  { x: '95%', y: '58%', size: 20, d: 13, delay: 4, o: 0.6 },
-  { x: '80%', y: '6%', size: 16, d: 10, delay: 7, o: 0.5 },
-  { x: '72%', y: '24%', size: 14, d: 9, delay: 2, o: 0.5 },
-  { x: '97%', y: '30%', size: 16, d: 12, delay: 9, o: 0.55 },
-  { x: '86%', y: '66%', size: 12, d: 8, delay: 5, o: 0.45 },
-  { x: '90%', y: '4%', size: 18, d: 14, delay: 3, o: 0.45 },
-  { x: '76%', y: '44%', size: 12, d: 10, delay: 6, o: 0.35 },
+  { x: '68%', y: '74%', size: 12, d: 11, delay: 0, o: 0.5 },
+  { x: '80%', y: '80%', size: 10, d: 13, delay: 4, o: 0.4 },
+  { x: '92%', y: '72%', size: 11, d: 10, delay: 7, o: 0.45 },
 ];
 
-/** Live digital clock: hours, minutes, ticking seconds, AM/PM, date, day and time zone. */
+/** "GMT+5:30" (or the zone name when the engine has no offset name). */
+function shortZone(now: Date) {
+  const label = timeZoneLabel(now);
+  return label.split(' · ')[1] ?? label;
+}
+
+/** Compact live clock: hh:mm with ticking seconds, AM/PM, day, date, time zone, 12h/24h. */
 export function LiveClock({ look }: { look: HomeLook }) {
   const now = useNow(1000);
   const reduce = useReducedMotion();
   const c = clockParts(now, look.prefs.clock);
   return (
     <div
-      className="sc-home-glass relative w-full rounded-3xl px-5 py-4 lg:w-[300px]"
+      className="sc-home-glass flex w-full shrink-0 items-center justify-between gap-3 rounded-xl py-1.5 pe-1.5 ps-3 sm:w-auto"
       data-testid="home-clock"
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-meta font-medium uppercase tracking-[0.14em] text-white/75">
-          {now.toLocaleDateString(undefined, { weekday: 'long' })}
-        </span>
-        <div
-          role="radiogroup"
-          aria-label="Clock format"
-          className="flex rounded-full bg-black/25 p-0.5 text-[11px] font-semibold"
+      <div className="min-w-0">
+        <time
+          dateTime={now.toISOString()}
+          className="flex items-baseline font-display font-semibold tabular-nums leading-none"
+          aria-label={now.toLocaleTimeString()}
         >
-          {(['12h', '24h'] as const).map((f) => (
-            <button
-              key={f}
-              role="radio"
-              aria-checked={look.prefs.clock === f}
-              onClick={() => look.setPrefs({ clock: f })}
-              className={cn(
-                'rounded-full px-2 py-0.5 transition-colors',
-                look.prefs.clock === f ? 'bg-white text-black' : 'text-white/80 hover:text-white',
-              )}
-            >
-              {f}
-            </button>
-          ))}
-        </div>
-      </div>
-      <time
-        dateTime={now.toISOString()}
-        className="mt-1 flex items-baseline font-display font-bold tabular-nums leading-none"
-        aria-label={now.toLocaleTimeString()}
-      >
-        <span className="text-[clamp(2.6rem,5vw,3.4rem)]">{c.hours}</span>
-        <span className="mx-0.5 animate-pulse text-[clamp(2.2rem,4.4vw,3rem)] text-white/80 motion-reduce:animate-none">
-          :
-        </span>
-        <span className="text-[clamp(2.6rem,5vw,3.4rem)]">{c.minutes}</span>
-        <span className="relative ml-2 inline-block h-[1.9rem] w-[2.2rem] overflow-hidden text-[1.6rem] text-white/85">
-          <AnimatePresence initial={false}>
-            <motion.span
-              key={c.seconds}
-              initial={reduce ? false : { y: '100%', opacity: 0 }}
-              animate={{ y: '0%', opacity: 1 }}
-              exit={reduce ? undefined : { y: '-100%', opacity: 0 }}
-              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-              className="absolute inset-0"
-              data-testid="home-clock-seconds"
-            >
-              {c.seconds}
-            </motion.span>
-          </AnimatePresence>
-        </span>
-        {c.meridiem ? (
-          <span className="ml-1 self-start rounded-md bg-white/20 px-1.5 py-0.5 text-meta font-semibold">
-            {c.meridiem}
+          <span className="text-lg">
+            {c.hours}:{c.minutes}
           </span>
-        ) : null}
-      </time>
-      {/* Seconds progress around the minute */}
-      <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/15">
-        <div
-          className="h-full rounded-full bg-white/80 transition-[width] duration-1000 ease-linear"
-          style={{ width: `${((now.getSeconds() + 1) / 60) * 100}%` }}
-        />
+          <span className="relative ms-0.5 inline-block h-[0.95rem] w-[1.15rem] overflow-hidden text-meta text-white/80">
+            <AnimatePresence initial={false}>
+              <motion.span
+                key={c.seconds}
+                initial={reduce ? false : { y: '100%', opacity: 0 }}
+                animate={{ y: '0%', opacity: 1 }}
+                exit={reduce ? undefined : { y: '-100%', opacity: 0 }}
+                transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute inset-0"
+                data-testid="home-clock-seconds"
+              >
+                {c.seconds}
+              </motion.span>
+            </AnimatePresence>
+          </span>
+          {c.meridiem ? (
+            <span className="ms-1 text-[11px] font-semibold text-white/85">{c.meridiem}</span>
+          ) : null}
+        </time>
+        <p className="mt-0.5 whitespace-nowrap text-[11px] text-white/75">
+          {now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
+          {' · '}
+          <span title={timeZoneLabel(now)}>{shortZone(now)}</span>
+        </p>
       </div>
-      <p className="mt-2 text-label font-medium text-white/90">
-        {now.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}
-      </p>
-      <p className="truncate text-meta text-white/70">{timeZoneLabel(now)}</p>
+      <div
+        role="radiogroup"
+        aria-label="Clock format"
+        className="flex rounded-full bg-black/25 p-0.5 text-[10px] font-semibold"
+      >
+        {(['12h', '24h'] as const).map((f) => (
+          <button
+            key={f}
+            role="radio"
+            aria-checked={look.prefs.clock === f}
+            onClick={() => look.setPrefs({ clock: f })}
+            className={cn(
+              'grid h-6 min-w-7 place-items-center rounded-full px-2 transition-colors',
+              look.prefs.clock === f ? 'bg-white text-black' : 'text-white/80 hover:text-white',
+            )}
+          >
+            {f}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -544,7 +516,7 @@ export function HeroButton({ children, ...props }: React.ButtonHTMLAttributes<HT
   return (
     <button
       {...props}
-      className="sc-home-glass inline-flex h-9 items-center gap-2 rounded-full px-4 text-label font-medium text-white transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white [&_svg]:size-4"
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 text-meta font-medium text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50 [&_svg]:size-3.5"
     >
       {children}
     </button>

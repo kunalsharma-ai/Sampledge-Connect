@@ -426,7 +426,51 @@ export interface HomeSummary {
     /** Followers gained each day, oldest first (7 values). */
     daily: number[];
   } | null;
+  /** What's new for you, with the people behind it. null when not linked. */
+  updates: HomeUpdates | null;
   generatedAt: string;
+}
+
+/** A person shown in a Home update (avatar stack, story bubble). */
+export interface HomePerson {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  avatarColor: string;
+  /** When it happened (followed you, connected, asked, posted, newest status). */
+  at: string;
+}
+
+/** Someone with a status you may see, and how many of theirs you haven't viewed. */
+export interface HomeStatusPerson extends HomePerson {
+  unseen: number;
+}
+
+/** A group of updates: how many, and the newest few people (newest first, at most 8). */
+export interface HomeUpdateGroup {
+  count: number;
+  people: HomePerson[];
+}
+
+/**
+ * Home's "What's new": real events only, people you blocked (or who blocked you) left out.
+ * Followers and connections cover the last 7 days, posts the last 24 hours.
+ */
+export interface HomeUpdates {
+  newFollowers: HomeUpdateGroup;
+  newConnections: HomeUpdateGroup;
+  /** Connection requests plus follow requests to your private account, waiting for you. */
+  requests: HomeUpdateGroup;
+  /** People with a status you may see; `unseen` statuses you haven't viewed yet. */
+  statuses: {
+    count: number;
+    unseen: number;
+    people: HomeStatusPerson[];
+    /** Your own live statuses. */
+    mine: number;
+  };
+  /** New posts you may see from people you follow or are connected with. */
+  posts: HomeUpdateGroup;
 }
 
 /** "+12%" style change, or null when the earlier value was 0 (never invent a percentage). */

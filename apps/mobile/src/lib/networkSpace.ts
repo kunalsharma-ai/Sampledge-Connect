@@ -62,7 +62,7 @@ const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
   connections: /^\/v1\/network\/(connections|search|people|requests|statuses|home)/,
   follows: /^\/v1\/network\/(follows|search|people|statuses|home)/,
   blocks: /^\/v1\/network\/(blocks|search|people|connections|follows|home)/,
-  statuses: /^\/v1\/network\/statuses/,
+  statuses: /^\/v1\/network\/(statuses|home)/,
   statusLists: /^\/v1\/network\/status-lists/,
   communities: /^\/v1\/network\/communit/,
   invites: /^\/v1\/network\/invites/,

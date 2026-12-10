@@ -1,7 +1,6 @@
 'use client';
 import * as React from 'react';
 import {
-  CircleDashed,
   CloudOff,
   Copy,
   Newspaper,
@@ -20,14 +19,14 @@ import type {
 } from '@sampledge/contracts';
 import { Badge, Button, useToast } from '@sampledge/ui';
 import { useNet, useNetwork, useNetworkOutbox } from '@/lib/network';
-import { StatusComposer, StatusRail, StatusRingLegend, StatusViewer, onOpenStatus } from './status';
+import { StatusComposer, StatusViewer, onOpenStatus } from './status';
 import { PersonLine, Section } from './ui';
 import { DashPanel, EmptyLine, Rise, Stagger } from '../home/dashboard';
 import { HeroButton, MoodHero, moodVars, useHomeLook } from '../home/mood-hero';
+import { WhatsNew } from '../home/whats-new';
 import {
   FeedSection,
   GrowthTeaser,
-  Icon3D,
   QuickNav,
   SocialStats,
   useHomeSummary,
@@ -168,30 +167,19 @@ export function NetworkHome({
           onOpenInsights={() => onNavigate('insights')}
         />
 
-        <Rise>
-          <section
-            className="rounded-3xl border border-border bg-surface p-4 shadow-sm"
-            data-testid="home-stories"
-          >
-            <div className="mb-2 flex items-center gap-2.5 px-1">
-              <Icon3D icon={CircleDashed} from="#C026D3" to="#F59E0B" size="sm" />
-              <h2 className="text-label text-text">Status & stories</h2>
-              <FeatureHelp id="status-updates" size="sm" />
-              {newStatuses ? (
-                <span className="rounded-full bg-[#C026D3] px-1.5 text-meta font-medium tabular-nums text-white">
-                  {newStatuses} new
-                </span>
-              ) : null}
-            </div>
-            <StatusRail onOpen={setViewing} onCompose={() => setComposing(true)} />
-            <div className="mt-3 border-t border-border pt-3">
-              <StatusRingLegend />
-            </div>
-          </section>
-        </Rise>
-
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-5">
+            <Rise>
+              <WhatsNew
+                summary={summary}
+                look={look}
+                name={look.profile.data?.displayName ?? me?.displayName ?? 'You'}
+                onOpenList={onOpenList}
+                onOpenStatus={(id) => setViewing(id ?? me?.userId ?? null)}
+                onComposeStatus={() => setComposing(true)}
+                onExploreFeed={() => onNavigate('feed')}
+              />
+            </Rise>
             <FeedSection onExplore={() => onNavigate('feed')} meId={summary?.profile?.userId} />
           </div>
           <div className="flex min-w-0 flex-col gap-5">

@@ -50,6 +50,7 @@ export function useHomeSummary(enabled = true) {
     'blocks',
     'insights',
     'posts',
+    'statuses',
   ]);
 }
 
@@ -178,36 +179,36 @@ export function SocialStats({
   ];
   return (
     <div
-      className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6"
+      className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-6"
       data-testid="home-social-stats"
     >
       {tiles.map((t) => {
         const s = STAT_STYLE[t.key];
         return (
-          <Rise key={t.key}>
+          <Rise key={t.key} className="min-w-[9.5rem] shrink-0 sm:min-w-0">
             <button
               onClick={t.open}
               data-testid={t.testId}
-              className="sc-home-tile group relative flex h-full w-full flex-col overflow-hidden rounded-2xl border border-border bg-surface p-4 text-left shadow-sm hover:border-[color:var(--tile)] hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              title={t.sub || undefined}
+              className="sc-home-tile group relative flex h-full w-full items-center gap-3 overflow-hidden rounded-xl border border-border bg-surface px-3 py-2.5 text-left shadow-sm hover:border-[color:var(--tile)] hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               style={{ ['--tile' as string]: s.from }}
             >
               <span
                 aria-hidden
-                className="pointer-events-none absolute -right-10 -top-10 size-28 rounded-full opacity-15 blur-2xl transition-opacity duration-300 group-hover:opacity-35"
+                className="pointer-events-none absolute -right-8 -top-8 size-20 rounded-full opacity-15 blur-2xl transition-opacity duration-300 group-hover:opacity-35"
                 style={{ background: `linear-gradient(135deg, ${s.from}, ${s.to})` }}
               />
               <Icon3D icon={s.icon} from={s.from} to={s.to} size="sm" />
-              {t.value === null ? (
-                <Skeleton className="mt-3 h-8 w-14" />
-              ) : (
-                <CountUp
-                  value={t.value}
-                  className="relative mt-3 block font-display text-h1 leading-none text-text"
-                />
-              )}
-              <span className="relative mt-1 text-label text-text">{t.label}</span>
-              <span className="relative mt-0.5 line-clamp-1 text-meta text-text-subtle">
-                {t.sub}
+              <span className="relative min-w-0">
+                {t.value === null ? (
+                  <Skeleton className="h-5 w-10" />
+                ) : (
+                  <CountUp
+                    value={t.value}
+                    className="block font-display text-lg font-semibold leading-tight text-text"
+                  />
+                )}
+                <span className="block truncate text-meta text-text-subtle">{t.label}</span>
               </span>
             </button>
           </Rise>

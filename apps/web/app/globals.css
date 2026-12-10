@@ -848,7 +848,7 @@ html[data-sidebar='tinted'] [data-app-sidebar] {
 }
 @keyframes sc-home-float {
   0% {
-    transform: translate3d(0, 30px, 0) rotate(-8deg) scale(0.9);
+    transform: translate3d(0, calc(var(--rise, 80px) * 0.35), 0) rotate(-8deg) scale(0.9);
     opacity: 0;
   }
   15%,
@@ -856,7 +856,7 @@ html[data-sidebar='tinted'] [data-app-sidebar] {
     opacity: var(--o, 0.7);
   }
   100% {
-    transform: translate3d(14px, -80px, 0) rotate(10deg) scale(1.05);
+    transform: translate3d(14px, calc(var(--rise, 80px) * -1), 0) rotate(10deg) scale(1.05);
     opacity: 0;
   }
 }

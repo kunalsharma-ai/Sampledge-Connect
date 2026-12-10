@@ -8,7 +8,7 @@ import {
   dashboardMoodFor,
   homeGreeting,
   profileMoodFor,
-  timeZoneLabel,
+  type HomePerson,
   type HomePrefs,
   type HomeSummary,
 } from '@sampledge/contracts';
@@ -17,19 +17,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import Animated, {
-  Easing,
-  FadeIn,
-  FadeOut,
-  SlideInDown,
-  SlideOutUp,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutUp } from 'react-native-reanimated';
 import { useWorkspace } from '../../state/AppProvider';
 import { useRichProfile } from '../../state/hooks';
 import { useAppearanceChoice } from '../../state/useAppearanceChoice';
@@ -37,7 +25,7 @@ import { useInNetwork, useNet } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { PressableScale } from '../../ui/PressableScale';
-import { PersonAvatar } from '../Avatar';
+import { Avatar, PersonAvatar } from '../Avatar';
 import { Text } from '../Text';
 import { CountUp } from './Dashboard';
 
@@ -97,74 +85,7 @@ export function useHomeLook() {
 }
 export type HomeLook = ReturnType<typeof useHomeLook>;
 
-/** One floating decoration of the scene. */
-function Particle({
-  glyph,
-  x,
-  y,
-  size,
-  delay,
-  theme,
-}: {
-  glyph: string;
-  x: `${number}%`;
-  y: `${number}%`;
-  size: number;
-  delay: number;
-  theme: MoodTheme;
-}) {
-  const { reducedMotion } = useTheme();
-  const v = useSharedValue(0);
-  useEffect(() => {
-    if (reducedMotion) return;
-    const dur = (theme.minimal ? 9000 : 6000) + delay * 300;
-    v.value = withDelay(
-      delay * 400,
-      withRepeat(
-        withSequence(
-          withTiming(1, { duration: dur, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0, { duration: dur, easing: Easing.inOut(Easing.sin) }),
-        ),
-        -1,
-      ),
-    );
-  }, [reducedMotion, theme.id]);
-  const style = useAnimatedStyle(() => {
-    const k = v.value;
-    if (theme.motion === 'twinkle' || theme.motion === 'pulse')
-      return { opacity: 0.25 + k * 0.55, transform: [{ scale: 0.85 + k * 0.3 }] };
-    if (theme.motion === 'drift')
-      return {
-        opacity: 0.65,
-        transform: [{ translateX: -12 + k * 24 }, { rotate: `${-6 + k * 12}deg` }],
-      };
-    return {
-      opacity: 0.35 + k * 0.45,
-      transform: [{ translateY: 10 - k * 28 }, { rotate: `${k * 10}deg` }],
-    };
-  });
-  return (
-    <Animated.Text
-      style={[{ position: 'absolute', left: x, top: y, fontSize: size }, style]}
-      importantForAccessibility="no"
-      accessibilityElementsHidden
-    >
-      {glyph}
-    </Animated.Text>
-  );
-}
-
-// Kept clear of the greeting and clock text: top-right corner and beside the chips.
-const SLOTS = [
-  { x: '86%', y: '2%', size: 20, delay: 0 },
-  { x: '93%', y: '11%', size: 14, delay: 3 },
-  { x: '76%', y: '3%', size: 12, delay: 5 },
-  { x: '92%', y: '90%', size: 18, delay: 2 },
-  { x: '82%', y: '92%', size: 12, delay: 6 },
-  { x: '68%', y: '2%', size: 11, delay: 4 },
-] as const;
-
-/** The hero card: scene, avatar (opens your profile), greeting, rotating line, clock, mood. */
+/** The compact hero strip: avatar (opens your profile), greeting, rotating line, small clock, mood. */
 export function MoodHero({
   look,
   name,
@@ -191,7 +112,7 @@ export function MoodHero({
     return () => clearInterval(id);
   }, [reducedMotion, g.lines.join('|')]);
   const shown = g.lines[line % Math.max(1, g.lines.length)] ?? '';
-  const slots = t.minimal ? SLOTS.slice(0, 3) : SLOTS;
+  const toggleClock = () => look.setPrefs({ clock: look.prefs.clock === '12h' ? '24h' : '12h' });
 
   return (
     <View style={styles.heroWrap} testID="home-hero">
@@ -201,21 +122,13 @@ export function MoodHero({
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-      <View style={[styles.glow, { backgroundColor: t.glows[0], top: -70, right: -60 }]} />
+      <View style={[styles.glow, { backgroundColor: t.glows[0], top: -90, right: -80 }]} />
       <View
         style={[
           styles.glow,
-          { backgroundColor: t.glows[1], bottom: -110, left: -60, opacity: 0.12 },
+          { backgroundColor: t.glows[1], bottom: -150, left: -70, opacity: 0.1 },
         ]}
       />
-      {slots.map((s, i) => (
-        <Particle
-          key={`${t.id}${i}`}
-          glyph={t.particles[i % t.particles.length]!}
-          {...s}
-          theme={t}
-        />
-      ))}
 
       <View style={styles.heroTop}>
         <PressableScale
@@ -231,27 +144,24 @@ export function MoodHero({
             style={styles.ring}
           >
             <View style={styles.ringInner}>
-              <PersonAvatar userId={selfId} name={name} size={64} presence={false} />
+              <PersonAvatar userId={selfId} name={name} size={42} presence={false} />
             </View>
           </LinearGradient>
           <View style={styles.moodBadge}>
-            <Text style={{ fontSize: 16 }}>{look.mood.emoji}</Text>
+            <Text style={{ fontSize: 11 }}>{look.mood.emoji}</Text>
           </View>
         </PressableScale>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text variant="overline" style={{ color: alpha(WHITE, 0.75) }} numberOfLines={1}>
-            {context}
-          </Text>
-          <Text variant="title" style={styles.white} numberOfLines={2} testID="home-greeting">
+          <Text variant="heading" style={styles.white} numberOfLines={2} testID="home-greeting">
             {g.title} {g.emoji}
           </Text>
-          <View style={{ height: 20, overflow: 'hidden' }}>
+          <View style={{ height: 18, overflow: 'hidden' }}>
             <Animated.View
               key={shown}
               entering={reducedMotion ? undefined : SlideInDown.duration(380)}
               exiting={reducedMotion ? undefined : SlideOutUp.duration(300)}
             >
-              <Text variant="label" style={{ color: alpha(WHITE, 0.9) }} numberOfLines={1}>
+              <Text variant="meta" style={{ color: alpha(WHITE, 0.88) }} numberOfLines={1}>
                 {shown}
               </Text>
             </Animated.View>
@@ -259,8 +169,48 @@ export function MoodHero({
         </View>
       </View>
 
-      <View style={styles.clock} testID="home-clock">
-        <View style={{ flex: 1 }}>
+      <View style={styles.heroBottom}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}
+          style={{ flex: 1 }}
+        >
+          <PressableScale
+            onPress={() => setSheet(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Change mood"
+            style={[styles.glassChip, { borderColor: alpha(WHITE, 0.35) }]}
+            testID="home-mood-chip"
+          >
+            <Text style={{ fontSize: 13 }}>{look.mood.emoji}</Text>
+            <Text variant="meta" style={[styles.white, { fontWeight: '600' }]}>
+              {look.mood.id === 'default' && !look.hasProfileMood
+                ? 'Set your mood'
+                : look.mood.mode}
+            </Text>
+            <Ionicons name="color-palette-outline" size={13} color={WHITE} />
+          </PressableScale>
+          {chips.map((ch) => (
+            <PressableScale
+              key={ch.label}
+              onPress={() => router.push(ch.href)}
+              accessibilityRole="button"
+              style={styles.darkChip}
+            >
+              <Text variant="meta" style={[styles.white, { fontWeight: '600' }]}>
+                {ch.label}
+              </Text>
+            </PressableScale>
+          ))}
+        </ScrollView>
+        <Pressable
+          onPress={toggleClock}
+          accessibilityRole="button"
+          accessibilityLabel={`${now.toLocaleTimeString()}. Clock format ${look.prefs.clock}. Double tap to switch`}
+          style={styles.clock}
+          testID="home-clock"
+        >
           <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
             <Text style={styles.clockBig}>
               {c.hours}:{c.minutes}
@@ -276,73 +226,15 @@ export function MoodHero({
             </View>
             {c.meridiem ? <Text style={styles.meridiem}>{c.meridiem}</Text> : null}
           </View>
-          <Text variant="label" style={{ color: alpha(WHITE, 0.92) }} numberOfLines={1}>
+          <Text style={styles.clockDate} numberOfLines={1}>
             {now.toLocaleDateString(undefined, {
-              weekday: 'long',
+              weekday: 'short',
               day: 'numeric',
-              month: 'long',
-              year: 'numeric',
+              month: 'short',
             })}
           </Text>
-          <Text variant="meta" style={{ color: alpha(WHITE, 0.7) }} numberOfLines={1}>
-            {timeZoneLabel(now)}
-          </Text>
-        </View>
-        <View
-          style={styles.toggle}
-          accessibilityRole="radiogroup"
-          accessibilityLabel="Clock format"
-        >
-          {(['12h', '24h'] as const).map((f) => {
-            const on = look.prefs.clock === f;
-            return (
-              <Pressable
-                key={f}
-                onPress={() => look.setPrefs({ clock: f })}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: on }}
-                style={[styles.toggleItem, on && { backgroundColor: WHITE }]}
-              >
-                <Text variant="meta" style={{ color: on ? '#000' : WHITE, fontWeight: '600' }}>
-                  {f}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        </Pressable>
       </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chipRow}
-      >
-        <PressableScale
-          onPress={() => setSheet(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Change mood"
-          style={[styles.glassChip, { borderColor: alpha(WHITE, 0.35) }]}
-          testID="home-mood-chip"
-        >
-          <Text style={{ fontSize: 15 }}>{look.mood.emoji}</Text>
-          <Text variant="label" style={styles.white}>
-            {look.mood.id === 'default' && !look.hasProfileMood ? 'Set your mood' : look.mood.mode}
-          </Text>
-          <Ionicons name="color-palette-outline" size={14} color={WHITE} />
-        </PressableScale>
-        {chips.map((ch) => (
-          <PressableScale
-            key={ch.label}
-            onPress={() => router.push(ch.href)}
-            accessibilityRole="button"
-            style={styles.darkChip}
-          >
-            <Text variant="label" style={styles.white}>
-              {ch.label}
-            </Text>
-          </PressableScale>
-        ))}
-      </ScrollView>
       <MoodSheet open={sheet} onClose={() => setSheet(false)} look={look} />
     </View>
   );
@@ -502,7 +394,12 @@ export function SocialStats({ summary }: { summary: HomeSummary | undefined }) {
     return { pathname: '/people', params: { tab } };
   };
   return (
-    <View style={styles.statGrid} testID="home-social-stats">
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.statRow}
+      testID="home-social-stats"
+    >
       {STAT.map((s) => (
         <PressableScale
           key={s.key}
@@ -517,20 +414,259 @@ export function SocialStats({ summary }: { summary: HomeSummary | undefined }) {
             end={{ x: 1, y: 1 }}
             style={styles.statIcon}
           >
-            <Ionicons name={s.icon} size={15} color={WHITE} />
+            <Ionicons name={s.icon} size={14} color={WHITE} />
           </LinearGradient>
-          {values[s.key] === null ? (
-            <Text variant="heading" tone="subtle">
-              …
+          <View>
+            {values[s.key] === null ? (
+              <Text variant="label" tone="subtle">
+                …
+              </Text>
+            ) : (
+              <CountUp value={values[s.key]!} variant="heading" />
+            )}
+            <Text variant="meta" tone="muted" numberOfLines={1}>
+              {s.label}
             </Text>
-          ) : (
-            <CountUp value={values[s.key]!} variant="heading" />
-          )}
-          <Text variant="meta" tone="muted" numberOfLines={1}>
-            {s.label}
-          </Text>
+          </View>
         </PressableScale>
       ))}
+    </ScrollView>
+  );
+}
+
+const firstName = (p: HomePerson) => p.displayName.split(' ')[0] || p.displayName;
+
+/** "Aarav", "Aarav and Sara", "Aarav, Sara and 3 others". */
+function names(count: number, people: HomePerson[]) {
+  const shown = people.slice(0, 2).map(firstName);
+  const rest = Math.max(0, count - shown.length);
+  if (!shown.length) return `${count} people`;
+  if (rest === 0) return shown.join(' and ');
+  const others = `${rest} other${rest === 1 ? '' : 's'}`;
+  return shown.length === 1
+    ? `${shown[0]} and ${others}`
+    : `${shown[0]}, ${shown[1]} and ${others}`;
+}
+
+function ago(iso: string | null) {
+  if (!iso) return '';
+  const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86_400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86_400)}d`;
+}
+
+/**
+ * What's new for you, as a little conversation: your mood as your own bubble (tap to change
+ * it), then new statuses, followers, connections, requests and posts, each opening its place.
+ */
+export function WhatsNewCard({
+  summary,
+  look,
+}: {
+  summary: HomeSummary | undefined;
+  look: HomeLook;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const network = useInNetwork();
+  const [sheet, setSheet] = useState(false);
+  const u = summary?.updates ?? null;
+  const t = look.theme;
+  const people = (tab: string): Href =>
+    network ? { pathname: '/people', params: { tab } } : '/profile';
+
+  type Row = {
+    key: string;
+    emoji: string;
+    color: string;
+    people: HomePerson[];
+    text: string;
+    at: string | null;
+    action: string;
+    href: Href;
+  };
+  const rows: Row[] = [];
+  if (u) {
+    const unseen = u.statuses.people.filter((p) => p.unseen > 0);
+    const push = (count: number, r: Omit<Row, 'at'>) => {
+      if (count > 0) rows.push({ ...r, at: r.people[0]?.at ?? null });
+    };
+    push(unseen.length, {
+      key: 'statuses',
+      emoji: '⭕',
+      color: '#C026D3',
+      people: unseen,
+      text: `${names(unseen.length, unseen)} ${unseen.length === 1 ? 'shared a new status' : 'shared new statuses'}`,
+      action: 'View',
+      href: {
+        pathname: '/network/status/[userId]',
+        params: { userId: unseen[0]?.userId ?? 'me' },
+      },
+    });
+    push(u.newFollowers.count, {
+      key: 'followers',
+      emoji: '💜',
+      color: '#7C3AED',
+      people: u.newFollowers.people,
+      text: `${names(u.newFollowers.count, u.newFollowers.people)} started following you`,
+      action: 'See followers',
+      href: people('followers'),
+    });
+    push(u.newConnections.count, {
+      key: 'connections',
+      emoji: '🤝',
+      color: '#2563EB',
+      people: u.newConnections.people,
+      text: `You're now connected with ${names(u.newConnections.count, u.newConnections.people)}`,
+      action: 'Connections',
+      href: people('connections'),
+    });
+    push(u.requests.count, {
+      key: 'requests',
+      emoji: '👋',
+      color: '#F59E0B',
+      people: u.requests.people,
+      text: `${names(u.requests.count, u.requests.people)} ${u.requests.count === 1 ? 'wants' : 'want'} to connect`,
+      action: 'Review',
+      href: people('requests'),
+    });
+    push(u.posts.count, {
+      key: 'posts',
+      emoji: '📝',
+      color: '#DB2777',
+      people: u.posts.people,
+      text: `${names(u.posts.people.length, u.posts.people)} ${u.posts.count === 1 ? 'posted something new' : `shared ${u.posts.count} new posts`} today`,
+      action: 'Explore',
+      href: '/posts',
+    });
+  }
+  rows.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
+  const mine = u?.statuses.mine ?? 0;
+
+  return (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: c.surface, borderColor: c.border, overflow: 'hidden' },
+      ]}
+      testID="home-whats-new"
+    >
+      <LinearGradient
+        colors={[alpha(t.accent, 0.16), alpha(t.accent2, 0)]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={[StyleSheet.absoluteFill, { height: 140 }]}
+      />
+      <View style={styles.cardHead}>
+        <LinearGradient
+          colors={[t.accent, t.accent2]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.statIcon}
+        >
+          <Ionicons name="sparkles" size={14} color={WHITE} />
+        </LinearGradient>
+        <Text variant="label" style={{ fontWeight: '700', flex: 1 }}>
+          What's new for you
+        </Text>
+        {rows.length ? (
+          <View style={[styles.countPill, { backgroundColor: t.accent }]}>
+            <Text variant="meta" style={{ color: WHITE, fontWeight: '700' }}>
+              {rows.length} update{rows.length === 1 ? '' : 's'}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      <PressableScale
+        onPress={() => setSheet(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Change mood"
+        style={{ alignSelf: 'flex-end', maxWidth: '88%' }}
+        testID="home-my-mood"
+      >
+        <LinearGradient
+          colors={[t.accent, t.accent2]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.myBubble}
+        >
+          <Text variant="label" style={{ color: WHITE, fontWeight: '600' }}>
+            {look.mood.emoji}{' '}
+            {look.mood.id === 'default'
+              ? 'No mood set yet, tap to pick one'
+              : `Feeling ${look.mood.label.toLowerCase()}`}
+            {mine ? ` · ${mine} live status${mine === 1 ? '' : 'es'}` : ''}
+          </Text>
+        </LinearGradient>
+      </PressableScale>
+
+      {summary === undefined ? (
+        <Text variant="meta" tone="subtle">
+          Loading…
+        </Text>
+      ) : rows.length ? (
+        rows.map((r) => (
+          <View key={r.key} style={styles.updateRow}>
+            <View style={{ width: 58, height: 34 }}>
+              {r.people.slice(0, 2).map((p, i) => (
+                <View
+                  key={p.userId}
+                  style={[
+                    styles.stackAvatar,
+                    { left: i * 22, zIndex: 3 - i, borderColor: c.surface },
+                  ]}
+                >
+                  <Avatar name={p.displayName} uri={p.avatarUrl} size={30} />
+                </View>
+              ))}
+              <View
+                style={[styles.stackEmoji, { backgroundColor: c.surface, borderColor: c.border }]}
+              >
+                <Text style={{ fontSize: 9 }}>{r.emoji}</Text>
+              </View>
+            </View>
+            <PressableScale
+              onPress={() => router.push(r.href)}
+              accessibilityRole="button"
+              accessibilityLabel={`${r.text}. ${r.action}`}
+              style={[
+                styles.theirBubble,
+                {
+                  backgroundColor: c.surfaceRaised,
+                  borderColor: c.border,
+                  borderLeftColor: r.color,
+                },
+              ]}
+              testID={`home-new-${r.key}`}
+            >
+              <Text variant="label" numberOfLines={2}>
+                {r.text}
+              </Text>
+              <Text variant="meta" tone="subtle">
+                {ago(r.at)} ·{' '}
+                <Text variant="meta" style={{ color: r.color, fontWeight: '600' }}>
+                  {r.action}
+                </Text>
+              </Text>
+            </PressableScale>
+          </View>
+        ))
+      ) : (
+        <View
+          style={[
+            styles.theirBubble,
+            { backgroundColor: c.surfaceRaised, borderColor: c.border, borderLeftColor: t.accent },
+          ]}
+        >
+          <Text variant="label">
+            ✨ You're all caught up. New followers, connections, statuses and posts show up here.
+          </Text>
+        </View>
+      )}
+      <MoodSheet open={sheet} onClose={() => setSheet(false)} look={look} />
     </View>
   );
 }
@@ -704,81 +840,76 @@ export function JoinNetworkCard({ theme }: { theme: MoodTheme }) {
 const styles = StyleSheet.create({
   white: { color: WHITE },
   heroWrap: {
-    borderRadius: 26,
+    borderRadius: 20,
     overflow: 'hidden',
-    padding: space.lg,
-    gap: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
+    gap: space.sm,
   },
   glow: { position: 'absolute', width: 240, height: 240, borderRadius: 120, opacity: 0.18 },
-  heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  avatarBtn: { width: 76, height: 76 },
-  ring: { width: 76, height: 76, borderRadius: 38, padding: 3 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  avatarBtn: { width: 48, height: 48 },
+  ring: { width: 48, height: 48, borderRadius: 24, padding: 2 },
   ringInner: {
     flex: 1,
-    borderRadius: 35,
+    borderRadius: 22,
     backgroundColor: 'rgba(0,0,0,0.3)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   moodBadge: {
     position: 'absolute',
-    right: -4,
-    bottom: -4,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    right: -3,
+    bottom: -3,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     backgroundColor: WHITE,
     alignItems: 'center',
     justifyContent: 'center',
   },
   clock: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: 20,
+    alignItems: 'flex-end',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
     backgroundColor: 'rgba(255,255,255,0.13)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.35)',
   },
   clockBig: {
     color: WHITE,
-    fontSize: 40,
-    lineHeight: 44,
+    fontSize: 18,
+    lineHeight: 22,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
-  secBox: { width: 30, height: 26, marginLeft: 6, marginBottom: 5, overflow: 'hidden' },
+  secBox: { width: 16, height: 14, marginLeft: 2, marginBottom: 2, overflow: 'hidden' },
   clockSec: {
     color: 'rgba(255,255,255,0.85)',
-    fontSize: 20,
-    lineHeight: 24,
+    fontSize: 11,
+    lineHeight: 14,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
-  meridiem: { color: WHITE, fontSize: 12, fontWeight: '700', marginLeft: 4, marginBottom: 8 },
-  toggle: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(0,0,0,0.25)',
-    borderRadius: 14,
-    padding: 2,
-  },
-  toggleItem: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12 },
-  chipRow: { gap: space.sm },
+  meridiem: { color: WHITE, fontSize: 10, fontWeight: '700', marginLeft: 2, marginBottom: 3 },
+  clockDate: { color: 'rgba(255,255,255,0.78)', fontSize: 10, lineHeight: 13 },
+  chipRow: { gap: space.sm, alignItems: 'center' },
+  heroBottom: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   glassChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    height: 32,
-    borderRadius: 16,
+    paddingHorizontal: 10,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: 'rgba(255,255,255,0.16)',
     borderWidth: StyleSheet.hairlineWidth,
   },
   darkChip: {
-    paddingHorizontal: 12,
-    height: 32,
-    borderRadius: 16,
+    paddingHorizontal: 10,
+    height: 28,
+    borderRadius: 14,
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.22)',
   },
@@ -819,17 +950,51 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
   },
-  statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  statRow: { gap: space.sm, paddingRight: space.xs },
   statTile: {
-    width: '31.8%',
-    borderRadius: radius.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minWidth: 128,
+    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: space.md,
-    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  countPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
+  myBubble: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16,
+    borderBottomRightRadius: 5,
+  },
+  updateRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  stackAvatar: { position: 'absolute', top: 0, borderRadius: 17, borderWidth: 2 },
+  stackEmoji: {
+    position: 'absolute',
+    right: 2,
+    bottom: -2,
+    zIndex: 5,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  theirBubble: {
+    flex: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16,
+    borderBottomLeftRadius: 5,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderLeftWidth: 3,
+    gap: 2,
   },
   statIcon: {
-    width: 30,
-    height: 30,
+    width: 28,
+    height: 28,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',

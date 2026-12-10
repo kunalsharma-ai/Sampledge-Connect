@@ -212,26 +212,32 @@ export function StatTile({
       <button
         onClick={onClick}
         data-testid={testId}
-        className="group relative w-full overflow-hidden rounded-2xl border border-border bg-surface p-4 text-left transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        title={sub}
+        className="group relative flex w-full items-center gap-3 overflow-hidden rounded-xl border border-border bg-surface px-3 py-2.5 text-left shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-[color:var(--tile)] hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         style={{ ['--tile' as string]: color }}
       >
         <span
           aria-hidden
-          className="pointer-events-none absolute -right-8 -top-8 size-24 rounded-full opacity-15 blur-xl transition-opacity group-hover:opacity-30"
+          className="pointer-events-none absolute -right-8 -top-8 size-20 rounded-full opacity-15 blur-xl transition-opacity group-hover:opacity-30"
           style={{ background: sectionGradient(section) }}
         />
-        <span className="relative flex items-center gap-2.5">
-          <SectionIcon section={section} icon={icon} size="sm" />
-          <span className="text-meta text-text-subtle">{label}</span>
+        <SectionIcon section={section} icon={icon} size="sm" />
+        <span className="relative min-w-0">
+          {value === null ? (
+            <Skeleton className="h-5 w-10" />
+          ) : (
+            <CountUp
+              value={value}
+              className="block font-display text-lg font-semibold leading-tight text-text"
+            />
+          )}
+          <span className="block truncate text-meta text-text-subtle">{label}</span>
         </span>
-        {value === null ? (
-          <Skeleton className="mt-3 h-8 w-12" />
-        ) : (
-          <CountUp value={value} className="relative mt-2 block font-display text-h1 text-text" />
-        )}
-        <span className={cn('relative text-meta', danger ? 'text-danger' : 'text-text-subtle')}>
-          {sub}
-        </span>
+        {danger ? (
+          <span className="relative ms-auto shrink-0 rounded-full bg-danger/15 px-2 py-0.5 text-[11px] font-medium text-danger">
+            {sub}
+          </span>
+        ) : null}
       </button>
     </Rise>
   );
