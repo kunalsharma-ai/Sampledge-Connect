@@ -1,7 +1,15 @@
 'use client';
 import * as React from 'react';
 import { motion } from 'motion/react';
-import { AtSign, Bell, CheckCheck, CheckSquare, CornerUpLeft, Stamp } from 'lucide-react';
+import {
+  AlarmClock,
+  AtSign,
+  Bell,
+  CheckCheck,
+  CheckSquare,
+  CornerUpLeft,
+  Stamp,
+} from 'lucide-react';
 import type { Conversation, Notification } from '@sampledge/contracts';
 import { Avatar, Button, StateView, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
@@ -17,6 +25,7 @@ const KIND: Record<Notification['kind'], { icon: typeof AtSign; verb: string }> 
   task: { icon: CheckSquare, verb: 'gave you a task in' },
   approval: { icon: Stamp, verb: 'needs your approval in' },
   alert: { icon: Bell, verb: 'posted an update in' },
+  reminder: { icon: AlarmClock, verb: 'set a reminder in' },
 };
 
 /** The notification inbox: mentions, replies, tasks, approvals and module alerts, newest first. */

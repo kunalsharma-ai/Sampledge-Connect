@@ -429,6 +429,54 @@ export class NotificationsService {
     })().catch((e) => this.log.warn(`push failed for ${message._id}: ${String(e)}`));
   }
 
+  /**
+   * A "Remind me" came due: the reminder card in the person's Personal Space notifies them
+   * (in-app, live event, push). Muting the Personal Space ('none') keeps the card but sends
+   * nothing; do-not-disturb holds the push as for any message. Idempotent per card.
+   */
+  async notifyReminder(
+    tenantId: string,
+    card: Pick<MessageDoc, '_id' | 'conversationId' | 'senderId'>,
+    userId: string,
+    preview: string,
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const member = await t.conversation_members.findOne(
+      { conversationId: card.conversationId, userId },
+      { projection: { notifyLevel: 1 } },
+    );
+    if ((member?.notifyLevel ?? 'all') === 'none') return;
+    let d: NotificationDoc;
+    try {
+      d = await t.notifications.insertOne({
+        userId,
+        kind: 'reminder',
+        conversationId: card.conversationId,
+        messageId: card._id,
+        actorId: userId,
+        preview: preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
+        createdAt: new Date(),
+        readAt: null,
+      });
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) return;
+      throw e;
+    }
+    this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+    const unreadCount = await t.notifications.countDocuments({ userId, readAt: null });
+    const data: PushData = {
+      type: 'message',
+      conversationId: card.conversationId,
+      messageId: card._id,
+      kind: 'reminder',
+      notificationId: d._id,
+      unreadCount,
+    };
+    void this.pushToUsers(tenantId, [userId], 'Reminder', preview, { ...data }).catch((e) =>
+      this.log.warn(`reminder push failed for ${card._id}: ${String(e)}`),
+    );
+  }
+
   /** A deleted message no longer notifies anyone. */
   async onMessageDeleted(tenantId: string, messageId: string): Promise<void> {
     await this.db.for(tenantId).notifications.deleteMany({ messageId });

@@ -150,6 +150,8 @@ export class AnalyticsService {
     for (const r of convRows) {
       const c = convById.get(r._id);
       if (!c) continue;
+      // Personal Spaces are private notes, never organization activity.
+      if (c.kind === 'personal') continue;
       if (c.kind === 'dm') {
         byKind.dm += r.n;
         dmCount += r.n;

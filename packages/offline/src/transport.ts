@@ -27,6 +27,7 @@ import {
   type MeetingsArea,
   type TenantArea,
   type AiProposal,
+  type Reminder,
 } from '@sampledge/contracts';
 import type { NetworkChangedEvent, PlatformChangedEvent } from '@sampledge/contracts';
 
@@ -79,6 +80,10 @@ export type ChangeEvent =
   /** Your recent searches changed on one of your devices. */
   | { type: 'searchRecent'; recent: string[] }
   | { type: 'chatTheme'; themeId: string | null }
+  /** Archived Chats setting changed on one of your devices. */
+  | { type: 'chatPrefs'; keepArchived: boolean }
+  /** One of your "Remind me" reminders was set, moved, cancelled or fired. */
+  | { type: 'reminder'; reminder: Reminder }
   | { type: 'directory'; userId: string }
   | { type: 'tenant'; area: TenantArea }
   | { type: 'project'; projectId: string }
@@ -311,6 +316,10 @@ export class HttpSocketTransport implements Transport {
     s.on('bookmark:updated', (e) => this.handlers?.onChange?.({ type: 'bookmark', ...e }));
     s.on('search:recent', (e) => this.handlers?.onChange?.({ type: 'searchRecent', ...e }));
     s.on('chat-theme:changed', (e) => this.handlers?.onChange?.({ type: 'chatTheme', ...e }));
+    s.on('chat-prefs:changed', (e) => this.handlers?.onChange?.({ type: 'chatPrefs', ...e }));
+    s.on('reminder:updated', (reminder) =>
+      this.handlers?.onChange?.({ type: 'reminder', reminder }),
+    );
     s.on('poll:myVote', (e) => this.handlers?.onChange?.({ type: 'pollVote', ...e }));
     s.on('directory:updated', (e) => this.handlers?.onChange?.({ type: 'directory', ...e }));
     s.on('tenant:updated', (e) => this.handlers?.onChange?.({ type: 'tenant', ...e }));

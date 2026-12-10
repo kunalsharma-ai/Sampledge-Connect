@@ -20,6 +20,7 @@ import {
   UserRound,
   Users,
   BookOpen,
+  LayoutList,
 } from 'lucide-react';
 import {
   Avatar,
@@ -67,6 +68,16 @@ import { BillingScreen } from './billing-screen';
 import { PlatformConsole, usePlatformRole } from '../platform/console';
 import { BrandingScreen } from './branding-screen';
 import { NotifyLevelMenu } from './notify-level-menu';
+import {
+  ArchiveButton,
+  LabelsDialog,
+  PERSONAL_SPACE_SUBTITLE,
+  PersonalSpaceIcon,
+  PersonalSpacePanel,
+  PersonalSpaceTitle,
+  RemindDialog,
+} from './chat-spaces';
+import { useReminders } from '@/lib/chat-spaces';
 import { useNotifications } from '@/lib/notifications';
 import { NavRail } from './nav-rail';
 import { Timeline } from './timeline';
@@ -271,6 +282,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [deleting, setDeleting] = React.useState<LocalMessage | null>(null);
   const [forwarding, setForwarding] = React.useState<LocalMessage | null>(null);
   const [reporting, setReporting] = React.useState<LocalMessage | null>(null);
+  // Archived Chats and My Personal Space (docs/chat-spaces.md).
+  const [remindOf, setRemindOf] = React.useState<LocalMessage | null>(null);
+  const [labelling, setLabelling] = React.useState<LocalMessage | null>(null);
+  const [savedPanel, setSavedPanel] = React.useState(false);
+  const reminders = useReminders();
   const receipts = useReceipts(activeId) ?? [];
   const pendingReactions = usePendingReactions(activeId);
   const [replyTo, setReplyTo] = React.useState<LocalMessage | null>(null);
@@ -541,6 +557,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
         network && !own && m.messageType !== 'system' && !m.deletedAt
           ? () => setReporting(m)
           : undefined,
+      onRemind:
+        m.messageId && !m.deletedAt && !m.metadata?.reminder ? () => setRemindOf(m) : undefined,
+      reminderSet: !!m.messageId && reminders.byMessage.has(m.messageId),
+      onLabels:
+        active?.kind === 'personal' && m.messageId && !m.deletedAt
+          ? () => setLabelling(m)
+          : undefined,
     };
   };
   const forwardMessage = async (targets: string[], comment: string) => {
@@ -783,7 +806,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       >
                         <ArrowLeft className="size-4" />
                       </button>
-                      {active.kind === 'dm' ? (
+                      {active.kind === 'personal' ? (
+                        <PersonalSpaceIcon me={me} directory={directory} />
+                      ) : active.kind === 'dm' ? (
                         <Avatar
                           name={conversationTitle(active, me, directory)}
                           src={avatarOf(
@@ -810,16 +835,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       )}
                       <div className="min-w-0 flex-1">
                         <h1 className="truncate font-display text-h3 text-text">
-                          {conversationTitle(active, me, directory)}
+                          {active.kind === 'personal' ? (
+                            <PersonalSpaceTitle />
+                          ) : (
+                            conversationTitle(active, me, directory)
+                          )}
                         </h1>
                         <div className="h-4 min-w-0 text-meta text-text-subtle">
                           {typingNames.length ? (
                             <TypingIndicator names={typingNames} />
                           ) : (
                             <span className="block truncate">
-                              {active.kind === 'dm'
-                                ? dmSubtitle(active.memberIds.find((id) => id !== me))
-                                : (active.topic ?? `${active.memberIds.length} members`)}
+                              {active.kind === 'personal'
+                                ? PERSONAL_SPACE_SUBTITLE
+                                : active.kind === 'dm'
+                                  ? dmSubtitle(active.memberIds.find((id) => id !== me))
+                                  : (active.topic ?? `${active.memberIds.length} members`)}
                             </span>
                           )}
                         </div>
@@ -831,7 +862,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           compact
                         />
                       </button>
-                      {network ? null : (
+                      {network || active.kind === 'personal' ? null : (
                         <Tooltip
                           content={
                             offline ? 'Scheduling needs a connection' : 'Schedule a meeting here'
@@ -850,7 +881,23 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           </span>
                         </Tooltip>
                       )}
-                      <CallButtons conversation={active} offline={offline} readOnly={readOnly} />
+                      {active.kind === 'personal' ? (
+                        <Tooltip content="Saved items, filters and reminders" side="bottom">
+                          <button
+                            onClick={() => setSavedPanel(!savedPanel)}
+                            aria-label="Saved items"
+                            aria-pressed={savedPanel}
+                            className={cn(
+                              'rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
+                              savedPanel && 'bg-accent-soft text-accent',
+                            )}
+                          >
+                            <LayoutList className="size-4" />
+                          </button>
+                        </Tooltip>
+                      ) : (
+                        <CallButtons conversation={active} offline={offline} readOnly={readOnly} />
+                      )}
                       <PinsMenu
                         messages={messages ?? []}
                         me={me}
@@ -860,6 +907,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         onUnpin={(m) => void pin(m, false)}
                       />
                       <NotifyLevelMenu conversation={active} offline={offline} />
+                      <ArchiveButton conversation={active} />
                       <ChatExportButton
                         conversation={active}
                         title={
@@ -985,7 +1033,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       }}
                     />
                     <Composer
-                      placeholder={`Message ${active.kind === 'dm' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`}
+                      placeholder={
+                        active.kind === 'personal'
+                          ? 'Write a note, paste a link or drop a file for yourself'
+                          : `Message ${active.kind === 'dm' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`
+                      }
                       disabled={readOnly}
                       disabledReason={
                         active.archivedAt
@@ -1115,8 +1167,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   onClose={() => setThreadRootId(null)}
                 />
               ) : null}
+              {active?.kind === 'personal' && savedPanel && !threadRoot ? (
+                <PersonalSpacePanel
+                  onClose={() => setSavedPanel(false)}
+                  onJump={(id) => setHighlightId(id)}
+                  onOpenMessage={(conversationId, messageId) =>
+                    openForwarded({ conversationId, messageId } as ForwardedSnapshot)
+                  }
+                />
+              ) : null}
               <AnimatePresence>
-                {active && panelOpen && !threadRoot ? (
+                {active &&
+                panelOpen &&
+                !threadRoot &&
+                !(active.kind === 'personal' && savedPanel) ? (
                   <div key="panel" className="hidden min-[1400px]:block">
                     <ContextPanel
                       conversation={active}
@@ -1128,7 +1192,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       onEdit={
                         (active.myRole === 'owner' || active.myRole === 'moderator') &&
                         !active.archivedAt &&
-                        active.kind !== 'dm'
+                        active.kind !== 'dm' &&
+                        active.kind !== 'personal'
                           ? () => setEditingConversation(active)
                           : undefined
                       }
@@ -1298,6 +1363,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
             messageId={historyOf}
             load={editRules.history}
             onOpenChange={(o) => !o && setHistoryOf(null)}
+          />
+          <RemindDialog
+            message={remindOf as Message | null}
+            onOpenChange={(o) => !o && setRemindOf(null)}
+          />
+          <LabelsDialog
+            message={labelling as Message | null}
+            known={[
+              ...new Set(
+                (messages ?? []).flatMap((m) =>
+                  Array.isArray(m.metadata?.labels) ? (m.metadata.labels as string[]) : [],
+                ),
+              ),
+            ]}
+            onOpenChange={(o) => !o && setLabelling(null)}
           />
           <ForwardDialog
             message={forwarding}

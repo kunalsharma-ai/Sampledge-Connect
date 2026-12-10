@@ -74,6 +74,8 @@ import { ChatThemesController, ChatThemesService } from './chat-themes/chat-them
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
 import { StatusController } from './directory/status.controller.js';
 import { ScheduledMessagesController } from './scheduled/scheduled-messages.controller.js';
+import { ChatSpacesController } from './chat-spaces/chat-spaces.controller.js';
+import { ChatSpacesService } from './chat-spaces/chat-spaces.service.js';
 import { ScheduledMessagesService } from './scheduled/scheduled-messages.service.js';
 import { CallsController } from './calls/calls.controller.js';
 import { JitsiBrandingController } from './calls/jitsi-branding.controller.js';
@@ -188,6 +190,7 @@ export class AppModule {
         GreetingsController,
         StatusController,
         ScheduledMessagesController,
+        ChatSpacesController,
         CallsController,
         JitsiBrandingController,
         CallBackgroundsController,
@@ -244,6 +247,7 @@ export class AppModule {
         ChatThemesService,
         GreetingsService,
         ScheduledMessagesService,
+        ChatSpacesService,
         CallsService,
         MeetingsService,
         GuestsService,

@@ -11,7 +11,15 @@ import { ServerIdSchema } from './ids.js';
  * assigned to you; approval: you are asked to decide. All three point at the card message.
  * Clients should treat an unknown kind like 'alert'.
  */
-export const NOTIFICATION_KINDS = ['mention', 'reply', 'alert', 'task', 'approval'] as const;
+/** reminder: a "Remind me" you set on a message came due (docs/chat-spaces.md). */
+export const NOTIFICATION_KINDS = [
+  'mention',
+  'reply',
+  'alert',
+  'task',
+  'approval',
+  'reminder',
+] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
 

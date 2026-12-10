@@ -17,7 +17,14 @@ import { ConversationRoleSchema } from './permissions.js';
  * conversation whose kind is channel_public or channel_private.
  * Planned kinds: 'project' (Samptrek-linked), 'department', 'external' (client inbox).
  */
-export const CONVERSATION_KINDS = ['dm', 'group', 'channel_public', 'channel_private'] as const;
+export const CONVERSATION_KINDS = [
+  'dm',
+  'group',
+  'channel_public',
+  'channel_private',
+  /** My Personal Space: the owner is the only member (docs/chat-spaces.md). */
+  'personal',
+] as const;
 export const ConversationKindSchema = z.enum(CONVERSATION_KINDS);
 export type ConversationKind = z.infer<typeof ConversationKindSchema>;
 
@@ -32,7 +39,12 @@ export const ConversationSchema = z.object({
   memberIds: z.array(ServerIdSchema),
   createdBy: ServerIdSchema,
   createdAt: z.string().datetime(),
+  /** Organization archive: read-only for everyone (owners and admins). */
   archivedAt: z.string().datetime().nullable(),
+  /** The caller's own archive (Archived Chats): hidden from their main list, private to them. */
+  myArchivedAt: z.string().datetime().nullable().optional(),
+  /** The caller marked this chat as a favourite (private to them). */
+  myFavouriteAt: z.string().datetime().nullable().optional(),
   /** Highest changeSequence assigned in this conversation. */
   lastChangeSequence: z.number().int().nonnegative(),
   lastMessageAt: z.string().datetime().nullable(),
