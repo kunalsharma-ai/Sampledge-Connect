@@ -31,6 +31,17 @@ export const NOTIFICATION_KINDS = [
   'connected',
   'follow',
   'message',
+  // Posts (docs/posts.md): `messageId` is the reaction, comment or repost, `postId` the post.
+  'post_new',
+  'post_reaction',
+  'post_comment',
+  'comment_reply',
+  'comment_reaction',
+  'post_repost',
+  'post_quote',
+  'post_mention',
+  'post_published',
+  'post_failed',
   /** Someone asked to follow your private account (`messageId` is the request). */
   'follow_request',
   /** Your request to follow a private account was approved. */
@@ -65,6 +76,8 @@ export const NotificationSchema = z.object({
   actorAvatarUrl: z.string().nullable().optional(),
   /** The status a status notification is about. */
   statusId: ServerIdSchema.nullable().optional(),
+  /** Post notifications: the post to open. */
+  postId: ServerIdSchema.nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
   createdAt: z.string().datetime(),

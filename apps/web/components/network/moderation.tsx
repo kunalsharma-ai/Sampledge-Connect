@@ -56,6 +56,8 @@ const TARGET: Record<ModerationReport['targetType'], string> = {
   status: 'Status update',
   community: 'Community',
   message: 'Message',
+  post: 'Post',
+  comment: 'Comment on a post',
 };
 const ACTION: Record<
   ModerationActionKind,

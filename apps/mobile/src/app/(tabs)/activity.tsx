@@ -47,6 +47,16 @@ const VERB: Record<LocalNotification['kind'], string> = {
   birthday_tomorrow: 'has a birthday coming up tomorrow',
   birthday_wish: 'sent you birthday wishes',
   achievement: 'unlocked an achievement',
+  post_new: 'shared a new post',
+  post_reaction: 'reacted to your post',
+  post_comment: 'commented on your post',
+  comment_reply: 'replied to your comment',
+  comment_reaction: 'liked your comment',
+  post_repost: 'reposted your post',
+  post_quote: 'quoted your post',
+  post_mention: 'mentioned you in a post',
+  post_published: 'Your scheduled post is live',
+  post_failed: 'Your scheduled post couldn’t be posted',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
@@ -88,11 +98,16 @@ export default function Activity() {
 
   const open = (n: LocalNotification) => {
     if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
+    // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
+    if (n.postId)
+      return n.kind === "post_failed"
+        ? router.push("/content")
+        : router.push({ pathname: "/posts/[id]", params: { id: n.postId } });
     // Status notifications open the status: theirs for a new one, yours for likes and comments.
-    if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
+    if (n.kind === "status" || n.kind === "status_like" || n.kind === "status_comment")
       return router.push({
-        pathname: '/network/status/[userId]',
-        params: { userId: n.kind === 'status' ? n.actorId : 'me' },
+        pathname: "/network/status/[userId]",
+        params: { userId: n.kind === "status" ? n.actorId : "me" },
       });
     if (openCelebrationNotification(n, selfId)) return;
     // Network requests, accepts and follows have no conversation: open People instead.

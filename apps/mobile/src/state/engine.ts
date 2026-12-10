@@ -1916,8 +1916,28 @@ export class ConnectEngine {
           const attachmentId = await this.api.uploadStatusMedia(meta, localUri);
           body = { ...(body as object), attachmentId };
         }
+        if (i.postMedia?.length || i.postCover) {
+          const b = { ...(body as { media?: unknown[] }) };
+          const uploaded = [];
+          for (const m of i.postMedia ?? []) {
+            const { localUri, alt, caption, ...meta } = m;
+            uploaded.push({
+              attachmentId: await this.api.uploadPostMedia(meta, localUri),
+              alt: alt ?? '',
+              caption: caption ?? '',
+            });
+          }
+          b.media = [...(b.media ?? []), ...uploaded];
+          if (i.postCover) {
+            const { localUri, alt: _a, caption: _c, ...meta } = i.postCover;
+            (b as { coverId?: string }).coverId = await this.api.uploadPostMedia(meta, localUri);
+          }
+          body = b;
+        }
         await this.api.network(i.method, i.path, body);
         if (i.media) deleteLocalFile(i.media.localUri);
+        for (const m of [...(i.postMedia ?? []), ...(i.postCover ? [i.postCover] : [])])
+          deleteLocalFile(m.localUri);
         break;
       }
       case 'search.recent':
@@ -2436,12 +2456,14 @@ export class ConnectEngine {
     scopes: readonly NetworkScope[] = NETWORK_SCOPES,
     scope: NetworkScope | null = null,
   ): Promise<void> {
-    if (!this.inNetwork) return;
+    // Posts also show in the work space (they belong to the linked network profile).
+    const here = this.inNetwork ? scopes : scopes.filter((s) => s === 'posts');
+    if (!here.length) return;
     const keys = await this.store.settingKeys(NET_PREFIX);
     await Promise.allSettled(
       keys
         .map((k) => k.slice(NET_PREFIX.length))
-        .filter((p) => pathInScopes(p, scopes))
+        .filter((p) => pathInScopes(p, here))
         .map((p) => this.netLoad(p)),
     );
     // Screens re-read the cache (and load what they show that was never cached).

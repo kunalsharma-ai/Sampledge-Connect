@@ -14,6 +14,8 @@ export const TARGET_TEXT: Record<ModerationReport['targetType'], string> = {
   status: 'Status update',
   community: 'Community',
   message: 'Message',
+  post: 'Post',
+  comment: 'Comment on a post',
 };
 
 export const ACTION_TEXT: Record<

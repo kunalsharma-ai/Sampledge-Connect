@@ -44,6 +44,7 @@ export * from './status.js';
 export * from './presence.js';
 export * from './analytics.js';
 export * from './insights.js';
+export * from './posts.js';
 export * from './chat-themes.js';
 export * from './chat-theme-library.js';
 export * from './app-icons.js';

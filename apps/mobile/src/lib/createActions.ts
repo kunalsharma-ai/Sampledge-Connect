@@ -1,6 +1,7 @@
 import type { Ionicons } from '@expo/vector-icons';
 import type { SectionId } from '@sampledge/design-tokens';
 import { Emitter } from './emitter';
+import { POST_CREATE_ACTIONS } from './posts';
 
 /**
  * Everything the Create (+) button can start, in one list. Each entry opens a real screen;
@@ -25,6 +26,21 @@ export interface CreateAction {
 }
 
 const BOTH = ['work', 'network'] as const;
+
+const POST_HINTS: Partial<Record<string, string>> = {
+  photo: 'Share photos with a caption',
+  video: 'Upload a video post',
+  reel: 'A short vertical video',
+  carousel: 'Several photos or slides',
+  text: 'Write an update',
+  article: 'A long read with a cover',
+  poll: 'Ask your network a question',
+  event: 'Invite people to an event',
+  celebration: 'Celebrate an achievement',
+  document: 'Share a PDF or document',
+  audio: 'Share a voice or audio post',
+  link: 'Share a link with your take',
+};
 
 export const CREATE_ACTIONS: CreateAction[] = [
   {
@@ -100,6 +116,20 @@ export const CREATE_ACTIONS: CreateAction[] = [
     spaces: ['work'],
     group: 'work',
   },
+  // Posts (docs/posts.md): every format opens the composer; the everyday ones are quick chips.
+  ...POST_CREATE_ACTIONS.map(
+    (p): CreateAction => ({
+      id: p.key,
+      title: p.label,
+      hint: POST_HINTS[p.format] ?? 'Share a post with your network',
+      icon: p.icon as CreateAction['icon'],
+      section: 'home',
+      href: p.href,
+      spaces: BOTH,
+      group: 'share',
+      quick: p.quick,
+    }),
+  ),
 ];
 
 export const CREATE_GROUPS: Record<CreateAction['group'], string> = {

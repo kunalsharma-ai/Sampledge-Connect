@@ -258,6 +258,14 @@ export class TenantDb {
       birthday_wishes: c('birthday_wishes'),
       wish_reports: c('wish_reports'),
       achievements: c('achievements'),
+      posts: c('posts'),
+      post_reactions: c('post_reactions'),
+      post_comments: c('post_comments'),
+      post_comment_likes: c('post_comment_likes'),
+      post_reposts: c('post_reposts'),
+      post_saves: c('post_saves'),
+      post_poll_votes: c('post_poll_votes'),
+      post_hashtag_sets: c('post_hashtag_sets'),
     };
   }
 }

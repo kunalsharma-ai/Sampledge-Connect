@@ -188,6 +188,27 @@ export default function More() {
           </View>
         ) : null}
 
+        <View style={{ gap: space.sm }}>
+          <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
+            Posts
+          </Text>
+          <Glass>
+            <Row icon="newspaper-outline" title="Feed" onPress={() => router.push('/posts')} />
+            <Row
+              icon="grid-outline"
+              title="My content"
+              onPress={() => router.push('/content')}
+              divider
+            />
+            <Row
+              icon="add-circle-outline"
+              title="Create a post"
+              onPress={() => router.push('/posts/new')}
+              divider
+            />
+          </Glass>
+        </View>
+
         {network ? (
           <View style={{ gap: space.sm }}>
             <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>

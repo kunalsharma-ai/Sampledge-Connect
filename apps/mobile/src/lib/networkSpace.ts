@@ -49,6 +49,7 @@ export const NETWORK_SCOPES: NetworkScope[] = [
   'invites',
   'reports',
   'insights',
+  'posts',
 ];
 
 /** Which cached network lists belong to a scope (refetched when the server says it changed). */
@@ -66,6 +67,8 @@ const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
   reports: /^\/v1\/network\/communities\/[^/]+\/reports/,
   /** Your Analytics & Insights. */
   insights: /^\/v1\/network\/insights/,
+  /** Posts, the feed and My content (docs/posts.md). */
+  posts: /^\/v1\/network\/posts/,
 };
 
 export const pathInScopes = (path: string, scopes: readonly NetworkScope[]): boolean =>

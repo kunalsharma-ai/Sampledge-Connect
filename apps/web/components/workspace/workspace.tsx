@@ -133,6 +133,8 @@ import { FilesScreen } from './files-screen';
 import { AnalyticsScreen } from './analytics-screen';
 import { InsightsScreen } from '../insights/insights-screen';
 import { InsightsBeacon } from '@/lib/insights';
+import { FeedScreen } from '../posts/feed-screen';
+import { ContentScreen } from '../posts/content-screen';
 import { apiRequest } from '@/lib/api';
 import { ConversationWorkProvider } from './work-cards';
 import { CreateTaskDialog, RequestApprovalDialog, type WorkSource } from './work-dialogs';
@@ -217,6 +219,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const missedCalls = useMissedCalls();
   const callsCtx = useCalls();
   const callLive = !!callsCtx.inCall;
+  const [openPostId, setOpenPostId] = React.useState<string | null>(null);
   const platformRole = usePlatformRole(!network);
   const orgModules = React.useMemo(
     () => MODULES.filter((m) => !m.platformOnly || !!platformRole),
@@ -405,6 +408,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule('celebrations');
   };
   const openNetworkNotification = (n: Notification) => {
+    if (n.postId) {
+      setOpenPostId(n.postId);
+      return setModule(n.kind === 'post_failed' ? 'content' : 'feed');
+    }
     if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment') {
       setModule('network-home');
       // New status: theirs. A like: yours. A comment: whoever posted that status.
@@ -452,6 +459,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
         .then((token) => apiRequest<Meeting>('GET', `/v1/meetings/${meetingId}`, { token }))
         .then((m) => setFocusMeeting({ meetingId: m.meetingId, startsAt: m.startsAt }))
         .catch(() => undefined);
+      return;
+    }
+    const post = q.get('post');
+    if (post && /^[a-f0-9]{24}$/.test(post)) {
+      setOpenPostId(post);
+      setModule('feed');
+      window.history.replaceState(null, '', window.location.pathname);
       return;
     }
     const c = q.get('c');
@@ -751,6 +765,38 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   </main>
                 ) : module === 'communities' && network ? (
                   <CommunitiesScreen onOpenConversation={openConversation} />
+                ) : module === 'feed' || module === 'content' ? (
+                  network ? (
+                    module === 'feed' ? (
+                      <FeedScreen
+                        openPostId={openPostId}
+                        onPostOpened={() => setOpenPostId(null)}
+                      />
+                    ) : (
+                      <ContentScreen
+                        openPostId={openPostId}
+                        onPostOpened={() => setOpenPostId(null)}
+                      />
+                    )
+                  ) : (
+                    // Work space: posts belong to the linked network profile (own cache, live refresh).
+                    <NetworkProvider>
+                      <InsightsBeacon />
+                      {module === 'feed' ? (
+                        <FeedScreen
+                          workSpace
+                          openPostId={openPostId}
+                          onPostOpened={() => setOpenPostId(null)}
+                        />
+                      ) : (
+                        <ContentScreen
+                          workSpace
+                          openPostId={openPostId}
+                          onPostOpened={() => setOpenPostId(null)}
+                        />
+                      )}
+                    </NetworkProvider>
+                  )
           ) : module === 'insights' ? (
             network ? (
               <InsightsScreen />

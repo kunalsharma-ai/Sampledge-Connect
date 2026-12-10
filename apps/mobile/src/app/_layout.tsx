@@ -154,6 +154,10 @@ function RootStack() {
           <Stack.Screen name="chat-background" options={{ title: 'Chat background' }} />
           <Stack.Screen name="recordings" options={{ title: 'Recordings' }} />
           <Stack.Screen name="files" options={{ title: 'Files' }} />
+          <Stack.Screen name="posts/index" options={{ title: 'Feed' }} />
+          <Stack.Screen name="posts/[id]" options={{ title: 'Post' }} />
+          <Stack.Screen name="posts/new" options={{ title: 'Create', presentation: 'modal' }} />
+          <Stack.Screen name="content" options={{ title: 'My content' }} />
           <Stack.Screen name="forward" options={{ title: 'Forward', presentation: 'modal' }} />
           <Stack.Screen name="admin/integrations" options={{ title: 'Integrations' }} />
           <Stack.Screen name="admin/branding" options={{ title: 'Branding' }} />

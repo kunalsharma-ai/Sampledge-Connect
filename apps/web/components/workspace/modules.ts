@@ -26,6 +26,8 @@ import {
   Crown,
   TrendingUp,
   LifeBuoy,
+  Newspaper,
+  LayoutGrid,
   CircleUserRound,
   QrCode,
   type LucideIcon,
@@ -61,7 +63,9 @@ export type ModuleId =
   | 'help'
   | 'profile'
   | 'scan-profile'
-  | 'insights';
+  | 'insights'
+  | 'feed'
+  | 'content';
 
 export interface ModuleDef {
   id: ModuleId;
@@ -85,6 +89,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true },
   { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
   { id: 'network', label: 'SampConnect Network', icon: Globe, built: true },
+  { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
+  { id: 'content', label: 'My content', icon: LayoutGrid, built: true },
   { id: 'channels', label: 'Teams & Channels', icon: Hash, built: true },
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
   { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true },
@@ -115,6 +121,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true },
   { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
+  { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
+  { id: 'content', label: 'My content', icon: LayoutGrid, built: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'insights', label: 'Analytics & Insights', icon: TrendingUp, built: true },

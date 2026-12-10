@@ -228,7 +228,7 @@ export const REPORT_REASONS = [
 ] as const;
 export const ReportSchema = z.object({
   ...Action,
-  targetType: z.enum(['user', 'status', 'community', 'message']),
+  targetType: z.enum(['user', 'status', 'community', 'message', 'post', 'comment']),
   targetId: ServerIdSchema,
   reason: z.enum(REPORT_REASONS),
   details: z.string().trim().max(1000).default(''),
@@ -453,13 +453,22 @@ export interface NetworkChangedEvent {
     /** Reports waiting in a community you moderate (`id` is the community). */
     | 'reports'
     /** Your Analytics & Insights have new data (throttled to one event every few seconds). */
-    | 'insights';
+    | 'insights'
+    /** Posts, reactions, comments or reposts you can see changed (`id` is the post). */
+    | 'posts';
   id?: string;
 }
 
 // ─── moderation ──────────────────────────────────────────────────────────────
 
-export const REPORT_TARGETS = ['user', 'status', 'community', 'message'] as const;
+export const REPORT_TARGETS = [
+  'user',
+  'status',
+  'community',
+  'message',
+  'post',
+  'comment',
+] as const;
 export type ReportTarget = (typeof REPORT_TARGETS)[number];
 export const REPORT_STATUSES = ['open', 'actioned', 'dismissed'] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];

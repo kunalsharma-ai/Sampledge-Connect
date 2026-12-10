@@ -488,7 +488,7 @@ export function ReportDialog({
   blockName,
   onSent,
 }: {
-  targetType: 'user' | 'status' | 'community' | 'message';
+  targetType: 'user' | 'status' | 'community' | 'message' | 'post' | 'comment';
   targetId: string;
   name: string;
   open: boolean;

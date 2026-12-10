@@ -40,6 +40,7 @@ import { insightsMigration } from './070-insights.js';
 import { statusOverhaulMigration } from './064-status-overhaul.js';
 import { calendarMigration } from './070-calendar.js';
 import { celebrationsMigration } from './072-celebrations.js';
+import { postsMigration } from './071-posts.js';
 
 export interface Migration {
   id: string;
@@ -89,6 +90,7 @@ export const MIGRATIONS: Migration[] = [
   statusOverhaulMigration,
   calendarMigration,
   celebrationsMigration,
+  postsMigration,
 ];
 
 /**

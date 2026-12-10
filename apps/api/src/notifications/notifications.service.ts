@@ -36,6 +36,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.actorName !== undefined ? { actorName: n.actorName } : {}),
   ...(n.actorAvatarUrl !== undefined ? { actorAvatarUrl: n.actorAvatarUrl } : {}),
   ...(n.statusId ? { statusId: n.statusId } : {}),
+  ...(n.postId ? { postId: n.postId } : {}),
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
@@ -458,14 +459,21 @@ export class NotificationsService {
   async notifyNetwork(
     tenantId: string,
     userId: string,
-    kind: 'request' | 'connected' | 'follow' | 'follow_request' | 'follow_accepted',
+    kind:
+      | 'request'
+      | 'connected'
+      | 'follow'
+      | 'follow_request'
+      | 'follow_accepted'
+      | import('@sampledge/contracts').PostNotificationKind,
     actor: { userId: string; displayName: string; avatarUrl?: string | null },
     targetId: string,
     preview: string,
     pushBody: string,
+    extra: { postId?: string; self?: boolean } = {},
   ): Promise<void> {
     const actorId = actor.userId;
-    if (userId === actorId) return;
+    if (userId === actorId && !extra.self) return;
     const t = this.db.for(tenantId);
     let d: NotificationDoc;
     try {
@@ -477,6 +485,7 @@ export class NotificationsService {
         actorId,
         actorName: actor.displayName,
         actorAvatarUrl: actor.avatarUrl ?? null,
+        ...(extra.postId ? { postId: extra.postId } : {}),
         preview: preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
         createdAt: new Date(),
         readAt: null,
@@ -490,6 +499,7 @@ export class NotificationsService {
       type: 'network',
       kind,
       notificationId: d._id,
+      ...(extra.postId ? { postId: extra.postId } : {}),
     }).catch((e) => this.log.warn(`network push failed: ${String(e)}`));
   }
 

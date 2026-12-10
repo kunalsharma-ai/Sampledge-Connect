@@ -263,6 +263,10 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
       ALTER TABLE conversations ADD COLUMN my_read_only INTEGER NOT NULL DEFAULT 0;
     `);
   },
+  // v17: post notifications (likes, comments, reposts...) open the post.
+  async (tx) => {
+    await tx.exec('ALTER TABLE notifications ADD COLUMN post_id TEXT;');
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

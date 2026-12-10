@@ -9,6 +9,10 @@ import { ConnectivityBanner } from '../../components/Connectivity';
 import { relativeTime } from '../../components/ConversationRow';
 import { Screen } from '../../components/Screen';
 import { StatusStrip } from '../../components/StatusStrip';
+import { PostCard } from '../../components/posts/PostCard';
+import { POSTS } from '../../lib/posts';
+import { usePostFeed } from '../../state/usePosts';
+import type { FeedItem as PostFeedItem } from '@sampledge/contracts';
 import { BirthdaysTodayCard, BirthdayTakeover } from '../../components/Celebrations';
 import { openCelebrationNotification } from '../../lib/celebrations';
 import { Text } from '../../components/Text';
@@ -37,7 +41,8 @@ import { Rise } from '../../components/home/Dashboard';
 
 type FeedItem =
   | { kind: 'note'; at: string; note: LocalNotification }
-  | { kind: 'chat'; at: string; conv: LocalConversation };
+  | { kind: 'chat'; at: string; conv: LocalConversation }
+  | { kind: 'post'; at: string; post: PostFeedItem };
 
 const VERB: Partial<Record<LocalNotification['kind'], string>> = {
   mention: 'mentioned you',
@@ -58,6 +63,16 @@ const VERB: Partial<Record<LocalNotification['kind'], string>> = {
   birthday_tomorrow: 'has a birthday tomorrow',
   birthday_wish: 'sent you birthday wishes',
   achievement: 'unlocked an achievement',
+  post_new: 'shared a new post',
+  post_reaction: 'reacted to your post',
+  post_comment: 'commented on your post',
+  comment_reply: 'replied to your comment',
+  comment_reaction: 'liked your comment',
+  post_repost: 'reposted your post',
+  post_quote: 'quoted your post',
+  post_mention: 'mentioned you in a post',
+  post_published: 'Your scheduled post is live',
+  post_failed: 'Your scheduled post couldn’t be posted',
 };
 
 /**
@@ -109,6 +124,8 @@ export default function HomeFeed() {
   };
 
   // Notifications and conversations with new messages, newest first, one card each.
+  // Posts from people you follow (and your own), mixed in by time. The offline demo has none.
+  const posts = usePostFeed(demo ? null : `${POSTS}/feed`);
   const feed = useMemo<FeedItem[]>(() => {
     const noted = new Set(notes.items.filter((n) => !n.readAt).map((n) => n.conversationId));
     const items: FeedItem[] = [
@@ -116,9 +133,14 @@ export default function HomeFeed() {
       ...unreadConvs
         .filter((x) => !noted.has(x.conversationId) && x.lastMessageAt)
         .map((x) => ({ kind: 'chat' as const, at: x.lastMessageAt!, conv: x })),
+      ...posts.items.slice(0, 15).map((p) => ({
+        kind: 'post' as const,
+        at: p.repostedAt ?? p.post.publishAt ?? p.post.createdAt,
+        post: p,
+      })),
     ];
-    return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);
-  }, [notes.items, unreadConvs]);
+    return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 40);
+  }, [notes.items, unreadConvs, posts.items]);
 
   const name = demo ? 'Demo user' : (me.data?.displayName ?? session?.user.displayName ?? 'You');
   const quick = createActionsFor(where, demo).filter((a) => a.quick);
@@ -345,7 +367,11 @@ export default function HomeFeed() {
       <FlatList
         data={feed}
         keyExtractor={(x) =>
-          x.kind === 'note' ? `n:${x.note.notificationId}` : `c:${x.conv.conversationId}`
+          x.kind === 'note'
+            ? `n:${x.note.notificationId}`
+            : x.kind === 'post'
+              ? `p:${x.post.key}`
+              : `c:${x.conv.conversationId}`
         }
         ListHeaderComponent={header}
         contentContainerStyle={{ gap: space.md, paddingBottom: 120 }}
@@ -357,7 +383,9 @@ export default function HomeFeed() {
         removeClippedSubviews
         renderItem={({ item, index }) => (
           <Rise index={Math.min(index, 6) + 3} style={{ paddingHorizontal: space.lg }}>
-            {item.kind === 'note' ? (
+            {item.kind === 'post' ? (
+              <PostCard item={item.post} compact />
+            ) : item.kind === 'note' ? (
               <FeedCard
                 avatar={
                   <PersonAvatar
@@ -390,7 +418,13 @@ export default function HomeFeed() {
                       notificationIds: [item.note.notificationId],
                     });
                   const n = item.note;
-                  if (n.conversationId) openChat(n.conversationId);
+                  if (n.postId)
+                    router.push(
+                      n.kind === 'post_failed'
+                        ? '/content'
+                        : { pathname: '/posts/[id]', params: { id: n.postId } },
+                    );
+                  else if (n.conversationId) openChat(n.conversationId);
                   else if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
                     router.push({
                       pathname: '/network/status/[userId]',
