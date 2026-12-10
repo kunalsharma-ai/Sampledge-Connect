@@ -69,6 +69,12 @@ export class PostsController {
     return this.posts.calendar(ctx, q);
   }
 
+  @Get('policy')
+  @Header('Cache-Control', 'no-store')
+  policy(@Ctx() ctx: TenantContext) {
+    return this.posts.rules(ctx);
+  }
+
   @Get('me')
   whoami(@Ctx() ctx: TenantContext) {
     return this.posts.whoami(ctx);

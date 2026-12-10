@@ -19,9 +19,12 @@ import {
   HashtagSetSchema,
   MAX_PINNED_POSTS,
   MAX_POST_HASHTAGS,
-  MAX_REEL_SECONDS,
-  MAX_SCHEDULE_DAYS,
-  MAX_SCHEDULED_POSTS,
+  checkPostFile,
+  checkPostPolicy,
+  durationLabel,
+  maxPlayedMs,
+  type ContentPolicy,
+  type PostingRules,
   POST_CONTENT_TABS,
   POST_FORMATS,
   POST_FORMAT_LABEL,
@@ -58,6 +61,8 @@ import {
   type UploadTicket,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
+import { NetworkPolicyService } from '../network/network-policy.service.js';
+import { ContentPolicyService } from './content-policy.service.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import type {
@@ -123,6 +128,9 @@ const isPrivate = (p: NetworkProfileDoc | undefined) =>
 const ZERO_COUNTS = { reactions: 0, comments: 0, reposts: 0, quotes: 0, saves: 0 };
 const NEW_POST_FANOUT = 500;
 const SWEEP_MS = 20_000;
+/** Retention (admin controls) runs at most this often. */
+const RETENTION_MS = 60 * 60_000;
+const DAY_MS = 86_400_000;
 const clip = (s: string, n = 120) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const isDup = (e: unknown) => e instanceof MongoServerError && e.code === 11000;
@@ -149,6 +157,7 @@ const VISUAL: PostFormat[] = ['photo', 'carousel', 'video', 'reel'];
 export class PostsService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger('Posts');
   private timer: NodeJS.Timeout | null = null;
+  private retentionAt = 0;
 
   constructor(
     private readonly network: NetworkService,
@@ -160,6 +169,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     private readonly rateLimit: RateLimitService,
     private readonly db: TenantDb,
     private readonly statuses: StatusService,
+    private readonly contentPolicy: ContentPolicyService,
+    private readonly orgPolicy: NetworkPolicyService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {
     this.insights.registerSubject('post', {
@@ -189,7 +200,13 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call publishDue() directly
-    this.timer = setInterval(() => void this.publishDue().catch(() => undefined), SWEEP_MS);
+    this.timer = setInterval(() => {
+      void this.publishDue().catch(() => undefined);
+      if (Date.now() - this.retentionAt > RETENTION_MS) {
+        this.retentionAt = Date.now();
+        void this.applyRetention().catch((e) => this.log.warn(`Retention failed: ${String(e)}`));
+      }
+    }, SWEEP_MS);
     this.timer.unref();
   }
   onApplicationShutdown() {
@@ -597,11 +614,73 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     return this.one(me, post, v);
   }
 
+  // ─── admin controls (docs/posts.md → Admin controls) ─────────────────────
+
+  /** GET /v1/network/posts/policy: the rules the studio follows for you. */
+  async rules(ctx: TenantContext): Promise<PostingRules> {
+    const me = await this.me(ctx);
+    const reason = await this.cannotPost(me.profile);
+    return { policy: await this.contentPolicy.get(), canPost: !reason, reason };
+  }
+
+  /** Why this person may not publish right now (their organization's Network rules). */
+  private async cannotPost(profile: NetworkProfileDoc): Promise<string | null> {
+    if (!profile.homeTenantId) return null;
+    const p = await this.orgPolicy.get(profile.homeTenantId);
+    if (!p.enabled) return 'Your organization turned off SampConnect Network';
+    if (!p.allowPosts) return 'Your organization turned off posting';
+    return null;
+  }
+
+  /** Policy checks on a post body; `skip` leaves out checks by field (published edits). */
+  private checkPolicy(
+    policy: ContentPolicy,
+    p: Parameters<typeof checkPostPolicy>[1],
+    skip: string[] = [],
+  ) {
+    const problems: string[] = [];
+    checkPostPolicy(policy, p, (path, m) => {
+      if (!skip.includes(path)) problems.push(m);
+    });
+    if (problems.length) throw new AppError('VALIDATION_FAILED', problems[0]!);
+  }
+
+  /**
+   * Removes drafts left untouched and archived posts past the admin's retention window.
+   * Runs hourly with the scheduler; tests call it directly.
+   */
+  async applyRetention(now = new Date()): Promise<number> {
+    const { retention } = await this.contentPolicy.get();
+    if (!retention.drafts && !retention.archived) return 0;
+    const net = await this.network.net();
+    const or: Record<string, unknown>[] = [];
+    if (retention.drafts)
+      or.push({
+        status: { $in: ['draft', 'failed'] },
+        updatedAt: { $lt: new Date(now.getTime() - retention.drafts * DAY_MS) },
+      });
+    if (retention.archived)
+      or.push({ archivedAt: { $lt: new Date(now.getTime() - retention.archived * DAY_MS) } });
+    let n = 0;
+    for (;;) {
+      const batch = await net.posts.find({ $or: or } as never, { limit: 100 }).toArray();
+      if (!batch.length) break;
+      for (const p of batch) {
+        await this.erase(p, p.authorId);
+        n++;
+      }
+    }
+    if (n) this.log.log(`Retention removed ${n} posts`);
+    return n;
+  }
+
   // ─── uploads ──────────────────────────────────────────────────────────────
 
   async createUpload(ctx: TenantContext, input: unknown): Promise<UploadTicket> {
     const me = await this.me(ctx);
     const req = parse(PostUploadSchema, input);
+    const bad = checkPostFile(await this.contentPolicy.get(), req);
+    if (bad) throw new AppError('VALIDATION_FAILED', bad);
     const t = await this.attachments.createScopedUpload(me.netCtx, `post:${me.userId}`, req);
     // Through the posts routes, so a work session can upload for its network profile too.
     return { ...t, uploadUrl: `/v1/network/posts/uploads/${t.uploadId}/content` };
@@ -646,6 +725,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
       throw new AppError('VALIDATION_FAILED', 'The same file is in the post twice');
     const atts = await net.attachments.find({ _id: { $in: ids } }).toArray();
     const allowed = POST_MEDIA_TYPES[format];
+    const policy = await this.contentPolicy.get();
     for (const id of ids) {
       const a = atts.find((x) => x._id === id);
       if (
@@ -664,6 +744,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
             ? 'The cover must be a photo'
             : `${a.fileName} can’t go in a ${POST_FORMAT_LABEL[format].one.toLowerCase()} post`,
         );
+      const bad = checkPostFile(policy, a);
+      if (bad) throw new AppError('VALIDATION_FAILED', bad);
       const trim = isCover ? null : (trims.get(id) ?? null);
       if (trim) {
         if (!/^video\//i.test(a.mimeType))
@@ -672,34 +754,37 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
           throw new AppError('VALIDATION_FAILED', 'The trim starts after the video ends');
       }
       const played = playedMs(a.durationMs ?? null, trim);
-      if (format === 'reel' && !isCover && played && played > (MAX_REEL_SECONDS + 1) * 1000)
+      const limit = isCover ? null : maxPlayedMs(policy, format, a.mimeType);
+      if (limit && played && played > limit + 1000) {
+        const len = durationLabel(limit / 1000);
         throw new AppError(
           'VALIDATION_FAILED',
-          `Reels are up to ${MAX_REEL_SECONDS} seconds. Trim it to fit.`,
+          format === 'reel'
+            ? `Reels are up to ${len}. Trim it to fit.`
+            : /^audio\//i.test(a.mimeType)
+              ? `Audio is up to ${len} long`
+              : `Videos are up to ${len}. Trim it to fit.`,
         );
+      }
     }
   }
 
-  private checkSchedule(at: string): Date {
+  private checkSchedule(at: string, policy: ContentPolicy): Date {
+    const days = policy.scheduling.maxDaysAhead;
     const d = new Date(at);
     const lead = d.getTime() - Date.now();
     if (lead < 60_000)
       throw new AppError('VALIDATION_FAILED', 'Pick a time at least a minute from now');
-    if (lead > MAX_SCHEDULE_DAYS * 86_400_000)
-      throw new AppError(
-        'VALIDATION_FAILED',
-        `You can schedule up to ${MAX_SCHEDULE_DAYS} days ahead`,
-      );
+    if (lead > days * DAY_MS)
+      throw new AppError('VALIDATION_FAILED', `You can schedule up to ${days} days ahead`);
     return d;
   }
 
-  private async checkScheduledCount(me: Me) {
+  private async checkScheduledCount(me: Me, policy: ContentPolicy) {
+    const max = policy.scheduling.maxScheduled;
     const n = await me.net.posts.countDocuments({ authorId: me.userId, status: 'scheduled' });
-    if (n >= MAX_SCHEDULED_POSTS)
-      throw new AppError(
-        'VALIDATION_FAILED',
-        `You can have up to ${MAX_SCHEDULED_POSTS} scheduled posts`,
-      );
+    if (n >= max)
+      throw new AppError('VALIDATION_FAILED', `You can have up to ${max} scheduled posts`);
   }
 
   /** The stored body from a validated request. */
@@ -767,6 +852,12 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
       if (existing.authorId !== me.userId) throw new AppError('CONFLICT', 'Duplicate post id');
       return this.one(me, existing, v);
     }
+    const policy = await this.contentPolicy.get();
+    if (req.publish.mode !== 'draft') {
+      const no = await this.cannotPost(me.profile);
+      if (no) throw forbidden(no);
+    }
+    this.checkPolicy(policy, req);
     await this.rateLimit.consume('network_post', `post:${me.userId}`);
     await this.checkFiles(net, me.userId, req.format, req.media, req.coverId);
     if (req.quoteOf) {
@@ -777,8 +868,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     const now = new Date();
     let publishAt: Date | null = null;
     if (req.publish.mode === 'schedule') {
-      publishAt = this.checkSchedule(req.publish.at);
-      await this.checkScheduledCount(me);
+      publishAt = this.checkSchedule(req.publish.at, policy);
+      await this.checkScheduledCount(me, policy);
     }
     let doc: PostDoc;
     try {
@@ -926,6 +1017,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
   /** "Also share to my story": the first photo or video (or the words) as a 24-hour status. */
   private async shareToStory(p: PostDoc): Promise<PostDoc> {
     if (!p.story || p.storyStatusId || p.audience === 'only_me' || p.quoteOf) return p;
+    if (!(await this.contentPolicy.get()).storiesFromPosts) return p;
     const first = p.media[0];
     const net = await this.network.net();
     const att = first ? await net.attachments.findOne({ _id: first.attachmentId }) : null;
@@ -972,12 +1064,17 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
       const author = await net.network_profiles.findOne({ userId: p.authorId });
       let failure: string | null = null;
       if (!author || author.suspendedAt) failure = 'Your account is suspended';
-      else
-        try {
-          await this.checkFiles(net, p.authorId, p.format, p.media, p.coverId);
-        } catch (e) {
-          failure = e instanceof AppError ? e.message : 'Its files are no longer available';
-        }
+      else failure = await this.cannotPost(author);
+      if (author && !failure) {
+        if (!(await this.contentPolicy.get()).formats.includes(p.format))
+          failure = `${POST_FORMAT_LABEL[p.format].many} are turned off by your administrator`;
+        else
+          try {
+            await this.checkFiles(net, p.authorId, p.format, p.media, p.coverId);
+          } catch (e) {
+            failure = e instanceof AppError ? e.message : 'Its files are no longer available';
+          }
+      }
       if (failure || !author) {
         await net.posts.updateOne({ _id: p._id }, { $set: { status: 'failed', failure } });
         if (author)
@@ -1072,6 +1169,17 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
       clientPostId: p.clientPostId,
       publish: strict ? { mode: 'now' } : { mode: 'draft' },
     });
+    const policy = await this.contentPolicy.get();
+    if (publish && publish.mode !== 'draft') {
+      const no = await this.cannotPost(me.profile);
+      if (no) throw forbidden(no);
+    }
+    // A published post keeps its format and story, even if those were turned off since.
+    this.checkPolicy(
+      policy,
+      { ...merged, publish: publish ?? undefined },
+      published ? ['format', 'story', 'media'] : [],
+    );
     if (!published)
       await this.checkFiles(net, me.userId, merged.format, merged.media, merged.coverId);
     const body = await this.bodyOf(me, merged, v);
@@ -1101,9 +1209,9 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     let goLive = false;
     if (!published && publish) {
       if (publish.mode === 'schedule') {
-        set.publishAt = this.checkSchedule(publish.at);
+        set.publishAt = this.checkSchedule(publish.at, policy);
         set.publishTimeZone = publish.timeZone;
-        if (p.status !== 'scheduled') await this.checkScheduledCount(me);
+        if (p.status !== 'scheduled') await this.checkScheduledCount(me, policy);
         set.status = 'scheduled';
         set.failure = null;
       } else if (publish.mode === 'draft') {

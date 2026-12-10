@@ -165,6 +165,8 @@ import { InsightsService } from './insights/insights.service.js';
 import { InsightsController } from './insights/insights.controller.js';
 import { PostsService } from './posts/posts.service.js';
 import { PostsController } from './posts/posts.controller.js';
+import { ContentPolicyController } from './posts/content-policy.controller.js';
+import { ContentPolicyService } from './posts/content-policy.service.js';
 import { ModerationService } from './network/moderation.service.js';
 import { StatusService } from './network/status.service.js';
 import { CommunitiesService } from './network/communities.service.js';
@@ -257,6 +259,7 @@ export class AppModule {
         NetworkModerationController,
         InsightsController,
         PostsController,
+        ContentPolicyController,
         MinutesController,
         PlatformController,
       ],
@@ -346,6 +349,7 @@ export class AppModule {
         NetworkService,
         InsightsService,
         PostsService,
+        ContentPolicyService,
         StatusService,
         CommunitiesService,
         ModerationService,

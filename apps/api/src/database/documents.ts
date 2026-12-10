@@ -70,11 +70,13 @@ export interface TenantDoc {
 
 /** Global: platform-wide settings kept by super admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
-  _id: 'permissions' | 'activity';
+  _id: 'permissions' | 'activity' | 'content';
   /** permissions: the default policy for every organization. */
   policy?: Record<string, string[]> | null;
   /** activity: keep audit entries this many days (null = forever). */
   retentionDays?: number | null;
+  /** content: the Content Studio rules (ContentPolicy; merged over the defaults on read). */
+  content?: Partial<import('@sampledge/contracts').ContentPolicy> | null;
   updatedAt: Date;
   updatedBy: string | null;
 }
