@@ -1,0 +1,210 @@
+'use client';
+import * as React from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { useTheme, cn } from '@sampledge/ui';
+import {
+  SECTION_IDENTITIES,
+  sectionCssVars,
+  sectionKeyFor,
+  type SectionKey,
+  type SectionSpace,
+} from '@sampledge/design-tokens';
+import { SectionAmbient } from './section-ambient';
+
+/**
+ * Section looks on the web (docs/section-looks.md). Each section sets `--sec-*` colour
+ * variables (and re-points the theme accent at its own colour unless the person turned
+ * section colours off in Appearance), so its tabs, buttons, chips and the ambient scene
+ * behind the header all share one identity, while surfaces, text and chat bubbles keep
+ * following the person's theme.
+ */
+
+const SpaceContext = React.createContext<SectionSpace>('work');
+
+export function SectionSpaceProvider({
+  space,
+  children,
+}: {
+  space: SectionSpace;
+  children: React.ReactNode;
+}) {
+  return <SpaceContext.Provider value={space}>{children}</SpaceContext.Provider>;
+}
+
+export function useSectionSpace(): SectionSpace {
+  return React.useContext(SpaceContext);
+}
+
+/** Whether the person wants section colours (Appearance → Section colours). */
+export function useSectionColorsOn(): boolean {
+  const { appearance } = useTheme();
+  return appearance.sectionColors !== false;
+}
+
+/**
+ * Style object with the section's CSS variables for the current theme. `accent: false` sets
+ * only the `--sec-*` variables (for small pieces such as a nav item).
+ */
+export function useSectionStyle(
+  id: string,
+  opts: { accent?: boolean; space?: SectionSpace } = {},
+): React.CSSProperties {
+  const { theme } = useTheme();
+  const ctxSpace = useSectionSpace();
+  const on = useSectionColorsOn();
+  const space = opts.space ?? ctxSpace;
+  const key = sectionKeyFor(id);
+  return React.useMemo(
+    () =>
+      sectionCssVars(
+        key,
+        space,
+        {
+          dark: theme.mode === 'dark',
+          surface: theme.colors.surface,
+          surfaceRaised: theme.colors.surfaceRaised,
+        },
+        { overrideAccent: on && opts.accent !== false },
+      ) as React.CSSProperties,
+    [key, space, theme, on, opts.accent],
+  );
+}
+
+/** Same as useSectionStyle but for many ids at once (the side bar). */
+export function useSectionStyles(ids: string[], space?: SectionSpace) {
+  const { theme } = useTheme();
+  const ctxSpace = useSectionSpace();
+  const sp = space ?? ctxSpace;
+  const joined = ids.join('|');
+  return React.useMemo(() => {
+    const out: Record<string, React.CSSProperties> = {};
+    for (const id of joined.split('|')) {
+      out[id] = sectionCssVars(
+        sectionKeyFor(id),
+        sp,
+        {
+          dark: theme.mode === 'dark',
+          surface: theme.colors.surface,
+          surfaceRaised: theme.colors.surfaceRaised,
+        },
+        { overrideAccent: false },
+      ) as React.CSSProperties;
+    }
+    return out;
+  }, [joined, sp, theme]);
+}
+
+/**
+ * The frame around a section: sets its colours, draws its ambient scene behind the
+ * (glass) header area, and plays a short enter animation when the section changes, without
+ * remounting the screen or moving the layout (opacity and transform only).
+ */
+export function SectionFrame({
+  section,
+  className,
+  children,
+  ambient = true,
+}: {
+  section: string;
+  className?: string;
+  children: React.ReactNode;
+  ambient?: boolean;
+}) {
+  const style = useSectionStyle(section);
+  const key = sectionKeyFor(section);
+  const def = SECTION_IDENTITIES[key];
+  return (
+    <div
+      data-section={key}
+      data-section-motion={def.motion}
+      style={style}
+      className={cn('relative isolate', className)}
+    >
+      {ambient ? <SectionAmbient section={key} /> : null}
+      {children}
+    </div>
+  );
+}
+
+/** Plays the section's enter animation on `ref` when `section` changes (no remount). */
+export function useSectionEnter(ref: React.RefObject<HTMLElement | null>, section: string) {
+  const first = React.useRef(true);
+  React.useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const el = ref.current;
+    if (!el || typeof el.animate !== 'function') return;
+    if (prefersReducedMotion()) return;
+    el.animate(
+      [
+        { opacity: 0, transform: 'translateY(8px) scale(0.995)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 280, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+    );
+  }, [ref, section]);
+}
+
+export function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined') return true;
+  const pref = document.documentElement.getAttribute('data-motion');
+  if (pref === 'reduced') return true;
+  if (pref === 'full') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * A glossy 3D icon tile in a section's colours: three-stop gradient body, top gloss, bevel
+ * and inner shade, a coloured drop shadow and a white glyph. Pure CSS, so it is crisp at any
+ * size and screen density and follows light/dark. Leans toward the pointer on hover.
+ */
+export function SectionIcon({
+  section,
+  icon: Icon,
+  size = 32,
+  className,
+  space,
+  muted = false,
+  interactive = false,
+  alert = false,
+}: {
+  section: string;
+  icon: LucideIcon;
+  size?: number;
+  className?: string;
+  space?: SectionSpace;
+  /** Calmer tile for inactive menu items. */
+  muted?: boolean;
+  /** Tilt on hover of the closest `.group`. */
+  interactive?: boolean;
+  /** Draws the tile in the alert colours (missed calls). */
+  alert?: boolean;
+}) {
+  const style = useSectionStyle(section, { accent: false, space });
+  return (
+    <span
+      aria-hidden
+      data-muted={muted ? '' : undefined}
+      data-alert={alert ? '' : undefined}
+      className={cn('sc-icon3d', interactive && 'sc-icon3d-interactive', className)}
+      style={{ ...style, width: size, height: size, ['--icon3d-size' as string]: `${size}px` }}
+    >
+      <Icon className="sc-icon3d-glyph" strokeWidth={2.2} />
+    </span>
+  );
+}
+
+/** Section title in the section's gradient (headers). Falls back to plain text colour. */
+export function SectionTitle({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return <span className={cn('sc-section-title', className)}>{children}</span>;
+}
+
+export type { SectionKey };

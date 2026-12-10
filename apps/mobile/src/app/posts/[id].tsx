@@ -21,9 +21,10 @@ import { useNet, useNetPending } from '../../state/useNetwork';
 import { usePost, usePostActions } from '../../state/usePosts';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 /** One post with its comments, replies and a comment box. */
-export default function PostScreen() {
+function PostScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -262,3 +263,5 @@ const styles = StyleSheet.create({
   send: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   bubble: { borderRadius: radius.md, padding: space.md, gap: 2, borderWidth: 1 },
 });
+
+export default withSection('feed', PostScreen);

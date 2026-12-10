@@ -14,6 +14,7 @@ import { CIRCLE_LABEL } from '../../lib/network';
 import { useWorkspace } from '../../state/AppProvider';
 import { useNet, useNetPending } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
+import { withSection } from '../../ui/section';
 
 type Channel = 'link' | 'email' | 'sms';
 
@@ -21,7 +22,7 @@ type Channel = 'link' | 'email' | 'sms';
  * Invite someone who isn't on SampConnect yet: a link to share, an email, or a text from your
  * own phone. When they sign up from it you are connected automatically.
  */
-export default function Invite() {
+function Invite() {
   const { engine } = useWorkspace();
   // From Contacts: "Invite +91 …" opens this with the number ready as a text.
   const params = useLocalSearchParams<{ phone?: string }>();
@@ -228,3 +229,5 @@ const styles = StyleSheet.create({
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: 4 },
 });
+
+export default withSection('people', Invite);

@@ -31,6 +31,7 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useDirectory, useMeeting } from '../../state/hooks';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 const DURATIONS = [15, 30, 45, 60, 90];
 const REMINDERS = [0, 5, 10, 15, 30, 60];
@@ -51,7 +52,7 @@ function nextHalfHour(now = new Date()): Date {
 }
 
 /** Schedule a meeting, or (with ?edit=id) change one you organize. */
-export default function ScheduleMeeting() {
+function ScheduleMeeting() {
   const { edit } = useLocalSearchParams<{ edit?: string }>();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -789,3 +790,5 @@ const styles = StyleSheet.create({
     marginBottom: space.md,
   },
 });
+
+export default withSection('meetings', ScheduleMeeting);

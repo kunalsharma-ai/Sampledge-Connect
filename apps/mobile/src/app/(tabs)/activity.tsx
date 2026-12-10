@@ -18,6 +18,7 @@ import {
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
+import { withSection } from '../../ui/section';
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -87,7 +88,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
 };
 
 /** Activity: mentions of you and replies to your messages, from the server feed cached on this device. */
-export default function Activity() {
+function Activity() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
@@ -325,3 +326,5 @@ const styles = StyleSheet.create({
   },
   icon: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
 });
+
+export default withSection('notifications', Activity);

@@ -32,6 +32,7 @@ import {
 } from '../state/hooks';
 import { alpha, fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { withSection } from '../ui/section';
 
 type Tab = 'all' | SearchType;
 const TABS: { key: Tab; label: string }[] = [
@@ -57,7 +58,7 @@ const PAGE = 20;
  * Universal Search: messages, people, channels and chats, files, tasks and meetings you may
  * open. Offline it searches the messages saved on this phone, including unsent ones.
  */
-export default function Search() {
+function Search() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { q: initial } = useLocalSearchParams<{ q?: string }>();
@@ -733,3 +734,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
 });
+
+export default withSection('search', Search);

@@ -27,11 +27,12 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useCalls, useMeeting, useNow, usePeople } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 const CHOICES: Exclude<RsvpResponse, 'pending'>[] = ['accepted', 'tentative', 'declined'];
 
 /** One meeting: when, who, your answer, Join, the meeting chat, and organizer controls. */
-export default function MeetingDetail() {
+function MeetingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -550,3 +551,5 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
 });
+
+export default withSection('meetings', MeetingDetail);

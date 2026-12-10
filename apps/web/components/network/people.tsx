@@ -13,6 +13,7 @@ import {
   UserMinus,
   UserPlus,
   X,
+  UserRoundPlus,
 } from 'lucide-react';
 import type {
   Circle,
@@ -69,6 +70,8 @@ export function PeopleScreen({
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
       <ScreenHeader
+        section="people"
+        icon={UserRoundPlus}
         title="People"
         help="network-people"
         subtitle="Connect with anyone on SampConnect, in any organization"

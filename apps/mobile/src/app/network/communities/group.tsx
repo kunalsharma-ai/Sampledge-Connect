@@ -10,9 +10,10 @@ import { Text } from '../../../components/Text';
 import { useWorkspace } from '../../../state/AppProvider';
 import { space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
+import { withSection } from '../../../ui/section';
 
 /** A new group inside a community: a chat where messages, files and calls all work. */
-export default function NewGroup() {
+function NewGroup() {
   const { id, name: communityName } = useLocalSearchParams<{ id: string; name?: string }>();
   const { theme } = useTheme();
   const { engine } = useWorkspace();
@@ -89,3 +90,5 @@ export default function NewGroup() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
 });
+
+export default withSection('communities', NewGroup);

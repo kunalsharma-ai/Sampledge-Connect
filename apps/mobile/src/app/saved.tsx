@@ -11,9 +11,10 @@ import { useApp, useWorkspace } from '../state/AppProvider';
 import { conversationTitle, useConversations, usePeople } from '../state/hooks';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { withSection } from '../ui/section';
 
 /** Messages you saved for later, across conversations. Kept on the server, so online only. */
-export default function Saved() {
+function Saved() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
@@ -143,3 +144,5 @@ export default function Saved() {
     </Screen>
   );
 }
+
+export default withSection('saved', Saved);

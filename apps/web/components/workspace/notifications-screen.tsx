@@ -32,6 +32,7 @@ import type { NotificationsApi } from '@/lib/notifications';
 import { toApiUrl } from '@/lib/config';
 import { avatarOf, conversationTitle, formatDay, nameOf, relativeShort } from './helpers';
 import { FeatureHelp } from '../feature-help';
+import { SectionIcon } from '../section/section-identity';
 
 type Filter = 'all' | 'unread';
 
@@ -125,8 +126,12 @@ export function NotificationsScreen({
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
-      <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6">
+      <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
+          <span className="relative flex">
+            <span aria-hidden className="sc-pulse-ring" />
+            <SectionIcon section="notifications" icon={Bell} size={34} />
+          </span>
           <h1 className="font-display text-h3 text-text">Notifications</h1>
           <FeatureHelp id="notifications" />
         </div>

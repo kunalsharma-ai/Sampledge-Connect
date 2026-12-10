@@ -21,6 +21,7 @@ import { useCelebrationActions, useCelebrations } from '../../state/useCelebrati
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 /**
  * Administration → Celebrations: birthdays, reminders, takeover, wall, card templates,
@@ -232,10 +233,12 @@ const styles = StyleSheet.create({
 });
 
 /** Owner only: members and admins can't open it by a link either. */
-export default function CelebrationsAdmin() {
+function CelebrationsAdmin() {
   return (
     <OwnerOnly>
       <CelebrationsAdminScreen />
     </OwnerOnly>
   );
 }
+
+export default withSection('admin', CelebrationsAdmin);

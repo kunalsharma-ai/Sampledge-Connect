@@ -23,6 +23,7 @@ import { usePeople } from '../state/hooks';
 import type { Recording } from '../sync/transport';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { withSection } from '../ui/section';
 
 const KIND_ICON: Record<RecordingKind, keyof typeof Ionicons.glyphMap> = {
   voice: 'mic-outline',
@@ -47,7 +48,7 @@ function day(iso: string): string {
  * recordings and call recordings. Recordings stream from the server, so this needs a
  * connection; the clips inside conversations still show their cards offline.
  */
-export default function Recordings() {
+function Recordings() {
   const { conversationId, title } = useLocalSearchParams<{
     conversationId?: string;
     title?: string;
@@ -304,3 +305,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
   },
 });
+
+export default withSection('files', Recordings);

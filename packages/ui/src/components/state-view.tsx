@@ -46,7 +46,7 @@ export function StateView({
     >
       <span
         className={cn(
-          'flex size-12 items-center justify-center rounded-xl border border-border bg-surface-raised',
+          'sc-state-icon flex size-12 items-center justify-center rounded-xl border border-border bg-surface-raised',
           d.tone,
         )}
       >

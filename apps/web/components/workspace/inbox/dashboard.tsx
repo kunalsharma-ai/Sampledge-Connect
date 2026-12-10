@@ -23,7 +23,7 @@ function Kpi({
   tone?: 'danger' | 'warning' | 'success';
 }) {
   return (
-    <div className="rounded-xl border border-border bg-surface/70 p-4 shadow-sm">
+    <div className="sc-card rounded-xl border border-border bg-surface/70 p-4 shadow-sm">
       <div className="flex items-center gap-2 text-meta font-medium uppercase tracking-wider text-text-subtle">
         <Icon className="size-3.5" /> {label}
       </div>

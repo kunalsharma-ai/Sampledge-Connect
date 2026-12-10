@@ -16,12 +16,13 @@ import { ACTION_TEXT } from '../../lib/moderation';
 import { useWorkspace } from '../../state/AppProvider';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 /**
  * Platform operators: reported content across SampConnect Network, and who is suspended.
  * Updates live when another operator acts (on any device), and after a reconnect.
  */
-export default function Moderation() {
+function Moderation() {
   const { theme } = useTheme();
   const { engine } = useWorkspace();
   const [status, setStatus] = useState<ReportStatus>('open');
@@ -191,3 +192,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(127,127,127,0.25)' },
 });
+
+export default withSection('admin', Moderation);

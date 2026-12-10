@@ -25,6 +25,7 @@ import { conversationTitle, useConversations, usePeople } from '../state/hooks';
 import { alpha, radius, space, type as typeScale } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { OwnerOnly } from '../components/OwnerOnly';
+import { withSection } from '../ui/section';
 
 type Tab = 'ask' | 'search' | 'digest';
 type Turn = { role: 'user' | 'assistant'; text: string; sources?: AiSearchHit[] };
@@ -497,10 +498,12 @@ const styles = StyleSheet.create({
 });
 
 /** Owner only: members and admins can't open it by a link either. */
-export default function Assistant() {
+function Assistant() {
   return (
     <OwnerOnly>
       <AssistantScreen />
     </OwnerOnly>
   );
 }
+
+export default withSection('ai', Assistant);

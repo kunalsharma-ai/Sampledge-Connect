@@ -18,6 +18,7 @@ import { useWorkspace } from '../../state/AppProvider';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 const CATEGORY_LABEL: Record<AuditCategory, string> = {
   'sign-in': 'Sign-in',
@@ -265,10 +266,12 @@ const styles = StyleSheet.create({
 });
 
 /** Owner only: members and admins can't open it by a link either. */
-export default function Audit() {
+function Audit() {
   return (
     <OwnerOnly>
       <AuditScreen />
     </OwnerOnly>
   );
 }
+
+export default withSection('admin', Audit);

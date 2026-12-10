@@ -16,6 +16,7 @@ import {
   Users,
   Video,
 } from 'lucide-react';
+import { SectionIcon } from '../section/section-identity';
 import {
   callLogLabel,
   formatCallDuration,
@@ -171,10 +172,11 @@ export function CallsScreen({
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
-      <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6">
+      <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-sm">
-            <Phone className="size-4" aria-hidden />
+          <span className="relative flex">
+            <span aria-hidden className="sc-pulse-ring" />
+            <SectionIcon section="calls" icon={Phone} size={34} />
           </span>
           <h1 className="font-display text-h3 text-text">Calls</h1>
           <FeatureHelp id="call-history" />
@@ -262,7 +264,7 @@ export function CallsScreen({
                         onClick={() => callBack(e, 'audio')}
                         disabled={!enabled}
                         aria-label={`Voice call ${callTitle(e)}`}
-                        className="relative rounded-full ring-2 ring-transparent transition group-hover:ring-success disabled:opacity-60"
+                        className="relative rounded-full ring-2 ring-[color:var(--sec-line)] ring-offset-2 ring-offset-bg transition group-hover:ring-accent disabled:opacity-60"
                       >
                         <CallAvatar e={e} size="lg" />
                         <span className="absolute -bottom-0.5 -right-0.5 flex size-6 items-center justify-center rounded-full border-2 border-bg bg-success text-white">
@@ -372,7 +374,7 @@ function CallRow({
   return (
     <div
       className={cn(
-        'group relative flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-surface-raised',
+        'sc-card group relative flex items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 transition-colors hover:bg-surface-raised',
         e.outcome === 'ongoing' && 'bg-success/10',
       )}
     >

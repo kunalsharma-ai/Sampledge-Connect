@@ -34,6 +34,7 @@ import { useTenantRole } from '../../state/hooks';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 /**
  * Administration, Integrations: every connection (email, calls, push, AI, modules) is stored
@@ -523,10 +524,12 @@ const styles = StyleSheet.create({
 });
 
 /** Owner only: members and admins can't open it by a link either. */
-export default function Integrations() {
+function Integrations() {
   return (
     <OwnerOnly>
       <IntegrationsScreen />
     </OwnerOnly>
   );
 }
+
+export default withSection('admin', Integrations);

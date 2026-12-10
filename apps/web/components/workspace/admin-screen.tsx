@@ -45,6 +45,7 @@ import { SessionPolicyAdmin } from './session-policy-admin';
 import { CelebrationsAdmin } from '../celebrations/celebrations-admin';
 import { FeatureHelp } from '../feature-help';
 import { WorkspacePlanAdmin } from '../plans/workspace-plan';
+import { SectionIcon } from '../section/section-identity';
 
 type Tab =
   | 'overview'
@@ -137,13 +138,16 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
   ];
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="admin-screen">
-      <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
-        <ShieldCheck className="size-5 text-accent" aria-hidden />
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="font-display text-h3 text-text">Administration</h1>
+      <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+        <SectionIcon section="admin" icon={ShieldCheck} size={32} />
+        <div className="flex shrink-0 items-center gap-2">
+          <h1 className="whitespace-nowrap font-display text-h3 text-text">Administration</h1>
           <FeatureHelp id="admin" />
         </div>
-        <nav className="ml-4 flex gap-1 overflow-x-auto" aria-label="Administration sections">
+        <nav
+          className="ml-4 flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
+          aria-label="Administration sections"
+        >
           {tabs.map((t) => (
             <button
               key={t.id}

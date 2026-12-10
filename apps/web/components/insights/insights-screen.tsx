@@ -76,6 +76,7 @@ import {
   TrendChart,
   fmtNum,
 } from './charts';
+import { SectionIcon } from '../section/section-identity';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -195,11 +196,9 @@ function InsightsDashboardScreen() {
       className="flex min-w-0 flex-1 flex-col overflow-y-auto pb-16 md:pb-0"
       data-testid="insights-screen"
     >
-      <header className="sticky top-0 z-20 shrink-0 border-b border-border bg-surface/70 backdrop-blur-xl">
+      <header className="sc-screen-header sticky top-0 z-20 shrink-0 border-b border-border bg-surface/70 backdrop-blur-xl">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-3 px-4 pt-4 sm:px-6">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-accent-2 text-accent-fg shadow-md">
-            <BarChart3 className="size-5" aria-hidden />
-          </span>
+          <SectionIcon section="insights" icon={BarChart3} size={40} interactive />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <h1 className="font-display text-h3 text-text">Analytics & Insights</h1>
@@ -1651,7 +1650,7 @@ function AchievementsTab({ d }: { d: InsightsDashboard }) {
                     <>
                       <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-sunken">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-accent to-accent-2"
+                          className="sc-fill h-full rounded-full sc-gradient-bar"
                           style={{
                             width: `${Math.min(100, (a.progress.current / a.progress.target) * 100)}%`,
                           }}

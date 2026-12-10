@@ -19,6 +19,7 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 /** Administration home for owners and admins: the organization at a glance. */
 function AdminScreen() {
@@ -266,10 +267,12 @@ const styles = StyleSheet.create({
 });
 
 /** Owner only: members and admins can't open it by a link either. */
-export default function Admin() {
+function Admin() {
   return (
     <OwnerOnly>
       <AdminScreen />
     </OwnerOnly>
   );
 }
+
+export default withSection('admin', Admin);

@@ -16,6 +16,7 @@ import { useMessageEditing } from '../../state/useMessageEditing';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 const windowKey = (m: number | null) => (m == null ? 'none' : String(m));
 
@@ -138,10 +139,12 @@ function MessageRulesScreen() {
 }
 
 /** Owner only: members and admins can't open it by a link either. */
-export default function MessageRules() {
+function MessageRules() {
   return (
     <OwnerOnly>
       <MessageRulesScreen />
     </OwnerOnly>
   );
 }
+
+export default withSection('admin', MessageRules);
