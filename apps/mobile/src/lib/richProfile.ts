@@ -104,6 +104,8 @@ export function applyRichPatch(p: MyRichProfile, patch: UpdateRichProfile): MyRi
   if (patch.mood !== undefined) out.mood = patch.mood ?? null;
   if (patch.birthday !== undefined) out.birthday = patch.birthday ?? null;
   if (patch.socials !== undefined) out.socials = patch.socials;
+  if (patch.bannerFraming && out.bannerFraming)
+    out.bannerFraming = { ...out.bannerFraming, ...patch.bannerFraming };
   const sections = { ...EMPTY_PROFILE_SECTIONS, ...p.sections };
   let touched = false;
   for (const k of Object.keys(EMPTY_PROFILE_SECTIONS) as (keyof ProfileSections)[]) {

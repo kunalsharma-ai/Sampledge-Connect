@@ -38,3 +38,24 @@ export function profileStrength(p: RichProfile): {
   missing.sort((a, b) => b.weight - a.weight);
   return { score, missing: missing.map(({ label, tab }) => ({ label, tab })) };
 }
+
+/** Lists behind a profile's counts (GET /v1/profiles/:userId/people?kind=&q=). */
+export const PROFILE_PEOPLE_KINDS = ['followers', 'following', 'connections'] as const;
+export type ProfilePeopleKind = (typeof PROFILE_PEOPLE_KINDS)[number];
+
+export interface ProfilePeopleItem {
+  person: import('./network.js').NetworkPerson;
+  /** The viewer's relationship with this person. */
+  relationship: import('./network.js').Relationship;
+  /** When they followed / were followed / connected. */
+  since: string;
+  /** The viewer also knows them (connected or follows them). */
+  mutual: boolean;
+  isSelf: boolean;
+}
+
+export interface ProfilePeopleList {
+  kind: ProfilePeopleKind;
+  total: number;
+  items: ProfilePeopleItem[];
+}

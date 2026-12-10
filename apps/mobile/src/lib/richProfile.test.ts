@@ -14,6 +14,7 @@ const base: MyRichProfile = {
   handle: 'ava',
   avatarUrl: null,
   bannerUrl: null,
+  bannerFraming: null,
   headline: 'Designer',
   bio: null,
   mood: null,

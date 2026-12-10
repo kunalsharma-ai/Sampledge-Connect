@@ -140,6 +140,8 @@ import {
   type CallSoundPrefs,
   type CallServerDiagnostics,
   type CallDiagnosticSession,
+  coverFramingQuery,
+  type CoverFraming,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -285,6 +287,8 @@ export interface ApiTransport {
   updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile>;
   /** A cropped, compressed cover photo as a data URL (PUT /v1/me/banner). */
   setBanner(image: string): Promise<MyRichProfile>;
+  /** The whole cover picture (local JPEG) uploaded raw, with its framing. */
+  uploadCover(localUri: string, framing: CoverFraming): Promise<MyRichProfile>;
   removeBanner(): Promise<MyRichProfile>;
   changeEmail(email: string, currentPassword: string): Promise<MyRichProfile>;
   listNotifications(q?: ListNotificationsQuery): Promise<ListNotificationsResponse>;
@@ -844,6 +848,15 @@ export class HttpTransport implements ApiTransport {
     return this.request<MyRichProfile>('PUT', '/v1/me/banner', { image }).then((p) =>
       this.withProfileMedia(p),
     );
+  }
+
+  async uploadCover(localUri: string, framing: CoverFraming): Promise<MyRichProfile> {
+    const body = await this.putRaw(
+      `/v1/me/banner/image?${coverFramingQuery(framing)}`,
+      localUri,
+      'image/jpeg',
+    );
+    return this.withProfileMedia(JSON.parse(body) as MyRichProfile);
   }
 
   removeBanner(): Promise<MyRichProfile> {
@@ -1890,6 +1903,7 @@ export class NoServerTransport implements ApiTransport {
   updateRichProfile = async (): Promise<MyRichProfile> => this.fail();
   setBanner = async (): Promise<MyRichProfile> => this.fail();
   removeBanner = async (): Promise<MyRichProfile> => this.fail();
+  uploadCover = async (): Promise<MyRichProfile> => this.fail();
   changeEmail = async (): Promise<MyRichProfile> => this.fail();
   listNotifications = async (): Promise<ListNotificationsResponse> => this.fail();
   markNotificationsRead = async (): Promise<MarkNotificationsReadResponse> => this.fail();

@@ -137,6 +137,8 @@ import {
   type MessageHit,
   type PersonalFilter,
   type Reminder,
+  DEFAULT_COVER_FRAMING,
+  type CoverFraming,
 } from '@sampledge/contracts';
 import { isNetworkTenant } from '../auth/session';
 import { NETWORK_SCOPES, pathInScopes, type NetworkScope } from '../lib/networkSpace';
@@ -1358,7 +1360,12 @@ export class ConnectEngine {
     if (p && self) {
       const pending = await this.store.work.pendingRichProfile();
       p = applyRichPatch(p as MyRichProfile, pending.patch);
-      if (pending.banner !== undefined) p = { ...p, bannerUrl: pending.banner };
+      if (pending.banner !== undefined)
+        p = {
+          ...p,
+          bannerUrl: pending.banner,
+          bannerFraming: pending.banner ? (pending.bannerInfo ?? p.bannerFraming) : null,
+        };
     }
     return p;
   }
@@ -1376,6 +1383,24 @@ export class ConnectEngine {
   async setBanner(image: string): Promise<void> {
     await this.queue({ kind: 'banner.set', image });
     this.events.emit('profile', null);
+  }
+
+  /**
+   * A new cover: the whole picture as a local JPEG (already shrunk) with its framing. Works
+   * offline; uploaded raw when you reconnect.
+   */
+  async setCover(
+    uri: string,
+    size: { width: number; height: number },
+    framing: CoverFraming,
+  ): Promise<void> {
+    await this.queue({ kind: 'banner.set', image: uri, framing, size });
+    this.events.emit('profile', null);
+  }
+
+  /** Reframe your current cover (point in view, zoom, fill or whole picture). */
+  async frameCover(framing: CoverFraming): Promise<void> {
+    await this.updateRichProfile({ bannerFraming: framing });
   }
 
   async removeBanner(): Promise<void> {
@@ -1794,7 +1819,11 @@ export class ConnectEngine {
       case 'banner.set':
         await this.store.setSetting(
           'richprofile:me',
-          JSON.stringify(await this.api.setBanner(i.image)),
+          JSON.stringify(
+            i.image.startsWith('data:')
+              ? await this.api.setBanner(i.image)
+              : await this.api.uploadCover(i.image, i.framing ?? DEFAULT_COVER_FRAMING),
+          ),
         );
         break;
       case 'scancard.update':

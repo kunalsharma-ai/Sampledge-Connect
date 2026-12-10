@@ -44,6 +44,7 @@ import {
   daysUntilBirthday,
   socialLink,
   type CallMedia,
+  type ProfilePeopleKind,
   type ProfileStats,
   type RichProfile,
   type SocialNetwork,
@@ -92,11 +93,14 @@ export function ProfilePage({
   onCall,
   onOpenStatus,
   onShareProfile,
+  onOpenList,
   actions,
   onUnblock,
   compact,
 }: {
   profile: RichProfile | null;
+  /** The counts open the followers / following / connections lists. */
+  onOpenList?: (kind: ProfilePeopleKind) => void;
   onEdit?: (tab?: StrengthTab) => void;
   /** Your own profile: change or reframe the cover right here. */
   onEditCover?: () => void;
@@ -132,6 +136,7 @@ export function ProfilePage({
           onCall={onCall}
           onOpenStatus={onOpenStatus}
           onShareProfile={onShareProfile}
+          onOpenList={onOpenList}
           actions={actions}
           onUnblock={onUnblock}
           compact={compact}
@@ -150,11 +155,13 @@ function ProfileBody({
   onCall,
   onOpenStatus,
   onShareProfile,
+  onOpenList,
   actions,
   onUnblock,
   compact,
 }: {
   p: RichProfile;
+  onOpenList?: (kind: ProfilePeopleKind) => void;
   net: NetworkInfo | null;
   onEdit?: (tab?: StrengthTab) => void;
   onEditCover?: () => void;
@@ -431,7 +438,12 @@ function ProfileBody({
 
           {!p.limited ? (
             <motion.div variants={rise} initial="hidden" animate="show" custom={3}>
-              <StatsRow p={p} stats={p.stats ?? null} />
+              <StatsRow
+                p={p}
+                stats={p.stats ?? null}
+                onOpen={(k) => (k === 'posts' ? setTab('posts') : onOpenList?.(k))}
+                canOpen={!!onOpenList}
+              />
             </motion.div>
           ) : null}
 
@@ -737,7 +749,17 @@ function TiltPhoto({
 }
 
 /** Counts (Network: posts, followers, following, connections; work: experience at a glance). */
-function StatsRow({ p, stats }: { p: RichProfile; stats: ProfileStats | null }) {
+function StatsRow({
+  p,
+  stats,
+  onOpen,
+  canOpen,
+}: {
+  p: RichProfile;
+  stats: ProfileStats | null;
+  onOpen: (k: 'posts' | ProfilePeopleKind) => void;
+  canOpen: boolean;
+}) {
   const s = p.sections;
   const years = React.useMemo(() => {
     if (!s?.experience.length) return 0;
@@ -759,24 +781,31 @@ function StatsRow({ p, stats }: { p: RichProfile; stats: ProfileStats | null }) 
       ];
   return (
     <div className="mt-4 grid grid-cols-4 gap-2 sm:max-w-2xl" data-testid="profile-stats">
-      {items.map((i, n) => (
-        <motion.div
+      {items.map((i, n) => {
+        const opens = !!stats && (i.key === 'posts' || canOpen);
+        return (
+        <motion.button
+          type="button"
+          disabled={!opens}
+          onClick={() => opens && onOpen(i.key as 'posts' | ProfilePeopleKind)}
+          aria-label={opens ? `${i.value} ${i.label}, open the list` : undefined}
           key={i.key}
           initial={{ opacity: 0, y: 10, rotateX: -40 }}
           animate={{ opacity: 1, y: 0, rotateX: 0 }}
           transition={{ delay: 0.25 + n * 0.07, type: 'spring', stiffness: 200, damping: 18 }}
           whileHover={{ y: -3 }}
-          className="rounded-2xl border border-border bg-gradient-to-b from-surface-raised to-surface px-2 py-2.5 text-center shadow-sm"
+          className="rounded-2xl border border-border bg-gradient-to-b from-surface-raised to-surface px-2 py-2.5 text-center shadow-sm transition enabled:hover:border-accent enabled:hover:shadow-md disabled:cursor-default"
           data-testid={`profile-stat-${i.key}`}
         >
-          <p className="font-display text-h2 font-bold text-text">
+          <span className="block font-display text-h2 font-bold text-text">
             <CountUp value={i.value} />
-          </p>
-          <p className="truncate text-[11px] font-medium uppercase tracking-wide text-text-muted">
+          </span>
+          <span className="block truncate text-[11px] font-medium uppercase tracking-wide text-text-muted">
             {i.label}
-          </p>
-        </motion.div>
-      ))}
+          </span>
+        </motion.button>
+        );
+      })}
     </div>
   );
 }

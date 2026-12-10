@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Stack } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -36,7 +36,8 @@ import { SocialGlyph } from '../../components/RichProfileView';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { prepareAvatar } from '../../lib/avatarImage';
-import { bannerColors, prepareBanner } from '../../lib/bannerImage';
+import { prepareCoverFile } from '../../lib/bannerImage';
+import { ProfileCover } from '../../components/profile/ProfileCover';
 import { draftOf, richChanges, type Draft } from '../../lib/richProfile';
 import { confirmThen } from '../../lib/confirm';
 import { useApp, useWorkspace } from '../../state/AppProvider';
@@ -76,7 +77,8 @@ export default function EditProfile() {
   const offline = engineState?.connectivity === 'offline';
   const p = useRichProfile(selfId) as MyRichProfile | null;
   const people = useDirectory().filter((u) => u.userId !== selfId);
-  const [tab, setTab] = useState<Tab>('basics');
+  const params = useLocalSearchParams<{ tab?: Tab }>();
+  const [tab, setTab] = useState<Tab>(params.tab ?? 'basics');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -141,17 +143,24 @@ export default function EditProfile() {
   const pick = async (kind: 'photo' | 'banner') => {
     const r = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: kind === 'banner' ? [3, 1] : [1, 1],
+      // Covers keep the whole picture: framing happens on the next screen, not by cropping.
+      allowsEditing: kind === 'photo',
+      aspect: [1, 1],
       quality: 1,
     });
     const a = r.canceled ? null : r.assets[0];
     if (!a) return;
     setBusy(kind);
     try {
-      if (kind === 'banner') await engine.setBanner(await prepareBanner(a.uri, a.width, a.height));
-      else await engine.setAvatar(await prepareAvatar(a.uri, a.width, a.height));
-      done(kind === 'banner' ? 'Cover photo saved' : 'Photo saved');
+      if (kind === 'banner') {
+        const f = await prepareCoverFile(a.uri, a.width, a.height);
+        router.push({
+          pathname: '/profile/cover',
+          params: { uri: f.uri, width: String(f.width), height: String(f.height) },
+        });
+        return;
+      } else await engine.setAvatar(await prepareAvatar(a.uri, a.width, a.height));
+      done('Photo saved');
     } catch (e) {
       fail(e);
     } finally {
@@ -312,19 +321,17 @@ export default function EditProfile() {
 
           {tab === 'photos' ? (
             <Section title="Photos">
-              <View style={styles.bannerBox}>
-                {p.bannerUrl ? (
-                  <Image source={{ uri: p.bannerUrl }} style={StyleSheet.absoluteFill} />
-                ) : (
-                  <LinearGradient
-                    colors={bannerColors(p.displayName + p.userId)}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={StyleSheet.absoluteFill}
-                  />
-                )}
-                {busy === 'banner' ? <ActivityIndicator color="#fff" /> : null}
-              </View>
+              <ProfileCover
+                uri={p.bannerUrl}
+                framing={p.bannerFraming}
+                seed={p.displayName + p.userId}
+                style={{ borderRadius: 16 }}
+                testID="editor-cover"
+              >
+                {busy === 'banner' ? (
+                  <ActivityIndicator color="#fff" style={StyleSheet.absoluteFill} />
+                ) : null}
+              </ProfileCover>
               <View style={styles.rowWrap}>
                 <Button
                   title={p.bannerUrl ? 'Change cover photo' : 'Add cover photo'}
@@ -332,6 +339,14 @@ export default function EditProfile() {
                   kind="quiet"
                   onPress={() => void pick('banner')}
                 />
+                {p.bannerUrl ? (
+                  <Button
+                    title="Reposition"
+                    icon="move-outline"
+                    kind="quiet"
+                    onPress={() => router.push('/profile/cover')}
+                  />
+                ) : null}
                 {p.bannerUrl ? (
                   <Button
                     title="Remove"

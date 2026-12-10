@@ -3,6 +3,9 @@ import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import {
+  PROFILE_PEOPLE_KINDS,
+  type ProfilePeopleKind,
+  type ProfilePeopleList,
   COVER_UPLOAD_MAX_BYTES,
   ChangeEmailRequestSchema,
   DEFAULT_COVER_FRAMING,
@@ -266,6 +269,27 @@ export class RichProfileController {
     if (rel.self) return { ...profile, stats };
     const d = (await this.network.degrees(ctx.userId, [id])).get(id);
     return { ...profile, stats, degree: d?.degree ?? null, mutualConnections: d?.mutual ?? 0 };
+  }
+
+  /** Followers, following or connections of someone whose profile you may see. */
+  @Get('profiles/:id/people')
+  async people(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Query('kind') kind: string,
+    @Query('q') q = '',
+  ): Promise<ProfilePeopleList> {
+    if (!(PROFILE_PEOPLE_KINDS as readonly string[]).includes(kind))
+      throw new AppError('VALIDATION_FAILED', 'kind must be followers, following or connections');
+    const k = kind as ProfilePeopleKind;
+    // Work accounts have no followers here: an empty list (the Network has them).
+    if (!(await this.inNetwork(ctx))) return { kind: k, total: 0, items: [] };
+    const ownerId = id === 'me' ? ctx.userId : id;
+    if (ownerId !== ctx.userId) {
+      const p = await this.get(ctx, ownerId);
+      if (p.limited) throw forbidden('This list is private');
+    }
+    return this.network.peopleOf(ctx, ownerId, k, String(q).slice(0, 80));
   }
 
   @Get('me/profile/full')
