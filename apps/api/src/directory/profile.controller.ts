@@ -16,6 +16,7 @@ import {
   MAX_AVATAR_BYTES,
   SetAvatarRequestSchema,
   UpdateProfileRequestSchema,
+  toE164,
   tenantCan,
   type UserSummary,
 } from '@sampledge/contracts';
@@ -94,7 +95,17 @@ export class ProfileController {
   @Patch('me/profile')
   async update(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<UserSummary> {
     const req = parse(UpdateProfileRequestSchema, body);
-    const set = Object.fromEntries(Object.entries(req).filter(([, v]) => v !== undefined));
+    const set: Record<string, unknown> = Object.fromEntries(
+      Object.entries(req).filter(([, v]) => v !== undefined),
+    );
+    if (typeof req.phone === 'string') {
+      // E.164 when it is a real number, so Contacts can match it (docs/contacts.md).
+      const country =
+        req.country ??
+        (await this.db.for(ctx.tenantId).users.findOne({ _id: ctx.userId }))?.country ??
+        null;
+      set.phone = toE164(req.phone, country) ?? req.phone;
+    }
     if (Object.keys(set).length > 0) {
       await this.db.for(ctx.tenantId).users.updateOne({ _id: ctx.userId }, { $set: set });
       this.changed(ctx, Object.keys(set));

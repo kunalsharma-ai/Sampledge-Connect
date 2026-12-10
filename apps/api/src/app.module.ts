@@ -32,6 +32,8 @@ import { OrgPurgeWorker } from './platform/org-purge.worker.js';
 import { DirectoryController } from './directory/directory.controller.js';
 import { AvatarsController, ProfileController } from './directory/profile.controller.js';
 import { RichProfileController } from './directory/rich-profile.controller.js';
+import { ContactsController } from './contacts/contacts.controller.js';
+import { ContactsService } from './contacts/contacts.service.js';
 import { AppearanceController } from './directory/appearance.controller.js';
 import { LanguageController } from './directory/language.controller.js';
 import { ConversationsService } from './conversations/conversations.service.js';
@@ -208,6 +210,7 @@ export class AppModule {
         DirectoryController,
         ProfileController,
         RichProfileController,
+        ContactsController,
         AppearanceController,
         LanguageController,
         AvatarsController,
@@ -347,6 +350,7 @@ export class AppModule {
         NetworkGate,
         NetworkRules,
         NetworkService,
+        ContactsService,
         InsightsService,
         PostsService,
         ContentPolicyService,

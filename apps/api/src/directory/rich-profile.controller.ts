@@ -3,7 +3,6 @@ import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import {
   ChangeEmailRequestSchema,
-  DEFAULT_PROFILE_PRIVACY,
   DEFAULT_PROFILE_VISIBILITY,
   EMPTY_PROFILE_SECTIONS,
   MAX_BANNER_BYTES,
@@ -13,11 +12,14 @@ import {
   UpdateRichProfileSchema,
   sortExperience,
   tenantCan,
+  profilePrivacyOf,
+  toE164,
   type Experience,
   type MyRichProfile,
   type ProfileAudience,
   type ProfileField,
   type ProfileSections,
+  type ProfileVisibility,
   type RichProfile,
   type SocialAccount,
 } from '@sampledge/contracts';
@@ -53,6 +55,23 @@ export function audienceAllows(
   if (rel.self) return true;
   if (audience === 'everyone') return true;
   if (audience === 'connections') return rel.connection;
+  return false;
+}
+
+/**
+ * Whether a viewer sees only the basics of a profile (name, and the photo if its audience
+ * allows): blocked, a private account they don't follow, hidden from them, or outside the
+ * profile's audience. Contacts uses the same rule for phone numbers.
+ */
+export function profileLimited(
+  vis: ProfileVisibility,
+  viewerId: string,
+  rel: { self: boolean; connection: boolean; blocked?: boolean; privateLocked?: boolean },
+): boolean {
+  if (rel.self) return false;
+  if (rel.blocked || rel.privateLocked || vis.hiddenFromUserIds.includes(viewerId)) return true;
+  if (vis.audience === 'connections') return !rel.connection;
+  if (vis.audience === 'selected') return !vis.selectedUserIds.includes(viewerId);
   return false;
 }
 
@@ -120,15 +139,9 @@ export class RichProfileController {
       privateLocked?: boolean;
     },
   ): Promise<RichProfile> {
-    const privacy = { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) };
+    const privacy = profilePrivacyOf(user.profilePrivacy);
     const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
-    let limited = false;
-    if (!rel.self) {
-      if (rel.blocked || rel.privateLocked || vis.hiddenFromUserIds.includes(ctx.userId))
-        limited = true;
-      else if (vis.audience === 'connections') limited = !rel.connection;
-      else if (vis.audience === 'selected') limited = !vis.selectedUserIds.includes(ctx.userId);
-    }
+    const limited = profileLimited(vis, ctx.userId, rel);
     const can = (f: ProfileField) => !limited && audienceAllows(privacy[f], rel);
     // A limited profile still shows the photo when its own audience allows (like a private account).
     const canPhoto = (!rel.blocked || !!rel.blockedByMe) && audienceAllows(privacy.photo, rel);
@@ -162,7 +175,7 @@ export class RichProfileController {
         can('birthday') && b ? { ...b, year: b.showYear || rel.self ? b.year : null } : null,
       location: can('location') ? (user.location ?? null) : null,
       email: can('contact') ? email : null,
-      phone: can('contact') ? phone : null,
+      phone: can('phone') ? phone : null,
       socials: can('socials') ? ((user.socials ?? []) as SocialAccount[]) : [],
       sections: this.sections(user, can),
       title: net || limited ? null : user.title,
@@ -245,7 +258,7 @@ export class RichProfileController {
     });
     return {
       ...profile,
-      privacy: { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) },
+      privacy: profilePrivacyOf(user.profilePrivacy),
       visibility: { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) },
     };
   }
@@ -272,21 +285,17 @@ export class RichProfileController {
       else $set.bio = req.bio;
     }
     if (req.phone !== undefined) {
-      if (network) {
-        const digits = req.phone ? `+${req.phone.replace(/[^\d]/g, '')}` : null;
-        if (digits && !/^\+\d{7,15}$/.test(digits))
-          throw new AppError('VALIDATION_FAILED', 'Use a phone number with country code');
-        netSet.phone = digits;
-      } else $set.phone = req.phone;
+      // Stored in E.164 so Contacts and phone search compare like with like (docs/contacts.md).
+      const e164 = req.phone ? toE164(req.phone, user.country ?? null) : null;
+      if (req.phone && !e164)
+        throw new AppError('VALIDATION_FAILED', 'Use a phone number with country code');
+      if (network) netSet.phone = e164;
+      else $set.phone = e164;
     }
     for (const k of Object.keys(EMPTY_PROFILE_SECTIONS) as (keyof ProfileSections)[])
       if (req[k] !== undefined) $set[`profileSections.${k}`] = req[k];
     if (req.privacy)
-      $set.profilePrivacy = {
-        ...DEFAULT_PROFILE_PRIVACY,
-        ...(user.profilePrivacy ?? {}),
-        ...req.privacy,
-      };
+      $set.profilePrivacy = { ...profilePrivacyOf(user.profilePrivacy), ...req.privacy };
     if (req.visibility) {
       const v = {
         ...DEFAULT_PROFILE_VISIBILITY,
@@ -386,11 +395,23 @@ export class RichProfileController {
 
   private async changed(ctx: TenantContext, network: boolean, fields: string[]) {
     if (network) {
-      const conns = await this.db
-        .for(ctx.tenantId)
-        .network_connections.find({ userId: ctx.userId }, { projection: { otherUserId: 1 } })
-        .toArray();
-      const ids = [ctx.userId, ...conns.map((c) => c.otherUserId)];
+      const t = this.db.for(ctx.tenantId);
+      // Connections and followers: both may see parts of the profile (and its number in Contacts).
+      const [conns, followers] = await Promise.all([
+        t.network_connections
+          .find({ userId: ctx.userId }, { projection: { otherUserId: 1 } })
+          .toArray(),
+        t.network_follows
+          .find({ targetType: 'user', targetId: ctx.userId }, { projection: { followerId: 1 } })
+          .toArray(),
+      ]);
+      const ids = [
+        ...new Set([
+          ctx.userId,
+          ...conns.map((c) => c.otherUserId),
+          ...followers.map((f) => f.followerId),
+        ]),
+      ];
       for (const id of ids)
         this.realtime.toUser(ctx.tenantId, id, 'directory:updated', { userId: ctx.userId });
       await this.network.changed(ids, { scope: 'profile' });

@@ -18,6 +18,7 @@ export const PROFILE_FIELDS = [
   'banner',
   'about',
   'contact',
+  'phone',
   'birthday',
   'location',
   'socials',
@@ -38,7 +39,11 @@ export const PROFILE_FIELD_LABELS: Record<ProfileField, { label: string; hint: s
     label: 'Headline and bio',
     hint: 'What you say about yourself (your mood emoji shows beside your name for everyone)',
   },
-  contact: { label: 'Email and phone', hint: 'How people can reach you' },
+  contact: { label: 'Email', hint: 'Your email address' },
+  phone: {
+    label: 'Phone number',
+    hint: 'Shown on your profile and in other people’s Contacts',
+  },
   birthday: { label: 'Birthday', hint: 'Day and month (the year only if you choose)' },
   location: { label: 'Location', hint: 'City or country' },
   socials: { label: 'Social accounts', hint: 'Instagram, LinkedIn, GitHub and more' },
@@ -59,6 +64,7 @@ export const ProfilePrivacySchema = z.object({
   banner: ProfileAudienceSchema,
   about: ProfileAudienceSchema,
   contact: ProfileAudienceSchema,
+  phone: ProfileAudienceSchema,
   birthday: ProfileAudienceSchema,
   location: ProfileAudienceSchema,
   socials: ProfileAudienceSchema,
@@ -77,6 +83,7 @@ export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacy = {
   banner: 'everyone',
   about: 'everyone',
   contact: 'connections',
+  phone: 'connections',
   birthday: 'connections',
   location: 'everyone',
   socials: 'everyone',
@@ -88,6 +95,21 @@ export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacy = {
   personal: 'connections',
   interests: 'everyone',
 };
+
+/**
+ * Your privacy with defaults filled in. Profiles saved before the phone number had its own
+ * audience keep the one they chose for "Email and phone".
+ */
+export function profilePrivacyOf(
+  stored: Partial<ProfilePrivacy> | null | undefined,
+): ProfilePrivacy {
+  const s = stored ?? {};
+  return {
+    ...DEFAULT_PROFILE_PRIVACY,
+    ...s,
+    phone: s.phone ?? s.contact ?? DEFAULT_PROFILE_PRIVACY.phone,
+  };
+}
 
 /**
  * Who can open your full profile at all. Anyone else sees only your name, and your photo when
