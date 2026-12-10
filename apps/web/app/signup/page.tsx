@@ -8,6 +8,7 @@ export default function SignupPage() {
   return (
     <AuthShell
       wide
+      identity="personal"
       title="Create your free account"
       subtitle="Connect, message and call people in any organization on SampConnect. Share status updates and join communities."
       footer={

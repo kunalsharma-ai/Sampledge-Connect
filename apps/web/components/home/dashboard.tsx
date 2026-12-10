@@ -52,13 +52,15 @@ export function SectionIcon({
   return (
     <span
       className={cn(
-        'grid shrink-0 place-items-center rounded-xl text-white shadow-sm',
+        'sc-icon-anim grid shrink-0 place-items-center rounded-xl text-white shadow-sm',
         size === 'sm' ? 'size-7 rounded-lg' : 'size-9',
       )}
-      style={{ background: sectionGradient(section) }}
+      style={{
+        backgroundImage: `linear-gradient(135deg, ${SECTION_COLORS[section].from}, ${SECTION_COLORS[section].to}, ${SECTION_COLORS[section].from})`,
+      }}
       aria-hidden
     >
-      <Icon className={size === 'sm' ? 'size-3.5' : 'size-4.5'} />
+      <Icon className={cn('sc-icon-anim__glyph', size === 'sm' ? 'size-3.5' : 'size-4.5')} />
     </span>
   );
 }
