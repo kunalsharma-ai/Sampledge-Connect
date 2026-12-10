@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Moon, Pencil, RotateCcw, ShieldCheck, X } from 'lucide-react';
+import { Check, ChevronDown, Moon, Pencil, RotateCcw, ShieldCheck, X } from 'lucide-react';
 import {
   AVAILABILITIES,
   PRESENCE_AUDIENCES,
@@ -20,6 +20,7 @@ import {
   DialogContent,
   Field,
   Input,
+  Tooltip,
   cn,
   useToast,
 } from '@sampledge/ui';
@@ -101,11 +102,14 @@ export function StatusMenu({
   userAvatar,
   expanded,
   onOpenSettings,
+  onOpenProfile,
 }: {
   userName: string;
   userAvatar?: string | null;
   expanded: boolean;
   onOpenSettings: () => void;
+  /** Your photo and name open your full profile (where you edit it). */
+  onOpenProfile?: () => void;
 }) {
   const { status, dnd, schedule, setStatus } = useMyStatus();
   const { openProfile } = useProfileViewer();
@@ -114,6 +118,7 @@ export function StatusMenu({
   const live = usePresence(me);
   const line = usePresenceLine(me);
   const [open, setOpen] = React.useState(false);
+  const openMine = () => (onOpenProfile ? onOpenProfile() : openProfile(me));
   const [editing, setEditing] = React.useState(false);
   const [duration, setDuration] = React.useState<Duration>('never');
   const ref = React.useRef<HTMLDivElement>(null);
@@ -139,40 +144,75 @@ export function StatusMenu({
 
   return (
     <div ref={ref} className="relative min-w-0 flex-1">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        // Expanded, the visible name and status are the accessible name.
-        aria-label={
-          expanded ? undefined : `Your status: ${label}${status.text ? `, ${status.text}` : ''}`
-        }
-        aria-haspopup="menu"
-        data-testid="status-button"
+      <div
         className={cn(
-          'flex w-full min-w-0 items-center gap-3 rounded-md text-left hover:bg-surface-raised',
-          expanded ? 'px-1.5 py-1' : 'justify-center p-0.5',
+          'group flex w-full min-w-0 items-center rounded-md',
+          expanded ? 'gap-2.5 px-1.5 py-1 hover:bg-surface-raised' : 'justify-center p-0.5',
         )}
       >
-        <Avatar
-          name={userName}
-          src={userAvatar}
-          size="sm"
-          presence={dot}
-          presenceLabel={status.availability === 'offline' ? 'Appear offline' : label}
-        />
+        <span className="relative shrink-0">
+          <Tooltip content="View your profile">
+            <button
+              type="button"
+              onClick={openMine}
+              data-testid="my-avatar-button"
+              className="block rounded-full transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <span aria-hidden>
+                <Avatar
+                  name={userName}
+                  src={userAvatar}
+                  size="sm"
+                  presence={dot}
+                  presenceLabel={status.availability === 'offline' ? 'Appear offline' : label}
+                />
+              </span>
+              <span className="sr-only">View your profile</span>
+            </button>
+          </Tooltip>
+          {!expanded ? (
+            <button
+              type="button"
+              onClick={() => setOpen((o) => !o)}
+              aria-expanded={open}
+              aria-haspopup="menu"
+              aria-label={`Your status: ${label}${status.text ? `, ${status.text}` : ''}. Change it`}
+              data-testid="status-button"
+              className="absolute -bottom-0.5 -right-0.5 size-4 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            />
+          ) : null}
+        </span>
         {expanded ? (
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-label text-text">{userName}</span>
-            <span className="block truncate text-meta text-text-subtle">
-              {custom
-                ? `${status.emoji ?? ''} ${status.text ?? ''}`.trim()
-                : status.availability === 'offline'
-                  ? 'Appear offline'
-                  : label}
-            </span>
+            <button
+              type="button"
+              onClick={openMine}
+              data-testid="my-name-button"
+              className="block max-w-full truncate text-left text-label text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              {userName}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen((o) => !o)}
+              aria-expanded={open}
+              aria-haspopup="menu"
+              data-testid="status-button"
+              className="flex max-w-full items-center gap-1 rounded-sm text-left text-meta text-text-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <span className="truncate">
+                {custom
+                  ? `${status.emoji ?? ''} ${status.text ?? ''}`.trim()
+                  : status.availability === 'offline'
+                    ? 'Appear offline'
+                    : label}
+              </span>
+              <ChevronDown className="size-3 shrink-0" aria-hidden />
+              <span className="sr-only">, change your status</span>
+            </button>
           </span>
         ) : null}
-      </button>
+      </div>
       <AnimatePresence>
         {open ? (
           <motion.div
@@ -189,7 +229,7 @@ export function StatusMenu({
               data-testid="open-my-profile"
               onClick={() => {
                 setOpen(false);
-                openProfile(me);
+                openMine();
               }}
               className="mb-1 flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-surface-raised"
             >

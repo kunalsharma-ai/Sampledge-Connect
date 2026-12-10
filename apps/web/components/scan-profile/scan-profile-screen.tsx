@@ -120,7 +120,14 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Something w
  * Design studio, Share (every channel does its real action), Scan (camera, gallery, saved
  * cards), Insights and Privacy. Works in a workspace and in SampConnect Network.
  */
-export function ScanProfileScreen({ onMessage }: { onMessage?: (userId: string) => void }) {
+export function ScanProfileScreen({
+  onMessage,
+  embedded,
+}: {
+  onMessage?: (userId: string) => void;
+  /** Inside your profile (its Scan Profile tab): no page scroller of its own, card look. */
+  embedded?: boolean;
+}) {
   const [tab, setTab] = React.useState<Tab>('code');
   const { data: card, error, update, newLink, logShare } = useMyCard();
   const [range, setRange] = React.useState<InsightRange>('30d');
@@ -141,7 +148,7 @@ export function ScanProfileScreen({ onMessage }: { onMessage?: (userId: string) 
 
   if (!card)
     return (
-      <div className="flex h-full flex-col gap-4 p-6">
+      <div className={cn('flex flex-col gap-4 p-6', !embedded && 'h-full')}>
         {error ? (
           <StateView state="error" title="Couldn't load your Scan Profile" description={error} />
         ) : (
@@ -154,7 +161,15 @@ export function ScanProfileScreen({ onMessage }: { onMessage?: (userId: string) 
     );
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+    <div
+      className={cn(
+        'flex flex-col',
+        embedded
+          ? 'overflow-hidden rounded-3xl border border-border bg-surface shadow-sm'
+          : 'h-full min-h-0 overflow-y-auto',
+      )}
+      data-testid="scan-profile-screen"
+    >
       <header className="relative isolate overflow-hidden border-b border-border px-6 pb-4 pt-7">
         <ScanStage colors={card.settings.design.canvas.colors} />
         <div className="flex flex-wrap items-end justify-between gap-3">

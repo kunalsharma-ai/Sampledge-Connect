@@ -72,7 +72,8 @@ export { bannerGradient } from './profile-cover';
 
 const DEGREE_LABEL = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
 
-type Tab = 'overview' | 'posts' | 'links' | 'achievements';
+export type ProfileTab = 'overview' | 'posts' | 'links' | 'achievements' | 'qr';
+type Tab = ProfileTab;
 
 const rise = {
   hidden: { opacity: 0, y: 16 },
@@ -102,8 +103,14 @@ export function ProfilePage({
   actions,
   onUnblock,
   compact,
+  scanProfile,
+  initialTab,
 }: {
   profile: RichProfile | null;
+  /** Your own profile: your Scan Profile (QR code, studio, sharing, insights) as a tab. */
+  scanProfile?: React.ReactNode;
+  /** Open on this tab (e.g. 'qr' from a Share link). */
+  initialTab?: ProfileTab;
   /** The counts open the followers / following / connections lists. */
   onOpenList?: (kind: ProfilePeopleKind) => void;
   onEdit?: (tab?: StrengthTab) => void;
@@ -145,6 +152,8 @@ export function ProfilePage({
           actions={actions}
           onUnblock={onUnblock}
           compact={compact}
+          scanProfile={scanProfile}
+          initialTab={initialTab}
         />
       )}
     </NetworkBits>
@@ -164,8 +173,12 @@ function ProfileBody({
   actions,
   onUnblock,
   compact,
+  scanProfile,
+  initialTab,
 }: {
   p: RichProfile;
+  scanProfile?: React.ReactNode;
+  initialTab?: ProfileTab;
   onOpenList?: (kind: ProfilePeopleKind) => void;
   net: NetworkInfo | null;
   onEdit?: (tab?: StrengthTab) => void;
@@ -181,7 +194,18 @@ function ProfileBody({
   const { toast } = useToast();
   const [celebrating, setCelebrating] = React.useState(false);
   const [viewing, setViewing] = React.useState<'cover' | 'photo' | null>(null);
-  const [tab, setTab] = React.useState<Tab>('overview');
+  const qr = p.isSelf && !!scanProfile;
+  const [tab, setTab] = React.useState<Tab>(
+    initialTab === 'qr' && !qr ? 'overview' : (initialTab ?? 'overview'),
+  );
+  React.useEffect(() => {
+    if (initialTab) setTab(initialTab === 'qr' && !qr ? 'overview' : initialTab);
+  }, [initialTab, qr]);
+  const tabsRef = React.useRef<HTMLElement>(null);
+  const showQr = () => {
+    setTab('qr');
+    tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const banner = avatarUrl(p.bannerUrl);
   const photo = avatarUrl(p.avatarUrl);
   const days = p.birthday ? daysUntilBirthday(p.birthday) : null;
@@ -199,6 +223,7 @@ function ProfileBody({
     ...(showPosts ? [{ id: 'posts' as const, label: 'Posts', icon: <LayoutGrid /> }] : []),
     { id: 'links', label: 'Contact & links', icon: <Link2 /> },
     { id: 'achievements', label: 'Achievements', icon: <Trophy /> },
+    ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
   ];
 
   const facts: { icon: React.ReactNode; text: React.ReactNode; key: string }[] = [];
@@ -363,8 +388,12 @@ function ProfileBody({
                   <Pencil /> Edit profile
                 </Button>
               ) : null}
-              {p.isSelf && onShareProfile ? (
-                <Button variant="secondary" onClick={onShareProfile} data-testid="profile-share-qr">
+              {p.isSelf && (qr || onShareProfile) ? (
+                <Button
+                  variant="secondary"
+                  onClick={qr ? showQr : onShareProfile}
+                  data-testid="profile-share-qr"
+                >
                   <QrCode /> Share profile
                 </Button>
               ) : !p.isSelf && p.handle && !p.limited ? (
@@ -516,7 +545,8 @@ function ProfileBody({
 
         {!p.limited ? (
           <nav
-            className="relative flex gap-1 overflow-x-auto border-t border-border px-3 sm:px-6"
+            ref={tabsRef}
+            className="relative flex scroll-mt-4 gap-1 overflow-x-auto border-t border-border px-3 sm:px-6"
             role="tablist"
             aria-label="Profile sections"
           >
@@ -598,6 +628,8 @@ function ProfileBody({
               </div>
             ) : tab === 'posts' ? (
               <ProfilePostsSection userId={p.userId} />
+            ) : tab === 'qr' && qr ? (
+              <div data-testid="profile-scan-profile">{scanProfile}</div>
             ) : tab === 'links' ? (
               <div className="grid gap-4 lg:grid-cols-2">
                 <SocialCard p={p} />

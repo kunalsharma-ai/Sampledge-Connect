@@ -84,7 +84,7 @@ export function PeopleScreen({
             { id: 'connections', label: 'Connections' },
             { id: 'follows', label: 'Followers' },
             { id: 'invite', label: 'Invite' },
-            { id: 'profile', label: 'My profile' },
+            { id: 'profile', label: 'Connect ID & discovery' },
             { id: 'blocked', label: 'Blocked' },
           ]}
         />

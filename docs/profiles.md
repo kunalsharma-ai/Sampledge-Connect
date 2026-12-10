@@ -18,16 +18,23 @@ Beyond the basics, a profile holds everything the big social apps ask for:
 
 ## Opening a profile
 
-- Web: click anyone's photo or name in a chat, the chat header, the member list or any People
-  row. Your own profile is **My profile** in the side bar, your name at the bottom of the side
-  bar, or your photo on Home.
-- Phone: tap a person; your own profile opens from your photo (or cover) on the Profile tab.
+There is no separate "My profile" menu item (Kunal, 2026-12-10): profiles open from photos and
+names, like WhatsApp, Instagram, Facebook and X.
+
+- Web: click anyone's photo or name in a chat, the chat header, the member list, a People row,
+  a post or comment, or the status viewer. Your own profile opens from your photo or name at the
+  bottom of the side bar (the status line under your name changes your availability), your photo
+  on Home, or any of your own posts. Narrow screens: More → your name.
+- Phone: tap a person, a post author or the name in the status viewer; your own profile opens
+  from your photo or cover on the Profile tab and from the top of More.
 
 The profile page (web `components/profile/profile-page.tsx`, phone `RichProfileView`) shows the
 cover, the photo with a status ring when they have statuses (tap to watch them; otherwise the
 photo opens full size), name, handle, badges, headline, bio (Show more), facts, counts, actions
 (Message, voice call, video call, share), social accounts, and tabs for Overview, Posts,
-Contact & links and Achievements. Your own adds a profile-strength card with what is missing.
+Contact & links and Achievements. Your own adds a profile-strength card with what is missing and
+your Scan Profile (web: a **Scan Profile** tab with every Scan Profile feature; phone: a QR card
+with Share, Design, Scan a code and Insights).
 
 ## Cover photo
 

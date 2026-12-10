@@ -8,7 +8,7 @@ import type { CallMedia, ProfileEditTab, ProfilePeopleKind } from '@sampledge/co
 import { PeopleListDialog } from './people-list';
 import { useCoverFlow } from './cover-editor';
 import { ProfileEditor } from './profile-editor';
-import { ProfilePage } from './profile-page';
+import { ProfilePage, type ProfileTab } from './profile-page';
 import { useProfileSafety } from './profile-safety';
 
 interface Viewer {
@@ -18,6 +18,8 @@ interface Viewer {
   editProfile(tab?: ProfileEditTab): void;
   /** Someone's followers, following or connections (a sheet over any screen). */
   openPeopleList(userId: string, kind: ProfilePeopleKind): void;
+  /** false outside a ProfileViewerProvider (the calls above do nothing there). */
+  available: boolean;
 }
 
 const Ctx = React.createContext<Viewer | null>(null);
@@ -29,6 +31,7 @@ export function useProfileViewer(): Viewer {
       openProfile: () => undefined,
       editProfile: () => undefined,
       openPeopleList: () => undefined,
+      available: false,
     }
   );
 }
@@ -42,6 +45,10 @@ interface ProfileHandlers {
   onOpenStatus?: (userId: string) => void;
   /** Your own profile's Share button: open Scan Profile. */
   onShareProfile?: () => void;
+  /** Your own photo or name anywhere: open your full profile screen (where you edit it). */
+  onOpenMine?: () => void;
+  /** Your user id, to tell your own photo from others'. */
+  selfId?: string;
 }
 const HandlersCtx = React.createContext<ProfileHandlers>({});
 
@@ -51,6 +58,8 @@ export function ProfileViewerProvider({
   onCall,
   onOpenStatus,
   onShareProfile,
+  onOpenMine,
+  selfId,
 }: {
   children: React.ReactNode;
 } & ProfileHandlers) {
@@ -58,11 +67,18 @@ export function ProfileViewerProvider({
   const [edit, setEdit] = React.useState<{ tab: Parameters<Viewer['editProfile']>[0] } | null>(
     null,
   );
+  const mine = React.useRef({ selfId, onOpenMine });
+  mine.current = { selfId, onOpenMine };
   const value = React.useMemo<Viewer>(
     () => ({
-      openProfile: (id) => setUserId(id),
+      openProfile: (id) => {
+        const m = mine.current;
+        if (id === m.selfId && m.onOpenMine) m.onOpenMine();
+        else setUserId(id);
+      },
       editProfile: (tab) => setEdit({ tab }),
       openPeopleList: (id, kind) => setList({ userId: id, kind }),
+      available: true,
     }),
     [],
   );
@@ -170,7 +186,14 @@ function ProfileSheet({
 }
 
 /** Your own profile as a full screen (the "My profile" section). */
-export function MyProfileScreen() {
+export function MyProfileScreen({
+  scanProfile,
+  initialTab,
+}: {
+  /** Your Scan Profile, shown as a tab of your profile. */
+  scanProfile?: React.ReactNode;
+  initialTab?: ProfileTab;
+} = {}) {
   const me = useMyProfile();
   const { editProfile, openPeopleList } = useProfileViewer();
   const { onOpenStatus, onShareProfile } = React.useContext(HandlersCtx);
@@ -185,6 +208,8 @@ export function MyProfileScreen() {
         onOpenStatus={onOpenStatus ? () => onOpenStatus(session!.user.userId) : undefined}
         onShareProfile={onShareProfile}
         onOpenList={(kind) => openPeopleList(session!.user.userId, kind)}
+        scanProfile={scanProfile}
+        initialTab={initialTab}
       />
       {cover.element}
     </div>

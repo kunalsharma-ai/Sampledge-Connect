@@ -312,19 +312,32 @@ export default function StatusViewer() {
         ))}
       </View>
       <View style={styles.head}>
-        <StatusRing statuses={[s]} size={34} badge={false}>
-          <Avatar name={s.author.displayName} uri={s.author.avatarUrl} size={34} />
-        </StatusRing>
-        <View style={{ flex: 1 }}>
-          <Text variant="bodyStrong" style={styles.white} numberOfLines={1}>
-            {mine ? 'My status' : s.author.displayName}
-          </Text>
-          <Text variant="meta" style={styles.dim} numberOfLines={1}>
-            {s.private ? '🔒 ' : ''}
-            {audienceWords(s)} · {timeLeft(s.expiresAt, now)}
-            {s.editedAt ? ' · edited' : ''}
-          </Text>
-        </View>
+        <Pressable
+          onPress={() =>
+            router.replace({
+              pathname: mine ? '/person/[id]' : '/network/person/[id]',
+              params: { id: s.author.userId },
+            })
+          }
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${s.author.displayName}’s profile`}
+          testID="status-author"
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}
+        >
+          <StatusRing statuses={[s]} size={34} badge={false}>
+            <Avatar name={s.author.displayName} uri={s.author.avatarUrl} size={34} />
+          </StatusRing>
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong" style={styles.white} numberOfLines={1}>
+              {mine ? 'My status' : s.author.displayName}
+            </Text>
+            <Text variant="meta" style={styles.dim} numberOfLines={1}>
+              {s.private ? '🔒 ' : ''}
+              {audienceWords(s)} · {timeLeft(s.expiresAt, now)}
+              {s.editedAt ? ' · edited' : ''}
+            </Text>
+          </View>
+        </Pressable>
         {localStatus ? <QueuedTag /> : <RingChip tone={tone} />}
         <Pressable
           onPress={() => setManual(!manual)}

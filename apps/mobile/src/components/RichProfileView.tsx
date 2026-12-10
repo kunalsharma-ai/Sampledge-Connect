@@ -131,6 +131,7 @@ export function RichProfileView({
   statuses,
   onOpenStatus,
   actions,
+  onScanProfile,
 }: {
   p: RichProfile;
   onEdit?: (tab?: ProfileEditTab) => void;
@@ -144,6 +145,8 @@ export function RichProfileView({
   onOpenStatus?: () => void;
   /** Extra buttons (Connect, Follow) under the name. */
   actions?: ReactNode;
+  /** Your own profile: your Scan Profile (QR code) lives here, not in a menu. */
+  onScanProfile?: (to: 'code' | 'share' | 'design' | 'scan' | 'insights') => void;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -462,6 +465,72 @@ export function RichProfileView({
         </View>
       </Animated.View>
 
+      {p.isSelf && onScanProfile ? (
+        <Animated.View entering={FadeInDown.delay(60).duration(350)} testID="profile-scan-card">
+          <Pressable
+            onPress={() => onScanProfile('code')}
+            accessibilityRole="button"
+            accessibilityLabel="Your Scan Profile: show your QR code"
+            style={({ pressed }) => [
+              styles.scanCard,
+              { transform: [{ scale: pressed ? 0.98 : 1 }] },
+            ]}
+          >
+            <LinearGradient
+              colors={['#0B1530', '#1D2F6F', '#12825C']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.scanQr}>
+              <Ionicons name="qr-code" size={44} color="#0B1530" />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="overline" style={{ color: '#F5B83D' }}>
+                SCAN PROFILE
+              </Text>
+              <Text variant="bodyStrong" style={{ color: '#fff' }}>
+                Your QR code
+              </Text>
+              <Text variant="meta" style={{ color: alpha('#ffffff', 0.75) }}>
+                One scan and people have your profile, contacts and links.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="#fff" />
+          </Pressable>
+          <View style={styles.scanRow}>
+            {(
+              [
+                ['share-social-outline', 'Share', 'share'],
+                ['color-palette-outline', 'Design', 'design'],
+                ['scan-outline', 'Scan a code', 'scan'],
+                ['stats-chart-outline', 'Insights', 'insights'],
+              ] as const
+            ).map(([icon, label, to]) => (
+              <Pressable
+                key={to}
+                onPress={() => onScanProfile(to)}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                style={({ pressed }) => [
+                  styles.scanChip,
+                  {
+                    backgroundColor: c.surfaceRaised,
+                    borderColor: c.border,
+                    opacity: pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
+                <Ionicons name={icon} size={18} color={c.accent} />
+                <Text variant="meta" numberOfLines={1}>
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </Animated.View>
+      ) : null}
+
       {strength && strength.score < 100 ? (
         <Animated.View
           entering={FadeInDown.delay(80).duration(350)}
@@ -629,6 +698,31 @@ const styles = StyleSheet.create({
   facts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4, marginTop: space.sm },
   fact: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   stats: { flexDirection: 'row', gap: 6, marginTop: space.md },
+  scanCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.md,
+    borderRadius: 22,
+    overflow: 'hidden',
+  },
+  scanQr: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanRow: { flexDirection: 'row', gap: space.xs, marginTop: space.sm },
+  scanChip: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: space.sm,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   stat: {
     flex: 1,
     alignItems: 'center',

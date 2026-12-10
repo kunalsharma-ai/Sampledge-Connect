@@ -147,7 +147,14 @@ export default function Person() {
                 self || (rich.handle && !rich.isConnection) ? undefined : () => void message()
               }
               onCall={self ? undefined : (media) => void call(media)}
-              onShare={self ? () => router.push('/scan-profile') : undefined}
+              onScanProfile={
+                self
+                  ? (to) =>
+                      to === 'scan'
+                        ? router.push('/scan-profile/scan')
+                        : router.push({ pathname: '/scan-profile', params: { tab: to } })
+                  : undefined
+              }
               statuses={
                 statusFeed.feed
                   ? self

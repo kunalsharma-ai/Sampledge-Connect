@@ -2,8 +2,9 @@
 
 Every person, in a work account and in a personal (SampConnect Network) account, has a QR
 profile card: a QR code that opens a public profile page, a design studio for the code, sharing to
-every common app, an in-app scanner, insights, and privacy controls. Web: sidebar → **Scan
-Profile**. Phone: **More → Your QR profile**.
+every common app, an in-app scanner, insights, and privacy controls. It lives inside your
+profile, not as its own menu item: web → your profile → **Scan Profile** tab (or **Share
+profile**); phone → your profile → the **Your QR code** card.
 
 ## My code screen
 

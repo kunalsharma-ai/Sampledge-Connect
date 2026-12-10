@@ -35,6 +35,7 @@ import { PostThumb } from './media';
 import { ProfilePostsGrid } from './profile-posts';
 import { ReelsPlayer } from './reels';
 import { PostCard, type PostCardHandlers } from './post-card';
+import { useProfileViewer } from '../profile/profile-viewer';
 
 /** Work space: posts belong to the linked SampConnect Network profile; offer to join first. */
 export function PostsGate({
@@ -111,17 +112,21 @@ export function usePostsUi({ openPostId, onPostOpened }: OpenPostProps = {}) {
   const [studio, setStudio] = React.useState<StudioSeed | null>(null);
   const [person, setPerson] = React.useState<string | null>(null);
   const [tag, setTag] = React.useState<string | null>(null);
+  // A tap on someone's photo or name opens their full profile (posts are a tab there), like
+  // Instagram, Facebook and X. Without the profile viewer it falls back to their posts.
+  const viewer = useProfileViewer();
+  const openProfile = viewer.available ? viewer.openProfile : setPerson;
   const handlers: PostCardHandlers = React.useMemo(
     () => ({
       onEdit: (p) => setStudio({ edit: p }),
       onQuote: (p) => setStudio({ quote: p }),
-      onPerson: (id) => setPerson(id),
+      onPerson: (id) => openProfile(id),
       onTag: (t) => {
         setPerson(null);
         setTag(t);
       },
     }),
-    [],
+    [openProfile],
   );
   const dialogs = (
     <>

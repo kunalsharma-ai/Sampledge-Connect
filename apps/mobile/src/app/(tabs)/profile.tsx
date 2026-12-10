@@ -111,11 +111,15 @@ export default function ProfileTab() {
   ];
 
   const settings: { icon: IconName; title: string; href: Href }[] = [
-    {
-      icon: 'person-circle-outline',
-      title: 'Edit profile',
-      href: network ? '/network/profile' : '/settings/profile',
-    },
+    ...(network
+      ? [
+          {
+            icon: 'at-outline' as IconName,
+            title: 'Connect ID and discovery',
+            href: '/network/profile' as Href,
+          },
+        ]
+      : []),
     { icon: 'color-palette-outline', title: 'Appearance and theme', href: '/settings/appearance' },
     { icon: 'chatbubbles-outline', title: 'Chat theme', href: '/settings/chat-theme' },
     { icon: 'notifications-outline', title: 'Notifications', href: '/settings/notifications' },
@@ -276,7 +280,7 @@ export default function ProfileTab() {
         ) : null}
         <View style={styles.buttons}>
           <PressableScale
-            onPress={() => router.push(network ? '/network/profile' : '/settings/profile')}
+            onPress={() => router.push('/profile/edit')}
             haptic
             accessibilityRole="button"
             style={[styles.btn, { backgroundColor: c.accent }]}
