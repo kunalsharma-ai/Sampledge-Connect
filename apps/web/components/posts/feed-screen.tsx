@@ -35,6 +35,8 @@ import { PostThumb } from './media';
 import { ProfilePostsGrid } from './profile-posts';
 import { ReelsPlayer } from './reels';
 import { PostCard, type PostCardHandlers } from './post-card';
+import { useProfileViewer } from '../profile/profile-viewer';
+import { SectionIcon } from '../section/section-identity';
 
 /** Work space: posts belong to the linked SampConnect Network profile; offer to join first. */
 export function PostsGate({
@@ -54,9 +56,7 @@ export function PostsGate({
   return (
     <main className="flex min-w-0 flex-1 items-center justify-center overflow-y-auto p-6">
       <div className="w-full max-w-lg rounded-3xl border border-border bg-surface p-8 text-center shadow-lg">
-        <span className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-accent to-accent2 text-accent-fg shadow-md">
-          <Newspaper className="size-7" aria-hidden />
-        </span>
+        <SectionIcon section="feed" icon={Newspaper} size={56} className="mx-auto mb-4" />
         <h1 className="font-display text-h3 text-text">{title}</h1>
         {!link.data ? (
           <p className="mt-2 text-body text-text-subtle">
@@ -111,17 +111,21 @@ export function usePostsUi({ openPostId, onPostOpened }: OpenPostProps = {}) {
   const [studio, setStudio] = React.useState<StudioSeed | null>(null);
   const [person, setPerson] = React.useState<string | null>(null);
   const [tag, setTag] = React.useState<string | null>(null);
+  // A tap on someone's photo or name opens their full profile (posts are a tab there), like
+  // Instagram, Facebook and X. Without the profile viewer it falls back to their posts.
+  const viewer = useProfileViewer();
+  const openProfile = viewer.available ? viewer.openProfile : setPerson;
   const handlers: PostCardHandlers = React.useMemo(
     () => ({
       onEdit: (p) => setStudio({ edit: p }),
       onQuote: (p) => setStudio({ quote: p }),
-      onPerson: (id) => setPerson(id),
+      onPerson: (id) => openProfile(id),
       onTag: (t) => {
         setPerson(null);
         setTag(t);
       },
     }),
-    [],
+    [openProfile],
   );
   const dialogs = (
     <>
@@ -207,7 +211,12 @@ function Feed(open: OpenPostProps) {
 
   return (
     <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <ScreenHeader title="Feed" subtitle="Posts, reels and articles from people you follow">
+      <ScreenHeader
+        section="feed"
+        icon={Newspaper}
+        title="Feed"
+        subtitle="Posts, reels and articles from people you follow"
+      >
         <Button onClick={() => ui.setStudio({})}>
           <PenSquare className="size-4" /> Create
         </Button>

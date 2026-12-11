@@ -12,6 +12,7 @@ import {
 } from '@sampledge/contracts';
 import { STATUS_FONT_FACES } from '@sampledge/design-tokens';
 import * as DocumentPicker from 'expo-document-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -25,7 +26,7 @@ import { Screen } from '../../../components/Screen';
 import { RingChip, statusFontStyle } from '../../../components/StatusRing';
 import { Text } from '../../../components/Text';
 import { useVoiceRecorder } from '../../../components/VoiceRecorder';
-import { keepPickedFile } from '../../../lib/localFiles';
+import { keepPickedFile, localFileSize } from '../../../lib/localFiles';
 import { AUDIENCE_LABEL, STATUS_GRADIENT } from '../../../lib/network';
 import { useWorkspace } from '../../../state/AppProvider';
 import { useNet } from '../../../state/useNetwork';
@@ -115,9 +116,14 @@ export default function NewStatus() {
       mediaTypes: [k === 'image' ? 'images' : 'videos'],
       quality: 0.85,
       videoMaxDuration: MAX_STATUS_MEDIA_MS / 1000,
+      // iPhone videos are often HEVC, which Android phones and browsers may not play: ask iOS
+      // for the most compatible version (H.264) so everyone can watch it.
+      preferredAssetRepresentationMode:
+        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     });
-    const a = r.canceled ? null : r.assets[0];
-    if (!a) return;
+    const picked = r.canceled ? null : r.assets[0];
+    if (!picked) return;
+    const a = k === 'image' ? await shrinkStatusPhoto(picked) : picked;
     const mimeType = a.mimeType ?? (k === 'image' ? 'image/jpeg' : 'video/mp4');
     const fileName = a.fileName ?? `status.${mimeType.split('/')[1] ?? 'bin'}`;
     const sizeBytes = a.fileSize ?? 0;
@@ -709,3 +715,37 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   note: { flexDirection: 'row', gap: 6, alignItems: 'center' },
 });
+
+/**
+ * A camera photo (12+ megapixels, several MB) is sized for phone screens before it uploads:
+ * long side up to 2560 px, high-quality JPEG. Statuses then open fast for everyone and still
+ * look sharp. GIFs and photos already that small are sent as they are.
+ */
+async function shrinkStatusPhoto(
+  a: ImagePicker.ImagePickerAsset,
+): Promise<ImagePicker.ImagePickerAsset> {
+  const max = 2560;
+  if (a.mimeType === 'image/gif' || !a.width || !a.height) return a;
+  if (Math.max(a.width, a.height) <= max && (a.fileSize ?? 0) <= 1_500_000) return a;
+  try {
+    const k = Math.min(1, max / Math.max(a.width, a.height));
+    const ctx = ImageManipulator.manipulate(a.uri);
+    ctx.resize({ width: Math.round(a.width * k), height: Math.round(a.height * k) });
+    const img = await ctx.renderAsync();
+    const out = await img.saveAsync({ compress: 0.85, format: SaveFormat.JPEG });
+    // The upload must declare the exact size of the new file.
+    const size = await localFileSize(out.uri);
+    if (!size) return a;
+    return {
+      ...a,
+      uri: out.uri,
+      width: out.width,
+      height: out.height,
+      mimeType: 'image/jpeg',
+      fileName: (a.fileName ?? 'status').replace(/\.[^.]+$/, '') + '.jpg',
+      fileSize: size,
+    };
+  } catch {
+    return a;
+  }
+}

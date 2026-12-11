@@ -9,6 +9,15 @@ import {
   type Participant,
 } from 'livekit-client';
 import {
+  CALL_ATTR_HOLD,
+  CALL_ATTR_LOCAL_REC,
+  CALL_DTMF_TOPIC,
+  CALL_REACTIONS_TOPIC,
+  CallDtmfPacketSchema,
+  CallReactionPacketSchema,
+  encodeCallPacket,
+  readCallPacket,
+  type CallModerationAction,
   JITSI_PRESENCE_EVERY_SECONDS,
   explainCallConnectFailure,
   type Call,
@@ -23,6 +32,15 @@ import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
 import { deviceOptions } from './call-devices';
 import { CallSoundsProvider } from './call-sounds';
+import { playDtmf, startLocalRecording, type LocalRecorder } from './call-extras';
+
+/** A reaction or keypad press someone sent in the call, shown for a few seconds. */
+export interface CallBurst {
+  id: number;
+  identity: string;
+  kind: 'reaction' | 'dtmf';
+  value: string;
+}
 
 /** The call this tab is in: the server's record plus the live SFU room. */
 export interface CurrentCall {
@@ -34,6 +52,16 @@ export interface CurrentCall {
   version: number;
   minimized: boolean;
   error: string | null;
+  /** This person put the call on hold (their mic is off and they hear nobody). */
+  onHold: boolean;
+  /** A recording running on this device, if any. */
+  localRec: { kind: 'audio' | 'screen'; startedAt: number } | null;
+  /** The last recording made on this device in this call, to save again. */
+  localFile: { name: string; url: string; size: number } | null;
+  /** Reactions and keypad presses from the last few seconds. */
+  bursts: CallBurst[];
+  /** Someone else just switched the call to voice or video (shown until dismissed). */
+  mediaNotice: CallMedia | null;
 }
 
 /**
@@ -69,6 +97,7 @@ interface CallsContextValue {
   leave(): Promise<void>;
   endForAll(): Promise<void>;
   setMinimized(m: boolean): void;
+  clearMediaNotice(): void;
   toggleMic(): Promise<void>;
   toggleCamera(): Promise<void>;
   toggleScreenShare(): Promise<void>;
@@ -79,6 +108,20 @@ interface CallsContextValue {
   decideGuest(guestId: string, allow: boolean): Promise<void>;
   /** Live captions: one clip of my own speech, transcribed by the organization's server. */
   transcribeCaption(clip: Blob): Promise<string>;
+  /** Switch the call between voice and video for everyone (each person turns on their camera). */
+  switchMedia(media: CallMedia): Promise<void>;
+  /** Ring more people into the call. */
+  invite(userIds: string[]): Promise<boolean>;
+  /** Mute someone's microphone or take them out of the call (caller and moderators). */
+  moderate(userId: string, action: CallModerationAction): Promise<void>;
+  /** Put the call on hold for me (mic off, I hear nobody, others see "On hold"), or resume. */
+  toggleHold(): Promise<void>;
+  /** A keypad key: plays its tone here and for everyone in the call. */
+  sendDtmf(key: string): void;
+  sendReaction(emoji: string): void;
+  /** Record on this device: the call's sound, or a screen plus the sound. */
+  startLocalRecording(kind: 'audio' | 'screen'): Promise<void>;
+  stopLocalRecording(): void;
 }
 
 const CallsContext = React.createContext<CallsContextValue | null>(null);
@@ -184,7 +227,22 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     setCurrent((c) => (c ? { ...c, ...patch, version: c.version + 1 } : c));
   }, []);
 
+  const localRecRef = React.useRef<LocalRecorder | null>(null);
+  const burstId = React.useRef(0);
+  const addBurst = React.useCallback((identity: string, kind: CallBurst['kind'], value: string) => {
+    const id = ++burstId.current;
+    setCurrent((c) =>
+      c ? { ...c, bursts: [...c.bursts.slice(-11), { id, identity, kind, value }] } : c,
+    );
+    setTimeout(
+      () => setCurrent((c) => (c ? { ...c, bursts: c.bursts.filter((b) => b.id !== id) } : c)),
+      kind === 'reaction' ? 4200 : 2500,
+    );
+  }, []);
+
   const disconnectRoom = React.useCallback(async () => {
+    localRecRef.current?.stop();
+    localRecRef.current = null;
     const c = currentRef.current;
     currentRef.current = null;
     setCurrent(null);
@@ -227,6 +285,11 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         version: 0,
         minimized: false,
         error: null,
+        onHold: false,
+        localRec: null,
+        localFile: null,
+        bursts: [],
+        mediaNotice: null,
       };
       currentRef.current = next;
       setCurrent(next);
@@ -252,8 +315,22 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       });
       room.on(RoomEvent.Disconnected, () => {
         if (currentRef.current?.room === room) {
+          localRecRef.current?.stop();
           currentRef.current = null;
           setCurrent(null);
+        }
+      });
+      // Reactions and keypad presses from the others.
+      room.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
+        if (!participant) return;
+        if (topic === CALL_REACTIONS_TOPIC) {
+          const r = readCallPacket(CallReactionPacketSchema, payload);
+          if (r) addBurst(participant.identity, 'reaction', r.emoji);
+        } else if (topic === CALL_DTMF_TOPIC) {
+          const d = readCallPacket(CallDtmfPacketSchema, payload);
+          if (!d) return;
+          if (!currentRef.current?.onHold) playDtmf(d.key, 0.08);
+          addBurst(participant.identity, 'dtmf', d.key);
         }
       });
       try {
@@ -279,7 +356,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       }
       bump();
     },
-    [bump, disconnectRoom, req],
+    [bump, disconnectRoom, req, addBurst],
   );
 
   const start = React.useCallback(
@@ -294,7 +371,8 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
           },
         );
         upsertLive(res.call);
-        await connectTo(res, media === 'video');
+        // A voice call never turns the camera on (joining a live call keeps its kind).
+        await connectTo(res, media === 'video' && res.call.media === 'video');
       } catch (e) {
         setError(messageOf(e));
       }
@@ -309,7 +387,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await req<CallJoinResponse>('POST', `/v1/calls/${callId}/join`);
         upsertLive(res.call);
-        await connectTo(res, opts.video ?? res.call.media === 'video');
+        await connectTo(res, res.call.media === 'video' && (opts.video ?? true));
       } catch (e) {
         setError(messageOf(e));
       }
@@ -368,7 +446,19 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         upsertLive(e.call);
         if (currentRef.current?.call.callId === e.call.callId) {
           if (e.type === 'ended') void disconnectRoom();
-          else setCurrent((c) => (c ? { ...c, call: e.call } : c));
+          else
+            setCurrent((c) =>
+              c
+                ? {
+                    ...c,
+                    call: e.call,
+                    mediaNotice:
+                      c.call.media !== e.call.media && e.call.mediaChangedBy !== me
+                        ? e.call.media
+                        : c.mediaNotice,
+                  }
+                : c,
+            );
         }
         if (jitsiRef.current?.call.callId === e.call.callId) {
           if (e.type === 'ended') void disconnectRoom();
@@ -491,6 +581,149 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     [getAccessToken],
   );
 
+  const switchMedia = React.useCallback(
+    async (media: CallMedia) => {
+      const c = currentRef.current ?? jitsiRef.current;
+      if (!c) return;
+      try {
+        const call = await req<Call>('POST', `/v1/calls/${c.call.callId}/media`, { media });
+        setCurrent((x) => (x && x.call.callId === call.callId ? { ...x, call } : x));
+        setJitsi((x) => (x && x.call.callId === call.callId ? { ...x, call } : x));
+        upsertLive(call);
+        const lp = currentRef.current?.room.localParticipant;
+        if (lp && media === 'video') {
+          // The permission change reaches the media server a moment later; then the camera may start.
+          for (let i = 0; i < 6; i++) {
+            try {
+              await lp.setCameraEnabled(true);
+              break;
+            } catch {
+              await new Promise((r) => setTimeout(r, 400));
+            }
+          }
+        }
+        if (lp && media === 'audio') {
+          await lp.setCameraEnabled(false).catch(() => undefined);
+          await lp.setScreenShareEnabled(false).catch(() => undefined);
+        }
+        bump();
+      } catch (e) {
+        bump({ error: messageOf(e) });
+      }
+    },
+    [req, bump, upsertLive],
+  );
+
+  const invite = React.useCallback(
+    async (userIds: string[]) => {
+      const c = currentRef.current ?? jitsiRef.current;
+      if (!c || !userIds.length) return false;
+      try {
+        const call = await req<Call>('POST', `/v1/calls/${c.call.callId}/invite`, { userIds });
+        setCurrent((x) => (x && x.call.callId === call.callId ? { ...x, call } : x));
+        setJitsi((x) => (x && x.call.callId === call.callId ? { ...x, call } : x));
+        return true;
+      } catch (e) {
+        bump({ error: messageOf(e) });
+        return false;
+      }
+    },
+    [req, bump],
+  );
+
+  const moderate = React.useCallback(
+    async (userId: string, action: CallModerationAction) => {
+      const c = currentRef.current;
+      if (!c) return;
+      try {
+        const call = await req<Call>(
+          'POST',
+          `/v1/calls/${c.call.callId}/participants/${userId}/${action}`,
+        );
+        setCurrent((x) => (x && x.call.callId === call.callId ? { ...x, call } : x));
+      } catch (e) {
+        bump({ error: messageOf(e) });
+      }
+    },
+    [req, bump],
+  );
+
+  const micBeforeHold = React.useRef(true);
+  const toggleHold = React.useCallback(async () => {
+    const c = currentRef.current;
+    if (!c) return;
+    const lp = c.room.localParticipant;
+    const hold = !c.onHold;
+    if (hold) {
+      micBeforeHold.current = lp.isMicrophoneEnabled;
+      await lp.setMicrophoneEnabled(false).catch(() => undefined);
+    } else if (micBeforeHold.current) {
+      await lp.setMicrophoneEnabled(true).catch(() => undefined);
+    }
+    await lp
+      .setAttributes({ [CALL_ATTR_HOLD]: hold ? new Date().toISOString() : '' })
+      .catch(() => undefined);
+    bump({ onHold: hold });
+  }, [bump]);
+
+  const sendDtmf = React.useCallback(
+    (key: string) => {
+      const c = currentRef.current;
+      if (!c) return;
+      playDtmf(key);
+      addBurst(c.room.localParticipant.identity, 'dtmf', key);
+      void c.room.localParticipant
+        .publishData(encodeCallPacket({ key, at: Date.now() }), {
+          reliable: true,
+          topic: CALL_DTMF_TOPIC,
+        })
+        .catch(() => undefined);
+    },
+    [addBurst],
+  );
+
+  const sendReaction = React.useCallback(
+    (emoji: string) => {
+      const c = currentRef.current;
+      if (!c) return;
+      addBurst(c.room.localParticipant.identity, 'reaction', emoji);
+      void c.room.localParticipant
+        .publishData(encodeCallPacket({ emoji, at: Date.now() }), {
+          reliable: true,
+          topic: CALL_REACTIONS_TOPIC,
+        })
+        .catch(() => undefined);
+    },
+    [addBurst],
+  );
+
+  const stopLocal = React.useCallback(() => {
+    localRecRef.current?.stop();
+  }, []);
+  const startLocal = React.useCallback(
+    async (kind: 'audio' | 'screen') => {
+      const c = currentRef.current;
+      if (!c || localRecRef.current) return;
+      const lp = c.room.localParticipant;
+      try {
+        const rec = await startLocalRecording(c.room, kind, (file) => {
+          localRecRef.current = null;
+          void lp.setAttributes({ [CALL_ATTR_LOCAL_REC]: '' }).catch(() => undefined);
+          setCurrent((x) => (x ? { ...x, localRec: null, localFile: file ?? x.localFile } : x));
+        });
+        localRecRef.current = rec;
+        // Everyone in the call sees who is recording.
+        await lp
+          .setAttributes({ [CALL_ATTR_LOCAL_REC]: new Date(rec.startedAt).toISOString() })
+          .catch(() => undefined);
+        bump({ localRec: { kind, startedAt: rec.startedAt } });
+      } catch (e) {
+        if (!(e instanceof Error && e.name === 'NotAllowedError')) bump({ error: messageOf(e) });
+      }
+    },
+    [bump],
+  );
+
   const value: CallsContextValue = {
     config,
     live,
@@ -507,6 +740,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     decline,
     leave,
     endForAll,
+    clearMediaNotice: () => setCurrent((c) => (c ? { ...c, mediaNotice: null } : c)),
     setMinimized: (m) => {
       setCurrent((c) => (c ? { ...c, minimized: m } : c));
       setJitsi((j) => (j ? { ...j, minimized: m } : j));
@@ -518,6 +752,14 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     toggleRecording,
     decideGuest,
     transcribeCaption,
+    switchMedia,
+    invite,
+    moderate,
+    toggleHold,
+    sendDtmf,
+    sendReaction,
+    startLocalRecording: startLocal,
+    stopLocalRecording: stopLocal,
   };
   return (
     <CallsContext.Provider value={value}>
@@ -529,6 +771,13 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
 export function handRaisedAt(p: Participant): number | null {
   const v = p.attributes?.hand;
   return v ? Number(v) || null : null;
+}
+
+export function onHoldSince(p: Participant): string | null {
+  return p.attributes?.[CALL_ATTR_HOLD] || null;
+}
+export function recordingLocally(p: Participant): string | null {
+  return p.attributes?.[CALL_ATTR_LOCAL_REC] || null;
 }
 
 export function cameraTrackOf(p: Participant) {

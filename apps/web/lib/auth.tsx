@@ -11,12 +11,14 @@ import {
   type Session,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
+import { endSocialProviderSession } from './social';
 import { API_URL } from './config';
 import {
-  clearSession,
+  clearSession as clearStored,
   deviceInfo,
-  loadSession,
-  saveSession,
+  loadSession as loadStored,
+  saveSession as saveStored,
+  type AuthScope,
   type SessionSlot,
   type StoredSession,
 } from './auth-store';
@@ -24,10 +26,10 @@ import {
 type Status = 'loading' | 'signed-out' | 'signed-in';
 export type Space = 'work' | 'network';
 
-const LS_SPACE = 'sampledge.space';
+const LS_SPACE_APP = 'sampledge.space';
 /** Refresh this long before the access token expires. */
 const REFRESH_MARGIN_MS = 60_000;
-const AUTH_CHANNEL = 'sampconnect-auth';
+const AUTH_CHANNEL_APP = 'sampconnect-auth';
 
 type AuthBroadcast =
   | { type: 'session'; slot: SessionSlot; token: string; expiresAt: number; stored: StoredSession }
@@ -65,12 +67,16 @@ interface AuthContextValue {
   verifyMfa(challengeId: string, code: string): Promise<void>;
   /** Finishes single sign-on with the one-time code from `#sso=`. */
   completeSso(code: string): Promise<void>;
+  /** Signs in with a session the server already issued (social sign-in, docs/social-login.md). */
+  adoptSession(s: Session): Promise<void>;
   register(input: Omit<RegisterTenantRequest, 'device'>): Promise<void>;
   /** Free personal SampConnect Network account. */
   signupPersonal(input: Omit<NetworkSignupRequest, 'device'>): Promise<void>;
   logout(): Promise<void>;
   /** Set only when the server rejected the session (revoked, expired, deactivated); never for network or server errors. */
   expired: boolean;
+  /** 'console' inside the SampConnect Console (/console), which keeps its own session. */
+  scope: AuthScope;
 }
 
 const AuthContext = React.createContext<AuthContextValue | null>(null);
@@ -84,7 +90,21 @@ export function useAuth() {
 export const isNetworkSession = (s: { tenant: { slug: string } } | null | undefined) =>
   s?.tenant.slug === NETWORK_TENANT_SLUG;
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+export function AuthProvider({
+  children,
+  scope = 'app',
+}: {
+  children: React.ReactNode;
+  scope?: AuthScope;
+}) {
+  const loadSession = React.useCallback((slot: SessionSlot) => loadStored(slot, scope), [scope]);
+  const saveSession = React.useCallback(
+    (s: Session, slot: SessionSlot) => saveStored(s, slot, scope),
+    [scope],
+  );
+  const clearSession = React.useCallback((slot?: SessionSlot) => clearStored(slot, scope), [scope]);
+  const LS_SPACE = scope === 'console' ? 'sampconnect-console.space' : LS_SPACE_APP;
+  const AUTH_CHANNEL = scope === 'console' ? 'sampconnect-console-auth' : AUTH_CHANNEL_APP;
   const [status, setStatus] = React.useState<Status>('loading');
   const [primary, setPrimary] = React.useState<StoredSession | null>(null);
   const [linked, setLinked] = React.useState<StoredSession | null>(null);
@@ -94,6 +114,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshing = React.useRef(new Map<SessionSlot, Promise<string | null>>());
   const slots = React.useRef(new Map<SessionSlot, StoredSession>());
   const channel = React.useRef<BroadcastChannel | null>(null);
+  const tokenForRef = React.useRef<(slot: SessionSlot) => Promise<string | null>>(async () => null);
 
   const setSpace = React.useCallback((s: Space) => {
     setSpaceState(s);
@@ -122,39 +143,81 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const adopt = React.useCallback(async (s: Session, slot: SessionSlot = 'current') => {
-    access.current.set(slot, {
-      token: s.accessToken,
-      expiresAt: Date.now() + s.accessTokenExpiresIn * 1000,
-    });
-    const stored = await saveSession(s, slot);
-    slots.current.set(slot, stored);
-    channel.current?.postMessage({
-      type: 'session',
-      slot,
-      token: s.accessToken,
-      expiresAt: Date.now() + s.accessTokenExpiresIn * 1000,
-      stored,
-    } satisfies AuthBroadcast);
-    if (slot === 'current') {
-      setPrimary(stored);
-      setSpaceState(isNetworkSession(stored) ? 'network' : 'work');
-    } else setLinked(stored);
-    setExpired(false);
-    setStatus('signed-in');
-  }, []);
+  /**
+   * Keeps a session's tokens. Only a fresh sign-in (`signIn`) decides which space shows; a token
+   * refresh never does, so the app stays in Work or Network until the person switches.
+   */
+  const adopt = React.useCallback(
+    async (s: Session, slot: SessionSlot = 'current', signIn = false) => {
+      access.current.set(slot, {
+        token: s.accessToken,
+        expiresAt: Date.now() + s.accessTokenExpiresIn * 1000,
+      });
+      const stored = await saveSession(s, slot);
+      slots.current.set(slot, stored);
+      channel.current?.postMessage({
+        type: 'session',
+        slot,
+        token: s.accessToken,
+        expiresAt: Date.now() + s.accessTokenExpiresIn * 1000,
+        stored,
+      } satisfies AuthBroadcast);
+      if (slot === 'current') {
+        setPrimary(stored);
+        if (signIn) {
+          // Back to the space last chosen on this device (when its session is still here).
+          let saved: string | null = null;
+          try {
+            saved = localStorage.getItem(LS_SPACE);
+          } catch {
+            /* ignore */
+          }
+          setSpaceState(
+            isNetworkSession(stored) || (saved === 'network' && slots.current.has('network'))
+              ? 'network'
+              : 'work',
+          );
+        }
+      } else setLinked(stored);
+      setExpired(false);
+      setStatus('signed-in');
+    },
+    [],
+  );
 
   /** Forget a slot whose session the server no longer accepts. */
-  const sessionEnded = React.useCallback(async (slot: SessionSlot) => {
-    access.current.delete(slot);
-    if (slot === 'network' && slots.current.has('current')) {
-      // The network link was revoked (e.g. the organization turned it off): forget it.
-      slots.current.delete('network');
-      setLinked(null);
-      await clearSession('network');
-      setSpaceState('work');
-    } else setExpired(true);
-  }, []);
+  const sessionEnded = React.useCallback(
+    async (slot: SessionSlot) => {
+      access.current.delete(slot);
+      const work = slots.current.get('current');
+      if (slot === 'network' && work && !isNetworkSession(work)) {
+        // The network session alone was turned down (signed out on another device, or the
+        // link was revoked). Open it again from the work session, which proves who you are;
+        // only when the organization no longer allows the network do we go back to Work.
+        try {
+          const token = await tokenForRef.current('current');
+          if (!token) throw new Error('signed out');
+          const s = await apiRequest<Session>('POST', '/v1/network/link', {
+            token,
+            body: { device: deviceInfo() },
+          });
+          await adopt(s, 'network');
+          return s.accessToken;
+        } catch (e) {
+          // Offline or server trouble: keep the space and try again later.
+          if (e instanceof ApiFailure ? e.transient : e instanceof TypeError) throw e;
+        }
+        slots.current.delete('network');
+        setLinked(null);
+        await clearSession('network');
+        setSpaceState('work');
+        return null;
+      }
+      setExpired(true);
+      return null;
+    },
+    [adopt],
+  );
 
   /**
    * One refresh at a time across every tab of this browser (Web Locks), always with the newest
@@ -162,30 +225,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    */
   const refreshSlot = React.useCallback(
     async (slot: SessionSlot): Promise<string | null> =>
-      withLock(`sampconnect-refresh-${slot}`, async () => {
-        // Another tab refreshed while we waited for the lock: its token reached us by broadcast.
-        const fresh = access.current.get(slot);
-        if (fresh && fresh.expiresAt - Date.now() > REFRESH_MARGIN_MS) return fresh.token;
-        for (let attempt = 0; ; attempt++) {
-          const stored = (await loadSession(slot)) ?? slots.current.get(slot) ?? null;
-          if (!stored) return null;
-          slots.current.set(slot, stored);
-          try {
-            const next = await apiRequest<Session>('POST', '/v1/auth/refresh', {
-              body: { refreshToken: stored.refreshToken },
-            });
-            await adopt(next, slot);
-            return next.accessToken;
-          } catch (e) {
-            if (!(e instanceof ApiFailure) || !e.isAuth) throw e; // offline or server trouble: later
-            // Rejected: if storage moved on meanwhile (another tab, a new sign-in), try that once.
-            const now = await loadSession(slot);
-            if (attempt === 0 && now && now.refreshToken !== stored.refreshToken) continue;
-            await sessionEnded(slot);
-            return null;
+      withLock(
+        scope === 'console' ? `sampconnect-console-refresh-${slot}` : `sampconnect-refresh-${slot}`,
+        async () => {
+          // Another tab refreshed while we waited for the lock: its token reached us by broadcast.
+          const fresh = access.current.get(slot);
+          if (fresh && fresh.expiresAt - Date.now() > REFRESH_MARGIN_MS) return fresh.token;
+          for (let attempt = 0; ; attempt++) {
+            const stored = (await loadSession(slot)) ?? slots.current.get(slot) ?? null;
+            if (!stored) return null;
+            slots.current.set(slot, stored);
+            try {
+              const next = await apiRequest<Session>('POST', '/v1/auth/refresh', {
+                body: { refreshToken: stored.refreshToken },
+              });
+              await adopt(next, slot);
+              return next.accessToken;
+            } catch (e) {
+              if (!(e instanceof ApiFailure) || !e.isAuth) throw e; // offline or server trouble: later
+              // Rejected: if storage moved on meanwhile (another tab, a new sign-in), try that once.
+              const now = await loadSession(slot);
+              if (attempt === 0 && now && now.refreshToken !== stored.refreshToken) continue;
+              return await sessionEnded(slot);
+            }
           }
-        }
-      }),
+        },
+      ),
     [adopt, sessionEnded],
   );
 
@@ -204,6 +269,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     [refreshSlot],
   );
+  tokenForRef.current = tokenFor;
 
   // Other tabs: share fresh tokens, sign-ins and sign-outs so every tab stays in step.
   React.useEffect(() => {
@@ -291,7 +357,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         body: { ...input, device: deviceInfo() },
       });
       if (isMfaChallenge(r)) return r;
-      await adopt(r);
+      await adopt(r, 'current', true);
       return null;
     },
     [adopt],
@@ -302,7 +368,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const s = await apiRequest<Session>('POST', '/v1/auth/mfa/verify', {
         body: { challengeId, code },
       });
-      await adopt(s);
+      await adopt(s, 'current', true);
     },
     [adopt],
   );
@@ -310,17 +376,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const completeSso = React.useCallback(
     async (code: string) => {
       const s = await apiRequest<Session>('POST', '/v1/auth/sso/exchange', { body: { code } });
-      await adopt(s);
+      await adopt(s, 'current', true);
     },
     [adopt],
   );
+
+  const adoptSession = React.useCallback((s: Session) => adopt(s), [adopt]);
 
   const register = React.useCallback(
     async (input: Omit<RegisterTenantRequest, 'device'>) => {
       const s = await apiRequest<Session>('POST', '/v1/auth/register', {
         body: { ...input, device: deviceInfo() },
       });
-      await adopt(s);
+      await adopt(s, 'current', true);
     },
     [adopt],
   );
@@ -330,7 +398,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const s = await apiRequest<Session>('POST', '/v1/network/public/signup', {
         body: { ...input, device: deviceInfo() },
       });
-      await adopt(s);
+      await adopt(s, 'current', true);
     },
     [adopt],
   );
@@ -348,6 +416,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLinked(null);
     setExpired(false);
     setStatus('signed-out');
+    await endSocialProviderSession();
   }, []);
 
   const session = activeSlot === 'network' ? linked : primary;
@@ -367,10 +436,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       verifyMfa,
       completeSso,
+      adoptSession,
       register,
       signupPersonal,
       logout,
       expired,
+      scope,
     }),
     [
       status,
@@ -386,10 +457,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       verifyMfa,
       completeSso,
+      adoptSession,
       register,
       signupPersonal,
       logout,
       expired,
+      scope,
     ],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

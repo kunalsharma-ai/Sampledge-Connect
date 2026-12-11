@@ -44,6 +44,7 @@ import Constants from 'expo-constants';
 import { useInNetwork, useNet } from '../state/useNetwork';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { withSection } from '../ui/section';
 
 type Tab = 'overview' | 'audience' | 'content' | 'profile' | 'status' | 'badges';
 const TABS: { key: Tab; label: string }[] = [
@@ -77,7 +78,7 @@ const MIME = {
  * the SampConnect Network profile it is linked to. A work account that has not joined yet is
  * offered one button to join.
  */
-export default function Insights() {
+function Insights() {
   const network = useInNetwork();
   const link = useNet<NetworkLinkStatus>(network ? null : '/v1/network/link');
   if (network || link.data?.linked) return <DashboardScreen />;
@@ -1114,3 +1115,5 @@ function ContentSheet({
     </Modal>
   );
 }
+
+export default withSection('insights', Insights);

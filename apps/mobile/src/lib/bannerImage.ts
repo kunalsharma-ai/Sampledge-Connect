@@ -1,4 +1,10 @@
-import { BANNER_HEIGHT, BANNER_WIDTH, MAX_BANNER_BYTES } from '@sampledge/contracts';
+import {
+  BANNER_HEIGHT,
+  BANNER_WIDTH,
+  COVER_MAX_EDGE,
+  COVER_UPLOAD_MAX_BYTES,
+  MAX_BANNER_BYTES,
+} from '@sampledge/contracts';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { bannerCrop, base64Bytes } from './profile';
 
@@ -34,4 +40,27 @@ export function bannerColors(seed: string): [string, string, string] {
     ['#581c87', '#a855f7', '#f0abfc'],
   ];
   return palettes[h % palettes.length]!;
+}
+
+/**
+ * A picked picture as a cover: the whole picture (nothing cropped), shrunk to COVER_MAX_EDGE
+ * on its longest side and compressed under COVER_UPLOAD_MAX_BYTES, saved as a local JPEG.
+ * Framing (point in view, zoom, fill or whole) is chosen on screen afterwards.
+ */
+export async function prepareCoverFile(
+  uri: string,
+  width: number,
+  height: number,
+): Promise<{ uri: string; width: number; height: number }> {
+  const ctx = ImageManipulator.manipulate(uri);
+  const scale = width && height ? Math.min(1, COVER_MAX_EDGE / Math.max(width, height)) : 1;
+  if (scale < 1)
+    ctx.resize({ width: Math.round(width * scale), height: Math.round(height * scale) });
+  const image = await ctx.renderAsync();
+  for (const compress of [0.88, 0.78, 0.66, 0.52]) {
+    const r = await image.saveAsync({ base64: true, compress, format: SaveFormat.JPEG });
+    if (r.base64 && base64Bytes(r.base64) <= COVER_UPLOAD_MAX_BYTES)
+      return { uri: r.uri, width: r.width, height: r.height };
+  }
+  throw new Error('That picture is too detailed to use as a cover photo. Try another one.');
 }

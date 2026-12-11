@@ -3,6 +3,7 @@ import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Ban, Languages, MessagesSquare, Pin, RotateCcw, Trash2 } from 'lucide-react';
 import {
+  findLinks,
   forwardedOf,
   greetingOf,
   type Conversation,
@@ -18,7 +19,9 @@ import {
 import { Avatar, MessageStatusIcon, Skeleton, StateView, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
+import { DisappearingNotice, ExpiresMark } from './message-lifecycle';
 import { useProfileViewer } from '../profile/profile-viewer';
+import { LinkPreviewCard } from './link-preview';
 import { GreetingCardView } from './greetings';
 import { MessageAttachments } from './attachments';
 import { ForwardedCard } from './forward';
@@ -99,9 +102,9 @@ export function Timeline({
   /** Jump to the original of a forwarded message. */
   onOpenForwarded?: (s: ForwardedSnapshot) => void;
 }) {
-  const { openProfile } = useProfileViewer();
+  const { previewProfile: openProfile } = useProfileViewer();
   const reduce = useReducedMotion();
-  const look = useChatLook(conversation.conversationId);
+  const look = useChatLook(conversation.conversationId, conversation.sharedTheme);
   const chatThemeId = look.choice;
   const chatStyle = look.css;
   const picture = useChatBackground(conversation);
@@ -264,6 +267,15 @@ export function Timeline({
                         : undefined
                     }
                   />
+                ) : m.messageType === 'system' &&
+                  (m.metadata?.disappearing || m.metadata?.sharedTheme) &&
+                  !m.deletedAt ? (
+                  <DisappearingNotice
+                    message={m}
+                    me={me}
+                    directory={directory}
+                    dm={conversation.kind === 'dm'}
+                  />
                 ) : m.messageType === 'system' && m.metadata?.call && !m.deletedAt ? (
                   <CallCard message={m} me={me} directory={directory} offline={offline} />
                 ) : (
@@ -329,6 +341,9 @@ export function Timeline({
                           <span className="text-meta text-text-subtle">
                             {formatTime(m.createdAt)}
                           </span>
+                          {m.deletedAt || own ? null : (
+                            <ExpiresMark expiresAt={m.metadata?.expiresAt} />
+                          )}
                         </div>
                       ) : null}
                       {m.pinned && !m.deletedAt ? (
@@ -469,6 +484,9 @@ export function Timeline({
                             />
                           </div>
                         ) : null}
+                        {!m.deletedAt && m.messageId && findLinks(m.content.text)[0] ? (
+                          <LinkPreviewCard url={findLinks(m.content.text)[0]!} own={own} />
+                        ) : null}
                         {m.messageId && translations.has(m.messageId) && !m.deletedAt ? (
                           <TranslationNote t={translations.get(m.messageId)!} own={own} />
                         ) : null}
@@ -513,6 +531,7 @@ export function Timeline({
                               {formatTime(m.createdAt)}
                             </span>
                           ) : null}
+                          {m.deletedAt ? null : <ExpiresMark expiresAt={m.metadata?.expiresAt} />}
                           <MessageStatusIcon status={status!} />
                           {m.status === 'queued' ? (
                             <span className="text-warning">Queued</span>

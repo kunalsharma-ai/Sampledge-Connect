@@ -4,6 +4,7 @@
 @import '@sampledge/ui/styles.css';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/plus-jakarta-sans';
+@import './sections.css';
 
 @source '../node_modules/@sampledge/ui/dist';
 
@@ -812,4 +813,306 @@ html[data-sidebar='tinted'] [data-app-sidebar] {
   border-radius: 6px;
   background: var(--sc-color-accent);
   cursor: ew-resize;
+}
+
+/* Home dashboard: mood scene, floating particles, clock tick, glass cards (docs/home.md).
+   Transform/opacity only; everything stops with reduced motion. */
+.sc-home-scene {
+  background-size: 220% 220%;
+  animation: sc-home-shift 22s ease-in-out infinite alternate;
+}
+@keyframes sc-home-shift {
+  from {
+    background-position: 0% 30%;
+  }
+  to {
+    background-position: 100% 70%;
+  }
+}
+.sc-home-particle {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+}
+.sc-home-particle[data-motion='float'] {
+  animation: sc-home-float var(--d, 12s) ease-in-out var(--delay, 0s) infinite;
+}
+.sc-home-particle[data-motion='drift'] {
+  animation: sc-home-drift var(--d, 16s) ease-in-out var(--delay, 0s) infinite alternate;
+}
+.sc-home-particle[data-motion='twinkle'] {
+  animation: sc-home-twinkle var(--d, 5s) ease-in-out var(--delay, 0s) infinite;
+}
+.sc-home-particle[data-motion='pulse'] {
+  animation: sc-home-pulse var(--d, 6s) ease-in-out var(--delay, 0s) infinite;
+}
+@keyframes sc-home-float {
+  0% {
+    transform: translate3d(0, calc(var(--rise, 80px) * 0.35), 0) rotate(-8deg) scale(0.9);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: var(--o, 0.7);
+  }
+  100% {
+    transform: translate3d(14px, calc(var(--rise, 80px) * -1), 0) rotate(10deg) scale(1.05);
+    opacity: 0;
+  }
+}
+@keyframes sc-home-drift {
+  from {
+    transform: translate3d(-24px, 0, 0) rotate(-6deg);
+  }
+  to {
+    transform: translate3d(36px, -18px, 0) rotate(8deg);
+  }
+}
+@keyframes sc-home-twinkle {
+  0%,
+  100% {
+    opacity: calc(var(--o, 0.7) * 0.25);
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: var(--o, 0.7);
+    transform: scale(1.15);
+  }
+}
+@keyframes sc-home-pulse {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: calc(var(--o, 0.7) * 0.5);
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: var(--o, 0.7);
+  }
+}
+.sc-home-glow {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(60px);
+  will-change: transform;
+  animation: sc-orb-drift 16s ease-in-out infinite alternate;
+}
+.sc-home-ring {
+  animation: sc-spin 6s linear infinite;
+}
+.sc-home-wave {
+  display: inline-block;
+  transform-origin: 70% 70%;
+  animation: sc-home-wave 2.8s ease-in-out 0.6s 2;
+}
+@keyframes sc-home-wave {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0deg);
+  }
+  10%,
+  30% {
+    transform: rotate(14deg);
+  }
+  20% {
+    transform: rotate(-8deg);
+  }
+  40% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+}
+.sc-home-glass {
+  background: rgb(255 255 255 / 0.12);
+  border: 1px solid rgb(255 255 255 / 0.22);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    0 12px 32px -12px rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+}
+/* 3D-style tile: lifts and tilts towards the pointer a little on hover. */
+.sc-home-tile {
+  transform: perspective(800px) rotateX(0deg) translateY(0);
+  transition:
+    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
+}
+.sc-home-tile:hover {
+  transform: perspective(800px) rotateX(4deg) translateY(-3px);
+}
+.sc-home-icon3d {
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.35),
+    inset 0 -3px 0 rgb(0 0 0 / 0.18),
+    0 8px 16px -6px var(--icon-shadow, rgb(0 0 0 / 0.35));
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full'])
+    :is(.sc-home-scene, .sc-home-particle, .sc-home-glow, .sc-home-ring, .sc-home-wave) {
+    animation: none !important;
+  }
+}
+html[data-motion='reduced']
+  :is(.sc-home-scene, .sc-home-particle, .sc-home-glow, .sc-home-ring, .sc-home-wave) {
+  animation: none !important;
+}
+
+/* SampConnect Console (/console): gentle entrance for the section list and each page. */
+@keyframes sc-console-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sc-console-item {
+  animation: sc-console-rise 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sc-console-page {
+  animation: sc-console-rise 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-console-item,
+  .sc-console-page {
+    animation: none;
+  }
+}
+
+/* ── SampConnect Console (/console): sign-in scene, command centre, 3D tiles ── */
+.sc-console-tile {
+  /* A glossy "3D" icon tile: per-section colour in --tile. */
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  color: #fff;
+  background:
+    radial-gradient(120% 90% at 30% 15%, rgb(255 255 255 / 0.55), transparent 45%),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--tile) 70%, white),
+      var(--tile) 55%,
+      color-mix(in srgb, var(--tile) 70%, black)
+    );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    inset 0 -3px 6px rgb(0 0 0 / 0.18),
+    0 8px 18px -6px color-mix(in srgb, var(--tile) 70%, transparent);
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.group:hover .sc-console-tile {
+  transform: translateY(-2px) rotate(-3deg);
+}
+.sc-console-glass {
+  background: color-mix(in srgb, var(--sc-color-surface) 62%, transparent);
+  backdrop-filter: blur(22px) saturate(1.4);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  border: 1px solid color-mix(in srgb, var(--sc-color-text) 10%, transparent);
+  box-shadow:
+    0 30px 80px -30px rgb(0 0 0 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+.sc-console-aurora {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(40% 50% at 20% 30%, rgb(16 185 129 / 0.55), transparent 60%),
+    radial-gradient(35% 45% at 80% 20%, rgb(99 102 241 / 0.5), transparent 60%),
+    radial-gradient(40% 50% at 70% 85%, rgb(236 72 153 / 0.38), transparent 60%),
+    radial-gradient(30% 40% at 25% 85%, rgb(245 158 11 / 0.35), transparent 60%);
+  filter: blur(40px);
+  animation: sc-console-aurora 22s ease-in-out infinite alternate;
+}
+@keyframes sc-console-aurora {
+  to {
+    transform: rotate(14deg) scale(1.12);
+  }
+}
+.sc-console-ring {
+  position: absolute;
+  border-radius: 9999px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  animation: sc-spin 40s linear infinite;
+}
+.sc-console-ring::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: var(--dot, #fbbf24);
+  box-shadow: 0 0 16px var(--dot, #fbbf24);
+}
+.sc-console-cube {
+  /* Floating isometric glass blocks behind the sign-in card. */
+  position: absolute;
+  border-radius: 22px;
+  background: linear-gradient(150deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.03));
+  border: 1px solid rgb(255 255 255 / 0.18);
+  backdrop-filter: blur(6px);
+  transform: rotateX(55deg) rotateZ(-35deg);
+  box-shadow: 0 40px 60px -30px rgb(0 0 0 / 0.6);
+  animation: sc-console-bob 9s ease-in-out infinite;
+}
+@keyframes sc-console-bob {
+  50% {
+    transform: rotateX(55deg) rotateZ(-35deg) translateZ(30px) translateY(-14px);
+  }
+}
+.sc-console-hero {
+  background:
+    radial-gradient(60% 120% at 0% 0%, rgb(16 185 129 / 0.35), transparent 60%),
+    radial-gradient(50% 120% at 100% 0%, rgb(99 102 241 / 0.32), transparent 60%),
+    linear-gradient(135deg, #0b1324, #111a33 55%, #161235);
+}
+.sc-console-kpi {
+  animation: sc-console-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-console-aurora,
+  .sc-console-ring,
+  .sc-console-cube,
+  .sc-console-kpi {
+    animation: none;
+  }
+}
+
+/* Letter-spacing splits joined and complex scripts (Devanagari and other Indic
+   scripts, Arabic, Hebrew, Persian, Urdu, Thai, CJK), so the wide "eyebrow"
+   tracking and tight heading tracking fall back to normal for those languages. */
+:is(
+    :lang(hi),
+    :lang(bn),
+    :lang(mr),
+    :lang(te),
+    :lang(ta),
+    :lang(gu),
+    :lang(kn),
+    :lang(ml),
+    :lang(pa),
+    :lang(or),
+    :lang(as),
+    :lang(ne),
+    :lang(ar),
+    :lang(he),
+    :lang(fa),
+    :lang(ur),
+    :lang(th),
+    :lang(zh),
+    :lang(ja),
+    :lang(ko)
+  )
+  [class*='tracking-'] {
+  letter-spacing: normal !important;
 }

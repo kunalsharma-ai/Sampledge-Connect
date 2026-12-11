@@ -3,6 +3,7 @@ import type { AppearanceState, Session } from '@sampledge/contracts';
 import {
   api,
   connect,
+  device,
   inviteAndLogin,
   nextEvent,
   registerTenant,
@@ -95,5 +96,38 @@ describe('appearance', () => {
       body: { schedule: { light: '25:00', dark: '19:00' } },
     });
     expect(bad.status).toBe(400);
+  });
+
+  it('is one look for a work account and its SampConnect Network account', async () => {
+    const t = await registerTenant(h, 'Linked Look Ltd');
+    const work = t.session;
+    const linkRes = await api<Session>(h, 'POST', '/v1/network/link', {
+      token: work.accessToken,
+      body: { device: device() },
+    });
+    expect(linkRes.status).toBe(200);
+    const net = linkRes.body;
+    // Chosen in Work: Network shows the same look.
+    await api(h, 'PUT', '/v1/me/appearance', {
+      token: work.accessToken,
+      body: { palette: 'rose', mode: 'light' },
+    });
+    expect((await get(net)).appearance).toMatchObject({ palette: 'rose', mode: 'light' });
+    // Changed in Network: Work follows, live too.
+    const sock = await connect(h, work.accessToken);
+    const live = nextEvent(sock, 'appearance:changed', (e) => e.appearance?.mode === 'dark');
+    await api(h, 'PUT', '/v1/me/appearance', {
+      token: net.accessToken,
+      body: { palette: 'ocean', mode: 'dark' },
+    });
+    await live;
+    expect((await get(work)).appearance).toMatchObject({ palette: 'ocean', mode: 'dark' });
+    sock.close();
+    // Language too.
+    await api(h, 'PUT', '/v1/me/language', { token: net.accessToken, body: { language: 'hi' } });
+    const lang = await api<{ language: string | null }>(h, 'GET', '/v1/me/language', {
+      token: work.accessToken,
+    });
+    expect(lang.body.language).toBe('hi');
   });
 });

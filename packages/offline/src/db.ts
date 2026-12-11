@@ -80,7 +80,11 @@ export interface PendingReaction {
 
 /** What a queued action does to a message, so the UI can show it before it reaches the server. */
 export type MessageIntent =
-  { kind: 'edit'; text: string } | { kind: 'delete' } | { kind: 'pin'; pinned: boolean };
+  | { kind: 'edit'; text: string }
+  | { kind: 'delete' }
+  /** Delete for me: gone from this person's devices only. */
+  | { kind: 'hide' }
+  | { kind: 'pin'; pinned: boolean };
 
 /**
  * Any other change made on this device and not yet confirmed: edits, deletes, pins, poll

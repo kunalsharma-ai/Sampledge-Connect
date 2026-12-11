@@ -12,7 +12,7 @@ import { zoneLabel } from '../../lib/time';
 import { useWorkspace } from '../../state/AppProvider';
 import { useConversations, useNow, useProfile, useRichProfile } from '../../state/hooks';
 import { RichProfileView } from '../../components/RichProfileView';
-import { useInNetwork } from '../../state/useNetwork';
+import { useInNetwork, useStatusFeed } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -28,6 +28,7 @@ export default function Person() {
   const now = useNow();
   const inNetwork = useInNetwork();
   const [busy, setBusy] = useState(false);
+  const statusFeed = useStatusFeed(inNetwork);
   const [error, setError] = useState<string | null>(null);
 
   if (!u)
@@ -71,6 +72,23 @@ export default function Person() {
     }
   };
 
+  /** Voice or video call: your chat with them (created if needed), then the call. */
+  const call = async (media: 'audio' | 'video') => {
+    setError(null);
+    try {
+      const dm = conversations.find(
+        (x) => x.kind === 'dm' && x.memberIds.includes(u.userId) && x.memberIds.length === 2,
+      );
+      const cid =
+        dm?.conversationId ??
+        (await engine.createConversation({ kind: 'dm', memberIds: [u.userId] }));
+      const cur = await engine.calls.start(cid, media);
+      if (cur) router.push({ pathname: '/call/[id]', params: { id: cur.call.callId } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const rows: {
     icon: keyof typeof Ionicons.glyphMap;
     label: string;
@@ -111,9 +129,47 @@ export default function Person() {
           <>
             <RichProfileView
               p={rich}
-              onEdit={self ? () => router.push('/profile/edit') : undefined}
+              onEdit={
+                self
+                  ? (tab) =>
+                      router.push(
+                        tab ? { pathname: '/profile/edit', params: { tab } } : '/profile/edit',
+                      )
+                  : undefined
+              }
+              onEditCover={
+                self
+                  ? () =>
+                      rich.bannerUrl ? router.push('/profile/cover') : router.push('/profile/edit')
+                  : undefined
+              }
               onMessage={
                 self || (rich.handle && !rich.isConnection) ? undefined : () => void message()
+              }
+              onCall={self ? undefined : (media) => void call(media)}
+              onScanProfile={
+                self
+                  ? (to) =>
+                      to === 'scan'
+                        ? router.push('/scan-profile/scan')
+                        : router.push({ pathname: '/scan-profile', params: { tab: to } })
+                  : undefined
+              }
+              statuses={
+                statusFeed.feed
+                  ? self
+                    ? statusFeed.feed.mine
+                    : statusFeed.feed.people.find((x) => x.person.userId === u.userId)?.statuses
+                  : undefined
+              }
+              onOpenStatus={
+                inNetwork
+                  ? () =>
+                      router.push({
+                        pathname: '/network/status/[userId]',
+                        params: { userId: self ? 'me' : u.userId },
+                      })
+                  : undefined
               }
               messageBusy={busy}
             />

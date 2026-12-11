@@ -14,6 +14,7 @@ const base: MyRichProfile = {
   handle: 'ava',
   avatarUrl: null,
   bannerUrl: null,
+  bannerFraming: null,
   headline: 'Designer',
   bio: null,
   mood: null,
@@ -44,12 +45,40 @@ describe('rich profile edits', () => {
     d.headline = 'Lead designer';
     d.moodEmoji = '🚀';
     d.moodText = 'Productive';
-    d.socials.instagram = '@ava';
+    d.socials.unshift({ network: 'instagram', value: '@ava' });
     expect(richChanges(base, d)).toEqual({
       headline: 'Lead designer',
       mood: { emoji: '🚀', text: 'Productive' },
       socials: [
         { network: 'instagram', value: '@ava' },
+        { network: 'github', value: 'ava' },
+      ],
+    });
+  });
+  it('keeps the order you set for social accounts and drops empty ones', () => {
+    const d = draftOf({
+      ...base,
+      socials: [
+        { network: 'github', value: 'ava' },
+        { network: 'x', value: '@ava' },
+      ],
+    });
+    d.socials.reverse();
+    d.socials.push({ network: 'tiktok', value: '  ' });
+    expect(
+      richChanges(
+        {
+          ...base,
+          socials: [
+            { network: 'github', value: 'ava' },
+            { network: 'x', value: '@ava' },
+          ],
+        },
+        d,
+      ),
+    ).toEqual({
+      socials: [
+        { network: 'x', value: '@ava' },
         { network: 'github', value: 'ava' },
       ],
     });

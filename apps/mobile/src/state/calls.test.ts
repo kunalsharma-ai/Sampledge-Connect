@@ -228,4 +228,47 @@ describe('calls', () => {
     await t.calls.presence();
     expect(t.actions).toContain('presence');
   });
+
+  it('keeps a voice call sound only, even when answered with video', async () => {
+    const t = setup({
+      joinCall: async () => ({ call: call({ media: 'audio', participants: [] }), join }),
+    });
+    const cur = await t.calls.join('call-1', 'video');
+    expect(cur?.media).toBe('audio');
+  });
+
+  it('switches media, adds people and moderates through the API', async () => {
+    const asked: string[] = [];
+    const t = setup({
+      switchCallMedia: async (_c: string, m: string) => {
+        asked.push(`media:${m}`);
+        return call({ startedBy: ME, media: 'video', mediaChangedBy: ME });
+      },
+      inviteToCall: async (_c: string, ids: string[]) => {
+        asked.push(`invite:${ids.join(',')}`);
+        return call({
+          startedBy: ME,
+          participants: [
+            { userId: 'u-new', state: 'ringing', joinedAt: null, leftAt: null, addedBy: ME },
+          ],
+        });
+      },
+      moderateCall: async (_c: string, u: string, a: string) => {
+        asked.push(`${a}:${u}`);
+        if (a === 'remove')
+          throw new TransportError('Only the caller can do this', 'api', 'FORBIDDEN');
+        return call({ startedBy: ME });
+      },
+    });
+    await t.calls.start('c1', 'audio');
+    expect(await t.calls.switchMedia('video')).toBe(true);
+    expect(t.calls.state.current?.call.media).toBe('video');
+    expect(await t.calls.invite(['u-new'])).toBe(true);
+    expect(t.calls.state.current?.call.participants[0]?.addedBy).toBe(ME);
+    expect(await t.calls.invite([])).toBe(false);
+    expect(await t.calls.moderate(PEER, 'mute')).toBe(true);
+    expect(await t.calls.moderate(PEER, 'remove')).toBe(false);
+    expect(t.calls.state.error).toBe('Only the caller can do this');
+    expect(asked).toEqual(['media:video', 'invite:u-new', `mute:${PEER}`, `remove:${PEER}`]);
+  });
 });

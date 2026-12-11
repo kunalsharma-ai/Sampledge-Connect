@@ -28,6 +28,7 @@ const PUBLIC = new Set([
   'GET /health/ready',
   'GET /health/metrics', // METRICS_TOKEN bearer; 404 when unset
   'POST /v1/auth/register',
+  'GET /v1/auth/signup-options',
   'POST /v1/auth/login',
   'POST /v1/auth/password/forgot',
   'POST /v1/auth/password/reset',
@@ -37,6 +38,15 @@ const PUBLIC = new Set([
   'POST /v1/auth/sso/exchange',
   'GET /v1/auth/sso/:slug',
   'GET /v1/auth/sso/:slug/start',
+  // Social sign-in through the platform OIDC server (docs/social-login.md).
+  'GET /v1/auth/social/providers',
+  'GET /v1/auth/social/start',
+  'GET /v1/auth/social/callback',
+  'POST /v1/auth/social/exchange',
+  'POST /v1/auth/social/choose',
+  'POST /v1/auth/social/email-code',
+  'POST /v1/auth/social/register',
+  'GET /v1/auth/social/logout-url',
   'GET /v1/billing/plans', // marketing page pricing
   'GET /v1/evidence/public-key', // anyone holding an evidence pack can check its signature
   'POST /v1/evidence/verify',
@@ -58,12 +68,17 @@ const PUBLIC = new Set([
   'GET /v1/network/public/community-links/:token', // community invite link token
   'GET /v1/scan/public/:code', // Scan Profile card: only what the owner shows; off/sign-in respected (rate limited)
   'GET /v1/scan/public/:code/vcard', // the same card as a contact file (rate limited)
+  'GET /v1/link-preview/images/:id', // a link preview's picture, re-served same-origin (unguessable HMAC id, no user data)
   'GET /v1/book/:slug', // public booking page (rate limited)
   'GET /v1/book/:slug/slots',
   'POST /v1/book/:slug',
+  'POST /v1/book/:slug/files', // documents for the booking form (rate limited, 10 MB, type list)
   'GET /v1/book/manage/:token', // the client's own booking (guest link token)
   'POST /v1/book/manage/:token/cancel',
   'POST /v1/book/manage/:token/reschedule',
+  'GET /v1/guest-link/:token', // meeting guest link token (signed, can be switched off)
+  'POST /v1/guest-link/:token/code',
+  'POST /v1/guest-link/:token/join',
   'GET /v1/guest/:token', // guest link token
   'GET /v1/guest/:token/calendar.ics',
   'GET /v1/guest/:token/chat',

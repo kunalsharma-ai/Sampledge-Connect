@@ -5,10 +5,12 @@ import {
   type ShareChannel,
   type UpdateCardSettings,
   type CallSoundPrefs,
+  type NotificationPrefs,
   type Approval,
   type Bookmark,
   type BookingPage,
   type CreateBookingPageRequest,
+  DEFAULT_BOOKING_QUESTIONS,
   type UpdateBookingPageRequest,
   type CreateApprovalRequest,
   type CreatePollRequest,
@@ -106,8 +108,16 @@ export type ActionInput =
   | { kind: 'avatar.remove' }
   /** Rich profile fields (headline, mood, birthday, socials, privacy…), merged per field. */
   | { kind: 'richprofile.update'; patch: UpdateRichProfile }
-  /** A cropped, compressed cover photo as a data URL (or its removal). */
-  | { kind: 'banner.set'; image: string }
+  /**
+   * A cover photo: older items carry a data URL; new ones a local JPEG file (the whole picture,
+   * shrunk) with its framing and size, uploaded raw. Or its removal.
+   */
+  | {
+      kind: 'banner.set';
+      image: string;
+      framing?: import('@sampledge/contracts').CoverFraming;
+      size?: { width: number; height: number };
+    }
   | { kind: 'banner.remove' }
   /** Scan Profile card settings and design (merged per field; `show` merged per part). */
   | { kind: 'scancard.update'; patch: UpdateCardSettings }
@@ -124,6 +134,8 @@ export type ActionInput =
   | { kind: 'dnd.set'; schedule: DndSchedule }
   /** Presence privacy and Away delay, replaced as a whole (the latest wins). */
   | { kind: 'presence.settings'; settings: PresenceSettings }
+  /** Star or unstar someone in Team status (docs/team-status.md); the latest per person wins. */
+  | { kind: 'team.favourite'; userId: string; favourite: boolean }
   /** Your working hours, replaced as a whole (the latest wins). */
   | { kind: 'hours.set'; hours: WorkingHours }
   | { kind: 'theme.set'; themeId: ChatThemeId | null }
@@ -143,6 +155,8 @@ export type ActionInput =
   | { kind: 'callbg.appearance'; appearance: CallAppearance }
   /** Ringtones, volume, vibration and mute for calls (the latest wins). */
   | { kind: 'callsounds.set'; prefs: CallSoundPrefs }
+  /** Notification settings, the whole value (the latest wins). */
+  | { kind: 'notifyprefs.set'; prefs: NotificationPrefs }
   /**
    * Edits to minutes of meeting, merged per field while waiting. `baseRevision` is the revision
    * the first edit started from, so the server can tell a field someone else changed meanwhile.
@@ -195,6 +209,14 @@ export type ActionInput =
   | {
       kind: 'celebrations.act';
       method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+      path: string;
+      body?: unknown;
+      label: string;
+    }
+  /** A Contacts favourite star (in order, offline too). */
+  | {
+      kind: 'contacts.act';
+      method: 'PUT';
       path: string;
       body?: unknown;
       label: string;
@@ -318,7 +340,8 @@ type CacheKind =
   | 'network'
   | 'inbox'
   | 'support'
-  | 'celebrations';
+  | 'celebrations'
+  | 'contacts';
 /** Things that can be created on this device before the server knows them. */
 export type LocalKind = 'task' | 'approval' | 'scheduled' | 'poll' | 'booking';
 
@@ -392,6 +415,8 @@ const targetOf = (a: ActionInput): string => {
       return 'dnd:me';
     case 'presence.settings':
       return 'presence:me';
+    case 'team.favourite':
+      return `team-fav:${a.userId}`;
     case 'hours.set':
       return 'hours:me';
     case 'theme.set':
@@ -405,6 +430,8 @@ const targetOf = (a: ActionInput): string => {
       return 'callappearance:me';
     case 'callsounds.set':
       return 'callsounds:me';
+    case 'notifyprefs.set':
+      return 'notifyprefs:me';
     case 'callbg.set':
     case 'callbg.image':
     case 'callbg.imageRemove':
@@ -420,6 +447,8 @@ const targetOf = (a: ActionInput): string => {
       return 'support';
     case 'celebrations.act':
       return 'celebrations';
+    case 'contacts.act':
+      return 'contacts';
     case 'chat.act':
       return 'chatspaces';
     case 'inbox.reply':
@@ -439,6 +468,7 @@ const kindOfCache = (k: ActionKind): CacheKind =>
   k === 'status.set' ||
   k === 'dnd.set' ||
   k === 'presence.settings' ||
+  k === 'team.favourite' ||
   k === 'hours.set' ||
   k === 'theme.set' ||
   k === 'chatTheme.change' ||
@@ -587,15 +617,15 @@ export function bookingFromRequest(
     category: r.category ?? 'discovery',
     durationOptions: r.durationOptions ?? [],
     maxPerDay: r.maxPerDay ?? 0,
-    questions: r.questions ?? [
-      { key: 'company', required: false },
-      { key: 'phone', required: false },
-      { key: 'purpose', required: false },
-    ],
+    questions: r.questions ?? DEFAULT_BOOKING_QUESTIONS.map((q) => ({ ...q })),
+    format: r.format ?? (r.media === 'audio' ? 'audio' : 'video'),
+    externalUrl: r.externalUrl ?? '',
+    maxPerWeek: r.maxPerWeek ?? 0,
+    instructions: (r.instructions ?? '').trim(),
     cancelNoticeMinutes: r.cancelNoticeMinutes ?? 60,
     rescheduleNoticeMinutes: r.rescheduleNoticeMinutes ?? 60,
     location: r.location ?? '',
-    color: r.color ?? '#6366F1',
+    color: r.color ?? '#7C3AED',
     requireConfirmation: r.requireConfirmation ?? false,
     createdBy: self,
     // The link's address is known once the server has it; the path part is already fixed.
@@ -672,6 +702,7 @@ export class WorkStore {
         case 'net.act':
         case 'support.act':
         case 'celebrations.act':
+        case 'contacts.act':
         case 'inbox.reply':
         case 'inbox.note':
           await insert(input);
@@ -780,6 +811,7 @@ export class WorkStore {
         }
         case 'scanned.save':
         case 'scanned.forget':
+        case 'team.favourite':
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
           break;
@@ -891,6 +923,7 @@ export class WorkStore {
           break;
         case 'callbg.appearance':
         case 'callsounds.set':
+        case 'notifyprefs.set':
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
           break;
@@ -1387,17 +1420,32 @@ export class WorkStore {
   }
 
   /** Rich profile edits and cover photo made on this phone and not on the server yet. */
-  async pendingRichProfile(): Promise<{ patch: UpdateRichProfile; banner?: string | null }> {
+  async pendingRichProfile(): Promise<{
+    patch: UpdateRichProfile;
+    banner?: string | null;
+    bannerInfo?: import('@sampledge/contracts').CoverInfo | null;
+  }> {
     const rows = (
       await this.db.all<ActionRow>(
         `SELECT * FROM actions WHERE target IN ('richprofile:me', 'banner:me') AND state != 'failed' ORDER BY enqueued_at, rowid`,
       )
     ).map(toAction);
-    const out: { patch: UpdateRichProfile; banner?: string | null } = { patch: {} };
+    const out: {
+      patch: UpdateRichProfile;
+      banner?: string | null;
+      bannerInfo?: import('@sampledge/contracts').CoverInfo | null;
+    } = { patch: {} };
     for (const a of rows) {
       if (a.input.kind === 'richprofile.update') out.patch = { ...out.patch, ...a.input.patch };
-      if (a.input.kind === 'banner.set') out.banner = a.input.image;
-      if (a.input.kind === 'banner.remove') out.banner = null;
+      if (a.input.kind === 'banner.set') {
+        out.banner = a.input.image;
+        out.bannerInfo =
+          a.input.framing && a.input.size ? { ...a.input.framing, ...a.input.size } : null;
+      }
+      if (a.input.kind === 'banner.remove') {
+        out.banner = null;
+        out.bannerInfo = null;
+      }
     }
     return out;
   }
@@ -1539,6 +1587,17 @@ export class WorkStore {
       .flatMap((a) => (a.input.kind === 'support.act' ? [a.input] : []));
   }
 
+  /** Contacts stars made here and not sent yet. */
+  async pendingContacts(): Promise<Extract<ActionInput, { kind: 'contacts.act' }>[]> {
+    return (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'contacts' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    )
+      .map(toAction)
+      .flatMap((a) => (a.input.kind === 'contacts.act' ? [a.input] : []));
+  }
+
   /** Wishes, reactions and other celebration changes made here and not sent yet. */
   async pendingCelebrations(): Promise<Extract<ActionInput, { kind: 'celebrations.act' }>[]> {
     return (
@@ -1643,6 +1702,24 @@ export class WorkStore {
     ).map(toAction);
     const last = rows[rows.length - 1]?.input;
     return last?.kind === 'callsounds.set' ? last.prefs : null;
+  }
+
+  /** Team status stars changed on this device and not on the server yet (oldest first). */
+  async pendingTeamFavourites(): Promise<{ userId: string; favourite: boolean }[]> {
+    return (await this.pendingFor('team-fav'))
+      .filter((a) => a.state !== 'failed')
+      .flatMap((a) => (a.input.kind === 'team.favourite' ? [a.input] : []));
+  }
+
+  /** Notification settings changed on this device and not on the server yet. */
+  async pendingNotificationPrefs(): Promise<NotificationPrefs | null> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'notifyprefs:me' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const last = rows[rows.length - 1]?.input;
+    return last?.kind === 'notifyprefs.set' ? last.prefs : null;
   }
 
   /** How you look on camera, changed on this device and not on the server yet. */

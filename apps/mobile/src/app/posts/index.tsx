@@ -21,9 +21,10 @@ import { pendingPosts, POST_CREATE_ACTIONS, POSTS } from '../../lib/posts';
 import { usePostFeed, usePostingMe } from '../../state/usePosts';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 /** The feed: Following and Discover, a format filter, and a hashtag's posts (?tag=). */
-export default function Feed() {
+function Feed() {
   const { tag } = useLocalSearchParams<{ tag?: string }>();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -293,3 +294,5 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
   },
 });
+
+export default withSection('feed', Feed);

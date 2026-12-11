@@ -13,10 +13,15 @@ import {
   type UpdateOptions,
 } from 'mongodb';
 import type {
+  AddOnDoc,
   BillingPlanDoc,
+  FeatureCatalogueDoc,
   PlatformAdminDoc,
   PlatformAuditDoc,
   PlatformSettingDoc,
+  SocialAuthEventDoc,
+  SocialIdentityDoc,
+  SocialPrefsDoc,
   TenantCollections,
   TenantDoc,
 } from './documents.js';
@@ -166,6 +171,31 @@ export class TenantDb {
     return this.db.collection<PlatformSettingDoc>('platform_settings');
   }
 
+  /** Global: social sign-in identities (issuer + subject → account). Only auth code uses this. */
+  get socialIdentities(): Collection<SocialIdentityDoc> {
+    return this.db.collection<SocialIdentityDoc>('social_identities');
+  }
+
+  /** Global: social sign-in attempts (kept 180 days). */
+  get socialAuthEvents(): Collection<SocialAuthEventDoc> {
+    return this.db.collection<SocialAuthEventDoc>('social_auth_events');
+  }
+
+  /** Global: super admin display choices for social sign-in. */
+  get socialPrefs(): Collection<SocialPrefsDoc> {
+    return this.db.collection<SocialPrefsDoc>('social_prefs');
+  }
+
+  /** Global: super admin changes to the feature catalogue, and custom features. */
+  get featureCatalogue(): Collection<FeatureCatalogueDoc> {
+    return this.db.collection<FeatureCatalogueDoc>('feature_catalogue');
+  }
+
+  /** Global: add-ons for plans. */
+  get addOns(): Collection<AddOnDoc> {
+    return this.db.collection<AddOnDoc>('billing_addons');
+  }
+
   get raw(): Db {
     return this.db;
   }
@@ -203,6 +233,9 @@ export class TenantDb {
       meetings: c('meetings'),
       meeting_series: c('meeting_series'),
       booking_pages: c('booking_pages'),
+      booking_profiles: c('booking_profiles'),
+      booking_files: c('booking_files'),
+      calendar_feeds: c('calendar_feeds'),
       calendar_blocks: c('calendar_blocks'),
       calendar_keys: c('calendar_keys'),
       calendar_webhooks: c('calendar_webhooks'),
@@ -245,6 +278,8 @@ export class TenantDb {
       network_follow_requests: c('network_follow_requests'),
       network_reports: c('network_reports'),
       network_invites: c('network_invites'),
+      network_prospects: c('network_prospects'),
+      network_suggestion_dismissals: c('network_suggestion_dismissals'),
       network_statuses: c('network_statuses'),
       network_status_views: c('network_status_views'),
       network_status_comments: c('network_status_comments'),
@@ -267,6 +302,11 @@ export class TenantDb {
       post_saves: c('post_saves'),
       post_poll_votes: c('post_poll_votes'),
       post_hashtag_sets: c('post_hashtag_sets'),
+      message_hides: c('message_hides'),
+      message_trash: c('message_trash'),
+      entitlement_overrides: c('entitlement_overrides'),
+      usage_counters: c('usage_counters'),
+      personal_plans: c('personal_plans'),
     };
   }
 }

@@ -16,6 +16,7 @@ import {
   MAX_AVATAR_BYTES,
   SetAvatarRequestSchema,
   UpdateProfileRequestSchema,
+  toE164,
   tenantCan,
   type UserSummary,
 } from '@sampledge/contracts';
@@ -28,6 +29,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import type { UserAvatarDoc } from '../database/documents.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkService } from '../network/network.service.js';
+import { DiscoveryIndexer } from '../network/discovery-index.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
 function sniff(b: Buffer): UserAvatarDoc['mimeType'] | null {
@@ -56,6 +58,7 @@ export class ProfileController {
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
     private readonly network: NetworkService,
+    private readonly indexer: DiscoveryIndexer,
   ) {}
 
   /** The SampConnect Network profile shows this photo too (issue #143). Best effort. */
@@ -74,6 +77,9 @@ export class ProfileController {
   }
 
   private changed(ctx: TenantContext, fields: string[]) {
+    // Title and department show in people search for listed members (docs/discovery.md).
+    void this.indexer.reindexHome(ctx.tenantId, ctx.userId).catch(() => undefined);
+    void this.indexer.reindex(ctx.userId);
     this.realtime.toTenant(ctx.tenantId, 'directory:updated', { userId: ctx.userId });
     void this.audit.record({
       tenantId: ctx.tenantId,
@@ -94,7 +100,17 @@ export class ProfileController {
   @Patch('me/profile')
   async update(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<UserSummary> {
     const req = parse(UpdateProfileRequestSchema, body);
-    const set = Object.fromEntries(Object.entries(req).filter(([, v]) => v !== undefined));
+    const set: Record<string, unknown> = Object.fromEntries(
+      Object.entries(req).filter(([, v]) => v !== undefined),
+    );
+    if (typeof req.phone === 'string') {
+      // E.164 when it is a real number, so Contacts can match it (docs/contacts.md).
+      const country =
+        req.country ??
+        (await this.db.for(ctx.tenantId).users.findOne({ _id: ctx.userId }))?.country ??
+        null;
+      set.phone = toE164(req.phone, country) ?? req.phone;
+    }
     if (Object.keys(set).length > 0) {
       await this.db.for(ctx.tenantId).users.updateOne({ _id: ctx.userId }, { $set: set });
       this.changed(ctx, Object.keys(set));

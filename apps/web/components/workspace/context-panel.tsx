@@ -21,6 +21,7 @@ import { WorkContextSection } from './work-context';
 import { ChatBackgroundControl } from './chat-background';
 import { openAppearanceStudio } from './appearance-studio';
 import { MyChatThemeCard } from './appearance/my-chat-theme-card';
+import { SharedThemeCard } from './appearance/share-theme';
 import { PersonalSpaceIcon } from './chat-spaces';
 import { ProfileButton } from '../profile/profile-viewer';
 import { usePresence, usePresenceLine } from '@/lib/presence';
@@ -218,11 +219,20 @@ export function ContextPanel({
         ) : null}
         <MyChatThemeCard
           conversationId={conversation.conversationId}
+          shared={conversation.sharedTheme}
           onOpen={() =>
             openAppearanceStudio({ section: 'chat', conversationId: conversation.conversationId })
           }
           Icon={Paintbrush}
         />
+        {conversation.kind !== 'personal' ? (
+          <SharedThemeCard
+            conversation={conversation}
+            onChange={() =>
+              openAppearanceStudio({ section: 'chat', conversationId: conversation.conversationId })
+            }
+          />
+        ) : null}
         <ChatBackgroundControl
           slot={{ conversationId: conversation.conversationId }}
           conversation={conversation}

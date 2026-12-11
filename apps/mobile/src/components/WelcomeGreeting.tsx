@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useT } from '@sampledge/i18n/react';
 import { greetingFor, welcomeLine } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect } from 'react';
@@ -31,13 +32,14 @@ const ICON = {
  * underneath; this fades by itself after a moment, or on a tap.
  */
 export function WelcomeGreeting() {
+  const t = useT();
   const kind = useWelcome();
   const { session } = useApp();
   const { theme, reducedMotion } = useTheme();
   useEffect(() => {
     if (!kind) return;
-    const t = setTimeout(clearWelcome, 2600);
-    return () => clearTimeout(t);
+    const timer = setTimeout(clearWelcome, 2600);
+    return () => clearTimeout(timer);
   }, [kind]);
   const user = session?.user;
   if (!kind || !user) return null;
@@ -55,7 +57,7 @@ export function WelcomeGreeting() {
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={clearWelcome}
-        accessibilityLabel="Close greeting"
+        accessibilityLabel={t('Close greeting')}
       />
       <Animated.View
         entering={reducedMotion ? undefined : ZoomIn.springify().damping(15)}
@@ -79,12 +81,14 @@ export function WelcomeGreeting() {
           <Avatar name={user.displayName} size={72} uri={user.avatarUrl ?? null} />
         </View>
         <Text variant="title" style={{ textAlign: 'center', marginTop: space.md }}>
-          {kind === 'signup' ? `Welcome to SampConnect, ${g.first}!` : g.text}
+          {kind === 'signup'
+            ? t('Welcome to {product}, {name}!', { product: 'SampConnect', name: g.first })
+            : t(g.template, { name: g.first })}
         </Text>
         <Text tone="muted" style={{ textAlign: 'center', marginTop: space.xs }}>
           {kind === 'signup'
-            ? 'Your account is ready. Let’s get you connected.'
-            : welcomeLine(g.part)}
+            ? t('Your account is ready. Let’s get you connected.')
+            : t(welcomeLine(g.part))}
         </Text>
         <Confetti />
       </Animated.View>

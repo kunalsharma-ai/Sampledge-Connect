@@ -1,3 +1,4 @@
+import { reportPlanBlock } from '../lib/planBlock';
 import {
   type CallLogFilter,
   type CallLogPage,
@@ -17,7 +18,10 @@ import {
   type UserSummary,
   type UpdateProfileRequest,
   type MyRichProfile,
+  type ProfilePeopleKind,
+  type ProfilePeopleList,
   type RichProfile,
+  type LinkPreview,
   type UpdateRichProfile,
   type BrandingInput,
   type BrandingView,
@@ -138,8 +142,17 @@ import {
   type GreetingPolicyState,
   type ChatBackgroundAdjust,
   type CallSoundPrefs,
+  type NotificationPrefsPatch,
+  type NotificationPrefsState,
   type CallServerDiagnostics,
   type CallDiagnosticSession,
+  type RecentlyDeletedAction,
+  type RecentlyDeletedActionResult,
+  type RecentlyDeletedList,
+  type SetSharedChatTheme,
+  coverFramingQuery,
+  type CoverFraming,
+  type TeamStatusResponse,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -238,7 +251,8 @@ export interface ApiTransport {
   ssoExchange(code: string, codeVerifier: string): Promise<Session>;
   refresh(refreshToken: string): Promise<Session>;
   /** Work session → its SampConnect Network session (linked once). */
-  linkNetwork(req: { device: DeviceRegistration }): Promise<Session>;
+  /** `token`: the work session's (when the showing space is Network and its session ended). */
+  linkNetwork(req: { device: DeviceRegistration }, token?: string): Promise<Session>;
   /** Free personal SampConnect Network account. */
   signUpPersonal(req: NetworkSignupRequest): Promise<Session>;
   /** Any SampConnect Network call (`/v1/network/...`): the screens read and act through it. */
@@ -255,6 +269,8 @@ export interface ApiTransport {
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
   celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Contacts (`/v1/contacts...`); photo links made absolute. */
+  contacts<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /**
    * Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md): /v1/conversations/my-*,
    * /v1/personal-space, /v1/reminders, /v1/me/chat-prefs, /v1/messages/:id/labels.
@@ -268,7 +284,8 @@ export interface ApiTransport {
   sync(req: SyncRequest): Promise<SyncResponse>;
   ackReceipt(req: AckReceiptRequest): Promise<Receipt>;
   editMessage(messageId: string, req: EditMessageRequest): Promise<Message>;
-  deleteMessage(messageId: string): Promise<Message>;
+  /** Delete for everyone (default) or only for me. */
+  deleteMessage(messageId: string, scope?: 'me' | 'everyone'): Promise<Message>;
   setReaction(req: SetReactionRequest): Promise<Message>;
   /** Ticket, bytes, complete. Returns the ready attachment. */
   uploadFile(req: CreateUploadRequest, localUri: string): Promise<Attachment>;
@@ -282,9 +299,25 @@ export interface ApiTransport {
   removeAvatar(): Promise<DirectoryUser>;
   /** Rich profile: someone's (GET /v1/profiles/:id) or yours with privacy ('me'). */
   richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile>;
+  /** The preview card for a link in a message (GET /v1/link-preview); null when none. */
+  linkPreview?(url: string): Promise<LinkPreview | null>;
+  /** Recently Deleted, Undo, Delete chat and disappearing messages (docs/messaging.md). */
+  recentlyDeleted?(): Promise<RecentlyDeletedList>;
+  restoreDeleted?(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult>;
+  purgeDeleted?(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult>;
+  deleteChat?(conversationId: string): Promise<Conversation>;
+  setDisappearing?(conversationId: string, seconds: number | null): Promise<Conversation>;
+  setSharedTheme?(
+    conversationId: string,
+    theme: SetSharedChatTheme['theme'],
+  ): Promise<Conversation>;
+  /** Followers, following or connections of a profile ('me' for yours). */
+  profilePeople(userId: string | 'me', kind: ProfilePeopleKind): Promise<ProfilePeopleList>;
   updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile>;
   /** A cropped, compressed cover photo as a data URL (PUT /v1/me/banner). */
   setBanner(image: string): Promise<MyRichProfile>;
+  /** The whole cover picture (local JPEG) uploaded raw, with its framing. */
+  uploadCover(localUri: string, framing: CoverFraming): Promise<MyRichProfile>;
   removeBanner(): Promise<MyRichProfile>;
   changeEmail(email: string, currentPassword: string): Promise<MyRichProfile>;
   listNotifications(q?: ListNotificationsQuery): Promise<ListNotificationsResponse>;
@@ -330,6 +363,14 @@ export interface ApiTransport {
   uploadCallBackground(localUri: string, name?: string): Promise<CallBackgroundState>;
   removeCallBackgroundImage(imageId?: string): Promise<CallBackgroundState>;
   setCallAppearance(appearance: CallAppearance): Promise<CallBackgroundState>;
+  /** My notification settings: categories, tones, volume, priority people (docs/notifications.md). */
+  getNotificationPrefs(): Promise<NotificationPrefsState>;
+  setNotificationPrefs(prefs: NotificationPrefsPatch): Promise<NotificationPrefsState>;
+  /** Sends a test notification to this phone (or all my devices). */
+  testNotification(
+    category: string,
+    allDevices?: boolean,
+  ): Promise<{ sent: number; devices: number; error?: string }>;
   /** My ringtones and call sound settings (same on every device). */
   getCallSounds(): Promise<CallSoundPrefs>;
   setCallSounds(prefs: CallSoundPrefs): Promise<CallSoundPrefs>;
@@ -411,6 +452,9 @@ export interface ApiTransport {
   lookupPresence(userIds: string[]): Promise<PresenceView[]>;
   getPresenceSettings(): Promise<PresenceSettings>;
   setPresenceSettings(s: PresenceSettings): Promise<PresenceSettings>;
+  /** Team status: organization members or your connections, with presence (docs/team-status.md). */
+  getTeamStatus(): Promise<TeamStatusResponse>;
+  setTeamFavourite(userId: string, favourite: boolean): Promise<{ favourites: string[] }>;
   /** Pins or unpins for everyone in the conversation; returns the updated message. */
   pinMessage(messageId: string, pinned: boolean): Promise<Message>;
   /** Messages you saved for later, newest first. */
@@ -498,6 +542,12 @@ export interface ApiTransport {
   transcribeCaption(callId: string, clip: Blob): Promise<CallCaptionResponse>;
   /** Let a guest in from the lobby, or turn them away (anyone in the call; first answer wins). */
   lobbyDecision(callId: string, guestId: string, decision: 'admit' | 'deny'): Promise<Call>;
+  /** Switch the call between voice and video for everyone (anyone in the call). */
+  switchCallMedia?(callId: string, media: 'audio' | 'video'): Promise<Call>;
+  /** "Add people": ring more people into the call. */
+  inviteToCall?(callId: string, userIds: readonly string[]): Promise<Call>;
+  /** Mute someone or take them out of the call (caller and moderators). */
+  moderateCall?(callId: string, userId: string, action: 'mute' | 'remove'): Promise<Call>;
   guestLink(meetingId: string, guestId: string): Promise<{ url: string }>;
   resendGuestInvite(meetingId: string, guestId: string): Promise<void>;
   /** Administration, Integrations (integrations.manage): settings stored in the database. */
@@ -582,6 +632,12 @@ export interface HttpTransportOptions {
   timeoutMs?: number;
   /** A SampConnect Network session: organization-only routes are refused without a request. */
   networkSpace?: boolean;
+  /**
+   * In the Work space: the linked SampConnect Network session's token, for `/v1/network/...`
+   * (statuses, your network profile, people…), which the server refuses with a work token.
+   * undefined when the network was never opened on this device.
+   */
+  getNetworkToken?: () => Promise<string | undefined>;
 }
 
 /** fetch-based client for the SampConnect API (`/v1/...`). */
@@ -611,8 +667,8 @@ export class HttpTransport implements ApiTransport {
     return this.request('POST', '/v1/auth/refresh', { refreshToken }, false);
   }
 
-  linkNetwork(req: { device: DeviceRegistration }): Promise<Session> {
-    return this.request('POST', '/v1/network/link', req);
+  linkNetwork(req: { device: DeviceRegistration }, token?: string): Promise<Session> {
+    return this.request('POST', '/v1/network/link', req, true, token);
   }
 
   signUpPersonal(req: NetworkSignupRequest): Promise<Session> {
@@ -633,7 +689,11 @@ export class HttpTransport implements ApiTransport {
 
   /** Help center queries (`/v1/support/...`). */
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!path.startsWith('/v1/schedule/') && !path.startsWith('/v1/booking-pages/'))
+    if (
+      !path.startsWith('/v1/schedule/') &&
+      !path.startsWith('/v1/booking-pages/') &&
+      path !== '/v1/booking-profile'
+    )
       throw new Error(`Not a calendar path: ${path}`);
     return this.request<T>(method, path, body);
   }
@@ -659,6 +719,17 @@ export class HttpTransport implements ApiTransport {
     });
     if (!res.ok) throw new TransportError(`HTTP ${res.status}`, 'api', 'NOT_FOUND');
     return res.text();
+  }
+
+  /** Contacts (`/v1/contacts...`); photo links made absolute. */
+  contacts<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (
+      path !== '/v1/contacts' &&
+      !path.startsWith('/v1/contacts/') &&
+      !path.startsWith('/v1/contacts?')
+    )
+      throw new Error(`Not a contacts path: ${path}`);
+    return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
@@ -705,8 +776,49 @@ export class HttpTransport implements ApiTransport {
     return this.request('PATCH', `/v1/messages/${encodeURIComponent(messageId)}`, req);
   }
 
-  deleteMessage(messageId: string): Promise<Message> {
-    return this.request('DELETE', `/v1/messages/${encodeURIComponent(messageId)}`, undefined);
+  deleteMessage(messageId: string, scope: 'me' | 'everyone' = 'everyone'): Promise<Message> {
+    return this.request(
+      'DELETE',
+      `/v1/messages/${encodeURIComponent(messageId)}?scope=${scope}`,
+      undefined,
+    );
+  }
+
+  recentlyDeleted(): Promise<RecentlyDeletedList> {
+    return this.request('GET', '/v1/recently-deleted', undefined);
+  }
+
+  restoreDeleted(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult> {
+    return this.request('POST', '/v1/recently-deleted/restore', { items });
+  }
+
+  purgeDeleted(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult> {
+    return this.request('POST', '/v1/recently-deleted/purge', { items });
+  }
+
+  deleteChat(conversationId: string): Promise<Conversation> {
+    return this.request(
+      'POST',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/delete-for-me`,
+      undefined,
+    );
+  }
+
+  setSharedTheme(
+    conversationId: string,
+    theme: SetSharedChatTheme['theme'],
+  ): Promise<Conversation> {
+    return this.request('PUT', `/v1/conversations/${encodeURIComponent(conversationId)}/theme`, {
+      theme,
+    });
+  }
+
+  setDisappearing(conversationId: string, seconds: number | null): Promise<Conversation> {
+    return this.request(
+      'PUT',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/disappearing`,
+      { seconds },
+    );
   }
 
   setReaction(req: SetReactionRequest): Promise<Message> {
@@ -720,10 +832,13 @@ export class HttpTransport implements ApiTransport {
   async uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string> {
     const ticket = await this.request<UploadTicket>('POST', '/v1/network/status-media', meta);
     await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
+    // Finished by the same account that started it (the network one, also from Work).
     await this.request(
       'POST',
       `/v1/uploads/${encodeURIComponent(ticket.uploadId)}/complete`,
       undefined,
+      true,
+      await this.networkToken('/v1/network/status-media'),
     );
     return ticket.uploadId;
   }
@@ -833,10 +948,30 @@ export class HttpTransport implements ApiTransport {
     };
   }
 
+  linkPreview(url: string): Promise<LinkPreview | null> {
+    return this.request<{ preview: LinkPreview | null }>(
+      'GET',
+      `/v1/link-preview?url=${encodeURIComponent(url)}`,
+      undefined,
+    ).then((r) =>
+      r.preview && r.preview.imageUrl?.startsWith('/')
+        ? { ...r.preview, imageUrl: apiUrl(this.base, r.preview.imageUrl) }
+        : r.preview,
+    );
+  }
+
   richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile> {
     const path =
       userId === 'me' ? '/v1/me/profile/full' : `/v1/profiles/${encodeURIComponent(userId)}`;
     return this.request<RichProfile>('GET', path, undefined).then((p) => this.withProfileMedia(p));
+  }
+
+  profilePeople(userId: string | 'me', kind: ProfilePeopleKind): Promise<ProfilePeopleList> {
+    return this.request<ProfilePeopleList>(
+      'GET',
+      `/v1/profiles/${encodeURIComponent(userId)}/people?kind=${kind}`,
+      undefined,
+    ).then((r) => withAbsoluteMedia(r, this.base));
   }
 
   updateRichProfile(req: UpdateRichProfile): Promise<MyRichProfile> {
@@ -849,6 +984,15 @@ export class HttpTransport implements ApiTransport {
     return this.request<MyRichProfile>('PUT', '/v1/me/banner', { image }).then((p) =>
       this.withProfileMedia(p),
     );
+  }
+
+  async uploadCover(localUri: string, framing: CoverFraming): Promise<MyRichProfile> {
+    const body = await this.putRaw(
+      `/v1/me/banner/image?${coverFramingQuery(framing)}`,
+      localUri,
+      'image/jpeg',
+    );
+    return this.withProfileMedia(JSON.parse(body) as MyRichProfile);
   }
 
   removeBanner(): Promise<MyRichProfile> {
@@ -1001,6 +1145,22 @@ export class HttpTransport implements ApiTransport {
         : '/v1/me/call-background/image',
       undefined,
     ).then((s) => this.withBackgroundUrl(s));
+  }
+
+  getNotificationPrefs(): Promise<NotificationPrefsState> {
+    return this.request('GET', '/v1/me/notification-prefs', undefined);
+  }
+
+  setNotificationPrefs(prefs: NotificationPrefsPatch): Promise<NotificationPrefsState> {
+    return this.request('PUT', '/v1/me/notification-prefs', prefs);
+  }
+
+  testNotification(category: string, allDevices = false) {
+    return this.request<{ sent: number; devices: number; error?: string }>(
+      'POST',
+      '/v1/me/notification-prefs/test',
+      { category, allDevices },
+    );
   }
 
   getCallSounds(): Promise<CallSoundPrefs> {
@@ -1345,6 +1505,16 @@ export class HttpTransport implements ApiTransport {
     return this.request('PUT', '/v1/me/presence-settings', s);
   }
 
+  getTeamStatus(): Promise<TeamStatusResponse> {
+    return this.request<TeamStatusResponse>('GET', '/v1/team-status', undefined).then((r) =>
+      withAbsoluteMedia(r, this.base),
+    );
+  }
+
+  setTeamFavourite(userId: string, favourite: boolean): Promise<{ favourites: string[] }> {
+    return this.request('PUT', '/v1/me/team-status/favourites', { userId, favourite });
+  }
+
   listFiles(q: ListFilesQuery): Promise<FileList> {
     const p = new URLSearchParams();
     for (const k of ['q', 'kind', 'in', 'from', 'before'] as const) {
@@ -1673,6 +1843,24 @@ export class HttpTransport implements ApiTransport {
     return this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/recording/stop`, {});
   }
 
+  switchCallMedia(callId: string, media: 'audio' | 'video'): Promise<Call> {
+    return this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/media`, { media });
+  }
+
+  inviteToCall(callId: string, userIds: readonly string[]): Promise<Call> {
+    return this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/invite`, {
+      userIds: [...userIds],
+    });
+  }
+
+  moderateCall(callId: string, userId: string, action: 'mute' | 'remove'): Promise<Call> {
+    return this.request(
+      'POST',
+      `/v1/calls/${encodeURIComponent(callId)}/participants/${encodeURIComponent(userId)}/${action}`,
+      {},
+    );
+  }
+
   lobbyDecision(callId: string, guestId: string, decision: 'admit' | 'deny'): Promise<Call> {
     return this.request(
       'POST',
@@ -1776,7 +1964,20 @@ export class HttpTransport implements ApiTransport {
     return this.request('POST', '/v1/push/token', req);
   }
 
-  private async request<T>(method: string, path: string, body: unknown, auth = true): Promise<T> {
+  /** The network session's token for a `/v1/network/` route asked from the Work space. */
+  private async networkToken(path: string): Promise<string | undefined> {
+    if (this.opts.networkSpace || !this.opts.getNetworkToken) return undefined;
+    if (!path.startsWith('/v1/network/') || path === '/v1/network/link') return undefined;
+    return this.opts.getNetworkToken();
+  }
+
+  private async request<T>(
+    method: string,
+    path: string,
+    body: unknown,
+    auth = true,
+    tokenOverride?: string,
+  ): Promise<T> {
     if (this.opts.networkSpace && !networkAllows(method, path))
       throw new TransportError('This is not available in SampConnect Network', 'api', 'FORBIDDEN');
     const hasBody = method !== 'GET' && body !== undefined;
@@ -1786,7 +1987,8 @@ export class HttpTransport implements ApiTransport {
     if (hasBody)
       headers['content-type'] = raw ? body.type || 'application/octet-stream' : 'application/json';
     if (auth) {
-      const token = await this.opts.getAccessToken();
+      const token =
+        tokenOverride ?? (await this.networkToken(path)) ?? (await this.opts.getAccessToken());
       if (!token) throw new TransportError('Not signed in', 'api', 'UNAUTHENTICATED');
       headers.authorization = `Bearer ${token}`;
     }
@@ -1827,6 +2029,7 @@ export class HttpTransport implements ApiTransport {
         : undefined;
     const code = error?.code ?? codeForStatus(res.status);
     const retryAfter = error?.retryAfterMs ?? retryAfterHeader(res.headers.get('retry-after'));
+    reportPlanBlock(error?.message ?? '', error?.details);
     throw new TransportError(
       error?.message ?? `HTTP ${res.status}`,
       'api',
@@ -1886,6 +2089,7 @@ export class NoServerTransport implements ApiTransport {
   scanVcard = async (): Promise<string> => this.fail();
   schedule = async <T>(): Promise<T> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();
+  contacts = async <T>(): Promise<T> => this.fail();
   chatSpaces = async <T>(): Promise<T> => this.fail();
   uploadStatusMedia = async (): Promise<string> => this.fail();
   uploadPostMedia = async (): Promise<string> => this.fail();
@@ -1902,9 +2106,11 @@ export class NoServerTransport implements ApiTransport {
   setAvatar = async (): Promise<DirectoryUser> => this.fail();
   removeAvatar = async (): Promise<DirectoryUser> => this.fail();
   richProfile = async (): Promise<RichProfile> => this.fail();
+  profilePeople = async (): Promise<ProfilePeopleList> => this.fail();
   updateRichProfile = async (): Promise<MyRichProfile> => this.fail();
   setBanner = async (): Promise<MyRichProfile> => this.fail();
   removeBanner = async (): Promise<MyRichProfile> => this.fail();
+  uploadCover = async (): Promise<MyRichProfile> => this.fail();
   changeEmail = async (): Promise<MyRichProfile> => this.fail();
   listNotifications = async (): Promise<ListNotificationsResponse> => this.fail();
   markNotificationsRead = async (): Promise<MarkNotificationsReadResponse> => this.fail();
@@ -1947,6 +2153,8 @@ export class NoServerTransport implements ApiTransport {
   lookupPresence = async (): Promise<PresenceView[]> => this.fail();
   getPresenceSettings = async (): Promise<PresenceSettings> => this.fail();
   setPresenceSettings = async (): Promise<PresenceSettings> => this.fail();
+  getTeamStatus = async (): Promise<TeamStatusResponse> => this.fail();
+  setTeamFavourite = async (): Promise<{ favourites: string[] }> => this.fail();
   deleteRecording = async (): Promise<void> => this.fail();
   pinMessage = async (): Promise<Message> => this.fail();
   listBookmarks = async (): Promise<Bookmark[]> => this.fail();
@@ -2030,6 +2238,9 @@ export class NoServerTransport implements ApiTransport {
   uploadCallBackground = async (): Promise<CallBackgroundState> => this.fail();
   removeCallBackgroundImage = async (): Promise<CallBackgroundState> => this.fail();
   setCallAppearance = async (): Promise<CallBackgroundState> => this.fail();
+  getNotificationPrefs = async (): Promise<NotificationPrefsState> => this.fail();
+  setNotificationPrefs = async (): Promise<NotificationPrefsState> => this.fail();
+  testNotification = async (): Promise<{ sent: number; devices: number }> => this.fail();
   getCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
   setCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
   callDiagnostics = async (): Promise<CallServerDiagnostics> => this.fail();

@@ -25,6 +25,19 @@ const SOURCES: Record<string, number> = {
   ringback: require('../../assets/sounds/ringback.mp3'),
   connected: require('../../assets/sounds/connected.mp3'),
   ended: require('../../assets/sounds/ended.mp3'),
+  // Notification tones (docs/notifications.md); also the push sounds of the notify-* channels.
+  'tone-pop': require('../../assets/sounds/tone-pop.wav'),
+  'tone-chirp': require('../../assets/sounds/tone-chirp.wav'),
+  'tone-ping': require('../../assets/sounds/tone-ping.wav'),
+  'tone-knock': require('../../assets/sounds/tone-knock.wav'),
+  'tone-sparkle': require('../../assets/sounds/tone-sparkle.wav'),
+  'tone-tap': require('../../assets/sounds/tone-tap.wav'),
+  'tone-swoosh': require('../../assets/sounds/tone-swoosh.wav'),
+  'tone-chime': require('../../assets/sounds/tone-chime.wav'),
+  'tone-bell': require('../../assets/sounds/tone-bell.wav'),
+  'tone-fanfare': require('../../assets/sounds/tone-fanfare.wav'),
+  'tone-ding': require('../../assets/sounds/tone-ding.wav'),
+  'tone-note': require('../../assets/sounds/tone-note.wav'),
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
 

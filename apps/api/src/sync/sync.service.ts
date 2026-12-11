@@ -5,6 +5,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { toMessage, toReceipt } from '../messages/message.mapper.js';
+import { hiddenFor, toHiddenMessage } from '../messages/visibility.js';
 
 /** Window used for conversations the client has never synced. */
 const INITIAL_WINDOW = 50;
@@ -54,12 +55,14 @@ export class SyncService {
         // Never jump to lastChangeSequence: that counter is incremented before the insert,
         // so a message can be in flight at that number. Cursors only advance to what was returned.
         const nextCursor = page.at(-1)?.changeSequence ?? after;
-        const receipts = await t.message_receipts
-          .find({ conversationId: c.conversationId })
-          .toArray();
+        const [receipts, hidden] = await Promise.all([
+          t.message_receipts.find({ conversationId: c.conversationId }).toArray(),
+          hiddenFor(t, ctx.userId, page),
+        ]);
         return {
           conversationId: c.conversationId,
-          changes: page.map(toMessage),
+          // Deleted for me (or in a chat I deleted): sent as a flag so my devices drop it.
+          changes: page.map((m) => (hidden.has(m._id) ? toHiddenMessage(m) : toMessage(m))),
           nextCursor,
           hasMore,
           receipts: receipts.map(toReceipt),

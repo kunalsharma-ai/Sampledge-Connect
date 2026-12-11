@@ -28,11 +28,16 @@ const POLICIES = {
   ai: { points: 40, duration: 60 },
   /** Public guest join page: it polls every few seconds; allows a few guests behind one NAT. */
   guest_link: { points: 240, duration: 60 },
+  /** Guest link one-time codes: emails per address and link, and per IP (no inbox flooding). */
+  guest_code_email: { points: 5, duration: 3600 },
+  guest_code_ip: { points: 30, duration: 3600 },
   /** Inbound provider webhooks, per connector. Providers burst; this stops floods, not traffic. */
   connector_webhook: { points: 1200, duration: 60 },
   inbox_reply: { points: 60, duration: 60 },
   /** Public booking: confirmed bookings per IP. */
   booking_create: { points: 10, duration: 3600 },
+  /** Public booking form: files attached per IP. */
+  booking_file: { points: 20, duration: 3600 },
   /** Live caption clips: one every ~4 s while speaking, with headroom. */
   caption_clip: { points: 40, duration: 60 },
   /** A Sampledge module's server calling the integration API (per tenant and module). */
@@ -45,6 +50,8 @@ const POLICIES = {
   mfa: { points: 10, duration: 300 },
   /** SampConnect Network people search, per user. */
   network_search: { points: 60, duration: 60 },
+  /** Contacts: address-book match calls (up to 500 numbers each), per user per hour. */
+  contacts_match: { points: 10, duration: 3600 },
   /** Connection requests and reports, per user per hour (anti-spam). */
   network_request: { points: 40, duration: 3600 },
   /** Invites to people not on the platform, per user per hour. */
@@ -55,6 +62,8 @@ const POLICIES = {
   network_post: { points: 60, duration: 3600 },
   /** Post reactions, comments and reposts, per user (anti-spam, generous for real use). */
   post_engage: { points: 300, duration: 600 },
+  /** Link previews in chat: pages fetched for someone (cached ones are free). */
+  link_preview: { points: 60, duration: 60 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 

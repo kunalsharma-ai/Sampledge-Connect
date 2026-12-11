@@ -1367,6 +1367,11 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     return true;
   }
 
+  /** Whether this person may see the post now (Home's "new posts"). */
+  canSeePost(p: PostDoc, userId: string): Promise<boolean> {
+    return this.canSee(p, userId);
+  }
+
   /** For reports: the post if this person can see it now. */
   async visibleTo(userId: string, postId: string): Promise<PostDoc | null> {
     const net = await this.network.net();

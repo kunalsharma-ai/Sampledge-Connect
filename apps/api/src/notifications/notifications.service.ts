@@ -11,6 +11,14 @@ import {
   greetingPreview,
   type CallPushData,
   type PushData,
+  type NotificationCategory,
+  type NotificationPrefs,
+  type NotificationSubject,
+  notificationCategoryOf,
+  pushChannelFor,
+  readNotificationPrefs,
+  toneFor,
+  type NotificationToneId,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { PushProviders, forProvider, type PushMessage } from '../push/push-provider.js';
@@ -19,6 +27,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import type {
   CallDoc,
   ConversationDoc,
+  DeviceDoc,
   MessageDoc,
   NotificationDoc,
 } from '../database/documents.js';
@@ -63,6 +72,18 @@ export function previewOf(
   return n ? `${n} attachment${n > 1 ? 's' : ''}` : '';
 }
 
+/** How one person wants a push of this kind, worked out once per fan-out. */
+export interface PushContext {
+  category: NotificationCategory;
+  tone: NotificationToneId | null;
+  /** Message text may be shown (organization and personal setting). */
+  showPreviews: boolean;
+  /** Breaks through do not disturb (priority person, or a call with calls-bypass on). */
+  priority: boolean;
+}
+
+type PushBuild = (d: DeviceDoc, c: PushContext) => Omit<PushMessage, 'token'> | null;
+
 @Injectable()
 export class NotificationsService {
   private readonly log = new Logger(NotificationsService.name);
@@ -100,7 +121,7 @@ export class NotificationsService {
     ]);
     if (!conversation) return;
     const mentioned = new Set(message.content.mentions);
-    const targets = new Map<string, NotificationDoc['kind'] | 'dm'>();
+    const targets = new Map<string, NotificationDoc['kind'] | 'dm' | 'group'>();
     for (const m of members) {
       if (m.userId === message.senderId) continue;
       const level = m.notifyLevel ?? 'all';
@@ -108,6 +129,8 @@ export class NotificationsService {
       if (mentioned.has(m.userId)) targets.set(m.userId, 'mention');
       else if (level === 'all' && m.userId === replyParentSenderId) targets.set(m.userId, 'reply');
       else if (level === 'all' && conversation.kind === 'dm') targets.set(m.userId, 'dm');
+      // Groups notify every message, like WhatsApp; channels only mentions and replies.
+      else if (level === 'all' && conversation.kind === 'group') targets.set(m.userId, 'group');
     }
     if (targets.size === 0) return;
     // In SampConnect Network direct messages are listed in the inbox too: there the
@@ -118,7 +141,7 @@ export class NotificationsService {
     const preview = previewOf(message);
     const now = new Date();
     const inApp = [...targets].flatMap((x): [string, NotificationDoc['kind']][] =>
-      x[1] !== 'dm' ? [[x[0], x[1]]] : dmInApp ? [[x[0], 'message']] : [],
+      x[1] === 'group' ? [] : x[1] !== 'dm' ? [[x[0], x[1]]] : dmInApp ? [[x[0], 'message']] : [],
     );
     let created: NotificationDoc[] = [];
     if (inApp.length) {
@@ -158,24 +181,11 @@ export class NotificationsService {
     tenantId: string,
     message: MessageDoc,
     conversation: ConversationDoc,
-    targets: Map<string, NotificationDoc['kind'] | 'dm'>,
+    targets: Map<string, NotificationDoc['kind'] | 'dm' | 'group'>,
     created: NotificationDoc[],
     preview: string,
   ) {
-    const provider = await this.pushProviders.forTenant(tenantId);
-    if (provider.name === null) return;
     const t = this.db.for(tenantId);
-    const quiet = await this.inDnd(tenantId, [...targets.keys()]);
-    const devices = await t.devices
-      .find({
-        userId: { $in: [...targets.keys()].filter((id) => !quiet.has(id)) },
-        revokedAt: null,
-        'push.token': { $exists: true },
-      })
-      .toArray();
-    const sendable = devices.filter((d) => d.push && provider.accepts(d.push.provider));
-    if (sendable.length === 0) return;
-
     const sender = await t.users.findOne(
       { _id: message.senderId },
       { projection: { displayName: 1 } },
@@ -186,36 +196,30 @@ export class NotificationsService {
         ? senderName
         : `${senderName} in ${conversation.kind === 'group' ? (conversation.name ?? 'a group') : `#${conversation.name ?? 'channel'}`}`;
     const byUser = new Map(created.map((n) => [n.userId, n]));
-    const live = new Map<string, Set<string>>();
     const unread = new Map<string, number>();
-    const messages: PushMessage[] = [];
-    for (const d of sendable) {
-      if (!live.has(d.userId))
-        live.set(d.userId, await this.realtime.liveSessions(tenantId, d.userId));
-      // The app is open on this device: it already shows the message in real time.
-      if (live.get(d.userId)!.has(d._id)) continue;
-      if (!unread.has(d.userId))
-        unread.set(
-          d.userId,
-          await t.notifications.countDocuments({ userId: d.userId, readAt: null }),
-        );
-      const kind = targets.get(d.userId)!;
-      const n = byUser.get(d.userId) ?? null;
-      const data: PushData = {
-        type: 'message',
-        conversationId: message.conversationId,
-        messageId: message._id,
-        kind,
-        notificationId: n?._id ?? null,
-        unreadCount: unread.get(d.userId)!,
-      };
-      const showPreviews = provider.showPreviewsFor(d.push!.provider);
-      messages.push(
-        forProvider(
-          {
-            token: d.push!.token,
+    // Each kind of target is its own category (messages, groups, mentions).
+    const byKind = new Map<string, string[]>();
+    for (const [userId, kind] of targets) byKind.set(kind, [...(byKind.get(kind) ?? []), userId]);
+    for (const [kind, userIds] of byKind) {
+      for (const userId of userIds)
+        unread.set(userId, await t.notifications.countDocuments({ userId, readAt: null }));
+      await this.deliver(
+        tenantId,
+        userIds,
+        { kind: kind as NotificationSubject['kind'], actorId: message.senderId },
+        (d, c) => {
+          const n = byUser.get(d.userId) ?? null;
+          const data: PushData = {
+            type: 'message',
+            conversationId: message.conversationId,
+            messageId: message._id,
+            kind: kind as PushData['kind'],
+            notificationId: n?._id ?? null,
+            unreadCount: unread.get(d.userId) ?? 0,
+          };
+          return {
             title,
-            body: showPreviews
+            body: c.showPreviews
               ? kind === 'mention'
                 ? `Mentioned you: ${preview}`
                 : kind === 'reply'
@@ -226,25 +230,142 @@ export class NotificationsService {
                 : kind === 'reply'
                   ? 'Replied to your message'
                   : 'New message',
-            data: { ...data },
+            data: { ...data, actorId: message.senderId },
             badge: data.unreadCount,
+          };
+        },
+      );
+    }
+  }
+
+  /** Notification settings and do-not-disturb state of each person. */
+  async audience(
+    tenantId: string,
+    userIds: string[],
+  ): Promise<Map<string, { prefs: NotificationPrefs; dnd: boolean }>> {
+    const rows = await this.db
+      .for(tenantId)
+      .users.find(
+        { _id: { $in: [...new Set(userIds)] } },
+        { projection: { notificationPrefs: 1, userStatus: 1, dndSchedule: 1 } },
+      )
+      .toArray();
+    const now = new Date();
+    return new Map(
+      rows.map((u) => [
+        u._id,
+        { prefs: readNotificationPrefs(u.notificationPrefs), dnd: isDnd(u, now) },
+      ]),
+    );
+  }
+
+  /**
+   * The one place pushes leave from. Honours each person's notification settings (category
+   * switched off, do not disturb unless the actor is a priority person or it's a call they let
+   * through) and stamps every push with its category, tone and account (work or network) so
+   * phones play the right sound and browsers route it.
+   *
+   * Phones that have the app open get the live socket event instead, so they are skipped.
+   * Browsers always get the push: the service worker drops it when a SampConnect tab is in
+   * front, and hands the sound to a background tab (public/sw.js).
+   */
+  async deliver(
+    tenantId: string,
+    userIds: string[],
+    subject: NotificationSubject & { actorId?: string | null },
+    build: PushBuild,
+    opts: { force?: boolean; onlySessionId?: string } = {},
+  ): Promise<{ sent: number; devices: number; error?: string }> {
+    if (userIds.length === 0) return { sent: 0, devices: 0 };
+    const provider = await this.pushProviders.forTenant(tenantId);
+    if (provider.name === null) return { sent: 0, devices: 0, error: 'no-provider' };
+    const category = notificationCategoryOf(subject);
+    const people = await this.audience(tenantId, userIds);
+    const ctxFor = new Map<string, Omit<PushContext, 'showPreviews'>>();
+    for (const userId of new Set(userIds)) {
+      const a = people.get(userId);
+      if (!a) continue;
+      const priority =
+        (!!subject.actorId && a.prefs.priorityUserIds.includes(subject.actorId)) ||
+        (category === 'calls' && a.prefs.callsBypassDnd);
+      if (!opts.force) {
+        if (!a.prefs.categories[category].push) continue;
+        if (a.dnd && !priority) continue;
+      }
+      ctxFor.set(userId, { category, tone: toneFor(a.prefs, category), priority });
+    }
+    if (ctxFor.size === 0) return { sent: 0, devices: 0 };
+    const t = this.db.for(tenantId);
+    const devices = (
+      await t.devices
+        .find({
+          userId: { $in: [...ctxFor.keys()] },
+          revokedAt: null,
+          'push.token': { $exists: true },
+          ...(opts.onlySessionId ? { _id: opts.onlySessionId } : {}),
+        })
+        .toArray()
+    ).filter((d) => d.push && provider.accepts(d.push.provider));
+    if (devices.length === 0) return { sent: 0, devices: 0, error: 'no-device' };
+    const space = (await this.network.isNetwork(tenantId)) ? 'network' : 'work';
+    const live = new Map<string, Set<string>>();
+    const messages: PushMessage[] = [];
+    for (const d of devices) {
+      const base = ctxFor.get(d.userId)!;
+      if (!opts.force && d.push!.platform !== 'web') {
+        if (!live.has(d.userId))
+          live.set(d.userId, await this.realtime.liveSessions(tenantId, d.userId));
+        // The app is open on this phone: it already shows it in real time.
+        if (live.get(d.userId)!.has(d._id)) continue;
+      }
+      const prefs = people.get(d.userId)!.prefs;
+      const c: PushContext = {
+        ...base,
+        showPreviews: provider.showPreviewsFor(d.push!.provider) && prefs.showPreviews,
+      };
+      const m = build(d, c);
+      if (!m) continue;
+      messages.push(
+        forProvider(
+          {
+            ...m,
+            token: d.push!.token,
+            data: {
+              ...m.data,
+              category: c.category,
+              sound: c.tone,
+              space,
+              ...(c.priority ? { priority: true } : {}),
+              ...(prefs.vibrate ? {} : { vibrate: false }),
+            },
+            ...(m.call
+              ? {}
+              : {
+                  sound: {
+                    file: c.tone ? `${c.tone}.wav` : null,
+                    channelId: pushChannelFor(c.tone),
+                  },
+                }),
           },
           d.push!.provider,
+          d.push!.platform,
         ),
       );
     }
-    if (messages.length === 0) return;
+    if (!messages.length) return { sent: 0, devices: devices.length };
     const { invalidTokens } = await provider.send(messages);
     if (invalidTokens.length)
       await t.devices.updateMany(
         { 'push.token': { $in: invalidTokens } },
         { $set: { push: null } },
       );
+    return { sent: messages.length - invalidTokens.length, devices: devices.length };
   }
 
   /**
-   * Incoming-call push for invitees whose phone isn't connected right now (a connected app
-   * already got `call:ringing`). Members who set the conversation to 'none' are not rung by push.
+   * Incoming-call push for invitees. Phones with the app open already got `call:ringing`;
+   * browsers always get it (the service worker skips it when a tab is in front). Members who
+   * set the conversation to 'none' are not rung by push.
    */
   async pushCallRinging(
     tenantId: string,
@@ -255,8 +376,6 @@ export class NotificationsService {
     ring: { kind: 'business' | 'personal'; group: boolean } = { kind: 'business', group: false },
   ): Promise<void> {
     if (inviteeIds.length === 0) return;
-    const provider = await this.pushProviders.forTenant(tenantId);
-    if (provider.name === null) return;
     const t = this.db.for(tenantId);
     const muted = new Set(
       (
@@ -268,15 +387,8 @@ export class NotificationsService {
           .toArray()
       ).map((m) => m.userId),
     );
-    const quiet = await this.inDnd(tenantId, inviteeIds);
-    const targets = inviteeIds.filter((id) => !muted.has(id) && !quiet.has(id));
+    const targets = inviteeIds.filter((id) => !muted.has(id));
     if (!targets.length) return;
-    const devices = (
-      await t.devices
-        .find({ userId: { $in: targets }, revokedAt: null, 'push.token': { $exists: true } })
-        .toArray()
-    ).filter((d) => d.push && provider.accepts(d.push.provider));
-    if (!devices.length) return;
     const caller = await t.users.findOne(
       { _id: call.startedBy },
       { projection: { displayName: 1 } },
@@ -287,12 +399,7 @@ export class NotificationsService {
       conversation.kind === 'dm'
         ? `Incoming ${what}`
         : `${what[0]!.toUpperCase()}${what.slice(1)} in ${conversation.kind === 'group' ? (conversation.name ?? 'a group') : `#${conversation.name ?? 'channel'}`}`;
-    const live = new Map<string, Set<string>>();
-    const messages: PushMessage[] = [];
-    for (const d of devices) {
-      if (!live.has(d.userId))
-        live.set(d.userId, await this.realtime.liveSessions(tenantId, d.userId));
-      if (live.get(d.userId)!.has(d._id)) continue;
+    await this.deliver(tenantId, targets, { type: 'call', actorId: call.startedBy }, () => {
       const data: CallPushData = {
         type: 'call',
         callId: call._id,
@@ -303,33 +410,13 @@ export class NotificationsService {
         kind: ring.kind,
         group: ring.group ? '1' : '0',
       };
-      messages.push(
-        forProvider(
-          {
-            token: d.push!.token,
-            title: callerName,
-            body,
-            data: { ...data },
-            call: { ttlSeconds: Math.round((expiresAt.getTime() - Date.now()) / 1000) },
-          },
-          d.push!.provider,
-        ),
-      );
-    }
-    if (!messages.length) return;
-    const { invalidTokens } = await provider.send(messages);
-    if (invalidTokens.length)
-      await t.devices.updateMany(
-        { 'push.token': { $in: invalidTokens } },
-        { $set: { push: null } },
-      );
+      const ttlSeconds = Math.round((expiresAt.getTime() - Date.now()) / 1000);
+      if (ttlSeconds <= 0) return null;
+      return { title: callerName, body, data: { ...data }, call: { ttlSeconds } };
+    });
   }
 
-  /**
-   * Generic push to users' devices that aren't connected right now (connected apps get the
-   * socket event instead). Used for meeting invites, changes and reminders.
-   */
-  /** People in do-not-disturb right now (manual or scheduled): they get no push. */
+  /** People in do-not-disturb right now (manual or scheduled). */
   async inDnd(tenantId: string, userIds: string[]): Promise<Set<string>> {
     if (!userIds.length) return new Set();
     const rows = await this.db
@@ -346,42 +433,57 @@ export class NotificationsService {
     return new Set(rows.filter((u) => isDnd(u, now)).map((u) => u._id));
   }
 
+  /**
+   * Generic push to people's devices (meeting invites and reminders, missed calls, support
+   * replies, network and post activity...). `data.type` and `data.kind` pick the settings
+   * category; `actorId` lets priority people through do not disturb.
+   */
   async pushToUsers(
     tenantId: string,
     userIds: string[],
     title: string,
     body: string,
     data: Record<string, unknown>,
+    opts: { actorId?: string | null } = {},
   ): Promise<void> {
-    if (userIds.length === 0) return;
-    const provider = await this.pushProviders.forTenant(tenantId);
-    if (provider.name === null) return;
-    const t = this.db.for(tenantId);
-    const quiet = await this.inDnd(tenantId, userIds);
-    const devices = (
-      await t.devices
-        .find({
-          userId: { $in: userIds.filter((id) => !quiet.has(id)) },
-          revokedAt: null,
-          'push.token': { $exists: true },
-        })
-        .toArray()
-    ).filter((d) => d.push && provider.accepts(d.push.provider));
-    const live = new Map<string, Set<string>>();
-    const messages: PushMessage[] = [];
-    for (const d of devices) {
-      if (!live.has(d.userId))
-        live.set(d.userId, await this.realtime.liveSessions(tenantId, d.userId));
-      if (live.get(d.userId)!.has(d._id)) continue;
-      messages.push(forProvider({ token: d.push!.token, title, body, data }, d.push!.provider));
-    }
-    if (!messages.length) return;
-    const { invalidTokens } = await provider.send(messages);
-    if (invalidTokens.length)
-      await t.devices.updateMany(
-        { 'push.token': { $in: invalidTokens } },
-        { $set: { push: null } },
-      );
+    await this.deliver(
+      tenantId,
+      userIds,
+      {
+        type: typeof data.type === 'string' ? data.type : null,
+        kind: typeof data.kind === 'string' ? (data.kind as NotificationSubject['kind']) : null,
+        actorId: opts.actorId ?? (typeof data.actorId === 'string' ? data.actorId : null),
+      },
+      (_d, c) => ({
+        title,
+        // Without previews, keep the headline only (who did it, or the meeting's name).
+        body: c.showPreviews ? body : genericBody(c.category, body),
+        data,
+      }),
+    );
+  }
+
+  /**
+   * "Send a test notification": pushes to the caller's own device (this browser or phone by
+   * default), ignoring do not disturb and the open-app check, so people can hear and see what
+   * a notification looks like when SampConnect is closed.
+   */
+  async testPush(
+    ctx: TenantContext,
+    category: NotificationCategory,
+    allDevices: boolean,
+  ): Promise<{ sent: number; devices: number; error?: string }> {
+    return this.deliver(
+      ctx.tenantId,
+      [ctx.userId],
+      { kind: TEST_KIND[category] ?? null, type: TEST_TYPE[category] ?? null },
+      () => ({
+        title: 'SampConnect',
+        body: `Test notification: ${TEST_TEXT[category]}`,
+        data: { type: 'test', test: true, category },
+      }),
+      { force: true, ...(allDevices ? {} : { onlySessionId: ctx.sessionId }) },
+    );
   }
 
   /**
@@ -513,6 +615,8 @@ export class NotificationsService {
       | 'follow'
       | 'follow_request'
       | 'follow_accepted'
+      | 'invite_joined'
+      | 'prospect_reminder'
       | import('@sampledge/contracts').PostNotificationKind,
     actor: { userId: string; displayName: string; avatarUrl?: string | null },
     targetId: string,
@@ -547,6 +651,8 @@ export class NotificationsService {
       type: 'network',
       kind,
       notificationId: d._id,
+      messageId: targetId,
+      actorId,
       ...(extra.postId ? { postId: extra.postId } : {}),
     }).catch((e) => this.log.warn(`network push failed: ${String(e)}`));
   }
@@ -598,6 +704,7 @@ export class NotificationsService {
         kind,
         notificationId: d._id,
         statusId,
+        actorId: actor.userId,
       }).catch((e) => this.log.warn(`status push failed: ${String(e)}`));
     }
   }
@@ -629,6 +736,35 @@ export class NotificationsService {
       const unreadCount = await this.unreadCount({ tenantId, userId } as TenantContext);
       this.realtime.toUser(tenantId, userId, 'notification:read', { unreadCount });
     }
+  }
+
+  /**
+   * Someone added people to a group or channel (or created one with them): a push in the
+   * Group messages category. In the app the new chat (and its "added you" line) shows itself,
+   * so there is no inbox entry.
+   */
+  async notifyGroupAdded(
+    tenantId: string,
+    conversation: Pick<ConversationDoc, '_id' | 'kind' | 'name'>,
+    userIds: string[],
+    actor: { userId: string; displayName: string },
+  ): Promise<void> {
+    const label =
+      conversation.kind === 'group'
+        ? (conversation.name ?? 'a group')
+        : `#${conversation.name ?? 'channel'}`;
+    await this.pushToUsers(
+      tenantId,
+      userIds.filter((id) => id !== actor.userId),
+      actor.displayName,
+      `Added you to ${label}`,
+      {
+        type: 'message',
+        kind: 'group_added',
+        conversationId: conversation._id,
+        actorId: actor.userId,
+      },
+    );
   }
 
   /** A deleted message no longer notifies anyone. */
@@ -711,3 +847,57 @@ export class NotificationsService {
     return { unreadCount };
   }
 }
+
+/** Body for a push when previews are hidden: what happened, without the content. */
+function genericBody(category: NotificationCategory, body: string): string {
+  switch (category) {
+    case 'meetings':
+    case 'calls':
+    case 'missed_calls':
+    case 'reminders':
+      return body;
+    case 'messages':
+    case 'groups':
+      return 'New message';
+    case 'mentions':
+      return 'Mentioned you';
+    default:
+      return 'New activity';
+  }
+}
+
+const TEST_TEXT: Record<NotificationCategory, string> = {
+  messages: 'a new direct message',
+  groups: 'a new group message',
+  mentions: 'someone mentioned you',
+  calls: 'an incoming call',
+  missed_calls: 'a missed call',
+  connections: 'a connection request',
+  reactions: 'someone liked your post',
+  comments: 'someone commented on your post',
+  shares: 'someone reposted your post',
+  posts: 'a new post from someone you follow',
+  meetings: 'a meeting invitation',
+  work: 'a task for you',
+  celebrations: 'a birthday today',
+  reminders: 'a reminder',
+  online: 'a colleague or friend is online now',
+};
+const TEST_KIND: Partial<Record<NotificationCategory, NotificationSubject['kind']>> = {
+  messages: 'dm',
+  groups: 'group',
+  mentions: 'mention',
+  connections: 'request',
+  reactions: 'post_reaction',
+  comments: 'post_comment',
+  shares: 'post_repost',
+  posts: 'post_new',
+  work: 'task',
+  celebrations: 'birthday_today',
+  reminders: 'reminder',
+};
+const TEST_TYPE: Partial<Record<NotificationCategory, string>> = {
+  calls: 'call',
+  missed_calls: 'call.missed',
+  meetings: 'meeting',
+};

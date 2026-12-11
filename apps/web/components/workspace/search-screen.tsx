@@ -30,6 +30,7 @@ import {
 } from '@/lib/search';
 import { conversationTitle, formatDay, formatTime, nameOf } from './helpers';
 import { FeatureHelp } from '../feature-help';
+import { SectionIcon } from '../section/section-identity';
 
 /** Wraps matched ranges in <mark>. */
 export function Highlight({ text, ranges }: { text: string; ranges: [number, number][] }) {
@@ -152,12 +153,10 @@ export function SearchScreen(props: SearchScreenProps) {
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="search-screen">
-      <header className="shrink-0 border-b border-border bg-surface/40 backdrop-blur-xl">
+      <header className="sc-screen-header shrink-0 border-b border-border bg-surface/40 backdrop-blur-xl">
         <div className="mx-auto w-full max-w-4xl px-4 pt-5 sm:px-6">
           <div className="flex items-center gap-3">
-            <span className="flex size-9 items-center justify-center rounded-lg bg-accent-soft text-accent">
-              <Search className="size-[18px]" aria-hidden />
-            </span>
+            <SectionIcon section="search" icon={Search} size={36} />
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
                 <h1 className="font-display text-h3 text-text">Search</h1>

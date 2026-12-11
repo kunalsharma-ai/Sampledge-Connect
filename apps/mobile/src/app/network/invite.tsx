@@ -1,9 +1,11 @@
 import { uuidv7, type Circle, type NetworkInvite } from '@sampledge/contracts';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
+import { PersonalInviteCard } from '../../components/InviteBits';
 import { Empty, Field, QueuedTag, Section, SmallButton, Tag } from '../../components/NetworkBits';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -12,6 +14,7 @@ import { CIRCLE_LABEL } from '../../lib/network';
 import { useWorkspace } from '../../state/AppProvider';
 import { useNet, useNetPending } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
+import { withSection } from '../../ui/section';
 
 type Channel = 'link' | 'email' | 'sms';
 
@@ -19,14 +22,16 @@ type Channel = 'link' | 'email' | 'sms';
  * Invite someone who isn't on SampConnect yet: a link to share, an email, or a text from your
  * own phone. When they sign up from it you are connected automatically.
  */
-export default function Invite() {
+function Invite() {
   const { engine } = useWorkspace();
+  // From Contacts: "Invite +91 …" opens this with the number ready as a text.
+  const params = useLocalSearchParams<{ phone?: string }>();
   const { data } = useNet<NetworkInvite[]>('/v1/network/invites');
   const pending = useNetPending().filter((p) => p.path === '/v1/network/invites');
-  const [channel, setChannel] = useState<Channel>('link');
+  const [channel, setChannel] = useState<Channel>(params.phone ? 'sms' : 'link');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(params.phone ?? '');
   const [circle, setCircle] = useState<Circle>('business');
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -71,8 +76,9 @@ export default function Invite() {
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
         keyboardShouldPersistTaps="handled"
       >
+        <PersonalInviteCard />
         <Glass style={{ padding: space.lg, gap: space.md }}>
-          <Text variant="heading">Invite someone</Text>
+          <Text variant="heading">Invite one person</Text>
           <Text variant="meta" tone="muted">
             They get a free personal account, and you’re connected as soon as they join.
           </Text>
@@ -223,3 +229,5 @@ const styles = StyleSheet.create({
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: 4 },
 });
+
+export default withSection('people', Invite);

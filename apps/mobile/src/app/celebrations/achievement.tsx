@@ -20,6 +20,7 @@ import {
 } from '../../state/useCelebrations';
 import { radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 const VIS: Record<AchievementVisibility, string> = {
   public: 'Everyone',
@@ -29,7 +30,7 @@ const VIS: Record<AchievementVisibility, string> = {
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Add or edit an achievement (milestones the app awarded: only who can see them). */
-export default function AchievementEditor() {
+function AchievementEditor() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -190,3 +191,5 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
 });
+
+export default withSection('celebrations', AchievementEditor);

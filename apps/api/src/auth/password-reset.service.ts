@@ -98,6 +98,50 @@ export class PasswordResetService {
     return { accepted: true };
   }
 
+  /**
+   * A new client's owner (created by SampConnect in the console): a one-time "set your
+   * password" link, valid for `days`, emailed when email is set up. The link is also returned
+   * so the console can copy it when email isn't configured.
+   */
+  async welcome(
+    tenantId: string,
+    userId: string,
+    opts: { invitedBy: string; send: boolean; days?: number },
+  ): Promise<{ link: string; expiresAt: Date; emailed: boolean }> {
+    const tenant = await this.db.tenants.findOne({ _id: tenantId });
+    const user = await this.db.for(tenantId).users.findOne({ _id: userId });
+    if (!tenant || !user) throw new AppError('NOT_FOUND', 'Owner not found');
+    const ttl = (opts.days ?? 7) * 86_400;
+    const token = randomBytes(32).toString('base64url');
+    const pending: Pending = {
+      tenantId,
+      userId,
+      stamp: user.passwordChangedAt?.getTime() ?? 0,
+    };
+    await this.redis.set(key(sha256(token)), JSON.stringify(pending), 'EX', ttl);
+    const base = (this.cfg.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+    const link = `${base}/reset-password#token=${token}&w=${tenant.slug}&welcome=1`;
+    let emailed = false;
+    if (opts.send) {
+      try {
+        await this.mailer.send(tenant._id, {
+          to: { name: user.displayName, email: user.email },
+          subject: `Your SampConnect workspace for ${tenant.name} is ready`,
+          text:
+            `Hi ${user.displayName},\n\n${opts.invitedBy} at SampConnect has set up ${tenant.name} ` +
+            `for you. You are the workspace owner.\n\nChoose your password to get started ` +
+            `(this link works for ${opts.days ?? 7} days):\n\n${link}\n\n` +
+            `Workspace: ${tenant.slug}\nEmail: ${user.email}\n`,
+          html: resetEmailHtml(user.displayName, tenant.name, link),
+        });
+        emailed = true;
+      } catch (e) {
+        this.log.warn(`Welcome email for tenant ${tenant._id} failed: ${String(e)}`);
+      }
+    }
+    return { link, expiresAt: new Date(Date.now() + ttl * 1000), emailed };
+  }
+
   /** Sets the new password and signs every device out. Returns the workspace to sign in to. */
   async reset(input: unknown, meta: RequestMeta): Promise<{ tenantSlug: string; email: string }> {
     const req = parse(ResetPasswordRequestSchema, input);
@@ -122,6 +166,7 @@ export class PasswordResetService {
         $set: {
           passwordHash: await argon2.hash(req.newPassword, ARGON2_OPTIONS),
           mustChangePassword: false,
+          passwordUnset: false,
           passwordChangedAt: new Date(),
         },
       },

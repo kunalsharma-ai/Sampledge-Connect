@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MongoClient } from 'mongodb';
 import {
+  type CreatedConsoleAdmin,
   uuidv7,
   type PlatformAccount,
   type PlatformAdmin,
@@ -24,6 +25,8 @@ import {
   registerTenant,
   startHarness,
   type Harness,
+  grantPlatformRole,
+  enableTwoStepFor,
 } from './harness.js';
 
 /** The super admin console (docs/super-admin.md). */
@@ -53,10 +56,11 @@ beforeAll(async () => {
     },
   });
   expect(r.status).toBe(201);
-  hq = { session: r.body, slug, password: 'correct horse battery staple' };
-  owner = r.body;
+  hq = { session: { ...r.body }, slug, password: 'correct horse battery staple' };
   acme = await registerTenant(h, 'Acme Research');
-  support = await inviteAndLogin(h, owner, slug, 'Sam Support');
+  // Platform roles belong to SampConnect Console accounts: Priya gets one with the same email.
+  owner = r.body;
+  await grantPlatformRole(h, owner, 'owner');
 }, 60_000);
 
 afterAll(async () => {
@@ -64,30 +68,66 @@ afterAll(async () => {
 });
 
 describe('platform admins', () => {
-  it('bootstraps the first super admin from the pinned setting, and nobody else', async () => {
+  it('only SampConnect Console accounts hold platform roles', async () => {
     const me = await as<PlatformMe>(owner, 'GET', '/v1/platform/me');
     expect(me.status).toBe(200);
     expect(me.body.role).toBe('owner');
-    expect(me.body.bootstrap).toBe(true);
     expect(me.body.permissions).toContain('admins.manage');
-    // Same email in another organization is not a match: the entry is pinned to the HQ slug.
+    // The same person's workspace account, and other workspaces, get nothing.
+    expect((await as(hq.session, 'GET', '/v1/platform/me')).status).toBe(403);
     expect((await as(acme.session, 'GET', '/v1/platform/me')).status).toBe(403);
-    expect((await as(support, 'GET', '/v1/platform/overview')).status).toBe(403);
+    // Console accounts can't sign in to the app, and workspace accounts can't sign in to the console.
+    const app = await api(h, 'POST', '/v1/auth/login', {
+      body: { email: owner.user.email, password: 'console password for tests', device: device() },
+    });
+    expect(app.status).not.toBe(200);
+    const consoleTry = await api(h, 'POST', '/v1/auth/login', {
+      body: {
+        console: true,
+        email: acme.session.user.email,
+        password: acme.password,
+        device: device(),
+      },
+    });
+    expect(consoleTry.status).not.toBe(200);
   });
 
-  it('adds a colleague with a role; the role limits what they can do', async () => {
-    const found = await as<PlatformAccount[]>(owner, 'GET', '/v1/platform/accounts?q=sam.support');
-    expect(found.status).toBe(200);
-    const sam = found.body.find((a) => a.userId === support.user.userId)!;
-    expect(sam).toBeTruthy();
-    expect(sam.role).toBeNull();
-    const added = await as<PlatformAdmin>(owner, 'POST', '/v1/platform/admins', {
-      tenantId: sam.tenantId,
-      userId: sam.userId,
+  it('adds a colleague as a console account with a role; the role limits what they can do', async () => {
+    const created = await as<CreatedConsoleAdmin>(owner, 'POST', '/v1/platform/admins/console', {
+      name: 'Sam Support',
+      email: 'sam@sampconnect.test',
       role: 'support',
     });
-    expect(added.status).toBe(201);
-    expect(added.body.role).toBe('support');
+    expect(created.status).toBe(201);
+    expect(created.body.admin.role).toBe('support');
+    const token = /token=([^&]+)/.exec(created.body.invite.link)![1];
+    expect(
+      (
+        await api(h, 'POST', '/v1/auth/password/reset', {
+          body: { token, newPassword: 'sam chooses a long password' },
+        })
+      ).status,
+    ).toBeLessThan(300);
+    const login = await api<Session>(h, 'POST', '/v1/auth/login', {
+      body: {
+        console: true,
+        email: 'sam@sampconnect.test',
+        password: 'sam chooses a long password',
+        device: device(),
+      },
+    });
+    expect(login.status).toBe(200);
+    support = login.body;
+
+    // Two-step verification comes first: the role does nothing until it is on.
+    const before = await as<PlatformMe>(support, 'GET', '/v1/platform/me');
+    expect(before.body).toMatchObject({ role: 'support', twoStepRequired: true, permissions: [] });
+    const blocked = await as(support, 'GET', '/v1/platform/orgs');
+    expect(blocked.status).toBe(403);
+    expect(
+      (blocked.body as { error: { details?: { reason?: string } } }).error.details?.reason,
+    ).toBe('two_step_required');
+    await enableTwoStepFor(h, support.tenant.tenantId, support.user.userId);
 
     expect((await as<PlatformMe>(support, 'GET', '/v1/platform/me')).body.role).toBe('support');
     expect((await as(support, 'GET', '/v1/platform/orgs')).status).toBe(200);
@@ -208,15 +248,15 @@ describe('organizations', () => {
     });
     expect(login.status).toBe(403);
     expect(login.body.error.message).toMatch(/suspended/);
-    // You can't lock yourself out.
+    // The console itself is not an organization: it can't be suspended.
     expect(
       (
-        await as(owner, 'POST', `/v1/platform/orgs/${hq.session.tenant.tenantId}/suspend`, {
+        await as(owner, 'POST', `/v1/platform/orgs/${owner.tenant.tenantId}/suspend`, {
           ...act(),
           reason: 'oops',
         })
       ).status,
-    ).toBe(409);
+    ).toBe(404);
 
     const back = await as<PlatformOrg>(owner, 'POST', `/v1/platform/orgs/${id}/reactivate`);
     expect(back.body.status).toBe('active');
@@ -294,7 +334,7 @@ describe('overview and audit', () => {
     const o = await as<PlatformOverview>(owner, 'GET', '/v1/platform/overview');
     expect(o.status).toBe(200);
     expect(o.body.organizations.total).toBe(3); // HQ, Acme, Globex
-    expect(o.body.people.active).toBeGreaterThanOrEqual(4);
+    expect(o.body.people.active).toBeGreaterThanOrEqual(3);
     expect(o.body.signups).toHaveLength(30);
     expect(o.body.health.mongo.ok).toBe(true);
     expect(o.body.health.redis.ok).toBe(true);
@@ -315,7 +355,6 @@ describe('overview and audit', () => {
     const added = admins.body.items.find((e) => e.action === 'platform.admin_added')!;
     expect(added.actor?.name).toBe('Priya Owner');
     expect(added.metadata.role).toBe('support');
-    expect(admins.body.items.some((e) => e.action === 'platform.admin_bootstrapped')).toBe(true);
   });
 
   it('removing an admin takes their access away live', async () => {

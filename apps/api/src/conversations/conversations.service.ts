@@ -27,6 +27,7 @@ import type { ConversationDoc, ConversationMemberDoc } from '../database/documen
 import { TenantDb } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { NetworkRules } from '../network/network-rules.js';
 
 export interface LoadedConversation {
@@ -42,7 +43,22 @@ export class ConversationsService {
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
     private readonly networkRules: NetworkRules,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /** Tell people they were added to a group or channel (never blocks the change itself). */
+  private tellAdded(ctx: TenantContext, c: ConversationDoc, userIds: string[]) {
+    if (!userIds.length || c.kind === 'dm' || c.kind === 'personal') return;
+    void (async () => {
+      const me = await this.db
+        .for(ctx.tenantId)
+        .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+      await this.notifications.notifyGroupAdded(ctx.tenantId, c, userIds, {
+        userId: ctx.userId,
+        displayName: me?.displayName ?? 'Someone',
+      });
+    })().catch(() => undefined);
+  }
 
   /**
    * Loads a conversation and checks `permission`. Returns NOT_FOUND (not FORBIDDEN)
@@ -86,6 +102,18 @@ export class ConversationsService {
     return { conversation, membership, access };
   }
 
+  /**
+   * Whether the caller may reach this person directly (a call they are added to, a DM): an
+   * active user of the tenant and, in the personal network, nobody blocked either way.
+   */
+  async assertCanReach(ctx: TenantContext, otherId: string): Promise<void> {
+    const found = await this.db
+      .for(ctx.tenantId)
+      .users.countDocuments({ _id: otherId, status: 'active' });
+    if (!found) throw new AppError('VALIDATION_FAILED', 'That person is not available');
+    await this.networkRules.assertCanDm(ctx, otherId);
+  }
+
   async memberIds(tenantId: string, conversationId: string): Promise<string[]> {
     const rows = await this.db
       .for(tenantId)
@@ -100,7 +128,13 @@ export class ConversationsService {
     memberIds?: string[],
     me?: Pick<
       ConversationMemberDoc,
-      'role' | 'notifyLevel' | 'readOnly' | 'archivedAt' | 'favouriteAt'
+      | 'role'
+      | 'notifyLevel'
+      | 'readOnly'
+      | 'archivedAt'
+      | 'favouriteAt'
+      | 'clearedThrough'
+      | 'deletedAt'
     > | null,
   ): Promise<Conversation> {
     const ids = memberIds ?? (await this.memberIds(ctx.tenantId, c._id));
@@ -127,9 +161,23 @@ export class ConversationsService {
       myNotifyLevel: mine?.notifyLevel ?? 'all',
       myArchivedAt: mine?.archivedAt?.toISOString() ?? null,
       myFavouriteAt: mine?.favouriteAt?.toISOString() ?? null,
+      ...(mine?.clearedThrough ? { myClearedThrough: mine.clearedThrough } : {}),
+      ...(mine?.deletedAt ? { myDeletedAt: mine.deletedAt.toISOString() } : {}),
+      ...(c.disappearingSeconds ? { disappearingSeconds: c.disappearingSeconds } : {}),
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),
       ...(c.allowForwarding === false ? { allowForwarding: false } : {}),
       ...(mine?.readOnly ? { myReadOnly: true } : {}),
+      ...(c.sharedTheme
+        ? {
+            sharedTheme: {
+              name: c.sharedTheme.name,
+              background: c.sharedTheme.background as never,
+              bubbles: c.sharedTheme.bubbles as never,
+              setBy: c.sharedTheme.setBy,
+              updatedAt: c.sharedTheme.updatedAt.toISOString(),
+            },
+          }
+        : {}),
       ...(c.background
         ? {
             background: {
@@ -292,6 +340,7 @@ export class ConversationsService {
       target: { type: 'conversation', id: c._id },
       metadata: { kind: c.kind },
     });
+    this.tellAdded(ctx, c, others);
     return this.announce(ctx, c, members);
   }
 
@@ -395,13 +444,16 @@ export class ConversationsService {
     if (found !== unique.length)
       throw new AppError('VALIDATION_FAILED', 'One or more members do not exist');
     const now = new Date();
+    const added: string[] = [];
     for (const userId of unique) {
-      await t.conversation_members.updateOne(
+      const r = await t.conversation_members.updateOne(
         { conversationId, userId },
         { $setOnInsert: { conversationId, userId, role: 'member', joinedAt: now } as never },
         { upsert: true },
       );
+      if (r.upsertedCount) added.push(userId);
     }
+    this.tellAdded(ctx, conversation, added);
     await this.audit.record({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,
@@ -803,6 +855,32 @@ export class ConversationsService {
         u._id,
         'conversation:upsert',
         await this.toDto(ctx, c, memberIds, membership ?? { ...m, archivedAt: null }),
+      );
+    }
+  }
+
+  /** A new message brings back a chat people deleted for themselves (history stays cleared). */
+  async reviveDeletedChats(tenantId: string, conversationId: string): Promise<void> {
+    const t = this.db.for(tenantId);
+    const gone = await t.conversation_members
+      .find({ conversationId, deletedAt: { $type: 'date' } })
+      .toArray();
+    if (!gone.length) return;
+    const c = await t.conversations.findOne({ _id: conversationId });
+    if (!c) return;
+    const memberIds = await this.memberIds(tenantId, conversationId);
+    for (const m of gone) {
+      const r = await t.conversation_members.updateOne(
+        { conversationId, userId: m.userId, deletedAt: { $type: 'date' } },
+        { $set: { deletedAt: null } },
+      );
+      if (!r.modifiedCount) continue;
+      const ctx = { tenantId, userId: m.userId } as TenantContext;
+      this.realtime.toUser(
+        tenantId,
+        m.userId,
+        'conversation:upsert',
+        await this.toDto(ctx, c, memberIds, { ...m, deletedAt: null }),
       );
     }
   }

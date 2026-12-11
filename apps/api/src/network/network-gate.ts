@@ -17,9 +17,12 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/users', methods: ['GET'] },
   { prefix: '/v1/profiles', methods: ['GET'] },
   { prefix: '/v1/presence', methods: ['GET'] },
+  { prefix: '/v1/team-status', methods: ['GET'] },
   { prefix: '/v1/devices' },
   { prefix: '/v1/conversations' },
   { prefix: '/v1/messages' },
+  // The edit/delete time limits that apply to messages (read-only; admins set them at work).
+  { prefix: '/v1/message-editing', methods: ['GET'] },
   { prefix: '/v1/sync' },
   { prefix: '/v1/uploads' },
   { prefix: '/v1/attachments' },
@@ -27,6 +30,10 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/notifications' },
   { prefix: '/v1/push' },
   { prefix: '/v1/bookmarks' },
+  { prefix: '/v1/link-preview', methods: ['GET'] },
+  // Recently Deleted and the delete/undo rules (docs/messaging.md).
+  { prefix: '/v1/recently-deleted' },
+  { prefix: '/v1/message-editing', methods: ['GET'] },
   // Scan Profile: open a scanned card (your own card lives under /v1/me).
   { prefix: '/v1/scan' },
   // Birthdays and achievements work in both accounts (docs/celebrations.md). Organization
@@ -35,6 +42,12 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   // Archived Chats and My Personal Space work in both accounts (docs/chat-spaces.md).
   { prefix: '/v1/personal-space' },
   { prefix: '/v1/reminders' },
+  // Contacts work in both accounts (docs/contacts.md).
+  { prefix: '/v1/contacts' },
+  // Greeting cards in chats (the network's own on/off rules, read-only here).
+  { prefix: '/v1/greetings/policy', methods: ['GET'] },
+  // Help center: your own questions (they go to SampConnect support, docs/help-center.md).
+  { prefix: '/v1/support/queries' },
 ];
 
 const TTL_MS = 15_000;

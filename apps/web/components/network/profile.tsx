@@ -6,7 +6,7 @@ import { Badge, Button, Field, Input, StateView, Textarea, cn, useToast } from '
 import { useNet, useNetwork } from '@/lib/network';
 import { PersonLine, errorText } from './ui';
 
-const TOGGLES: { key: keyof NetworkPrivacy; label: string; hint: string }[] = [
+const TOGGLES: { key: keyof NetworkPrivacy; label: string; hint: string; defaultOn?: boolean }[] = [
   {
     key: 'privateAccount',
     label: 'Private account',
@@ -16,6 +16,18 @@ const TOGGLES: { key: keyof NetworkPrivacy; label: string; hint: string }[] = [
     key: 'discoverableByName',
     label: 'Find me by name',
     hint: 'People can find you by typing your name. Your exact Connect ID always works.',
+  },
+  {
+    key: 'discoverableInSearch',
+    label: 'Find me in people search',
+    hint: 'People can find you by company, designation, industry, department, location, skills and school, using only what your profile privacy lets them see.',
+    defaultOn: true,
+  },
+  {
+    key: 'showInSuggestions',
+    label: 'Show me in People you may know',
+    hint: 'Suggest you to people you share connections, a company, a school, an industry or a city with.',
+    defaultOn: true,
   },
   {
     key: 'findableByEmail',
@@ -233,7 +245,7 @@ export function ProfileCard() {
                 <p className="text-meta text-text-subtle">{t.hint}</p>
               </div>
               <Switch
-                checked={!!me.privacy[t.key]}
+                checked={t.defaultOn ? me.privacy[t.key] !== false : !!me.privacy[t.key]}
                 onChange={(v) => setPrivacy({ [t.key]: v })}
                 label={t.label}
               />

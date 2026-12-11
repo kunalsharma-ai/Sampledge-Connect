@@ -15,9 +15,11 @@ import { Text } from '../../components/Text';
 import { useWorkspace } from '../../state/AppProvider';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 /** Administration → Greeting cards: on or off, and which categories people can choose from. */
-export default function GreetingsAdmin() {
+function GreetingsAdminScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -127,3 +129,14 @@ export default function GreetingsAdmin() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
 });
+
+/** Owner only: members and admins can't open it by a link either. */
+function GreetingsAdmin() {
+  return (
+    <OwnerOnly>
+      <GreetingsAdminScreen />
+    </OwnerOnly>
+  );
+}
+
+export default withSection('admin', GreetingsAdmin);

@@ -1,5 +1,15 @@
 import { Module, type DynamicModule } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import {
+  MyEntitlementsController,
+  PlatformEntitlementsController,
+  WorkspaceEntitlementsController,
+} from './entitlements/entitlements.controller.js';
+import { EntitlementsService } from './entitlements/entitlements.service.js';
+import { EntitlementsAdminService } from './entitlements/entitlements-admin.service.js';
+import { EntitlementsInterceptor } from './entitlements/entitlements.interceptor.js';
+import { PlatformDirectoryController } from './platform/directory.controller.js';
+import { PlatformDirectoryService } from './platform/directory.service.js';
 import { APP_CONFIG, type AppConfig } from './config/config.js';
 import { ApiExceptionFilter } from './common/errors.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -15,6 +25,13 @@ import { AuthController } from './auth/auth.controller.js';
 import { PasswordResetService } from './auth/password-reset.service.js';
 import { SsoController } from './auth/sso.controller.js';
 import { SsoService } from './auth/sso.service.js';
+import {
+  MyIdentitiesController,
+  PlatformSocialController,
+  SocialAuthController,
+} from './auth/social.controller.js';
+import { SocialService } from './auth/social.service.js';
+import { SocialProviderDirectory } from './auth/social-providers.js';
 import { BillingController, PlatformBillingController } from './billing/billing.controller.js';
 import { BillingService } from './billing/billing.service.js';
 import { BrandingController } from './branding/branding.controller.js';
@@ -32,6 +49,8 @@ import { OrgPurgeWorker } from './platform/org-purge.worker.js';
 import { DirectoryController } from './directory/directory.controller.js';
 import { AvatarsController, ProfileController } from './directory/profile.controller.js';
 import { RichProfileController } from './directory/rich-profile.controller.js';
+import { ContactsController } from './contacts/contacts.controller.js';
+import { ContactsService } from './contacts/contacts.service.js';
 import { AppearanceController } from './directory/appearance.controller.js';
 import { LanguageController } from './directory/language.controller.js';
 import { ConversationsService } from './conversations/conversations.service.js';
@@ -67,6 +86,7 @@ import { RoutingStorage } from './attachments/routing-storage.js';
 import { IntegrationSettingsService } from './integration-settings/integration-settings.service.js';
 import { MONGO_DB } from './database/database.module.js';
 import { NotificationsController } from './notifications/notifications.controller.js';
+import { NotificationPrefsController } from './notifications/notification-prefs.controller.js';
 import { NotificationsService } from './notifications/notifications.service.js';
 import { PushController } from './push/push.controller.js';
 import { PushProviders } from './push/push-provider.js';
@@ -76,6 +96,10 @@ import {
   TenantIntegrationsController,
 } from './integration-settings/integration-settings.controller.js';
 import { BookmarksController } from './bookmarks/bookmarks.controller.js';
+import { LinkPreviewsController } from './link-previews/link-previews.controller.js';
+import { LinkPreviewsService } from './link-previews/link-previews.service.js';
+import { MessageLifecycleService } from './messages/message-lifecycle.service.js';
+import { RecentlyDeletedController } from './messages/message-lifecycle.controller.js';
 import { BookmarksService } from './bookmarks/bookmarks.service.js';
 import { SupportController } from './support/support.controller.js';
 import { SupportService } from './support/support.service.js';
@@ -84,6 +108,7 @@ import { SearchService } from './search/search.service.js';
 import { FilesController, FilesService } from './files/files.controller.js';
 import { AnalyticsController, AnalyticsService } from './analytics/analytics.controller.js';
 import { ChatThemesController, ChatThemesService } from './chat-themes/chat-themes.controller.js';
+import { ChatSettingsService } from './messages/chat-settings.service.js';
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
 import { CelebrationsController } from './celebrations/celebrations.controller.js';
 import { CelebrationsService } from './celebrations/celebrations.service.js';
@@ -99,7 +124,17 @@ import { CallsService } from './calls/calls.service.js';
 import { CallLogService } from './calls/call-log.service.js';
 import { MeetingsController } from './meetings/meetings.controller.js';
 import { GuestsController } from './meetings/guests.controller.js';
-import { BookingPagesController, PublicBookingController } from './meetings/booking.controller.js';
+import {
+  GuestLinkPublicController,
+  MeetingGuestLinkController,
+} from './meetings/guest-links.controller.js';
+import { GuestLinksService } from './meetings/guest-links.service.js';
+import {
+  BookingPagesController,
+  PublicBookingController,
+  BookingProfileController,
+  BookingFilesController,
+} from './meetings/booking.controller.js';
 import {
   CalendarAdminController,
   CalendarKeyGuard,
@@ -107,6 +142,7 @@ import {
   ScheduleController,
 } from './calendar/calendar.controller.js';
 import { CalendarBus } from './calendar/calendar-bus.js';
+import { CalendarFeedsService } from './calendar/calendar-feeds.service.js';
 import { CalendarService } from './calendar/calendar.service.js';
 import { SampforceSyncService } from './calendar/sampforce-sync.service.js';
 import { BookingService } from './meetings/booking.service.js';
@@ -156,7 +192,10 @@ import { MinutesController } from './minutes/minutes.controller.js';
 import { MinutesService } from './minutes/minutes.service.js';
 import type { Db } from 'mongodb';
 import { NetworkTenant } from './network/network-tenant.js';
+import { LinkedIdentity } from './network/linked-identity.js';
 import { PresenceService } from './presence/presence.service.js';
+import { TeamStatusService } from './team-status/team-status.service.js';
+import { TeamStatusController } from './team-status/team-status.controller.js';
 import { PresenceController } from './presence/presence.controller.js';
 import { NetworkPolicyService } from './network/network-policy.service.js';
 import { NetworkGate } from './network/network-gate.js';
@@ -164,11 +203,15 @@ import { NetworkRules } from './network/network-rules.js';
 import { NetworkService } from './network/network.service.js';
 import { InsightsService } from './insights/insights.service.js';
 import { InsightsController } from './insights/insights.controller.js';
+import { HomeSummaryController, HomeSummaryService } from './insights/home.controller.js';
 import { PostsService } from './posts/posts.service.js';
 import { PostsController } from './posts/posts.controller.js';
 import { ContentPolicyController } from './posts/content-policy.controller.js';
 import { ContentPolicyService } from './posts/content-policy.service.js';
 import { ModerationService } from './network/moderation.service.js';
+import { DiscoveryIndexer } from './network/discovery-index.js';
+import { DiscoveryService } from './network/discovery.service.js';
+import { ProspectsService } from './network/prospects.service.js';
 import { StatusService } from './network/status.service.js';
 import { CommunitiesService } from './network/communities.service.js';
 import {
@@ -201,6 +244,9 @@ export class AppModule {
         PlatformIntegrationsController,
         AuthController,
         SsoController,
+        SocialAuthController,
+        MyIdentitiesController,
+        PlatformSocialController,
         BillingController,
         PlatformBillingController,
         BrandingController,
@@ -209,6 +255,7 @@ export class AppModule {
         DirectoryController,
         ProfileController,
         RichProfileController,
+        ContactsController,
         AppearanceController,
         LanguageController,
         AvatarsController,
@@ -218,13 +265,16 @@ export class AppModule {
         ScanPublicController,
         ConversationsController,
         MessagesController,
+        RecentlyDeletedController,
         MessageEditingController,
         SyncController,
         HealthController,
         AttachmentsController,
         NotificationsController,
+        NotificationPrefsController,
         PushController,
         BookmarksController,
+        LinkPreviewsController,
         SupportController,
         SearchController,
         FilesController,
@@ -234,6 +284,7 @@ export class AppModule {
         CelebrationsController,
         StatusController,
         PresenceController,
+        TeamStatusController,
         ScheduledMessagesController,
         ChatSpacesController,
         CallsController,
@@ -242,11 +293,15 @@ export class AppModule {
         CallSettingsController,
         MeetingsController,
         GuestsController,
+        GuestLinkPublicController,
+        MeetingGuestLinkController,
         ConnectorsController,
         ConnectorWebhooksController,
         InboxController,
         BookingPagesController,
         PublicBookingController,
+        BookingProfileController,
+        BookingFilesController,
         SampforceCalendarController,
         ScheduleController,
         CalendarAdminController,
@@ -259,14 +314,23 @@ export class AppModule {
         NetworkController,
         NetworkModerationController,
         InsightsController,
+        HomeSummaryController,
         PostsController,
         ContentPolicyController,
         MinutesController,
         PlatformController,
+        MyEntitlementsController,
+        WorkspaceEntitlementsController,
+        PlatformEntitlementsController,
+        PlatformDirectoryController,
         ...COMPLIANCE_CONTROLLERS,
       ],
       providers: [
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
+        { provide: APP_INTERCEPTOR, useClass: EntitlementsInterceptor },
+        EntitlementsService,
+        EntitlementsAdminService,
+        PlatformDirectoryService,
         { provide: Metrics, useValue: new Metrics() },
         AuditService,
         ScanProfileService,
@@ -278,6 +342,8 @@ export class AppModule {
         PasswordResetService,
         MfaService,
         SsoService,
+        SocialService,
+        SocialProviderDirectory,
         BillingService,
         BrandingService,
         AdminService,
@@ -297,11 +363,14 @@ export class AppModule {
         AttachmentsService,
         NotificationsService,
         BookmarksService,
+        LinkPreviewsService,
+        MessageLifecycleService,
         SupportService,
         SearchService,
         FilesService,
         AnalyticsService,
         ChatThemesService,
+        ChatSettingsService,
         GreetingsService,
         CelebrationsService,
         AchievementsService,
@@ -311,9 +380,11 @@ export class AppModule {
         CallLogService,
         MeetingsService,
         GuestsService,
+        GuestLinksService,
         BookingService,
         CalendarBus,
         CalendarService,
+        CalendarFeedsService,
         SampforceSyncService,
         CalendarKeyGuard,
         CaptionsService,
@@ -345,17 +416,24 @@ export class AppModule {
         AiIntegration,
         TranscriptsService,
         NetworkTenant,
+        LinkedIdentity,
         PresenceService,
+        TeamStatusService,
         NetworkPolicyService,
         NetworkGate,
         NetworkRules,
         NetworkService,
+        ContactsService,
         InsightsService,
+        HomeSummaryService,
         PostsService,
         ContentPolicyService,
         StatusService,
         CommunitiesService,
         ModerationService,
+        DiscoveryIndexer,
+        DiscoveryService,
+        ProspectsService,
         MinutesService,
         { provide: AI_SETTINGS_SOURCE, useValue: new SwappableSettingsSource() },
         PushProviders,

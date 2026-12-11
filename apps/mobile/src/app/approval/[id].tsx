@@ -37,9 +37,10 @@ import {
 } from '../../state/hooks';
 import { radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 /** One approval request: what is asked, who decides, and the decision buttons when it is your turn. */
-export default function ApprovalDetail() {
+function ApprovalDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -395,3 +396,5 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
 });
+
+export default withSection('tasks', ApprovalDetail);

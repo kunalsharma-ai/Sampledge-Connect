@@ -29,6 +29,10 @@ import { PlatformAdmins } from '../common/platform-admins.js';
 import { InsightsService } from '../insights/insights.service.js';
 import * as insight from '../insights/insight-events.js';
 import { anonVisitorKey } from '../insights/anon.js';
+import { SetNetworkListingSchema } from '@sampledge/contracts';
+import { parse } from '../common/errors.js';
+import { DiscoveryService } from './discovery.service.js';
+import { ProspectsService } from './prospects.service.js';
 
 const kind = (k: string) => {
   if (k !== 'user' && k !== 'community') throw notFound('Follow target');
@@ -44,12 +48,19 @@ export class NetworkController {
     private readonly statuses: StatusService,
     private readonly communities: CommunitiesService,
     private readonly moderation: ModerationService,
+    private readonly discovery: DiscoveryService,
+    private readonly prospects: ProspectsService,
   ) {}
 
   // Work session → network session
   @Get('link')
   linkStatus(@Ctx() ctx: TenantContext) {
     return this.network.linkStatus(ctx);
+  }
+  /** Work session: show me in SampConnect Network when my organization lists members, or not. */
+  @Put('link/listing')
+  setListing(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.network.setListing(ctx, parse(SetNetworkListingSchema, body).listed);
   }
   @Post('link')
   @HttpCode(200)
@@ -69,6 +80,11 @@ export class NetworkController {
   @Get('search')
   search(@Ctx() ctx: TenantContext, @Query() q: unknown) {
     return this.network.search(ctx, q);
+  }
+  /** People search with filters (docs/discovery.md). */
+  @Get('discover')
+  discoverPeople(@Ctx() ctx: TenantContext, @Query() q: unknown) {
+    return this.discovery.discover(ctx, q);
   }
   @Get('people/:id')
   person(@Ctx() ctx: TenantContext, @Param('id') id: string) {
@@ -113,7 +129,13 @@ export class NetworkController {
   // Follows (idempotent PUT/DELETE)
   @Get('suggestions')
   suggestions(@Ctx() ctx: TenantContext) {
-    return this.network.suggestions(ctx);
+    return this.discovery.suggestions(ctx);
+  }
+  /** "Not interested" on a People you may know card. */
+  @Delete('suggestions/:userId')
+  @HttpCode(204)
+  dismissSuggestion(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.discovery.dismiss(ctx, userId);
   }
   @Get('follow-requests')
   followRequests(@Ctx() ctx: TenantContext) {
@@ -169,6 +191,40 @@ export class NetworkController {
   invites(@Ctx() ctx: TenantContext) {
     return this.network.invites(ctx);
   }
+  @Get('invites/personal')
+  personalInvite(@Ctx() ctx: TenantContext) {
+    return this.network.personalInvite(ctx);
+  }
+  @Post('invites/personal/reset')
+  @HttpCode(200)
+  resetPersonalInvite(@Ctx() ctx: TenantContext) {
+    return this.network.resetPersonalInvite(ctx);
+  }
+
+  // To invite (private prospect list)
+  @Get('prospects')
+  listProspects(@Ctx() ctx: TenantContext) {
+    return this.prospects.list(ctx);
+  }
+  @Post('prospects')
+  createProspect(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.prospects.create(ctx, body);
+  }
+  @Patch('prospects/:id')
+  updateProspect(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.prospects.update(ctx, id, body);
+  }
+  @Delete('prospects/:id')
+  @HttpCode(204)
+  removeProspect(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.prospects.remove(ctx, id);
+  }
+  @Post('prospects/:id/invite')
+  @HttpCode(200)
+  inviteProspect(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.prospects.invite(ctx, id, body);
+  }
+
   @Post('invites')
   createInvite(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.network.createInvite(ctx, body);
@@ -496,6 +552,7 @@ export class NetworkAdminController {
     private readonly policy: NetworkPolicyService,
     private readonly gate: NetworkGate,
     private readonly platformAdmins: PlatformAdmins,
+    private readonly network: NetworkService,
   ) {}
 
   @Get()
@@ -514,6 +571,9 @@ export class NetworkAdminController {
       await this.platformAdmins.can(ctx, 'moderation'),
     );
     this.gate.forget();
+    // "List members in SampConnect Network" turned on: list them now, not at the next sweep.
+    if (r.policy.enabled && r.policy.listMembers)
+      void this.network.listMembers(ctx.tenantId).catch(() => undefined);
     return r;
   }
 }

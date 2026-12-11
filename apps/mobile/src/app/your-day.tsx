@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useI18n } from '@sampledge/i18n/react';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../components/Button';
 import { ConnectivityBanner, ConnectivityDot } from '../components/Connectivity';
-import { ConversationRow, relativeTime } from '../components/ConversationRow';
+import { ConversationRow } from '../components/ConversationRow';
 import { Glass } from '../components/Glass';
 import { NetworkHome } from '../components/NetworkHome';
-import { openCelebrationNotification } from '../lib/celebrations';
 import { MeetingRow } from '../components/MeetingBits';
 import { Screen } from '../components/Screen';
 import { ConversationSkeleton } from '../components/Skeleton';
@@ -33,15 +33,7 @@ import { useInNetwork } from '../state/useNetwork';
 import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { FeatureHelp } from '../components/FeatureHelp';
-import type { SectionId } from '@sampledge/design-tokens';
-import {
-  DashSection,
-  HomeHero,
-  QuickChip,
-  SectionIcon,
-  Segments,
-  StatTile,
-} from '../components/home/Dashboard';
+import { DashSection, HomeHero, QuickChip, Segments, StatTile } from '../components/home/Dashboard';
 
 /** Your day: the work dashboard (or the personal one in SampConnect Network), opened from Home. */
 export default function YourDay() {
@@ -49,6 +41,7 @@ export default function YourDay() {
 }
 
 function Home() {
+  const { fmt } = useI18n();
   const { theme, org } = useTheme();
   const c = theme.colors;
   const { session, sessionState, engineState } = useApp();
@@ -97,7 +90,6 @@ function Home() {
   const directUnread = unreadConvs.filter(isDirect);
   const channelUnread = unreadConvs.filter((x) => !isDirect(x));
   const shownConvs = convTab === 'direct' ? directUnread : channelUnread;
-  const recentNotes = notes.items.slice(0, 6);
   const pending = engineState?.pending ?? 0;
 
   const where = (id: string | null) => {
@@ -105,8 +97,6 @@ function Home() {
     const conv = conversations.find((x) => x.conversationId === id);
     return conv ? conversationTitle(conv, nameOf, selfId) : 'A conversation';
   };
-  const openConversation = (id: string, focus?: string) =>
-    router.push({ pathname: '/conversation/[id]', params: { id, ...(focus ? { focus } : {}) } });
   const step = async (key: string, run: () => Promise<unknown>) => {
     setBusy(key);
     try {
@@ -122,7 +112,7 @@ function Home() {
         <HomeHero
           name={session?.user.displayName ?? 'there'}
           userId={selfId}
-          context={`${new Date(now).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })} · ${workspaceName}`}
+          context={`${fmt.dayMonth(now)} · ${workspaceName}`}
           summary={homeSummaryParts({
             unread,
             forYou: forYou.length,
@@ -271,66 +261,6 @@ function Home() {
         </DashSection>
 
         <DashSection
-          index={5}
-          section="notifications"
-          icon="pulse"
-          title="Activity"
-          count={forYou.length}
-          action="All"
-          onAction={() => router.push('/activity')}
-        >
-          <Glass style={styles.card}>
-            {recentNotes.length === 0 ? (
-              <Empty text="No activity yet today." />
-            ) : (
-              recentNotes.map((n) => (
-                <Pressable
-                  key={n.notificationId}
-                  onPress={() => {
-                    void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
-                    if (n.conversationId) openConversation(n.conversationId, n.messageId);
-                    else if (!openCelebrationNotification(n, selfId)) router.push('/activity');
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${n.actorName ?? nameOf(n.actorId)} ${VERB[n.kind] ?? 'notified you'}${n.conversationId ? ` in ${where(n.conversationId)}` : ''}: ${n.preview}`}
-                  style={styles.noteRow}
-                >
-                  <SectionIcon
-                    section={NOTE_SECTION[n.kind] ?? 'notifications'}
-                    icon={NOTE_ICON[n.kind] ?? 'notifications'}
-                    size={34}
-                  />
-                  <View style={{ flex: 1, gap: 1 }}>
-                    <Text variant="label" numberOfLines={1}>
-                      {n.actorName ?? nameOf(n.actorId)}
-                      <Text variant="label" tone="muted">
-                        {' '}
-                        {VERB[n.kind] ?? 'notified you'}
-                        {n.conversationId ? ` in ${where(n.conversationId)}` : ''}
-                      </Text>
-                    </Text>
-                    <Text variant="meta" tone="muted" numberOfLines={2}>
-                      {n.preview}
-                    </Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                    <Text variant="meta" tone="subtle">
-                      {relativeTime(n.createdAt)}
-                    </Text>
-                    {!n.readAt ? (
-                      <View
-                        style={[styles.dot, { backgroundColor: c.accent }]}
-                        accessibilityLabel="New"
-                      />
-                    ) : null}
-                  </View>
-                </Pressable>
-              ))
-            )}
-          </Glass>
-        </DashSection>
-
-        <DashSection
           index={6}
           section="meetings"
           icon="calendar"
@@ -460,46 +390,6 @@ function Home() {
   );
 }
 
-const NOTE_SECTION: Partial<Record<string, SectionId>> = {
-  mention: 'messages',
-  reply: 'messages',
-  task: 'tasks',
-  approval: 'approvals',
-  alert: 'notifications',
-};
-const NOTE_ICON: Partial<Record<string, keyof typeof Ionicons.glyphMap>> = {
-  mention: 'at',
-  reply: 'return-up-back',
-  task: 'checkbox',
-  approval: 'shield-checkmark',
-  alert: 'megaphone',
-  request: 'person-add',
-  connected: 'people',
-  follow: 'person-add',
-  message: 'chatbubble',
-};
-
-const VERB: Partial<Record<string, string>> = {
-  mention: 'mentioned you',
-  reply: 'replied',
-  task: 'gave you a task',
-  approval: 'needs your approval',
-  alert: 'posted an update',
-  request: 'wants to connect',
-  connected: 'accepted your request',
-  follow: 'followed you',
-  follow_request: 'asked to follow you',
-  follow_accepted: 'accepted your follow request',
-  message: 'messaged you',
-  birthday_today: 'has a birthday today 🎂',
-  birthday_tomorrow: 'has a birthday tomorrow',
-  birthday_wish: 'sent you birthday wishes',
-  achievement: 'unlocked an achievement',
-  status: 'posted a new status',
-  status_like: 'reacted to your status',
-  status_comment: 'commented on a status',
-};
-
 function Empty({ text }: { text: string }) {
   return (
     <Text tone="muted" style={{ padding: space.lg }}>
@@ -512,13 +402,5 @@ const styles = StyleSheet.create({
   orgLogo: { width: 22, height: 22, borderRadius: 5 },
   stats: { flexDirection: 'row', gap: space.md, paddingHorizontal: space.lg, marginTop: space.sm },
   card: { marginHorizontal: space.lg, paddingVertical: space.xs },
-  dot: { width: 8, height: 8, borderRadius: 4 },
   syncNote: { paddingHorizontal: space.lg, marginTop: space.md },
-  noteRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-  },
 });

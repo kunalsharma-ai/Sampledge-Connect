@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useT } from '@sampledge/i18n/react';
 import {
   forwardRef,
   useState,
@@ -39,6 +40,7 @@ export const AuthField = forwardRef<
   { label, icon, state = 'idle', error, success, hint, leading, trailing, right, style, ...input },
   ref,
 ) {
+  const t = useT();
   const { theme, reducedMotion } = useTheme();
   const c = theme.colors;
   const [focused, setFocused] = useState(false);
@@ -112,7 +114,7 @@ export const AuthField = forwardRef<
                 name="checkmark-circle"
                 size={22}
                 color={c.success}
-                accessibilityLabel="Valid"
+                accessibilityLabel={t('Valid')}
               />
             </Animated.View>
           ) : state === 'invalid' ? (
@@ -121,7 +123,7 @@ export const AuthField = forwardRef<
                 name="close-circle"
                 size={22}
                 color={c.danger}
-                accessibilityLabel="Not valid"
+                accessibilityLabel={t('Not valid')}
               />
             </Animated.View>
           ) : null}
@@ -147,13 +149,14 @@ export const AuthField = forwardRef<
 });
 
 export function EyeToggle({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
+  const t = useT();
   const { theme } = useTheme();
   return (
     <Pressable
       onPress={onToggle}
       hitSlop={8}
       accessibilityRole="button"
-      accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+      accessibilityLabel={shown ? t('Hide password') : t('Show password')}
       style={{ padding: 4 }}
     >
       <Ionicons

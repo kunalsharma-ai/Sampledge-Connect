@@ -84,6 +84,7 @@ export function AppAppearanceSection({ tab }: { tab: AppTab }) {
               motion: undefined,
               sidebar: undefined,
               effects: undefined,
+              sectionColors: undefined,
               presetId: null,
             });
             toast({ title: 'Appearance reset to SampConnect Original' });
@@ -539,6 +540,21 @@ function MotionTab({ a, set }: TabProps) {
           testId="effects"
           value={a.effects === false ? 'off' : 'on'}
           onChange={(v) => set({ effects: v === 'on' ? undefined : false })}
+          options={[
+            { id: 'on', label: 'On' },
+            { id: 'off', label: 'Off' },
+          ]}
+        />
+      </Block>
+      <Block
+        title="Section colours"
+        hint="Every section has its own colours, icons and motion. Turn off to use your palette's colour everywhere."
+      >
+        <Segmented
+          label="Section colours"
+          testId="section-colors"
+          value={a.sectionColors === false ? 'off' : 'on'}
+          onChange={(v) => set({ sectionColors: v === 'on' ? undefined : false })}
           options={[
             { id: 'on', label: 'On' },
             { id: 'off', label: 'Off' },

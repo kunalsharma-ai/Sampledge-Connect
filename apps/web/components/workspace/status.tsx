@@ -1,7 +1,21 @@
 'use client';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Moon, Pencil, RotateCcw, ShieldCheck, X } from 'lucide-react';
+import {
+  Bookmark,
+  Check,
+  ChevronDown,
+  LifeBuoy,
+  LogOut,
+  Moon,
+  Pencil,
+  QrCode,
+  RotateCcw,
+  Settings,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import {
   AVAILABILITIES,
   PRESENCE_AUDIENCES,
@@ -20,6 +34,7 @@ import {
   DialogContent,
   Field,
   Input,
+  Tooltip,
   cn,
   useToast,
 } from '@sampledge/ui';
@@ -34,6 +49,7 @@ import { FeatureHelp } from '../feature-help';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { usePresence, usePresenceLine, usePresenceSettings } from '@/lib/presence';
 import { useAuth } from '@/lib/auth';
+import { SectionIcon } from '../section/section-identity';
 
 /** The badge each choice shows (automatic shows what you are right now). */
 const BADGE: Record<Exclude<Availability, 'auto'>, PresenceStatus> = {
@@ -92,20 +108,80 @@ function untilLabel(iso: string | null) {
   return `until ${d.toLocaleString([], sameDay ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`;
 }
 
+/** One plain row of the account menu. */
+function MenuRow({
+  icon: Icon,
+  label,
+  hint,
+  onClick,
+  testId,
+  tone,
+  trailing,
+  section,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  /** Draws the icon as that section's 3D tile (same look as the side bar). */
+  section?: string;
+  label: string;
+  hint?: string;
+  onClick: () => void;
+  testId?: string;
+  tone?: 'danger';
+  trailing?: React.ReactNode;
+}) {
+  return (
+    <button
+      role="menuitem"
+      data-testid={testId}
+      onClick={onClick}
+      className={cn(
+        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-surface-raised',
+        tone === 'danger' ? 'text-danger' : 'text-text',
+      )}
+    >
+      {section ? (
+        <SectionIcon section={section} icon={Icon as LucideIcon} size={24} />
+      ) : (
+        <Icon className={cn('size-4 shrink-0', tone === 'danger' ? '' : 'text-text-muted')} />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-label">{label}</span>
+        {hint ? <span className="block truncate text-meta text-text-subtle">{hint}</span> : null}
+      </span>
+      {trailing}
+    </button>
+  );
+}
+
 /**
- * Your avatar in the navigation rail. Opens availability, custom status and quiet hours. Every
- * change works offline (queued) and reaches your other devices and everyone else live.
+ * Your account at the bottom of the side bar (photo, name and availability). One click opens
+ * the account menu: your profile, Scan Profile, status message, availability, Saved, Settings,
+ * Help and Sign out. This is the only place for them: there are no Profile or Scan Profile items
+ * in the menu, in Work or Network (docs/navigation.md). Every status change works offline
+ * (queued) and reaches your other devices and everyone else live.
  */
 export function StatusMenu({
   userName,
   userAvatar,
   expanded,
   onOpenSettings,
+  onOpenProfile,
+  onOpenScanProfile,
+  onOpenSaved,
+  onOpenHelp,
+  onSignOut,
 }: {
   userName: string;
   userAvatar?: string | null;
   expanded: boolean;
   onOpenSettings: () => void;
+  /** Your full profile (where you edit it). */
+  onOpenProfile?: () => void;
+  /** Your Scan Profile card (a tab of your profile). */
+  onOpenScanProfile?: () => void;
+  onOpenSaved?: () => void;
+  onOpenHelp?: () => void;
+  onSignOut?: () => void;
 }) {
   const { status, dnd, schedule, setStatus } = useMyStatus();
   const { openProfile } = useProfileViewer();
@@ -114,11 +190,13 @@ export function StatusMenu({
   const live = usePresence(me);
   const line = usePresenceLine(me);
   const [open, setOpen] = React.useState(false);
+  const [showAvailability, setShowAvailability] = React.useState(false);
+  const openMine = () => (onOpenProfile ? onOpenProfile() : openProfile(me));
   const [editing, setEditing] = React.useState(false);
   const [duration, setDuration] = React.useState<Duration>('never');
   const ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
-    if (!open) return;
+    if (!open) return setShowAvailability(false);
     const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     document.addEventListener('mousedown', onDown);
@@ -136,78 +214,111 @@ export function StatusMenu({
   const label = live?.inCall && dot === 'busy' ? 'In a call' : PRESENCE_LABEL[dot];
   const scheduledQuiet = dnd && status.availability !== 'dnd';
   const custom = status.text || status.emoji;
+  const availabilityText = status.availability === 'offline' ? 'Appear offline' : label;
+  const wrapTip = (node: React.ReactElement) =>
+    expanded ? node : <Tooltip content={`${userName} · ${availabilityText}`}>{node}</Tooltip>;
+  const go = (f?: () => void) => () => {
+    setOpen(false);
+    f?.();
+  };
 
   return (
     <div ref={ref} className="relative min-w-0 flex-1">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        // Expanded, the visible name and status are the accessible name.
-        aria-label={
-          expanded ? undefined : `Your status: ${label}${status.text ? `, ${status.text}` : ''}`
-        }
-        aria-haspopup="menu"
-        data-testid="status-button"
-        className={cn(
-          'flex w-full min-w-0 items-center gap-3 rounded-md text-left hover:bg-surface-raised',
-          expanded ? 'px-1.5 py-1' : 'justify-center p-0.5',
-        )}
-      >
-        <Avatar
-          name={userName}
-          src={userAvatar}
-          size="sm"
-          presence={dot}
-          presenceLabel={status.availability === 'offline' ? 'Appear offline' : label}
-        />
-        {expanded ? (
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-label text-text">{userName}</span>
-            <span className="block truncate text-meta text-text-subtle">
-              {custom
-                ? `${status.emoji ?? ''} ${status.text ?? ''}`.trim()
-                : status.availability === 'offline'
-                  ? 'Appear offline'
-                  : label}
-            </span>
+      {wrapTip(
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          // Expanded, the visible name and status are the button's name (WCAG 2.5.3); collapsed,
+          // only the photo shows, so the name comes from this label.
+          aria-label={
+            expanded
+              ? undefined
+              : `${userName}, ${availabilityText}${status.text ? `, ${status.text}` : ''}. Open your account menu`
+          }
+          data-testid="account-button"
+          className={cn(
+            'group flex w-full min-w-0 items-center rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            expanded ? 'gap-2.5 px-1.5 py-1 hover:bg-surface-raised' : 'justify-center p-0.5',
+            open && 'bg-surface-raised',
+          )}
+        >
+          <span className="relative shrink-0" aria-hidden>
+            <Avatar
+              name={userName}
+              src={userAvatar}
+              size="sm"
+              presence={dot}
+              presenceLabel={availabilityText}
+            />
           </span>
-        ) : null}
-      </button>
+          {expanded ? (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-label text-text" data-testid="my-name">
+                  {userName}
+                </span>
+                <span className="block truncate text-meta text-text-subtle">
+                  {custom ? `${status.emoji ?? ''} ${status.text ?? ''}`.trim() : availabilityText}
+                </span>
+              </span>
+              <ChevronDown
+                className={cn(
+                  'size-3.5 shrink-0 text-text-subtle transition-transform',
+                  open && 'rotate-180',
+                )}
+                aria-hidden
+              />
+              <span className="sr-only">, open your account menu</span>
+            </>
+          ) : null}
+        </button>,
+      )}
       <AnimatePresence>
         {open ? (
           <motion.div
             role="menu"
-            aria-label="Your status"
+            aria-label="Your account"
+            data-testid="account-menu"
             initial={{ opacity: 0, y: 4, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.98 }}
             transition={{ duration: 0.12 }}
-            className="absolute bottom-full left-0 z-50 mb-2 w-72 rounded-lg border border-border bg-surface p-1 shadow-lg"
+            className="absolute bottom-full left-0 z-50 mb-2 max-h-[calc(100dvh-80px)] w-72 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
           >
             <button
               role="menuitem"
               data-testid="open-my-profile"
-              onClick={() => {
-                setOpen(false);
-                openProfile(me);
-              }}
-              className="mb-1 flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-surface-raised"
+              onClick={go(openMine)}
+              className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-surface-raised"
             >
-              <Avatar name={userName} src={userAvatar} size="sm" />
+              <Avatar name={userName} src={userAvatar} size="md" presence={dot} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-label text-text">{userName}</span>
-                <span className="block text-meta text-accent">View and edit your profile</span>
+                <span className="block truncate text-label font-semibold text-text">
+                  {userName}
+                </span>
+                <span className="block text-meta text-accent">View profile</span>
               </span>
             </button>
+            {onOpenScanProfile ? (
+              <MenuRow
+                icon={QrCode}
+                section="profile"
+                label="Scan Profile"
+                hint="Your QR code card to share"
+                testId="open-scan-profile"
+                onClick={go(onOpenScanProfile)}
+              />
+            ) : null}
+            <div className="my-1 border-t border-border" />
             <button
               role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                setEditing(true);
-              }}
-              className="flex w-full items-center gap-2.5 rounded-md border border-border px-2.5 py-2 text-left hover:bg-surface-raised"
+              onClick={go(() => setEditing(true))}
+              data-testid="set-status-message"
+              className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-surface-raised"
             >
-              <span className="text-[16px]" aria-hidden>
+              <span className="w-4 text-center text-[15px]" aria-hidden>
                 {status.emoji ?? '💬'}
               </span>
               <span className="min-w-0 flex-1">
@@ -222,112 +333,156 @@ export function StatusMenu({
               </span>
               <Pencil className="size-3.5 text-text-subtle" aria-hidden />
             </button>
-            <div className="flex items-center justify-between gap-2 px-2.5 pb-1 pt-2">
-              <p className="text-overline uppercase text-text-subtle">Availability</p>
-              <label className="flex items-center gap-1 text-meta text-text-subtle">
-                <span className="sr-only">Keep it for</span>
-                <select
-                  value={duration}
-                  onChange={(e) => setDuration(e.target.value as Duration)}
-                  aria-label="Keep it for"
-                  data-testid="presence-duration"
-                  className="rounded-sm border border-border bg-surface px-1 py-0.5 text-meta text-text"
-                >
-                  {DURATIONS.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {status.availability === 'auto' ? (
-              <p className="px-2.5 pb-1 text-meta text-text-subtle" data-testid="presence-auto">
-                Automatic · {line ?? 'Available now'}
-              </p>
-            ) : null}
-            {MENU_ORDER.map((a) => (
-              <button
-                key={a}
-                role="menuitemradio"
-                aria-checked={status.availability === a}
-                data-testid={`presence-${a}`}
-                onClick={() => {
-                  setOpen(false);
-                  setStatus({ ...status, availability: a, expiresAt: durationToDate(duration) });
-                }}
-                className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-surface-raised"
-              >
-                <PresenceBadge status={BADGE[a]} size="md" className="mt-0.5" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-label text-text">{AVAILABILITY_LABEL[a]}</span>
-                  <span className="block text-meta text-text-subtle">{HINT[a]}</span>
-                </span>
-                {status.availability === a ? (
-                  <Check className="mt-0.5 size-4 text-accent" aria-hidden />
-                ) : null}
-              </button>
-            ))}
-            {status.availability !== 'auto' ? (
-              <button
-                role="menuitem"
-                data-testid="presence-reset"
-                onClick={() => {
-                  setOpen(false);
-                  setStatus({
-                    ...status,
-                    availability: 'auto',
-                    expiresAt: status.text ? status.expiresAt : null,
-                  });
-                }}
-                className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-label text-text hover:bg-surface-raised"
-              >
-                <RotateCcw className="size-4 text-text-muted" aria-hidden />
-                <span className="min-w-0 flex-1">
-                  Reset status
-                  <span className="block text-meta text-text-subtle">
-                    {status.expiresAt
-                      ? `Goes back to automatic ${untilLabel(status.expiresAt)?.replace(/^until /, 'at ')}`
-                      : 'Back to automatic'}
-                  </span>
-                </span>
-              </button>
-            ) : null}
-            <div className="my-1 border-t border-border" />
             <button
               role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onOpenSettings();
-              }}
-              className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-surface-raised"
+              aria-expanded={showAvailability}
+              data-testid="status-button"
+              onClick={() => setShowAvailability((v) => !v)}
+              className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-surface-raised"
             >
-              <Moon className="mt-0.5 size-4 shrink-0 text-text-muted" aria-hidden />
+              <PresenceBadge status={dot} size="md" className="mx-0.5" />
               <span className="min-w-0 flex-1">
-                <span className="block text-label text-text">
-                  Quiet hours, privacy & Away delay
-                </span>
-                <span className="block text-meta text-text-subtle">
-                  {scheduledQuiet
-                    ? `On now, until ${schedule.end}`
-                    : schedule.enabled
-                      ? `${schedule.start}–${schedule.end}, ${dayList(schedule.days)}`
-                      : 'Off'}
+                <span className="block text-label text-text">{availabilityText}</span>
+                <span className="block truncate text-meta text-text-subtle">
+                  {status.availability === 'auto'
+                    ? `Automatic · ${line ?? 'Available now'}`
+                    : status.expiresAt
+                      ? `Availability ${untilLabel(status.expiresAt)}`
+                      : 'Availability'}
                 </span>
               </span>
+              <ChevronDown
+                className={cn(
+                  'size-3.5 text-text-subtle transition-transform',
+                  showAvailability && 'rotate-180',
+                )}
+                aria-hidden
+              />
             </button>
+            {showAvailability ? (
+              <div className="ms-3 border-s border-border ps-1" data-testid="availability-options">
+                <div className="flex items-center justify-end gap-2 px-2.5 py-1">
+                  <label className="flex items-center gap-1 text-meta text-text-subtle">
+                    Keep it for
+                    <select
+                      value={duration}
+                      onChange={(e) => setDuration(e.target.value as Duration)}
+                      aria-label="Keep it for"
+                      data-testid="presence-duration"
+                      className="rounded-sm border border-border bg-surface px-1 py-0.5 text-meta text-text"
+                    >
+                      {DURATIONS.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {MENU_ORDER.map((a) => (
+                  <button
+                    key={a}
+                    role="menuitemradio"
+                    aria-checked={status.availability === a}
+                    data-testid={`presence-${a}`}
+                    title={HINT[a]}
+                    onClick={go(() =>
+                      setStatus({
+                        ...status,
+                        availability: a,
+                        expiresAt: durationToDate(duration),
+                      }),
+                    )}
+                    className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-surface-raised"
+                  >
+                    <PresenceBadge status={BADGE[a]} size="md" />
+                    <span className="min-w-0 flex-1 text-label text-text">
+                      {AVAILABILITY_LABEL[a]}
+                    </span>
+                    {status.availability === a ? (
+                      <Check className="size-4 text-accent" aria-hidden />
+                    ) : null}
+                  </button>
+                ))}
+                {status.availability !== 'auto' ? (
+                  <MenuRow
+                    icon={RotateCcw}
+                    label="Reset status"
+                    testId="presence-reset"
+                    hint={
+                      status.expiresAt
+                        ? `Goes back to automatic ${untilLabel(status.expiresAt)?.replace(/^until /, 'at ')}`
+                        : 'Back to automatic'
+                    }
+                    onClick={go(() =>
+                      setStatus({
+                        ...status,
+                        availability: 'auto',
+                        expiresAt: status.text ? status.expiresAt : null,
+                      }),
+                    )}
+                  />
+                ) : null}
+                <MenuRow
+                  icon={Moon}
+                  label="Quiet hours, privacy & Away delay"
+                  hint={
+                    scheduledQuiet
+                      ? `On now, until ${schedule.end}`
+                      : schedule.enabled
+                        ? `${schedule.start}–${schedule.end}, ${dayList(schedule.days)}`
+                        : 'Off'
+                  }
+                  onClick={go(onOpenSettings)}
+                />
+              </div>
+            ) : null}
             {custom || status.availability !== 'auto' ? (
-              <button
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  setStatus({ availability: 'auto', emoji: null, text: null, expiresAt: null });
-                }}
-                className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-label text-text-muted hover:bg-surface-raised hover:text-text"
-              >
-                <X className="size-4" aria-hidden />
-                Clear status
-              </button>
+              <MenuRow
+                icon={X}
+                label="Clear status"
+                onClick={go(() =>
+                  setStatus({ availability: 'auto', emoji: null, text: null, expiresAt: null }),
+                )}
+              />
+            ) : null}
+            <div className="my-1 border-t border-border" />
+            {onOpenSaved ? (
+              <MenuRow
+                icon={Bookmark}
+                section="saved"
+                label="Saved"
+                testId="open-saved"
+                onClick={go(onOpenSaved)}
+              />
+            ) : null}
+            <MenuRow
+              icon={Settings}
+              section="settings"
+              label="Settings"
+              testId="open-settings"
+              onClick={go(onOpenSettings)}
+            />
+            {onOpenHelp ? (
+              <MenuRow
+                icon={LifeBuoy}
+                section="help"
+                label="Help & feedback"
+                testId="open-help"
+                onClick={go(onOpenHelp)}
+              />
+            ) : null}
+            {onSignOut ? (
+              <>
+                <div className="my-1 border-t border-border" />
+                <MenuRow
+                  icon={LogOut}
+                  label="Sign out"
+                  tone="danger"
+                  testId="sign-out"
+                  onClick={go(onSignOut)}
+                />
+              </>
             ) : null}
           </motion.div>
         ) : null}

@@ -9,18 +9,16 @@ import {
 } from '@sampledge/contracts';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
 import {
-  DegreeTags,
   Empty,
   PersonRow,
   QueuedTag,
   Section,
   SmallButton,
   Tag,
-  netErrorText,
   useMessagePerson,
 } from '../../components/NetworkBits';
 import { Screen } from '../../components/Screen';
@@ -32,17 +30,19 @@ import {
   withPendingRelationship,
   withPendingRequests,
 } from '../../lib/network';
-import { useApp, useWorkspace } from '../../state/AppProvider';
+import { useWorkspace } from '../../state/AppProvider';
 import { useNet, useNetPending } from '../../state/useNetwork';
 import { fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
+import { Discover } from '../../components/DiscoverBits';
+import { withSection } from '../../ui/section';
 
 type Tab = 'find' | 'requests' | 'connections' | 'followers';
 type Requests = { incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] };
 
 /** People in SampConnect Network: find by Connect ID, requests, connections and followers. */
-export default function People() {
+function People() {
   const params = useLocalSearchParams<{ tab?: Tab }>();
   const [tab, setTab] = useState<Tab>(params.tab ?? 'find');
   useEffect(() => {
@@ -75,7 +75,7 @@ export default function People() {
           selected={[tab]}
           onToggle={setTab}
         />
-        {tab === 'find' ? <Find /> : null}
+        {tab === 'find' ? <Discover /> : null}
         {tab === 'requests' ? (
           <RequestLists data={requests.data} loading={requests.loading} />
         ) : null}
@@ -85,8 +85,13 @@ export default function People() {
           <View style={styles.links}>
             <SmallButton
               icon="person-add-outline"
-              title="Invite someone"
+              title="Invite"
               onPress={() => router.push('/network/invite')}
+            />
+            <SmallButton
+              icon="list-outline"
+              title="To invite"
+              onPress={() => router.push('/network/to-invite')}
             />
             <SmallButton
               icon="ban-outline"
@@ -97,148 +102,6 @@ export default function People() {
         </Glass>
       </ScrollView>
     </Screen>
-  );
-}
-
-/** People you may know: 2nd-degree people with the most shared connections. */
-function Suggestions() {
-  const { theme } = useTheme();
-  const { data } = useNet<PersonWithRelationship[]>('/v1/network/suggestions');
-  if (!data?.length) return null;
-  return (
-    <Section title="People you may know">
-      {data.map((r, i) => (
-        <PersonRow
-          key={r.person.userId}
-          person={r.person}
-          divider={i > 0}
-          tags={
-            <DegreeTags degree={r.relationship.degree} mutual={r.relationship.mutualConnections} />
-          }
-          actions={<Ionicons name="chevron-forward" size={16} color={theme.colors.textSubtle} />}
-        />
-      ))}
-    </Section>
-  );
-}
-
-function Find() {
-  const { theme } = useTheme();
-  const { engine } = useWorkspace();
-  const { engineState } = useApp();
-  const online = !!engineState?.networkUp;
-  const pending = useNetPending();
-  const [q, setQ] = useState('');
-  const [results, setResults] = useState<PersonWithRelationship[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
-
-  // Results change when someone accepts, follows or blocks (here or elsewhere).
-  useEffect(() => engine.events.on('network', (e) => e.scope && setTick((t) => t + 1)), [engine]);
-  useEffect(() => {
-    const query = q.trim();
-    if (query.length < 2) {
-      setResults(null);
-      setError(null);
-      return;
-    }
-    let live = true;
-    const t = setTimeout(() => {
-      setBusy(true);
-      engine
-        .netSearch<PersonWithRelationship[]>(query)
-        .then((r) => {
-          if (!live) return;
-          setResults(r);
-          setError(null);
-        })
-        .catch((e) => live && setError(netErrorText(e)))
-        .finally(() => live && setBusy(false));
-    }, 300);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [q, engine, tick]);
-
-  return (
-    <View style={{ gap: space.md }}>
-      <Glass style={{ padding: space.lg, gap: space.sm }}>
-        <Text variant="label">Search by Connect ID, name, email or phone</Text>
-        <View
-          style={[
-            styles.search,
-            { backgroundColor: theme.colors.surfaceSunken, borderColor: theme.colors.border },
-          ]}
-        >
-          <Ionicons name="search" size={16} color={theme.colors.textSubtle} />
-          <TextInput
-            value={q}
-            onChangeText={setQ}
-            placeholder="@maria.lopez, Maria Lopez or maria@globex.com"
-            placeholderTextColor={theme.colors.textSubtle}
-            autoCapitalize="none"
-            autoCorrect={false}
-            accessibilityLabel="Search people"
-            style={[styles.searchInput, { color: theme.colors.text }]}
-          />
-          {busy ? <ActivityIndicator size="small" color={theme.colors.accent} /> : null}
-        </View>
-        <Text variant="meta" tone="subtle">
-          People choose whether they can be found by name, email or phone. An exact Connect ID
-          always works.{online ? '' : ' You’re offline: search needs a connection.'}
-        </Text>
-      </Glass>
-      {error ? (
-        <Text tone="danger" variant="label">
-          {error}
-        </Text>
-      ) : null}
-      {results && !results.length && !busy ? (
-        <Empty
-          icon="person-outline"
-          title="No one found"
-          body="Check the Connect ID, or invite them to SampConnect."
-        />
-      ) : null}
-      {q.trim().length < 2 ? <Suggestions /> : null}
-      {results?.length ? (
-        <Section title={`${results.length} ${results.length === 1 ? 'person' : 'people'}`}>
-          {results.map((r, i) => {
-            const rel = withPendingRelationship(r.person.userId, r.relationship, pending);
-            return (
-              <PersonRow
-                key={r.person.userId}
-                person={r.person}
-                divider={i > 0}
-                tags={
-                  <>
-                    <DegreeTags degree={rel.degree} mutual={rel.mutualConnections} />
-                    {rel.connection === 'connected' && rel.circle ? (
-                      <Tag accent text={CIRCLE_LABEL[rel.circle]} />
-                    ) : null}
-                    {rel.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
-                    {rel.connection === 'incoming' ? <Tag accent text="Wants to connect" /> : null}
-                    {rel.following && rel.connection !== 'connected' ? (
-                      <Tag text="Following · connect to chat" />
-                    ) : rel.following ? (
-                      <Tag text="Following" />
-                    ) : null}
-                    {rel.followsYou ? <Tag text="Follows you" /> : null}
-                    {rel.blocked ? <Tag text="Blocked" /> : null}
-                    {pendingFor(r.person.userId, pending) ? <QueuedTag /> : null}
-                  </>
-                }
-                actions={
-                  <Ionicons name="chevron-forward" size={16} color={theme.colors.textSubtle} />
-                }
-              />
-            );
-          })}
-        </Section>
-      ) : null}
-    </View>
   );
 }
 
@@ -550,3 +413,5 @@ function FollowRequests() {
     </Section>
   );
 }
+
+export default withSection('people', People);

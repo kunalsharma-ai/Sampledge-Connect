@@ -29,6 +29,7 @@ import {
   formatMoney,
 } from './work-ui';
 import { FeatureHelp } from '../feature-help';
+import { SectionIcon } from '../section/section-identity';
 
 type Tab = 'mine' | 'created' | 'to_decide' | 'requested';
 const TABS: { id: Tab; label: string }[] = [
@@ -103,8 +104,8 @@ export function TasksScreen({
       aria-label="Tasks and approvals"
       data-testid="tasks-screen"
     >
-      <header className="flex h-[60px] shrink-0 items-center gap-2 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
-        <CheckSquare className="size-5 text-accent" />
+      <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-2 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+        <SectionIcon section="tasks" icon={CheckSquare} size={34} interactive />
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="mr-2 font-display text-h3 text-text">Tasks & Approvals</h1>
           <FeatureHelp id="tasks" />
@@ -333,13 +334,14 @@ function TaskList({
               const w = where(t.conversationId);
               const canEdit = t.createdBy === me || t.assigneeIds.includes(me);
               return (
-                <li key={t.taskId} className="flex gap-3 px-4 py-3.5 sm:px-6">
+                <li key={t.taskId} className="sc-row-in flex gap-3 px-4 py-3.5 sm:px-6">
                   <button
                     aria-label={t.status === 'done' ? `Reopen ${t.title}` : `Mark ${t.title} done`}
                     disabled={!canEdit || busy === t.taskId || t.status === 'cancelled'}
                     onClick={() => void setStatus(t, t.status === 'done' ? 'open' : 'done')}
+                    data-done={t.status === 'done' ? '' : undefined}
                     className={cn(
-                      'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors disabled:opacity-40',
+                      'sc-tick relative mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors disabled:opacity-40',
                       t.status === 'done'
                         ? 'border-success bg-success text-bg'
                         : 'border-border-strong hover:border-accent hover:bg-accent-soft',

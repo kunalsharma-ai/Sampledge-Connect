@@ -26,6 +26,7 @@ let subscriptionObj: Record<string, unknown> = {};
 
 let h: Harness;
 let owner: Session;
+let operator: Session;
 let ravi: Session;
 let slug: string;
 let team: BillingPlan;
@@ -87,8 +88,8 @@ beforeAll(async () => {
   owner = t.session;
   slug = t.slug;
   ravi = await inviteAndLogin(h, owner, slug, 'Ravi Kumar');
-  // The owner of this test organization is also a platform operator.
-  await grantPlatformRole(h, owner);
+  // A SampConnect Console operator (platform roles are console-only accounts).
+  operator = await grantPlatformRole(h, { ...owner });
 });
 afterAll(async () => {
   await h?.close();
@@ -104,14 +105,13 @@ describe('billing', () => {
       plans: [],
       paymentsEnabled: false,
       canManage: true,
-      canManageCatalog: true,
+      // The catalog belongs to SampConnect Console accounts, never a workspace owner.
+      canManageCatalog: false,
       subscription: { status: 'none', planId: null },
       usage: { members: 2 },
     });
-    expect((await overview(ravi)).body).toMatchObject({
-      canManage: false,
-      canManageCatalog: false,
-    });
+    // Billing is the workspace owner's: members can't even read it.
+    expect((await overview(ravi)).status).toBe(403);
   });
 
   it('only operators edit the catalog; prices are whatever they enter', async () => {
@@ -121,13 +121,13 @@ describe('billing', () => {
     });
     expect(denied.status).toBe(403);
     const bad = await api(h, 'POST', '/v1/platform/billing/plans', {
-      token: owner.accessToken,
+      token: operator.accessToken,
       body: planBody({ name: 'X', currency: 'dollars', monthlyPerSeat: 1.5 }),
     });
     expect(bad.status).toBe(400);
     team = (
       await api<BillingPlan>(h, 'POST', '/v1/platform/billing/plans', {
-        token: owner.accessToken,
+        token: operator.accessToken,
         body: planBody({
           name: 'Team',
           currency: 'INR',
@@ -141,7 +141,7 @@ describe('billing', () => {
     ).body;
     free = (
       await api<BillingPlan>(h, 'POST', '/v1/platform/billing/plans', {
-        token: owner.accessToken,
+        token: operator.accessToken,
         body: planBody({
           name: 'Free',
           currency: 'inr',
@@ -153,7 +153,7 @@ describe('billing', () => {
     ).body;
     expect(team.currency).toBe('inr');
     await api(h, 'POST', '/v1/platform/billing/plans', {
-      token: owner.accessToken,
+      token: operator.accessToken,
       body: planBody({ name: 'Hidden', currency: 'inr', monthlyPerSeat: 1, public: false }),
     });
     expect((await overview()).body.plans.map((p) => p.name)).toEqual(['Free', 'Team']);
@@ -190,7 +190,7 @@ describe('billing', () => {
 
   it('checkout sends the catalog price, seats and trial to Stripe', async () => {
     const save = await api(h, 'PUT', '/v1/platform/integrations/billing.stripe', {
-      token: owner.accessToken,
+      token: operator.accessToken,
       body: {
         enabled: true,
         values: { secretKey: 'sk_test_123', webhookSecret: WHSEC, apiBase: fakeUrl },
@@ -201,7 +201,7 @@ describe('billing', () => {
       h,
       'POST',
       '/v1/platform/integrations/billing.stripe/test',
-      { token: owner.accessToken, body: {} },
+      { token: operator.accessToken, body: {} },
     );
     expect(test.body.message).toMatch(/Sampledge.*test mode/);
     expect((await overview()).body.paymentsEnabled).toBe(true);
@@ -309,11 +309,11 @@ describe('billing', () => {
       h,
       'GET',
       '/v1/platform/billing/tenants',
-      { token: owner.accessToken },
+      { token: operator.accessToken },
     );
     expect(list.body.find((x) => x.slug === slug)?.subscription.status).toBe('trialing');
     const assign = await api(h, 'PUT', `/v1/platform/billing/tenants/${owner.tenant.tenantId}`, {
-      token: owner.accessToken,
+      token: operator.accessToken,
       body: { planId: free.planId, status: 'active', seats: 3 },
     });
     expect(assign.status).toBe(409);
@@ -335,7 +335,7 @@ describe('billing', () => {
       h,
       'PUT',
       `/v1/platform/billing/tenants/${other.session.tenant.tenantId}`,
-      { token: owner.accessToken, body: { planId: team.planId, status: 'active', seats: 10 } },
+      { token: operator.accessToken, body: { planId: team.planId, status: 'active', seats: 10 } },
     );
     expect(assign.body).toMatchObject({ provider: 'manual', status: 'active', seats: 10 });
   });

@@ -1,24 +1,26 @@
 'use client';
 import * as React from 'react';
-import { Camera, ImagePlus, Lock, Trash2, Users, Globe, UserCheck, X } from 'lucide-react';
+import { Camera, ImagePlus, Lock, Move, Trash2, Users, Globe, UserCheck, X } from 'lucide-react';
 import {
-  BANNER_HEIGHT,
-  BANNER_WIDTH,
-  MAX_BANNER_BYTES,
   MOOD_SUGGESTIONS,
   PROFILE_FIELDS,
   PROFILE_FIELD_LABELS,
-  SOCIAL_LABELS,
-  SOCIAL_NETWORKS,
   type MyRichProfile,
   type ProfileAudience,
   type ProfileField,
-  type SocialNetwork,
+  type SocialAccount,
   type UpdateRichProfile,
   EMPTY_PROFILE_SECTIONS,
   type ProfileSections,
 } from '@sampledge/contracts';
-import { EducationTab, MoreTab, WorkTab, sectionsPatch } from './profile-sections-editor';
+import {
+  EducationTab,
+  MoreTab,
+  PlaceFields,
+  WorkTab,
+  sectionsPatch,
+} from './profile-sections-editor';
+import { NetworkListingCard } from '../network/discover';
 import {
   Avatar,
   Button,
@@ -31,11 +33,12 @@ import {
   useToast,
 } from '@sampledge/ui';
 import { avatarUrl } from '@/components/workspace/helpers';
-import { CropDialog, type CropShape } from '@/components/workspace/profile-card';
+import { CropDialog } from '@/components/workspace/profile-card';
 import { useEngine } from '@/lib/engine';
 import { useMyProfile } from '@/lib/profile';
-import { bannerGradient } from './profile-page';
-import { SocialIcon, socialTint } from './social-icon';
+import { ProfileCover } from './profile-cover';
+import { useCoverFlow } from './cover-editor';
+import { SocialLinksEditor } from './social-links-editor';
 
 type Tab = 'basics' | 'photos' | 'contact' | 'social' | 'work' | 'education' | 'more' | 'privacy';
 const TABS: { id: Tab; label: string }[] = [
@@ -48,16 +51,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'more', label: 'More about you' },
   { id: 'privacy', label: 'Privacy' },
 ];
-
-const BANNER_SHAPE: CropShape = {
-  viewW: 600,
-  viewH: 200,
-  outW: BANNER_WIDTH,
-  outH: BANNER_HEIGHT,
-  maxBytes: MAX_BANNER_BYTES,
-  round: false,
-  title: 'Crop your cover photo',
-};
 
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Date(Date.UTC(2000, i, 1)).toLocaleDateString(undefined, { month: 'long', timeZone: 'UTC' }),
@@ -76,16 +69,12 @@ interface Draft {
   bMonth: string;
   bYear: string;
   showYear: boolean;
-  socials: Record<SocialNetwork, string>;
+  socials: SocialAccount[];
   sections: ProfileSections;
 }
 
 function toDraft(p: MyRichProfile): Draft {
-  const socials = Object.fromEntries(SOCIAL_NETWORKS.map((n) => [n, ''])) as Record<
-    SocialNetwork,
-    string
-  >;
-  for (const s of p.socials) socials[s.network] = s.value;
+  const socials = p.socials.map((s) => ({ ...s }));
   return {
     displayName: p.displayName,
     headline: p.headline ?? '',
@@ -127,11 +116,10 @@ function diff(p: MyRichProfile, d: Draft): UpdateRichProfile {
             showYear: d.showYear && !!d.bYear,
           }
         : null;
-  if (JSON.stringify(d.socials) !== JSON.stringify(s.socials))
-    body.socials = SOCIAL_NETWORKS.filter((n) => d.socials[n].trim()).map((n) => ({
-      network: n,
-      value: d.socials[n].trim(),
-    }));
+  const clean = (list: SocialAccount[]) =>
+    list.filter((x) => x.value.trim()).map((x) => ({ network: x.network, value: x.value.trim() }));
+  if (JSON.stringify(clean(d.socials)) !== JSON.stringify(clean(s.socials)))
+    body.socials = clean(d.socials);
   Object.assign(body, sectionsPatch(s.sections, d.sections));
   return body;
 }
@@ -361,6 +349,14 @@ export function ProfileEditor({
                   />
                 </Field>
                 <div className="sm:col-span-2">
+                  <PlaceFields
+                    value={draft.sections.place}
+                    onChange={(place) =>
+                      setDraft((d) => (d ? { ...d, sections: { ...d.sections, place } } : d))
+                    }
+                  />
+                </div>
+                <div className="sm:col-span-2">
                   <p className="text-label text-text">Birthday</p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <select
@@ -426,34 +422,10 @@ export function ProfileEditor({
             ) : null}
 
             {tab === 'social' ? (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {SOCIAL_NETWORKS.map((n) => (
-                  <label
-                    key={n}
-                    className="flex items-center gap-2 rounded-xl border border-border bg-surface-raised p-2"
-                  >
-                    <span
-                      className="flex size-9 shrink-0 items-center justify-center rounded-lg"
-                      style={{ background: socialTint(n) }}
-                    >
-                      <SocialIcon network={n} className="size-[18px]" />
-                    </span>
-                    <span className="sr-only">{SOCIAL_LABELS[n].label}</span>
-                    <Input
-                      aria-label={SOCIAL_LABELS[n].label}
-                      className="border-none bg-transparent"
-                      value={draft.socials[n]}
-                      maxLength={200}
-                      placeholder={`${SOCIAL_LABELS[n].label}: ${SOCIAL_LABELS[n].placeholder}`}
-                      onChange={(e) =>
-                        setDraft((d) =>
-                          d ? { ...d, socials: { ...d.socials, [n]: e.target.value } } : d,
-                        )
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
+              <SocialLinksEditor
+                value={draft.socials}
+                onChange={(socials) => setDraft((d) => (d ? { ...d, socials } : d))}
+              />
             ) : null}
 
             {tab === 'work' || tab === 'education' || tab === 'more'
@@ -515,7 +487,6 @@ function PhotosTab({ me, online }: { me: Me; online: boolean }) {
   const [crop, setCrop] = React.useState<{ src: string; kind: 'photo' | 'banner' } | null>(null);
   const [busy, setBusy] = React.useState<'photo' | 'banner' | null>(null);
   const photoRef = React.useRef<HTMLInputElement>(null);
-  const bannerRef = React.useRef<HTMLInputElement>(null);
   const pick = (kind: 'photo' | 'banner') => (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
@@ -536,28 +507,43 @@ function PhotosTab({ me, online }: { me: Me; online: boolean }) {
     }
   };
   const banner = avatarUrl(p.bannerUrl);
+  const cover = useCoverFlow(me);
   return (
     <div className="flex flex-col gap-4">
       <div>
         <p className="text-label text-text">Cover photo</p>
-        <div
-          className="relative mt-2 h-36 overflow-hidden rounded-2xl border border-border"
-          style={banner ? undefined : { background: bannerGradient(p.displayName + p.userId) }}
+        <p className="text-meta text-text-muted">
+          Your whole picture is kept. Fill the width or show all of it, drag to reposition and zoom.
+        </p>
+        <ProfileCover
+          url={banner}
+          framing={p.bannerFraming}
+          seed={p.displayName + p.userId}
+          className="mt-2 rounded-2xl border border-border"
+          rounded={false}
+          testId="editor-cover"
         >
-          {banner ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={banner} alt="Your cover photo" className="size-full object-cover" />
-          ) : null}
           <div className="absolute bottom-2 right-2 flex gap-2">
             <Button
               size="sm"
               variant="secondary"
               disabled={!online}
-              loading={busy === 'banner'}
-              onClick={() => bannerRef.current?.click()}
+              onClick={cover.pick}
+              data-testid="editor-cover-change"
             >
               <ImagePlus /> {banner ? 'Change cover' : 'Add cover photo'}
             </Button>
+            {banner ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!online}
+                onClick={cover.reframe}
+                data-testid="editor-cover-reframe"
+              >
+                <Move /> Reposition
+              </Button>
+            ) : null}
             {banner ? (
               <Button
                 size="sm"
@@ -570,16 +556,8 @@ function PhotosTab({ me, online }: { me: Me; online: boolean }) {
               </Button>
             ) : null}
           </div>
-        </div>
-        <input
-          ref={bannerRef}
-          type="file"
-          accept="image/*"
-          className="sr-only"
-          aria-label="Choose a cover photo"
-          tabIndex={-1}
-          onChange={pick('banner')}
-        />
+        </ProfileCover>
+        {cover.element}
       </div>
       <div className="flex items-center gap-4">
         <Avatar
@@ -625,7 +603,7 @@ function PhotosTab({ me, online }: { me: Me; online: boolean }) {
       </div>
       <CropDialog
         src={crop?.src ?? null}
-        shape={crop?.kind === 'banner' ? BANNER_SHAPE : undefined}
+        shape={undefined}
         onClose={() => {
           if (crop) URL.revokeObjectURL(crop.src);
           setCrop(null);
@@ -756,6 +734,7 @@ function PrivacyTab({ me, online }: { me: Me; online: boolean }) {
   const vis = p.visibility;
   return (
     <div className="flex flex-col gap-4" aria-busy={busy}>
+      <NetworkListingCard />
       <section className="rounded-2xl border border-border bg-surface-raised p-4">
         <p className="text-label text-text">Who can see your full profile</p>
         <p className="text-meta text-text-muted">

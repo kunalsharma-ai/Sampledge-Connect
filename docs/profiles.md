@@ -18,9 +18,46 @@ Beyond the basics, a profile holds everything the big social apps ask for:
 
 ## Opening a profile
 
-- Web: click anyone's photo or name in a chat, the chat header or the member list. Your own
-  profile is **My profile** in the side bar, or click your name at the bottom of the side bar.
-- Phone: tap a person; your own profile is the card at the top of **More**.
+There is no separate "My profile" menu item (Kunal, 2026-12-10): profiles open from photos and
+names, like WhatsApp, Instagram, Facebook and X.
+
+- Web: click anyone's photo or name in a chat, the chat header, the member list, a People row,
+  a post or comment, or the status viewer. Your own profile opens from your photo or name at the
+  bottom of the side bar (the status line under your name changes your availability), your photo
+  on Home, or any of your own posts. Narrow screens: More → your name.
+- Phone: tap a person, a post author or the name in the status viewer; your own profile opens
+  from your photo or cover on the Profile tab and from the top of More.
+
+The profile page (web `components/profile/profile-page.tsx`, phone `RichProfileView`) shows the
+cover, the photo with a status ring when they have statuses (tap to watch them; otherwise the
+photo opens full size), name, handle, badges, headline, bio (Show more), facts, counts, actions
+(Message, voice call, video call, share), social accounts, and tabs for Overview, Posts,
+Contact & links and Achievements. Your own adds a profile-strength card with what is missing and
+your Scan Profile (web: a **Scan Profile** tab with every Scan Profile feature; phone: a QR card
+with Share, Design, Scan a code and Insights).
+
+## Cover photo
+
+The whole picture is kept (up to 2400 px on the long edge, 2.5 MB) with its **framing**:
+`fit` (`cover` fills the banner, `contain` shows the whole picture on a blurred copy of itself),
+`x`/`y` focus (0-100) and `zoom` (1-4). Every place shows the banner at 3:1 and draws it with
+`coverRect` from `@sampledge/contracts` (profile-cover.ts), so the crop is the same on web,
+phones and the Scan Profile card. Reposition any time without uploading again.
+
+## Followers, following and connections
+
+The counts on a profile open the lists (web dialog, phone `/people-list/[kind]` with `userId`
+`me` or an id): search, sort by recent, A to Z or mutual first, Mutual and Follows you badges,
+Message, Follow / Follow back / Following, and Remove on your own connections. Lists of someone
+whose profile is limited to you are refused. Work sessions get an empty list (followers live in
+the Network).
+
+## Social accounts
+
+Add accounts from the 14 networks, edit them, reorder them (drag or arrows on web, arrows on
+phones) and open each link to check it; the order you save is the order people see. Accounts are
+typed links: SampConnect does not sign in to Instagram, LinkedIn or Facebook for you (LinkedIn's
+OpenID sign-in does not return a profile link, and Meta's APIs need an approved business app).
 
 Your own profile has **Edit profile** with eight tabs: Basics, Work, Education, More about you,
 Photos, Contact & details, Social accounts and Privacy (the same on web and phone).
@@ -34,10 +71,12 @@ Each part has its own audience: **Everyone**, **Connections** or **Only me**.
 | Profile photo, cover photo, headline and bio, location, social accounts | Everyone    |
 | Work (experience, certifications, featured, open to work), education    | Everyone    |
 | Websites, skills, languages, interests                                  | Everyone    |
-| Email and phone, birthday, personal details                             | Connections |
+| Email, phone number, birthday, personal details                         | Connections |
 
 "Connections" are your accepted connections in SampConnect Network, and full members of your
-organization in a workspace (guests are not connections). The birth year shows only when you
+organization in a workspace (guests are not connections). The phone number has its own audience
+(it also decides who sees your number in [Contacts](contacts.md)); profiles saved before it
+existed keep their "Email and phone" choice for it. The birth year shows only when you
 tick **Show the year**. Your mood emoji shows beside your name for everyone who sees your name.
 
 On top of that, **Who can see your full profile** is Everyone, My connections or Selected
@@ -47,13 +86,17 @@ private".
 
 ## API
 
-| Call                           | What it does                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------------- |
-| `GET /v1/profiles/:userId`     | Someone's profile; parts the viewer may not see are null and listed in `hidden` |
-| `GET /v1/me/profile/full`      | Your profile with `privacy` and `visibility`                                    |
-| `PATCH /v1/me/profile/full`    | Change any field or section; omitted fields stay, `""` or `null` clears         |
-| `PUT` / `DELETE /v1/me/banner` | Cover photo (PNG, JPEG or WebP data URL, 1500×500, up to 600 KB)                |
-| `PUT /v1/me/email`             | Change the sign-in email (`currentPassword` required)                           |
+| Call                                       | What it does                                                                                                    |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/profiles/:userId`                 | Someone's profile; parts the viewer may not see are null and listed in `hidden`                                 |
+| `GET /v1/me/profile/full`                  | Your profile with `privacy` and `visibility`                                                                    |
+| `PATCH /v1/me/profile/full`                | Change any field or section (`bannerFraming` repositions the cover); omitted fields stay, `""` or `null` clears |
+| `PUT /v1/me/banner/image?x=&y=&zoom=&fit=` | Cover photo as raw bytes (PNG, JPEG or WebP, up to 2.5 MB) with its framing                                     |
+| `PUT` / `DELETE /v1/me/banner`             | Cover photo as a data URL (older apps; up to 600 KB) / remove it                                                |
+| `GET /v1/profiles/:userId/people?kind=&q=` | Followers, following or connections (`me` for yours)                                                            |
+| `PUT /v1/me/email`                         | Change the sign-in email (`currentPassword` required)                                                           |
+
+Network profiles also carry `stats` (posts, followers, following, connections).
 
 Profile photos still use `PUT` / `DELETE /v1/me/avatar`. Cover photos are served like profile
 photos (`/v1/avatars/<tenant>/<key>`, a new key per photo).

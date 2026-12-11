@@ -1,4 +1,11 @@
-import type { PresenceActivity, PresenceSettings } from '@sampledge/contracts';
+import type {
+  OnlineAlertEvent,
+  PresenceActivity,
+  PresenceSettings,
+  TeamStatusResponse,
+  BookingProfile,
+  UpdateBookingProfileRequest,
+} from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
   type CallLogEntry,
@@ -8,6 +15,10 @@ import {
   CallSoundPrefsSchema,
   DEFAULT_CALL_SOUND_PREFS,
   type CallSoundPrefs,
+  type NotificationPrefs,
+  type NotificationPrefsPatch,
+  mergeNotificationPrefs,
+  readNotificationPrefs,
   type UserStatus,
   type DndSchedule,
   type PresenceInfo,
@@ -86,7 +97,10 @@ import {
   type UpdateBookingPageRequest,
   type UpdateProfileRequest,
   type MyRichProfile,
+  type ProfilePeopleKind,
+  type ProfilePeopleList,
   type RichProfile,
+  type LinkPreview,
   type UpdateRichProfile,
   type CardInsights,
   type InsightRange,
@@ -138,6 +152,13 @@ import {
   type MessageHit,
   type PersonalFilter,
   type Reminder,
+  type SetSharedChatTheme,
+  DEFAULT_COVER_FRAMING,
+  type CoverFraming,
+  MAX_CONTACT_MATCH,
+  type ContactsList,
+  type ContactsMatchResult,
+  type ContactsSearchResult,
 } from '@sampledge/contracts';
 import { isNetworkTenant } from '../auth/session';
 import { NETWORK_SCOPES, pathInScopes, type NetworkScope } from '../lib/networkSpace';
@@ -249,6 +270,7 @@ const RECENT_KEY = 'search.recent';
 /** Settings key for the server's copy of your call background, the rules and the branding. */
 const CALL_BG_KEY = 'callBackground';
 const CALL_SOUNDS_KEY = 'callSounds';
+const NOTIFY_PREFS_KEY = 'notificationPrefs';
 /** Settings keys for minutes: the organization's options, and the minutes of each call. */
 const MINUTES_CONFIG_KEY = 'minutes.config';
 const TRANSCRIPTION_KEY = 'ai.transcription';
@@ -257,6 +279,7 @@ const NET_PREFIX = 'net:';
 /** Settings keys for Help center questions, by their API path. */
 const SUPPORT_PREFIX = 'support:';
 const supportKey = (path: string) => `${SUPPORT_PREFIX}${path}`;
+const CONTACTS_KEY = 'contacts:list';
 const CELEBR_PREFIX = 'celebr:';
 const celebrKey = (path: string) => `${CELEBR_PREFIX}${path}`;
 const netKey = (path: string) => `${NET_PREFIX}${path}`;
@@ -268,6 +291,14 @@ const inboxKey = (path: string) => `${INBOX_PREFIX}${path}`;
 const inboxDetailPath = (id: string) => `/v1/inbox/conversations/${encodeURIComponent(id)}`;
 
 const CALL_LOG_CACHE = 'calllog.all';
+const TEAM_STATUS_KEY = 'team.status';
+
+function applyFavourite(r: TeamStatusResponse, userId: string, favourite: boolean) {
+  r.favourites = favourite
+    ? [...new Set([...r.favourites, userId])]
+    : r.favourites.filter((x) => x !== userId);
+  r.members = r.members.map((m) => (m.userId === userId ? { ...m, favourite } : m));
+}
 const CALL_LOG_MISSED = 'calllog.missed';
 const CALL_LOG_SEEN_PENDING = 'calllog.seenPending';
 
@@ -295,6 +326,8 @@ export class ConnectEngine {
     moderation: { scope: 'reports' | 'suspensions' | null };
     /** Platform admins: a console area changed (live), or null after a reconnect: reload. */
     platform: { area: PlatformChangedEvent['area'] | null; tenantId?: string };
+    /** Your plan or usage changed (live), or null after a reconnect: re-read entitlements. */
+    entitlements: { reason: string | null };
     compliance: { area: ComplianceChangedEvent['area'] | null };
     branding: BrandingView;
     /** An admin added or changed a member on this device (other devices see it on sync). */
@@ -305,6 +338,8 @@ export class ConnectEngine {
     project: { projectId: string };
     /** A booking page you host changed here, on another device or by a co-host. */
     booking: { bookingPageId: string } | null;
+    /** Your personal booking link (handle, intro, meeting types, on/off) changed anywhere. */
+    bookingProfile: BookingProfile;
     /** Your own profile changed on this phone, or a change of it reached the server. */
     profile: null;
     /** Scan Profile: your card, scanned cards or insights changed (null: re-read everything). */
@@ -330,6 +365,12 @@ export class ConnectEngine {
     callBackground: CallBackgroundState;
     /** Your ringtones or call sound settings changed, here or on another device. */
     callSounds: CallSoundPrefs;
+    /** Your notification settings changed, here or on another device. */
+    notificationPrefs: NotificationPrefs;
+    /** "X is online now" pop-up (docs/team-status.md). */
+    onlineAlert: OnlineAlertEvent;
+    /** Team status list or your favourites changed (re-read with getTeamStatus). */
+    teamStatus: TeamStatusResponse | null;
     /** Minutes of a call changed here, on another device or by someone else. */
     minutes: { callId: string; conversationId: string };
     /** A recording transcript was corrected, checked or translated. */
@@ -353,6 +394,9 @@ export class ConnectEngine {
     calendar: { area: 'blocks' | 'prefs' | 'sync' | 'meetings' };
     /** Birthdays, wishes or achievements changed (here, on another device or by someone else). */
     celebration: { scope: string | null; userId: string | null };
+    /** Contacts changed: a star here or on another device, someone's number or privacy, or your
+     * connections and follows. The Contacts screen re-reads its cached copy. */
+    contacts: null;
     /** Archived Chats setting, your reminders or saved items changed (docs/chat-spaces.md). */
     chatSpaces: { area: 'prefs' | 'reminders' | 'items' };
   }>();
@@ -408,7 +452,7 @@ export class ConnectEngine {
       store,
       send: (req) => this.sendOne(req),
       edit: (id, text, mentions) => api.editMessage(id, { content: { text, mentions } }),
-      remove: (id) => api.deleteMessage(id),
+      remove: (id, scope) => api.deleteMessage(id, scope),
       react: (req) => this.reactOne(req),
       upload: async (f, conversationId) =>
         (
@@ -463,6 +507,11 @@ export class ConnectEngine {
       this.unsubs.push(
         this.realtime.events.on('state', (socket) => this.patch({ socket })),
         this.realtime.events.on('presence', (v) => this.presence.set(v)),
+        this.realtime.events.on('onlineAlert', (a) => this.events.emit('onlineAlert', a)),
+        this.realtime.events.on(
+          'teamFavourites',
+          (e) => void this.receiveTeamFavourites(e.favourites),
+        ),
         this.realtime.events.on('presenceSettings', (v) => {
           this.presence.setSettings(v);
           void this.store.setSetting('presence.settings', JSON.stringify(v));
@@ -493,6 +542,10 @@ export class ConnectEngine {
         this.realtime.events.on('tenant', (e) => void this.receiveTenant(e.area)),
         this.realtime.events.on('project', (e) => this.events.emit('project', e)),
         this.realtime.events.on('booking', (e) => void this.receiveBooking(e)),
+        this.realtime.events.on(
+          'bookingProfile',
+          (e) => void this.receiveBookingProfile(e.profile),
+        ),
         this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e.recent)),
         this.realtime.events.on('scanProfile', (e) => this.events.emit('scanProfile', e)),
         this.realtime.events.on(
@@ -504,6 +557,12 @@ export class ConnectEngine {
           () => void this.refreshChatTheme().catch(() => undefined),
         ),
         this.realtime.events.on('appearance', (e) => void this.receiveAppearance(e.appearance)),
+        this.realtime.events.on('notificationPrefs', (e) => {
+          void this.store
+            .setSetting(NOTIFY_PREFS_KEY, JSON.stringify(e.prefs))
+            .then(() => this.getNotificationPrefs())
+            .then((p) => this.events.emit('notificationPrefs', p));
+        }),
         this.realtime.events.on('language', (e) => void this.receiveLanguage(e.language, true)),
         this.realtime.events.on('meetingsChanged', (e) => {
           if (e.area === 'working_hours') void this.refreshWorkingHours().catch(() => undefined);
@@ -527,6 +586,11 @@ export class ConnectEngine {
           (s) => s === 'connected' && this.events.emit('moderation', { scope: null }),
         ),
         this.realtime.events.on('platform', (e) => this.events.emit('platform', e)),
+        this.realtime.events.on('entitlements', (e) => this.events.emit('entitlements', e)),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('entitlements', { reason: null }),
+        ),
         this.realtime.events.on('compliance', (e) => this.events.emit('compliance', e)),
         this.realtime.events.on(
           'state',
@@ -558,6 +622,15 @@ export class ConnectEngine {
           'celebration',
           (e) => void this.refreshCelebrations(e.scope, e.userId ?? null),
         ),
+        this.realtime.events.on('contacts', () => void this.refreshContacts()),
+        this.realtime.events.on('directory', () => void this.refreshContacts()),
+        this.realtime.events.on(
+          'network',
+          (e) =>
+            ['connections', 'follows', 'blocks', 'profile', 'requests'].includes(e.scope) &&
+            void this.refreshContacts(),
+        ),
+        this.realtime.events.on('state', (s) => s === 'connected' && void this.refreshContacts()),
         this.realtime.events.on(
           'state',
           (s) => s === 'connected' && this.events.emit('platform', { area: null }),
@@ -1317,6 +1390,51 @@ export class ConnectEngine {
     return this.presence.settings;
   }
 
+  // ---------- Team status (docs/team-status.md) ----------
+
+  /** The cached Team status (shown at once and offline), or null before the first load. */
+  async cachedTeamStatus(): Promise<TeamStatusResponse | null> {
+    const raw = await this.store.getSetting(TEAM_STATUS_KEY);
+    return raw ? (JSON.parse(raw) as TeamStatusResponse) : null;
+  }
+
+  /** Loads Team status from the server, caches it and seeds live presence. */
+  async refreshTeamStatus(): Promise<TeamStatusResponse | null> {
+    try {
+      const r = await this.api.getTeamStatus();
+      // Stars still waiting to be sent win over the server's older copy.
+      for (const a of await this.store.work.pendingTeamFavourites())
+        applyFavourite(r, a.userId, a.favourite);
+      this.presence.setMany(r.members.map((m) => m.presence));
+      await this.store.setSetting(TEAM_STATUS_KEY, JSON.stringify(r));
+      this.events.emit('teamStatus', r);
+      return r;
+    } catch {
+      return this.cachedTeamStatus();
+    }
+  }
+
+  /** Star or unstar someone. Shows at once; queued while offline; synced to your devices. */
+  async setTeamFavourite(userId: string, favourite: boolean): Promise<void> {
+    const cur = await this.cachedTeamStatus();
+    if (cur) {
+      applyFavourite(cur, userId, favourite);
+      await this.store.setSetting(TEAM_STATUS_KEY, JSON.stringify(cur));
+      this.events.emit('teamStatus', cur);
+    }
+    await this.queue({ kind: 'team.favourite', userId, favourite });
+  }
+
+  private async receiveTeamFavourites(favourites: string[]) {
+    const cur = await this.cachedTeamStatus();
+    if (!cur) return;
+    const fav = new Set(favourites);
+    cur.favourites = favourites;
+    cur.members = cur.members.map((m) => ({ ...m, favourite: fav.has(m.userId) }));
+    await this.store.setSetting(TEAM_STATUS_KEY, JSON.stringify(cur));
+    this.events.emit('teamStatus', cur);
+  }
+
   /** Who sees your badge, last seen and activity. Shows at once; queued while offline. */
   async setPresenceSettings(settings: PresenceSettings): Promise<void> {
     this.presence.setSettings(settings);
@@ -1341,9 +1459,59 @@ export class ConnectEngine {
   // ------------------------------------------------ rich profiles (banner, mood, birthday, socials)
 
   /**
+   * Followers, following or connections of a profile ('me' for yours): the server's list when
+   * online (cached), the cached copy offline. undefined when never loaded.
+   */
+  async profilePeople(
+    userId: string,
+    kind: ProfilePeopleKind,
+    opts: { cachedOnly?: boolean } = {},
+  ): Promise<ProfilePeopleList | undefined> {
+    const self = userId === 'me' || userId === this.store.selfUserId;
+    const key = `profilepeople:${self ? 'me' : userId}:${kind}`;
+    if (!opts.cachedOnly && this.online)
+      try {
+        const list = await this.api.profilePeople(self ? 'me' : userId, kind);
+        await this.store.setSetting(key, JSON.stringify(list));
+        return list;
+      } catch {
+        /* offline or refused: use the cached copy */
+      }
+    const raw = await this.store.getSetting(key);
+    return raw ? (JSON.parse(raw) as ProfilePeopleList) : undefined;
+  }
+
+  /**
    * Someone's rich profile ('me' or your own id: yours, with privacy settings and the edits this
    * phone has not sent yet). Cached per person so it opens offline; refreshed when online.
    */
+  /**
+   * A link's preview card: kept on this device for a day (so chats open offline), one request
+   * per link at a time.
+   */
+  async linkPreview(url: string): Promise<LinkPreview | null> {
+    const key = `linkpv:${url}`;
+    const raw = await this.store.getSetting(key);
+    if (raw) {
+      const v = JSON.parse(raw) as { at: number; p: LinkPreview | null };
+      if (Date.now() - v.at < 24 * 3600 * 1000) return v.p;
+    }
+    if (!this.api.linkPreview) return null;
+    let job = this.linkPreviewJobs.get(url);
+    if (!job) {
+      job = this.api
+        .linkPreview(url)
+        .then(async (p) => {
+          await this.store.setSetting(key, JSON.stringify({ at: Date.now(), p }));
+          return p;
+        })
+        .finally(() => this.linkPreviewJobs.delete(url));
+      this.linkPreviewJobs.set(url, job);
+    }
+    return job;
+  }
+  private readonly linkPreviewJobs = new Map<string, Promise<LinkPreview | null>>();
+
   async richProfile(
     userId: string,
     opts: { cachedOnly?: boolean } = {},
@@ -1365,7 +1533,12 @@ export class ConnectEngine {
     if (p && self) {
       const pending = await this.store.work.pendingRichProfile();
       p = applyRichPatch(p as MyRichProfile, pending.patch);
-      if (pending.banner !== undefined) p = { ...p, bannerUrl: pending.banner };
+      if (pending.banner !== undefined)
+        p = {
+          ...p,
+          bannerUrl: pending.banner,
+          bannerFraming: pending.banner ? (pending.bannerInfo ?? p.bannerFraming) : null,
+        };
     }
     return p;
   }
@@ -1383,6 +1556,24 @@ export class ConnectEngine {
   async setBanner(image: string): Promise<void> {
     await this.queue({ kind: 'banner.set', image });
     this.events.emit('profile', null);
+  }
+
+  /**
+   * A new cover: the whole picture as a local JPEG (already shrunk) with its framing. Works
+   * offline; uploaded raw when you reconnect.
+   */
+  async setCover(
+    uri: string,
+    size: { width: number; height: number },
+    framing: CoverFraming,
+  ): Promise<void> {
+    await this.queue({ kind: 'banner.set', image: uri, framing, size });
+    this.events.emit('profile', null);
+  }
+
+  /** Reframe your current cover (point in view, zoom, fill or whole picture). */
+  async frameCover(framing: CoverFraming): Promise<void> {
+    await this.updateRichProfile({ bannerFraming: framing });
   }
 
   async removeBanner(): Promise<void> {
@@ -1801,7 +1992,11 @@ export class ConnectEngine {
       case 'banner.set':
         await this.store.setSetting(
           'richprofile:me',
-          JSON.stringify(await this.api.setBanner(i.image)),
+          JSON.stringify(
+            i.image.startsWith('data:')
+              ? await this.api.setBanner(i.image)
+              : await this.api.uploadCover(i.image, i.framing ?? DEFAULT_COVER_FRAMING),
+          ),
         );
         break;
       case 'scancard.update':
@@ -1843,6 +2038,11 @@ export class ConnectEngine {
         await this.store.setSetting(
           APPEARANCE_KEY,
           JSON.stringify((await this.api.setAppearance(i.appearance)).appearance),
+        );
+        break;
+      case 'team.favourite':
+        await this.receiveTeamFavourites(
+          (await this.api.setTeamFavourite(i.userId, i.favourite)).favourites,
         );
         break;
       case 'presence.settings': {
@@ -1904,6 +2104,12 @@ export class ConnectEngine {
           JSON.stringify(await this.api.setCallSounds(i.prefs)),
         );
         break;
+      case 'notifyprefs.set':
+        await this.store.setSetting(
+          NOTIFY_PREFS_KEY,
+          JSON.stringify((await this.api.setNotificationPrefs(i.prefs)).prefs),
+        );
+        break;
       case 'hours.set':
         await this.store.setSetting(
           HOURS_KEY,
@@ -1947,6 +2153,9 @@ export class ConnectEngine {
         break;
       case 'celebrations.act':
         await this.api.celebrations(i.method, i.path, i.body);
+        break;
+      case 'contacts.act':
+        await this.api.contacts(i.method, i.path, i.body);
         break;
       case 'chat.act':
         await this.runChatAct(i);
@@ -2020,6 +2229,13 @@ export class ConnectEngine {
       this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
       return;
     }
+    if (i.kind === 'contacts.act') {
+      // The server's copy shows again (they left, blocked you...).
+      await this.store.work.complete(a);
+      this.afterAction(a);
+      this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
+      return;
+    }
     if (i.kind === 'celebrations.act') {
       // The server's copy shows again (wishes closed, too many wishes, removed...).
       await this.store.work.complete(a);
@@ -2074,6 +2290,7 @@ export class ConnectEngine {
     if (i.kind === 'bookmark') void this.emitSaved();
     if (i.kind === 'support.act') void this.refreshSupport();
     if (i.kind === 'celebrations.act') void this.refreshCelebrations(null, null);
+    if (i.kind === 'contacts.act') void this.refreshContacts();
     if (i.kind === 'chat.act') void this.refreshChatSpaces();
     if (i.kind === 'net.act') {
       this.events.emit('network', { scope: null });
@@ -2091,6 +2308,8 @@ export class ConnectEngine {
     if (i.kind.startsWith('callbg.')) void this.emitCallBackground();
     if (i.kind === 'callsounds.set')
       void this.getCallSounds().then((p) => this.events.emit('callSounds', p));
+    if (i.kind === 'notifyprefs.set')
+      void this.getNotificationPrefs().then((p) => this.events.emit('notificationPrefs', p));
     if (i.kind === 'transcript.update')
       // Saved or refused (someone corrected the same line): show the server's copy either way.
       void this.refreshTranscript(i.attachmentId).catch(() =>
@@ -2125,11 +2344,13 @@ export class ConnectEngine {
     void this.refreshAppearance().catch(() => undefined);
     void this.refreshLanguage().catch(() => undefined);
     if (this.inNetwork)
-      // Only saved messages exist in the network; the rest is organization-only.
-      return this.listBookmarks().then(
-        () => undefined,
-        () => undefined,
-      );
+      // Saved messages, chat themes and the delete rules exist in the network too; the rest is
+      // organization-only.
+      return Promise.allSettled([
+        this.listBookmarks(),
+        this.refreshChatTheme(),
+        this.refreshMessageEditing(),
+      ]).then(() => undefined);
     this.workRun ??= (async () => {
       try {
         await Promise.allSettled([
@@ -2147,6 +2368,7 @@ export class ConnectEngine {
           this.refreshGreetingPolicy(),
           this.refreshCallBackground(),
           this.refreshCallSounds(),
+          this.refreshNotificationPrefs(),
           this.refreshInbox(null),
         ]);
         this.events.emit('work', { kind: 'task' });
@@ -2361,6 +2583,31 @@ export class ConnectEngine {
     return r;
   }
 
+  // ------------------------------------------------------------ Personal booking link
+
+  /** Your personal booking link: the cached copy at once, refreshed from the server online. */
+  async bookingProfile(): Promise<BookingProfile | undefined> {
+    return this.scheduleLoad<BookingProfile>('/v1/booking-profile');
+  }
+
+  /** The cached copy of your personal booking link (shown at once, and offline). */
+  bookingProfileCached(): Promise<BookingProfile | undefined> {
+    return this.scheduleCached<BookingProfile>('/v1/booking-profile');
+  }
+
+  /** Changes your personal booking link. Needs a connection; other devices follow live. */
+  async updateBookingProfile(req: UpdateBookingProfileRequest): Promise<BookingProfile> {
+    if (!this.online) throw new Error('You’re offline. Changing your link needs a connection.');
+    const p = await this.api.schedule<BookingProfile>('PUT', '/v1/booking-profile', req);
+    await this.receiveBookingProfile(p);
+    return p;
+  }
+
+  private async receiveBookingProfile(p: BookingProfile) {
+    await this.store.setSetting('schedule:/v1/booking-profile', JSON.stringify(p));
+    this.events.emit('bookingProfile', p);
+  }
+
   // ------------------------------------------------------------ Help center questions
 
   /** The cached copy of a Help center list or question (shown at once, and offline). */
@@ -2398,6 +2645,76 @@ export class ConnectEngine {
     const keys = await this.store.settingKeys(SUPPORT_PREFIX);
     await Promise.allSettled(keys.map((k) => this.supportLoad(k.slice(SUPPORT_PREFIX.length))));
     this.events.emit('support', { queryId });
+  }
+
+  // ------------------------------------------------------------ Contacts (docs/contacts.md)
+
+  /** The Contacts list this phone saw last (shown at once, and offline). */
+  async contactsCached(): Promise<ContactsList | undefined> {
+    const raw = await this.store.getSetting(CONTACTS_KEY);
+    return raw ? (JSON.parse(raw) as ContactsList) : undefined;
+  }
+
+  /** Reads Contacts from the server and caches them; offline it keeps the cached copy. */
+  async contactsLoad(): Promise<ContactsList | undefined> {
+    if (this.online && this.session.state !== 'demo') {
+      try {
+        const v = await this.api.contacts<ContactsList>('GET', '/v1/contacts');
+        await this.store.setSetting(CONTACTS_KEY, JSON.stringify(v));
+      } catch {
+        // Kept as it was; the next reconnect tries again.
+      }
+    }
+    return this.contactsCached();
+  }
+
+  /** Re-reads Contacts (live change, a sent star, a reconnect), then tells the screen. */
+  async refreshContacts(): Promise<void> {
+    if (!(await this.store.getSetting(CONTACTS_KEY)))
+      return void this.events.emit('contacts', null);
+    await this.contactsLoad();
+    this.events.emit('contacts', null);
+  }
+
+  /** Star or unstar someone: shown at once, queued offline, every device updates once sent. */
+  async setContactFavourite(userId: string, name: string, favourite: boolean): Promise<void> {
+    await this.queue({
+      kind: 'contacts.act',
+      method: 'PUT',
+      path: `/v1/contacts/favourites/${userId}`,
+      body: { favourite },
+      label: favourite ? `Add ${name} to favourites` : `Remove ${name} from favourites`,
+    });
+    this.events.emit('contacts', null);
+  }
+
+  contactsPending(): Promise<Extract<ActionInput, { kind: 'contacts.act' }>[]> {
+    return this.store.work.pendingContacts();
+  }
+
+  /** People outside your Contacts (needs the server: people choose who can find them). */
+  searchContacts(q: string, country?: string | null): Promise<ContactsSearchResult> {
+    const qs = new URLSearchParams({ q: q.trim() });
+    if (country) qs.set('country', country);
+    return this.serverAction(() =>
+      this.api.contacts<ContactsSearchResult>('GET', `/v1/contacts/search?${qs}`),
+    );
+  }
+
+  /** Which numbers from your address book are on SampConnect (sent in pages, never stored). */
+  async matchAddressBook(phones: string[], country?: string | null): Promise<ContactsMatchResult> {
+    const out: ContactsMatchResult = { matches: [], checked: 0 };
+    for (let at = 0; at < phones.length; at += MAX_CONTACT_MATCH) {
+      const page = await this.serverAction(() =>
+        this.api.contacts<ContactsMatchResult>('POST', '/v1/contacts/match', {
+          phones: phones.slice(at, at + MAX_CONTACT_MATCH),
+          ...(country ? { country } : {}),
+        }),
+      );
+      out.matches.push(...page.matches);
+      out.checked += page.checked;
+    }
+    return out;
   }
 
   // ------------------------------------------------------------ birthdays and achievements
@@ -2484,6 +2801,19 @@ export class ConnectEngine {
     return this.serverAction(() =>
       this.api.network<T>('GET', `/v1/network/search?q=${encodeURIComponent(q.trim())}`),
     );
+  }
+
+  /** People search with filters (docs/discovery.md): needs the server, not cached. */
+  netDiscover<T>(query: string): Promise<T> {
+    return this.serverAction(() => this.api.network<T>('GET', `/v1/network/discover?${query}`));
+  }
+
+  /**
+   * A network change whose answer the screen needs right away (an invite link to share, a new
+   * personal link). Online only; everything else goes through netAct.
+   */
+  netNow<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.network<T>(method, path, body));
   }
 
   /**
@@ -3838,6 +4168,36 @@ export class ConnectEngine {
     this.events.emit('callSounds', await this.getCallSounds());
   }
 
+  // ------------------------------------------------------------ notification settings
+
+  /** My notification settings: the saved copy with changes not sent yet on top. */
+  async getNotificationPrefs(): Promise<NotificationPrefs> {
+    const pending = await this.store.work.pendingNotificationPrefs();
+    if (pending) return pending;
+    const raw = await this.store.getSetting(NOTIFY_PREFS_KEY);
+    return readNotificationPrefs(raw ? JSON.parse(raw) : null);
+  }
+
+  /** Changes my notification settings. Works offline and follows me to every device. */
+  async setNotificationPrefs(patch: NotificationPrefsPatch): Promise<void> {
+    const next = mergeNotificationPrefs(await this.getNotificationPrefs(), patch);
+    if (this.session.state === 'demo')
+      await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(next));
+    else await this.queue({ kind: 'notifyprefs.set', prefs: next });
+    this.events.emit('notificationPrefs', await this.getNotificationPrefs());
+  }
+
+  /** "Send a test notification" to this phone (needs a connection). */
+  testNotification(category: string) {
+    return this.api.testNotification(category);
+  }
+
+  private async refreshNotificationPrefs(): Promise<void> {
+    const r = await this.api.getNotificationPrefs();
+    await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(r.prefs));
+    this.events.emit('notificationPrefs', await this.getNotificationPrefs());
+  }
+
   /** "Test calls": the server's checks of the call setup (needs a connection). */
   callDiagnostics() {
     return this.api.callDiagnostics();
@@ -4032,10 +4392,73 @@ export class ConnectEngine {
     void this.outbox.kick();
   }
 
-  /** Deletes a message for everyone (or discards it if it was never sent). */
-  async remove(clientId: string): Promise<void> {
-    await this.store.enqueueDelete(clientId);
+  /** Deletes a message for everyone or only for me (or discards it if it was never sent). */
+  async remove(clientId: string, scope: 'me' | 'everyone' = 'everyone'): Promise<void> {
+    await this.store.enqueueDelete(clientId, scope);
     void this.outbox.kick();
+  }
+
+  /**
+   * Undo a delete. Still queued here: just cancel it. Already sent: the server decides whether it
+   * can still be reversed (docs/messaging.md). Returns why it failed, or null.
+   */
+  async undoDelete(m: { clientId: string; messageId: string | null }): Promise<string | null> {
+    if (await this.store.cancelPendingDelete(m.clientId)) return null;
+    if (!m.messageId || !this.api.restoreDeleted) return 'It can’t be restored any more.';
+    const items = [{ id: m.messageId, type: 'message' as const }];
+    try {
+      let r = await this.api.restoreDeleted(items);
+      if (r.failed.length && !r.done.length) {
+        await new Promise((res) => setTimeout(res, 900));
+        r = await this.api.restoreDeleted(items);
+      }
+      if (r.messages.length) await this.store.applyServerMessages(r.messages);
+      void this.runSync();
+      return r.failed[0]?.reason ?? null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  /** Recently Deleted (needs a connection). */
+  recentlyDeleted() {
+    if (!this.api.recentlyDeleted) throw new Error('Not available');
+    return this.api.recentlyDeleted();
+  }
+
+  async restoreDeleted(items: { id: string; type: 'message' | 'chat' }[]) {
+    const r = await this.api.restoreDeleted!(items);
+    if (r.conversations.length) await this.store.upsertConversations(r.conversations);
+    if (r.messages.length) await this.store.applyServerMessages(r.messages);
+    void this.runSync();
+    return r;
+  }
+
+  purgeDeleted(items: { id: string; type: 'message' | 'chat' }[]) {
+    return this.api.purgeDeleted!(items);
+  }
+
+  /** Delete chat: clears and hides it for me only. */
+  async deleteChat(conversationId: string) {
+    const c = await this.api.deleteChat!(conversationId);
+    await this.store.upsertConversations([c]);
+    return c;
+  }
+
+  /** "Apply for both": a chat theme everyone in the chat sees (null removes it). Online only. */
+  async setSharedTheme(conversationId: string, theme: SetSharedChatTheme['theme']) {
+    const c = await this.serverAction(() => this.api.setSharedTheme!(conversationId, theme));
+    await this.store.upsertConversations([c]);
+    void this.runSync();
+    return c;
+  }
+
+  /** Disappearing messages timer (seconds, or null for off). */
+  async setDisappearing(conversationId: string, seconds: number | null) {
+    const c = await this.api.setDisappearing!(conversationId, seconds);
+    await this.store.upsertConversations([c]);
+    void this.runSync();
+    return c;
   }
 
   async retry(clientId: string): Promise<void> {

@@ -55,6 +55,14 @@ export const NetworkPrivacySchema = z.object({
    * Only followers and connections see your full profile and follower statuses.
    */
   privateAccount: z.boolean().optional(),
+  /**
+   * People search (docs/discovery.md): others can find you by company, title, industry,
+   * department, location, skills and school, using only the parts of your profile they may see.
+   * Off: only your connections find you that way.
+   */
+  discoverableInSearch: z.boolean().optional(),
+  /** Show me in "People you may know". */
+  showInSuggestions: z.boolean().optional(),
 });
 export type NetworkPrivacy = z.infer<typeof NetworkPrivacySchema>;
 
@@ -67,6 +75,8 @@ export const DEFAULT_NETWORK_PRIVACY: NetworkPrivacy = {
   allowFollowers: true,
   showOrganization: true,
   privateAccount: false,
+  discoverableInSearch: true,
+  showInSuggestions: true,
 };
 
 /** Public part of a profile: what search results and other people see. */
@@ -152,6 +162,8 @@ export interface NetworkLinkStatus {
   reason: string | null;
   linked: boolean;
   handle: string | null;
+  /** Your organization lists members in SampConnect Network, and whether you opted out. */
+  listing?: import('./discovery.js').NetworkListing;
 }
 
 export const LinkNetworkRequestSchema = z.object({
@@ -418,6 +430,12 @@ export const NetworkPolicySchema = z.object({
   allowStatus: z.boolean(),
   /** Members may publish posts, reels and articles (docs/posts.md). */
   allowPosts: z.boolean().default(true),
+  /**
+   * List every member in SampConnect Network (docs/discovery.md): a Network profile is made for
+   * each full member, so people in other organizations can find and follow them. Each member can
+   * opt out. Off by default.
+   */
+  listMembers: z.boolean().default(false),
 });
 export type NetworkPolicy = z.infer<typeof NetworkPolicySchema>;
 
@@ -429,6 +447,7 @@ export const DEFAULT_NETWORK_POLICY: NetworkPolicy = {
   allowCommunities: true,
   allowStatus: true,
   allowPosts: true,
+  listMembers: false,
 };
 
 /** GET /v1/admin/network: the policy plus a usage summary (no message content). */
@@ -458,7 +477,9 @@ export interface NetworkChangedEvent {
     /** Your Analytics & Insights have new data (throttled to one event every few seconds). */
     | 'insights'
     /** Posts, reactions, comments or reposts you can see changed (`id` is the post). */
-    | 'posts';
+    | 'posts'
+    /** Your private "To invite" list (docs/discovery.md). */
+    | 'prospects';
   id?: string;
 }
 

@@ -13,6 +13,7 @@ import {
   Link2,
   Mail,
   MapPin,
+  Paperclip,
   MessagesSquare,
   Pencil,
   Phone,
@@ -26,6 +27,7 @@ import {
   CALENDAR_SOURCE_LABELS,
   SYNC_STATE_LABELS,
   type CalendarCategory,
+  type BookingFileInfo,
   type CalendarHistoryItem,
   type CalendarState,
   type Conversation,
@@ -43,6 +45,7 @@ import {
 } from '@/lib/calendar';
 import { useMeetingsApi } from '@/lib/meetings';
 import { MeetingDetails } from '../meetings';
+import { MeetingGuestLinkCard, useMeetingGuestLink } from '../meeting-guest-link';
 import { nameOf } from '../helpers';
 import { colorOf, fmtTime } from './views';
 
@@ -92,6 +95,11 @@ export function EventPanel({
   const [err, setErr] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
   const [history, setHistory] = React.useState<CalendarHistoryItem[] | null>(null);
+  const [files, setFiles] = React.useState<BookingFileInfo[]>([]);
+  React.useEffect(() => {
+    if (m.calendar?.source !== 'booking') return setFiles([]);
+    void api.files(m.meetingId).then(setFiles, () => setFiles([]));
+  }, [api, m.meetingId, m.calendar?.source]);
   const c = m.calendar;
   const organizer = m.organizerId === me;
   const status = calendarStatus(m);
@@ -136,7 +144,10 @@ export function EventPanel({
   };
   const setState = (state: CalendarState | null) =>
     run(() => api.updateEvent(m.meetingId, { state }));
-  const link = c?.joinUrl ?? null;
+  // The link to send people outside the organization: the meeting's guest link (never a
+  // client's personal link or the in-app address, which outsiders can't open).
+  const { link: guestLink } = useMeetingGuestLink(m);
+  const link = guestLink?.enabled ? guestLink.url : null;
 
   if (people)
     return (
@@ -243,7 +254,7 @@ export function EventPanel({
                 setTimeout(() => setCopied(false), 1500);
               }}
             >
-              {copied ? <CheckCircle2 /> : <Copy />} {copied ? 'Copied' : 'Copy meeting link'}
+              {copied ? <CheckCircle2 /> : <Copy />} {copied ? 'Copied' : 'Copy guest link'}
             </Button>
           ) : null}
           <Button variant="secondary" onClick={() => setPeople(true)}>
@@ -268,6 +279,8 @@ export function EventPanel({
             </>
           ) : null}
         </div>
+
+        {organizer ? <MeetingGuestLinkCard meeting={m} online={online} /> : null}
 
         {c?.client && (c.client.name || c.client.email || c.client.company) ? (
           <section className="rounded-xl border border-border bg-surface-sunken/60 p-4">
@@ -302,9 +315,32 @@ export function EventPanel({
               ) : null}
               {c.location ? (
                 <p className="flex items-center gap-2 text-text-muted">
-                  <MapPin className="size-3.5" /> {c.location}
+                  <MapPin className="size-3.5" />{' '}
+                  {c.format === 'in_person' ? `In person: ${c.location}` : c.location}
                 </p>
               ) : null}
+              {c.format === 'external' && c.externalUrl ? (
+                <a
+                  href={c.externalUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-2 break-all text-text-muted hover:text-accent"
+                >
+                  <Link2 className="size-3.5 shrink-0" /> {c.externalUrl}
+                </a>
+              ) : null}
+              {files.map((f) => (
+                <button
+                  key={f.fileId}
+                  onClick={() =>
+                    void api.downloadFile(f).catch((e) => setErr((e as Error).message))
+                  }
+                  className="flex w-full items-center gap-2 text-left text-text-muted hover:text-accent"
+                >
+                  <Paperclip className="size-3.5 shrink-0" />
+                  <span className="truncate">{f.fileName}</span>
+                </button>
+              ))}
             </div>
           </section>
         ) : null}

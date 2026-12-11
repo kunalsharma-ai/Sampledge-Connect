@@ -56,8 +56,16 @@ export const LoginRequestSchema = z.object({
    * FORBIDDEN `details.reason: 'password_change_required'` (an admin or SampConnect reset it).
    */
   newPassword: Password.optional(),
+  /**
+   * Signing in at /console: only SampConnect Console accounts match. Without it, console
+   * accounts never match (they can't open a workspace).
+   */
+  console: z.boolean().optional(),
 });
 export type LoginRequest = z.input<typeof LoginRequestSchema>;
+
+/** Reserved tenant holding SampConnect Console accounts (the SampConnect team only). */
+export const CONSOLE_TENANT_SLUG = 'sampconnect-console';
 
 export const RefreshRequestSchema = z.object({
   refreshToken: z.string().min(20).max(512),

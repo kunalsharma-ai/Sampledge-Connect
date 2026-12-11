@@ -93,12 +93,14 @@ export class RecordingsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async getSettings(ctx: TenantContext): Promise<RecordingSettings> {
-    if (!tenantCan(ctx, 'recordings.manage')) throw forbidden();
+    // Organization recording rules and bulk backups are workspace governance: owner only.
+    if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
     return this.settings(ctx.tenantId);
   }
 
   async setSettings(ctx: TenantContext, input: unknown): Promise<RecordingSettings> {
-    if (!tenantCan(ctx, 'recordings.manage')) throw forbidden();
+    // Organization recording rules and bulk backups are workspace governance: owner only.
+    if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
     const req = parse(RecordingSettingsSchema, input);
     await this.db.for(ctx.tenantId).tenant_settings.updateOne(
       {},
@@ -315,7 +317,8 @@ export class RecordingsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async createExport(ctx: TenantContext, input: unknown): Promise<ExportRecordingsResponse> {
-    if (!tenantCan(ctx, 'recordings.manage')) throw forbidden();
+    // Organization recording rules and bulk backups are workspace governance: owner only.
+    if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
     const req = parse(ExportRecordingsRequestSchema, input);
     const docs = await this.db
       .for(ctx.tenantId)

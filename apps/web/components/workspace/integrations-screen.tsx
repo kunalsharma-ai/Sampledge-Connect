@@ -26,6 +26,7 @@ import { SampledgeModulePanel } from './sampledge-module-panel';
 import { SampforcePanel } from './calendar/sampforce-panel';
 import { useTenantChange } from '@/lib/engine';
 import { FeatureHelp } from '../feature-help';
+import { SectionIcon } from '../section/section-identity';
 
 type Draft = Record<string, string | number | boolean | null>;
 /** Secret edits: a string replaces, null clears, absent keeps what is stored. */
@@ -135,8 +136,8 @@ export function IntegrationsScreen({
       data-testid={platform ? 'platform-integrations' : 'integrations-screen'}
     >
       {platform ? null : (
-        <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
-          <Plug className="size-5 text-accent" aria-hidden />
+        <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+          <SectionIcon section="admin" icon={Plug} size={32} />
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="font-display text-h3 text-text">Integrations</h1>
             <FeatureHelp id="integrations" />

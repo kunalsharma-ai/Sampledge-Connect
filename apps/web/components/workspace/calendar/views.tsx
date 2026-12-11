@@ -346,8 +346,8 @@ function TimeGrid({
                     className="pointer-events-none absolute left-0 right-0 z-20 flex items-center"
                     style={{ top: ((now.getTime() - dayStart) / 3_600_000) * HOUR_PX }}
                   >
-                    <span className="-ml-1 size-2.5 rounded-full bg-rose-500" />
-                    <span className="h-0.5 flex-1 bg-rose-500" />
+                    <span className="sc-now-dot -ml-1 size-2.5 rounded-full bg-rose-500" />
+                    <span className="sc-now-line h-0.5 flex-1 bg-rose-500" />
                   </div>
                 ) : null}
               </div>

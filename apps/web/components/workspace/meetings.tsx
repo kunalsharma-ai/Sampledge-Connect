@@ -76,6 +76,7 @@ import {
 import { avatarOf, avatarUrl, nameOf } from './helpers';
 import { MeetingAiSummary } from './ai-summary-card';
 import { RepeatPicker } from './repeat-picker';
+import { MeetingGuestLinkCard } from './meeting-guest-link';
 import { BookingPagesDialog } from './booking-pages';
 import { FeatureHelp } from '../feature-help';
 
@@ -724,6 +725,8 @@ export function MeetingDetails({
             ))}
           </ul>
         </div>
+
+        <MeetingGuestLinkCard meeting={m} online={online} />
 
         <GuestsSection meeting={m} organizer={organizer} online={online} onChanged={onChanged} />
 
@@ -1870,8 +1873,10 @@ export function MeetingReminderToast({
           <div className="min-w-0 flex-1">
             <p className="truncate text-label text-text">{r.meeting.title}</p>
             <p className="text-meta text-text-subtle">
-              {r.minutesBefore === 0 ? 'Starting now' : `Starts in ${r.minutesBefore} min`} ·{' '}
-              {fmtTime(r.meeting.startsAt)}
+              {r.minutesBefore === 0
+                ? 'Starting now'
+                : `Starts in ${r.minutesBefore >= 1440 && r.minutesBefore % 1440 === 0 ? `${r.minutesBefore / 1440} day${r.minutesBefore === 1440 ? '' : 's'}` : r.minutesBefore >= 60 && r.minutesBefore % 60 === 0 ? `${r.minutesBefore / 60} h` : `${r.minutesBefore} min`}`}{' '}
+              · {fmtTime(r.meeting.startsAt)}
             </p>
           </div>
           <Button

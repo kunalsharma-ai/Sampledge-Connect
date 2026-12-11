@@ -56,6 +56,7 @@ import { BookingPagesDialog } from '../booking-pages';
 import { CalendarViews, rangeTitle } from './views';
 import { EventPanel } from './event-panel';
 import { AvailabilityDialog, BlockTimeDialog } from './dialogs';
+import { SectionIcon } from '../../section/section-identity';
 
 const VIEWS: { id: CalendarView; label: string }[] = [
   { id: 'day', label: 'Day' },
@@ -213,10 +214,8 @@ export function CalendarScreen({
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" aria-label="Calendar">
-      <header className="flex min-h-[60px] shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface/40 px-4 py-2 backdrop-blur-xl sm:px-6">
-        <span className="flex size-9 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-md">
-          <CalendarCheck2 className="size-5" />
-        </span>
+      <header className="sc-screen-header flex min-h-[60px] shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface/40 px-4 py-2 backdrop-blur-xl sm:px-6">
+        <SectionIcon section="meetings" icon={CalendarCheck2} size={36} interactive />
         <h1 className="mr-1 font-display text-h3 text-text">Calendar & Meetings</h1>
         <FeatureHelp id="meetings" />
         {stats?.sync.connected ? (
@@ -249,9 +248,9 @@ export function CalendarScreen({
           size="sm"
           onClick={() => setBookingOpen(true)}
           disabled={!online}
-          aria-label="Booking links"
+          aria-label="Share my calendar"
         >
-          <Link2 /> <span className="hidden md:inline">Booking links</span>
+          <Link2 /> <span className="hidden md:inline">Share my calendar</span>
         </Button>
         <Button
           variant="ghost"

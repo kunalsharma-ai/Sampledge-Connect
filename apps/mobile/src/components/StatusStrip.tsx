@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { STATUS_RING_KINDS, STATUS_RING_LABEL, type NetworkPerson } from '@sampledge/contracts';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useApp } from '../state/AppProvider';
 import { useStatusFeed } from '../state/useNetwork';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -15,6 +16,11 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
   const c = theme.colors;
   const { feed } = useStatusFeed();
   const mine = feed?.mine ?? [];
+  // Your own photo and name even before the network profile has loaded (or at work, before
+  // SampConnect Network was opened on this phone), never a stand-in "M" for "Me".
+  const { session } = useApp();
+  const myName = me?.displayName ?? session?.user.displayName ?? 'Me';
+  const myPhoto = me?.avatarUrl ?? session?.user.avatarUrl ?? null;
   const mineUnseen = mine.some((s) => !s.viewedByMe);
   return (
     <View style={{ gap: space.sm }}>
@@ -42,11 +48,11 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
         >
           {mine.length ? (
             <StatusRing statuses={mine} size={56}>
-              <Avatar name={me?.displayName ?? 'Me'} uri={me?.avatarUrl} size={56} />
+              <Avatar name={myName} uri={myPhoto} size={56} />
             </StatusRing>
           ) : (
             <View style={[styles.empty0, { borderColor: c.border }]}>
-              <Avatar name={me?.displayName ?? 'Me'} uri={me?.avatarUrl} size={56} />
+              <Avatar name={myName} uri={myPhoto} size={56} />
             </View>
           )}
           <Pressable

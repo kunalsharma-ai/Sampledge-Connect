@@ -1,7 +1,15 @@
 'use client';
 import * as React from 'react';
-import type { MyRichProfile, RichProfile, UpdateRichProfile } from '@sampledge/contracts';
-import { ApiFailure, apiRequest } from './api';
+import {
+  COVER_MAX_EDGE,
+  COVER_UPLOAD_MAX_BYTES,
+  coverFramingQuery,
+  type CoverFraming,
+  type MyRichProfile,
+  type RichProfile,
+  type UpdateRichProfile,
+} from '@sampledge/contracts';
+import { ApiFailure, apiRequest, apiUpload } from './api';
 import { useAuth } from './auth';
 import { useEngine } from './engine';
 
@@ -119,6 +127,21 @@ export function useMyProfile() {
     ...q,
     update: (body: UpdateRichProfile) => run('PATCH', '/v1/me/profile/full', body),
     setBanner: (image: string) => run('PUT', '/v1/me/banner', { image }),
+    /** A whole cover picture (already shrunk) with its framing. */
+    uploadBanner: async (image: Blob, framing: CoverFraming) => {
+      const v = await apiUpload<MyRichProfile>(
+        'PUT',
+        `/v1/me/banner/image?${coverFramingQuery(framing)}`,
+        image,
+        await getAccessToken(),
+      );
+      q.put(v);
+      void refreshDirectory();
+      return v;
+    },
+    /** Reframe the current cover. */
+    frameBanner: (bannerFraming: CoverFraming) =>
+      run('PATCH', '/v1/me/profile/full', { bannerFraming }),
     removeBanner: () => run('DELETE', '/v1/me/banner'),
     changeEmail: (email: string, currentPassword: string) =>
       run('PUT', '/v1/me/email', { email, currentPassword }),
@@ -142,4 +165,29 @@ export function birthdayText(b: { day: number; month: number; year: number | nul
     ...(b.year ? { year: 'numeric' } : {}),
     timeZone: 'UTC',
   });
+}
+
+/**
+ * Shrinks a picked cover picture to COVER_MAX_EDGE on its longest side and compresses it under
+ * COVER_UPLOAD_MAX_BYTES, keeping the whole picture (framing happens on screen, not by cropping).
+ */
+export async function prepareCover(
+  file: Blob,
+): Promise<{ blob: Blob; width: number; height: number }> {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, COVER_MAX_EDGE / Math.max(bmp.width, bmp.height));
+  const width = Math.max(1, Math.round(bmp.width * scale));
+  const height = Math.max(1, Math.round(bmp.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const g = canvas.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(bmp, 0, 0, width, height);
+  bmp.close();
+  for (const q of [0.9, 0.82, 0.72, 0.6, 0.5]) {
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', q));
+    if (blob && blob.size <= COVER_UPLOAD_MAX_BYTES) return { blob, width, height };
+  }
+  throw new Error('That picture is too detailed to use as a cover photo. Try another one.');
 }

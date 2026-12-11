@@ -70,7 +70,7 @@ export class OrgPurgeWorker implements OnModuleInit, OnModuleDestroy {
       const t = await this.db.tenants.findOneAndUpdate(
         {
           'deletion.scheduledFor': { $lte: now },
-          kind: { $ne: 'network' },
+          kind: { $nin: ['network', 'console'] },
           $or: [
             { 'deletion.purgingAt': null },
             { 'deletion.purgingAt': { $lt: new Date(Date.now() - 6 * HOUR) } },

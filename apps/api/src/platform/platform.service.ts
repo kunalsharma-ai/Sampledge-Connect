@@ -3,6 +3,12 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import type { Filter } from 'mongodb';
 import {
+  CreateClientSchema,
+  SignupPolicySchema,
+  type ClientAccountProfile,
+  type CreatedClient,
+  type OwnerInvite,
+  type SignupPolicy,
   CreatePlatformOrgSchema,
   ORG_DELETION_GRACE_DAYS,
   PlatformOrgQuerySchema,
@@ -38,6 +44,10 @@ import { Metrics } from '../health/metrics.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { PasswordResetService } from '../auth/password-reset.service.js';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { workspaceSignupPolicy } from './signup-policy.js';
+import { randomBytes } from 'node:crypto';
 import { PlatformAdmins } from './platform-admins.js';
 import { PlatformAudit } from './platform-audit.service.js';
 
@@ -91,7 +101,182 @@ export class PlatformService {
     private readonly gateway: RealtimeGateway,
     private readonly realtime: RealtimePublisher,
     private readonly network: NetworkTenant,
+    private readonly resets: PasswordResetService,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
+
+  // ─── new clients ──────────────────────────────────────────────────────────
+
+  /**
+   * SampConnect's team sets up a client: the company record, the owner (who gets an email to
+   * choose a password) and the plan. The owner then adds members inside their workspace.
+   */
+  async createClient(ctx: TenantContext, body: unknown, ip: string | null): Promise<CreatedClient> {
+    await this.admins.assert(ctx, 'orgs.manage');
+    const req = parse(CreateClientSchema, body);
+    if (req.plan.planId) await this.admins.assert(ctx, 'billing.manage');
+    const p = await this.auth.provisionTenant({
+      slug: req.company.slug,
+      name: req.company.name,
+      ownerEmail: req.owner.email,
+      ownerName: req.owner.name,
+      // Nobody knows this: the owner chooses their own password from the welcome link.
+      password: randomBytes(32).toString('base64url'),
+      ownerPhone: req.owner.phone,
+      ownerCountry: req.company.country,
+    });
+    const tenantId = p.tenant._id;
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    try {
+      if (req.plan.planId) {
+        const trial = req.plan.trialDays > 0;
+        await this.billing.assign(ctx, tenantId, {
+          planId: req.plan.planId,
+          status: trial ? 'trialing' : 'active',
+          interval: req.plan.interval,
+          seats: req.plan.seats,
+          currentPeriodEnd: trial
+            ? new Date(Date.now() + req.plan.trialDays * DAY).toISOString()
+            : null,
+        });
+      }
+    } catch (e) {
+      await p.undo();
+      throw e;
+    }
+    if (req.owner.title)
+      await this.db
+        .for(tenantId)
+        .users.updateOne({ _id: p.user._id }, { $set: { title: req.owner.title } });
+    await this.db.tenants.updateOne(
+      { _id: tenantId },
+      {
+        $set: {
+          client: {
+            legalName: req.company.legalName,
+            industry: req.company.industry,
+            size: req.company.size,
+            country: req.company.country,
+            website: req.company.website,
+            address: req.company.address,
+            taxId: req.company.taxId,
+            notes: req.company.notes,
+            billingContact: req.billingContact,
+            owner: {
+              name: req.owner.name,
+              email: req.owner.email,
+              phone: req.owner.phone,
+              title: req.owner.title,
+            },
+            createdBy: ctx.userId,
+            createdByName: me?.displayName ?? null,
+            createdAt: new Date(),
+          },
+        },
+      },
+    );
+    await this.db.for(tenantId).audit_logs.insertOne({
+      actorId: null,
+      action: 'tenant.created',
+      target: { type: 'tenant', id: tenantId },
+      ip: null,
+      userAgent: null,
+      at: new Date(),
+      metadata: { by: 'SampConnect' },
+    });
+    const invite = await this.resets.welcome(tenantId, p.user._id, {
+      invitedBy: me?.displayName ?? 'The SampConnect team',
+      send: req.sendInvite,
+    });
+    await this.audit.record({
+      ctx,
+      action: 'platform.org_created',
+      tenantId,
+      target: { type: 'tenant', id: tenantId, label: req.company.name },
+      metadata: {
+        slug: req.company.slug,
+        ownerEmail: req.owner.email,
+        planId: req.plan.planId,
+        seats: req.plan.seats,
+        client: true,
+        invited: invite.emailed,
+      },
+      ip,
+    });
+    this.changed(tenantId);
+    return {
+      org: (await this.rows([await this.tenant(tenantId)]))[0]!,
+      invite: { ...invite, expiresAt: invite.expiresAt.toISOString() },
+    };
+  }
+
+  /** A fresh "choose your password" link for the workspace owner (the old one stops working). */
+  async resendOwnerInvite(
+    ctx: TenantContext,
+    tenantId: string,
+    ip: string | null,
+  ): Promise<OwnerInvite> {
+    await this.admins.assert(ctx, 'orgs.manage');
+    const t = await this.tenant(tenantId);
+    const owner = await this.db.for(tenantId).memberships.findOne({ role: 'owner' });
+    if (!owner) throw notFound('Owner');
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    const invite = await this.resets.welcome(tenantId, owner.userId, {
+      invitedBy: me?.displayName ?? 'The SampConnect team',
+      send: true,
+    });
+    await this.audit.record({
+      ctx,
+      action: 'platform.org_owner_invited',
+      tenantId,
+      target: { type: 'tenant', id: tenantId, label: t.name },
+      metadata: { emailed: invite.emailed },
+      ip,
+    });
+    return { ...invite, expiresAt: invite.expiresAt.toISOString() };
+  }
+
+  async signupPolicy(ctx: TenantContext): Promise<SignupPolicy> {
+    await this.admins.assert(ctx, 'orgs.view');
+    const p = await workspaceSignupPolicy(this.db, this.cfg);
+    const by = p.updatedBy
+      ? await this.db.raw
+          .collection<{ _id: string; displayName: string }>('users')
+          .findOne({ _id: p.updatedBy }, { projection: { displayName: 1 } })
+      : null;
+    return {
+      workspaceSignup: p.open,
+      source: p.source,
+      updatedAt: p.updatedAt?.toISOString() ?? null,
+      updatedByName: by?.displayName ?? null,
+    };
+  }
+
+  async setSignupPolicy(
+    ctx: TenantContext,
+    body: unknown,
+    ip: string | null,
+  ): Promise<SignupPolicy> {
+    await this.admins.assert(ctx, 'orgs.manage');
+    const { workspaceSignup } = parse(SignupPolicySchema, body);
+    await this.db.platformSettings.updateOne(
+      { _id: 'signup' },
+      { $set: { workspaceSignup, updatedAt: new Date(), updatedBy: ctx.userId } },
+      { upsert: true },
+    );
+    await this.audit.record({
+      ctx,
+      action: 'platform.org_signup_policy_changed',
+      metadata: { workspaceSignup },
+      ip,
+    });
+    this.realtime.toPlatform('platform:changed', { area: 'orgs' });
+    return this.signupPolicy(ctx);
+  }
 
   // ─── overview ─────────────────────────────────────────────────────────────
 
@@ -99,7 +284,7 @@ export class PlatformService {
     await this.admins.assert(ctx, 'overview.view');
     const raw = this.db.raw;
     const netId = await this.network.id();
-    const orgs = { tenantId: { $ne: netId } };
+    const orgs = { tenantId: { $nin: [netId, await this.admins.consoleId()] } };
     const now = Date.now();
     const since30 = new Date(now - 30 * DAY);
     const [
@@ -118,13 +303,13 @@ export class PlatformService {
     ] = await Promise.all([
       this.db.tenants
         .find(
-          { kind: { $ne: 'network' } },
+          { kind: { $nin: ['network', 'console'] } },
           { projection: { status: 1, deletion: 1, createdAt: 1 } },
         )
         .toArray(),
       this.db.tenants
         .aggregate<{ _id: string; n: number }>([
-          { $match: { kind: { $ne: 'network' }, createdAt: { $gte: since30 } } },
+          { $match: { kind: { $nin: ['network', 'console'] }, createdAt: { $gte: since30 } } },
           {
             $group: {
               _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
@@ -217,6 +402,41 @@ export class PlatformService {
       monthlyRevenue: [...revenue.entries()].map(([currency, amount]) => ({ currency, amount })),
       moderation: { openReports },
       health,
+      activity: await this.activity(orgs, now),
+    };
+  }
+
+  /** Conversations, meetings, calls and people counts for the console's command centre. */
+  private async activity(
+    orgs: { tenantId: { $nin: string[] } },
+    now: number,
+  ): Promise<PlatformOverview['activity']> {
+    const raw = this.db.raw;
+    const week = new Date(now - 7 * DAY);
+    const [conversations, groups, activeConversations, upcoming, held, calls, inactive, canceled] =
+      await Promise.all([
+        raw.collection('conversations').countDocuments({ ...orgs, archivedAt: null }),
+        raw
+          .collection('conversations')
+          .countDocuments({ ...orgs, archivedAt: null, kind: { $ne: 'dm' } }),
+        raw.collection('conversations').countDocuments({ ...orgs, lastMessageAt: { $gte: week } }),
+        raw.collection('meetings').countDocuments({ ...orgs, startsAt: { $gte: new Date(now) } }),
+        raw.collection('meetings').countDocuments({
+          ...orgs,
+          startsAt: { $gte: new Date(now - 30 * DAY), $lt: new Date(now) },
+        }),
+        raw.collection('calls').countDocuments({ ...orgs, startedAt: { $gte: week } }),
+        raw.collection('users').countDocuments({ ...orgs, status: { $ne: 'active' } }),
+        raw.collection('billing_subscriptions').countDocuments({ ...orgs, status: 'canceled' }),
+      ]);
+    return {
+      conversations,
+      groups,
+      activeConversations7Days: activeConversations,
+      meetings: { upcoming, last30Days: held },
+      callsLast7Days: calls,
+      inactivePeople: inactive,
+      canceledSubscriptions: canceled,
     };
   }
 
@@ -270,7 +490,7 @@ export class PlatformService {
   async list(ctx: TenantContext, query: unknown): Promise<PlatformOrgPage> {
     await this.admins.assert(ctx, 'orgs.view');
     const q = parse(PlatformOrgQuerySchema, query);
-    const f: Filter<TenantDoc> = { kind: { $ne: 'network' } };
+    const f: Filter<TenantDoc> = { kind: { $nin: ['network', 'console'] } };
     if (q.status === 'active') f.status = 'active';
     if (q.status === 'suspended') Object.assign(f, { status: 'suspended', deletion: null });
     if (q.status === 'deleting') Object.assign(f, { deletion: { $ne: null, $exists: true } });
@@ -310,6 +530,7 @@ export class PlatformService {
       ),
       invoices: (invoices as BillingInvoiceDoc[]).map(toInvoice),
       history,
+      client: t.client ? toClient(t.client) : null,
     };
   }
 
@@ -594,7 +815,7 @@ export class PlatformService {
 
   private async tenant(tenantId: string): Promise<TenantDoc> {
     const t = await this.db.tenants.findOne({ _id: tenantId });
-    if (!t || t.kind === 'network') throw notFound('Organization');
+    if (!t || t.kind === 'network' || t.kind === 'console') throw notFound('Organization');
     return t;
   }
 
@@ -680,4 +901,21 @@ export class PlatformService {
       };
     });
   }
+}
+
+function toClient(c: NonNullable<TenantDoc['client']>): ClientAccountProfile {
+  return {
+    legalName: c.legalName,
+    industry: c.industry,
+    size: c.size as ClientAccountProfile['size'],
+    country: c.country,
+    website: c.website,
+    address: c.address,
+    taxId: c.taxId,
+    notes: c.notes,
+    billingContact: c.billingContact,
+    owner: c.owner,
+    createdByName: c.createdByName,
+    createdAt: c.createdAt.toISOString(),
+  };
 }

@@ -15,6 +15,8 @@ import { useWorkspace } from '../../state/AppProvider';
 import { useMessageEditing } from '../../state/useMessageEditing';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 const windowKey = (m: number | null) => (m == null ? 'none' : String(m));
 
@@ -22,7 +24,7 @@ const windowKey = (m: number | null) => (m == null ? 'none' : String(m));
  * Administration → Messages: whether people can edit their messages, for how long, and who
  * sees earlier versions (docs/editing.md). Applies live on every device.
  */
-export default function MessageRules() {
+function MessageRulesScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -135,3 +137,14 @@ export default function MessageRules() {
     </Screen>
   );
 }
+
+/** Owner only: members and admins can't open it by a link either. */
+function MessageRules() {
+  return (
+    <OwnerOnly>
+      <MessageRulesScreen />
+    </OwnerOnly>
+  );
+}
+
+export default withSection('admin', MessageRules);

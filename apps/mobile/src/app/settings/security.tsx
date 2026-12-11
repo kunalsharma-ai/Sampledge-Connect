@@ -103,6 +103,11 @@ export default function SecuritySettings() {
                 },
               ]),
           {
+            icon: 'logo-google' as const,
+            title: 'Sign-in methods',
+            href: '/settings/sign-in-methods' as const,
+          },
+          {
             icon: 'phone-portrait-outline' as const,
             title: 'Devices signed in',
             href: '/settings/devices' as const,

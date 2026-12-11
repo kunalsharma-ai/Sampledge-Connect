@@ -1,4 +1,5 @@
 import type { Approval, Task } from '@sampledge/contracts';
+import { getActive, t } from '@sampledge/i18n';
 import { isOverdue, isMyTurn } from './work';
 
 /** Your open tasks, overdue first, then by due date, then newest. */
@@ -28,18 +29,20 @@ type SummaryCounts = { unread: number; forYou: number; meetingsToday: number; ap
 /** The non-zero parts of the summary: ["3 unread", "2 meetings today"]. */
 export function homeSummaryParts(n: SummaryCounts): string[] {
   return [
-    n.unread ? `${n.unread} unread` : null,
-    n.forYou ? `${n.forYou} new for you` : null,
-    n.meetingsToday ? `${n.meetingsToday} meeting${n.meetingsToday === 1 ? '' : 's'} today` : null,
-    n.approvals ? `${n.approvals} approval${n.approvals === 1 ? '' : 's'} waiting` : null,
+    n.unread ? t('{n} unread', { n: n.unread }) : null,
+    n.forYou ? t('{n} new for you', { n: n.forYou }) : null,
+    n.meetingsToday
+      ? t('{n, plural, one {# meeting} other {# meetings}} today', { n: n.meetingsToday })
+      : null,
+    n.approvals
+      ? t('{n, plural, one {# approval} other {# approvals}} waiting', { n: n.approvals })
+      : null,
   ].filter((x): x is string => !!x);
 }
 
 /** "You have 3 unread, 1 new for you and 2 meetings today." or the all-caught-up line. */
 export function homeSummary(n: SummaryCounts): string {
   const parts = homeSummaryParts(n);
-  if (!parts.length) return 'You’re all caught up. Nothing needs you right now.';
-  const list =
-    parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
-  return `You have ${list}.`;
+  if (!parts.length) return t('You’re all caught up. Nothing needs you right now.');
+  return t('You have {items}.', { items: getActive().fmt.list(parts) });
 }

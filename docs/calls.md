@@ -292,3 +292,38 @@ on any device reaches a call in progress within a moment; offline the saved copy
 
 When an admin turns on **Keep live captions for minutes**, caption lines are saved with speaker
 names for the minutes and the captions notice says so. See `minutes.md`.
+
+## Voice calls and video calls
+
+A **voice call is audio only**. Its join token lets a device publish its microphone and nothing
+else (`canPublishSources: ['microphone']`, see `publishSourcesFor` in
+`packages/contracts/src/call-controls.ts`), so no camera or screen can be sent, and web and the
+phone app show a separate voice screen with no camera button. A **video call** may send camera,
+microphone and screen. On Jitsi Meet a voice call opens in audio-only mode with a toolbar that has
+no camera or screen buttons (`JITSI_VOICE_TOOLBAR`).
+
+Anyone in the call can **switch it to video** (or back to voice) for everyone:
+`POST /v1/calls/:callId/media` `{ media }`. The server changes every connected person's
+permission on the media server at once (LiveKit `UpdateParticipant`); nobody's camera turns on by
+itself: the others see "Ravi switched this call to video" with a **Turn on** button.
+
+### In-call controls
+
+| Control                                                                                | Voice | Video         | How it works                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------------------------------- | ----- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Mute, speaker / audio output                                                           | ✓     | ✓             | Device settings (voice calls show microphone and speaker only).                                                                                                                                                                                                                                        |
+| **Keypad**                                                                             | ✓     | More → Keypad | Tones play here and for everyone; keys travel on the data topic `dtmf`. (Calls are internet calls; there is no phone network to dial into.)                                                                                                                                                            |
+| **Hold**                                                                               | ✓     | More → Hold   | Your mic goes off and you hear nobody; everyone sees "On hold" (participant attribute `hold`).                                                                                                                                                                                                         |
+| **Add people**                                                                         | ✓     | ✓             | `POST /v1/calls/:callId/invite` `{ userIds }` rings them. Conversation members who left, missed or declined ring again; anyone else is added to **this call only** (`participants[].addedBy`): they can join it but not read the conversation. In the personal network, blocked people can't be added. |
+| **People** panel, mute / remove                                                        | ✓     | ✓             | `POST /v1/calls/:callId/participants/:userId/mute\|remove`, for whoever started the call and conversation owners/moderators. Mute turns off their microphone on the media server; remove takes them out.                                                                                               |
+| **Record**                                                                             | ✓     | ✓             | On the server (when recording is set up; audio-only file for voice calls, posted to the chat) or **on this device**: the call's voices, or (video) **your screen plus everyone's audio**, saved as a `.webm`. Everyone sees who is recording (attribute `rec`).                                        |
+| Reactions                                                                              | ✓     | ✓             | 👍 ❤️ 😂 😮 👏 🎉 🙏 🔥 float up for everyone (data topic `reactions`).                                                                                                                                                                                                                                |
+| Layouts                                                                                |       | ✓             | Tiled, Spotlight (whoever talks fills the screen, you in a corner) and Sidebar; click a person to pin them.                                                                                                                                                                                            |
+| Screen share, raise hand, chat, captions, backgrounds, picture in picture, full screen |       | ✓             | As before.                                                                                                                                                                                                                                                                                             |
+
+Call history (web and phone) has a **Voice** and a **Video** button on every entry, and Join on a
+live call.
+
+The phone app has the same voice screen and controls (mute, speaker, keypad, hold, add, react,
+record on the server, switch to video, chat). Recording on the phone itself is not available;
+use server recording.

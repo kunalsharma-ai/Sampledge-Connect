@@ -5,6 +5,7 @@ import {
   ChatBackgroundAdjustSchema,
   DEFAULT_CHAT_BACKGROUND_ADJUST,
   customImagesAllowed,
+  isSharedChatThemeChoice,
   newMyChatThemeId,
   type ChatBackgroundAdjust,
   type Conversation,
@@ -200,7 +201,7 @@ export function useSharedChatBackground(conversation: Conversation | null) {
  */
 export function useChatBackground(conversation: Conversation | null) {
   const themes = useChatTheme();
-  const look = useChatLook(conversation?.conversationId ?? null);
+  const look = useChatLook(conversation?.conversationId ?? null, conversation?.sharedTheme);
   const all = useChatBackgroundSlot('all');
   const local = useChatBackgroundSlot(
     conversation ? { conversationId: conversation.conversationId } : null,
@@ -209,6 +210,8 @@ export function useChatBackground(conversation: Conversation | null) {
   if (!customImagesAllowed(themes.policy)) return null;
   const own = conversation ? themes.perChat[conversation.conversationId] : undefined;
   if (own && look.choice === own) return look.picture;
+  // A theme someone applied for everyone here, when it is a picture.
+  if (isSharedChatThemeChoice(look.choice) && look.picture) return look.picture;
   if (shared.background) return shared.background;
   if (local.background) return local.background;
   if (look.picture) return look.picture;

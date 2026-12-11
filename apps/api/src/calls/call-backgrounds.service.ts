@@ -324,7 +324,7 @@ export class CallBackgroundsService {
 
   private requireAdmin(ctx: TenantContext) {
     if (!tenantCan(ctx, 'members.manage'))
-      throw forbidden('Only owners and admins can change call backgrounds for the organization');
+      throw forbidden('Only the workspace owner can change call backgrounds for the organization');
   }
 
   private changed(ctx: TenantContext) {

@@ -20,7 +20,14 @@ import { AttachmentsService } from '../src/attachments/attachments.service.js';
 import { MessagesService } from '../src/messages/messages.service.js';
 import { TranscriptsService } from '../src/ai/transcripts.service.js';
 import { TenantDb } from '../src/database/tenant-db.js';
-import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
+import {
+  api,
+  inviteAndLogin,
+  registerTenant,
+  startHarness,
+  type Harness,
+  letEveryoneUseAi,
+} from './harness.js';
 
 let h: Harness;
 let owner: Session;
@@ -192,6 +199,7 @@ beforeAll(async () => {
   sttUrl = `http://127.0.0.1:${(stt.address() as AddressInfo).port}`;
 
   h = await startHarness();
+  await letEveryoneUseAi(h);
   const t = await registerTenant(h, 'Northwind Transcripts');
   owner = t.session;
   tenantId = owner.tenant.tenantId;

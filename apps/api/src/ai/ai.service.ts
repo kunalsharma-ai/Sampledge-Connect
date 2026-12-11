@@ -209,13 +209,18 @@ export class AiService implements OnModuleInit, OnApplicationShutdown {
 
   /** Every AI feature call: AI must be on, and per-user rate limits apply. */
   private async gate(ctx: TenantContext): Promise<void> {
+    // The assistant is the workspace owner's unless a super admin grants 'ai.use' to a role.
+    if (!tenantCan(ctx, 'ai.use'))
+      throw forbidden('The AI assistant is only available to the workspace owner');
     if (!(await this.tenantEnabled(ctx.tenantId)))
       throw forbidden('The AI assistant is turned off for your organization');
     await this.rateLimit.consume('ai', `${ctx.tenantId}:${ctx.userId}`);
   }
 
   async status(ctx: TenantContext): Promise<AiStatus> {
-    const enabled = await this.tenantEnabled(ctx.tenantId);
+    const canUse = tenantCan(ctx, 'ai.use');
+    // People who can't use it see it as off, so no AI buttons show for them anywhere.
+    const enabled = canUse && (await this.tenantEnabled(ctx.tenantId));
     const engine = await this.engineFor(ctx.tenantId);
     return {
       enabled,
@@ -223,6 +228,7 @@ export class AiService implements OnModuleInit, OnApplicationShutdown {
       model: engine.chatModel,
       features: FEATURE_LEVELS[engine.kind],
       canManage: tenantCan(ctx, 'ai.manage'),
+      canUse,
       lastError: this.lastError.get(ctx.tenantId) ?? null,
       transcription: await this.transcripts.config(ctx.tenantId),
     };

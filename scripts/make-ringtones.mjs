@@ -4,6 +4,7 @@
 //
 //   node scripts/make-ringtones.mjs            # writes WAV masters to /tmp/sampconnect-sounds
 //   node scripts/make-ringtones.mjs --encode   # also encodes the MP3s the apps ship (needs ffmpeg)
+//   node scripts/make-ringtones.mjs --encode --only=tones   # just the notification tones
 //
 // The apps ship the encoded files:
 //   apps/web/public/sounds/<id>.mp3     (web, played with <audio>)
@@ -668,6 +669,162 @@ const SOUNDS = {
   },
 };
 
+// ---------- notification tones (one shot, short) -------------------------------------------
+// Played in the app (web and phone) and as the phone's push sound, one per notification
+// category (packages/contracts/src/notification-prefs.ts NOTIFICATION_TONES).
+
+/** Short one-shot buffer: lay notes, a little room, fade the tail, normalise. */
+function shot(sec, lay, { room = 0.16, db = -3 } = {}) {
+  const b = buffer(sec);
+  lay(b);
+  if (room) reverb(b, { mix: room, size: 0.7 });
+  fadeTail(b, Math.min(0.3, sec / 3));
+  master(b, db);
+  return b;
+}
+
+/** A sine "bubble": pitch glides up fast, like a drop popping. */
+function bubble(f0, f1, dur) {
+  const n = Math.round(dur * SR);
+  const out = new Float32Array(n);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    const f = f0 + (f1 - f0) * Math.min(1, t / (dur * 0.35));
+    ph += (2 * Math.PI * f) / SR;
+    out[i] = Math.sin(ph) * Math.min(1, t / 0.002) * Math.exp(-t * 18);
+  }
+  return out;
+}
+
+/** Wood knock: a damped low mallet with a click. */
+function knock(f, seed) {
+  return lowpass(mallet(f, 0.35, { decay: 22, seed }), 3200);
+}
+
+const TONES = {
+  'tone-pop'() {
+    return shot(0.7, (b) => {
+      place(b, 0, bubble(hz('E5'), hz('B5'), 0.22), 0.9, -0.1);
+      place(b, 0.09, bubble(hz('A5'), hz('E6'), 0.2), 0.6, 0.1);
+    });
+  },
+  'tone-chirp'() {
+    return shot(0.8, (b) => {
+      place(b, 0, mallet(hz('G5'), 0.4, { decay: 10 }), 0.75, -0.2);
+      place(b, 0.08, mallet(hz('D6'), 0.5, { decay: 9 }), 0.7, 0.2);
+    });
+  },
+  'tone-ping'() {
+    return shot(1.0, (b) => {
+      place(b, 0, bell(hz('A6'), 0.9, { ratio: 3.01, index: 1.6, decay: 5 }), 0.85);
+      place(b, 0.004, glass(hz('A5'), 0.8, { decay: 4 }), 0.35);
+    });
+  },
+  'tone-knock'() {
+    return shot(
+      0.8,
+      (b) => {
+        place(b, 0, knock(hz('A3'), 3), 1, -0.15);
+        place(b, 0.16, knock(hz('C4'), 5), 0.9, 0.15);
+        place(b, 0.34, mallet(hz('E5'), 0.4, { decay: 9 }), 0.45);
+      },
+      { room: 0.1 },
+    );
+  },
+  'tone-sparkle'() {
+    return shot(
+      0.9,
+      (b) => {
+        ['E6', 'G#6', 'B6', 'E7'].forEach((n, i) =>
+          place(b, i * 0.045, glass(hz(n), 0.5, { decay: 7 }), 0.45 - i * 0.05, i % 2 ? 0.3 : -0.3),
+        );
+      },
+      { db: -6 },
+    );
+  },
+  'tone-tap'() {
+    return shot(
+      0.5,
+      (b) => {
+        place(b, 0, mallet(hz('C6'), 0.3, { decay: 16, seed: 9 }), 0.8);
+      },
+      { room: 0.12, db: -7 },
+    );
+  },
+  'tone-swoosh'() {
+    return shot(0.9, (b) => {
+      const n = Math.round(0.35 * SR);
+      const r = rng(21);
+      const x = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const t = i / SR;
+        x[i] = (r() * 2 - 1) * Math.sin((Math.PI * t) / 0.35) * 0.5;
+      }
+      place(b, 0, lowpass(x, 2600), 0.6);
+      place(b, 0.22, mallet(hz('B5'), 0.4, { decay: 9 }), 0.55, 0.2);
+    });
+  },
+  'tone-chime'() {
+    return shot(
+      1.6,
+      (b) => {
+        ['C6', 'E6', 'G6'].forEach((n, i) =>
+          place(
+            b,
+            i * 0.16,
+            bell(hz(n), 1.2, { ratio: 3.5, index: 1.1, decay: 3.2 }),
+            0.6,
+            (i - 1) * 0.3,
+          ),
+        );
+      },
+      { room: 0.22 },
+    );
+  },
+  'tone-bell'() {
+    return shot(
+      1.6,
+      (b) => {
+        place(b, 0, bell(hz('D6'), 1.5, { ratio: 2.76, index: 2, decay: 2.6 }), 0.85);
+      },
+      { room: 0.2 },
+    );
+  },
+  'tone-fanfare'() {
+    return shot(1.4, (b) => {
+      seq(
+        b,
+        300,
+        [
+          [0, 'C5', 1, 0.6, -0.2],
+          [1, 'E5', 1, 0.6, 0],
+          [2, 'G5', 1, 0.65, 0.2],
+          [3, 'C6', 2, 0.8, 0],
+        ],
+        (f, d) => pluck(f, Math.min(0.9, d), { damp: 0.997, bright: 0.45, seed: 4 }),
+      );
+      place(b, 0.6, glass(hz('C7'), 0.6, { decay: 5 }), 0.2);
+    });
+  },
+  'tone-ding'() {
+    return shot(1.1, (b) => {
+      place(b, 0, bell(hz('B5'), 0.9, { ratio: 2, index: 1.2, decay: 4 }), 0.7, -0.1);
+      place(b, 0.14, bell(hz('E6'), 0.9, { ratio: 2, index: 1.2, decay: 4 }), 0.7, 0.1);
+    });
+  },
+  'tone-note'() {
+    return shot(
+      1.1,
+      (b) => {
+        place(b, 0, mallet(hz('G4'), 0.9, { decay: 4.5, seed: 2 }), 0.8, -0.1);
+        place(b, 0.002, mallet(hz('D5'), 0.7, { decay: 6, seed: 3 }), 0.35, 0.1);
+      },
+      { room: 0.2 },
+    );
+  },
+};
+
 // ---------- write -------------------------------------------------------------------------------
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -678,12 +835,34 @@ if (encode) {
   fs.mkdirSync(webDir, { recursive: true });
   fs.mkdirSync(mobileDir, { recursive: true });
 }
-for (const [id, make] of Object.entries(SOUNDS)) {
+// --only=tones writes just the notification tones (so call sounds aren't re-encoded).
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice('--only='.length);
+const ALL = only === 'tones' ? TONES : only === 'calls' ? SOUNDS : { ...SOUNDS, ...TONES };
+for (const [id, make] of Object.entries(ALL)) {
   const buf = make();
   const file = path.join(OUT, `${id}.wav`);
   wav(file, buf);
   console.log(`${id}: ${(buf[0].length / SR).toFixed(2)} s`);
   if (!encode) continue;
+  if (id.startsWith('tone-')) {
+    // Web: MP3 for <audio>. Phone: one small WAV, used in the app and as the push sound.
+    execFileSync('ffmpeg', [
+      '-y',
+      '-loglevel',
+      'error',
+      '-i',
+      file,
+      '-codec:a',
+      'libmp3lame',
+      '-b:a',
+      '96k',
+      '-map_metadata',
+      '-1',
+      path.join(webDir, `${id}.mp3`),
+    ]);
+    wav(path.join(mobileDir, `${id}.wav`), buf, { channels: 1, rate: 22050 });
+    continue;
+  }
   for (const dir of [webDir, mobileDir])
     execFileSync('ffmpeg', [
       '-y',

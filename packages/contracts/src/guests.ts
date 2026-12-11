@@ -46,6 +46,10 @@ export const MeetingGuestSchema = z.object({
   email: z.string(),
   name: z.string(),
   response: z.enum(GUEST_RESPONSES),
+  /** invite: the organizer added them. link: they joined through the meeting's guest link. */
+  via: z.enum(['invite', 'link']).optional(),
+  /** They proved they own the email address with a one-time code (guest link only). */
+  emailVerified: z.boolean().optional(),
   invite: z.object({
     status: InviteEmailStatusSchema,
     /** When the last email (invite, update or cancellation) was attempted. */
@@ -58,6 +62,83 @@ export type MeetingGuest = z.infer<typeof MeetingGuestSchema>;
 /** GET /v1/meetings/:id/guests/:guestId/link (organizer): the guest's personal join link. */
 export const GuestLinkResponseSchema = z.object({ url: z.string().url() });
 export type GuestLinkResponse = z.infer<typeof GuestLinkResponseSchema>;
+
+// ---------- the meeting's guest link (anyone with the link) ----------
+
+/**
+ * One shareable link per meeting (`/join/m/<token>`, per series for recurring meetings) for
+ * people outside the organization. Whoever opens it gives their name and email, proves the
+ * email with a one-time code when `verifyEmail` is on (and email is set up), and becomes a
+ * guest of the meeting with their own personal link. They still wait in the lobby until
+ * someone in the call admits them.
+ */
+export const MeetingGuestLinkSchema = z.object({
+  url: z.string().url(),
+  enabled: z.boolean(),
+  /** Ask for a one-time code sent to the guest's email before they get in. */
+  verifyEmail: z.boolean(),
+  /** Whether this server can send email (codes need it; without it verification is skipped). */
+  emailEnabled: z.boolean(),
+  /** Only the organizer can turn the link off, change verification or make a new link. */
+  canManage: z.boolean(),
+});
+export type MeetingGuestLink = z.infer<typeof MeetingGuestLinkSchema>;
+
+/** PATCH /v1/meetings/:id/guest-link (organizer). `reset` makes a new link; the old one stops. */
+export const UpdateMeetingGuestLinkSchema = z.object({
+  enabled: z.boolean().optional(),
+  verifyEmail: z.boolean().optional(),
+  reset: z.boolean().optional(),
+});
+export type UpdateMeetingGuestLink = z.infer<typeof UpdateMeetingGuestLinkSchema>;
+
+/** GET /v1/guest-link/:token: what the guest link page shows before anyone signs in. */
+export const OpenInviteViewSchema = z.object({
+  title: z.string(),
+  agenda: z.string(),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  timeZone: z.string(),
+  media: z.enum(['audio', 'video']),
+  status: z.enum(['scheduled', 'cancelled']),
+  recurrence: z.string().nullable(),
+  organizerName: z.string(),
+  organizationName: z.string(),
+  /** A one-time code will be emailed before the guest gets in. */
+  verifyEmail: z.boolean(),
+  joinOpensAt: z.string().datetime(),
+  joinClosesAt: z.string().datetime(),
+});
+export type OpenInviteView = z.infer<typeof OpenInviteViewSchema>;
+
+export const GUEST_CODE_LENGTH = 6;
+/** How long an emailed code works. */
+export const GUEST_CODE_MINUTES = 10;
+
+/** POST /v1/guest-link/:token/code: email a one-time code to this address. */
+export const OpenInviteCodeRequestSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  email: GuestEmailSchema,
+});
+export const OpenInviteCodeResponseSchema = z.object({
+  sent: z.literal(true),
+  expiresInMinutes: z.number().int(),
+});
+export type OpenInviteCodeResponse = z.infer<typeof OpenInviteCodeResponseSchema>;
+
+/** POST /v1/guest-link/:token/join: become a guest (with the code when verification is on). */
+export const OpenInviteJoinRequestSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  email: GuestEmailSchema,
+  code: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{6}$/, 'Enter the 6-digit code')
+    .optional(),
+});
+/** The guest's own link token: the page moves on to `/join/<token>` (lobby, then the call). */
+export const OpenInviteJoinResponseSchema = z.object({ token: z.string(), url: z.string().url() });
+export type OpenInviteJoinResponse = z.infer<typeof OpenInviteJoinResponseSchema>;
 
 // ---------- lobby (on the call record) ----------
 

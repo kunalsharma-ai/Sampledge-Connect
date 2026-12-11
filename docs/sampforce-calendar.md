@@ -18,13 +18,43 @@ No environment variables are involved; the secret is encrypted with the settings
 
 ## SampForce → SampConnect (`Authorization: Bearer sck_…`, 600 requests/minute per key)
 
-| Call                                           | What it does                                                                                                                                                                             |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /v1/calendar/health`                      | Checks the key.                                                                                                                                                                          |
-| `GET /v1/calendar/busy?from=&to=&calendar=`    | Busy times (meetings, blocks, holidays; up to 5,000, range up to 400 days). `calendar` = owner or person email.                                                                          |
-| `PUT /v1/calendar/events/{sampforceId}`        | Creates or updates a meeting (idempotent; an older `revision` is ignored). Attendees with role `organizer`/`team` must be members; others become client guests. Returns `{id, joinUrl}`. |
-| `DELETE /v1/calendar/events/{sampforceId}`     | Cancels it.                                                                                                                                                                              |
-| `PUT /v1/calendar/blocks/{blockId}` / `DELETE` | Busy blocks (`person` email, empty = whole company). Shown as busy; close booking slots.                                                                                                 |
+| Call                                                                | What it does                                                                                                                                                                                                            |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/calendar/health`                                           | Checks the key.                                                                                                                                                                                                         |
+| `GET /v1/calendar/availability?from=&to=&calendar=&duration=&step=` | **Free times** (range up to 62 days) with the same rules as the person's booking link, plus busy times with no details and the person's personal booking link. Use it for every SampForce view that shows the calendar. |
+| `GET /v1/calendar/busy?from=&to=&calendar=`                         | Busy times (meetings, blocks, holidays; up to 5,000, range up to 400 days). `calendar` = owner or person email.                                                                                                         |
+| `PUT /v1/calendar/events/{sampforceId}`                             | Creates or updates a meeting (idempotent; an older `revision` is ignored). Attendees with role `organizer`/`team` must be members; others become client guests. Returns `{id, joinUrl}`.                                |
+| `DELETE /v1/calendar/events/{sampforceId}`                          | Cancels it.                                                                                                                                                                                                             |
+| `PUT /v1/calendar/blocks/{blockId}` / `DELETE`                      | Busy blocks (`person` email, empty = whole company). Shown as busy; close booking slots.                                                                                                                                |
+
+### Showing the same live availability in every SampForce view
+
+SampForce shows Kunal's calendar in two places. Both should use one source, so a booked slot is
+busy everywhere at once:
+
+1. Call `GET /v1/calendar/availability` for the range on screen (`calendar` = the person's email,
+   or leave it out for the company calendar; `duration` = the meeting length offered).
+2. Cache the answer per calendar and range, and drop the cache when `calendar.busy.changed`
+   arrives (it carries `from` and `to` when the change has a clear range). Then call again.
+3. Show `slots` as available and `busy` as unavailable. `busy` has only `start` and `end`.
+
+Example answer:
+
+```json
+{
+  "calendar": "kunal@company.com",
+  "timeZone": "Asia/Kolkata",
+  "durationMinutes": 30,
+  "slots": [{ "start": "2026-12-15T04:30:00.000Z", "end": "2026-12-15T05:00:00.000Z" }],
+  "busy": [{ "start": "2026-12-15T05:30:00.000Z", "end": "2026-12-15T06:30:00.000Z" }],
+  "bookingUrl": "https://connect.company.com/book/kunal"
+}
+```
+
+`calendar.busy.changed` is sent for every change that moves free time: a meeting booked, moved
+or cancelled (in SampConnect, on a booking link, or by a client), a busy block, a holiday, a
+change to working hours or availability settings, and busy times read from a connected Google,
+Outlook or Apple calendar.
 
 ## SampConnect → SampForce (webhooks)
 

@@ -37,6 +37,8 @@ function SendButton({ count, name }: { count: number; name: string }) {
   table) so the extractor finds it.
 - Whole sentences, not fragments: `t('{name} replied to you in {place}', { name, place })`,
   never `name + t('replied to you in') + place` – word order differs between languages.
+- Links or bold text inside a sentence: `rich(t('I agree to the {terms}.'), { terms: <Link…/> })`
+  (`rich` from `@sampledge/i18n/react`; call `t()` without vars so the markers stay).
 - Don't translate names, the product name "SampConnect", or user content.
 - Dates and numbers: `const { fmt } = useI18n();` then `fmt.date(d)`, `fmt.time(d)`,
   `fmt.relative(d)`, `fmt.number(n)`, `fmt.compact(n)`, `fmt.currency(n, 'INR')`,

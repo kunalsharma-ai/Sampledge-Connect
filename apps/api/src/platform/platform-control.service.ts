@@ -324,7 +324,7 @@ export class PlatformControlService implements OnModuleInit, OnModuleDestroy {
 
   private async tenant(tenantId: string) {
     const t = await this.db.tenants.findOne({ _id: tenantId });
-    if (!t || t.kind === 'network') throw notFound('Organization');
+    if (!t || t.kind === 'network' || t.kind === 'console') throw notFound('Organization');
     return t;
   }
 }

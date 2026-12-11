@@ -9,6 +9,7 @@ import {
   Flag,
   Heart,
   ImagePlus,
+  Loader2,
   Lock,
   MessageCircle,
   Mic,
@@ -16,6 +17,7 @@ import {
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Send,
   Settings2,
   Share2,
@@ -58,8 +60,10 @@ import {
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { API_URL, toApiUrl } from '@/lib/config';
+import { prepareStatusImage } from '@/lib/status-media';
 import { useNet, useNetwork } from '@/lib/network';
 import { relativeShort } from '../workspace/helpers';
+import { useProfileViewer } from '../profile/profile-viewer';
 import { Switch } from './profile';
 import { errorText } from './ui';
 import { ReportDialog } from './people';
@@ -105,6 +109,22 @@ const timedMs = (s: NetworkStatus) =>
   s.kind === 'text'
     ? Math.min(12_000, Math.max(5_000, s.text.length * 60))
     : STATUS_PHOTO_SECONDS * 1000;
+
+/**
+ * Text status size: short words big, long ones smaller so they fit without scrolling. Scales
+ * down on narrow phones (vw) so nothing runs under the header or the reply bar.
+ */
+export function statusTextSize(text: string): string {
+  const n = text.length;
+  if (n <= 40) return 'clamp(24px, 8vw, 34px)';
+  if (n <= 100) return 'clamp(20px, 6.4vw, 28px)';
+  if (n <= 220) return 'clamp(18px, 5.4vw, 23px)';
+  return 'clamp(16px, 4.6vw, 19px)';
+}
+/** Crisp shadow for words on a picture or gradient (a CSS filter blurs text when drawn). */
+const TEXT_SHADOW = '0 1px 2px rgba(0,0,0,0.45), 0 0 12px rgba(0,0,0,0.18)';
+/** How long a video or photo may take to show before we say it couldn't load. */
+const LOAD_TIMEOUT_MS = 30_000;
 
 function audienceWords(s: NetworkStatus) {
   const d = s.audienceDetail;
@@ -276,6 +296,7 @@ export function StatusViewer({
   onReplied?: (userId: string) => void;
 }) {
   const { data, reload } = useNet<StatusFeed>('/v1/network/statuses', ['statuses']);
+  const viewer = useProfileViewer();
   const { session, getAccessToken } = useAuth();
   const net = useNetwork();
   const { toast } = useToast();
@@ -341,6 +362,29 @@ export function StatusViewer({
   const barRef = React.useRef<HTMLDivElement>(null);
   const elapsed = React.useRef(0);
   const [retried, setRetried] = React.useState<string | null>(null);
+  // Loading state per status: missing = still loading (photos, video, voice), then ready or
+  // failed. Text is always ready. The photo timer only runs once the photo is on screen, and a
+  // failed one plays like a photo (with Retry) so the viewer never hangs on it.
+  const [load, setLoad] = React.useState<Record<string, 'ready' | 'failed'>>({});
+  const [attempt, setAttempt] = React.useState<Record<string, number>>({});
+  // The first link we got for each file stays in use: the feed refreshes (someone viewed or
+  // liked) hand out links again, and swapping one under a playing video restarted it.
+  const pinned = React.useRef(new Map<string, string>());
+  const urlOf = React.useCallback((x: NetworkStatus | undefined) => {
+    if (!x?.media) return null;
+    const k = x.media.attachmentId;
+    if (!pinned.current.has(k)) pinned.current.set(k, x.media.url);
+    return toApiUrl(pinned.current.get(k)!);
+  }, []);
+  const loadState: 'loading' | 'ready' | 'failed' = !s
+    ? 'loading'
+    : s.kind === 'text' || !s.media
+      ? 'ready'
+      : (load[s.statusId] ?? 'loading');
+  const markLoad = React.useCallback(
+    (id: string, v: 'ready' | 'failed') => setLoad((l) => (l[id] === v ? l : { ...l, [id]: v })),
+    [],
+  );
 
   const close = React.useCallback(() => {
     setSheet(null);
@@ -394,16 +438,18 @@ export function StatusViewer({
     if (!s) return;
     let raf = 0;
     let last = performance.now();
-    const media = s.kind === 'video' || s.kind === 'audio';
+    const failed = loadState === 'failed';
+    const media = (s.kind === 'video' || s.kind === 'audio') && !failed;
+    const waiting = s.kind === 'image' && loadState === 'loading';
     const tick = (now: number) => {
       const dt = now - last;
       last = now;
       let frac: number;
       if (media) {
         const m = mediaRef.current;
-        frac = m && m.duration > 0 ? m.currentTime / m.duration : 0;
+        frac = m && m.duration > 0 && Number.isFinite(m.duration) ? m.currentTime / m.duration : 0;
       } else {
-        if (!paused) elapsed.current += dt;
+        if (!paused && !waiting) elapsed.current += dt;
         frac = elapsed.current / timedMs(s);
         if (frac >= 1) {
           next();
@@ -415,7 +461,45 @@ export function StatusViewer({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [s, paused, next]);
+  }, [s, paused, next, loadState]);
+
+  // Never hang on a file that doesn't arrive: after a while, show it as failed (with Retry).
+  React.useEffect(() => {
+    if (!s || loadState !== 'loading') return;
+    const id = s.statusId;
+    const t = setTimeout(() => markLoad(id, 'failed'), LOAD_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [s, loadState, markLoad, attempt]);
+
+  // Fetch the next status's photo, video or voice while this one plays, so it opens at once.
+  const upNext = React.useMemo(() => {
+    if (i < list.length - 1) return list[i + 1];
+    const at = queue.indexOf(who ?? '');
+    for (let k = at + 1; k >= 1 && k < queue.length; k++) {
+      const l = listOf(queue[k]!);
+      if (l.length) return l[firstUnseen(l)];
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [i, list, queue, who, listOf]);
+  const nextUrl = urlOf(upNext);
+  React.useEffect(() => {
+    if (!nextUrl || !upNext) return;
+    if (upNext.kind === 'image') {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = nextUrl;
+      return () => void (img.src = '');
+    }
+    const el = document.createElement(upNext.kind === 'audio' ? 'audio' : 'video');
+    el.preload = 'auto';
+    el.muted = true;
+    el.src = nextUrl;
+    return () => {
+      el.removeAttribute('src');
+      el.load();
+    };
+  }, [nextUrl, upNext?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pause and resume video and voice with everything else.
   React.useEffect(() => {
@@ -423,13 +507,15 @@ export function StatusViewer({
     if (!m) return;
     if (paused) m.pause();
     else
-      void m.play().catch(() => {
+      void m.play().catch((e: unknown) => {
+        // A newer play/pause or a new source cut this one short: nothing to fix.
+        if ((e as { name?: string })?.name === 'AbortError') return;
         // Autoplay with sound was blocked: play muted, the speaker button turns it on.
         setMuted(true);
         m.muted = true;
         void m.play().catch(() => undefined);
       });
-  }, [paused, s?.statusId]);
+  }, [paused, s?.statusId, attempt]);
 
   React.useEffect(() => {
     if (!authorId) return;
@@ -549,11 +635,24 @@ export function StatusViewer({
       }).catch(() => []),
     );
   };
-  const onMediaError = () => {
-    // Signed links last minutes: fetch fresh ones once if this one ran out (issue #141).
-    if (retried === s.statusId) return;
-    setRetried(s.statusId);
+  const mediaUrl = urlOf(s);
+  const mediaKey = `${s.statusId}:${attempt[s.statusId] ?? 0}`;
+  const onMediaReady = () => markLoad(s.statusId, 'ready');
+  const retry = (auto: boolean) => {
+    // Signed links last minutes: fetch fresh ones and load the file again (issue #141).
+    if (s.media) pinned.current.delete(s.media.attachmentId);
+    setLoad((l) => {
+      const { [s.statusId]: _gone, ...rest } = l;
+      return rest;
+    });
+    setAttempt((a) => ({ ...a, [s.statusId]: (a[s.statusId] ?? 0) + 1 }));
+    elapsed.current = 0;
+    if (auto) setRetried(s.statusId);
     void reload();
+  };
+  const onMediaError = () => {
+    if (retried !== s.statusId) retry(true);
+    else markLoad(s.statusId, 'failed');
   };
   const reactionsTotal = (s.reactions ?? []).reduce((n, r) => n + r.count, 0);
 
@@ -564,7 +663,7 @@ export function StatusViewer({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[45] flex items-center justify-center bg-black/90 backdrop-blur-md"
+        className="fixed inset-0 z-[45] flex items-center justify-center bg-black/95"
         role="dialog"
         aria-modal="true"
         aria-label={`${author.displayName}'s status`}
@@ -578,16 +677,22 @@ export function StatusViewer({
         >
           <ChevronLeft className="size-6" />
         </button>
-        <AnimatePresence mode="wait" initial={false}>
+        {/* One card at a time: no waiting for the previous person's card to fade out. */}
+        <>
           <motion.div
             key={who}
-            initial={{ opacity: 0, scale: 0.96, rotateY: -8 }}
-            animate={{ opacity: 1, scale: 1, rotateY: 0 }}
-            exit={{ opacity: 0, scale: 0.96, rotateY: 8 }}
-            transition={{ duration: 0.22 }}
+            // Opacity only: scaling or 3D-turning the card redraws its text and photo blurred.
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.18 }}
             className="relative flex h-[min(820px,100dvh)] w-[min(460px,100vw)] flex-col overflow-hidden bg-black shadow-2xl sm:rounded-3xl"
             style={{ boxShadow: `0 0 60px ${STATUS_RINGS[tone].glow}` }}
           >
+            {/* A soft shade behind the bars and the name, so they read on bright photos. */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-0 z-10 h-24 bg-gradient-to-b from-black/55 to-transparent"
+            />
             {/* Progress: one bar per status, in the status type's colours. */}
             <div className="absolute inset-x-3 top-3 z-20 flex gap-1" aria-hidden>
               {list.map((x, n) => (
@@ -610,17 +715,38 @@ export function StatusViewer({
               className="absolute inset-x-3 top-6 z-20 flex items-center gap-2 text-white"
               data-no-tap
             >
-              <StatusRing statuses={[s]} size="sm" badge={false}>
-                <Avatar
-                  name={author.displayName}
-                  src={author.avatarUrl ? toApiUrl(author.avatarUrl) : null}
-                  size="sm"
-                />
-              </StatusRing>
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  viewer.openProfile(author.userId);
+                }}
+                className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                data-testid="status-author-photo"
+              >
+                <span aria-hidden>
+                  <StatusRing statuses={[s]} size="sm" badge={false}>
+                    <Avatar
+                      name={author.displayName}
+                      src={author.avatarUrl ? toApiUrl(author.avatarUrl) : null}
+                      size="sm"
+                    />
+                  </StatusRing>
+                </span>
+                <span className="sr-only">Open {author.displayName}’s profile</span>
+              </button>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-label drop-shadow">
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    viewer.openProfile(author.userId);
+                  }}
+                  className="block max-w-full truncate text-left text-label hover:underline"
+                  style={{ textShadow: TEXT_SHADOW }}
+                >
                   {own ? 'My status' : author.displayName}
-                </p>
+                </button>
                 <p className="flex items-center gap-1.5 truncate text-meta text-white/75">
                   {relativeShort(s.createdAt)} ago
                   {s.editedAt ? ' · edited' : ''}
@@ -678,65 +804,113 @@ export function StatusViewer({
                 setHeld(false);
               }}
             >
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={s.statusId}
-                  initial={{ opacity: 0, scale: 1.03 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.25 }}
-                  className="flex size-full items-center justify-center"
-                >
-                  {s.kind === 'text' ? (
-                    <p
-                      className="max-h-full overflow-y-auto whitespace-pre-wrap px-8 py-20 text-center text-[30px] leading-tight text-white drop-shadow-md [overflow-wrap:anywhere]"
-                      style={{
-                        fontFamily: fontCss(s.font).css,
-                        fontWeight: fontCss(s.font).weight,
-                      }}
-                    >
-                      {s.text}
-                    </p>
-                  ) : s.kind === 'audio' ? (
-                    <VoiceFace
-                      status={s}
-                      playing={!paused}
-                      mediaRef={mediaRef}
-                      muted={muted}
-                      onEnded={next}
+              {/* No exit animation: waiting for the old status to fade out left the player
+                  pointing at the old video, and the two overlapped. */}
+              <motion.div
+                key={s.statusId}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.18 }}
+                className="flex size-full items-center justify-center"
+              >
+                {s.kind === 'text' ? (
+                  <p
+                    className="max-h-full w-full overflow-y-auto whitespace-pre-wrap px-7 pb-8 pt-24 text-center leading-snug text-white antialiased [overflow-wrap:anywhere] [text-rendering:optimizeLegibility]"
+                    style={{
+                      fontFamily: fontCss(s.font).css,
+                      fontWeight: fontCss(s.font).weight,
+                      fontSize: statusTextSize(s.text),
+                      textShadow: TEXT_SHADOW,
+                    }}
+                  >
+                    {s.text}
+                  </p>
+                ) : s.kind === 'audio' ? (
+                  <VoiceFace
+                    key={mediaKey}
+                    status={s}
+                    src={mediaUrl}
+                    playing={!paused && loadState === 'ready'}
+                    mediaRef={mediaRef}
+                    muted={muted}
+                    onReady={onMediaReady}
+                    onEnded={next}
+                    onError={onMediaError}
+                  />
+                ) : s.media && mediaUrl && loadState !== 'failed' ? (
+                  s.kind === 'image' ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={mediaKey}
+                      src={mediaUrl}
+                      alt={s.text || 'Status photo'}
+                      decoding="async"
+                      fetchPriority="high"
+                      onLoad={onMediaReady}
                       onError={onMediaError}
+                      draggable={false}
+                      className="size-full object-contain"
                     />
-                  ) : s.media ? (
-                    s.kind === 'image' ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        key={s.media.url}
-                        src={toApiUrl(s.media.url)}
-                        alt={s.text || 'Status photo'}
-                        onError={onMediaError}
-                        draggable={false}
-                        className="max-h-full w-full object-contain"
-                      />
-                    ) : (
-                      <video
-                        key={s.media.url}
-                        ref={mediaRef}
-                        src={toApiUrl(s.media.url)}
-                        autoPlay
-                        playsInline
-                        muted={muted}
-                        onError={onMediaError}
-                        onEnded={next}
-                        className="max-h-full w-full"
-                      />
-                    )
                   ) : (
-                    <p className="text-meta text-white/60">This status isn’t available</p>
-                  )}
-                </motion.div>
-              </AnimatePresence>
+                    <video
+                      key={mediaKey}
+                      ref={mediaRef}
+                      src={mediaUrl}
+                      autoPlay
+                      playsInline
+                      preload="auto"
+                      muted={muted}
+                      onLoadedData={onMediaReady}
+                      onPlaying={onMediaReady}
+                      onError={onMediaError}
+                      onEnded={next}
+                      className="size-full object-contain"
+                    />
+                  )
+                ) : null}
+              </motion.div>
+              {loadState === 'loading' && s.kind !== 'audio' ? (
+                <span
+                  role="status"
+                  aria-label="Loading status"
+                  className="pointer-events-none absolute left-1/2 top-1/2 grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/45 text-white"
+                >
+                  <Loader2 className="size-7 animate-spin" aria-hidden />
+                </span>
+              ) : null}
+              {loadState === 'failed' || (s.kind !== 'text' && !s.media) ? (
+                <div
+                  data-no-tap
+                  className="absolute inset-x-6 top-1/2 flex -translate-y-1/2 flex-col items-center gap-3 rounded-2xl bg-white/10 px-5 py-6 text-center text-white"
+                >
+                  <p className="text-label">
+                    {s.media ? 'This status didn’t load' : 'This status isn’t available'}
+                  </p>
+                  <p className="text-meta text-white/70">
+                    {s.media ? 'Check your connection and try again.' : 'It may have been removed.'}
+                  </p>
+                  <div className="flex gap-2">
+                    {s.media ? (
+                      <Button size="sm" onClick={() => retry(false)}>
+                        <RefreshCw /> Retry
+                      </Button>
+                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-white hover:bg-white/10"
+                      onClick={next}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
               {s.kind !== 'text' && s.text ? (
-                <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-5 pb-4 pt-10 text-center text-body text-white">
+                <p
+                  className="pointer-events-none absolute inset-x-0 bottom-0 max-h-[40%] overflow-hidden whitespace-pre-wrap bg-gradient-to-t from-black/75 to-transparent px-5 pb-4 pt-10 text-center text-body text-white antialiased [overflow-wrap:anywhere]"
+                  style={{ textShadow: TEXT_SHADOW }}
+                >
                   {s.text}
                 </p>
               ) : null}
@@ -975,7 +1149,7 @@ export function StatusViewer({
               </div>
             )}
           </motion.div>
-        </AnimatePresence>
+        </>
         <button
           aria-label="Next person"
           onClick={() => goPerson(1)}
@@ -1007,16 +1181,20 @@ export function StatusViewer({
 /** A voice status: big photo, a live waveform while it plays, and the clock. */
 function VoiceFace({
   status,
+  src,
   playing,
   mediaRef,
   muted,
+  onReady,
   onEnded,
   onError,
 }: {
   status: NetworkStatus;
+  src: string | null;
   playing: boolean;
   mediaRef: React.RefObject<(HTMLVideoElement & HTMLAudioElement) | null>;
   muted: boolean;
+  onReady: () => void;
   onEnded: () => void;
   onError: () => void;
 }) {
@@ -1057,13 +1235,15 @@ function VoiceFace({
       <p className="font-mono text-label text-white/85" aria-live="off">
         {fmtTime(t)} / {fmtTime(total || 0)}
       </p>
-      {status.media ? (
+      {src ? (
         <audio
-          key={status.media.url}
           ref={mediaRef}
-          src={toApiUrl(status.media.url)}
+          src={src}
           autoPlay
+          preload="auto"
           muted={muted}
+          onLoadedData={onReady}
+          onPlaying={onReady}
           onTimeUpdate={(e) => setT(e.currentTarget.currentTime * 1000)}
           onEnded={onEnded}
           onError={onError}
@@ -1307,6 +1487,8 @@ export function StatusComposer({
   const [font, setFont] = React.useState<NetworkStatus['font']>('sans');
   const [file, setFile] = React.useState<File | null>(null);
   const [durationMs, setDurationMs] = React.useState<number | null>(null);
+  // A video this browser can't play (e.g. HEVC from some phones) won't play for others either.
+  const [unplayable, setUnplayable] = React.useState(false);
   const [audience, setAudience] = React.useState<StatusAudience>('connections');
   const [userIds, setUserIds] = React.useState<string[]>([]);
   const [listIds, setListIds] = React.useState<string[]>([]);
@@ -1351,7 +1533,11 @@ export function StatusComposer({
     (audience !== 'except' || exceptIds.length > 0);
   const tooLong = (durationMs ?? 0) > MAX_STATUS_MEDIA_MS;
   const ready =
-    (kind === 'text' ? !!text.trim() : !!media) && audienceOk && !tooLong && !voice.recording;
+    (kind === 'text' ? !!text.trim() : !!media) &&
+    audienceOk &&
+    !tooLong &&
+    !voice.recording &&
+    !(kind === 'video' && unplayable);
 
   const post = async () => {
     setBusy(true);
@@ -1363,7 +1549,7 @@ export function StatusComposer({
           throw new Error(
             'Photo, video and voice statuses need a connection. Text statuses work offline.',
           );
-        attachmentId = await upload(media);
+        attachmentId = await upload(kind === 'image' ? await prepareStatusImage(media) : media);
       }
       const r = await net.act({
         method: 'POST',
@@ -1542,9 +1728,11 @@ export function StatusComposer({
                       src={preview}
                       className="h-full w-full object-cover"
                       muted
-                      onLoadedMetadata={(e) =>
-                        setDurationMs(Math.round(e.currentTarget.duration * 1000))
-                      }
+                      onLoadedMetadata={(e) => {
+                        setUnplayable(false);
+                        setDurationMs(Math.round(e.currentTarget.duration * 1000));
+                      }}
+                      onError={() => setUnplayable(true)}
                     />
                   )
                 ) : (
@@ -1565,9 +1753,18 @@ export function StatusComposer({
                       ? 'image/png,image/jpeg,image/gif,image/webp'
                       : 'video/mp4,video/webm,video/quicktime'
                   }
-                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                  onChange={(e) => {
+                    setUnplayable(false);
+                    setFile(e.target.files?.[0] ?? null);
+                  }}
                 />
               </label>
+              {kind === 'video' && unplayable ? (
+                <p className="text-meta text-danger">
+                  This video’s format doesn’t play in browsers (often HEVC from a phone). Save it as
+                  MP4 (H.264) or record it in the app, then try again.
+                </p>
+              ) : null}
               <Input
                 value={text}
                 onChange={(e) => setText(e.target.value)}

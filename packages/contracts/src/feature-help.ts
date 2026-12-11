@@ -468,6 +468,26 @@ export const FEATURE_HELP = [
     related: ['calls', 'recordings'],
   },
   {
+    id: 'team-status',
+    title: 'Team status',
+    category: 'basics',
+    audience: 'everyone',
+    summary: 'See who is available, busy, in a call, away or offline, and message them in one tap.',
+    what: 'One screen with everyone you work with: all members of your organization in a work account, your connections in your personal account. Live counts, coloured presence like Teams, last seen like WhatsApp, and Message and Call buttons on every card.',
+    why: 'You know straight away who you can reach right now, and you get an "online now" pop-up when a colleague or friend comes online.',
+    where: {
+      web: 'Team status in the left navigation, or the Team status shortcut on Home.',
+      mobile: 'Home > Team status, or More > Team status.',
+    },
+    how: [
+      'Open Team status to see everyone, most reachable first.',
+      'Tap a count or a filter chip (Available, In a call, Busy, Away, Offline, Signed in today, Favourites) to narrow the list.',
+      'Star people to make them favourites. Choose "Favourites only" in Settings > Notifications > Online now alerts to hear only about them.',
+      'People who hide their presence or last seen from you show as Hidden. Blocked people never appear.',
+    ],
+    related: ['call-history', 'calls'],
+  },
+  {
     id: 'minutes',
     title: 'Minutes of meetings',
     category: 'meetings',

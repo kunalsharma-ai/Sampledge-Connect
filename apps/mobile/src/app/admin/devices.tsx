@@ -18,6 +18,8 @@ import { usePeople } from '../../state/hooks';
 import type { DeviceSession } from '../../sync/transport';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 const ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
   ios: 'phone-portrait-outline',
@@ -27,7 +29,7 @@ const ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
 };
 
 /** Every signed-in device in the organization; admins can sign any of them out. */
-export default function OrgDevices() {
+function OrgDevicesScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
@@ -141,3 +143,14 @@ export default function OrgDevices() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md },
 });
+
+/** Owner only: members and admins can't open it by a link either. */
+function OrgDevices() {
+  return (
+    <OwnerOnly>
+      <OrgDevicesScreen />
+    </OwnerOnly>
+  );
+}
+
+export default withSection('admin', OrgDevices);

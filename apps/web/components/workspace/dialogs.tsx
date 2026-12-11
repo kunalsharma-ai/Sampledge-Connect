@@ -1,5 +1,6 @@
 'use client';
 import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
+import { PlanUsageCard } from '../plans/usage';
 import { ChatThemesCard } from './chat-themes';
 import * as React from 'react';
 import { LanguageCard } from '../language-picker';
@@ -28,8 +29,10 @@ import { useOrgBranding } from '@/lib/org-branding';
 import { useEngine } from '@/lib/engine';
 import { CallDiagnosticsCard, CallSoundsCard } from './call-settings';
 import { BrowserNotificationsCard } from './browser-notifications';
+import { NotificationSettingsCard } from './notification-settings';
 import { TwoStepCard } from './two-step-card';
 import { PasswordCard } from './password-card';
+import { SignInMethodsCard } from './sign-in-methods-card';
 import { avatarUrl, relativeShort } from './helpers';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
 
@@ -449,6 +452,7 @@ export function SettingsDialog({
         description={t('Your profile, appearance, language, notifications and sign-in security.')}
       >
         <ProfileCard />
+        <PlanUsageCard />
         {themeLocked ? (
           <p className="mb-3 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-meta text-text-muted">
             {branding?.organizationName ?? 'Your organization'} sets the theme colours for everyone.
@@ -457,12 +461,14 @@ export function SettingsDialog({
         <LanguageCard />
         <ChatThemesCard />
         <BrowserNotificationsCard />
+        <NotificationSettingsCard />
         <CallSoundsCard />
         <CallDiagnosticsCard autoRun={open && callTest} />
         <StatusCard />
         <QuietHoursCard />
         <PresencePrivacyCard />
         <PasswordCard />
+        <SignInMethodsCard />
         <TwoStepCard />
         <button
           type="button"

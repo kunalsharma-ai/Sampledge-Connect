@@ -2,13 +2,14 @@
 import type * as React from 'react';
 import { StatusMenu } from './status';
 import { motion } from 'motion/react';
-import { ChevronsLeft, ChevronsRight, LogOut } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { Avatar, Badge, Tooltip, cn } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import { LogoMark } from '../brand';
 import { OrgLogo } from '@/lib/org-branding';
 import { MODULES, type ModuleDef, type ModuleId } from './modules';
 import { useT } from '@sampledge/i18n/react';
+import { SectionIcon, useSectionStyles } from '../section/section-identity';
 
 export function NavRail({
   active,
@@ -27,6 +28,7 @@ export function NavRail({
   networkBadge = 0,
   missedCalls = 0,
   inCall = false,
+  space = 'work',
 }: {
   active: ModuleId;
   onSelect: (m: ModuleId) => void;
@@ -36,6 +38,7 @@ export function NavRail({
   userName: string;
   /** Profile photo URL, or null for initials. */
   userAvatar?: string | null;
+  /** The workspace owner: sees the owner-only admin entries. */
   isAdmin: boolean;
   unreadTotal: number;
   notificationCount?: number;
@@ -50,9 +53,15 @@ export function NavRail({
   missedCalls?: number;
   /** A call is live right now (Calls glows green). */
   inCall?: boolean;
+  /** Work or Network: section colours are deeper in Work, warmer in Network. */
+  space?: 'work' | 'network';
 }) {
   const t = useT();
-  const modules = (override ?? MODULES).filter((m) => !m.adminOnly || isAdmin);
+  const modules = (override ?? MODULES).filter((m) => !m.hidden && (!m.ownerOnly || isAdmin));
+  const secStyles = useSectionStyles(
+    modules.map((m) => m.id),
+    space,
+  );
   return (
     <motion.nav
       aria-label={t('Modules')}
@@ -69,7 +78,7 @@ export function NavRail({
           <div className="min-w-0">
             <p className="truncate text-label text-text">{tenantName}</p>
             <p className="text-meta text-text-subtle">
-              {override ? t('Across organizations') : t('Workspace')}
+              {space === 'network' ? t('Across organizations') : t('Workspace')}
             </p>
           </div>
         ) : null}
@@ -85,7 +94,7 @@ export function NavRail({
                 ? unreadTotal
                 : m.id === 'notifications'
                   ? notificationCount
-                  : m.id === 'network' || m.id === 'people'
+                  : m.id === 'people'
                     ? networkBadge
                     : m.id === 'calls'
                       ? missedCalls
@@ -95,52 +104,49 @@ export function NavRail({
               <button
                 onClick={() => onSelect(m.id)}
                 aria-current={isActive ? 'page' : undefined}
+                data-active={isActive ? '' : undefined}
+                data-section-item={m.id}
+                style={secStyles[m.id]}
                 className={cn(
-                  'group relative flex h-10 w-full items-center gap-3 rounded-md px-3 text-label transition-colors duration-[var(--sc-duration-fast)]',
+                  'sc-nav-item group relative flex h-11 w-full items-center gap-3 rounded-lg px-2.5 text-label transition-[background-color,color,box-shadow] duration-[var(--sc-duration-fast)]',
                   isActive
-                    ? 'bg-accent-soft text-text'
+                    ? 'text-text'
                     : 'text-text-muted hover:bg-surface-raised hover:text-text',
                 )}
               >
                 {isActive ? (
                   <motion.span
                     layoutId="nav-active"
-                    className="absolute start-0 top-2 bottom-2 w-[3px] rounded-full bg-accent"
+                    className="sc-nav-bar absolute start-0 top-2.5 bottom-2.5 w-[3px] rounded-full"
                     transition={tokens.spring.gentle}
                   />
                 ) : null}
-                {m.highlight ? (
-                  <span
-                    className={cn(
-                      'relative -ml-1 flex size-[26px] shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm transition-transform group-hover:scale-110',
-                      alert ? 'from-rose-500 to-red-600' : 'from-emerald-400 to-teal-600',
-                    )}
-                  >
-                    {alert || inCall ? (
-                      <span
-                        aria-hidden
-                        className={cn(
-                          'absolute inset-0 animate-ping rounded-lg opacity-40',
-                          alert ? 'bg-rose-500' : 'bg-emerald-400',
-                        )}
-                      />
-                    ) : null}
-                    <Icon className="relative size-[15px]" />
-                  </span>
-                ) : (
-                  <Icon
-                    className={cn(
-                      'size-[18px] shrink-0',
-                      isActive && 'text-accent',
-                      !m.built && 'opacity-60',
-                    )}
+                <span className="relative flex shrink-0">
+                  {alert || (inCall && m.id === 'calls') ? (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'absolute inset-0 animate-ping rounded-[30%] opacity-40',
+                        alert ? 'bg-rose-500' : 'bg-emerald-400',
+                      )}
+                    />
+                  ) : null}
+                  <SectionIcon
+                    section={m.id}
+                    icon={Icon}
+                    size={28}
+                    space={space}
+                    muted={!isActive && !m.highlight}
+                    alert={alert}
+                    interactive
+                    className={cn(!m.built && 'opacity-60')}
                   />
-                )}
+                </span>
                 {expanded ? (
                   <>
                     <span
                       className={cn(
-                        'flex-1 truncate text-start',
+                        'sc-nav-label flex-1 truncate text-start',
                         !m.built && 'opacity-70',
                         m.highlight && 'font-semibold',
                         alert && 'text-danger',
@@ -204,20 +210,12 @@ export function NavRail({
             userAvatar={userAvatar}
             expanded={expanded}
             onOpenSettings={() => onSelect('settings')}
+            onOpenProfile={() => onSelect('profile')}
+            onOpenScanProfile={() => onSelect('scan-profile')}
+            onOpenSaved={() => onSelect('saved')}
+            onOpenHelp={() => onSelect('help')}
+            onSignOut={onSignOut}
           />
-          {expanded ? (
-            <>
-              <Tooltip content={t('Sign out')}>
-                <button
-                  onClick={onSignOut}
-                  aria-label={t('Sign out')}
-                  className="rounded-sm p-1.5 text-text-subtle hover:bg-surface-raised hover:text-text"
-                >
-                  <LogOut className="size-4" />
-                </button>
-              </Tooltip>
-            </>
-          ) : null}
         </div>
         <button
           onClick={onToggle}

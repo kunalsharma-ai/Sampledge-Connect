@@ -42,6 +42,13 @@ import { chatThemeImagesMigration } from './070-chat-theme-images.js';
 import { postsMigration } from './071-posts.js';
 import { celebrationsMigration } from './072-celebrations.js';
 import { contentPolicyMigration } from './073-content-policy.js';
+import { messageLifecycleMigration } from './074-message-lifecycle.js';
+import { socialLoginMigration } from './074-social-login.js';
+import { contactsMigration } from './074-contacts.js';
+import { discoveryMigration } from './077-discovery.js';
+import { entitlementsMigration } from './090-entitlements.js';
+import { consoleMigration } from './091-console.js';
+import { liveCalendarMigration } from './095-live-calendar.js';
 import { complianceMigration } from './095-compliance.js';
 
 export interface Migration {
@@ -96,6 +103,13 @@ export const MIGRATIONS: Migration[] = [
   postsMigration,
   celebrationsMigration,
   contentPolicyMigration,
+  messageLifecycleMigration,
+  socialLoginMigration,
+  contactsMigration,
+  discoveryMigration,
+  entitlementsMigration,
+  consoleMigration,
+  liveCalendarMigration,
   complianceMigration,
 ];
 

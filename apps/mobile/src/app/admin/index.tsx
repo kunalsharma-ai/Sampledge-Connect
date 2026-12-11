@@ -18,9 +18,11 @@ import { auditLine, percent, roleSummary } from '../../lib/admin';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 /** Administration home for owners and admins: the organization at a glance. */
-export default function Admin() {
+function AdminScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -263,3 +265,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
 });
+
+/** Owner only: members and admins can't open it by a link either. */
+function Admin() {
+  return (
+    <OwnerOnly>
+      <AdminScreen />
+    </OwnerOnly>
+  );
+}
+
+export default withSection('admin', Admin);

@@ -1,4 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSectionLook } from '../ui/section';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { useAvatarUri, usePresence } from '../state/hooks';
@@ -34,6 +35,8 @@ export function Avatar({
 }) {
   const { theme } = useTheme();
   const [failed, setFailed] = useState<string | null>(null);
+  // Channels wear the Teams & Channels section look (docs/section-looks.md).
+  const channelLook = useSectionLook('channels');
   if (uri && !channel && failed !== uri)
     return (
       <Image
@@ -55,7 +58,7 @@ export function Avatar({
   const b = mix(theme.colors.accentSecondary, theme.colors.accent, t * 0.5);
   return (
     <LinearGradient
-      colors={[a, b]}
+      colors={channel ? channelLook.stops : [a, b]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={[
@@ -65,7 +68,11 @@ export function Avatar({
     >
       <View style={styles.sheen} />
       <Text
-        style={{ fontFamily: fonts.semibold, fontSize: size * 0.38, color: theme.colors.onAccent }}
+        style={{
+          fontFamily: fonts.semibold,
+          fontSize: size * 0.38,
+          color: channel ? '#fff' : theme.colors.onAccent,
+        }}
       >
         {channel ? '#' : initials(name)}
       </Text>
@@ -95,13 +102,17 @@ export function PersonAvatar({
   name,
   size = 44,
   presence = true,
+  uri: given,
 }: {
   userId: string | null | undefined;
   name: string;
   size?: number;
   presence?: boolean;
+  /** A photo link you already have (Network people aren't in the workspace directory). */
+  uri?: string | null;
 }) {
-  const uri = useAvatarUri(userId);
+  const mapped = useAvatarUri(userId);
+  const uri = given ?? mapped;
   const view = usePresence(presence ? userId : null);
   const badge = Math.max(10, Math.round(size * 0.3));
   return (

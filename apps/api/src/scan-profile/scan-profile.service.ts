@@ -1,9 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { coverInfo } from '../directory/rich-profile.controller.js';
 import { createHash, randomInt } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
 import {
   DEFAULT_CARD_SHOW,
-  DEFAULT_PROFILE_PRIVACY,
+  profilePrivacyOf,
   DEFAULT_QR_DESIGN,
   DEFAULT_SHARE_MESSAGE,
   INSIGHT_RANGES,
@@ -342,7 +343,7 @@ export class ScanProfileService {
     o: NonNullable<Awaited<ReturnType<ScanProfileService['owner']>>>,
   ): Promise<PublicCard> {
     const s = this.settingsOf(card);
-    const privacy = { ...DEFAULT_PROFILE_PRIVACY, ...(o.user.profilePrivacy ?? {}) };
+    const privacy = profilePrivacyOf(o.user.profilePrivacy);
     // Your profile's "Only me" always wins; anything else shows when you switch it on here.
     const may = (a: ProfileAudience) => a !== 'nobody';
     const { user, net, linked } = o;
@@ -367,13 +368,14 @@ export class ScanProfileService {
         s.show.cover && may(privacy.banner) && user.bannerKey
           ? `/v1/avatars/${user.tenantId}/${user.bannerKey}`
           : null,
+      bannerFraming: s.show.cover && may(privacy.banner) ? coverInfo(user) : null,
       headline: s.show.headline && may(privacy.about) ? headline : null,
       title: s.show.headline && !net ? (user.title ?? null) : null,
       organizationName: s.show.organization ? org : null,
       bio: s.show.bio && may(privacy.about) ? bio : null,
       location: s.show.location && may(privacy.location) ? (user.location ?? null) : null,
       email: s.show.email && may(privacy.contact) ? email : null,
-      phone: s.show.phone && may(privacy.contact) ? phone : null,
+      phone: s.show.phone && may(privacy.phone) ? phone : null,
       socials:
         s.show.socials && may(privacy.socials) ? ((user.socials ?? []) as SocialAccount[]) : [],
       mood: user.mood ?? null,

@@ -7,6 +7,7 @@ import { WelcomeGreeting } from '@/components/welcome-greeting';
 import { Workspace } from '@/components/workspace/workspace';
 import { useAuth } from '@/lib/auth';
 import { EngineProvider } from '@/lib/engine';
+import { NotificationPrefsProvider } from '@/lib/notification-prefs';
 import { PresenceLayer } from '@/lib/presence';
 import { CallsProvider } from '@/lib/calls';
 import { OrgBrandingProvider } from '@/lib/org-branding';
@@ -42,7 +43,9 @@ export default function AppPage() {
         <PresenceLayer>
           <CallsProvider>
             <OrgBrandingProvider>
-              <Workspace />
+              <NotificationPrefsProvider>
+                <Workspace />
+              </NotificationPrefsProvider>
             </OrgBrandingProvider>
           </CallsProvider>
         </PresenceLayer>

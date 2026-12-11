@@ -25,12 +25,13 @@ import { useWorkspace } from '../../state/AppProvider';
 import { useMessages, usePeopleChoices } from '../../state/hooks';
 import { radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 /**
  * New task, from a message (chat-to-task) or on its own, or (with `edit`) changes to one.
  * Works offline: it is created or changed on reconnect.
  */
-export default function NewTask() {
+function NewTask() {
   const {
     conversationId: convParam,
     messageId,
@@ -260,3 +261,5 @@ const styles = StyleSheet.create({
   },
   quote: { borderLeftWidth: 3, paddingLeft: space.md, paddingVertical: 2 },
 });
+
+export default withSection('tasks', NewTask);

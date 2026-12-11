@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { MyNetworkProfile } from '@sampledge/contracts';
+import { isWorkspaceOwner, type MyNetworkProfile } from '@sampledge/contracts';
 import { BRAND_GRADIENTS, type SectionId } from '@sampledge/design-tokens';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -14,7 +14,8 @@ import { StatusLine } from '../../components/StatusLine';
 import { Text } from '../../components/Text';
 import { shareLink } from '../../lib/shareLink';
 import { devicePlatform, useApp, useWorkspace } from '../../state/AppProvider';
-import { useProfile } from '../../state/hooks';
+import { useProfile, useRichProfile } from '../../state/hooks';
+import { ProfileCover } from '../../components/profile/ProfileCover';
 import { MODULES } from '../../state/modules';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
@@ -68,6 +69,9 @@ export default function ProfileTab() {
   const handle = net.data?.handle ? `@${net.data.handle}` : null;
   const counts = net.data?.counts;
   const publicUrl = net.data?.publicUrl ?? null;
+  const rich = useRichProfile(demo ? null : selfId);
+  const openMe = () => router.push({ pathname: '/person/[id]', params: { id: selfId } });
+  const owner = !network && isWorkspaceOwner(session?.user.role);
 
   const tiles: Tile[] = [
     { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
@@ -98,26 +102,41 @@ export default function ProfileTab() {
             ['files', 'Files', 'folder', 'files'],
             ['recordings', 'Recordings', 'recording', 'calls'],
             ['ai', 'Assistant', 'sparkles', 'ai'],
+            ['admin', 'Admin', 'shield-checkmark', 'settings'],
           ] as const
         ).flatMap(([key, title, icon, section]): Tile[] => {
+          // AI and admin are the workspace owner's only (the server refuses everyone else).
+          if ((key === 'ai' || key === 'admin') && !owner) return [];
           const href = moduleHref(key);
           return href ? [{ key, title, icon, section, href }] : [];
         })),
+    {
+      key: 'contacts',
+      title: 'Contacts',
+      icon: 'book',
+      section: 'calls',
+      href: '/contacts' as Href,
+    },
     { key: 'saved', title: 'Saved', icon: 'bookmark', section: 'files', href: '/saved' },
     { key: 'help', title: 'Help', icon: 'help-buoy', section: 'settings', href: '/help' },
   ];
 
   const settings: { icon: IconName; title: string; href: Href }[] = [
-    {
-      icon: 'person-circle-outline',
-      title: 'Edit profile',
-      href: network ? '/network/profile' : '/settings/profile',
-    },
+    ...(network
+      ? [
+          {
+            icon: 'at-outline' as IconName,
+            title: 'Connect ID and discovery',
+            href: '/network/profile' as Href,
+          },
+        ]
+      : []),
     { icon: 'color-palette-outline', title: 'Appearance and theme', href: '/settings/appearance' },
     { icon: 'chatbubbles-outline', title: 'Chat theme', href: '/settings/chat-theme' },
     { icon: 'notifications-outline', title: 'Notifications', href: '/settings/notifications' },
     { icon: 'lock-closed-outline', title: 'Privacy and security', href: '/settings/security' },
     { icon: 'cloud-offline-outline', title: 'Offline and storage', href: '/settings/storage' },
+    { icon: 'diamond-outline', title: 'Plan and usage', href: '/settings/plan' },
   ];
 
   const share = async () => {
@@ -146,41 +165,95 @@ export default function ProfileTab() {
       style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={{ paddingBottom: 120 }}
     >
-      {/* Cover */}
-      <LinearGradient
-        colors={BRAND_GRADIENTS.aurora as unknown as [string, string, string]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.cover, { paddingTop: insets.top + space.sm, height: 150 + insets.top }]}
-      >
-        <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Circle cx="88%" cy="20%" r="70" fill="rgba(255,255,255,0.10)" />
-          <Circle cx="10%" cy="95%" r="90" fill="rgba(255,255,255,0.06)" />
-          <Circle cx="70%" cy="80%" r="6" fill="#F5B43C" />
-        </Svg>
-        <View style={styles.coverBar}>
-          <View style={{ flex: 1 }} />
-          {publicUrl ? (
+      {/* Cover: your real cover picture (framed as you set it) once you have one */}
+      {rich?.bannerUrl ? (
+        <ProfileCover
+          uri={rich.bannerUrl}
+          framing={rich.bannerFraming}
+          seed={name + selfId}
+          onPress={openMe}
+          testID="tab-profile-cover"
+        >
+          <View
+            style={[
+              styles.cover,
+              { position: 'absolute', left: 0, right: 0, top: insets.top + space.sm },
+            ]}
+          >
+            <View style={styles.coverBar}>
+              <View style={{ flex: 1 }} />
+              {publicUrl ? (
+                <HeaderButton
+                  icon="share-outline"
+                  label="Share profile"
+                  onDark
+                  onPress={() => void share()}
+                />
+              ) : null}
+              <HeaderButton
+                icon="create-outline"
+                label="Edit profile"
+                onDark
+                onPress={() => router.push('/profile/edit')}
+              />
+              <HeaderButton
+                icon="settings-outline"
+                label="All settings and tools"
+                onDark
+                onPress={() => router.push('/more')}
+              />
+            </View>
+          </View>
+        </ProfileCover>
+      ) : (
+        <LinearGradient
+          colors={BRAND_GRADIENTS.aurora as unknown as [string, string, string]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.cover, { paddingTop: insets.top + space.sm, height: 150 + insets.top }]}
+        >
+          <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Circle cx="88%" cy="20%" r="70" fill="rgba(255,255,255,0.10)" />
+            <Circle cx="10%" cy="95%" r="90" fill="rgba(255,255,255,0.06)" />
+            <Circle cx="70%" cy="80%" r="6" fill="#F5B43C" />
+          </Svg>
+          <View style={styles.coverBar}>
+            <View style={{ flex: 1 }} />
+            {publicUrl ? (
+              <HeaderButton
+                icon="share-outline"
+                label="Share profile"
+                onDark
+                onPress={() => void share()}
+              />
+            ) : null}
             <HeaderButton
-              icon="share-outline"
-              label="Share profile"
+              icon="create-outline"
+              label="Edit profile"
               onDark
-              onPress={() => void share()}
+              onPress={() => router.push('/profile/edit')}
             />
-          ) : null}
-          <HeaderButton
-            icon="settings-outline"
-            label="All settings and tools"
-            onDark
-            onPress={() => router.push('/more')}
-          />
-        </View>
-      </LinearGradient>
+            <HeaderButton
+              icon="settings-outline"
+              label="All settings and tools"
+              onDark
+              onPress={() => router.push('/more')}
+            />
+          </View>
+        </LinearGradient>
+      )}
 
       {/* Identity */}
       <View style={styles.identity}>
         <View style={[styles.avatarRing, { backgroundColor: c.background }]}>
-          <PersonAvatar userId={selfId} name={name} size={92} />
+          <PressableScale
+            onPress={openMe}
+            accessibilityRole="button"
+            accessibilityLabel="View your profile"
+            testID="tab-profile-avatar"
+          >
+            <PersonAvatar userId={selfId} name={name} size={92} />
+          </PressableScale>
         </View>
         <Text variant="title" style={{ marginTop: space.sm }} numberOfLines={1}>
           {name}
@@ -195,19 +268,28 @@ export default function ProfileTab() {
             {handle}
           </Text>
         ) : null}
-        {!network ? <StatusLine status={me?.userStatus} schedule={me?.dndSchedule} /> : null}
+        {!network ? (
+          <StatusLine userId={selfId} status={me?.userStatus} schedule={me?.dndSchedule} />
+        ) : null}
         {counts ? (
           <View style={styles.counts}>
             {(
               [
-                ['Connections', counts.connections],
-                ['Followers', counts.followers],
-                ['Following', counts.following],
+                ['Connections', counts.connections, 'connections'],
+                ['Followers', counts.followers, 'followers'],
+                ['Following', counts.following, 'following'],
               ] as const
-            ).map(([label, n]) => (
+            ).map(([label, n, kind]) => (
               <PressableScale
                 key={label}
-                onPress={() => router.push(network ? '/people' : '/network/profile')}
+                onPress={() =>
+                  network
+                    ? router.push({
+                        pathname: '/people-list/[kind]',
+                        params: { kind, userId: 'me' },
+                      })
+                    : router.push('/network/profile')
+                }
                 accessibilityRole="button"
                 accessibilityLabel={`${n} ${label}`}
                 style={styles.count}
@@ -222,33 +304,45 @@ export default function ProfileTab() {
             ))}
           </View>
         ) : null}
+        {/* Your account in one place: profile, Scan Profile and availability */}
         <View style={styles.buttons}>
-          <PressableScale
-            onPress={() => router.push(network ? '/network/profile' : '/settings/profile')}
-            haptic
-            accessibilityRole="button"
-            style={[styles.btn, { backgroundColor: c.accent }]}
-          >
-            <Ionicons name="create-outline" size={17} color={c.onAccent} />
-            <Text variant="label" style={{ color: c.onAccent }}>
-              Edit profile
-            </Text>
-          </PressableScale>
-          <PressableScale
-            onPress={() => router.push(network ? '/network/status/new' : '/settings/status')}
-            haptic
-            accessibilityRole="button"
-            style={[styles.btn, { backgroundColor: alpha(c.accent, 0.12) }]}
-          >
-            <Ionicons
-              name={network ? 'radio-outline' : 'happy-outline'}
-              size={17}
-              color={c.accent}
-            />
-            <Text variant="label" tone="accent">
-              {network ? 'Post status' : 'Set status'}
-            </Text>
-          </PressableScale>
+          {(
+            [
+              ['View profile', 'person-circle-outline', openMe, 'me-view-profile', true],
+              [
+                'Scan Profile',
+                'qr-code-outline',
+                () => router.push('/scan-profile'),
+                'me-scan-profile',
+                false,
+              ],
+              [
+                'Availability',
+                'radio-button-on-outline',
+                () => router.push('/settings/status'),
+                'me-availability',
+                false,
+              ],
+            ] as const
+          ).map(([label, icon, onPress, testID, primary]) => (
+            <PressableScale
+              key={label}
+              onPress={onPress}
+              haptic
+              testID={testID}
+              accessibilityRole="button"
+              style={[styles.btn, { backgroundColor: primary ? c.accent : alpha(c.accent, 0.12) }]}
+            >
+              <Ionicons name={icon} size={16} color={primary ? c.onAccent : c.accent} />
+              <Text
+                variant="label"
+                tone={primary ? undefined : 'accent'}
+                style={primary ? { color: c.onAccent } : undefined}
+              >
+                {label}
+              </Text>
+            </PressableScale>
+          ))}
         </View>
         {shared ? (
           <Text variant="meta" tone="accent">
@@ -276,7 +370,7 @@ export default function ProfileTab() {
             />
             <View style={{ flex: 1 }}>
               <Text variant="bodyStrong">
-                {network ? `Work: ${work.tenant.name}` : 'SampConnect Network'}
+                {network ? `Switch to Work: ${work.tenant.name}` : 'Switch to Network'}
               </Text>
               <Text variant="meta" tone="muted">
                 {network
@@ -313,7 +407,11 @@ export default function ProfileTab() {
                 accessibilityLabel={t.title}
                 style={styles.tile}
               >
-                <GradientIcon section={t.section} icon={t.icon} size={46} />
+                <GradientIcon
+                  sectionKey={HUB_SECTION[t.key] ?? t.section}
+                  icon={t.icon}
+                  size={46}
+                />
                 <Text variant="meta" numberOfLines={1} style={{ textAlign: 'center' }}>
                   {t.title}
                 </Text>
@@ -375,14 +473,20 @@ const styles = StyleSheet.create({
   avatarRing: { padding: 4, borderRadius: 60 },
   counts: { flexDirection: 'row', gap: space.xl, marginTop: space.md },
   count: { alignItems: 'center', minWidth: 72 },
-  buttons: { flexDirection: 'row', gap: space.sm, marginTop: space.md },
+  buttons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: space.sm,
+    marginTop: space.md,
+  },
   btn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    height: 40,
-    paddingHorizontal: 18,
-    borderRadius: 20,
+    gap: 5,
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 19,
   },
   section: { paddingHorizontal: space.lg, marginTop: space.xl, gap: space.sm },
   switch: {
@@ -405,3 +509,14 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
 });
+
+/** Each hub tile in the look of the section it opens (design-tokens section-identity.ts). */
+const HUB_SECTION: Record<string, string> = {
+  day: 'home',
+  people: 'people',
+  comm: 'communities',
+  invite: 'people',
+  contacts: 'contacts',
+  saved: 'saved',
+  help: 'help',
+};

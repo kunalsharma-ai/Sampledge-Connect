@@ -15,6 +15,8 @@ import {
 import { appIconBackground, appIconSvg } from '@sampledge/design-tokens';
 import { Button, cn, useToast } from '@sampledge/ui';
 import { useAppearance } from '@/lib/appearance';
+import { rememberAppIcon } from '@/lib/app-icon';
+import { DesktopAppPanel, DesktopPreview } from './desktop-app';
 import { Block } from './controls';
 
 const svgUrl = (id: string, size = 64, animate = false) =>
@@ -50,8 +52,9 @@ export function AppIcon({
 }
 
 /**
- * Uses your app icon for this browser tab, the home-screen icon of a newly installed web app
- * (PWA manifest) and the Apple touch icon. The choice is synced with your account.
+ * Uses your app icon on this computer: this tab, the installed desktop app (taskbar, dock,
+ * Start menu and shortcuts, through the install manifest), the Apple touch icon and browser
+ * notifications. Follows your synced choice live, in both the work and personal accounts.
  */
 export function useAppIconFavicon() {
   const { appearance } = useAppearance();
@@ -61,8 +64,12 @@ export function useAppIconFavicon() {
 
 export function applyWebIcon(id: AppIconId) {
   if (typeof document === 'undefined') return;
+  // The fixed addresses answer from this cookie, also when the browser itself checks the
+  // installed app for a new icon (lib/app-icon.ts).
+  rememberAppIcon(id);
   const head = document.head;
-  // Point the page's own icon links at the chosen icon (they stay owned by the page).
+  // `?icon=` only skips the browser's cached copy of the old icon.
+  const q = `?icon=${id}`;
   const icons = head.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]');
   if (!icons.length) {
     const el = document.createElement('link');
@@ -70,15 +77,20 @@ export function applyWebIcon(id: AppIconId) {
     head.appendChild(el);
   }
   head.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]').forEach((l) => {
-    l.href = id === DEFAULT_APP_ICON ? '/icon.svg' : svgUrl(id, 64);
+    l.href = `/app-icon/svg${q}`;
     l.type = 'image/svg+xml';
   });
   head.querySelectorAll<HTMLLinkElement>('link[rel="apple-touch-icon"]').forEach((l) => {
-    l.href = id === DEFAULT_APP_ICON ? '/icon.svg' : `/app-icons/${id}-180.png`;
+    l.href = `/app-icon/180${q}`;
   });
-  const manifest = head.querySelector<HTMLLinkElement>('link[rel="manifest"]');
-  if (manifest)
-    manifest.href = id === DEFAULT_APP_ICON ? '/manifest.webmanifest' : `/app-manifest/${id}`;
+  let manifest = head.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+  if (!manifest) {
+    manifest = document.createElement('link');
+    manifest.rel = 'manifest';
+    head.appendChild(manifest);
+  }
+  manifest.crossOrigin = 'use-credentials';
+  manifest.href = `/manifest.webmanifest${q}`;
 }
 
 export function AppIconSection() {
@@ -94,14 +106,14 @@ export function AppIconSection() {
       title:
         id === DEFAULT_APP_ICON ? 'Original icon restored' : `${appIconById(id).name} icon applied`,
       description:
-        'This browser tab shows it now. On your phone, choose it in the SampConnect app.',
+        'This tab uses it now, on every computer you’re signed in on. An installed desktop app picks it up the next time it opens. On your phone, choose it in the SampConnect app.',
       tone: 'success',
     });
   };
   return (
     <div>
       <div
-        className="mb-6 grid gap-4 rounded-2xl border border-border p-4 md:grid-cols-[220px_1fr]"
+        className="mb-6 grid gap-4 rounded-2xl border border-border p-4 md:grid-cols-[220px_1fr] xl:grid-cols-[220px_1fr_300px]"
         data-testid="icon-preview"
       >
         {/* A home screen with the icon. */}
@@ -157,17 +169,19 @@ export function AppIconSection() {
           <p className="mt-4 flex gap-2 rounded-xl bg-surface-sunken p-3 text-meta text-text-muted">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>
-              Your choice is saved to your account. <strong>Here on the web</strong> it changes this
-              tab’s icon right away, and the icon used when you install SampConnect as an app from
-              the browser (an app installed earlier keeps its icon until the browser refreshes it or
-              you reinstall). <strong>On iPhone and Android</strong>, choose it in the SampConnect
-              app: the home-screen icon changes on that phone (iPhone shows a short confirmation;
-              some Android launchers take a moment). Browsers and computers don’t let websites
-              change a desktop or dock icon.
+              Your choice is saved to your account and follows you live to every computer you’re
+              signed in on, in your work and personal accounts. <strong>On computers</strong> it
+              changes the browser tab, notifications and the installed SampConnect desktop app’s
+              icon (taskbar, dock, Start menu, desktop shortcut); see Desktop app below.{' '}
+              <strong>On iPhone and Android</strong>, choose it in the SampConnect app: the
+              home-screen icon changes on that phone (iPhone shows a short confirmation; some
+              Android launchers take a moment).
             </span>
           </p>
         </div>
+        <DesktopPreview id={sel} />
       </div>
+      <DesktopAppPanel active={active} />
       {APP_ICON_GROUPS.map((g) => (
         <Block key={g} title={APP_ICON_GROUP_LABELS[g]}>
           {APP_ICON_ANIMATED_GROUPS.includes(g) ? (

@@ -27,6 +27,23 @@ const req = {
 };
 
 describe('HttpTransport', () => {
+  it('asks network routes from Work with the linked network session', async () => {
+    const auths: string[] = [];
+    const t = new HttpTransport({
+      baseUrl: 'https://connect.example.com',
+      getAccessToken: async () => 'work',
+      getNetworkToken: async () => 'net',
+      fetchImpl: (async (_url: string, init: RequestInit) => {
+        auths.push((init.headers as Record<string, string>).authorization!);
+        return json(200, {});
+      }) as unknown as typeof fetch,
+    });
+    await t.network('GET', '/v1/network/me');
+    await t.linkNetwork({ device: { deviceId: 'd', name: 'Pixel', platform: 'android' } });
+    await t.getAppearance();
+    expect(auths).toEqual(['Bearer net', 'Bearer work', 'Bearer work']);
+  });
+
   it('posts with a bearer token and returns the REST body directly', async () => {
     const { t, calls } = transport(() =>
       json(201, { clientMessageId: req.clientMessageId, duplicate: false, message: {} }),

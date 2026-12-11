@@ -5,6 +5,8 @@ import {
   socketTarget,
   type Appearance,
   type LanguageCode,
+  type NotificationPrefs,
+  type OnlineAlertEvent,
   type SupportChangedEvent,
 } from '@sampledge/contracts';
 import type {
@@ -17,6 +19,7 @@ import type {
   ComplianceChangedEvent,
   NetworkChangedEvent,
   CelebrationChangedEvent,
+  ContactsChangedEvent,
   Ack,
   AckReceiptRequest,
   Call,
@@ -37,6 +40,7 @@ import type {
   Approval,
   TenantArea,
   BookingPage,
+  BookingProfile,
   ChatThemeId,
   MeetingsArea,
 } from '@sampledge/contracts';
@@ -85,12 +89,18 @@ type RealtimeEvents = {
   project: { projectId: string };
   /** A booking page you host was created, changed or deleted (page is null when deleted). */
   booking: { bookingPageId: string; page: BookingPage | null };
+  bookingProfile: { profile: BookingProfile };
   /** You picked a chat theme on one of your devices. */
   chatTheme: { themeId: string | null; refetch?: boolean };
   /** Archived Chats setting or one of your reminders changed (docs/chat-spaces.md). */
   chatSpaces: { area: 'prefs' | 'reminders' };
   /** You picked an app palette or light/dark mode on one of your devices. */
   appearance: { appearance: Appearance | null };
+  notificationPrefs: { prefs: NotificationPrefs };
+  /** "X is online now" pop-up (docs/team-status.md). */
+  onlineAlert: OnlineAlertEvent;
+  /** You starred or unstarred someone in Team status on one of your devices. */
+  teamFavourites: { favourites: string[] };
   /** Scan Profile: your card, the cards you scanned or your card's insights changed. */
   scanProfile: { area: 'card' | 'scanned' | 'insights' };
   /** You picked an app language on one of your devices (null: follow each device). */
@@ -110,10 +120,14 @@ type RealtimeEvents = {
   /** Something in your SampConnect Network changed (on any device, or by someone else). */
   network: NetworkChangedEvent;
   celebration: CelebrationChangedEvent;
+  /** Your Contacts changed on one of your devices (favourites, your number). */
+  contacts: ContactsChangedEvent;
   /** Platform operators: the SampConnect Network report queue or suspensions changed. */
   moderation: ModerationChangedEvent;
   /** Platform admins: an area of the super admin console changed (`me`: your own role). */
   platform: PlatformChangedEvent;
+  /** Your plan, its features or your usage changed (docs/entitlements.md). */
+  entitlements: { reason: 'plan' | 'catalogue' | 'override' | 'usage' };
   compliance: ComplianceChangedEvent;
   /** A Client Inbox conversation you can see changed (or you read it on another device). */
   inbox: InboxChangedEvent;
@@ -210,11 +224,15 @@ export class RealtimeClient {
     socket.on('tenant:updated', (e) => this.events.emit('tenant', e));
     socket.on('project:changed', (e) => this.events.emit('project', e));
     socket.on('booking:changed', (e) => this.events.emit('booking', e));
+    socket.on('booking:profile', (e) => this.events.emit('bookingProfile', e));
     socket.on('search:recent', (e) => this.events.emit('searchRecent', e));
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
     socket.on('chat-prefs:changed', () => this.events.emit('chatSpaces', { area: 'prefs' }));
     socket.on('reminder:updated', () => this.events.emit('chatSpaces', { area: 'reminders' }));
     socket.on('appearance:changed', (e) => this.events.emit('appearance', e));
+    socket.on('notification-prefs:changed', (e) => this.events.emit('notificationPrefs', e));
+    socket.on('presence:online', (e) => this.events.emit('onlineAlert', e));
+    socket.on('team-status:favourites', (e) => this.events.emit('teamFavourites', e));
     socket.on('scan-profile:changed', (e) => this.events.emit('scanProfile', e));
     socket.on('language:changed', (e) => this.events.emit('language', e));
     socket.on('meetings:changed', (e) => this.events.emit('meetingsChanged', e));
@@ -223,8 +241,10 @@ export class RealtimeClient {
     socket.on('transcript:changed', (e) => this.events.emit('transcript', e));
     socket.on('network:changed', (e) => this.events.emit('network', e));
     socket.on('celebration:changed', (e) => this.events.emit('celebration', e));
+    socket.on('contacts:changed', (e) => this.events.emit('contacts', e));
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));
+    socket.on('entitlements:changed', (e) => this.events.emit('entitlements', e));
     socket.on('compliance:changed', (e) => this.events.emit('compliance', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
     socket.on('support:changed', (e) => this.events.emit('support', e));

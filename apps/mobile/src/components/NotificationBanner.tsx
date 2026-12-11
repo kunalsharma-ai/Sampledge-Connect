@@ -5,7 +5,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LocalNotification } from '../db/store';
+import { notificationCategoryOf, toneFor } from '@sampledge/contracts';
+import { playOnce } from '../lib/ringtone';
 import { useWorkspace } from '../state/AppProvider';
+import { useNotificationPrefs } from '../state/useNotificationPrefs';
 import { openCelebrationNotification } from '../lib/celebrations';
 import { conversationTitle, usePeople } from '../state/hooks';
 import { radius, space } from '../theme/themes';
@@ -30,11 +33,21 @@ export function NotificationBanner() {
   path.current = pathname;
   const [shown, setShown] = useState<{ n: LocalNotification; where: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [prefs] = useNotificationPrefs();
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
 
   useEffect(
     () =>
       engine.events.on('notification', (n) => {
         if (n.conversationId && path.current === `/conversation/${n.conversationId}`) return;
+        // Notification settings: this kind's in-app switch, banners, and its tone.
+        const p = prefsRef.current;
+        const category = notificationCategoryOf({ kind: n.kind });
+        if (!p.categories[category].inApp) return;
+        const tone = toneFor(p, category);
+        if (tone) playOnce(tone, p.volume);
+        if (!p.popups) return;
         void (
           n.conversationId ? store.getConversation(n.conversationId) : Promise.resolve(null)
         ).then((conv) => {

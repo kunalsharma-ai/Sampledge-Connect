@@ -18,6 +18,7 @@ import { useApp, useWorkspace } from '../state/AppProvider';
 import { conversationTitle, useConversations, usePeople, useWorkList } from '../state/hooks';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { withSection } from '../ui/section';
 
 type Tab = 'mine' | 'created' | 'to_decide' | 'requested';
 const TABS: { key: Tab; label: string }[] = [
@@ -31,7 +32,7 @@ const TABS: { key: Tab; label: string }[] = [
  * Tasks & Approvals: your work across conversations. Opens from the copy on this phone, works
  * offline (changes are queued and sent on reconnect) and updates live from your other devices.
  */
-export default function Tasks() {
+function Tasks() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
@@ -276,3 +277,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
   },
 });
+
+export default withSection('tasks', Tasks);

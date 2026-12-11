@@ -24,6 +24,7 @@ import { useApp, useWorkspace } from '../state/AppProvider';
 import { conversationTitle, useConversations, usePeople } from '../state/hooks';
 import { alpha, fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { withSection } from '../ui/section';
 
 const PAGE = 40;
 
@@ -32,7 +33,7 @@ const PAGE = 40;
  * video, wherever the bytes live (SampConnect storage or Nextcloud). Offline it lists the files
  * in the messages saved on this phone; files still uploading from this phone show at the top.
  */
-export default function Files() {
+function Files() {
   const { conversationId, title } = useLocalSearchParams<{
     conversationId?: string;
     title?: string;
@@ -375,3 +376,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
   },
 });
+
+export default withSection('files', Files);

@@ -66,6 +66,11 @@ export class RealtimePublisher {
     this.safe(() => this.server?.to(tenantRoom(tenantId)).emit(event, ...args));
   }
 
+  /** Every signed-in device of every organization (plan catalogue changes). */
+  toEveryone<E extends keyof Events>(event: E, ...args: Parameters<Events[E]>) {
+    this.safe(() => this.server?.emit(event, ...args));
+  }
+
   /** Platform operators signed in anywhere (the SampConnect Network moderation queue). */
   toModerators<E extends keyof Events>(event: E, ...args: Parameters<Events[E]>) {
     this.safe(() => this.server?.to(moderatorsRoom()).emit(event, ...args));

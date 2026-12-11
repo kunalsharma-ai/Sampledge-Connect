@@ -8,22 +8,34 @@ import {
   Clock,
   Globe,
   Hourglass,
+  Link2,
   MapPin,
   Mic,
+  Paperclip,
   ShieldCheck,
+  Sparkles,
+  UserPlus,
   Users,
   Video,
+  X,
 } from 'lucide-react';
-import type {
-  BookingConfirmation,
-  BookingSlotsResponse,
-  ManagedBooking,
-  PublicBookingPage,
+import {
+  BOOKING_FILE_MAX_BYTES,
+  BOOKING_FILE_TYPES,
+  MAX_BOOKING_FILES,
+  MAX_BOOKING_PARTICIPANTS,
+  type BookingConfirmation,
+  type BookingFileTicket,
+  type BookingFormat,
+  type BookingQuestionKey,
+  type BookingSlotsResponse,
+  type ManagedBooking,
+  type PublicBookingPage,
 } from '@sampledge/contracts';
 import { Avatar, Button, Field, Input, StateView, Textarea, cn } from '@sampledge/ui';
 import { Wordmark } from '@/components/brand';
 import { ApiFailure, apiRequest } from '@/lib/api';
-import { toApiUrl } from '@/lib/config';
+import { API_URL, toApiUrl } from '@/lib/config';
 
 const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const dayKey = (d: Date) =>
@@ -92,6 +104,27 @@ function useSlots(slug: string | null, closesAt: string | null, duration: number
     return () => clearInterval(t);
   }, [slug, closesAt, load]);
   return { slots, error, reload: load };
+}
+
+/**
+ * A day's times from its first to its last free time, at the slots' own step: the ones in
+ * between that aren't free show as unavailable (never why).
+ */
+function grid(list: Slot[]): (Slot & { free: boolean })[] {
+  if (list.length < 2) return list.map((s) => ({ ...s, free: true }));
+  const starts = list.map((s) => Date.parse(s.startsAt));
+  let step = Infinity;
+  for (let i = 1; i < starts.length; i++) step = Math.min(step, starts[i]! - starts[i - 1]!);
+  const len = Date.parse(list[0]!.endsAt) - starts[0]!;
+  const free = new Set(starts);
+  const out: (Slot & { free: boolean })[] = [];
+  for (let t = starts[0]!; t <= starts[starts.length - 1]! && out.length < 200; t += step)
+    out.push({
+      startsAt: new Date(t).toISOString(),
+      endsAt: new Date(t + len).toISOString(),
+      free: free.has(t),
+    });
+  return out;
 }
 
 /** Day strip plus the free times of the chosen day. */
@@ -170,63 +203,119 @@ function SlotPicker({
             {longDay.format(new Date(byDay.get(activeDay)![0]!.startsAt))}
           </h2>
           <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4" data-testid="booking-times">
-            {byDay.get(activeDay)!.map((s) => {
-              const sel = picked?.startsAt === s.startsAt;
-              return (
+            {grid(byDay.get(activeDay)!).map((s) =>
+              s.free ? (
                 <button
                   key={s.startsAt}
-                  aria-pressed={sel}
+                  aria-pressed={picked?.startsAt === s.startsAt}
                   onClick={() => onPick(s)}
-                  style={sel ? on : undefined}
+                  style={picked?.startsAt === s.startsAt ? on : undefined}
                   className={cn(
                     'rounded-md border px-2 py-2 text-label transition-colors',
-                    !sel && 'border-border bg-surface text-text hover:border-accent',
+                    picked?.startsAt !== s.startsAt &&
+                      'border-border bg-surface text-text hover:border-accent',
                   )}
                 >
                   {time.format(new Date(s.startsAt))}
                 </button>
-              );
-            })}
+              ) : (
+                <span
+                  key={s.startsAt}
+                  aria-disabled
+                  title="Unavailable"
+                  className="rounded-md border border-dashed border-border px-2 py-2 text-center text-label text-text-subtle line-through opacity-60"
+                >
+                  {time.format(new Date(s.startsAt))}
+                  <span className="sr-only"> unavailable</span>
+                </span>
+              ),
+            )}
           </div>
+          <p className="mt-2 flex items-center gap-3 text-meta text-text-subtle">
+            <span className="inline-flex items-center gap-1">
+              <span className="size-2.5 rounded-sm" style={{ background: color }} /> Available
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="size-2.5 rounded-sm border border-dashed border-text-subtle" />{' '}
+              Unavailable
+            </span>
+          </p>
         </div>
       ) : null}
     </div>
   );
 }
 
-const QUESTION_LABEL = {
-  company: 'Company',
-  phone: 'Phone number',
-  purpose: 'What would you like to discuss?',
-} as const;
+const FORMAT_LINE: Record<BookingFormat, string> = {
+  video: 'SampConnect video meeting in your browser, no account needed',
+  audio: 'Audio call in your browser, no account needed',
+  in_person: 'In person',
+  external: 'Online meeting (link in your invite)',
+};
+const FormatIcon = ({ f }: { f: BookingFormat }) =>
+  f === 'audio' ? (
+    <Mic className="size-4 text-text-subtle" />
+  ) : f === 'in_person' ? (
+    <MapPin className="size-4 text-text-subtle" />
+  ) : f === 'external' ? (
+    <Link2 className="size-4 text-text-subtle" />
+  ) : (
+    <Video className="size-4 text-text-subtle" />
+  );
+const kb = (n: number) =>
+  n < 1024 * 1024 ? `${Math.ceil(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+
+type Form = {
+  name: string;
+  email: string;
+  title: string;
+  agenda: string;
+  description: string;
+  company: string;
+  phone: string;
+  purpose: string;
+  notes: string;
+  website: string;
+};
+const EMPTY: Form = {
+  name: '',
+  email: '',
+  title: '',
+  agenda: '',
+  description: '',
+  company: '',
+  phone: '',
+  purpose: '',
+  notes: '',
+  website: '',
+};
+const VALID_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * The public booking page (`/book/<slug>`): the host's card, a length, a day, a free time, then
- * the client's details. Times are shown in the visitor's own time zone. Free times refresh every
- * 30 seconds and right before booking, so a time someone else just took disappears.
+ * The public booking page (`/book/<slug>` or a personal `/book/<handle>`): the host's card and
+ * meeting types, a length, a day, a free time (busy times greyed out, never explained), then the
+ * client's details, colleagues and documents. Times are shown in the visitor's own time zone.
+ * Free times refresh every 30 seconds and right before booking, so a time someone else just took
+ * disappears.
  */
 export function PublicBooking({ slug }: { slug: string }) {
-  const base = `/v1/book/${encodeURIComponent(slug)}`;
+  const [root, setRoot] = React.useState<PublicBookingPage | null>(null);
   const [page, setPage] = React.useState<PublicBookingPage | null>(null);
   const [missing, setMissing] = React.useState(false);
   const [duration, setDuration] = React.useState<number | null>(null);
   const [picked, setPicked] = React.useState<Slot | null>(null);
-  const [form, setForm] = React.useState({
-    name: '',
-    email: '',
-    notes: '',
-    phone: '',
-    company: '',
-    purpose: '',
-    website: '',
-  });
+  const [form, setForm] = React.useState<Form>(EMPTY);
+  const [people, setPeople] = React.useState<{ name: string; email: string }[]>([]);
+  const [files, setFiles] = React.useState<BookingFileTicket[]>([]);
+  const [uploading, setUploading] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [done, setDone] = React.useState<BookingConfirmation | null>(null);
 
   React.useEffect(() => {
-    apiRequest<PublicBookingPage>('GET', base)
+    apiRequest<PublicBookingPage>('GET', `/v1/book/${encodeURIComponent(slug)}`)
       .then((p) => {
+        setRoot(p);
         setPage(p);
         setDuration(p.durationMinutes);
       })
@@ -234,18 +323,70 @@ export function PublicBooking({ slug }: { slug: string }) {
         if (e instanceof ApiFailure && e.status === 404) setMissing(true);
         else setError((e as Error).message);
       });
-  }, [base]);
+  }, [slug]);
 
+  /** A personal link: switching meeting type loads that type's own page. */
+  const chooseType = async (typeSlug: string) => {
+    if (typeSlug === page?.slug) return;
+    setPicked(null);
+    setFiles([]);
+    setError(null);
+    try {
+      const p = await apiRequest<PublicBookingPage>(
+        'GET',
+        `/v1/book/${encodeURIComponent(typeSlug)}`,
+      );
+      setPage({ ...p, personal: root?.personal });
+      setDuration(p.durationMinutes);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const active = page?.slug ?? slug;
+  const base = `/v1/book/${encodeURIComponent(active)}`;
   const lengths = page
     ? [...new Set([page.durationMinutes, ...(page.durationOptions ?? [])])].sort((a, b) => a - b)
     : [];
   const { slots, reload } = useSlots(
-    page && !done ? slug : null,
+    page && !done ? active : null,
     page?.closesAt ?? null,
     duration !== page?.durationMinutes ? duration : null,
   );
 
-  const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const asks = (k: BookingQuestionKey) => (page?.questions ?? []).find((q) => q.key === k);
+
+  const attach = async (list: FileList | null) => {
+    if (!list?.length) return;
+    setUploading(true);
+    setError(null);
+    try {
+      for (const f of [...list].slice(0, MAX_BOOKING_FILES - files.length)) {
+        if (f.size > BOOKING_FILE_MAX_BYTES) throw new Error(`${f.name} is larger than 10 MB`);
+        const res = await fetch(`${API_URL}${base}/files`, {
+          method: 'POST',
+          headers: {
+            'content-type': f.type || 'application/octet-stream',
+            'x-file-name': encodeURIComponent(f.name),
+          },
+          body: f,
+        });
+        const body = (await res.json().catch(() => null)) as
+          BookingFileTicket | { error?: { message?: string } } | null;
+        if (!res.ok)
+          throw new Error(
+            (body as { error?: { message?: string } })?.error?.message ?? 'Upload failed',
+          );
+        setFiles((x) => [...x, body as BookingFileTicket]);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const book = async () => {
     if (!picked || !page) return;
     setBusy(true);
@@ -256,10 +397,20 @@ export function PublicBooking({ slug }: { slug: string }) {
           startsAt: picked.startsAt,
           name: form.name.trim(),
           email: form.email.trim(),
+          title: form.title,
+          agenda: form.agenda,
+          description: form.description,
           notes: form.notes,
           phone: form.phone,
           company: form.company,
           purpose: form.purpose,
+          participants: people
+            .filter((x) => x.name.trim() || x.email.trim())
+            .map((x) => ({
+              name: x.name.trim() || x.email.trim().split('@')[0],
+              email: x.email.trim(),
+            })),
+          fileIds: files.map((f) => f.fileId),
           website: form.website,
           ...(duration && duration !== page.durationMinutes ? { durationMinutes: duration } : {}),
           timeZone: LOCAL_TZ,
@@ -298,59 +449,152 @@ export function PublicBooking({ slug }: { slug: string }) {
       </Shell>
     );
 
-  const color = page.color ?? '#6366F1';
+  const color = page.color ?? '#7C3AED';
   const questions = page.questions ?? [];
-  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
-  const missingRequired = questions.some((q) => q.required && !form[q.key].trim());
+  const format: BookingFormat = page.format ?? page.media;
+  const personal = root?.personal;
+  const host = page.hosts[0];
+  const validEmail = VALID_EMAIL.test(form.email.trim());
+  const textKeys = ['title', 'agenda', 'description', 'company', 'phone', 'purpose'] as const;
+  const missingRequired = questions.some(
+    (q) =>
+      q.required &&
+      ((textKeys as readonly string[]).includes(q.key)
+        ? !form[q.key as (typeof textKeys)[number]].trim()
+        : q.key === 'participants'
+          ? !people.some((x) => VALID_EMAIL.test(x.email.trim()))
+          : q.key === 'attachments'
+            ? !files.length
+            : false),
+  );
+  const badPeople = people.some((x) => x.email.trim() && !VALID_EMAIL.test(x.email.trim()));
   const logo = img(page.organizationLogoUrl);
+  const label = (k: BookingQuestionKey, text: string) =>
+    `${text}${asks(k)?.required ? '' : ' (optional)'}`;
 
   return (
     <Shell color={color}>
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <section
-          className="overflow-hidden rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur"
+          className="overflow-hidden rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur lg:sticky lg:top-6 lg:self-start"
           data-testid="booking-info"
         >
-          <div className="h-2" style={{ background: color }} />
-          <div className="p-6">
-            <div className="flex items-center gap-2">
-              {logo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={logo} alt="" className="h-6 w-auto max-w-[120px] object-contain" />
+          <div
+            className="h-24"
+            style={{ background: `linear-gradient(135deg, ${color}, ${color}aa 55%, #0ea5e9cc)` }}
+          />
+          <div className="-mt-12 p-6 pt-0">
+            {personal && host ? (
+              <div data-testid="booking-profile">
+                <Avatar
+                  name={host.name}
+                  src={img(host.avatarUrl)}
+                  size="lg"
+                  className="rounded-full ring-4 ring-surface [&>span:first-child]:!size-24 [&>span:first-child]:!text-h2"
+                />
+                <h1 className="mt-3 font-display text-h2 text-text">{host.name}</h1>
+                {host.title || host.headline ? (
+                  <p className="text-label font-normal text-text-muted">
+                    {[host.title, host.headline].filter(Boolean).join(' · ')}
+                  </p>
+                ) : null}
+                <p className="mt-1 flex items-center gap-1.5 text-meta text-text-subtle">
+                  {logo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={logo} alt="" className="h-4 w-auto max-w-[96px] object-contain" />
+                  ) : (
+                    <Building2 className="size-3.5" />
+                  )}
+                  {page.organizationName}
+                </p>
+                {personal.intro ? (
+                  <p className="mt-3 whitespace-pre-wrap text-label font-normal text-text-muted">
+                    {personal.intro}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <div className="flex items-end gap-3">
+                  {page.hosts.map((h) => (
+                    <Avatar
+                      key={h.name}
+                      name={h.name}
+                      src={img(h.avatarUrl)}
+                      size="lg"
+                      className="rounded-full ring-4 ring-surface"
+                    />
+                  ))}
+                </div>
+                <p className="mt-3 text-label text-text">
+                  {page.hosts.map((h) => h.name).join(', ')}
+                </p>
+                <p className="flex items-center gap-1.5 text-meta uppercase tracking-wide text-text-subtle">
+                  {logo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={logo} alt="" className="h-4 w-auto max-w-[96px] object-contain" />
+                  ) : (
+                    <Building2 className="size-3.5" />
+                  )}
+                  {page.organizationName}
+                </p>
+              </>
+            )}
+
+            {personal && personal.types.length > 1 ? (
+              <div className="mt-5">
+                <h2 className="text-label text-text">Choose a meeting</h2>
+                <ul className="mt-2 space-y-2" role="radiogroup" aria-label="Meeting types">
+                  {personal.types.map((t) => {
+                    const sel = t.slug === page.slug;
+                    return (
+                      <li key={t.slug}>
+                        <button
+                          role="radio"
+                          aria-checked={sel}
+                          onClick={() => void chooseType(t.slug)}
+                          className={cn(
+                            'flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors',
+                            sel ? 'bg-surface-2' : 'border-border hover:border-accent',
+                          )}
+                          style={sel ? { borderColor: t.color } : undefined}
+                        >
+                          <span className="h-8 w-1 rounded-full" style={{ background: t.color }} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-label text-text">{t.title}</span>
+                            <span className="block truncate text-meta text-text-subtle">
+                              {t.durationOptions.map(durationLabel).join(' · ')} ·{' '}
+                              {FORMAT_SHORT[t.format]}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+
+            <div className="mt-5">
+              {page.categoryLabel ? (
+                <span
+                  className="inline-block rounded-full px-2.5 py-0.5 text-meta"
+                  style={{ background: `${color}22`, color }}
+                >
+                  {page.categoryLabel}
+                </span>
+              ) : null}
+              {personal ? (
+                <h2 className="mt-2 font-display text-h3 text-text">{page.title}</h2>
               ) : (
-                <Building2 className="size-4 text-text-subtle" />
+                <h1 className="mt-2 font-display text-h2 text-text">{page.title}</h1>
               )}
-              <p className="text-meta uppercase tracking-wide text-text-subtle">
-                {page.organizationName}
-              </p>
+              {page.description ? (
+                <p className="mt-2 whitespace-pre-wrap text-label font-normal text-text-muted">
+                  {page.description}
+                </p>
+              ) : null}
             </div>
-            <ul className="mt-5 space-y-3">
-              {page.hosts.map((h) => (
-                <li key={h.name} className="flex items-center gap-3">
-                  <Avatar name={h.name} src={img(h.avatarUrl)} size="lg" />
-                  <div className="min-w-0">
-                    <p className="text-label text-text">{h.name}</p>
-                    {h.headline || h.title ? (
-                      <p className="truncate text-meta text-text-muted">{h.headline ?? h.title}</p>
-                    ) : null}
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {page.categoryLabel ? (
-              <span
-                className="mt-5 inline-block rounded-full px-2.5 py-0.5 text-meta"
-                style={{ background: `${color}22`, color }}
-              >
-                {page.categoryLabel}
-              </span>
-            ) : null}
-            <h1 className="mt-2 font-display text-h2 text-text">{page.title}</h1>
-            {page.description ? (
-              <p className="mt-2 whitespace-pre-wrap text-label font-normal text-text-muted">
-                {page.description}
-              </p>
-            ) : null}
             <dl className="mt-5 space-y-2.5 text-label font-normal text-text-muted">
               <div className="flex items-center gap-2">
                 <Clock className="size-4 text-text-subtle" />
@@ -368,19 +612,15 @@ export function PublicBooking({ slug }: { slug: string }) {
                   </dd>
                 </div>
               ) : null}
-              <div className="flex items-center gap-2">
-                {page.media === 'video' ? (
-                  <Video className="size-4 text-text-subtle" />
-                ) : (
-                  <Mic className="size-4 text-text-subtle" />
-                )}
+              <div className="flex items-start gap-2">
+                <FormatIcon f={format} />
                 <dt className="sr-only">How</dt>
                 <dd>
-                  {page.media === 'video' ? 'Video' : 'Audio'} call in your browser, no account
-                  needed
+                  {FORMAT_LINE[format]}
+                  {format === 'in_person' && page.location ? `: ${page.location}` : ''}
                 </dd>
               </div>
-              {page.location ? (
+              {format !== 'in_person' && page.location ? (
                 <div className="flex items-start gap-2">
                   <MapPin className="mt-0.5 size-4 text-text-subtle" />
                   <dt className="sr-only">Where</dt>
@@ -407,6 +647,14 @@ export function PublicBooking({ slug }: { slug: string }) {
                 </div>
               ) : null}
             </dl>
+            {page.instructions ? (
+              <p
+                className="mt-4 whitespace-pre-wrap rounded-xl px-3 py-2.5 text-meta text-text-muted"
+                style={{ background: `${color}12` }}
+              >
+                {page.instructions}
+              </p>
+            ) : null}
           </div>
         </section>
 
@@ -430,6 +678,8 @@ export function PublicBooking({ slug }: { slug: string }) {
                 {done.pending ? 'Request sent' : 'You’re booked'}
               </h2>
               <p className="text-label font-normal text-text-muted">
+                <strong className="text-text">{done.title}</strong>
+                <br />
                 {longDay.format(new Date(done.startsAt))} · {time.format(new Date(done.startsAt))} –{' '}
                 {time.format(new Date(done.endsAt))} with {done.hostNames.join(', ')}.
               </p>
@@ -440,7 +690,7 @@ export function PublicBooking({ slug }: { slug: string }) {
               ) : null}
               <p className="text-label font-normal text-text-muted">
                 {done.emailed
-                  ? `We emailed a calendar invite with your join link to ${form.email.trim()}.`
+                  ? `We emailed a calendar invite with your join link to ${form.email.trim()}${people.some((x) => x.email.trim()) ? ' and to each colleague you added' : ''}.`
                   : 'Keep this page’s links: you’ll use them to join the call or change it.'}
               </p>
               <div className="flex flex-wrap gap-2">
@@ -458,6 +708,17 @@ export function PublicBooking({ slug }: { slug: string }) {
             </div>
           ) : (
             <div className="space-y-5">
+              {page.nextAvailable && slots && slots.length ? (
+                <p
+                  className="flex items-center gap-2 rounded-xl px-3 py-2 text-label"
+                  style={{ background: `${color}14`, color }}
+                  data-testid="next-available"
+                >
+                  <Sparkles className="size-4" /> Next available:{' '}
+                  {longDay.format(new Date(slots[0]!.startsAt))},{' '}
+                  {time.format(new Date(slots[0]!.startsAt))}
+                </p>
+              ) : null}
               {lengths.length > 1 ? (
                 <div>
                   <h2 className="text-label text-text">How long?</h2>
@@ -507,7 +768,7 @@ export function PublicBooking({ slug }: { slug: string }) {
                     {time.format(new Date(picked.endsAt))}
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Your name" htmlFor="bk-name">
+                    <Field label="Full name" htmlFor="bk-name">
                       <Input
                         id="bk-name"
                         value={form.name}
@@ -525,46 +786,156 @@ export function PublicBooking({ slug }: { slug: string }) {
                         onChange={(e) => set('email', e.target.value)}
                       />
                     </Field>
-                    {questions
-                      .filter((q) => q.key !== 'purpose')
-                      .map((q) => (
-                        <Field
-                          key={q.key}
-                          label={`${QUESTION_LABEL[q.key]}${q.required ? '' : ' (optional)'}`}
-                          htmlFor={`bk-${q.key}`}
-                        >
-                          <Input
-                            id={`bk-${q.key}`}
-                            type={q.key === 'phone' ? 'tel' : 'text'}
-                            autoComplete={q.key === 'phone' ? 'tel' : 'organization'}
-                            maxLength={q.key === 'phone' ? 40 : 120}
-                            value={form[q.key]}
-                            onChange={(e) => set(q.key, e.target.value)}
-                          />
-                        </Field>
-                      ))}
+                    {asks('company') ? (
+                      <Field label={label('company', 'Company name')} htmlFor="bk-company">
+                        <Input
+                          id="bk-company"
+                          autoComplete="organization"
+                          maxLength={120}
+                          value={form.company}
+                          onChange={(e) => set('company', e.target.value)}
+                        />
+                      </Field>
+                    ) : null}
+                    {asks('phone') ? (
+                      <Field label={label('phone', 'Phone number')} htmlFor="bk-phone">
+                        <Input
+                          id="bk-phone"
+                          type="tel"
+                          autoComplete="tel"
+                          maxLength={40}
+                          value={form.phone}
+                          onChange={(e) => set('phone', e.target.value)}
+                        />
+                      </Field>
+                    ) : null}
                   </div>
-                  {questions
-                    .filter((q) => q.key === 'purpose')
-                    .map((q) => (
-                      <Field
-                        key={q.key}
-                        label={`${QUESTION_LABEL.purpose}${q.required ? '' : ' (optional)'}`}
-                        htmlFor="bk-purpose"
-                      >
+                  {asks('title') ? (
+                    <Field label={label('title', 'Meeting title')} htmlFor="bk-title">
+                      <Input
+                        id="bk-title"
+                        maxLength={120}
+                        value={form.title}
+                        placeholder="e.g. Quarterly review"
+                        onChange={(e) => set('title', e.target.value)}
+                      />
+                    </Field>
+                  ) : null}
+                  {(
+                    [
+                      ['agenda', 'Meeting agenda', 2000, 2],
+                      ['description', 'Meeting description', 4000, 2],
+                      ['purpose', 'Meeting objectives', 1000, 2],
+                    ] as const
+                  )
+                    .filter(([k]) => asks(k))
+                    .map(([k, text, max, rows]) => (
+                      <Field key={k} label={label(k, text)} htmlFor={`bk-${k}`}>
                         <Textarea
-                          id="bk-purpose"
-                          rows={2}
-                          maxLength={1000}
-                          value={form.purpose}
-                          onChange={(e) => set('purpose', e.target.value)}
+                          id={`bk-${k}`}
+                          rows={rows}
+                          maxLength={max}
+                          value={form[k]}
+                          onChange={(e) => set(k, e.target.value)}
                         />
                       </Field>
                     ))}
-                  <Field
-                    label="Anything else to share before the call? (optional)"
-                    htmlFor="bk-notes"
-                  >
+                  {asks('participants') ? (
+                    <fieldset className="space-y-2" data-testid="booking-people">
+                      <legend className="text-label text-text">
+                        {label('participants', 'Invite colleagues')}
+                      </legend>
+                      <p className="text-meta text-text-subtle">
+                        Each person gets their own invitation and join link by email.
+                      </p>
+                      {people.map((x, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <Input
+                            aria-label={`Colleague ${i + 1} name`}
+                            placeholder="Name"
+                            maxLength={80}
+                            value={x.name}
+                            onChange={(e) =>
+                              setPeople((l) =>
+                                l.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)),
+                              )
+                            }
+                          />
+                          <Input
+                            aria-label={`Colleague ${i + 1} email`}
+                            placeholder="Email"
+                            type="email"
+                            value={x.email}
+                            onChange={(e) =>
+                              setPeople((l) =>
+                                l.map((y, j) => (j === i ? { ...y, email: e.target.value } : y)),
+                              )
+                            }
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Remove colleague ${i + 1}`}
+                            onClick={() => setPeople((l) => l.filter((_, j) => j !== i))}
+                          >
+                            <X />
+                          </Button>
+                        </div>
+                      ))}
+                      {people.length < MAX_BOOKING_PARTICIPANTS ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setPeople((l) => [...l, { name: '', email: '' }])}
+                        >
+                          <UserPlus /> Add a colleague
+                        </Button>
+                      ) : null}
+                    </fieldset>
+                  ) : null}
+                  {asks('attachments') ? (
+                    <div className="space-y-2">
+                      <p className="text-label text-text">{label('attachments', 'Documents')}</p>
+                      {files.map((f) => (
+                        <div
+                          key={f.fileId}
+                          className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-meta"
+                        >
+                          <Paperclip className="size-3.5 text-text-subtle" />
+                          <span className="min-w-0 flex-1 truncate text-text">{f.fileName}</span>
+                          <span className="text-text-subtle">{kb(f.sizeBytes)}</span>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${f.fileName}`}
+                            onClick={() => setFiles((l) => l.filter((y) => y.fileId !== f.fileId))}
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                      {files.length < MAX_BOOKING_FILES ? (
+                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-meta text-text-muted hover:border-accent">
+                          <Paperclip className="size-3.5" />
+                          {uploading
+                            ? 'Uploading…'
+                            : 'Attach a document (PDF, Word, Excel, PowerPoint, image; 10 MB)'}
+                          <input
+                            type="file"
+                            className="sr-only"
+                            multiple
+                            accept={Object.keys(BOOKING_FILE_TYPES).join(',')}
+                            onChange={(e) => {
+                              void attach(e.target.files);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <Field label="Additional comments (optional)" htmlFor="bk-notes">
                     <Textarea
                       id="bk-notes"
                       rows={2}
@@ -587,11 +958,13 @@ export function PublicBooking({ slug }: { slug: string }) {
                   <Button
                     type="submit"
                     loading={busy}
-                    disabled={!form.name.trim() || !validEmail || missingRequired}
+                    disabled={
+                      !form.name.trim() || !validEmail || missingRequired || badPeople || uploading
+                    }
                     style={{ background: color }}
                   >
                     <CalendarCheck />{' '}
-                    {page.requireConfirmation ? 'Request this time' : 'Book this time'}
+                    {page.requireConfirmation ? 'Request this time' : 'Confirm booking'}
                   </Button>
                 </form>
               ) : null}
@@ -603,6 +976,13 @@ export function PublicBooking({ slug }: { slug: string }) {
     </Shell>
   );
 }
+
+const FORMAT_SHORT: Record<BookingFormat, string> = {
+  video: 'Video',
+  audio: 'Audio',
+  in_person: 'In person',
+  external: 'Online',
+};
 
 /**
  * `/book/manage/<token>`: the client moves or cancels their booking, within the notice the host

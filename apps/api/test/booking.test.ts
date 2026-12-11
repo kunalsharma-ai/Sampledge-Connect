@@ -75,6 +75,7 @@ describe('booking pages', () => {
         mode: 'any',
         minNoticeMinutes: 0,
         horizonDays: 14,
+        questions: [],
       },
     });
     expect(res.status).toBe(201);

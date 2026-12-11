@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CallVideo } from '../../calls/CallVideo';
+import { AddPeoplePanel, BurstsRow, KeypadPanel, ReactionsPanel } from '../../calls/CallPanels';
 import { CameraEffects } from '../../calls/CameraEffects';
 import { JitsiCallView } from '../../calls/JitsiCallView';
 import { useCallMedia, type CallTile } from '../../calls/useCallMedia';
@@ -44,6 +45,8 @@ export default function CallScreen() {
   const [recBusy, setRecBusy] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [audioOpen, setAudioOpen] = useState(false);
+  const [sheet, setSheet] = useState<null | 'keypad' | 'add' | 'react'>(null);
+  const [notice, setNotice] = useState<'audio' | 'video' | null>(null);
   const { conversations } = useConversations();
   const lobbySeen = useRef(new Set<string>());
   const call = current?.call.callId === id ? current : null;
@@ -121,6 +124,7 @@ export default function CallScreen() {
         micOn: media.micOn,
         camOn: false,
         handUp: media.handUp,
+        onHold: media.onHold,
         video: null,
         ringing: false,
       });
@@ -133,11 +137,26 @@ export default function CallScreen() {
         micOn: false,
         camOn: false,
         handUp: false,
+        onHold: false,
         video: null,
         ringing: true,
       }));
     return [...inRoom, ...ringing];
   }, [media.tiles, media.micOn, media.handUp, call, selfId]);
+
+  // Someone else switched the call between voice and video: tell me, the camera stays mine.
+  const kind = call?.call.media;
+  const prevKind = useRef(kind);
+  useEffect(() => {
+    if (
+      kind &&
+      prevKind.current &&
+      kind !== prevKind.current &&
+      call?.call.mediaChangedBy !== selfId
+    )
+      setNotice(kind);
+    prevKind.current = kind;
+  }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useCallCues(
     media.status === 'connected',
@@ -282,8 +301,91 @@ export default function CallScreen() {
       </View>
     );
 
+  const voice = call.call.media === 'audio';
+  const others = tiles.filter((t) => !t.isLocal);
+  const memberOfChat = !call.call.participants.find((p) => p.userId === selfId)?.addedBy;
+  const toggleSheet = (x: typeof sheet) => setSheet((cur) => (cur === x ? null : x));
+  const voiceView = (
+    <ScrollView contentContainerStyle={styles.voice} testID="voice-call">
+      {others.length <= 1 ? (
+        <View style={{ alignItems: 'center', gap: space.md }}>
+          <View
+            style={[
+              styles.bigRing,
+              {
+                borderColor: others[0]?.speaking ? '#6EE7B7' : 'rgba(255,255,255,0.12)',
+                opacity: others[0]?.onHold || others[0]?.ringing ? 0.6 : 1,
+              },
+            ]}
+          >
+            <PersonAvatar
+              userId={others[0]?.userId ?? selfId}
+              name={others[0] ? who(others[0].userId) : title}
+              size={150}
+            />
+          </View>
+          <Text variant="title" style={{ color: '#FFFFFF', textAlign: 'center' }}>
+            {others[0] ? who(others[0].userId) : title}
+          </Text>
+          <Text variant="body" style={{ color: 'rgba(255,255,255,0.75)' }} testID="call-status">
+            {media.onHold
+              ? 'You put the call on hold'
+              : others[0]?.onHold
+                ? 'On hold'
+                : others[0]?.ringing
+                  ? 'Ringing…'
+                  : status}
+          </Text>
+        </View>
+      ) : (
+        <View style={{ alignItems: 'center', gap: space.lg }}>
+          <Text variant="body" style={{ color: 'rgba(255,255,255,0.75)' }} testID="call-status">
+            {media.onHold ? 'You put the call on hold' : status} · {tiles.length} in the call
+          </Text>
+          <View style={styles.voiceGrid}>
+            {tiles.map((t) => (
+              <View key={t.userId} style={{ alignItems: 'center', width: 96, gap: 6 }}>
+                <View
+                  style={[
+                    styles.smallRing,
+                    {
+                      borderColor: t.speaking ? '#6EE7B7' : 'rgba(255,255,255,0.12)',
+                      opacity: t.onHold || t.ringing ? 0.55 : 1,
+                    },
+                  ]}
+                >
+                  <PersonAvatar
+                    userId={t.isLocal ? selfId : t.userId}
+                    name={t.isLocal ? nameOf(selfId, { asWritten: true }) : who(t.userId)}
+                    size={72}
+                  />
+                </View>
+                <Text variant="meta" numberOfLines={1} style={{ color: '#FFFFFF' }}>
+                  {t.isLocal ? 'You' : who(t.userId)}
+                </Text>
+                <Text variant="meta" style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11 }}>
+                  {t.ringing ? 'Ringing…' : t.onHold ? 'On hold' : !t.micOn ? 'Muted' : ' '}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+      {media.error ? (
+        <Text variant="meta" style={{ color: '#FCA5A5', textAlign: 'center' }}>
+          {media.error}
+        </Text>
+      ) : null}
+    </ScrollView>
+  );
+
   return (
-    <View style={[styles.fill, { backgroundColor: '#05070D', paddingTop: insets.top }]}>
+    <View
+      style={[
+        styles.fill,
+        { backgroundColor: voice ? '#04302B' : '#05070D', paddingTop: insets.top },
+      ]}
+    >
       <CameraEffects room={media.room} />
       <View style={styles.header}>
         <Text variant="heading" numberOfLines={1} style={{ color: '#FFFFFF' }}>
@@ -294,7 +396,7 @@ export default function CallScreen() {
           style={{ color: media.status === 'failed' ? c.danger : 'rgba(255,255,255,0.7)' }}
           accessibilityLiveRegion="polite"
         >
-          {call.media === 'video' ? 'Video call' : 'Voice call'} · {status}
+          {voice ? 'Voice call · audio only' : `Video call · ${status}`}
         </Text>
         {rec ? (
           <View
@@ -318,74 +420,125 @@ export default function CallScreen() {
           </Pressable>
         ) : null}
       </View>
-      <ScrollView contentContainerStyle={styles.grid}>
-        {tiles.map((t) => (
-          <View
-            key={t.userId}
-            style={[
-              styles.tile,
-              {
-                width: tileW,
-                height: cols === 1 ? Math.max(tileW * 0.75, 320) : tileW * 1.15,
-                borderColor: t.speaking ? c.accent : 'transparent',
-                backgroundColor: '#111827',
-              },
-            ]}
-            accessibilityLabel={`${t.isLocal ? 'You' : who(t.userId)}${t.ringing ? ', ringing' : ''}${t.micOn ? '' : ', muted'}${t.handUp ? ', hand raised' : ''}`}
-          >
-            {t.video ? (
-              <CallVideo video={t.video} mirror={t.isLocal && media.facing === 'user'} />
-            ) : (
-              <View style={styles.center}>
-                <PersonAvatar
-                  userId={t.isLocal ? selfId : t.userId}
-                  name={t.isLocal ? nameOf(selfId, { asWritten: true }) : who(t.userId)}
-                  size={cols === 1 ? 96 : 64}
-                />
-              </View>
-            )}
-            <View style={styles.nameTag}>
-              {!t.micOn && !t.ringing ? (
-                <Ionicons name="mic-off" size={12} color="#FCA5A5" />
-              ) : null}
-              <Text variant="meta" numberOfLines={1} style={{ color: '#FFFFFF', flexShrink: 1 }}>
-                {t.isLocal ? 'You' : who(t.userId)}
-                {t.ringing ? ' · Ringing' : ''}
+      {notice ? (
+        <View style={styles.notice} accessibilityLiveRegion="polite">
+          <Text variant="meta" style={{ color: '#FFFFFF', flex: 1 }}>
+            {notice === 'video'
+              ? `${nameOf(call.call.mediaChangedBy ?? '')} switched to video. Your camera stays off until you turn it on.`
+              : `${nameOf(call.call.mediaChangedBy ?? '')} switched to voice only.`}
+          </Text>
+          {notice === 'video' && !media.camOn ? (
+            <Pressable
+              onPress={() => {
+                void media.toggleCamera();
+                setNotice(null);
+              }}
+              accessibilityRole="button"
+              style={[styles.lobbyBtn, { backgroundColor: c.accent }]}
+            >
+              <Text variant="label" style={{ color: c.onAccent }}>
+                Turn on
               </Text>
-            </View>
-            {t.handUp ? (
-              <View style={[styles.hand, { backgroundColor: c.warning }]}>
-                <Text style={{ fontSize: 16 }}>✋</Text>
-              </View>
-            ) : null}
-          </View>
-        ))}
-        {media.error ? (
-          <View style={{ width: '100%', alignItems: 'center', gap: space.sm }}>
-            <Text variant="meta" style={{ color: '#FCA5A5', textAlign: 'center', width: '100%' }}>
-              {media.error}
-              {Platform.OS === 'web' ? ' (the web preview needs a camera and microphone)' : ''}
-            </Text>
-            {media.status === 'failed' ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push('/settings/call-test')}
-                style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 8,
-                  borderRadius: 999,
-                  backgroundColor: 'rgba(255,255,255,0.15)',
-                }}
-              >
-                <Text variant="label" style={{ color: '#FFFFFF' }}>
-                  Test calls
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={() => setNotice(null)}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss"
+          >
+            <Ionicons name="close" size={18} color="#FFFFFF" />
+          </Pressable>
+        </View>
+      ) : null}
+      {voice ? (
+        voiceView
+      ) : (
+        <ScrollView contentContainerStyle={styles.grid}>
+          {tiles.map((t) => (
+            <View
+              key={t.userId}
+              style={[
+                styles.tile,
+                {
+                  width: tileW,
+                  height: cols === 1 ? Math.max(tileW * 0.75, 320) : tileW * 1.15,
+                  borderColor: t.speaking ? c.accent : 'transparent',
+                  backgroundColor: '#111827',
+                },
+              ]}
+              accessibilityLabel={`${t.isLocal ? 'You' : who(t.userId)}${t.ringing ? ', ringing' : ''}${t.micOn ? '' : ', muted'}${t.handUp ? ', hand raised' : ''}`}
+            >
+              {t.video ? (
+                <CallVideo video={t.video} mirror={t.isLocal && media.facing === 'user'} />
+              ) : (
+                <View style={styles.center}>
+                  <PersonAvatar
+                    userId={t.isLocal ? selfId : t.userId}
+                    name={t.isLocal ? nameOf(selfId, { asWritten: true }) : who(t.userId)}
+                    size={cols === 1 ? 96 : 64}
+                  />
+                </View>
+              )}
+              <View style={styles.nameTag}>
+                {!t.micOn && !t.ringing ? (
+                  <Ionicons name="mic-off" size={12} color="#FCA5A5" />
+                ) : null}
+                <Text variant="meta" numberOfLines={1} style={{ color: '#FFFFFF', flexShrink: 1 }}>
+                  {t.isLocal ? 'You' : who(t.userId)}
+                  {t.ringing ? ' · Ringing' : ''}
                 </Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-      </ScrollView>
+              </View>
+              {t.handUp ? (
+                <View style={[styles.hand, { backgroundColor: c.warning }]}>
+                  <Text style={{ fontSize: 16 }}>✋</Text>
+                </View>
+              ) : null}
+            </View>
+          ))}
+          {media.error ? (
+            <View style={{ width: '100%', alignItems: 'center', gap: space.sm }}>
+              <Text variant="meta" style={{ color: '#FCA5A5', textAlign: 'center', width: '100%' }}>
+                {media.error}
+                {Platform.OS === 'web' ? ' (the web preview needs a camera and microphone)' : ''}
+              </Text>
+              {media.status === 'failed' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push('/settings/call-test')}
+                  style={{
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
+                    borderRadius: 999,
+                    backgroundColor: 'rgba(255,255,255,0.15)',
+                  }}
+                >
+                  <Text variant="label" style={{ color: '#FFFFFF' }}>
+                    Test calls
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+        </ScrollView>
+      )}
+      <BurstsRow bursts={media.bursts} nameOf={(id) => (id === selfId ? 'You' : who(id))} />
       {lobbyView}
+      {sheet === 'keypad' ? <KeypadPanel onKey={media.sendDtmf} /> : null}
+      {sheet === 'react' ? (
+        <ReactionsPanel
+          onPick={(e) => {
+            media.sendReaction(e);
+            setSheet(null);
+          }}
+        />
+      ) : null}
+      {sheet === 'add' ? (
+        <AddPeoplePanel
+          call={call.call}
+          onRing={(ids) => engine.calls.invite(ids)}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
       {audioOpen ? (
         <View
           style={[styles.lobby, { borderColor: alpha('#FFFFFF', 0.18) }]}
@@ -470,20 +623,23 @@ export default function CallScreen() {
           icon={media.micOn ? 'mic' : 'mic-off'}
           label={media.micOn ? 'Mute' : 'Unmute'}
           active={!media.micOn}
+          disabled={media.onHold}
           onPress={() => void media.toggleMic()}
         />
-        <Control
-          icon={media.camOn ? 'videocam' : 'videocam-off'}
-          label={media.camOn ? 'Camera off' : 'Camera on'}
-          active={!media.camOn}
-          onPress={() => void media.toggleCamera()}
-        />
-        {media.camOn ? (
+        {voice ? null : (
+          <Control
+            icon={media.camOn ? 'videocam' : 'videocam-off'}
+            label={media.camOn ? 'Camera off' : 'Camera on'}
+            active={!media.camOn}
+            onPress={() => void media.toggleCamera()}
+          />
+        )}
+        {!voice && media.camOn ? (
           <Control icon="camera-reverse" label="Flip" onPress={() => void media.flipCamera()} />
         ) : null}
         <Control
           icon={media.output ? outputIcon(media.output) : 'volume-high'}
-          label={media.output ? outputLabel(media.output) : 'Audio'}
+          label={media.output ? outputLabel(media.output) : 'Speaker'}
           active={audioOpen}
           onPress={() => {
             void media.refreshOutputs();
@@ -491,10 +647,36 @@ export default function CallScreen() {
           }}
         />
         <Control
-          icon="hand-left"
-          label={media.handUp ? 'Lower hand' : 'Raise hand'}
-          active={media.handUp}
-          onPress={() => void media.toggleHand()}
+          icon="keypad"
+          label="Keypad"
+          active={sheet === 'keypad'}
+          onPress={() => toggleSheet('keypad')}
+        />
+        <Control
+          icon={media.onHold ? 'play' : 'pause'}
+          label={media.onHold ? 'Resume' : 'Hold'}
+          active={media.onHold}
+          onPress={() => void media.toggleHold()}
+        />
+        <Control
+          icon="person-add"
+          label="Add"
+          active={sheet === 'add'}
+          onPress={() => toggleSheet('add')}
+        />
+        {voice ? null : (
+          <Control
+            icon="hand-left"
+            label={media.handUp ? 'Lower hand' : 'Raise hand'}
+            active={media.handUp}
+            onPress={() => void media.toggleHand()}
+          />
+        )}
+        <Control
+          icon="happy"
+          label="React"
+          active={sheet === 'react'}
+          onPress={() => toggleSheet('react')}
         />
         {config?.captionsEnabled ? (
           <Control
@@ -514,12 +696,19 @@ export default function CallScreen() {
           />
         ) : null}
         <Control
-          icon="chatbubble-ellipses"
-          label={chatUnread ? `Chat · ${chatUnread}` : 'Chat'}
-          active={chatUnread > 0}
-          onPress={openChat}
+          icon={voice ? 'videocam' : 'call'}
+          label={voice ? 'Video' : 'Voice only'}
+          onPress={() => void engine.calls.switchMedia(voice ? 'video' : 'audio')}
         />
-        <Control icon="call" label="Leave" danger onPress={() => void leave()} />
+        {memberOfChat ? (
+          <Control
+            icon="chatbubble-ellipses"
+            label={chatUnread ? `Chat · ${chatUnread}` : 'Chat'}
+            active={chatUnread > 0}
+            onPress={openChat}
+          />
+        ) : null}
+        <Control icon="call" label="End" danger onPress={() => void leave()} />
         {canEnd ? (
           <Control icon="stop-circle" label="End for all" danger onPress={() => void leave(true)} />
         ) : null}
@@ -589,6 +778,27 @@ export default function CallScreen() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  voice: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: space.lg,
+    gap: space.md,
+  },
+  voiceGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.md },
+  bigRing: { padding: 6, borderRadius: 999, borderWidth: 4 },
+  smallRing: { padding: 3, borderRadius: 999, borderWidth: 3 },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    marginHorizontal: space.md,
+    marginBottom: space.sm,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: radius.lg,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
   header: { alignItems: 'center', paddingVertical: space.md, paddingHorizontal: space.lg, gap: 2 },
   grid: {
     flexDirection: 'row',

@@ -10,10 +10,10 @@ import {
   Mail,
   MessageSquare,
   MessageSquareText,
-  Search,
   UserMinus,
   UserPlus,
   X,
+  UserRoundPlus,
 } from 'lucide-react';
 import type {
   Circle,
@@ -36,8 +36,6 @@ import {
   cn,
   useToast,
 } from '@sampledge/ui';
-import { apiRequest } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
 import { newActionId, useNet, useNetwork } from '@/lib/network';
 import { trackProfileLink } from '@/lib/insights';
 import {
@@ -50,9 +48,10 @@ import {
   errorText,
 } from './ui';
 import { ProfileCard } from './profile';
+import { DiscoverPeople, InviteHub, ToInviteList } from './discover';
 
 export type PeopleTab =
-  'find' | 'requests' | 'connections' | 'follows' | 'invite' | 'profile' | 'blocked';
+  'find' | 'requests' | 'connections' | 'follows' | 'invite' | 'toinvite' | 'profile' | 'blocked';
 type Tab = PeopleTab;
 
 /** People: find by Connect ID, requests, connections (Business / Friends), follows, invites, blocks. */
@@ -71,6 +70,8 @@ export function PeopleScreen({
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
       <ScreenHeader
+        section="people"
+        icon={UserRoundPlus}
         title="People"
         help="network-people"
         subtitle="Connect with anyone on SampConnect, in any organization"
@@ -84,109 +85,35 @@ export function PeopleScreen({
             { id: 'connections', label: 'Connections' },
             { id: 'follows', label: 'Followers' },
             { id: 'invite', label: 'Invite' },
-            { id: 'profile', label: 'My profile' },
+            { id: 'toinvite', label: 'To invite' },
+            { id: 'profile', label: 'Connect ID & discovery' },
             { id: 'blocked', label: 'Blocked' },
           ]}
         />
       </ScreenHeader>
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="mx-auto flex max-w-3xl flex-col gap-4">
-          {tab === 'find' ? <FindPeople onMessage={onMessage} /> : null}
+        <div
+          className={cn(
+            'mx-auto flex flex-col gap-4',
+            tab === 'find' || tab === 'invite' || tab === 'toinvite' ? 'max-w-5xl' : 'max-w-3xl',
+          )}
+        >
+          {tab === 'find' ? <DiscoverPeople onMessage={onMessage} /> : null}
           {tab === 'requests' ? <Requests data={requests.data} /> : null}
           {tab === 'connections' ? <Connections onMessage={onMessage} /> : null}
           {tab === 'follows' ? <Follows onMessage={onMessage} /> : null}
-          {tab === 'invite' ? <Invite /> : null}
+          {tab === 'invite' ? (
+            <>
+              <InviteHub />
+              <Invite />
+            </>
+          ) : null}
+          {tab === 'toinvite' ? <ToInviteList onMessage={onMessage} /> : null}
           {tab === 'profile' ? <ProfileCard /> : null}
           {tab === 'blocked' ? <Blocked /> : null}
         </div>
       </div>
     </main>
-  );
-}
-
-function FindPeople({ onMessage }: { onMessage: (userId: string) => void }) {
-  const { getAccessToken } = useAuth();
-  const net = useNetwork();
-  const [q, setQ] = React.useState('');
-  const [results, setResults] = React.useState<PersonWithRelationship[] | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const run = React.useCallback(
-    async (query: string) => {
-      if (query.trim().length < 2) return setResults(null);
-      setBusy(true);
-      setError(null);
-      try {
-        const token = await getAccessToken();
-        const r = await apiRequest<PersonWithRelationship[]>(
-          'GET',
-          `/v1/network/search?q=${encodeURIComponent(query.trim())}`,
-          { token },
-        );
-        setResults(r);
-      } catch (e) {
-        setError(errorText(e));
-      } finally {
-        setBusy(false);
-      }
-    },
-    [getAccessToken],
-  );
-  React.useEffect(() => {
-    const t = setTimeout(() => void run(q), 300);
-    return () => clearTimeout(t);
-  }, [q, run]);
-  // Results change when a request is accepted elsewhere.
-  React.useEffect(
-    () => net.subscribe(['requests', 'connections', 'follows', 'blocks'], () => void run(q)),
-    [net, q, run],
-  );
-
-  return (
-    <>
-      <div className="rounded-xl border border-border bg-surface-glass p-5 shadow-md backdrop-blur-xl">
-        <label htmlFor="people-q" className="text-label text-text">
-          Search by Connect ID, name, email or phone
-        </label>
-        <div className="relative mt-2">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
-          <Input
-            id="people-q"
-            autoFocus
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="@maria.lopez, Maria Lopez, maria@globex.com or +44…"
-            className="pl-9"
-          />
-        </div>
-        <p className="mt-2 text-meta text-text-subtle">
-          People choose whether they can be found by name, email or phone. An exact Connect ID
-          always works.
-          {net.online ? '' : ' You’re offline: search needs a connection.'}
-        </p>
-      </div>
-      {error ? <StateView state="error" title="Search failed" description={error} /> : null}
-      {results && !results.length && !busy ? (
-        <StateView
-          state="empty"
-          title="No one found"
-          description="Check the Connect ID, or invite them to SampConnect from the Invite tab."
-        />
-      ) : null}
-      {!q.trim() ? <Suggestions onMessage={onMessage} /> : null}
-      {results?.length ? (
-        <Section title={`${results.length} ${results.length === 1 ? 'person' : 'people'}`}>
-          {results.map((r) => (
-            <PersonRow
-              key={r.person.userId}
-              person={r.person}
-              relationship={r.relationship}
-              onMessage={onMessage}
-            />
-          ))}
-        </Section>
-      ) : null}
-    </>
   );
 }
 
@@ -209,37 +136,18 @@ export function DegreeBadge({ degree, mutual }: { degree?: 1 | 2 | 3 | null; mut
   );
 }
 
-/** People you may know: 2nd-degree people with the most shared connections. */
-function Suggestions({ onMessage }: { onMessage: (userId: string) => void }) {
-  const { data } = useNet<PersonWithRelationship[]>('/v1/network/suggestions', [
-    'connections',
-    'requests',
-    'blocks',
-  ]);
-  if (!data?.length) return null;
-  return (
-    <Section title="People you may know">
-      {data.map((r) => (
-        <PersonRow
-          key={r.person.userId}
-          person={r.person}
-          relationship={r.relationship}
-          onMessage={onMessage}
-        />
-      ))}
-    </Section>
-  );
-}
-
 /** One person with the actions that fit your relationship. */
 export function PersonRow({
   person,
   relationship,
   onMessage,
+  detail,
 }: {
   person: NetworkPerson;
   relationship: Relationship;
   onMessage: (userId: string) => void;
+  /** Extra lines under the name (people search: designation, company, location). */
+  detail?: React.ReactNode;
 }) {
   const net = useNetwork();
   const { toast } = useToast();
@@ -277,17 +185,20 @@ export function PersonRow({
         <PersonLine
           person={person}
           extra={
-            <div className="mt-1 flex flex-wrap gap-1">
-              <DegreeBadge degree={r.degree} mutual={r.mutualConnections} />
-              {r.following && r.connection !== 'connected' ? (
-                <Badge>Following · connect to chat</Badge>
-              ) : null}
-              {r.connection === 'connected' && r.circle ? (
-                <Badge tone="accent">{CIRCLE_LABEL[r.circle]}</Badge>
-              ) : null}
-              {r.followsYou ? <Badge>Follows you</Badge> : null}
-              <QueuedBadge match={(p) => p.includes(person.userId)} />
-            </div>
+            <>
+              <div className="mt-1 flex flex-wrap gap-1">
+                <DegreeBadge degree={r.degree} mutual={r.mutualConnections} />
+                {r.following && r.connection !== 'connected' ? (
+                  <Badge>Following · connect to chat</Badge>
+                ) : null}
+                {r.connection === 'connected' && r.circle ? (
+                  <Badge tone="accent">{CIRCLE_LABEL[r.circle]}</Badge>
+                ) : null}
+                {r.followsYou ? <Badge>Follows you</Badge> : null}
+                <QueuedBadge match={(p) => p.includes(person.userId)} />
+              </div>
+              {detail}
+            </>
           }
         />
       </div>
@@ -409,7 +320,7 @@ export function CirclePicker({
   );
 }
 
-function ConnectDialog({
+export function ConnectDialog({
   person,
   open,
   onOpenChange,
@@ -936,7 +847,7 @@ function Invite() {
   return (
     <>
       <div className="rounded-xl border border-border bg-surface-glass p-5 shadow-md backdrop-blur-xl">
-        <h2 className="text-h3 text-text">Invite someone who isn’t here yet</h2>
+        <h2 className="text-h3 text-text">Invite one person by email or text</h2>
         <p className="mt-1 text-label font-normal text-text-muted">
           They create a free personal account in a minute, and you’re connected automatically.
         </p>

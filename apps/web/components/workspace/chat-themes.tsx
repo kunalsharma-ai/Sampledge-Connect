@@ -31,7 +31,7 @@ export function ChatThemesCard() {
   const { themeId, policy, effective, choose, savePolicy, online } = useChatTheme();
   const { session } = useAuth();
   const { toast } = useToast();
-  const isAdmin = session?.user.role === 'owner' || session?.user.role === 'admin';
+  const isAdmin = session?.user.role === 'owner'; // organization rules: owner only
   const [tab, setTab] = React.useState<ChatThemeCategory | 'all'>('all');
   const [managing, setManaging] = React.useState(false);
   const [draft, setDraft] = React.useState<ChatThemePolicy>(policy);

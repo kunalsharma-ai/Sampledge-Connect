@@ -14,6 +14,7 @@ import { useAuth } from '@/lib/auth';
 import { useOrgBranding } from '@/lib/org-branding';
 import { LogoMark } from '../brand';
 import { FeatureHelp } from '../feature-help';
+import { SectionIcon } from '../section/section-identity';
 
 type Draft = Required<{ [K in keyof BrandingInput]: NonNullable<BrandingInput[K]> | null }>;
 const toDraft = (b: BrandingView): Draft => ({
@@ -165,8 +166,8 @@ export function BrandingScreen() {
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="branding-screen">
-      <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
-        <Palette className="size-5 text-accent" aria-hidden />
+      <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+        <SectionIcon section="admin" icon={Palette} size={32} />
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="font-display text-h3 text-text">Branding</h1>
           <FeatureHelp id="branding" />

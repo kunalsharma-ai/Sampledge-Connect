@@ -8,7 +8,11 @@ import {
 import { MongoServerError, type Db } from 'mongodb';
 import type { Redis } from 'ioredis';
 import {
+  InviteToCallRequestSchema,
   StartCallRequestSchema,
+  SwitchCallMediaRequestSchema,
+  publishSourcesFor,
+  type CallModerationAction,
   formatCallDuration,
   guestIdentity,
   isGuestIdentity,
@@ -71,7 +75,9 @@ export const toCall = (c: CallDoc): Call => ({
     state: p.state,
     joinedAt: p.joinedAt?.toISOString() ?? null,
     leftAt: p.leftAt?.toISOString() ?? null,
+    ...(p.addedBy ? { addedBy: p.addedBy } : {}),
   })),
+  ...(c.mediaChangedBy ? { mediaChangedBy: c.mediaChangedBy } : {}),
   recording: c.recording
     ? {
         status: c.recording.status,
@@ -416,7 +422,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private broadcast(tenantId: string, call: CallDoc) {
-    this.realtime.toConversation(tenantId, call.conversationId, 'call:updated', toCall(call));
+    this.emitCall(tenantId, call, 'call:updated');
   }
 
   /** Stops over-long recordings and re-checks ones egress hasn't reported on. */
@@ -557,7 +563,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     }
 
     const dto = toCall(doc);
-    this.realtime.toConversation(ctx.tenantId, conversationId, 'call:updated', dto);
+    this.emitCall(ctx.tenantId, doc, 'call:updated');
     this.callLog.callChanged(doc);
     const invitees = doc.participants.filter((p) => p.state === 'ringing').map((p) => p.userId);
     // What the ringing screens need: who is calling, which ringtone (group, business or
@@ -886,12 +892,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       if (!updated) return; // changed underneath us; next sweep will look again
       current = updated;
       this.notifyMissed(call, updated);
-      this.realtime.toConversation(
-        call.tenantId,
-        call.conversationId,
-        'call:updated',
-        toCall(updated),
-      );
+      this.emitCall(call.tenantId, updated, 'call:updated');
       this.callLog.callChanged(updated);
     }
     await this.maybeFinish(call.tenantId, current);
@@ -1016,6 +1017,8 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         room: call.room,
         roomJoin: true,
         canPublish: true,
+        // A voice call carries sound only: no camera or screen until it is switched to video.
+        canPublishSources: publishSourcesFor(call.media),
         canSubscribe: true,
         canPublishData: true,
         canUpdateOwnMetadata: true,
@@ -1085,9 +1088,186 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
 
   // ---------- internals ----------
 
+  /**
+   * Sends a call change to the conversation's room and to anyone added to the call who is
+   * not a member of the conversation (they aren't in its room).
+   */
+  private emitCall(tenantId: string, call: CallDoc, event: 'call:updated' | 'call:ended') {
+    const dto = toCall(call);
+    this.realtime.toConversation(tenantId, call.conversationId, event, dto);
+    for (const p of call.participants)
+      if (p.addedBy) this.realtime.toUser(tenantId, p.userId, event, dto);
+  }
+
+  /** The caller must be in the call (joined) to change it. */
+  private requireJoined(call: CallDoc, userId: string) {
+    if (call.status !== 'live') throw new AppError('CONFLICT', 'This call has ended');
+    const me = call.participants.find((p) => p.userId === userId);
+    if (me?.state !== 'joined') throw forbidden('Join the call first');
+  }
+
+  /**
+   * Switches a voice call to video (or a video call to voice) for everyone. Each person's
+   * permission changes at once; nobody's camera turns on by itself, each person chooses.
+   */
+  async switchMedia(ctx: TenantContext, callId: string, input: unknown): Promise<Call> {
+    const { media } = parse(SwitchCallMediaRequestSchema, input ?? {});
+    const call = await this.load(ctx, callId);
+    this.requireJoined(call, ctx.userId);
+    if (call.media === media) return toCall(call);
+    const updated = await this.db
+      .for(ctx.tenantId)
+      .calls.findOneAndUpdate(
+        { _id: call._id, status: 'live' },
+        { $set: { media, mediaChangedBy: ctx.userId, lastActivityAt: new Date() } },
+        { returnDocument: 'after' },
+      );
+    if (!updated) throw new AppError('CONFLICT', 'This call has ended');
+    if (updated.engine !== 'jitsi') {
+      const lk = await this.lk(ctx.tenantId);
+      if (lk) {
+        const people = await lk.listParticipants(updated.room).catch(() => [] as string[]);
+        await Promise.all(
+          people.map((identity) =>
+            lk
+              .updatePermission(updated.room, identity, {
+                canPublishSources: publishSourcesFor(media),
+              })
+              .catch((e) => this.log.warn(`permission for ${identity} not changed: ${String(e)}`)),
+          ),
+        );
+      }
+    }
+    this.emitCall(ctx.tenantId, updated, 'call:updated');
+    this.callLog.callChanged(updated);
+    return toCall(updated);
+  }
+
+  /**
+   * "Add people": rings more people into the call. Conversation members who left, missed or
+   * declined are rung again; anyone else is added to this call only.
+   */
+  async invite(ctx: TenantContext, callId: string, input: unknown): Promise<Call> {
+    const { userIds } = parse(InviteToCallRequestSchema, input ?? {});
+    const call = await this.load(ctx, callId);
+    this.requireJoined(call, ctx.userId);
+    const members = new Set(await this.conversations.memberIds(ctx.tenantId, call.conversationId));
+    const now = new Date();
+    const ringUntil = new Date(now.getTime() + this.cfg.CALL_RING_TIMEOUT_SECONDS * 1000);
+    const t = this.db.for(ctx.tenantId);
+    const rung: string[] = [];
+    for (const userId of [...new Set(userIds)]) {
+      if (userId === ctx.userId) continue;
+      const existing = call.participants.find((p) => p.userId === userId);
+      if (existing?.state === 'joined' || existing?.state === 'ringing') continue;
+      if (!members.has(userId)) await this.conversations.assertCanReach(ctx, userId);
+      if (existing) {
+        await t.calls.updateOne(
+          { _id: call._id, status: 'live', 'participants.userId': userId },
+          { $set: { 'participants.$.state': 'ringing', 'participants.$.ringUntil': ringUntil } },
+        );
+      } else {
+        await t.calls.updateOne(
+          { _id: call._id, status: 'live', 'participants.userId': { $ne: userId } },
+          {
+            $push: {
+              participants: {
+                userId,
+                state: 'ringing',
+                joinedAt: null,
+                leftAt: null,
+                ringUntil,
+                addedBy: members.has(userId) ? null : ctx.userId,
+              },
+            },
+          },
+        );
+      }
+      rung.push(userId);
+    }
+    if (!rung.length) return toCall((await t.calls.findOne({ _id: call._id })) ?? call);
+    const updated =
+      (await t.calls.findOneAndUpdate(
+        { _id: call._id },
+        { $set: { lastActivityAt: now } },
+        { returnDocument: 'after' },
+      )) ?? call;
+    this.emitCall(ctx.tenantId, updated, 'call:updated');
+    this.callLog.callChanged(updated);
+    const conversation = await t.conversations.findOne({ _id: call.conversationId });
+    // The ringing screen shows who is adding them (not who started the call).
+    const asAdder = { ...updated, startedBy: ctx.userId };
+    const ring = await this.ringDetails(ctx.tenantId, asAdder, conversation?.kind ?? 'group', rung);
+    const dto = toCall(updated);
+    for (const userId of rung)
+      this.realtime.toUser(ctx.tenantId, userId, 'call:ringing', {
+        call: dto,
+        callerId: ctx.userId,
+        conversationId: updated.conversationId,
+        media: updated.media,
+        expiresAt: ringUntil.toISOString(),
+        group: true,
+        kind: ring.kind,
+        quiet: ring.quiet.has(userId),
+        caller: ring.caller,
+      });
+    if (conversation)
+      void this.notifications
+        .pushCallRinging(ctx.tenantId, asAdder, conversation, rung, ringUntil, {
+          kind: ring.kind,
+          group: true,
+        })
+        .catch((e) => this.log.warn(`call push failed for ${callId}: ${String(e)}`));
+    return dto;
+  }
+
+  /**
+   * Mutes someone's microphone or takes them out of the call. For whoever started the call
+   * and conversation owners and moderators (the same people who can end it for everyone).
+   */
+  async moderate(
+    ctx: TenantContext,
+    callId: string,
+    userId: string,
+    action: CallModerationAction,
+  ): Promise<Call> {
+    const call = await this.load(ctx, callId);
+    this.requireJoined(call, ctx.userId);
+    if (userId === ctx.userId) throw new AppError('VALIDATION_FAILED', 'Use your own controls');
+    await this.assertCanModerate(ctx, call);
+    const target = call.participants.find((p) => p.userId === userId);
+    if (!target) throw notFound('Participant');
+    if (call.engine === 'jitsi')
+      throw new AppError('VALIDATION_FAILED', 'Use the Jitsi Meet controls for this call');
+    const lk = await this.requireSfu(ctx.tenantId);
+    if (action === 'mute') {
+      const tracks = await lk.participantTracks(call.room, userId).catch(() => []);
+      for (const tr of tracks)
+        if (tr.source === 'microphone' && !tr.muted)
+          await lk.mutePublishedTrack(call.room, userId, tr.sid);
+      return toCall(call);
+    }
+    await lk.removeParticipant(call.room, userId).catch(() => undefined);
+    const updated = await this.setState(ctx.tenantId, call, userId, 'left');
+    return toCall((await this.maybeFinish(ctx.tenantId, updated ?? call)) ?? updated ?? call);
+  }
+
+  private async assertCanModerate(ctx: TenantContext, call: CallDoc) {
+    if (call.startedBy === ctx.userId) return;
+    const { membership } = await this.conversations
+      .authorize(ctx, call.conversationId, 'conversation.read')
+      .catch(() => ({ membership: null }));
+    const isAdmin = ctx.role === 'owner' || ctx.role === 'admin';
+    if (membership?.role === 'owner' || membership?.role === 'moderator' || (isAdmin && membership))
+      return;
+    throw forbidden('Only the person who started the call or a moderator can do this');
+  }
+
   private async load(ctx: TenantContext, callId: string): Promise<CallDoc> {
     const call = await this.db.for(ctx.tenantId).calls.findOne({ _id: callId });
     if (!call) throw notFound('Call');
+    // People added to this call ("Add people") may use it without being in the conversation.
+    if (call.participants.some((p) => p.userId === ctx.userId && p.addedBy)) return call;
     // Same visibility as the conversation: non-members get 404, not 403.
     await this.conversations.authorize(ctx, call.conversationId, 'message.send').catch((e) => {
       if (e instanceof AppError && e.code === 'FORBIDDEN') throw notFound('Call');
@@ -1150,7 +1330,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       );
     }
     if (updated) {
-      this.realtime.toConversation(tenantId, call.conversationId, 'call:updated', toCall(updated));
+      this.emitCall(tenantId, updated, 'call:updated');
       this.callLog.callChanged(updated);
     }
     return updated;
@@ -1208,7 +1388,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       { returnDocument: 'after' },
     );
     if (!ended) return null; // another path finished it first
-    this.realtime.toConversation(tenantId, ended.conversationId, 'call:ended', toCall(ended));
+    this.emitCall(tenantId, ended, 'call:ended');
     this.callLog.callChanged(ended);
     this.notifyMissed(call, ended);
     if (ended.messageId) {
@@ -1334,6 +1514,8 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         room: call.room,
         roomJoin: true,
         canPublish: true,
+        // A voice call carries sound only: no camera or screen until it is switched to video.
+        canPublishSources: publishSourcesFor(call.media),
         canSubscribe: true,
         canPublishData: true,
         canUpdateOwnMetadata: true,

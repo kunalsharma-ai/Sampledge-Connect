@@ -1,4 +1,10 @@
-import type { ApiError } from '@sampledge/contracts';
+import { isPlanBlock, type ApiError } from '@sampledge/contracts';
+
+/**
+ * Fired on window when the server refuses something because of the person's plan
+ * (docs/entitlements.md); the upgrade prompt listens for it. `detail` is the ApiError.
+ */
+export const PLAN_BLOCK_EVENT = 'sampconnect:plan-block';
 import { API_URL } from './config';
 
 export class ApiFailure extends Error {
@@ -70,6 +76,8 @@ export async function apiRequest<T>(
     json = undefined;
   }
   if (!res.ok) {
+    if (json?.error && isPlanBlock(json.error.details) && typeof window !== 'undefined')
+      window.dispatchEvent(new CustomEvent(PLAN_BLOCK_EVENT, { detail: json.error }));
     throw new ApiFailure(
       res.status,
       json?.error ?? {
@@ -103,4 +111,36 @@ export async function postCaptionClip(path: string, clip: Blob, token?: string |
   } | null;
   if (!res.ok) throw new Error(json?.error?.message ?? `Captions failed (HTTP ${res.status})`);
   return json?.text ?? '';
+}
+
+/** PUT/POST a raw binary body (an image) and return the JSON answer, failing with ApiFailure. */
+export async function apiUpload<T>(
+  method: 'PUT' | 'POST',
+  path: string,
+  body: Blob,
+  token?: string | null,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(API_URL + path, {
+      method,
+      headers: {
+        'content-type': body.type || 'application/octet-stream',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body,
+    });
+  } catch {
+    throw new ApiFailure(0, {
+      code: 'UNAVAILABLE',
+      message: "Can't reach SampConnect. Check your connection.",
+    });
+  }
+  const json = (await res.json().catch(() => undefined)) as { error?: ApiError } | undefined;
+  if (!res.ok)
+    throw new ApiFailure(
+      res.status,
+      json?.error ?? { code: 'INTERNAL', message: `Upload failed (HTTP ${res.status})` },
+    );
+  return json as T;
 }

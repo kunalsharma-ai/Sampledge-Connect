@@ -1,21 +1,72 @@
-# Super admin console
+# SampConnect Console (super admin)
 
-The super admin console is where the people who run SampConnect see and manage every
-organization on the server: plans and billing, usage and health, suspensions and deletion,
-what each organization's people may do, every organization's activity (including password
-changes), reported Network content, platform integrations, platform admins and an audit log of
-what they did. Nothing here needs a server setting or a restart.
+The SampConnect Console is where **the SampConnect team** runs SampConnect: client workspaces,
+plans and billing, usage and health, suspensions and deletion, what each workspace's people may
+do, every workspace's activity (including password changes, never passwords), reported Network
+content, platform integrations, console admins and an audit log of what they did. Nothing here
+needs a server setting or a restart.
 
-- **Web:** the **Super admin** item in the left rail (only shown to platform admins).
-- **Mobile:** More → Workspace → **Super admin** (only shown to platform admins). The phone covers
-  the overview, organizations (plan, suspend, reactivate, delete, support view, force a new
-  password), activity, permissions, platform admins and the audit log. The plan catalog, online
-  payments, platform integrations, activity export and how long activity is kept are web only.
+## Its own address and its own sign-in
+
+- **Address:** `https://<your SampConnect address>/console`. It is never inside a workspace: the
+  old in-app "Super admin" page only forwards to `/console`.
+- **Console accounts only.** Console admins are accounts in a reserved space
+  (`sampconnect-console`), separate from every workspace and from SampConnect Network:
+  - a console account can't sign in to the app (`/login`), and a workspace account can't sign in
+    to the console;
+  - the console keeps its own session in the browser, so being signed in to a workspace and to the
+    console at the same time never mixes them up.
+- **Two-step verification is required.** At the first sign-in the console asks the person to
+  choose their own password (when they got a temporary one) and then to turn on two-step
+  verification. Until it is on, the server refuses every console action (403,
+  `details.reason: 'two_step_required'`).
+- Sign-in page: remember me, show/hide password, forgot password (emails a reset link to the
+  console account), recovery codes for a lost phone.
+
+## Two levels only
+
+1. **SampConnect Console** (your team) sells SampConnect and creates each client with
+   **Organizations → New client**: company details, the owner, an optional billing contact, the
+   plan, seats, billing interval and free trial. SampConnect creates the workspace, assigns the
+   plan and emails the owner a one-time "choose your password" link (valid 7 days; copy it from
+   the console when email isn't set up; "Send owner a new invitation" on the workspace page).
+2. **Client workspace:** the owner signs in, runs billing, branding, integrations and
+   administration (owner-only), and adds members.
+3. Members get their own sign-in and the features their role and the plan allow. Members never
+   create workspaces.
+
+**Who creates workspaces** (Organizations tab): self sign-up at `/register` is **closed by
+default on live servers** (`NODE_ENV=production`) and open in development. Turn it on or off
+there; when closed, `/register` explains that the SampConnect team sets workspaces up. Free
+personal SampConnect Network accounts (`/signup`) are not affected.
+
+## The first console admin
+
+Run once on the server (it can't be done from a browser, on purpose):
+
+```
+docker compose exec api node dist/platform/console-admin-cli.js --email you@company.com --name "Your Name"
+```
+
+It prints a one-time temporary password. Sign in at `/console`, choose your own password and turn
+on two-step verification. Add everyone else in **Users & access → Console admins** (name, email,
+role): they get an email to choose a password. Running the command again for an existing console
+account resets its password and two-step verification (for a lost phone).
+
+**Upgrading (migration 091):** every existing platform admin becomes a console account with the
+same email and the same password, which they must change at their first console sign-in, then
+turn on two-step verification. Their workspace accounts stay exactly as they were, without
+console access. `PLATFORM_ADMIN_EMAILS` still works as a bootstrap, but only for console
+accounts.
+
+## Mobile
+
+Phones open the console in the browser at `/console`; the phone app has no console screens.
 
 ## Roles
 
-Platform admins are work accounts (an organization + a person) stored in the `platform_admins`
-collection. Each has one role:
+Console admins are console accounts stored in the `platform_admins` collection. Each has one
+role:
 
 | Role                     | Can                                                                                         |
 | ------------------------ | ------------------------------------------------------------------------------------------- |
@@ -159,7 +210,12 @@ instead of queueing, and the risky ones carry an idempotent `clientActionId`.
 
 ## API
 
-All routes are under `/v1/platform` and need a platform role (`403` otherwise):
+All routes are under `/v1/platform` and need a console account with a role and two-step
+verification on (`403` otherwise). New in the console release: `POST clients` (New client),
+`POST orgs/:id/owner-invite`, `GET|PUT signup-policy`, `POST admins/console`; `GET me` also
+answers before two-step is on (`twoStepRequired: true`). Public: `GET /v1/auth/signup-options`.
+Sign-in: `POST /v1/auth/login` with `console: true`.
+
 `GET me`, `GET overview`, `GET health`, `GET|POST orgs`, `GET|PATCH orgs/:id`,
 `GET orgs/:id/support`, `POST orgs/:id/suspend`, `POST orgs/:id/reactivate`,
 `POST|DELETE orgs/:id/deletion`, `PUT orgs/:id/plan`, `GET|POST admins`,

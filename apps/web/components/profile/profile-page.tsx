@@ -1,227 +1,349 @@
 'use client';
-import { ProfileBadges, ProfileSectionsMain, ProfileSectionsSide } from './profile-sections-view';
 import * as React from 'react';
-import { motion } from 'motion/react';
+import {
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+} from 'motion/react';
 import {
   Ban,
+  BadgeCheck,
   Briefcase,
   Building2,
   Cake,
   CalendarDays,
+  Camera,
+  Check,
   Clock,
   Copy,
+  Expand,
+  Globe2,
+  Images,
+  LayoutGrid,
+  Link2,
   Lock,
   Mail,
   MapPin,
   MessageCircle,
   Pencil,
   Phone,
+  QrCode,
+  Share2,
   Sparkles,
+  Trophy,
+  User,
+  UserPlus,
+  Video,
 } from 'lucide-react';
 import {
   PROFILE_FIELD_LABELS,
   SOCIAL_LABELS,
   daysUntilBirthday,
   socialLink,
+  type CallMedia,
+  type ProfilePeopleKind,
+  type ProfileStats,
   type RichProfile,
+  type SocialNetwork,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, Skeleton, cn, useToast } from '@sampledge/ui';
+import { Button, Dialog, DialogContent, Skeleton, cn, useToast } from '@sampledge/ui';
 import { AchievementsTimeline } from '../celebrations/achievements';
 import { BirthdayPage } from '../celebrations/birthday-page';
 import { BirthdayBadge } from '../celebrations/effects';
+import { CountUp } from '../home/dashboard';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { ProfilePostsSection } from '@/components/posts/feed-screen';
 import { birthdayText } from '@/lib/profile';
+import {
+  ProfileBadges,
+  ProfileSectionsMain,
+  ProfileSectionsSide,
+  SectionCard,
+} from './profile-sections-view';
+import { ImageLightbox, ProfileCover } from './profile-cover';
+import { profileStrength, type StrengthTab } from './profile-strength';
 import { SocialIcon, socialTint } from './social-icon';
+import { NetworkBits, type NetworkInfo } from './profile-network';
 
-/** A soft gradient picked from the name, used when there is no cover photo. */
+export { bannerGradient } from './profile-cover';
 
 const DEGREE_LABEL = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
-export function bannerGradient(seed: string): string {
-  let h = 0;
-  for (const ch of seed) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
-  const palettes = [
-    ['#0f766e', '#22c55e', '#facc15'],
-    ['#4338ca', '#7c3aed', '#ec4899'],
-    ['#0369a1', '#06b6d4', '#a7f3d0'],
-    ['#9a3412', '#f97316', '#fde047'],
-    ['#be123c', '#f43f5e', '#fb923c'],
-    ['#1e3a8a', '#3b82f6', '#22d3ee'],
-    ['#14532d', '#16a34a', '#bef264'],
-    ['#581c87', '#a855f7', '#f0abfc'],
-  ];
-  const [a, b, c] = palettes[h % palettes.length]!;
-  return `radial-gradient(120% 140% at 10% 0%, ${c}cc 0%, transparent 45%), linear-gradient(120deg, ${a} 0%, ${b} 60%, ${c} 130%)`;
-}
 
-const fade = {
-  hidden: { opacity: 0, y: 12 },
-  show: (i: number) => ({ opacity: 1, y: 0, transition: { delay: 0.05 * i, duration: 0.35 } }),
+export type ProfileTab = 'overview' | 'posts' | 'links' | 'achievements' | 'qr';
+type Tab = ProfileTab;
+
+const rise = {
+  hidden: { opacity: 0, y: 16 },
+  show: (i: number) => ({
+    opacity: 1,
+    y: 0,
+    transition: { delay: 0.06 * i, duration: 0.45, ease: [0.22, 1, 0.36, 1] as const },
+  }),
 };
 
 /**
- * A person's profile, LinkedIn/Instagram style: cover photo, photo with mood, name, headline,
- * details, socials and bio. Parts the viewer may not see say who can see them.
+ * A person's profile: Instagram, LinkedIn, X, Facebook and WhatsApp in one. Full-width cover
+ * framed the way they chose (tap for the whole picture), a 3D photo with their status ring and
+ * mood, name, Connect ID, headline, counts, quick facts, social links, and actions (message,
+ * voice and video call, connect, follow, share). Below: Overview, Posts, Links and Achievements.
+ * Reused everywhere a profile opens (people, chats, Network, Scan Profile).
  */
 export function ProfilePage({
   profile,
   onEdit,
+  onEditCover,
   onMessage,
+  onCall,
+  onOpenStatus,
+  onShareProfile,
+  onOpenList,
   actions,
   onUnblock,
   compact,
+  scanProfile,
+  initialTab,
 }: {
   profile: RichProfile | null;
-  onEdit?: () => void;
+  /** Your own profile: your Scan Profile (QR code, studio, sharing, insights) as a tab. */
+  scanProfile?: React.ReactNode;
+  /** Open on this tab (e.g. 'qr' from a Share link). */
+  initialTab?: ProfileTab;
+  /** The counts open the followers / following / connections lists. */
+  onOpenList?: (kind: ProfilePeopleKind) => void;
+  onEdit?: (tab?: StrengthTab) => void;
+  /** Your own profile: change or reframe the cover right here. */
+  onEditCover?: () => void;
   onMessage?: () => void;
+  onCall?: (media: CallMedia) => void;
+  /** Open this person's statuses (the ring around the photo). */
+  onOpenStatus?: () => void;
+  /** Your own profile: open Scan Profile (QR code). */
+  onShareProfile?: () => void;
   /** Extra buttons beside Message (block and report in the personal space). */
   actions?: React.ReactNode;
   onUnblock?: () => void;
   /** Inside a dialog: no outer margin. */
   compact?: boolean;
 }) {
-  const { toast } = useToast();
-  const [celebrating, setCelebrating] = React.useState(false);
   if (!profile)
     return (
       <div className="flex flex-col gap-4 p-4" aria-busy>
-        <Skeleton className="h-44 w-full rounded-2xl" />
+        <Skeleton className="aspect-[3/1] w-full rounded-3xl" />
         <Skeleton className="h-6 w-48" />
         <Skeleton className="h-4 w-72" />
       </div>
     );
-  const p = profile;
+  return (
+    <NetworkBits userId={profile.userId} enabled={!!profile.handle && !profile.blockedByMe}>
+      {(net) => (
+        <ProfileBody
+          p={profile}
+          net={net}
+          onEdit={onEdit}
+          onEditCover={onEditCover}
+          onMessage={onMessage}
+          onCall={onCall}
+          onOpenStatus={onOpenStatus}
+          onShareProfile={onShareProfile}
+          onOpenList={onOpenList}
+          actions={actions}
+          onUnblock={onUnblock}
+          compact={compact}
+          scanProfile={scanProfile}
+          initialTab={initialTab}
+        />
+      )}
+    </NetworkBits>
+  );
+}
+
+function ProfileBody({
+  p,
+  net,
+  onEdit,
+  onEditCover,
+  onMessage,
+  onCall,
+  onOpenStatus,
+  onShareProfile,
+  onOpenList,
+  actions,
+  onUnblock,
+  compact,
+  scanProfile,
+  initialTab,
+}: {
+  p: RichProfile;
+  scanProfile?: React.ReactNode;
+  initialTab?: ProfileTab;
+  onOpenList?: (kind: ProfilePeopleKind) => void;
+  net: NetworkInfo | null;
+  onEdit?: (tab?: StrengthTab) => void;
+  onEditCover?: () => void;
+  onMessage?: () => void;
+  onCall?: (media: CallMedia) => void;
+  onOpenStatus?: () => void;
+  onShareProfile?: () => void;
+  actions?: React.ReactNode;
+  onUnblock?: () => void;
+  compact?: boolean;
+}) {
+  const { toast } = useToast();
+  const [celebrating, setCelebrating] = React.useState(false);
+  const [viewing, setViewing] = React.useState<'cover' | 'photo' | null>(null);
+  const qr = p.isSelf && !!scanProfile;
+  const [tab, setTab] = React.useState<Tab>(
+    initialTab === 'qr' && !qr ? 'overview' : (initialTab ?? 'overview'),
+  );
+  React.useEffect(() => {
+    if (initialTab) setTab(initialTab === 'qr' && !qr ? 'overview' : initialTab);
+  }, [initialTab, qr]);
+  const tabsRef = React.useRef<HTMLElement>(null);
+  const showQr = () => {
+    setTab('qr');
+    tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const banner = avatarUrl(p.bannerUrl);
   const photo = avatarUrl(p.avatarUrl);
   const days = p.birthday ? daysUntilBirthday(p.birthday) : null;
+  const first = p.displayName.split(' ')[0] ?? p.displayName;
   const copy = (v: string, what: string) =>
     void navigator.clipboard
       ?.writeText(v)
       .then(() => toast({ title: `${what} copied`, tone: 'success' }))
       .catch(() => undefined);
+  const canTalk = !p.isSelf && !p.blockedByMe && (!p.handle || p.isConnection);
+  const statuses = net?.statuses ?? [];
+  const showPosts = !!p.handle && !p.blockedByMe && !p.limited;
+  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
+    { id: 'overview', label: 'Overview', icon: <User /> },
+    ...(showPosts ? [{ id: 'posts' as const, label: 'Posts', icon: <LayoutGrid /> }] : []),
+    { id: 'links', label: 'Contact & links', icon: <Link2 /> },
+    { id: 'achievements', label: 'Achievements', icon: <Trophy /> },
+    ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
+  ];
 
-  const details: { icon: React.ReactNode; label: string; value: React.ReactNode }[] = [];
+  const facts: { icon: React.ReactNode; text: React.ReactNode; key: string }[] = [];
   if (p.title || p.department)
-    details.push({
+    facts.push({
+      key: 'role',
       icon: <Briefcase />,
-      label: 'Role',
-      value: [p.title, p.department].filter(Boolean).join(' · '),
+      text: [p.title, p.department].filter(Boolean).join(' · '),
     });
-  if (p.organizationName)
-    details.push({ icon: <Building2 />, label: 'Organization', value: p.organizationName });
-  if (p.location) details.push({ icon: <MapPin />, label: 'Location', value: p.location });
-  if (p.birthday)
-    details.push({
-      icon: <Cake />,
-      label: 'Birthday',
-      value: (
-        <span>
-          {birthdayText(p.birthday)}
-          {days === 0 ? (
-            <span className="ml-2 rounded-full bg-accent-2/20 px-2 py-0.5 text-meta font-semibold text-accent-2">
-              🎉 Today!
-            </span>
-          ) : days !== null && days <= 7 ? (
-            <span className="ml-2 text-meta text-text-muted">in {days} days</span>
-          ) : null}
-        </span>
+  if (p.organizationName) facts.push({ key: 'org', icon: <Building2 />, text: p.organizationName });
+  if (p.location) facts.push({ key: 'loc', icon: <MapPin />, text: p.location });
+  if (p.sections?.websites[0] && !p.hidden.includes('websites')) {
+    const w = p.sections.websites[0];
+    facts.push({
+      key: 'web',
+      icon: <Globe2 />,
+      text: (
+        <a
+          href={w.url}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          className="text-accent hover:underline"
+        >
+          {w.label || host(w.url)}
+        </a>
       ),
     });
-  if (p.timeZone)
-    details.push({
-      icon: <Clock />,
-      label: 'Local time',
-      value: `${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: p.timeZone })} · ${p.timeZone.replace(/_/g, ' ')}`,
+  }
+  if (p.birthday)
+    facts.push({
+      key: 'bday',
+      icon: <Cake />,
+      text: (
+        <>
+          {birthdayText(p.birthday)}
+          {days === 0 ? ' 🎉' : days !== null && days <= 7 ? ` · in ${days} days` : ''}
+        </>
+      ),
     });
   if (p.joinedAt)
-    details.push({
+    facts.push({
+      key: 'joined',
       icon: <CalendarDays />,
-      label: 'Joined',
-      value: new Date(p.joinedAt).toLocaleDateString(undefined, {
-        month: 'long',
-        year: 'numeric',
-      }),
+      text: `Joined ${new Date(p.joinedAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`,
     });
-
-  const hiddenNote = (f: keyof typeof PROFILE_FIELD_LABELS) =>
-    p.hidden.includes(f) && !p.limited ? (
-      <p className="flex items-center gap-1.5 text-meta text-text-subtle">
-        <Lock className="size-3.5" aria-hidden /> {PROFILE_FIELD_LABELS[f].label} hidden by{' '}
-        {p.displayName.split(' ')[0]}
-      </p>
-    ) : null;
 
   return (
     <article
-      className={cn('mx-auto w-full max-w-4xl', compact ? '' : 'p-4 sm:p-6')}
+      className={cn('relative mx-auto w-full max-w-5xl', compact ? '' : 'p-3 sm:p-6')}
       data-testid="profile-page"
       aria-label={`${p.displayName}'s profile`}
     >
+      {/* Soft colour wash behind everything, from the cover's palette. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] opacity-30 blur-3xl"
+        style={{
+          background: `radial-gradient(60% 60% at 30% 10%, var(--sc-color-accent) 0%, transparent 70%), radial-gradient(50% 50% at 80% 0%, var(--sc-color-accent-2, #f5b700) 0%, transparent 70%)`,
+        }}
+      />
       <motion.div
-        initial={{ opacity: 0, scale: 0.98 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.4 }}
-        className="relative overflow-hidden rounded-3xl border border-border bg-surface shadow-lg"
+        initial={{ opacity: 0, y: 18, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+        className="relative overflow-hidden rounded-[28px] border border-border bg-surface shadow-xl"
+        data-testid="profile-hero"
       >
-        {/* Cover */}
-        <div
-          className="relative h-40 sm:h-56"
-          style={banner ? undefined : { background: bannerGradient(p.displayName + p.userId) }}
-          data-testid="profile-banner"
+        <ProfileCover
+          url={banner}
+          framing={p.bannerFraming}
+          seed={p.displayName + p.userId}
+          rounded={false}
+          onOpen={banner ? () => setViewing('cover') : undefined}
         >
-          {banner ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={banner} alt="" className="absolute inset-0 size-full object-cover" />
-          ) : (
-            <>
-              <motion.div
-                aria-hidden
-                className="absolute -left-10 top-6 size-40 rounded-full bg-white/15 blur-2xl"
-                animate={{ x: [0, 40, 0], y: [0, 10, 0] }}
-                transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
-              />
-              <motion.div
-                aria-hidden
-                className="absolute right-10 top-2 size-28 rounded-full bg-white/20 blur-xl"
-                animate={{ x: [0, -30, 0], y: [0, 20, 0] }}
-                transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
-              />
-            </>
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
-        </div>
+          <div className="absolute right-3 top-3 flex gap-2">
+            {banner ? (
+              <button
+                type="button"
+                onClick={() => setViewing('cover')}
+                className="flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-meta font-medium text-white backdrop-blur transition hover:bg-black/60"
+                data-testid="cover-view"
+              >
+                <Expand className="size-3.5" aria-hidden /> View cover
+              </button>
+            ) : null}
+            {p.isSelf && onEditCover ? (
+              <button
+                type="button"
+                onClick={onEditCover}
+                className="flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-meta font-medium text-white backdrop-blur transition hover:bg-black/60"
+                data-testid="cover-edit"
+              >
+                <Camera className="size-3.5" aria-hidden /> {banner ? 'Edit cover' : 'Add cover'}
+              </button>
+            ) : null}
+          </div>
+        </ProfileCover>
 
-        {/* Photo, name and actions */}
-        <div className="relative px-5 pb-5 sm:px-8">
-          <div className="-mt-14 flex flex-wrap items-end justify-between gap-3 sm:-mt-16">
-            <div className="relative">
-              <div className="rounded-full bg-gradient-to-tr from-accent via-accent-2 to-accent p-1 shadow-lg">
-                <div className="rounded-full bg-surface p-1">
-                  <Avatar
-                    name={p.displayName}
-                    src={photo}
-                    size="lg"
-                    className="[&>span:first-child]:size-24 [&>span:first-child]:text-h1 sm:[&>span:first-child]:size-28"
-                  />
-                </div>
-              </div>
-              {p.mood ? (
-                <motion.span
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  transition={{ type: 'spring', stiffness: 300, damping: 14, delay: 0.2 }}
-                  className="absolute -bottom-1 -right-1 flex size-10 items-center justify-center rounded-full border-2 border-surface bg-surface-raised text-[22px] shadow-md"
-                  title={p.mood.text ?? 'Mood'}
-                  data-testid="profile-mood"
-                >
-                  {p.mood.emoji}
-                </motion.span>
-              ) : null}
-              {days === 0 ? (
-                <BirthdayBadge className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap" />
-              ) : null}
-            </div>
-            <div className="flex gap-2 pb-1">
+        <div className="relative px-4 pb-5 sm:px-8">
+          <div className="-mt-16 flex flex-wrap items-end justify-between gap-3 sm:-mt-20">
+            <TiltPhoto
+              name={p.displayName}
+              src={photo}
+              ring={
+                statuses.length ? (statuses.some((s) => !s.viewedByMe) ? 'unseen' : 'seen') : 'none'
+              }
+              mood={p.mood}
+              onClick={
+                statuses.length && onOpenStatus
+                  ? onOpenStatus
+                  : photo
+                    ? () => setViewing('photo')
+                    : undefined
+              }
+              clickLabel={
+                statuses.length && onOpenStatus ? `View ${first}’s status` : 'View profile photo'
+              }
+              birthday={days === 0}
+            />
+            <div className="flex flex-wrap items-center gap-2 pb-1">
               {days === 0 && !p.isSelf ? (
                 <Button
                   onClick={() => setCelebrating(true)}
@@ -231,33 +353,83 @@ export function ProfilePage({
                   🎉 Celebrate
                 </Button>
               ) : null}
-              {onMessage && !p.isSelf && !p.blockedByMe && (!p.handle || p.isConnection) ? (
-                <Button onClick={onMessage}>
+              {onMessage && canTalk ? (
+                <Button onClick={onMessage} className="shadow-md" data-testid="profile-message">
                   <MessageCircle /> Message
                 </Button>
               ) : null}
+              {onCall && canTalk ? (
+                <>
+                  <Button
+                    size="icon"
+                    variant="secondary"
+                    aria-label={`Voice call ${first}`}
+                    title="Voice call"
+                    onClick={() => onCall('audio')}
+                    data-testid="profile-voice-call"
+                  >
+                    <Phone />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="secondary"
+                    aria-label={`Video call ${first}`}
+                    title="Video call"
+                    onClick={() => onCall('video')}
+                    data-testid="profile-video-call"
+                  >
+                    <Video />
+                  </Button>
+                </>
+              ) : null}
+              {net?.actions}
               {onEdit && p.isSelf ? (
-                <Button variant="secondary" onClick={onEdit} data-testid="profile-edit">
+                <Button variant="secondary" onClick={() => onEdit()} data-testid="profile-edit">
                   <Pencil /> Edit profile
+                </Button>
+              ) : null}
+              {p.isSelf && (qr || onShareProfile) ? (
+                <Button
+                  variant="secondary"
+                  onClick={qr ? showQr : onShareProfile}
+                  data-testid="profile-share-qr"
+                >
+                  <QrCode /> Share profile
+                </Button>
+              ) : !p.isSelf && p.handle && !p.limited ? (
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  aria-label="Copy profile link"
+                  title="Copy profile link"
+                  onClick={() => copy(`${window.location.origin}/n/${p.handle}`, 'Profile link')}
+                >
+                  <Share2 />
                 </Button>
               ) : null}
               {actions}
             </div>
           </div>
 
-          <motion.div variants={fade} initial="hidden" animate="show" custom={1} className="mt-3">
-            <h2 className="flex flex-wrap items-center gap-2 text-h1 text-text">
+          <motion.div variants={rise} initial="hidden" animate="show" custom={1} className="mt-3">
+            <h2 className="flex flex-wrap items-center gap-2 font-display text-[28px] font-bold leading-tight tracking-tight text-text sm:text-[34px]">
               {p.displayName}
+              {p.isConnection && !p.isSelf ? (
+                <BadgeCheck className="size-6 text-accent" aria-label="Connected" />
+              ) : null}
               {p.mood ? (
-                <span className="rounded-full bg-surface-raised px-2.5 py-0.5 text-label font-normal text-text-muted">
+                <span
+                  className="rounded-full border border-border bg-surface-raised px-3 py-1 text-label font-normal text-text-muted"
+                  data-testid="profile-mood-chip"
+                >
                   {p.mood.emoji} {p.mood.text ?? ''}
                 </span>
               ) : null}
             </h2>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-label font-normal text-text-muted">
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-label font-normal text-text-muted">
               {p.handle ? (
                 <button
-                  className="hover:text-text"
+                  className="font-medium text-text hover:text-accent"
                   onClick={() => copy(`@${p.handle}`, 'Connect ID')}
                   title="Copy Connect ID"
                 >
@@ -277,14 +449,61 @@ export function ProfilePage({
                   ) : null}
                 </span>
               ) : null}
+              {net?.followsYou ? (
+                <span className="rounded-full bg-surface-raised px-2 py-0.5 text-meta">
+                  Follows you
+                </span>
+              ) : null}
               <ProfileBadges p={p} />
             </p>
             {p.headline ? (
-              <p className="mt-2 text-body text-text" data-testid="profile-headline">
+              <p
+                className="mt-2 max-w-3xl text-body font-medium text-text"
+                data-testid="profile-headline"
+              >
                 {p.headline}
               </p>
             ) : null}
+            {p.bio && !p.limited ? <BioText text={p.bio} /> : null}
           </motion.div>
+
+          {facts.length && !p.limited ? (
+            <motion.ul
+              variants={rise}
+              initial="hidden"
+              animate="show"
+              custom={2}
+              className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-label font-normal text-text-muted"
+              data-testid="profile-facts"
+            >
+              {facts.map((f) => (
+                <li
+                  key={f.key}
+                  className="flex items-center gap-1.5 [&>svg]:size-4 [&>svg]:text-text-subtle"
+                >
+                  {f.icon}
+                  {f.text}
+                </li>
+              ))}
+            </motion.ul>
+          ) : null}
+
+          {!p.limited ? (
+            <motion.div variants={rise} initial="hidden" animate="show" custom={3}>
+              <StatsRow
+                p={p}
+                stats={p.stats ?? null}
+                onOpen={(k) => (k === 'posts' ? setTab('posts') : onOpenList?.(k))}
+                canOpen={!!onOpenList}
+              />
+            </motion.div>
+          ) : null}
+
+          {p.socials.length && !p.limited ? (
+            <motion.div variants={rise} initial="hidden" animate="show" custom={4} className="mt-4">
+              <SocialStrip p={p} />
+            </motion.div>
+          ) : null}
 
           {p.blockedByMe ? (
             <div
@@ -307,197 +526,137 @@ export function ProfilePage({
             </div>
           ) : p.limited ? (
             <div className="mt-5 flex items-center gap-3 rounded-2xl border border-border bg-surface-sunken p-4">
-              <Lock className="size-5 text-text-muted" aria-hidden />
+              <span className="grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-slate-500 to-slate-700 text-white">
+                <Lock className="size-5" aria-hidden />
+              </span>
               <div>
                 <p className="text-label text-text">
                   {p.privateAccount ? 'This account is private' : 'This profile is private'}
                 </p>
                 <p className="text-meta text-text-muted">
                   {p.privateAccount
-                    ? `Follow ${p.displayName.split(' ')[0]} to see their profile, statuses and posts.`
-                    : `${p.displayName.split(' ')[0]} shares their full profile only with some people.`}
+                    ? `Follow ${first} to see their profile, statuses and posts.`
+                    : `${first} shares their full profile only with some people.`}
                 </p>
               </div>
             </div>
           ) : null}
         </div>
+
+        {!p.limited ? (
+          <nav
+            ref={tabsRef}
+            className="relative flex scroll-mt-4 gap-1 overflow-x-auto border-t border-border px-3 sm:px-6"
+            role="tablist"
+            aria-label="Profile sections"
+          >
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  'relative flex shrink-0 items-center gap-2 px-4 py-3.5 text-label transition-colors [&>svg]:size-4',
+                  tab === t.id ? 'text-text' : 'text-text-muted hover:text-text',
+                )}
+                data-testid={`profile-tab-${t.id}`}
+              >
+                {t.icon}
+                {t.label}
+                {tab === t.id ? (
+                  <motion.span
+                    layoutId={`profile-tab-${p.userId}`}
+                    className="absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-gradient-to-r from-accent to-accent-2"
+                  />
+                ) : null}
+              </button>
+            ))}
+          </nav>
+        ) : null}
       </motion.div>
 
+      {p.isSelf && onEdit && tab !== 'qr' ? <StrengthCard p={p} onEdit={onEdit} /> : null}
+
       {!p.limited ? (
-        <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_320px]">
-          <div className="flex flex-col gap-4">
-            <motion.section
-              variants={fade}
-              initial="hidden"
-              animate="show"
-              custom={2}
-              className="rounded-3xl border border-border bg-surface p-5"
-            >
-              <h3 className="flex items-center gap-2 text-h3 text-text">
-                <Sparkles className="size-4 text-accent-2" aria-hidden /> About
-              </h3>
-              {p.bio ? (
-                <p
-                  className="mt-2 whitespace-pre-wrap text-body text-text"
-                  data-testid="profile-bio"
-                >
-                  {p.bio}
-                </p>
-              ) : (
-                <p className="mt-2 text-label font-normal text-text-subtle">
-                  {p.isSelf ? 'Add a bio so people know what you do.' : 'No bio yet.'}
-                </p>
-              )}
-              {hiddenNote('about')}
-            </motion.section>
-
-            {details.length ? (
-              <motion.section
-                variants={fade}
-                initial="hidden"
-                animate="show"
-                custom={3}
-                className="grid gap-3 rounded-3xl border border-border bg-surface p-5 sm:grid-cols-2"
-              >
-                {details.map((d) => (
-                  <div key={d.label} className="flex items-start gap-3">
-                    <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent [&>svg]:size-4">
-                      {d.icon}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-meta text-text-muted">{d.label}</p>
-                      <p className="truncate text-label text-text">{d.value}</p>
-                    </div>
-                  </div>
-                ))}
-              </motion.section>
-            ) : null}
-            {hiddenNote('birthday')}
-            {hiddenNote('location')}
-            <ProfileSectionsMain p={p} />
-            <motion.div
-              variants={fade}
-              initial="hidden"
-              animate="show"
-              custom={4}
-              className="rounded-3xl border border-border bg-surface p-5"
-            >
-              <AchievementsTimeline userId={p.userId} compact />
-            </motion.div>
-          </div>
-
-          <div className="flex flex-col gap-4">
-            <motion.section
-              variants={fade}
-              initial="hidden"
-              animate="show"
-              custom={3}
-              className="rounded-3xl border border-border bg-surface p-5"
-            >
-              <h3 className="text-h3 text-text">Contact</h3>
-              <div className="mt-3 flex flex-col gap-2">
-                {p.email ? (
-                  <a
-                    href={`mailto:${p.email}`}
-                    className="flex items-center gap-2 truncate text-label font-normal text-text hover:text-accent"
-                  >
-                    <Mail className="size-4 shrink-0 text-text-muted" aria-hidden /> {p.email}
-                  </a>
-                ) : null}
-                {p.phone ? (
-                  <a
-                    href={`tel:${p.phone}`}
-                    className="flex items-center gap-2 text-label font-normal text-text hover:text-accent"
-                  >
-                    <Phone className="size-4 shrink-0 text-text-muted" aria-hidden /> {p.phone}
-                  </a>
-                ) : null}
-                {!p.email && !p.phone ? (
-                  <p className="text-meta text-text-subtle">
-                    {p.hidden.includes('contact') ? (
-                      <>
-                        <Lock className="mr-1 inline size-3.5" aria-hidden />
-                        Contact details are private
-                      </>
-                    ) : (
-                      'No contact details yet.'
-                    )}
-                  </p>
-                ) : null}
-              </div>
-            </motion.section>
-
-            <motion.section
-              variants={fade}
-              initial="hidden"
-              animate="show"
-              custom={4}
-              className="rounded-3xl border border-border bg-surface p-5"
-              data-testid="profile-socials"
-            >
-              <h3 className="text-h3 text-text">Social</h3>
-              {p.socials.length ? (
-                <ul className="mt-3 flex flex-col gap-2">
-                  {p.socials.map((s) => {
-                    const href = socialLink(s.network, s.value);
-                    const inner = (
-                      <>
-                        <span
-                          className="flex size-9 shrink-0 items-center justify-center rounded-xl"
-                          style={{ background: socialTint(s.network) }}
-                        >
-                          <SocialIcon network={s.network} className="size-[18px]" />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-meta text-text-muted">
-                            {SOCIAL_LABELS[s.network].label}
-                          </span>
-                          <span className="block truncate text-label text-text">{s.value}</span>
-                        </span>
-                      </>
-                    );
-                    return (
-                      <li key={s.network}>
-                        {href ? (
-                          <a
-                            href={href}
-                            target="_blank"
-                            rel="noopener noreferrer nofollow"
-                            className="flex items-center gap-3 rounded-xl p-1 transition hover:bg-surface-raised"
-                          >
-                            {inner}
-                          </a>
-                        ) : (
-                          <div className="flex items-center gap-3 p-1">{inner}</div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="mt-2 text-meta text-text-subtle">
-                  {p.hidden.includes('socials') ? (
-                    <>
-                      <Lock className="mr-1 inline size-3.5" aria-hidden />
-                      Social accounts are private
-                    </>
-                  ) : p.isSelf ? (
-                    'Add Instagram, LinkedIn, GitHub and more.'
-                  ) : (
-                    'No social accounts added.'
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={tab}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.25 }}
+            className="mt-4"
+          >
+            {tab === 'overview' ? (
+              <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_330px]">
+                <div className="flex min-w-0 flex-col gap-4">
+                  {p.bio ? null : (
+                    <SectionCard
+                      title="About"
+                      icon={<Sparkles />}
+                      tone="featured"
+                      testId="profile-about"
+                    >
+                      <p className="text-label font-normal text-text-subtle">
+                        {p.hidden.includes('about')
+                          ? `${first} keeps this private.`
+                          : p.isSelf
+                            ? 'Add a bio so people know what you do.'
+                            : 'No bio yet.'}
+                      </p>
+                    </SectionCard>
                   )}
-                </p>
-              )}
-            </motion.section>
-            <ProfileSectionsSide p={p} />
-          </div>
-        </div>
+                  <ProfileSectionsMain p={p} />
+                </div>
+                <div className="flex min-w-0 flex-col gap-4">
+                  <ContactCard p={p} />
+                  <ProfileSectionsSide p={p} />
+                  {p.timeZone ? (
+                    <SectionCard title="Local time" icon={<Clock />} tone="personal">
+                      <p className="font-display text-h2 tabular-nums text-text">
+                        {new Date().toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          timeZone: p.timeZone,
+                        })}
+                      </p>
+                      <p className="text-meta text-text-muted">{p.timeZone.replace(/_/g, ' ')}</p>
+                    </SectionCard>
+                  ) : null}
+                </div>
+              </div>
+            ) : tab === 'posts' ? (
+              <ProfilePostsSection userId={p.userId} />
+            ) : tab === 'qr' && qr ? (
+              <div data-testid="profile-scan-profile">{scanProfile}</div>
+            ) : tab === 'links' ? (
+              <div className="grid gap-4 lg:grid-cols-2">
+                <SocialCard p={p} />
+                <div className="flex flex-col gap-4">
+                  <ContactCard p={p} />
+                </div>
+              </div>
+            ) : (
+              <SectionCard title="Achievements" icon={<Trophy />} tone="award">
+                <AchievementsTimeline userId={p.userId} compact />
+              </SectionCard>
+            )}
+          </motion.div>
+        </AnimatePresence>
       ) : null}
-      {p.handle && !p.blockedByMe && !p.limited ? (
-        <div className={cn('mt-4', compact ? '' : 'mx-auto w-full max-w-4xl px-4 pb-6')}>
-          <ProfilePostsSection userId={p.userId} />
-        </div>
-      ) : null}
+
+      <ImageLightbox
+        src={viewing === 'cover' ? banner : viewing === 'photo' ? photo : null}
+        title={
+          viewing === 'cover'
+            ? `${p.displayName}’s cover photo`
+            : `${p.displayName}’s profile photo`
+        }
+        round={viewing === 'photo'}
+        open={!!viewing}
+        onOpenChange={(o) => !o && setViewing(null)}
+      />
       {days === 0 && !p.isSelf ? (
         <Dialog open={celebrating} onOpenChange={setCelebrating}>
           <DialogContent
@@ -511,5 +670,460 @@ export function ProfilePage({
         </Dialog>
       ) : null}
     </article>
+  );
+}
+
+const host = (u: string) => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '');
+  } catch {
+    return u;
+  }
+};
+
+/** Bio under the name, Instagram style: three lines, then "more". */
+function BioText({ text }: { text: string }) {
+  const [open, setOpen] = React.useState(false);
+  const long = text.length > 220 || text.split('\n').length > 3;
+  return (
+    <div className="mt-2 max-w-3xl">
+      <p
+        className={cn(
+          'whitespace-pre-wrap text-label font-normal text-text',
+          !open && long && 'line-clamp-3',
+        )}
+        data-testid="profile-bio"
+      >
+        {text}
+      </p>
+      {long ? (
+        <button
+          className="text-label text-text-muted hover:text-text"
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? 'less' : '…more'}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The profile photo as a 3D card: tilts toward the pointer, an animated gradient ring (status
+ * colours when they have a status), mood badge that bobs, and the birthday badge on the day.
+ */
+function TiltPhoto({
+  name,
+  src,
+  ring,
+  mood,
+  onClick,
+  clickLabel,
+  birthday,
+}: {
+  name: string;
+  src: string | null;
+  ring: 'unseen' | 'seen' | 'none';
+  mood: RichProfile['mood'];
+  onClick?: () => void;
+  clickLabel: string;
+  birthday: boolean;
+}) {
+  const reduce = useReducedMotion();
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const rx = useSpring(useTransform(my, [-0.5, 0.5], [14, -14]), { stiffness: 200, damping: 18 });
+  const ry = useSpring(useTransform(mx, [-0.5, 0.5], [-14, 14]), { stiffness: 200, damping: 18 });
+  const initials = name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <div className="relative" style={{ perspective: 800 }}>
+      <motion.div
+        style={reduce ? undefined : { rotateX: rx, rotateY: ry, transformStyle: 'preserve-3d' }}
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          mx.set((e.clientX - r.left) / r.width - 0.5);
+          my.set((e.clientY - r.top) / r.height - 0.5);
+        }}
+        onPointerLeave={() => {
+          mx.set(0);
+          my.set(0);
+        }}
+        initial={{ scale: 0.6, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 220, damping: 18, delay: 0.15 }}
+        className="relative"
+      >
+        <span
+          aria-hidden
+          className={cn(
+            'absolute -inset-[5px] rounded-full',
+            ring === 'none' ? 'opacity-90' : '',
+            !reduce && ring !== 'seen' && 'motion-safe:animate-[spin_7s_linear_infinite]',
+          )}
+          style={{
+            background:
+              ring === 'seen'
+                ? 'conic-gradient(#9ca3af, #d1d5db, #9ca3af)'
+                : ring === 'unseen'
+                  ? 'conic-gradient(from 0deg, #f9ce34, #ee2a7b, #6228d7, #22c55e, #f9ce34)'
+                  : 'conic-gradient(from 0deg, var(--sc-color-accent), var(--sc-color-accent-2, #f5b700), #ec4899, var(--sc-color-accent))',
+            boxShadow:
+              ring === 'unseen' ? '0 0 28px rgba(238,42,123,.45)' : '0 12px 40px rgba(0,0,0,.25)',
+          }}
+        />
+        <Tag
+          {...(Tag === 'button'
+            ? { type: 'button' as const, onClick, 'aria-label': clickLabel }
+            : {})}
+          className="relative block rounded-full bg-surface p-[5px]"
+          data-ring={ring}
+          data-testid="profile-photo"
+        >
+          {src ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={src}
+              alt={name}
+              className="size-28 rounded-full object-cover sm:size-36"
+              style={{ transform: 'translateZ(30px)' }}
+            />
+          ) : (
+            <span
+              className="grid size-28 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-2 font-display text-[40px] font-bold text-white sm:size-36 sm:text-[48px]"
+              style={{ transform: 'translateZ(30px)' }}
+            >
+              {initials}
+            </span>
+          )}
+        </Tag>
+        {mood ? (
+          <motion.span
+            initial={{ scale: 0 }}
+            animate={reduce ? { scale: 1 } : { scale: 1, y: [0, -4, 0] }}
+            transition={{
+              scale: { type: 'spring', stiffness: 300, damping: 14, delay: 0.4 },
+              y: { duration: 2.4, repeat: Infinity, ease: 'easeInOut' },
+            }}
+            className="absolute -bottom-1 -right-1 flex size-11 items-center justify-center rounded-full border-[3px] border-surface bg-surface-raised text-[24px] shadow-lg"
+            title={mood.text ?? 'Mood'}
+            data-testid="profile-mood"
+          >
+            {mood.emoji}
+          </motion.span>
+        ) : null}
+      </motion.div>
+      {birthday ? (
+        <BirthdayBadge className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap" />
+      ) : null}
+    </div>
+  );
+}
+
+/** Counts (Network: posts, followers, following, connections; work: experience at a glance). */
+function StatsRow({
+  p,
+  stats,
+  onOpen,
+  canOpen,
+}: {
+  p: RichProfile;
+  stats: ProfileStats | null;
+  onOpen: (k: 'posts' | ProfilePeopleKind) => void;
+  canOpen: boolean;
+}) {
+  const s = p.sections;
+  const years = React.useMemo(() => {
+    if (!s?.experience.length) return 0;
+    const start = Math.min(...s.experience.map((e) => e.start.year));
+    return Math.max(0, new Date().getFullYear() - start);
+  }, [s]);
+  const items: { label: string; value: number; key: string }[] = stats
+    ? [
+        { key: 'posts', label: 'Posts', value: stats.posts },
+        { key: 'followers', label: 'Followers', value: stats.followers },
+        { key: 'following', label: 'Following', value: stats.following },
+        { key: 'connections', label: 'Connections', value: stats.connections },
+      ]
+    : [
+        { key: 'years', label: 'Years of experience', value: years },
+        { key: 'skills', label: 'Skills', value: s?.skills.length ?? 0 },
+        { key: 'certs', label: 'Certifications', value: s?.certifications.length ?? 0 },
+        { key: 'langs', label: 'Languages', value: s?.languages.length ?? 0 },
+      ];
+  return (
+    <div className="mt-4 grid grid-cols-4 gap-2 sm:max-w-2xl" data-testid="profile-stats">
+      {items.map((i, n) => {
+        const opens = !!stats && (i.key === 'posts' || canOpen);
+        return (
+          <motion.button
+            type="button"
+            disabled={!opens}
+            onClick={() => opens && onOpen(i.key as 'posts' | ProfilePeopleKind)}
+            aria-label={opens ? `${i.value} ${i.label}, open the list` : undefined}
+            key={i.key}
+            initial={{ opacity: 0, y: 10, rotateX: -40 }}
+            animate={{ opacity: 1, y: 0, rotateX: 0 }}
+            transition={{ delay: 0.25 + n * 0.07, type: 'spring', stiffness: 200, damping: 18 }}
+            whileHover={{ y: -3 }}
+            className="rounded-2xl border border-border bg-gradient-to-b from-surface-raised to-surface px-2 py-2.5 text-center shadow-sm transition enabled:hover:border-accent enabled:hover:shadow-md disabled:cursor-default"
+            data-testid={`profile-stat-${i.key}`}
+          >
+            <span className="block font-display text-h2 font-bold text-text">
+              <CountUp value={i.value} />
+            </span>
+            <span className="block truncate text-[11px] font-medium uppercase tracking-wide text-text-muted">
+              {i.label}
+            </span>
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Round brand-coloured buttons for each social account (one tap opens it). */
+function SocialStrip({ p }: { p: RichProfile }) {
+  return (
+    <ul
+      className="flex flex-wrap gap-2"
+      data-testid="profile-social-strip"
+      aria-label="Social accounts"
+    >
+      {p.socials.map((s, i) => {
+        const href = socialLink(s.network, s.value);
+        const label = `${SOCIAL_LABELS[s.network].label}: ${s.value}`;
+        const icon = (
+          <motion.span
+            initial={{ opacity: 0, scale: 0.4, rotate: -20 }}
+            animate={{ opacity: 1, scale: 1, rotate: 0 }}
+            transition={{ delay: 0.35 + i * 0.05, type: 'spring', stiffness: 320, damping: 16 }}
+            whileHover={{ y: -4, scale: 1.08 }}
+            className="flex size-11 items-center justify-center rounded-2xl border border-border shadow-sm"
+            style={{ background: socialTint(s.network) }}
+          >
+            <SocialIcon network={s.network} className="size-5" />
+          </motion.span>
+        );
+        return (
+          <li key={s.network}>
+            {href ? (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                aria-label={label}
+                title={label}
+              >
+                {icon}
+              </a>
+            ) : (
+              <span title={label} aria-label={label}>
+                {icon}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ContactCard({ p }: { p: RichProfile }) {
+  const rows = [
+    p.email ? { icon: <Mail />, label: 'Email', value: p.email, href: `mailto:${p.email}` } : null,
+    p.phone ? { icon: <Phone />, label: 'Phone', value: p.phone, href: `tel:${p.phone}` } : null,
+  ].filter(Boolean) as { icon: React.ReactNode; label: string; value: string; href: string }[];
+  return (
+    <SectionCard title="Contact" icon={<Mail />} tone="links" testId="profile-contact">
+      {rows.length ? (
+        <ul className="flex flex-col gap-2">
+          {rows.map((r) => (
+            <li key={r.label}>
+              <a
+                href={r.href}
+                className="flex items-center gap-3 rounded-xl p-1.5 transition hover:bg-surface-raised"
+              >
+                <span className="grid size-9 place-items-center rounded-xl bg-accent-soft text-accent [&>svg]:size-4">
+                  {r.icon}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-meta text-text-muted">{r.label}</span>
+                  <span className="block truncate text-label text-text">{r.value}</span>
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-meta text-text-subtle">
+          {p.hidden.includes('contact') ? (
+            <>
+              <Lock className="mr-1 inline size-3.5" aria-hidden />
+              {PROFILE_FIELD_LABELS.contact.label} are private
+            </>
+          ) : (
+            'No contact details yet.'
+          )}
+        </p>
+      )}
+    </SectionCard>
+  );
+}
+
+/** Every social account as a big tile (the Links tab). */
+function SocialCard({ p }: { p: RichProfile }) {
+  return (
+    <SectionCard title="Social accounts" icon={<Images />} tone="featured" testId="profile-socials">
+      {p.socials.length ? (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {p.socials.map((s) => {
+            const href = socialLink(s.network, s.value);
+            const inner = (
+              <>
+                <span
+                  className="flex size-10 shrink-0 items-center justify-center rounded-xl"
+                  style={{ background: socialTint(s.network as SocialNetwork) }}
+                >
+                  <SocialIcon network={s.network} className="size-5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-meta text-text-muted">
+                    {SOCIAL_LABELS[s.network].label}
+                  </span>
+                  <span className="block truncate text-label text-text">{s.value}</span>
+                </span>
+              </>
+            );
+            return (
+              <li key={s.network}>
+                {href ? (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow"
+                    className="flex items-center gap-3 rounded-2xl border border-border p-2.5 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
+                  >
+                    {inner}
+                  </a>
+                ) : (
+                  <div className="flex items-center gap-3 rounded-2xl border border-border p-2.5">
+                    {inner}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-meta text-text-subtle">
+          {p.hidden.includes('socials') ? (
+            <>
+              <Lock className="mr-1 inline size-3.5" aria-hidden />
+              Social accounts are private
+            </>
+          ) : p.isSelf ? (
+            'Add Instagram, LinkedIn, X, Facebook, YouTube and more.'
+          ) : (
+            'No social accounts added.'
+          )}
+        </p>
+      )}
+      {p.sections?.websites.length ? (
+        <ul className="mt-3 flex flex-col gap-1.5">
+          {p.sections.websites.map((w) => (
+            <li key={w.url}>
+              <a
+                href={w.url}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                className="flex items-center gap-2 truncate text-label font-normal text-accent hover:underline"
+              >
+                <Globe2 className="size-4 shrink-0" />
+                {w.label ? `${w.label} · ` : ''}
+                {host(w.url)}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </SectionCard>
+  );
+}
+
+/** Your own profile: how complete it is, with one-tap fixes (LinkedIn's profile strength). */
+function StrengthCard({ p, onEdit }: { p: RichProfile; onEdit: (tab?: StrengthTab) => void }) {
+  const { score, missing } = profileStrength(p);
+  if (score >= 100) return null;
+  const level =
+    score >= 85 ? 'All-star' : score >= 60 ? 'Advanced' : score >= 35 ? 'Intermediate' : 'Beginner';
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.3 }}
+      className="mt-4 flex flex-col gap-3 rounded-3xl border border-border bg-surface p-5 shadow-sm sm:flex-row sm:items-center"
+      data-testid="profile-strength"
+    >
+      <div className="relative grid size-20 shrink-0 place-items-center">
+        <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90">
+          <circle
+            cx="18"
+            cy="18"
+            r="15.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            className="text-surface-sunken"
+          />
+          <motion.circle
+            cx="18"
+            cy="18"
+            r="15.5"
+            fill="none"
+            stroke="url(#strength)"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeDasharray={97.4}
+            initial={{ strokeDashoffset: 97.4 }}
+            animate={{ strokeDashoffset: 97.4 * (1 - score / 100) }}
+            transition={{ duration: 1.2, ease: 'easeOut' }}
+          />
+          <defs>
+            <linearGradient id="strength" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#22c55e" />
+              <stop offset="100%" stopColor="#f5b700" />
+            </linearGradient>
+          </defs>
+        </svg>
+        <span className="font-display text-h3 font-bold text-text">{score}%</span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-label text-text">
+          Profile strength: <span className="font-semibold text-accent">{level}</span>
+        </p>
+        <p className="text-meta text-text-muted">
+          Complete profiles get more visits, follows and connections.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {missing.slice(0, 5).map((m) => (
+            <button
+              key={m.label}
+              onClick={() => onEdit(m.tab)}
+              className="flex items-center gap-1 rounded-full border border-dashed border-border-strong px-3 py-1 text-meta text-text transition hover:border-accent hover:text-accent"
+            >
+              <UserPlus className="size-3" aria-hidden /> {m.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Check className="hidden" aria-hidden />
+    </motion.section>
   );
 }

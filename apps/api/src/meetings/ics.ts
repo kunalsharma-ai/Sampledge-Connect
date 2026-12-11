@@ -18,6 +18,8 @@ export interface IcsEvent {
   description: string;
   /** The guest's join link (LOCATION and URL). */
   url: string;
+  /** Where it happens when not only online (in person, or another meeting tool). */
+  location?: string | null;
   organizer: { name: string; email: string };
   attendee: { name: string; email: string };
   /** Minutes before start for a reminder alarm (omitted when null). */
@@ -125,7 +127,7 @@ export function buildCalendar(c: {
       ...(e.exdates ?? []).map((d) => when('EXDATE', d)),
       `SUMMARY:${escapeText(e.title)}`,
       `DESCRIPTION:${escapeText(e.description)}`,
-      `LOCATION:${escapeText(e.url)}`,
+      `LOCATION:${escapeText(e.location || e.url)}`,
       `URL:${e.url}`,
       `ORGANIZER;CN=${paramValue(e.organizer.name)}:${mailto(e.organizer.email)}`,
       `ATTENDEE;CN=${paramValue(e.attendee.name)};ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:${mailto(e.attendee.email)}`,

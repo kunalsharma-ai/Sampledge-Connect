@@ -1,9 +1,29 @@
-import { Body, Controller, Delete, Get, Param, Patch, Put, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import {
+  PROFILE_PEOPLE_KINDS,
+  type ProfilePeopleKind,
+  type ProfilePeopleList,
+  COVER_UPLOAD_MAX_BYTES,
   ChangeEmailRequestSchema,
-  DEFAULT_PROFILE_PRIVACY,
+  DEFAULT_COVER_FRAMING,
+  LEGACY_COVER_SIZE,
+  imageDimensions,
+  parseCoverFraming,
+  type CoverInfo,
   DEFAULT_PROFILE_VISIBILITY,
   EMPTY_PROFILE_SECTIONS,
   MAX_BANNER_BYTES,
@@ -13,15 +33,19 @@ import {
   UpdateRichProfileSchema,
   sortExperience,
   tenantCan,
+  profilePrivacyOf,
+  toE164,
   type Experience,
   type MyRichProfile,
   type ProfileAudience,
   type ProfileField,
   type ProfileSections,
+  type ProfileVisibility,
   type RichProfile,
   type SocialAccount,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
+import { readRawBody } from '../common/raw-body.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -30,6 +54,7 @@ import type { NetworkProfileDoc, UserAvatarDoc, UserDoc } from '../database/docu
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NetworkService } from '../network/network.service.js';
+import { DiscoveryIndexer } from '../network/discovery-index.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
 export function sniffImage(b: Buffer): UserAvatarDoc['mimeType'] | null {
@@ -45,6 +70,18 @@ export function sniffImage(b: Buffer): UserAvatarDoc['mimeType'] | null {
   return null;
 }
 
+/** The cover's framing and size for a user with a cover (null without one). */
+export function coverInfo(
+  user: Pick<UserDoc, 'bannerKey' | 'bannerFraming' | 'bannerSize'>,
+): CoverInfo | null {
+  if (!user.bannerKey) return null;
+  return {
+    ...DEFAULT_COVER_FRAMING,
+    ...(user.bannerFraming ?? {}),
+    ...(user.bannerSize ?? LEGACY_COVER_SIZE),
+  };
+}
+
 /** Whether a viewer in the given relation may see a part with this audience. */
 export function audienceAllows(
   audience: ProfileAudience,
@@ -53,6 +90,23 @@ export function audienceAllows(
   if (rel.self) return true;
   if (audience === 'everyone') return true;
   if (audience === 'connections') return rel.connection;
+  return false;
+}
+
+/**
+ * Whether a viewer sees only the basics of a profile (name, and the photo if its audience
+ * allows): blocked, a private account they don't follow, hidden from them, or outside the
+ * profile's audience. Contacts uses the same rule for phone numbers.
+ */
+export function profileLimited(
+  vis: ProfileVisibility,
+  viewerId: string,
+  rel: { self: boolean; connection: boolean; blocked?: boolean; privateLocked?: boolean },
+): boolean {
+  if (rel.self) return false;
+  if (rel.blocked || rel.privateLocked || vis.hiddenFromUserIds.includes(viewerId)) return true;
+  if (vis.audience === 'connections') return !rel.connection;
+  if (vis.audience === 'selected') return !vis.selectedUserIds.includes(viewerId);
   return false;
 }
 
@@ -72,6 +126,7 @@ export class RichProfileController {
     private readonly realtime: RealtimePublisher,
     private readonly networkTenant: NetworkTenant,
     private readonly network: NetworkService,
+    private readonly indexer: DiscoveryIndexer,
   ) {}
 
   private async inNetwork(ctx: TenantContext) {
@@ -120,15 +175,9 @@ export class RichProfileController {
       privateLocked?: boolean;
     },
   ): Promise<RichProfile> {
-    const privacy = { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) };
+    const privacy = profilePrivacyOf(user.profilePrivacy);
     const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
-    let limited = false;
-    if (!rel.self) {
-      if (rel.blocked || rel.privateLocked || vis.hiddenFromUserIds.includes(ctx.userId))
-        limited = true;
-      else if (vis.audience === 'connections') limited = !rel.connection;
-      else if (vis.audience === 'selected') limited = !vis.selectedUserIds.includes(ctx.userId);
-    }
+    const limited = profileLimited(vis, ctx.userId, rel);
     const can = (f: ProfileField) => !limited && audienceAllows(privacy[f], rel);
     // A limited profile still shows the photo when its own audience allows (like a private account).
     const canPhoto = (!rel.blocked || !!rel.blockedByMe) && audienceAllows(privacy.photo, rel);
@@ -154,6 +203,7 @@ export class RichProfileController {
       avatarUrl: canPhoto ? avatarUrl : null,
       bannerUrl:
         can('banner') && user.bannerKey ? `/v1/avatars/${user.tenantId}/${user.bannerKey}` : null,
+      bannerFraming: can('banner') ? coverInfo(user) : null,
       headline: can('about') ? headline : null,
       bio: can('about') ? bio : null,
       mood: rel.blocked ? null : (user.mood ?? null),
@@ -162,7 +212,7 @@ export class RichProfileController {
         can('birthday') && b ? { ...b, year: b.showYear || rel.self ? b.year : null } : null,
       location: can('location') ? (user.location ?? null) : null,
       email: can('contact') ? email : null,
-      phone: can('contact') ? phone : null,
+      phone: can('phone') ? phone : null,
       socials: can('socials') ? ((user.socials ?? []) as SocialAccount[]) : [],
       sections: this.sections(user, can),
       title: net || limited ? null : user.title,
@@ -181,6 +231,18 @@ export class RichProfileController {
       blockedByMe: !!rel.blockedByMe,
       privateAccount: !!net?.privacy.privateAccount,
     };
+  }
+
+  /** Posts, followers, following and connections (SampConnect Network profiles). */
+  private async stats(ctx: TenantContext, userId: string) {
+    const [counts, posts] = await Promise.all([
+      this.network.counts(userId),
+      this.db
+        .for(ctx.tenantId)
+        .posts.countDocuments({ authorId: userId, status: 'published' })
+        .catch(() => 0),
+    ]);
+    return { ...counts, posts };
   }
 
   /** Profile sections, each withheld (empty) when its privacy part is hidden from the viewer. */
@@ -230,9 +292,32 @@ export class RichProfileController {
         targetId: id,
       }));
     const profile = await this.build(ctx, user, net, { ...rel, privateLocked });
-    if (!network || rel.self) return profile;
+    if (!network) return profile;
+    const stats = profile.limited && !profile.privateAccount ? null : await this.stats(ctx, id);
+    if (rel.self) return { ...profile, stats };
     const d = (await this.network.degrees(ctx.userId, [id])).get(id);
-    return { ...profile, degree: d?.degree ?? null, mutualConnections: d?.mutual ?? 0 };
+    return { ...profile, stats, degree: d?.degree ?? null, mutualConnections: d?.mutual ?? 0 };
+  }
+
+  /** Followers, following or connections of someone whose profile you may see. */
+  @Get('profiles/:id/people')
+  async people(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Query('kind') kind: string,
+    @Query('q') q = '',
+  ): Promise<ProfilePeopleList> {
+    if (!(PROFILE_PEOPLE_KINDS as readonly string[]).includes(kind))
+      throw new AppError('VALIDATION_FAILED', 'kind must be followers, following or connections');
+    const k = kind as ProfilePeopleKind;
+    // Work accounts have no followers here: an empty list (the Network has them).
+    if (!(await this.inNetwork(ctx))) return { kind: k, total: 0, items: [] };
+    const ownerId = id === 'me' ? ctx.userId : id;
+    if (ownerId !== ctx.userId) {
+      const p = await this.get(ctx, ownerId);
+      if (p.limited) throw forbidden('This list is private');
+    }
+    return this.network.peopleOf(ctx, ownerId, k, String(q).slice(0, 80));
   }
 
   @Get('me/profile/full')
@@ -245,7 +330,8 @@ export class RichProfileController {
     });
     return {
       ...profile,
-      privacy: { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) },
+      stats: net ? await this.stats(ctx, ctx.userId) : null,
+      privacy: profilePrivacyOf(user.profilePrivacy),
       visibility: { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) },
     };
   }
@@ -272,21 +358,22 @@ export class RichProfileController {
       else $set.bio = req.bio;
     }
     if (req.phone !== undefined) {
-      if (network) {
-        const digits = req.phone ? `+${req.phone.replace(/[^\d]/g, '')}` : null;
-        if (digits && !/^\+\d{7,15}$/.test(digits))
-          throw new AppError('VALIDATION_FAILED', 'Use a phone number with country code');
-        netSet.phone = digits;
-      } else $set.phone = req.phone;
+      // Stored in E.164 so Contacts and phone search compare like with like (docs/contacts.md).
+      const e164 = req.phone ? toE164(req.phone, user.country ?? null) : null;
+      if (req.phone && !e164)
+        throw new AppError('VALIDATION_FAILED', 'Use a phone number with country code');
+      if (network) netSet.phone = e164;
+      else $set.phone = e164;
     }
     for (const k of Object.keys(EMPTY_PROFILE_SECTIONS) as (keyof ProfileSections)[])
       if (req[k] !== undefined) $set[`profileSections.${k}`] = req[k];
+    if (req.bannerFraming !== undefined) {
+      if (!user.bannerKey)
+        throw new AppError('VALIDATION_FAILED', 'Add a cover photo before framing it');
+      $set.bannerFraming = req.bannerFraming;
+    }
     if (req.privacy)
-      $set.profilePrivacy = {
-        ...DEFAULT_PROFILE_PRIVACY,
-        ...(user.profilePrivacy ?? {}),
-        ...req.privacy,
-      };
+      $set.profilePrivacy = { ...profilePrivacyOf(user.profilePrivacy), ...req.privacy };
     if (req.visibility) {
       const v = {
         ...DEFAULT_PROFILE_VISIBILITY,
@@ -308,14 +395,41 @@ export class RichProfileController {
     return this.mine(ctx);
   }
 
+  /** Older form: a cover photo as a PNG, JPEG or WebP data URL in JSON (small pictures). */
   @Put('me/banner')
   async setBanner(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<MyRichProfile> {
     const { image } = parse(SetBannerRequestSchema, body);
     const data = Buffer.from(image.slice(image.indexOf(',') + 1), 'base64');
     if (data.length > MAX_BANNER_BYTES)
       throw new AppError('VALIDATION_FAILED', 'The cover photo must be 600 KB or smaller');
+    return this.storeBanner(ctx, data, null);
+  }
+
+  /**
+   * The whole cover picture as the raw body (image/png, image/jpeg or image/webp, up to 2.5 MB;
+   * apps shrink it to 2400 px first), with its framing in the query (x, y, zoom, fit). Nothing is
+   * cropped away: people can reframe it later or show the whole picture.
+   */
+  @Put('me/banner/image')
+  async uploadBanner(
+    @Ctx() ctx: TenantContext,
+    @Req() req: Request,
+    @Query() query: Record<string, unknown>,
+  ): Promise<MyRichProfile> {
+    const data = await readRawBody(req, COVER_UPLOAD_MAX_BYTES);
+    return this.storeBanner(ctx, data, parseCoverFraming(query));
+  }
+
+  private async storeBanner(
+    ctx: TenantContext,
+    data: Buffer,
+    framing: import('@sampledge/contracts').CoverFraming | null,
+  ): Promise<MyRichProfile> {
     const mimeType = sniffImage(data);
     if (!mimeType) throw new AppError('VALIDATION_FAILED', 'Use a PNG, JPEG or WebP image');
+    const size = imageDimensions(data);
+    if (size && (size.width < 200 || size.height < 60))
+      throw new AppError('VALIDATION_FAILED', 'That picture is too small for a cover photo');
     const t = this.db.for(ctx.tenantId);
     const key = randomBytes(16).toString('hex');
     await t.user_avatars.insertOne({
@@ -327,7 +441,16 @@ export class RichProfileController {
       createdAt: new Date(),
     });
     const prev = await t.users.findOne({ _id: ctx.userId }, { projection: { bannerKey: 1 } });
-    await t.users.updateOne({ _id: ctx.userId }, { $set: { bannerKey: key } });
+    await t.users.updateOne(
+      { _id: ctx.userId },
+      {
+        $set: {
+          bannerKey: key,
+          bannerFraming: framing ?? DEFAULT_COVER_FRAMING,
+          bannerSize: size,
+        },
+      },
+    );
     if (prev?.bannerKey) await t.user_avatars.deleteMany({ _id: prev.bannerKey });
     await this.changed(ctx, await this.inNetwork(ctx), ['banner']);
     return this.mine(ctx);
@@ -338,7 +461,10 @@ export class RichProfileController {
     const t = this.db.for(ctx.tenantId);
     const prev = await t.users.findOne({ _id: ctx.userId }, { projection: { bannerKey: 1 } });
     if (prev?.bannerKey) {
-      await t.users.updateOne({ _id: ctx.userId }, { $set: { bannerKey: null } });
+      await t.users.updateOne(
+        { _id: ctx.userId },
+        { $set: { bannerKey: null, bannerFraming: null, bannerSize: null } },
+      );
       await t.user_avatars.deleteMany({ _id: prev.bannerKey });
       await this.changed(ctx, await this.inNetwork(ctx), ['banner']);
     }
@@ -385,12 +511,27 @@ export class RichProfileController {
   }
 
   private async changed(ctx: TenantContext, network: boolean, fields: string[]) {
+    // People search reads what this person shares (docs/discovery.md).
+    if (network) await this.indexer.reindex(ctx.userId);
+    else void this.indexer.reindexHome(ctx.tenantId, ctx.userId);
     if (network) {
-      const conns = await this.db
-        .for(ctx.tenantId)
-        .network_connections.find({ userId: ctx.userId }, { projection: { otherUserId: 1 } })
-        .toArray();
-      const ids = [ctx.userId, ...conns.map((c) => c.otherUserId)];
+      const t = this.db.for(ctx.tenantId);
+      // Connections and followers: both may see parts of the profile (and its number in Contacts).
+      const [conns, followers] = await Promise.all([
+        t.network_connections
+          .find({ userId: ctx.userId }, { projection: { otherUserId: 1 } })
+          .toArray(),
+        t.network_follows
+          .find({ targetType: 'user', targetId: ctx.userId }, { projection: { followerId: 1 } })
+          .toArray(),
+      ]);
+      const ids = [
+        ...new Set([
+          ctx.userId,
+          ...conns.map((c) => c.otherUserId),
+          ...followers.map((f) => f.followerId),
+        ]),
+      ];
       for (const id of ids)
         this.realtime.toUser(ctx.tenantId, id, 'directory:updated', { userId: ctx.userId });
       await this.network.changed(ids, { scope: 'profile' });

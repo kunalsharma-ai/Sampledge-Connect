@@ -21,6 +21,7 @@ import { tenantCan } from '@sampledge/contracts';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { forbidden } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { CalendarFeedsService } from './calendar-feeds.service.js';
 import { CalendarService } from './calendar.service.js';
 import { SampforceSyncService } from './sampforce-sync.service.js';
 
@@ -54,6 +55,12 @@ export class SampforceCalendarController {
   @Get('health')
   health(@Caller() c: { tenantId: string }) {
     return this.sync.health(c.tenantId);
+  }
+
+  /** Free times only (no meeting details), for SampForce's calendar views. */
+  @Get('availability')
+  availability(@Caller() c: { tenantId: string }, @Query() q: Record<string, string>) {
+    return this.sync.availability(c.tenantId, q);
   }
 
   @Get('busy')
@@ -101,7 +108,29 @@ export class ScheduleController {
   constructor(
     private readonly calendar: CalendarService,
     private readonly sync: SampforceSyncService,
+    private readonly feeds: CalendarFeedsService,
   ) {}
+
+  /** Outside calendars (Google, Outlook, Apple) read through their private iCal address. */
+  @Get('calendars')
+  calendars(@Ctx() ctx: TenantContext) {
+    return this.feeds.list(ctx);
+  }
+
+  @Post('calendars')
+  addCalendar(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.feeds.add(ctx, body);
+  }
+
+  @Post('calendars/:id/refresh')
+  refreshCalendar(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.feeds.refresh(ctx, id);
+  }
+
+  @Delete('calendars/:id')
+  removeCalendar(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.feeds.remove(ctx, id);
+  }
 
   @Get('feed')
   feed(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {

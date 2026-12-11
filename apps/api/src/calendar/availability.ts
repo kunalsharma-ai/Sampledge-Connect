@@ -95,3 +95,11 @@ export function dateKey(ts: number, tz: string) {
   const p = localParts(ts, tz);
   return localDate(p.year, p.month, p.day);
 }
+
+/** The local Monday (YYYY-MM-DD) of the week an instant falls in, for weekly limits. */
+export function weekKey(ts: number, tz: string) {
+  const p = localParts(ts, tz);
+  const back = (p.weekday + 6) % 7;
+  const d = new Date(Date.UTC(p.year, p.month - 1, p.day - back));
+  return localDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+}

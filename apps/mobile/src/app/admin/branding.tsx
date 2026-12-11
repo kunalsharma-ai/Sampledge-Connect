@@ -22,6 +22,8 @@ import { Text } from '../../components/Text';
 import { useWorkspace } from '../../state/AppProvider';
 import { customTheme, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -45,7 +47,7 @@ function draftFrom(v: BrandingView): Required<BrandingInput> {
  * The organization's white-label settings, stored in the database. Owners edit them; everyone
  * else sees what is set. Saving updates every signed-in phone and browser.
  */
-export default function Branding() {
+function BrandingScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -383,3 +385,14 @@ const styles = StyleSheet.create({
   colorRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   swatch: { width: 28, height: 28, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth },
 });
+
+/** Owner only: members and admins can't open it by a link either. */
+function Branding() {
+  return (
+    <OwnerOnly>
+      <BrandingScreen />
+    </OwnerOnly>
+  );
+}
+
+export default withSection('admin', Branding);

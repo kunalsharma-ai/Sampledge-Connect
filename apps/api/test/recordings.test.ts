@@ -316,18 +316,19 @@ describe('chat recordings', () => {
     ).toBe(404);
   });
 
-  it('lets admins set automatic deletion, and applies it', async () => {
-    expect(
-      (await api(h, 'GET', '/v1/admin/recording-settings', { token: ravi.accessToken })).status,
-    ).toBe(403);
+  it('lets the owner set automatic deletion (not admins), and applies it', async () => {
+    for (const s of [ravi, admin])
+      expect(
+        (await api(h, 'GET', '/v1/admin/recording-settings', { token: s.accessToken })).status,
+      ).toBe(403);
     const defaults = await api<RecordingSettings>(h, 'GET', '/v1/admin/recording-settings', {
-      token: admin.accessToken,
+      token: owner.accessToken,
     });
     expect(defaults.body).toEqual({ retentionDays: null, callRecordingEnabled: true });
     expect(
       (
         await api(h, 'PUT', '/v1/admin/recording-settings', {
-          token: admin.accessToken,
+          token: owner.accessToken,
           body: { retentionDays: 0, callRecordingEnabled: true },
         })
       ).status,
@@ -343,7 +344,7 @@ describe('chat recordings', () => {
     const plain = await clip(ravi, { fileName: 'notes.txt', mimeType: 'text/plain' });
 
     await api(h, 'PUT', '/v1/admin/recording-settings', {
-      token: admin.accessToken,
+      token: owner.accessToken,
       body: { retentionDays: 30, callRecordingEnabled: true },
     });
     const listed = (await listOf(ravi)).items.find(
@@ -360,7 +361,7 @@ describe('chat recordings', () => {
     expect((await urlOf(ravi, attachment!.attachmentId)).status).toBe(404);
     expect((await urlOf(ravi, plain.attachment!.attachmentId)).status).toBe(200);
     await api(h, 'PUT', '/v1/admin/recording-settings', {
-      token: admin.accessToken,
+      token: owner.accessToken,
       body: { retentionDays: null, callRecordingEnabled: true },
     });
   });
@@ -385,7 +386,7 @@ describe('chat recordings', () => {
       ).status,
     ).toBe(403);
     const ex = await api<ExportRecordingsResponse>(h, 'POST', '/v1/admin/recordings/export', {
-      token: admin.accessToken,
+      token: owner.accessToken,
       body: range,
     });
     expect(ex.status).toBe(200);

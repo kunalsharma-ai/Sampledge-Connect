@@ -54,7 +54,7 @@ describe('profile', () => {
       displayName: 'Priya Raman',
       title: 'Research Director',
       department: 'Fieldwork',
-      phone: '+91 98765 43210',
+      phone: '+919876543210',
       bio: 'Runs fieldwork across APAC.',
       timeZone: 'Asia/Kolkata',
       avatarUrl: null,

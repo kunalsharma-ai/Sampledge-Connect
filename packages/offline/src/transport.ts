@@ -35,7 +35,13 @@ import type {
   PlatformChangedEvent,
   ComplianceChangedEvent,
 } from '@sampledge/contracts';
-import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
+import type {
+  NotificationPrefs,
+  OnlineAlertEvent,
+  PresenceActivity,
+  PresenceSettings,
+  PresenceView,
+} from '@sampledge/contracts';
 
 /** Raised for transport-level failures (no response). Always retryable. */
 export class NetworkError extends Error {
@@ -50,7 +56,8 @@ export class ServerError extends Error {
 }
 
 export interface RealtimeHandlers {
-  onMessage(m: Message): void;
+  /** `updated`: an edit, deletion or other change to a message that already existed. */
+  onMessage(m: Message, updated?: boolean): void;
   onReceipt(r: Receipt): void;
   onTyping(e: { conversationId: string; userId: string; typing: boolean }): void;
   onPresence(e: PresenceView): void;
@@ -92,6 +99,12 @@ export type ChangeEvent =
       type: 'appearance';
       appearance: ({ palette: string; mode: string } & Record<string, unknown>) | null;
     }
+  /** Your notification settings changed on one of your devices (docs/notifications.md). */
+  | { type: 'notificationPrefs'; prefs: NotificationPrefs }
+  /** "X is online now" pop-up (Team status, docs/team-status.md). */
+  | { type: 'onlineAlert'; alert: OnlineAlertEvent }
+  /** You starred or unstarred someone in Team status on one of your devices. */
+  | { type: 'teamFavourites'; favourites: string[] }
   /** Scan Profile: your card, the cards you scanned, or your card insights changed. */
   | { type: 'scanProfile'; area: 'card' | 'scanned' | 'insights' }
   /** Your app language changed on one of your devices (null: follow each device). */
@@ -117,6 +130,8 @@ export type ChangeEvent =
       callIds: string[];
       missedUnseen?: number;
     }
+  /** Your Contacts changed on one of your devices (a favourite, your number's privacy). */
+  | { type: 'contacts'; scope: 'favourites' | 'me' | 'list' }
   /** Minutes of a call in this conversation were made, edited, shared or deleted. */
   | {
       type: 'minutes';
@@ -139,6 +154,8 @@ export type ChangeEvent =
   | { type: 'moderation'; scope: 'reports' | 'suspensions' }
   /** Platform admins: an area of the super admin console changed (`me`: your own role). */
   | { type: 'platform'; area: PlatformChangedEvent['area']; tenantId?: string }
+  /** Your plan, its features or your usage changed: refetch GET /v1/me/entitlements. */
+  | { type: 'entitlements'; reason: 'plan' | 'catalogue' | 'override' | 'usage' }
   /** A Help center query you asked or handle changed (any device, admins, support). */
   | { type: 'support'; queryId: string }
   /** Security & Compliance changed (people with compliance access; docs/compliance.md). */
@@ -325,7 +342,7 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onConnectionChange(false);
     });
     s.on('message:new', (m) => this.handlers?.onMessage(m));
-    s.on('message:updated', (m) => this.handlers?.onMessage(m));
+    s.on('message:updated', (m) => this.handlers?.onMessage(m, true));
     s.on('receipt:updated', (r) => this.handlers?.onReceipt(r));
     s.on('typing:update', (e) => this.handlers?.onTyping(e));
     s.on('presence:update', (e) => this.handlers?.onPresence(e));
@@ -351,6 +368,9 @@ export class HttpSocketTransport implements Transport {
     s.on('network:changed', (e) => this.handlers?.onNetwork?.(e));
     s.on('moderation:changed', (e) => this.handlers?.onChange?.({ type: 'moderation', ...e }));
     s.on('platform:changed', (e) => this.handlers?.onChange?.({ type: 'platform', ...e }));
+    s.on('entitlements:changed', (e) =>
+      this.handlers?.onChange?.({ type: 'entitlements', reason: e.reason }),
+    );
     s.on('compliance:changed', (e) => this.handlers?.onChange?.({ type: 'compliance', ...e }));
     s.on('support:changed', (e) =>
       this.handlers?.onChange?.({ type: 'support', queryId: e.queryId }),
@@ -363,6 +383,13 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onChange?.({ type: 'reminder', reminder }),
     );
     s.on('appearance:changed', (e) => this.handlers?.onChange?.({ type: 'appearance', ...e }));
+    s.on('notification-prefs:changed', (e) =>
+      this.handlers?.onChange?.({ type: 'notificationPrefs', prefs: e.prefs }),
+    );
+    s.on('presence:online', (alert) => this.handlers?.onChange?.({ type: 'onlineAlert', alert }));
+    s.on('team-status:favourites', (e) =>
+      this.handlers?.onChange?.({ type: 'teamFavourites', favourites: e.favourites }),
+    );
     s.on('scan-profile:changed', (e) =>
       this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),
     );
@@ -378,6 +405,7 @@ export class HttpSocketTransport implements Transport {
     s.on('calendar:changed', (e) => this.handlers?.onChange?.({ type: 'calendar', ...e }));
     s.on('recording:changed', (e) => this.handlers?.onChange?.({ type: 'recording', ...e }));
     s.on('calllog:changed', (e) => this.handlers?.onChange?.({ type: 'callLog', ...e }));
+    s.on('contacts:changed', (e) => this.handlers?.onChange?.({ type: 'contacts', ...e }));
     s.on('record:changed', (e) => this.handlers?.onChange?.({ type: 'records', ...e }));
     s.on('minutes:changed', (e) => this.handlers?.onChange?.({ type: 'minutes', ...e }));
     s.on('transcript:changed', (e) => this.handlers?.onChange?.({ type: 'transcript', ...e }));

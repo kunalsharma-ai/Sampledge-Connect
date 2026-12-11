@@ -12,6 +12,7 @@ import {
   type Country,
 } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
+import { useI18n, useT } from '@sampledge/i18n/react';
 import { AuthField, type FieldState } from './fields';
 
 /**
@@ -53,6 +54,26 @@ export function useDefaultCountry(fallback = 'IN') {
 }
 
 /** Searchable list in a popover anchored to `anchor`. Keyboard: arrows, Enter, Escape. */
+/** Country names in the person's language (Intl.DisplayNames), English when unavailable. */
+export function useCountryName(): (c: Country) => string {
+  const { locale } = useI18n();
+  return React.useMemo(() => {
+    let names: Intl.DisplayNames | null = null;
+    try {
+      names = new Intl.DisplayNames([locale], { type: 'region' });
+    } catch {
+      /* old browser: English names */
+    }
+    return (c: Country) => {
+      try {
+        return names?.of(c.code) ?? c.name;
+      } catch {
+        return c.name;
+      }
+    };
+  }, [locale]);
+}
+
 function CountryList({
   open,
   anchor,
@@ -78,7 +99,19 @@ function CountryList({
   } | null>(null);
   const listRef = React.useRef<HTMLUListElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
-  const results = React.useMemo(() => searchCountries(q), [q]);
+  const t = useT();
+  const nameOf = useCountryName();
+  // Matches English names, codes and calling codes, plus names in the person's language.
+  const results = React.useMemo(() => {
+    const en = searchCountries(q);
+    const lq = q.trim().toLocaleLowerCase();
+    if (!lq) return en;
+    const seen = new Set(en.map((c) => c.code));
+    const local = searchCountries('').filter(
+      (c) => !seen.has(c.code) && nameOf(c).toLocaleLowerCase().includes(lq),
+    );
+    return [...local, ...en];
+  }, [q, nameOf]);
   const listId = React.useId();
 
   React.useLayoutEffect(() => {
@@ -162,7 +195,7 @@ function CountryList({
                   onClose();
                 }
               }}
-              placeholder="Search country, code or +dial code"
+              placeholder={t('Search country, code or +dial code')}
               aria-label={`Search ${label.toLowerCase()}`}
               role="combobox"
               aria-expanded
@@ -182,7 +215,7 @@ function CountryList({
           >
             {results.length === 0 ? (
               <li className="px-3 py-6 text-center text-label font-normal text-text-muted">
-                No country matches “{q}”.
+                {t('No country matches “{query}”.', { query: q })}
               </li>
             ) : (
               results.map((c, i) => (
@@ -202,11 +235,11 @@ function CountryList({
                   )}
                 >
                   <Flag code={c.code} />
-                  <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                  <span className="min-w-0 flex-1 truncate">{nameOf(c)}</span>
                   <span className="rounded-md bg-surface-sunken px-1.5 py-0.5 font-mono text-meta text-text-muted">
                     {c.code}
                   </span>
-                  <span className="w-14 text-right font-mono text-meta text-text-muted">
+                  <span className="w-14 text-end font-mono text-meta text-text-muted">
                     {c.dialCode}
                   </span>
                 </li>
@@ -223,7 +256,7 @@ function CountryList({
 /** "Country" field: flag, full name, ISO code and calling code. */
 export function CountrySelect({
   id,
-  label = 'Country',
+  label,
   value,
   onChange,
 }: {
@@ -232,6 +265,9 @@ export function CountrySelect({
   value: string | null;
   onChange: (code: string) => void;
 }) {
+  const t = useT();
+  const nameOf = useCountryName();
+  label ??= t('Country');
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLButtonElement>(null);
   const c = countryByCode(value);
@@ -249,7 +285,7 @@ export function CountrySelect({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex h-12 items-center gap-3 rounded-xl border bg-surface-sunken/80 px-3.5 text-left transition-[border-color,box-shadow] duration-200',
+          'flex h-12 items-center gap-3 rounded-xl border bg-surface-sunken/80 px-3.5 text-start transition-[border-color,box-shadow] duration-200',
           'hover:border-border-strong focus-visible:border-accent focus-visible:shadow-[0_0_0_4px_var(--sc-color-ring)] focus-visible:outline-none',
           c ? 'border-success/60' : 'border-border',
         )}
@@ -260,7 +296,7 @@ export function CountrySelect({
           <Globe2 className="size-[18px] text-text-subtle" aria-hidden />
         )}
         <span className="min-w-0 flex-1 truncate text-body text-text">
-          {c ? c.name : 'Choose your country'}
+          {c ? nameOf(c) : t('Choose your country')}
         </span>
         {c ? (
           <span className="flex items-center gap-1.5 text-meta text-text-muted">
@@ -305,7 +341,7 @@ export function phoneE164(v: PhoneValue): string | null {
  */
 export function PhoneField({
   id,
-  label = 'Mobile number',
+  label,
   value,
   onChange,
   required,
@@ -319,6 +355,9 @@ export function PhoneField({
   /** Show the error even if the field hasn't been left yet (after a submit attempt). */
   showErrors?: boolean;
 }) {
+  const t = useT();
+  const nameOf = useCountryName();
+  label ??= t('Mobile number');
   const [open, setOpen] = React.useState(false);
   const [touched, setTouched] = React.useState(false);
   const btn = React.useRef<HTMLButtonElement>(null);
@@ -341,16 +380,17 @@ export function PhoneField({
         type="tel"
         inputMode="tel"
         autoComplete="tel-national"
-        placeholder={c ? examplePlaceholder(c.code) : 'Phone number'}
+        placeholder={c ? (EXAMPLES[c.code] ?? t('Mobile number')) : t('Phone number')}
         value={value.national}
         state={state}
         error={
           check.empty
-            ? 'Enter your mobile number.'
-            : `That isn’t a valid ${c?.name ?? ''} number. Check the digits and the country.`.replace(
-                '  ',
-                ' ',
-              )
+            ? t('Enter your mobile number.')
+            : c
+              ? t('That isn’t a valid {country} number. Check the digits and the country.', {
+                  country: nameOf(c),
+                })
+              : t('That isn’t a valid number. Check the digits and the country.')
         }
         success={check.valid ? `${check.international}` : null}
         onBlur={() => setTouched(true)}
@@ -369,8 +409,12 @@ export function PhoneField({
             onClick={() => setOpen((o) => !o)}
             aria-haspopup="listbox"
             aria-expanded={open}
-            aria-label={`Country code: ${c ? `${c.name} ${c.dialCode}` : 'choose'}`}
-            className="ml-1.5 flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-label text-text transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={
+              c
+                ? t('Country code: {country}', { country: `${nameOf(c)} ${c.dialCode}` })
+                : t('Country code: choose')
+            }
+            className="ms-1.5 flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-label text-text transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {c ? <Flag code={c.code} /> : <Phone className="size-4" aria-hidden />}
             <span className="font-mono text-label">{c?.dialCode ?? '+'}</span>
@@ -378,7 +422,7 @@ export function PhoneField({
               className={cn('size-3.5 text-text-subtle transition-transform', open && 'rotate-180')}
               aria-hidden
             />
-            <span className="ml-0.5 h-5 w-px bg-border" aria-hidden />
+            <span className="ms-0.5 h-5 w-px bg-border" aria-hidden />
           </button>
         }
       />
@@ -386,7 +430,7 @@ export function PhoneField({
         open={open}
         anchor={btn}
         value={value.country}
-        label="Country calling code"
+        label={t('Country calling code')}
         onClose={close}
         onPick={(x) => {
           onChange({ country: x.code, national: value.national.replace(/^\+\d+\s*/, '') });
@@ -407,6 +451,3 @@ const EXAMPLES: Record<string, string> = {
   AU: '0412 345 678',
   SG: '8123 4567',
 };
-function examplePlaceholder(code: string) {
-  return EXAMPLES[code] ?? 'Mobile number';
-}

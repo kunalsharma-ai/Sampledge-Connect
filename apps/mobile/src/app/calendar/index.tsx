@@ -29,6 +29,7 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useNow } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 type View_ = 'agenda' | 'month' | 'upcoming';
 
@@ -53,7 +54,7 @@ const STAT_CARDS: {
  * (yours, company-wide and from SampForce). Reads are cached on the phone for offline use; changes
  * from SampForce, booking links and other devices arrive live.
  */
-export default function Calendar() {
+function Calendar() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -156,7 +157,7 @@ export default function Calendar() {
             <View style={{ flexDirection: 'row' }}>
               {(
                 [
-                  ['link-outline', 'Booking links', '/booking-pages'],
+                  ['link-outline', 'Share my calendar', '/booking-pages'],
                   ['remove-circle-outline', 'Block time', '/calendar/block'],
                   ['time-outline', 'Working hours', '/settings/working-hours'],
                   ['add-circle-outline', 'Schedule a meeting', '/meetings/new'],
@@ -570,3 +571,5 @@ const styles = StyleSheet.create({
   bar: { width: 4, alignSelf: 'stretch', borderRadius: 2 },
   empty: { alignItems: 'center', gap: space.md, padding: space.xxl },
 });
+
+export default withSection('meetings', Calendar);

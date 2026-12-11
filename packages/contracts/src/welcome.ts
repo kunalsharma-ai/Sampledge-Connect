@@ -23,14 +23,23 @@ export function partOfDay(
   return 'night';
 }
 
+/** English greeting per part of day; also the translation keys (see packages/i18n). */
+export const GREETING_TEMPLATES: Record<PartOfDay, string> = {
+  morning: 'Good morning, {name}!',
+  afternoon: 'Good afternoon, {name}!',
+  evening: 'Good evening, {name}!',
+  night: 'Welcome back, {name}!',
+};
+
 export function greetingFor(name: string, timeZone?: string | null, at = new Date()) {
   const first = name.trim().split(/\s+/)[0] || name;
   const p = partOfDay(timeZone, at);
   const hello = p === 'night' ? 'Welcome back' : `Good ${p}`;
-  return { first, part: p, text: `${hello}, ${first}!` };
+  // `template` is the translatable form: t(g.template, { name: g.first }).
+  return { first, part: p, text: `${hello}, ${first}!`, template: GREETING_TEMPLATES[p] };
 }
 
-const LINES: Record<ReturnType<typeof partOfDay>, string[]> = {
+export const WELCOME_LINES: Record<ReturnType<typeof partOfDay>, string[]> = {
   morning: [
     'A fresh start. Here’s what’s waiting for you.',
     'Let’s make today a great one.',
@@ -55,6 +64,6 @@ const LINES: Record<ReturnType<typeof partOfDay>, string[]> = {
 
 /** A short welcome line; stable for the day so it doesn't flicker between renders. */
 export function welcomeLine(part: ReturnType<typeof partOfDay>, seed = new Date().getDate()) {
-  const l = LINES[part];
+  const l = WELCOME_LINES[part];
   return l[seed % l.length]!;
 }

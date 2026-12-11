@@ -17,12 +17,14 @@ import { useWorkspace } from '../../state/AppProvider';
 import { TransportError } from '../../sync/transport';
 import { radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 /**
  * Adds a member with a temporary password to share with them. The plan's seat limit applies to
  * members and admins (guests don't use a seat); the server says when it is reached.
  */
-export default function AddMember() {
+function AddMemberScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -162,3 +164,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
 });
+
+/** Owner only: members and admins can't open it by a link either. */
+function AddMember() {
+  return (
+    <OwnerOnly>
+      <AddMemberScreen />
+    </OwnerOnly>
+  );
+}
+
+export default withSection('admin', AddMember);

@@ -1,6 +1,8 @@
 'use client';
 import * as React from 'react';
 import type {
+  BookingProfile,
+  UpdateBookingProfileRequest,
   BookingPage,
   CreateBookingPageRequest,
   UpdateBookingPageRequest,
@@ -8,7 +10,9 @@ import type {
   FindTimesRequest,
   FindTimesResponse,
   Meeting,
+  MeetingGuestLink,
   MeetingReminderEvent,
+  UpdateMeetingGuestLink,
   SeriesScope,
   UpdateMeetingRequest,
   WorkingHours,
@@ -55,6 +59,10 @@ export function useMeetingsApi() {
       ) => req<Meeting>('POST', `/v1/meetings/${id}/rsvp`, { response, scope }),
       guestLink: (id: string, guestId: string) =>
         req<{ url: string }>('GET', `/v1/meetings/${id}/guests/${guestId}/link`),
+      /** The meeting's shareable guest link (anyone outside the organization). */
+      meetingLink: (id: string) => req<MeetingGuestLink>('GET', `/v1/meetings/${id}/guest-link`),
+      updateMeetingLink: (id: string, body: UpdateMeetingGuestLink) =>
+        req<MeetingGuestLink>('PATCH', `/v1/meetings/${id}/guest-link`, body),
       resendGuest: (id: string, guestId: string) =>
         req<Meeting>('POST', `/v1/meetings/${id}/guests/${guestId}/resend`),
       findTimes: (body: FindTimesRequest) =>
@@ -67,6 +75,9 @@ export function useMeetingsApi() {
         req<BookingPage>('PATCH', `/v1/booking-pages/${id}`, body),
       regenerateBookingPage: (id: string, slug?: string) =>
         req<BookingPage>('POST', `/v1/booking-pages/${id}/regenerate`, slug ? { slug } : {}),
+      bookingProfile: () => req<BookingProfile>('GET', '/v1/booking-profile'),
+      updateBookingProfile: (body: UpdateBookingProfileRequest) =>
+        req<BookingProfile>('PUT', '/v1/booking-profile', body),
       removeBookingPage: (id: string) =>
         req<{ deleted: true }>('DELETE', `/v1/booking-pages/${id}`),
       setWorkingHours: (wh: WorkingHours) => req<WorkingHours>('PUT', '/v1/me/working-hours', wh),

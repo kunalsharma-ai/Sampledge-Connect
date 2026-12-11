@@ -25,9 +25,11 @@ import { useTenantRole } from '../../state/hooks';
 import type { DirectoryUser } from '../../sync/transport';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { OwnerOnly } from '../../components/OwnerOnly';
+import { withSection } from '../../ui/section';
 
 /** Members for owners and admins: add, change role, reset two-step, deactivate. */
-export default function Members() {
+function MembersScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
@@ -431,3 +433,14 @@ const styles = StyleSheet.create({
   },
   cancel: { height: 46, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
 });
+
+/** Owner only: members and admins can't open it by a link either. */
+function Members() {
+  return (
+    <OwnerOnly>
+      <MembersScreen />
+    </OwnerOnly>
+  );
+}
+
+export default withSection('admin', Members);

@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { PlatformAdmins } from '../platform/platform-admins.js';
 import { createHash, randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import QRCode from 'qrcode';
@@ -50,6 +51,7 @@ export class MfaService {
     private readonly audit: AuditService,
     private readonly rateLimit: RateLimitService,
     @Inject(REDIS) private readonly redis: Redis,
+    @Optional() private readonly platformAdmins?: PlatformAdmins,
   ) {}
 
   enabled(u: UserDoc): boolean {
@@ -222,6 +224,7 @@ export class MfaService {
       action: 'auth.mfa_enabled',
       target: { type: 'user', id: ctx.userId },
     });
+    this.platformAdmins?.forget(ctx.tenantId, ctx.userId);
     return { recoveryCodes: codes };
   }
 
@@ -239,6 +242,7 @@ export class MfaService {
       action: 'auth.mfa_disabled',
       target: { type: 'user', id: ctx.userId },
     });
+    this.platformAdmins?.forget(ctx.tenantId, ctx.userId);
     return this.status(ctx);
   }
 

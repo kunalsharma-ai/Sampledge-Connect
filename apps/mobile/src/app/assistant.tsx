@@ -24,6 +24,8 @@ import { useWorkspace } from '../state/AppProvider';
 import { conversationTitle, useConversations, usePeople } from '../state/hooks';
 import { alpha, radius, space, type as typeScale } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { OwnerOnly } from '../components/OwnerOnly';
+import { withSection } from '../ui/section';
 
 type Tab = 'ask' | 'search' | 'digest';
 type Turn = { role: 'user' | 'assistant'; text: string; sources?: AiSearchHit[] };
@@ -32,7 +34,7 @@ type Turn = { role: 'user' | 'assistant'; text: string; sources?: AiSearchHit[] 
  * The private assistant: ask a question about your conversations, search by meaning, or get a
  * status digest. Runs on your organization's server; answers cite the messages they used.
  */
-export default function Assistant() {
+function AssistantScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -494,3 +496,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
 });
+
+/** Owner only: members and admins can't open it by a link either. */
+function Assistant() {
+  return (
+    <OwnerOnly>
+      <AssistantScreen />
+    </OwnerOnly>
+  );
+}
+
+export default withSection('ai', Assistant);

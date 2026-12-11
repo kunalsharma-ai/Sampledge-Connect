@@ -1,5 +1,7 @@
 import type { SupportRoute, SupportSide, SupportStatus, SupportTopic } from '@sampledge/contracts';
 import type {
+  BookingFormat,
+  BookingQuestionKey,
   ConnectorProvider,
   ConversationKind,
   ConversationRole,
@@ -31,6 +33,22 @@ export interface TenantDoc {
   name: string;
   status: 'active' | 'suspended';
   plan: 'trial' | 'starter' | 'professional' | 'business' | 'enterprise';
+  /** Client record captured by SampConnect's team when they created this workspace. */
+  client?: {
+    legalName: string | null;
+    industry: string | null;
+    size: string | null;
+    country: string | null;
+    website: string | null;
+    address: string | null;
+    taxId: string | null;
+    notes: string | null;
+    billingContact: { name: string | null; email: string | null; phone: string | null };
+    owner: { name: string; email: string; phone: string | null; title: string | null };
+    createdBy: string | null;
+    createdByName: string | null;
+    createdAt: Date;
+  } | null;
   /** White-label settings (see BrandingInputSchema); older tenants may have none. */
   branding: Record<string, unknown> | null;
   /** Birthdays and achievements (CelebrationPolicySchema): Administration → Celebrations. */
@@ -47,7 +65,7 @@ export interface TenantDoc {
   dataPlacement: string;
   createdAt: Date;
   /** 'network' marks the one reserved SampConnect Network tenant (docs/network.md). */
-  kind?: 'organization' | 'network';
+  kind?: 'organization' | 'network' | 'console';
   /** Set by a super admin (docs/super-admin.md); nobody in it can sign in meanwhile. */
   suspension?: { at: Date; reason: string; byName: string } | null;
   /** Deletion requested by a super admin: erased at `scheduledFor` unless cancelled. */
@@ -68,9 +86,53 @@ export interface TenantDoc {
   } | null;
 }
 
+/**
+ * Global: a social sign-in identity linked to an account (docs/social-login.md). The stable key
+ * is the OIDC server's issuer + subject; email is kept only to help people recognise it.
+ */
+export interface SocialIdentityDoc {
+  _id: string;
+  issuer: string;
+  subject: string;
+  /** The broker alias of the upstream provider (google, linkedin…), or 'oidc' when unknown. */
+  provider: string;
+  providerName: string;
+  tenantId: string;
+  userId: string;
+  email: string | null;
+  emailVerified: boolean;
+  primary: boolean;
+  linkedAt: Date;
+  lastUsedAt: Date | null;
+}
+
+/** Global: social sign-in attempts, for the admin health view and "Recent sign-in activity". */
+export interface SocialAuthEventDoc {
+  _id: string;
+  at: Date;
+  provider: string | null;
+  result: 'success' | 'failure' | 'signup' | 'linked' | 'unlinked';
+  reason: string | null;
+  tenantId: string | null;
+  userId: string | null;
+  ip: string | null;
+  device: string | null;
+}
+
+/** Global, one document (`_id: 'social'`): super admin display choices for social sign-in. */
+export interface SocialPrefsDoc {
+  _id: 'social';
+  hidden: string[];
+  order: string[];
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
 /** Global: platform-wide settings kept by super admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
-  _id: 'permissions' | 'activity' | 'content';
+  _id: 'permissions' | 'activity' | 'content' | 'signup';
+  /** signup: may companies create their own workspace at /register (absent = env default). */
+  workspaceSignup?: boolean;
   /** permissions: the default policy for every organization. */
   policy?: Record<string, string[]> | null;
   /** activity: keep audit entries this many days (null = forever). */
@@ -112,12 +174,19 @@ export interface UserDoc extends TenantOwned {
   /** An admin or SampConnect reset the password: a new one must be chosen at next sign-in. */
   mustChangePassword?: boolean;
   passwordChangedAt?: Date | null;
+  /**
+   * Created by a social sign-in: the stored hash is random and nobody knows it. Cleared when
+   * the person sets a password (forgot password). Guards unlinking the last sign-in method.
+   */
+  passwordUnset?: boolean;
   displayName: string;
   title: string | null;
   status: 'active' | 'deactivated';
   createdAt: Date;
   /** Profile (edited by the person on PATCH /v1/me/profile). */
   department?: string | null;
+  /** Work accounts: don't list me in SampConnect Network even when my organization lists members. */
+  networkUnlisted?: boolean;
   /** E.164 since sign-up asks with the country picker; older profiles may hold free text. */
   phone?: string | null;
   /** ISO 3166-1 alpha-2 country, e.g. "IN". */
@@ -158,6 +227,8 @@ export interface UserDoc extends TenantOwned {
   appearance?: ({ palette: string; mode: string } & Record<string, unknown>) | null;
   /** App language from the header language picker (null: follow the device). */
   language?: string | null;
+  /** Notification settings (GET/PUT /v1/me/notification-prefs, docs/notifications.md). */
+  notificationPrefs?: Record<string, unknown> | null;
   /** Profile sections (work, education, skills, websites…): docs/profiles.md. */
   profileSections?: Record<string, unknown>;
   /**
@@ -185,10 +256,16 @@ export interface UserDoc extends TenantOwned {
   socials?: { network: string; value: string }[];
   /** Key of the cover photo row in `user_avatars` (banners share that collection). */
   bannerKey?: string | null;
+  /** How the cover is framed (point in view, zoom, fill or whole picture). */
+  bannerFraming?: import('@sampledge/contracts').CoverFraming | null;
+  /** The cover picture's size in pixels (older covers: none, they are 1500×500). */
+  bannerSize?: { width: number; height: number } | null;
   profilePrivacy?: import('@sampledge/contracts').ProfilePrivacy;
   profileVisibility?: import('@sampledge/contracts').ProfileVisibility;
   /** Birthday and reminder settings (docs/celebrations.md); absent = defaults. */
   celebrationPrefs?: Partial<import('@sampledge/contracts').CelebrationPrefs>;
+  /** People you starred in Contacts (docs/contacts.md). */
+  contactFavourites?: string[];
   /** The device time zone apps last reported, used for birthdays when `timeZone` is empty. */
   detectedTimeZone?: string | null;
 }
@@ -246,6 +323,16 @@ export interface ConversationDoc extends TenantOwned {
     setBy: string;
     updatedAt: Date;
   } | null;
+  /** "Apply for both": a chat theme everyone in the chat sees (docs/chat-themes.md). */
+  sharedTheme?: {
+    name: string;
+    background: Record<string, unknown> & { kind: string };
+    bubbles: Record<string, string | undefined>;
+    setBy: string;
+    updatedAt: Date;
+  } | null;
+  /** Disappearing messages: new messages vanish this many seconds after sending (absent/null = off). */
+  disappearingSeconds?: number | null;
 }
 
 export interface ConversationMemberDoc extends TenantOwned {
@@ -261,6 +348,12 @@ export interface ConversationMemberDoc extends TenantOwned {
   archivedAt?: Date | null;
   /** Favourites filter: this person starred the conversation (private to them). */
   favouriteAt?: Date | null;
+  /** Delete chat (for me): messages up to this serverSequence are hidden from this person. */
+  clearedThrough?: number;
+  /** Delete chat (for me): hidden from this person's list until a newer message arrives. */
+  deletedAt?: Date | null;
+  /** The last "Delete chat", kept so Recently Deleted can restore it. */
+  deletedChat?: { at: Date; clearedThrough: number; prevClearedThrough: number } | null;
 }
 
 export interface AttachmentSnapshot {
@@ -298,6 +391,29 @@ export interface MessageDoc extends TenantOwned {
   pinned?: { pinnedBy: string; pinnedAt: Date } | null;
   /** Poll messages only. Votes live inline so tallies change atomically under the conversation lock. */
   poll?: PollDoc;
+}
+
+/** "Delete for me": one person hid one message from their own devices (docs/messaging.md). */
+export interface MessageHideDoc extends TenantOwned {
+  userId: string;
+  conversationId: string;
+  messageId: string;
+  hiddenAt: Date;
+  /** Recently Deleted can restore it until then (set to the hide time when emptied). */
+  restoreUntil: Date;
+}
+
+/**
+ * "Delete for everyone": what the message held, kept only for the Undo seconds so the person
+ * who deleted it can take it back. The sweeper drops it (and the edit history) after that.
+ */
+export interface MessageTrashDoc extends TenantOwned {
+  messageId: string;
+  conversationId: string;
+  deletedBy: string;
+  deletedAt: Date;
+  restoreUntil: Date;
+  original: Pick<MessageDoc, 'content' | 'metadata' | 'pinned'>;
 }
 
 /** An earlier version of a message's text, kept when it is edited (docs/editing.md). */
@@ -445,6 +561,8 @@ export interface CallParticipantDoc {
   ringUntil: Date | null;
   /** Jitsi calls: the last "still here" from this person's app. */
   seenAt?: Date | null;
+  /** Added to the call with "Add people" (not a conversation member): who added them. */
+  addedBy?: string | null;
 }
 
 export interface CallDoc extends TenantOwned {
@@ -471,6 +589,8 @@ export interface CallDoc extends TenantOwned {
   guests?: CallGuestDoc[];
   /** People who removed this call from their own call history. */
   hiddenFor?: string[];
+  /** Who last switched the call between voice and video. */
+  mediaChangedBy?: string | null;
 }
 
 /** Call history bookkeeping per person (docs/call-history.md). */
@@ -553,11 +673,16 @@ export interface MeetingDoc extends TenantOwned {
   remindMinutes: number[];
   /** Reminder offsets already delivered for the current start time. */
   remindersSent: number[];
+  /** Reminder emails to outside guests (minutes before) and those already sent. */
+  guestRemindMinutes?: number[];
+  guestRemindersSent?: number[];
   status: 'scheduled' | 'cancelled';
   /** The meeting card posted in the meeting chat. */
   messageId: string | null;
   /** External guests invited by email. */
   guests?: MeetingGuestDoc[];
+  /** The meeting's shareable guest link (one-off meetings; a series keeps it on the series). */
+  guestLink?: MeetingGuestLinkDoc;
   /** iCalendar SEQUENCE: bumped whenever invite emails carry a change. */
   sequence?: number;
   /** Occurrence of a recurring meeting. */
@@ -604,6 +729,9 @@ export interface MeetingCalDoc {
   };
   bookingPageId: string | null;
   followUpOf: string | null;
+  /** How a booked meeting happens (booking links); absent = in the SampConnect room. */
+  format?: 'video' | 'audio' | 'in_person' | 'external';
+  externalUrl?: string;
 }
 
 export interface CalendarBlockDoc extends TenantOwned {
@@ -612,8 +740,10 @@ export interface CalendarBlockDoc extends TenantOwned {
   endsAt: Date;
   allDay: boolean;
   title: string;
-  source: 'manual' | 'sampforce';
+  source: 'manual' | 'sampforce' | 'feed';
   sampforceBlockId: string | null;
+  /** Outside calendar this busy time came from (source `feed`). */
+  feedId?: string | null;
   createdBy: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -675,6 +805,8 @@ export interface MeetingSeriesDoc extends TenantOwned {
   /** Series-wide answers, copied to newly created occurrences. */
   attendees: MeetingDoc['attendees'];
   guests: MeetingGuestDoc[];
+  /** The series' shareable guest link (one link for every meeting of the series). */
+  guestLink?: MeetingGuestLinkDoc;
   status: 'active' | 'cancelled';
   /** Start of the last occurrence created so far. */
   lastStartsAt: Date;
@@ -684,6 +816,15 @@ export interface MeetingSeriesDoc extends TenantOwned {
   messageId: string | null;
   sequence: number;
   createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Settings of a meeting's "anyone with the link" guest link. Absent = on, default nonce. */
+export interface MeetingGuestLinkDoc {
+  /** Part of the link signature; a new nonce makes a new link and kills the old one. */
+  nonce: string;
+  enabled: boolean;
+  verifyEmail: boolean;
   updatedAt: Date;
 }
 
@@ -702,6 +843,9 @@ export interface MeetingGuestDoc {
   };
   invitedBy: string;
   invitedAt: Date;
+  /** link: added themselves through the meeting's guest link. */
+  via?: 'invite' | 'link';
+  emailVerified?: boolean;
 }
 
 export interface UserSettingsDoc extends TenantOwned {
@@ -1171,7 +1315,12 @@ export interface BookingPageDoc extends TenantOwned {
   category?: string;
   durationOptions?: number[];
   maxPerDay?: number;
-  questions?: { key: 'phone' | 'company' | 'purpose'; required: boolean }[];
+  questions?: { key: BookingQuestionKey; required: boolean }[];
+  /** Absent on older links: follows `media`. */
+  format?: BookingFormat;
+  externalUrl?: string;
+  maxPerWeek?: number;
+  instructions?: string;
   cancelNoticeMinutes?: number;
   rescheduleNoticeMinutes?: number;
   location?: string;
@@ -1180,6 +1329,44 @@ export interface BookingPageDoc extends TenantOwned {
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** A person's personal booking link (`/book/<handle>`), unique across all organizations. */
+export interface BookingProfileDoc extends TenantOwned {
+  userId: string;
+  handle: string;
+  enabled: boolean;
+  intro: string;
+  pageIds: string[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A file a client attached on a booking form; `meetingId` is set once the booking is made. */
+export interface BookingFileDoc extends TenantOwned {
+  bookingPageId: string;
+  meetingId: string | null;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string | null;
+  createdAt: Date;
+}
+
+/** An outside calendar read through its private iCal address (busy times only). */
+export interface CalendarFeedDoc extends TenantOwned {
+  userId: string;
+  provider: 'google' | 'outlook' | 'apple' | 'other';
+  name: string;
+  /** Sealed with the settings cipher. */
+  url: string;
+  addressHint: string;
+  status: 'ok' | 'error' | 'pending';
+  error: string | null;
+  lastSyncAt: Date | null;
+  nextSyncAt: Date | null;
+  busyCount: number;
+  createdAt: Date;
 }
 
 /**
@@ -1270,6 +1457,9 @@ export interface TenantCollections {
   meetings: MeetingDoc;
   meeting_series: MeetingSeriesDoc;
   booking_pages: BookingPageDoc;
+  booking_profiles: BookingProfileDoc;
+  booking_files: BookingFileDoc;
+  calendar_feeds: CalendarFeedDoc;
   calendar_blocks: CalendarBlockDoc;
   calendar_keys: CalendarKeyDoc;
   calendar_webhooks: CalendarWebhookDoc;
@@ -1312,6 +1502,8 @@ export interface TenantCollections {
   network_follow_requests: NetworkFollowRequestDoc;
   network_reports: NetworkReportDoc;
   network_invites: NetworkInviteDoc;
+  network_prospects: NetworkProspectDoc;
+  network_suggestion_dismissals: NetworkSuggestionDismissalDoc;
   network_statuses: NetworkStatusDoc;
   network_status_views: NetworkStatusViewDoc;
   network_status_comments: NetworkStatusCommentDoc;
@@ -1330,6 +1522,11 @@ export interface TenantCollections {
   post_saves: PostSaveDoc;
   post_poll_votes: PostPollVoteDoc;
   post_hashtag_sets: PostHashtagSetDoc;
+  message_hides: MessageHideDoc;
+  message_trash: MessageTrashDoc;
+  entitlement_overrides: EntitlementOverrideDoc;
+  usage_counters: UsageCounterDoc;
+  personal_plans: PersonalPlanDoc;
 }
 
 // ─── SampConnect Network (only ever stored in the network tenant) ──────────────
@@ -1359,6 +1556,10 @@ export interface NetworkProfileDoc extends TenantOwned {
   /** Set by a platform operator: the person can't use SampConnect Network until restored. */
   suspendedAt?: Date | null;
   suspendedReason?: string;
+  /** People search index (docs/discovery.md), rebuilt whenever the profile changes. */
+  discovery?: import('../network/discovery-index.js').DiscoveryDoc;
+  /** Made by the organization's "List members in SampConnect Network" switch. */
+  autoListed?: boolean;
 }
 
 export interface NetworkRequestDoc extends TenantOwned {
@@ -1436,6 +1637,41 @@ export interface NetworkInviteDoc extends TenantOwned {
   acceptedBy: string[];
   createdAt: Date;
   expiresAt: Date;
+  /** Your personal invite link (one per person, never expires); `token` is kept to show it again. */
+  personal?: boolean;
+  token?: string;
+  /** Made for someone on your To invite list. */
+  prospectId?: string | null;
+  /** Who joined or connected through it. */
+  joins?: { userId: string; at: Date; newAccount: boolean }[];
+}
+
+/** Someone on your private To invite list (docs/discovery.md). Only you see it. */
+export interface NetworkProspectDoc extends TenantOwned {
+  ownerId: string;
+  clientActionId: string;
+  name: string;
+  linkedinUrl: string | null;
+  email: string | null;
+  phone: string | null;
+  company: string | null;
+  title: string | null;
+  note: string | null;
+  status: 'to_invite' | 'invited';
+  remindAt: Date | null;
+  remindedAt: Date | null;
+  invitedAt: Date | null;
+  /** Their SampConnect account once they joined. */
+  joinedUserId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** "Not interested" on a People you may know card. */
+export interface NetworkSuggestionDismissalDoc extends TenantOwned {
+  userId: string;
+  dismissedUserId: string;
+  createdAt: Date;
 }
 
 export interface NetworkStatusDoc extends TenantOwned {
@@ -1575,6 +1811,8 @@ export interface BillingSubscriptionDoc extends TenantOwned {
   /** A free trial is offered once per organization. */
   trialUsed: boolean;
   updatedAt: Date;
+  /** Add-ons on top of the plan (docs/entitlements.md). */
+  addOns?: { addOnId: string; quantity: number }[];
 }
 
 export interface BillingInvoiceDoc extends TenantOwned {
@@ -1607,6 +1845,12 @@ export interface BillingPlanDoc {
   sortOrder: number;
   updatedAt: Date;
   updatedBy: string | null;
+  /** Entitlements (docs/entitlements.md). Absent: a workspace plan with no feature rules. */
+  audience?: 'workspace' | 'personal';
+  isDefault?: boolean;
+  highlight?: string | null;
+  color?: string | null;
+  rules?: Record<string, unknown>;
 }
 
 // ─── Scan Profile (docs/scan-profile.md) ──────────────────────────────────────
@@ -1807,4 +2051,74 @@ export interface PostSaveDoc extends TenantOwned {
   postId: string;
   userId: string;
   createdAt: Date;
+}
+
+// ─── Feature catalogue and entitlements (docs/entitlements.md) ─────────────────
+
+/** Global: a super admin's change to a built-in feature, or a custom feature (`custom`). */
+export interface FeatureCatalogueDoc {
+  /** The feature key. */
+  _id: string;
+  custom: boolean;
+  label?: string;
+  category?: string;
+  description?: string;
+  audiences?: string[];
+  units?: string[];
+  dependsOn?: string[];
+  rollout: 'live' | 'beta' | 'off';
+  addOnPrice: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
+/** Global: an add-on that unlocks features or adds to their limits. */
+export interface AddOnDoc {
+  _id: string;
+  name: string;
+  description: string;
+  audience: 'workspace' | 'personal';
+  currency: string;
+  price: number;
+  interval: 'month' | 'year' | 'once';
+  rules: Record<string, unknown>;
+  active: boolean;
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
+/** Rules for a workspace, a role or one member on top of the plan. */
+export interface EntitlementOverrideDoc extends TenantOwned {
+  subject: 'workspace' | 'role' | 'member';
+  subjectId: string | null;
+  by: 'platform' | 'workspace';
+  rules: Record<string, unknown>;
+  note: string;
+  updatedAt: Date;
+  updatedBy: string | null;
+  updatedByName: string | null;
+}
+
+/** Usage of one feature by a person (`u:<id>`) or the whole workspace (`t`) in one window. */
+export interface UsageCounterDoc extends TenantOwned {
+  subject: string;
+  feature: string;
+  unit: 'uses' | 'minutes';
+  /** `day:2026-12-10`, `week:2026-12-07`, `month:2026-12`, `d30:681`. */
+  window: string;
+  amount: number;
+  /** TTL: removed a while after the window ends. */
+  expiresAt: Date;
+  updatedAt: Date;
+}
+
+/** A personal (SampConnect Network) account's own plan and add-ons. */
+export interface PersonalPlanDoc extends TenantOwned {
+  userId: string;
+  planId: string | null;
+  until: Date | null;
+  addOns: { addOnId: string; quantity: number }[];
+  updatedAt: Date;
+  updatedBy: string | null;
 }

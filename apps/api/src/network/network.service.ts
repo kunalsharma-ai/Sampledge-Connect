@@ -4,6 +4,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
 import nodemailer from 'nodemailer';
 import {
+  type ProfilePeopleKind,
+  type ProfilePeopleList,
   CreateNetworkInviteSchema,
   DEFAULT_NETWORK_PRIVACY,
   LinkNetworkRequestSchema,
@@ -13,7 +15,10 @@ import {
   SendConnectionRequestSchema,
   SetCircleSchema,
   UpdateNetworkProfileSchema,
+  inviteMessages,
   type Connection,
+  type InviteJoin,
+  type PersonalInvite,
   type ConnectionRequest,
   type MyNetworkProfile,
   type NetworkChangedEvent,
@@ -25,6 +30,7 @@ import {
   type PersonWithRelationship,
   type Relationship,
   type Session,
+  toE164,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -48,6 +54,7 @@ import { sendSms } from '../integration-settings/sms.js';
 import { NetworkTenant } from './network-tenant.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkGate } from './network-gate.js';
+import { DiscoveryIndexer } from './discovery-index.js';
 
 const AVATAR_COLORS = ['#5B8CFF', '#8B5CF6', '#0D9488', '#D97706', '#DB2777', '#059669', '#2563EB'];
 export const colorFor = (id: string) =>
@@ -91,6 +98,7 @@ export class NetworkService {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly notifications: NotificationsService,
     private readonly insights: InsightsService,
+    private readonly indexer: DiscoveryIndexer,
   ) {}
 
   // ─── helpers ────────────────────────────────────────────────────────────────
@@ -289,6 +297,7 @@ export class NetworkService {
           : 'Your organization turned off external connections',
       linked: !!linked,
       handle: linked?.handle ?? null,
+      listing: await this.listing(ctx.tenantId, ctx.userId),
     };
   }
 
@@ -302,13 +311,62 @@ export class NetworkService {
     const req = parse(LinkNetworkRequestSchema, input);
     const status = await this.linkStatus(ctx);
     if (!status.allowed) throw forbidden(status.reason ?? undefined);
+    const profile = await this.ensureIdentity(ctx.tenantId, ctx.userId, req.handle);
+    const { tenantId: netId, workspaceId } = await this.network.get();
+    const net = await this.net();
+    if (profile.suspendedAt) throw forbidden('Your SampConnect Network account is suspended');
+    // Pick up the organization profile photo (first link, or changed since).
+    profile.avatarUrl = (await this.syncAvatar(ctx.tenantId, ctx.userId)) ?? profile.avatarUrl;
+    const issued = await this.sessions.create({
+      tenantId: netId,
+      userId: profile.userId,
+      role: 'guest',
+      device: req.device,
+    });
+    await this.audit.record({
+      tenantId: netId,
+      actorId: profile.userId,
+      action: 'auth.login',
+      target: { type: 'device', id: issued.sessionId },
+      metadata: { method: 'organization-link' },
+      ...meta,
+    });
+    const netUser = (await net.users.findOne({ _id: profile.userId }))!;
+    const summary = toUserSummary(netUser, 'guest');
+    return {
+      ...issued,
+      user: (() => {
+        const self = toUserSummary(netUser, 'guest', { self: true });
+        return { ...self, avatarUrl: self.avatarUrl ?? profile.avatarUrl ?? null };
+      })(),
+      tenant: {
+        tenantId: netId,
+        slug: (await this.db.tenants.findOne({ _id: netId }))!.slug,
+        name: 'SampConnect Network',
+      },
+      workspaceId,
+    };
+  }
+
+  /**
+   * The Network identity of an organization account, made on first use: when the person opens
+   * SampConnect Network, or when their organization lists its members (docs/discovery.md).
+   */
+  async ensureIdentity(
+    homeTenantId: string,
+    homeUserId: string,
+    handleWish?: string,
+    opts: { autoListed?: boolean } = {},
+  ): Promise<NetworkProfileDoc> {
+    const ctx = { tenantId: homeTenantId, userId: homeUserId };
+    const req = { handle: handleWish };
     const home = this.db.for(ctx.tenantId);
     const [user, tenant] = await Promise.all([
       home.users.findOne({ _id: ctx.userId }),
       this.db.tenants.findOne({ _id: ctx.tenantId }),
     ]);
     if (!user || !tenant) throw notFound('User');
-    const { tenantId: netId, workspaceId } = await this.network.get();
+    const { workspaceId } = await this.network.get();
     const net = await this.net();
     let profile = await net.network_profiles.findOne({
       homeTenantId: ctx.tenantId,
@@ -352,6 +410,7 @@ export class NetworkService {
           avatarColor: colorFor(netUser._id),
           createdAt: now,
           updatedAt: now,
+          ...(opts.autoListed ? { autoListed: true } : {}),
         });
       } catch (e) {
         await Promise.allSettled([
@@ -371,65 +430,70 @@ export class NetworkService {
         profile,
         'network.linked',
         { type: 'user', id: profile.userId },
-        { handle },
+        { handle, autoListed: !!opts.autoListed },
       );
+      await this.indexer.reindex(profile.userId);
     }
-    if (profile.suspendedAt) throw forbidden('Your SampConnect Network account is suspended');
-    // Pick up the organization profile photo (first link, or changed since).
-    profile.avatarUrl = (await this.syncAvatar(ctx.tenantId, ctx.userId)) ?? profile.avatarUrl;
-    const issued = await this.sessions.create({
-      tenantId: netId,
-      userId: profile.userId,
-      role: 'guest',
-      device: req.device,
-    });
-    await this.audit.record({
-      tenantId: netId,
-      actorId: profile.userId,
-      action: 'auth.login',
-      target: { type: 'device', id: issued.sessionId },
-      metadata: { method: 'organization-link' },
-      ...meta,
-    });
-    const netUser = (await net.users.findOne({ _id: profile.userId }))!;
-    const summary = toUserSummary(netUser, 'guest');
-    return {
-      ...issued,
-      user: (() => {
-        const self = toUserSummary(netUser, 'guest', { self: true });
-        return { ...self, avatarUrl: self.avatarUrl ?? profile.avatarUrl ?? null };
-      })(),
-      tenant: {
-        tenantId: netId,
-        slug: (await this.db.tenants.findOne({ _id: netId }))!.slug,
-        name: 'SampConnect Network',
-      },
-      workspaceId,
-    };
+    return profile;
   }
 
   /** Free personal account for people outside any organization. */
   async signup(input: unknown, meta: RequestMeta): Promise<Session> {
     const req = parse(NetworkSignupRequestSchema, input);
     await this.rateLimit.consume('register_ip', meta.ip ?? 'unknown');
-    const { tenantId: netId, workspaceId } = await this.network.get();
     const net = await this.net();
     if (req.handle) await this.assertHandleFree(net, req.handle);
     const invite = req.inviteToken
       ? await net.network_invites.findOne({ tokenHash: sha256(req.inviteToken) })
       : null;
+    const { session, ctx, profile } = await this.createPersonalAccount({
+      email: req.email,
+      passwordHash: await argon2.hash(req.password, ARGON2_OPTIONS),
+      displayName: req.displayName,
+      phone: req.phone ?? null,
+      country: req.country ?? null,
+      handle: req.handle ?? null,
+      device: req.device,
+      audit: { invited: !!invite },
+    });
+    const now = new Date();
+    if (invite && invite.expiresAt > now) await this.completeInvite(ctx, profile, invite, true);
+    await this.matchProspects(ctx.userId, req.email);
+    if (req.follow) await this.follow(ctx, req.follow.type, req.follow.id).catch(() => undefined);
+    return session;
+  }
+
+  /**
+   * Creates a personal SampConnect Network account and its first device session. Used by the
+   * sign-up form and by social sign-in (docs/social-login.md), which passes an unusable
+   * password and `passwordUnset` until the person sets one.
+   */
+  async createPersonalAccount(a: {
+    email: string;
+    passwordHash: string;
+    passwordUnset?: boolean;
+    displayName: string;
+    phone: string | null;
+    country: string | null;
+    handle: string | null;
+    device: { deviceId: string; name: string; platform: string };
+    audit: Record<string, unknown>;
+  }): Promise<{ session: Session; ctx: TenantContext; profile: NetworkProfileDoc }> {
+    const { tenantId: netId, workspaceId } = await this.network.get();
+    const net = await this.net();
     const now = new Date();
     let user;
     try {
       user = await net.users.insertOne({
-        email: req.email,
-        passwordHash: await argon2.hash(req.password, ARGON2_OPTIONS),
-        displayName: req.displayName,
+        email: a.email,
+        passwordHash: a.passwordHash,
+        ...(a.passwordUnset ? { passwordUnset: true } : {}),
+        displayName: a.displayName,
         title: null,
         status: 'active',
         createdAt: now,
-        phone: req.phone ?? null,
-        country: req.country ?? null,
+        phone: a.phone,
+        country: a.country,
       });
     } catch (e) {
       if (e instanceof MongoServerError && e.code === 11000)
@@ -447,47 +511,39 @@ export class NetworkService {
     });
     const profile = await net.network_profiles.insertOne({
       userId: user._id,
-      handle: req.handle ?? (await this.uniqueHandle(net, req.displayName)),
-      displayName: req.displayName,
+      handle: a.handle ?? (await this.uniqueHandle(net, a.displayName)),
+      displayName: a.displayName,
       headline: '',
       bio: '',
       kind: 'personal',
       homeTenantId: null,
       homeUserId: null,
       organizationName: null,
-      email: req.email,
-      emailDomain: req.email.split('@')[1] ?? null,
-      phone: req.phone ?? null,
+      email: a.email,
+      emailDomain: a.email.split('@')[1] ?? null,
+      phone: a.phone,
       privacy: { ...DEFAULT_NETWORK_PRIVACY },
       avatarColor: colorFor(user._id),
       createdAt: now,
       updatedAt: now,
     });
-    await this.auditBoth(
-      profile,
-      'network.signup',
-      { type: 'user', id: user._id },
-      {
-        invited: !!invite,
-      },
-    );
+    await this.auditBoth(profile, 'network.signup', { type: 'user', id: user._id }, a.audit);
     const issued = await this.sessions.create({
       tenantId: netId,
       userId: user._id,
       role: 'guest',
-      device: req.device,
+      device: a.device,
     });
     const ctx: TenantContext = {
       tenantId: netId,
       userId: user._id,
       sessionId: issued.sessionId,
-      deviceId: req.device.deviceId,
+      deviceId: a.device.deviceId,
       role: 'guest',
       workspaceId,
     };
-    if (invite && invite.expiresAt > now) await this.completeInvite(ctx, profile, invite);
-    if (req.follow) await this.follow(ctx, req.follow.type, req.follow.id).catch(() => undefined);
-    return {
+    await this.indexer.reindex(user._id);
+    const session: Session = {
       ...issued,
       user: toUserSummary(user, 'guest', { self: true }),
       tenant: {
@@ -497,6 +553,7 @@ export class NetworkService {
       },
       workspaceId,
     };
+    return { session, ctx, profile };
   }
 
   // ─── profile ───────────────────────────────────────────────────────────────
@@ -545,8 +602,10 @@ export class NetworkService {
     if (req.handle && req.handle !== p.handle)
       await this.assertHandleFree(net, req.handle, ctx.userId);
     const $set: Record<string, unknown> = { updatedAt: new Date() };
-    for (const k of ['handle', 'displayName', 'headline', 'bio', 'phone'] as const)
+    for (const k of ['handle', 'displayName', 'headline', 'bio'] as const)
       if (req[k] !== undefined) $set[k] = req[k];
+    // E.164 so Contacts and phone search compare like with like (docs/contacts.md).
+    if (req.phone !== undefined) $set.phone = req.phone ? (toE164(req.phone) ?? req.phone) : null;
     if (req.privacy) $set.privacy = { ...p.privacy, ...req.privacy };
     try {
       await net.network_profiles.updateOne({ userId: ctx.userId }, { $set });
@@ -574,6 +633,7 @@ export class NetworkService {
         { type: 'user', id: p.userId },
         { from: p.handle, to: req.handle },
       );
+    await this.indexer.reindex(ctx.userId);
     await this.changed([ctx.userId], { scope: 'profile' });
     return this.me(ctx);
   }
@@ -706,38 +766,7 @@ export class NetworkService {
     return out;
   }
 
-  /** People you may know: 2nd-degree people, most shared connections first. */
-  async suggestions(ctx: TenantContext): Promise<PersonWithRelationship[]> {
-    const net = await this.assertNetwork(ctx);
-    const mine = (
-      await net.network_connections
-        .find({ userId: ctx.userId }, { projection: { otherUserId: 1 }, limit: 5000 })
-        .toArray()
-    ).map((c) => c.otherUserId);
-    if (!mine.length) return [];
-    const hidden = await this.hiddenFor(ctx.userId);
-    const counts = new Map<string, number>();
-    const rows = await net.network_connections
-      .find({ userId: { $in: mine } }, { projection: { otherUserId: 1 }, limit: 20000 })
-      .toArray();
-    const skip = new Set([ctx.userId, ...mine, ...hidden]);
-    for (const r of rows)
-      if (!skip.has(r.otherUserId)) counts.set(r.otherUserId, (counts.get(r.otherUserId) ?? 0) + 1);
-    const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30);
-    const people = await net.network_profiles
-      .find({
-        userId: { $in: top.map(([id]) => id) },
-        suspendedAt: { $not: { $type: 'date' } },
-      } as never)
-      .toArray();
-    const order = new Map(top.map(([id], i) => [id, i]));
-    people.sort((a, b) => order.get(a.userId)! - order.get(b.userId)!);
-    const withRel = await this.withRelationships(ctx.userId, people);
-    // Already asked either way: not a suggestion.
-    return withRel.filter((p) => p.relationship.connection === 'none').slice(0, 20);
-  }
-
-  private async withRelationships(
+  async withRelationships(
     meId: string,
     ps: NetworkProfileDoc[],
   ): Promise<PersonWithRelationship[]> {
@@ -773,7 +802,10 @@ export class NetworkService {
       or.push({ email: q.toLowerCase(), 'privacy.findableByEmail': true });
     const digits = q.replace(/[^\d+]/g, '');
     if (/^\+?\d{7,15}$/.test(digits) && /^[\d\s+().-]+$/.test(q))
-      or.push({ phone: digits, 'privacy.findableByPhone': true });
+      or.push({
+        phone: { $in: [...new Set([toE164(q) ?? digits, digits])] },
+        'privacy.findableByPhone': true,
+      });
     if (term.length >= 2 && !q.includes('@')) {
       const re = new RegExp(`(^|\\s)${escapeRe(q.trim())}`, 'i');
       or.push({ displayName: re, 'privacy.discoverableByName': true });
@@ -1187,6 +1219,65 @@ export class NetworkService {
     };
   }
 
+  /**
+   * Someone's followers, following or connections (Instagram / LinkedIn lists), newest first,
+   * each with the viewer's own relationship, so the list can say "Follow back", mutuals and
+   * Message. People hidden for the viewer (blocks, suspended) never appear.
+   */
+  async peopleOf(
+    ctx: TenantContext,
+    ownerId: string,
+    kind: ProfilePeopleKind,
+    q: string,
+  ): Promise<ProfilePeopleList> {
+    const net = await this.assertNetwork(ctx);
+    const rows: { id: string; since: Date }[] =
+      kind === 'connections'
+        ? (
+            await net.network_connections
+              .find({ userId: ownerId }, { sort: { connectedAt: -1 }, limit: 5000 })
+              .toArray()
+          ).map((c) => ({ id: c.otherUserId, since: c.connectedAt }))
+        : (
+            await net.network_follows
+              .find(
+                kind === 'followers'
+                  ? { targetType: 'user', targetId: ownerId }
+                  : { followerId: ownerId, targetType: 'user' },
+                { sort: { createdAt: -1 }, limit: 5000 },
+              )
+              .toArray()
+          ).map((f) => ({
+            id: kind === 'followers' ? f.followerId : f.targetId,
+            since: f.createdAt,
+          }));
+    const hidden = await this.hiddenFor(ctx.userId);
+    const since = new Map(rows.map((r) => [r.id, r.since]));
+    let profiles = await net.network_profiles
+      .find({ userId: { $in: rows.map((r) => r.id).filter((id) => !hidden.has(id)) } })
+      .toArray();
+    const term = q.trim().replace(/^@/, '').toLowerCase();
+    if (term)
+      profiles = profiles.filter(
+        (p) =>
+          p.displayName.toLowerCase().includes(term) ||
+          (p.handle ?? '').toLowerCase().includes(term) ||
+          (p.headline ?? '').toLowerCase().includes(term),
+      );
+    const people = await this.withRelationships(ctx.userId, profiles);
+    const items = people
+      .map((x) => ({
+        ...x,
+        since: (since.get(x.person.userId) ?? new Date(0)).toISOString(),
+        mutual:
+          x.person.userId !== ctx.userId &&
+          (x.relationship.connection === 'connected' || x.relationship.following),
+        isSelf: x.person.userId === ctx.userId,
+      }))
+      .sort((a, b) => b.since.localeCompare(a.since));
+    return { kind, total: rows.filter((r) => !hidden.has(r.id)).length, items };
+  }
+
   /** People waiting for you to approve them as followers (private accounts). */
   async followRequests(ctx: TenantContext): Promise<{ incoming: PersonWithRelationship[] }> {
     const net = await this.assertNetwork(ctx);
@@ -1318,6 +1409,7 @@ export class NetworkService {
   // ─── invites for people not on the platform ────────────────────────────────
 
   private toInvite(i: NetworkInviteDoc, token: string | null): NetworkInvite {
+    token ??= i.token ?? null;
     const url = token ? `${this.webBase}/join/n/${token}` : `${this.webBase}/join/n/…`;
     const now = new Date();
     return {
@@ -1338,7 +1430,11 @@ export class NetworkService {
     };
   }
 
-  async createInvite(ctx: TenantContext, input: unknown): Promise<NetworkInvite> {
+  async createInvite(
+    ctx: TenantContext,
+    input: unknown,
+    extra: { prospectId?: string } = {},
+  ): Promise<NetworkInvite> {
     const net = await this.assertNetwork(ctx);
     const req = parse(CreateNetworkInviteSchema, input);
     return this.once(ctx, req.clientActionId, async () => {
@@ -1361,6 +1457,8 @@ export class NetworkService {
         acceptedBy: [],
         createdAt: now,
         expiresAt: new Date(now.getTime() + INVITE_DAYS * 86_400_000),
+        // A link made for someone on your To invite list stays visible there to share again.
+        ...(extra.prospectId ? { prospectId: extra.prospectId, token } : {}),
       });
       if (req.channel === 'email' && req.email) {
         const delivery = await this.sendInviteEmail(
@@ -1458,7 +1556,10 @@ export class NetworkService {
   async invites(ctx: TenantContext): Promise<NetworkInvite[]> {
     const net = await this.assertNetwork(ctx);
     const rows = await net.network_invites
-      .find({ inviterId: ctx.userId }, { sort: { createdAt: -1 }, limit: 200 })
+      .find({ inviterId: ctx.userId, personal: { $ne: true } } as never, {
+        sort: { createdAt: -1 },
+        limit: 200,
+      })
       .toArray();
     return rows.map((r) => this.toInvite(r, null));
   }
@@ -1486,6 +1587,7 @@ export class NetworkService {
     ctx: TenantContext,
     me: NetworkProfileDoc,
     i: NetworkInviteDoc,
+    newAccount = false,
   ): Promise<Connection> {
     const net = await this.net();
     const inviter = await this.requireProfile(i.inviterId);
@@ -1499,15 +1601,249 @@ export class NetworkService {
       { pairKey: pairKey(me.userId, inviter.userId), status: 'pending' },
       { $set: { status: 'accepted', respondedAt: now } },
     );
-    await net.network_invites.updateOne(
-      { _id: i._id },
-      { $set: { status: 'accepted' }, $addToSet: { acceptedBy: me.userId } },
-    );
+    const first = !i.acceptedBy.includes(me.userId);
+    await net.network_invites.updateOne({ _id: i._id }, {
+      $set: { status: 'accepted' },
+      $addToSet: { acceptedBy: me.userId },
+      ...(first ? { $push: { joins: { userId: me.userId, at: now, newAccount } } } : {}),
+    } as never);
+    if (i.prospectId)
+      await net.network_prospects.updateOne(
+        { _id: i.prospectId, ownerId: inviter.userId },
+        { $set: { joinedUserId: me.userId, updatedAt: now } },
+      );
+    if (first) {
+      await this.notifications
+        .notifyNetwork(
+          await this.network.id(),
+          inviter.userId,
+          'invite_joined',
+          me,
+          i._id,
+          newAccount ? 'Joined SampConnect from your invite' : 'Connected through your invite',
+          newAccount
+            ? 'Joined SampConnect from your invite. You are connected.'
+            : 'Accepted your invite. You are connected.',
+        )
+        .catch(() => undefined);
+      await this.changed([inviter.userId], { scope: 'prospects' });
+    }
     await this.auditBoth(me, 'network.invite_accepted', { type: 'user', id: inviter.userId });
     await this.changed([me.userId, inviter.userId], { scope: 'connections' });
     await this.changed([inviter.userId], { scope: 'invites' });
     void ctx;
     return this.toConnection(i.circle, now, inviter);
+  }
+
+  // ─── personal invite link and who joined (docs/discovery.md) ─────────────────
+
+  /** Your own invite link: one per person, never expires, works for everyone you share it with. */
+  async personalInvite(ctx: TenantContext): Promise<PersonalInvite> {
+    const net = await this.assertNetwork(ctx);
+    const me = await this.requireProfile(ctx.userId);
+    let doc = await net.network_invites.findOne({
+      inviterId: ctx.userId,
+      personal: true,
+      expiresAt: { $gt: new Date() },
+    } as never);
+    if (!doc?.token) doc = await this.newPersonalInvite(ctx.userId);
+    const url = `${this.webBase}/join/n/${doc.token}`;
+    const all = await net.network_invites
+      .find(
+        { inviterId: ctx.userId },
+        { projection: { personal: 1, channel: 1, joins: 1, acceptedBy: 1 } },
+      )
+      .toArray();
+    const rows: { userId: string; at: Date | null; newAccount: boolean; via: InviteJoin['via'] }[] =
+      [];
+    const seen = new Set<string>();
+    for (const i of all) {
+      const via: InviteJoin['via'] = i.personal ? 'personal' : i.channel;
+      for (const j of i.joins ?? [])
+        if (!seen.has(j.userId)) {
+          seen.add(j.userId);
+          rows.push({ ...j, via });
+        }
+      // Invites accepted before joins were recorded.
+      for (const id of i.acceptedBy)
+        if (!seen.has(id)) {
+          seen.add(id);
+          rows.push({ userId: id, at: null, newAccount: false, via });
+        }
+    }
+    const hidden = await this.hiddenFor(ctx.userId);
+    const visible = rows.filter((r) => !hidden.has(r.userId));
+    const [people, conns] = await Promise.all([
+      net.network_profiles.find({ userId: { $in: visible.map((r) => r.userId) } }).toArray(),
+      net.network_connections
+        .find(
+          { userId: ctx.userId, otherUserId: { $in: visible.map((r) => r.userId) } },
+          { projection: { otherUserId: 1, connectedAt: 1 } },
+        )
+        .toArray(),
+    ]);
+    const connected = new Map(conns.map((c) => [c.otherUserId, c.connectedAt]));
+    const joins: InviteJoin[] = visible
+      .map((r) => {
+        const p = people.find((x) => x.userId === r.userId);
+        if (!p) return null;
+        const at = r.at ?? connected.get(r.userId) ?? p.createdAt;
+        return {
+          person: toPerson(p),
+          via: r.via,
+          newAccount: r.newAccount,
+          connected: connected.has(r.userId),
+          joinedAt: at.toISOString(),
+        };
+      })
+      .filter((x): x is InviteJoin => !!x)
+      .sort((a, b) => b.joinedAt.localeCompare(a.joinedAt));
+    return {
+      url,
+      messages: inviteMessages(me.displayName, url),
+      stats: {
+        sent: all.filter((i) => !i.personal).length,
+        joined: joins.filter((j) => j.newAccount).length,
+        connected: joins.filter((j) => j.connected).length,
+      },
+      joins,
+    };
+  }
+
+  /** A new personal link; the old one stops working (for a link shared too widely). */
+  async resetPersonalInvite(ctx: TenantContext): Promise<PersonalInvite> {
+    const net = await this.assertNetwork(ctx);
+    await net.network_invites.updateMany({ inviterId: ctx.userId, personal: true } as never, {
+      $set: { expiresAt: new Date() },
+    });
+    await this.newPersonalInvite(ctx.userId);
+    await this.changed([ctx.userId], { scope: 'invites' });
+    return this.personalInvite(ctx);
+  }
+
+  private async newPersonalInvite(userId: string): Promise<NetworkInviteDoc> {
+    const net = await this.net();
+    const token = randomBytes(18).toString('base64url');
+    const now = new Date();
+    return net.network_invites.insertOne({
+      inviterId: userId,
+      tokenHash: sha256(token),
+      token,
+      personal: true,
+      channel: 'link',
+      email: null,
+      phone: null,
+      name: null,
+      circle: 'business',
+      delivery: null,
+      status: 'pending',
+      acceptedBy: [],
+      joins: [],
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + 100 * 365 * 86_400_000),
+    });
+  }
+
+  /** Someone signed up with an email that is on To invite lists: mark them joined there. */
+  private async matchProspects(userId: string, email: string) {
+    const net = await this.net();
+    const rows = await net.network_prospects
+      .find({ email: email.toLowerCase(), joinedUserId: null }, { projection: { ownerId: 1 } })
+      .toArray();
+    if (!rows.length) return;
+    await net.network_prospects.updateMany(
+      { _id: { $in: rows.map((r) => r._id) } },
+      { $set: { joinedUserId: userId, updatedAt: new Date() } },
+    );
+    await this.changed([...new Set(rows.map((r) => r.ownerId))], { scope: 'prospects' });
+  }
+
+  // ─── organizations listing their members (docs/discovery.md) ─────────────────
+
+  /** Whether this work account is listed in SampConnect Network, and whether it opted out. */
+  async listing(tenantId: string, userId: string) {
+    const [policy, user, profile] = await Promise.all([
+      this.policy.get(tenantId),
+      this.db.for(tenantId).users.findOne({ _id: userId }, { projection: { networkUnlisted: 1 } }),
+      this.net().then((n) =>
+        n.network_profiles.findOne({ homeTenantId: tenantId, homeUserId: userId }),
+      ),
+    ]);
+    const optedOut = !!user?.networkUnlisted;
+    return {
+      orgListsMembers: policy.enabled && policy.listMembers,
+      optedOut,
+      listed: !!profile && !optedOut && profile.privacy.discoverableInSearch !== false,
+    };
+  }
+
+  /** PUT /v1/network/link/listing from a work session: show me in the Network, or hide me. */
+  async setListing(ctx: TenantContext, listed: boolean) {
+    if (await this.network.isNetwork(ctx.tenantId)) throw forbidden('Use your privacy settings');
+    await this.db
+      .for(ctx.tenantId)
+      .users.updateOne({ _id: ctx.userId }, { $set: { networkUnlisted: !listed } });
+    const net = await this.net();
+    let p = await net.network_profiles.findOne({
+      homeTenantId: ctx.tenantId,
+      homeUserId: ctx.userId,
+    });
+    const policy = await this.policy.get(ctx.tenantId);
+    if (!p && listed && policy.enabled && ctx.role !== 'guest')
+      p = await this.ensureIdentity(ctx.tenantId, ctx.userId, undefined, { autoListed: true });
+    if (p) {
+      const privacy = {
+        ...p.privacy,
+        discoverableByName: listed,
+        discoverableInSearch: listed,
+        showInSuggestions: listed,
+      };
+      await net.network_profiles.updateOne(
+        { userId: p.userId },
+        { $set: { privacy, updatedAt: new Date() } },
+      );
+      await this.changed([p.userId], { scope: 'profile' });
+    }
+    return this.listing(ctx.tenantId, ctx.userId);
+  }
+
+  /**
+   * "List members in SampConnect Network": a Network profile for every full member who hasn't
+   * opted out. Idempotent; runs when an admin turns it on and on a schedule for new members.
+   */
+  async listMembers(tenantId: string, limit = 1000): Promise<number> {
+    const policy = await this.policy.get(tenantId);
+    if (!policy.enabled || !policy.listMembers) return 0;
+    const t = this.db.for(tenantId);
+    const members = await t.memberships
+      .find({ role: { $ne: 'guest' } }, { projection: { userId: 1 }, limit: 20000 })
+      .toArray();
+    const net = await this.net();
+    const have = new Set(
+      (
+        await net.network_profiles
+          .find({ homeTenantId: tenantId }, { projection: { homeUserId: 1 } })
+          .toArray()
+      ).map((p) => p.homeUserId),
+    );
+    const todo = [...new Set(members.map((m) => m.userId))].filter((id) => !have.has(id));
+    if (!todo.length) return 0;
+    const users = await t.users
+      .find({ _id: { $in: todo }, status: 'active', networkUnlisted: { $ne: true } } as never, {
+        projection: { _id: 1 },
+        limit,
+      })
+      .toArray();
+    let made = 0;
+    for (const u of users) {
+      try {
+        await this.ensureIdentity(tenantId, u._id, undefined, { autoListed: true });
+        made += 1;
+      } catch {
+        // A member who can't be listed (deleted meanwhile) doesn't stop the rest.
+      }
+    }
+    return made;
   }
 
   // ─── directory for network sessions ────────────────────────────────────────

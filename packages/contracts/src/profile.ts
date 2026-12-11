@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CoverFramingSchema, type CoverInfo } from './profile-cover.js';
 
 /**
  * Rich profiles (banner, mood, birthday, socials, per-field privacy). The same shape works in an
@@ -18,6 +19,7 @@ export const PROFILE_FIELDS = [
   'banner',
   'about',
   'contact',
+  'phone',
   'birthday',
   'location',
   'socials',
@@ -38,7 +40,11 @@ export const PROFILE_FIELD_LABELS: Record<ProfileField, { label: string; hint: s
     label: 'Headline and bio',
     hint: 'What you say about yourself (your mood emoji shows beside your name for everyone)',
   },
-  contact: { label: 'Email and phone', hint: 'How people can reach you' },
+  contact: { label: 'Email', hint: 'Your email address' },
+  phone: {
+    label: 'Phone number',
+    hint: 'Shown on your profile and in other people’s Contacts',
+  },
   birthday: { label: 'Birthday', hint: 'Day and month (the year only if you choose)' },
   location: { label: 'Location', hint: 'City or country' },
   socials: { label: 'Social accounts', hint: 'Instagram, LinkedIn, GitHub and more' },
@@ -59,6 +65,7 @@ export const ProfilePrivacySchema = z.object({
   banner: ProfileAudienceSchema,
   about: ProfileAudienceSchema,
   contact: ProfileAudienceSchema,
+  phone: ProfileAudienceSchema,
   birthday: ProfileAudienceSchema,
   location: ProfileAudienceSchema,
   socials: ProfileAudienceSchema,
@@ -77,6 +84,7 @@ export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacy = {
   banner: 'everyone',
   about: 'everyone',
   contact: 'connections',
+  phone: 'connections',
   birthday: 'connections',
   location: 'everyone',
   socials: 'everyone',
@@ -88,6 +96,21 @@ export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacy = {
   personal: 'connections',
   interests: 'everyone',
 };
+
+/**
+ * Your privacy with defaults filled in. Profiles saved before the phone number had its own
+ * audience keep the one they chose for "Email and phone".
+ */
+export function profilePrivacyOf(
+  stored: Partial<ProfilePrivacy> | null | undefined,
+): ProfilePrivacy {
+  const s = stored ?? {};
+  return {
+    ...DEFAULT_PROFILE_PRIVACY,
+    ...s,
+    phone: s.phone ?? s.contact ?? DEFAULT_PROFILE_PRIVACY.phone,
+  };
+}
 
 /**
  * Who can open your full profile at all. Anyone else sees only your name, and your photo when
@@ -359,6 +382,8 @@ export const ExperienceSchema = z
     company: req(100),
     employmentType: z.enum(EMPLOYMENT_TYPES).nullable(),
     location: opt(100),
+    /** Team or department, e.g. "Marketing" (people search filters by it). */
+    department: opt(100).optional(),
     workplace: z.enum(WORKPLACE_TYPES).nullable(),
     start: MonthYearSchema,
     /** null: you work here now. */
@@ -424,6 +449,67 @@ const uniqueText = (max: number, n: number) =>
     .max(n)
     .transform((a) => [...new Map(a.map((x) => [x.toLowerCase(), x])).values()]);
 
+/**
+ * Industries people pick from (LinkedIn style), used by people search and "People you may
+ * know". Anything else can be typed in.
+ */
+export const INDUSTRIES = [
+  'Accounting',
+  'Advertising and Marketing',
+  'Agriculture',
+  'Architecture and Planning',
+  'Automotive',
+  'Aviation and Aerospace',
+  'Banking',
+  'Biotechnology',
+  'Chemicals',
+  'Construction',
+  'Consulting',
+  'Consumer Goods',
+  'Design',
+  'E-commerce',
+  'Education',
+  'Energy and Utilities',
+  'Entertainment and Media',
+  'Financial Services',
+  'Fintech',
+  'Food and Beverages',
+  'Government',
+  'Healthcare',
+  'Hospitality and Travel',
+  'Human Resources',
+  'Information Technology',
+  'Insurance',
+  'Legal',
+  'Logistics and Supply Chain',
+  'Manufacturing',
+  'Market Research',
+  'Mining and Metals',
+  'Non-profit',
+  'Pharmaceuticals',
+  'Real Estate',
+  'Retail',
+  'Software',
+  'Sports and Fitness',
+  'Telecommunications',
+  'Textiles and Apparel',
+] as const;
+
+/** Where you are, structured so people can filter by country, state and city. */
+export const PlaceSchema = z.object({
+  /** ISO 3166-1 alpha-2, e.g. "IN". */
+  country: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/, 'Pick a country')
+    .nullable(),
+  /** State, province or region. */
+  region: opt(80),
+  city: opt(80),
+});
+export type Place = z.infer<typeof PlaceSchema>;
+
 /** Everything beyond the basics: Instagram, LinkedIn and Facebook style sections. */
 export interface ProfileSections {
   category: string | null;
@@ -439,6 +525,10 @@ export interface ProfileSections {
   certifications: Certification[];
   featured: Featured[];
   openToWork: OpenToWork | null;
+  /** Country, state and city (privacy: location). */
+  place: Place | null;
+  /** Your industry, from INDUSTRIES or typed (privacy: work). */
+  industry: string | null;
 }
 
 export const EMPTY_PROFILE_SECTIONS: ProfileSections = {
@@ -455,6 +545,8 @@ export const EMPTY_PROFILE_SECTIONS: ProfileSections = {
   certifications: [],
   featured: [],
   openToWork: null,
+  place: null,
+  industry: null,
 };
 
 /** Which privacy part each section belongs to. */
@@ -472,6 +564,8 @@ export const SECTION_FIELD: Record<keyof ProfileSections, ProfileField> = {
   certifications: 'work',
   featured: 'work',
   openToWork: 'work',
+  place: 'location',
+  industry: 'work',
 };
 
 /** Experience newest first: current roles, then by end and start date. */
@@ -508,6 +602,8 @@ export interface RichProfile {
   handle: string | null;
   avatarUrl: string | null;
   bannerUrl: string | null;
+  /** How to frame the cover (and its size), so every app shows the same 3:1 view. */
+  bannerFraming: CoverInfo | null;
   headline: string | null;
   bio: string | null;
   mood: Mood | null;
@@ -540,6 +636,16 @@ export interface RichProfile {
   degree?: 1 | 2 | 3 | null;
   /** SampConnect Network: connections you share (2nd degree). */
   mutualConnections?: number;
+  /** Instagram-style counts (SampConnect Network); null in a workspace or when limited. */
+  stats?: ProfileStats | null;
+}
+
+/** Counts shown under a Network profile's name. */
+export interface ProfileStats {
+  posts: number;
+  followers: number;
+  following: number;
+  connections: number;
 }
 
 /** GET /v1/me/profile/full: your own profile with everything, plus its privacy settings. */
@@ -600,6 +706,10 @@ export const UpdateRichProfileSchema = z
     certifications: z.array(CertificationSchema).max(30).optional(),
     featured: z.array(FeaturedSchema).max(6).optional(),
     openToWork: OpenToWorkSchema.nullable().optional(),
+    /** Reframe the current cover photo (point in view, zoom, fill or whole picture). */
+    bannerFraming: CoverFramingSchema.optional(),
+    place: PlaceSchema.nullable().optional(),
+    industry: opt(80).optional(),
     privacy: ProfilePrivacySchema.partial().optional(),
     visibility: ProfileVisibilitySchema.partial().optional(),
   })
@@ -636,25 +746,30 @@ export function daysUntilBirthday(b: Pick<Birthday, 'day' | 'month'>, today = ne
 
 /** Mood emoji picks shown first in the mood picker. */
 export const MOOD_SUGGESTIONS: { emoji: string; text: string }[] = [
+  // The 12 dashboard moods first: each one gives Home its own look (home.ts).
   { emoji: '😊', text: 'Happy' },
-  { emoji: '🚀', text: 'Productive' },
-  { emoji: '😎', text: 'Chilling' },
+  { emoji: '🎯', text: 'Focused' },
+  { emoji: '🚀', text: 'Motivated' },
+  { emoji: '🎨', text: 'Creative' },
+  { emoji: '🌿', text: 'Relaxed' },
+  { emoji: '😎', text: 'Confident' },
+  { emoji: '💼', text: 'Busy' },
+  { emoji: '🥳', text: 'Social' },
+  { emoji: '🌙', text: 'Night Owl' },
+  { emoji: '❤️', text: 'Romantic' },
+  { emoji: '⚡', text: 'Productive' },
   { emoji: '🤩', text: 'Excited' },
-  { emoji: '🧠', text: 'Focused' },
+  { emoji: '🧠', text: 'Thinking' },
   { emoji: '☕', text: 'Coffee time' },
   { emoji: '🎉', text: 'Celebrating' },
-  { emoji: '💪', text: 'Motivated' },
+  { emoji: '💪', text: 'Determined' },
   { emoji: '🙏', text: 'Grateful' },
-  { emoji: '🥳', text: 'Partying' },
   { emoji: '😴', text: 'Sleepy' },
   { emoji: '🤒', text: 'Unwell' },
   { emoji: '✈️', text: 'Travelling' },
   { emoji: '🏖️', text: 'On holiday' },
   { emoji: '📚', text: 'Learning' },
   { emoji: '🎧', text: 'In the zone' },
-  { emoji: '❤️', text: 'In love' },
-  { emoji: '😤', text: 'Determined' },
-  { emoji: '🤔', text: 'Thinking' },
   { emoji: '😢', text: 'Sad' },
 ];
 
@@ -672,6 +787,7 @@ export function sectionsPatch(
     certifications: (v) => v.filter((c) => c.name.trim()),
     featured: (v) => v.filter((f) => f.title.trim() || f.url.trim()),
     openToWork: (v) => (v && (v.enabled || v.roles.length) ? v : null),
+    place: (v) => (v && (v.country || v.region?.trim() || v.city?.trim()) ? v : null),
   };
   for (const k of Object.keys(draft) as (keyof ProfileSections)[]) {
     if (JSON.stringify(draft[k]) === JSON.stringify(saved[k])) continue;
@@ -691,6 +807,8 @@ const SECTION_NAMES: Record<string, string> = {
   skills: 'Skills',
   interests: 'Interests',
   openToWork: 'Open to work',
+  place: 'Location',
+  industry: 'Industry',
 };
 
 /** Why a sections patch would be refused, in words, or null when it is fine. */

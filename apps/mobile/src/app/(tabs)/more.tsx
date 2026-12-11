@@ -26,6 +26,7 @@ import { usePlatformMe } from '../../components/PlatformBits';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useT } from '@sampledge/i18n/react';
+import { isWorkspaceOwner } from '@sampledge/contracts';
 
 /** Context drawer for everything that does not fit in the bottom bar. */
 export default function More() {
@@ -35,7 +36,7 @@ export default function More() {
   const { selfId } = useWorkspace();
   const me = useProfile(selfId);
   const network = useInNetwork();
-  const platform = usePlatformMe();
+  const owner = !network && sessionState !== 'demo' && isWorkspaceOwner(session?.user.role);
   const compliance = useComplianceMe(!network && sessionState !== 'demo');
   const [opening, setOpening] = useState(false);
   const [spaceError, setSpaceError] = useState<string | null>(null);
@@ -98,16 +99,13 @@ export default function More() {
             'tasks',
           ],
         },
-        { title: 'Discover', keys: ['search', 'ai', 'insights', 'analytics'] },
-        {
-          title: 'Workspace',
-          keys: [
-            'integrations',
-            'admin',
-            ...(compliance ? ['compliance'] : []),
-            ...(platform ? ['platform'] : []),
-          ],
-        },
+        { title: 'Discover', keys: ['search', ...(owner ? ['ai'] : []), 'insights'] },
+        // Admin areas are the workspace owner's only (the server refuses everyone else too).
+        // The SampConnect console (Super admin) is a separate app, not part of a workspace.
+        ...(owner
+          ? [{ title: 'Workspace admin', keys: ['admin', 'integrations', 'branding'] }]
+          : []),
+        ...(compliance ? [{ title: 'Compliance', keys: ['compliance'] }] : []),
       ];
 
   return (
@@ -130,25 +128,6 @@ export default function More() {
             <Ionicons name="chevron-forward" size={18} color={theme.colors.textSubtle} />
           </Glass>
         </Pressable>
-
-        <View style={{ gap: space.sm }}>
-          <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
-            Your QR profile
-          </Text>
-          <Glass>
-            <Row
-              icon="qr-code-outline"
-              title="Scan Profile"
-              onPress={() => router.push('/scan-profile')}
-            />
-            <Row
-              icon="scan-outline"
-              title="Scan a QR code"
-              onPress={() => router.push('/scan-profile/scan')}
-              divider
-            />
-          </Glass>
-        </View>
 
         {work ? (
           <View style={{ gap: space.sm }}>
@@ -175,7 +154,7 @@ export default function More() {
                 />
                 <View style={{ flex: 1 }}>
                   <Text variant="bodyStrong">
-                    {network ? `Work: ${work.tenant.name}` : 'SampConnect Network'}
+                    {network ? `Switch to Work: ${work.tenant.name}` : 'Switch to Network'}
                   </Text>
                   <Text variant="meta" tone="muted">
                     {network
@@ -197,6 +176,14 @@ export default function More() {
             ) : null}
           </View>
         ) : null}
+
+        <Glass>
+          <Row
+            icon="radio-outline"
+            title="Team status: who's available, busy, in a call or offline"
+            onPress={() => router.push('/team-status')}
+          />
+        </Glass>
 
         <View style={{ gap: space.sm }}>
           <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
@@ -222,13 +209,13 @@ export default function More() {
         {network ? (
           <View style={{ gap: space.sm }}>
             <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
-              SampConnect Network
+              People and communities
             </Text>
             <Glass>
               <Row icon="people-outline" title="People" onPress={() => router.push('/people')} />
               <Row
                 icon="trending-up-outline"
-                title="Analytics & Insights"
+                title="Insights"
                 onPress={() => router.push('/insights')}
                 divider
               />

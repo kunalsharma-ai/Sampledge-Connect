@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useI18n, useT } from '@sampledge/i18n/react';
 import type {
   Community,
   ConnectionRequest,
@@ -41,6 +42,8 @@ import { Text } from './Text';
 
 /** Home in SampConnect Network: requests waiting, recent chats and the way back to work. */
 export function NetworkHome() {
+  const t = useT();
+  const { fmt } = useI18n();
   const { theme } = useTheme();
   const c = theme.colors;
   const { sessions } = useApp();
@@ -68,15 +71,23 @@ export function NetworkHome() {
     <Screen edges={[]}>
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 120 }}>
         <HomeHero
-          name={profile?.displayName ?? 'there'}
+          name={profile?.displayName ?? t('there')}
           userId={selfId}
-          context={`${new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}${profile ? ` · @${profile.handle}` : ''}`}
+          context={`${fmt.dayMonth(new Date())}${profile ? ` · @${profile.handle}` : ''}`}
           statusLine={profile?.headline || null}
           summary={[
-            unread ? `${unread} unread message${unread === 1 ? '' : 's'}` : null,
-            newStatuses ? `${newStatuses} new status update${newStatuses === 1 ? '' : 's'}` : null,
+            unread
+              ? t('{n, plural, one {# unread message} other {# unread messages}}', { n: unread })
+              : null,
+            newStatuses
+              ? t('{n, plural, one {# new status update} other {# new status updates}}', {
+                  n: newStatuses,
+                })
+              : null,
             incoming.length
-              ? `${incoming.length} connection request${incoming.length === 1 ? '' : 's'}`
+              ? t('{n, plural, one {# connection request} other {# connection requests}}', {
+                  n: incoming.length,
+                })
               : null,
           ].filter((x): x is string => !!x)}
           right={<FeatureHelp id="network" size={22} />}

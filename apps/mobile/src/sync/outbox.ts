@@ -17,7 +17,7 @@ export interface OutboxOptions {
   /** Saves an edit of a sent message (PATCH /v1/messages/:id). */
   edit?: (messageId: string, text: string, mentions: string[]) => Promise<Message>;
   /** Deletes a sent message for everyone (DELETE /v1/messages/:id). */
-  remove?: (messageId: string) => Promise<Message>;
+  remove?: (messageId: string, scope: 'me' | 'everyone') => Promise<Message>;
   /** Uploads one file (ticket, bytes, complete) and returns its attachment id. */
   upload?: (file: PendingFile, conversationId: string) => Promise<string>;
   /** Adds or removes your reaction (socket `reaction:set`, REST PUT/DELETE as fallback). */
@@ -171,7 +171,7 @@ export class OutboxProcessor {
         const server =
           op.kind === 'edit'
             ? await edit(op.messageId, op.text ?? '', op.mentions)
-            : await remove(op.messageId);
+            : await remove(op.messageId, op.kind === 'hide' ? 'me' : 'everyone');
         await store.completeOp(op, server);
       } catch (raw) {
         const err =

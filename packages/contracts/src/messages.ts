@@ -174,6 +174,11 @@ export const MessageSchema = z.object({
     .default(null),
   /** Set on poll messages. Optional so older payloads and fixtures stay valid. */
   poll: PollSchema.nullable().optional(),
+  /**
+   * Sync and realtime for one person only: they deleted it for themselves (or restored a
+   * deleted chat's older history is still cleared). Apps remove their copy; nothing else is sent.
+   */
+  hiddenForMe: z.boolean().optional(),
 });
 export type Message = z.infer<typeof MessageSchema>;
 

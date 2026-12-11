@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -67,6 +68,7 @@ export function AuthShell({
   /** Wider form card (sign-up forms with two columns). */
   wide?: boolean;
 }) {
+  const t = useT();
   const style = brand
     ? (themeToCssVars(
         createBrandTheme({ primary: brand.primary, secondary: brand.secondary, mode: brand.mode }),
@@ -98,7 +100,7 @@ export function AuthShell({
       <header className="relative z-20 flex items-center justify-between px-5 py-4 sm:px-8">
         <Link
           href="/"
-          aria-label="SampConnect home"
+          aria-label={t('SampConnect home')}
           className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {mark}
@@ -165,7 +167,9 @@ export function AuthShell({
                 {footer}
               </div>
               {brand && !brand.hidePoweredBy && brand.displayName !== 'SampConnect' ? (
-                <p className="mt-6 text-center text-meta text-text-subtle">with SampConnect</p>
+                <p className="mt-6 text-center text-meta text-text-subtle">
+                  {t('with SampConnect')}
+                </p>
               ) : null}
             </div>
           </motion.div>

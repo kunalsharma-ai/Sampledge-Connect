@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import {
   ClientInsightBatchSchema,
   ENGAGEMENT_KINDS,
@@ -108,10 +108,16 @@ const REPLY_KINDS = ['post.reply', 'status.reply'];
  * - Live: the owner's devices get `network:changed { scope: 'insights' }`, at most every 3 s.
  */
 @Injectable()
-export class InsightsService {
+export class InsightsService implements OnModuleDestroy {
   private readonly log = new Logger('Insights');
   private readonly resolvers = new Map<InsightSubjectType, InsightSubjectResolver>();
   private readonly pendingEmit = new Map<string, NodeJS.Timeout>();
+
+  /** Shutting down: drop pending live pings (Redis may already be closed). */
+  onModuleDestroy() {
+    for (const t of this.pendingEmit.values()) clearTimeout(t);
+    this.pendingEmit.clear();
+  }
 
   constructor(
     private readonly network: NetworkTenant,

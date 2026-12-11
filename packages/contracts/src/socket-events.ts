@@ -1,12 +1,15 @@
+import type { OnlineAlertEvent, TeamFavouritesEvent } from './team-status.js';
 import type { CelebrationChangedEvent } from './celebrations.js';
 import type { ComplianceChangedEvent } from './compliance.js';
 import type { InboxChangedEvent } from './client-inbox.js';
 import type { ChatThemeChoice } from './chat-themes.js';
 import type { Appearance } from './appearance.js';
+import type { NotificationPrefs } from './notification-prefs.js';
 import type { LanguageCode } from './language.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
 import type { Call, CallRingingEvent } from './calls.js';
 import type { CallLogChangedEvent } from './call-log.js';
+import type { ContactsChangedEvent } from './contacts.js';
 import type { Ack } from './errors.js';
 import type { Meeting, MeetingReminderEvent } from './meetings.js';
 import type { Conversation } from './conversations.js';
@@ -23,7 +26,7 @@ import type { ModerationChangedEvent, NetworkChangedEvent } from './network.js';
 import type { AiProposal, AiSuggestionEvent, TranscriptChangedEvent } from './ai.js';
 import type { MinutesChangedEvent } from './minutes.js';
 import type { PlatformChangedEvent } from './platform.js';
-import type { BookingPage } from './booking.js';
+import type { BookingPage, BookingProfile } from './booking.js';
 import type { SupportChangedEvent } from './support.js';
 import type { PresenceActivity, PresenceSettings, PresenceView } from './presence.js';
 import type { ChatPrefs, Reminder } from './chat-spaces.js';
@@ -66,6 +69,10 @@ export interface ServerToClientEvents {
   'presence:update': (e: PresenceView) => void;
   /** You changed your presence privacy or Away delay on one of your devices. */
   'presence:settings': (s: PresenceSettings) => void;
+  /** "X is online now" pop-up (Team status, docs/team-status.md). */
+  'presence:online': (e: OnlineAlertEvent) => void;
+  /** You starred or unstarred someone in Team status (your other devices). */
+  'team-status:favourites': (e: TeamFavouritesEvent) => void;
   /** The caller was added to a conversation, or its metadata changed. */
   'conversation:upsert': (conversation: Conversation) => void;
   /** The caller lost access (removed / conversation deleted). Purge local copy. */
@@ -84,6 +91,8 @@ export interface ServerToClientEvents {
   'call:ended': (call: Call) => void;
   /** Your call history changed (a call you're in started/changed/ended, or you opened, removed or cleared Calls on a device). */
   'calllog:changed': (e: CallLogChangedEvent) => void;
+  /** Your Contacts changed on one of your devices (favourites, your number's privacy). */
+  'contacts:changed': (e: ContactsChangedEvent) => void;
   /** A meeting you're invited to was created, changed, cancelled, or someone RSVP'd. */
   'meeting:upsert': (meeting: Meeting) => void;
   /** A meeting you're attending starts soon. */
@@ -106,6 +115,11 @@ export interface ServerToClientEvents {
   'support:changed': (e: SupportChangedEvent) => void;
   /** Platform admins (super admin console): refetch that area. `me`: your own role changed. */
   'platform:changed': (e: PlatformChangedEvent) => void;
+  /**
+   * Plans, the feature catalogue, add-ons or overrides changed, or your usage crossed a warning
+   * (docs/entitlements.md). Refetch GET /v1/me/entitlements (also on reconnect).
+   */
+  'entitlements:changed': (e: { reason: 'plan' | 'catalogue' | 'override' | 'usage' }) => void;
   /**
    * A module record in this conversation was linked or updated, or someone ran a record action.
    * Sent to the conversation room; clients refetch GET /v1/integrations/records (also on reconnect).
@@ -142,6 +156,8 @@ export interface ServerToClientEvents {
   }) => void;
   /** The person changed their app appearance (palette, light/dark) on another device. */
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
+  /** Notification settings changed on another device (docs/notifications.md). */
+  'notification-prefs:changed': (e: { prefs: NotificationPrefs }) => void;
   /** You picked an app language on one of your devices (null: follow each device). */
   'language:changed': (e: { language: LanguageCode | null }) => void;
   /**
@@ -155,6 +171,8 @@ export interface ServerToClientEvents {
    * longer include you was taken off your list. Lists refetch GET /v1/booking-pages on reconnect.
    */
   'booking:changed': (e: { bookingPageId: string; page: BookingPage | null }) => void;
+  /** My personal booking link changed (another device of mine). */
+  'booking:profile': (e: { profile: BookingProfile }) => void;
   /** Someone in the organization joined, changed role or status, or edited their profile. */
   'directory:updated': (e: { userId: string }) => void;
   /** An organization-wide setting changed; refetch that area. */
@@ -196,6 +214,7 @@ export interface ServerToClientEvents {
 export const MEETINGS_AREAS = [
   'working_hours',
   'booking_pages',
+  'booking_profile',
   'call_background',
   'call_sounds',
 ] as const;

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useT } from '@sampledge/i18n/react';
 import { NETWORK_TENANT_SLUG, apiBaseFor, apiUrl } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -37,6 +38,7 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState(p.email ?? '');
   const personal = p.personal === '1';
   const [busy, setBusy] = useState(false);
+  const t = useT();
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const slug = personal ? NETWORK_TENANT_SLUG : workspace.trim().toLowerCase();
@@ -55,13 +57,13 @@ export default function ForgotPassword() {
       });
       if (!r.ok) {
         const body = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
-        throw new Error(body?.error?.message ?? 'Something went wrong. Try again.');
+        throw new Error(body?.error?.message ?? t('Something went wrong. Try again.'));
       }
       setSent(true);
     } catch (e) {
       setError(
         e instanceof TypeError
-          ? 'Couldn’t reach the server. Check the address and your connection.'
+          ? t('Couldn’t reach the server. Check the address and your connection.')
           : (e as Error).message,
       );
     } finally {
@@ -80,7 +82,7 @@ export default function ForgotPassword() {
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('Back')}
             hitSlop={8}
             style={{ alignSelf: 'flex-start' }}
           >
@@ -92,11 +94,18 @@ export default function ForgotPassword() {
           >
             <View style={{ gap: space.md }}>
               <AnimatedLogo size={56} mode="intro" />
-              <Text variant="display">{sent ? 'Check your inbox' : 'Forgot your password?'}</Text>
+              <Text variant="display">
+                {sent ? t('Check your inbox') : t('Forgot your password?')}
+              </Text>
               <Text tone="muted">
                 {sent
-                  ? `If ${email.trim()} has an account, a reset link is on its way. Open it on any device within 30 minutes, then sign in here with the new password.`
-                  : 'Enter the email you sign in with and we’ll send you a link to choose a new password.'}
+                  ? t(
+                      'If {email} has an account, a reset link is on its way. Open it on any device within 30 minutes, then sign in here with the new password.',
+                      { email: email.trim() },
+                    )
+                  : t(
+                      'Enter the email you sign in with and we’ll send you a link to choose a new password.',
+                    )}
               </Text>
             </View>
             <Glass style={{ padding: space.lg, gap: space.lg, borderRadius: radius.xl }}>
@@ -109,19 +118,20 @@ export default function ForgotPassword() {
                     <Ionicons name="mail-open-outline" size={34} color={theme.colors.success} />
                   </View>
                   <Text tone="muted" style={{ textAlign: 'center' }}>
-                    No email after a few minutes? Check spam, or ask your workspace admin to reset
-                    your password.
+                    {t(
+                      'No email after a few minutes? Check spam, or ask your workspace admin to reset your password.',
+                    )}
                   </Text>
                   <Pressable onPress={() => router.back()} accessibilityRole="button">
                     <Text variant="bodyStrong" tone="accent">
-                      Back to sign in
+                      {t('Back to sign in')}
                     </Text>
                   </Pressable>
                 </Animated.View>
               ) : (
                 <>
                   <AuthField
-                    label="Server address"
+                    label={t('Server address')}
                     icon="server-outline"
                     value={server}
                     onChangeText={setServer}
@@ -130,7 +140,7 @@ export default function ForgotPassword() {
                   />
                   {personal ? null : (
                     <AuthField
-                      label="Workspace"
+                      label={t('Workspace')}
                       icon="business-outline"
                       value={workspace}
                       onChangeText={setWorkspace}
@@ -139,14 +149,14 @@ export default function ForgotPassword() {
                     />
                   )}
                   <AuthField
-                    label="Email"
+                    label={t('Email')}
                     icon="mail-outline"
                     value={email}
                     onChangeText={setEmail}
                     keyboardType="email-address"
                     autoComplete="email"
                     state={isEmail(email) ? 'valid' : email ? 'invalid' : 'idle'}
-                    error="That doesn’t look like an email address."
+                    error={t('That doesn’t look like an email address.')}
                     onSubmitEditing={() => void send()}
                   />
                   {error ? (
@@ -173,7 +183,7 @@ export default function ForgotPassword() {
                       <ActivityIndicator color="#fff" />
                     ) : (
                       <Text variant="bodyStrong" style={{ color: '#fff' }}>
-                        Email me a reset link
+                        {t('Email me a reset link')}
                       </Text>
                     )}
                   </Pressable>
