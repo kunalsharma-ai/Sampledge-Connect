@@ -54,6 +54,7 @@ import {
 import { runSso } from '../auth/ssoFlow';
 import { SocialSignIn, claimPendingSocial } from '../components/auth/SocialSignIn';
 import { normaliseUrl, type PendingMfa } from '../auth/session';
+import { DEFAULT_SERVER_URL } from '../lib/defaultServer';
 import { devicePlatform, useApp } from '../state/AppProvider';
 import { TransportError } from '../sync/transport';
 import { fonts, radius, space } from '../theme/themes';
@@ -95,7 +96,7 @@ export default function SignIn() {
   const { theme, motion } = useTheme();
   const { sessions, sessionState, session, workspace } = useApp();
   const reauth = sessionState === 'expired';
-  const [serverUrl, setServerUrl] = useState(session?.serverUrl ?? '');
+  const [serverUrl, setServerUrl] = useState(session?.serverUrl ?? DEFAULT_SERVER_URL);
   const [tenantSlug, setTenantSlug] = useState(session?.tenant.slug ?? '');
   const [email, setEmail] = useState(session?.user.email ?? '');
   const [password, setPassword] = useState('');

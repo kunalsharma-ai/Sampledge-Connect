@@ -33,18 +33,18 @@
         {
           "sounds": [
             "./assets/sounds/sampconnect_ring.wav",
-            "./assets/sounds/tone-pop.wav",
-            "./assets/sounds/tone-chirp.wav",
-            "./assets/sounds/tone-ping.wav",
-            "./assets/sounds/tone-knock.wav",
-            "./assets/sounds/tone-sparkle.wav",
-            "./assets/sounds/tone-tap.wav",
-            "./assets/sounds/tone-swoosh.wav",
-            "./assets/sounds/tone-chime.wav",
-            "./assets/sounds/tone-bell.wav",
-            "./assets/sounds/tone-fanfare.wav",
-            "./assets/sounds/tone-ding.wav",
-            "./assets/sounds/tone-note.wav"
+            "./assets/sounds/tone_pop.wav",
+            "./assets/sounds/tone_chirp.wav",
+            "./assets/sounds/tone_ping.wav",
+            "./assets/sounds/tone_knock.wav",
+            "./assets/sounds/tone_sparkle.wav",
+            "./assets/sounds/tone_tap.wav",
+            "./assets/sounds/tone_swoosh.wav",
+            "./assets/sounds/tone_chime.wav",
+            "./assets/sounds/tone_bell.wav",
+            "./assets/sounds/tone_fanfare.wav",
+            "./assets/sounds/tone_ding.wav",
+            "./assets/sounds/tone_note.wav"
           ]
         }
       ],

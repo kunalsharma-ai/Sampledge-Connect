@@ -23,6 +23,7 @@ import { Screen } from '../components/Screen';
 import { Text } from '../components/Text';
 import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { DEFAULT_SERVER_URL } from '../lib/defaultServer';
 
 /** Forgot password: the server emails a one-time link (works 30 minutes) to open in a browser. */
 export default function ForgotPassword() {
@@ -33,7 +34,7 @@ export default function ForgotPassword() {
     email?: string;
     personal?: string;
   }>();
-  const [server, setServer] = useState(p.server ?? '');
+  const [server, setServer] = useState(p.server ?? DEFAULT_SERVER_URL);
   const [workspace, setWorkspace] = useState(p.workspace ?? '');
   const [email, setEmail] = useState(p.email ?? '');
   const personal = p.personal === '1';

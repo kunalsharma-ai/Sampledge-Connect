@@ -18,6 +18,7 @@ import {
   pushChannelFor,
   readNotificationPrefs,
   toneFor,
+  toneSoundFile,
   type NotificationToneId,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -342,7 +343,7 @@ export class NotificationsService {
               ? {}
               : {
                   sound: {
-                    file: c.tone ? `${c.tone}.wav` : null,
+                    file: c.tone ? toneSoundFile(c.tone) : null,
                     channelId: pushChannelFor(c.tone),
                   },
                 }),

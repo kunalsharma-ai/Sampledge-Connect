@@ -860,7 +860,8 @@ for (const [id, make] of Object.entries(ALL)) {
       '-1',
       path.join(webDir, `${id}.mp3`),
     ]);
-    wav(path.join(mobileDir, `${id}.wav`), buf, { channels: 1, rate: 22050 });
+    // Android resource names allow only a-z, 0-9 and _ (toneSoundFile in contracts).
+    wav(path.join(mobileDir, `${id.replace(/-/g, '_')}.wav`), buf, { channels: 1, rate: 22050 });
     continue;
   }
   for (const dir of [webDir, mobileDir])

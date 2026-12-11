@@ -16,6 +16,8 @@ cd apps/mobile
 npx expo run:ios      # or: npx expo run:android
 ```
 
+Cloud builds (APK, store builds, development builds) use EAS: see [docs/mobile-builds.md](../../docs/mobile-builds.md).
+
 A development build is required (not Expo Go) because the app enables SQLCipher through the
 `expo-sqlite` config plugin. On the sign-in screen either enter a server address, workspace,
 email and password, or choose **Explore the offline demo**, which seeds sample conversations
