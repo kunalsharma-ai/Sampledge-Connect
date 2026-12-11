@@ -81,11 +81,16 @@ export function OrganizationsTab({
   online,
   focus,
   onFocus,
+  startNewClient,
+  onNewClientStarted,
 }: {
   me: PlatformMe;
   online: boolean;
   focus: string | null;
   onFocus: (id: string | null) => void;
+  /** Open the New client form right away (the Command centre's "New client" button). */
+  startNewClient?: boolean;
+  onNewClientStarted?: () => void;
 }) {
   const api = usePlatformApi();
   const [q, setQ] = React.useState('');
@@ -94,6 +99,11 @@ export function OrganizationsTab({
   const [data, setData] = React.useState<PlatformOrgPage | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [creating, setCreating] = React.useState(false);
+  React.useEffect(() => {
+    if (!startNewClient) return;
+    setCreating(true);
+    onNewClientStarted?.();
+  }, [startNewClient, onNewClientStarted]);
   const gen = React.useRef(0);
 
   const load = React.useCallback(() => {

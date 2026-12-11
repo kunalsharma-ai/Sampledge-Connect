@@ -259,6 +259,8 @@ export function PlatformConsole({
   const tabs = TABS.filter((t) => platformCan(me.role, t.needs));
   const [tab, setTab] = React.useState<Tab>('overview');
   const [orgFocus, setOrgFocus] = React.useState<string | null>(null);
+  /** "New client" on the Command centre opens Organizations with the New client form open. */
+  const [newClient, setNewClient] = React.useState(false);
   const [navOpen, setNavOpen] = React.useState(false);
   const current = tabs.some((t) => t.id === tab) ? tab : 'overview';
   const open = (t: Tab) => {
@@ -436,12 +438,25 @@ export function PlatformConsole({
                 online={online}
                 name={account.name}
                 onOpen={(t, org) => {
+                  if (t === 'orgs:new') {
+                    setTab('orgs');
+                    setOrgFocus(null);
+                    setNewClient(true);
+                    return;
+                  }
                   setTab(t);
                   setOrgFocus(org ?? null);
                 }}
               />
             ) : current === 'orgs' ? (
-              <OrganizationsTab me={me} online={online} focus={orgFocus} onFocus={setOrgFocus} />
+              <OrganizationsTab
+                me={me}
+                online={online}
+                focus={orgFocus}
+                onFocus={setOrgFocus}
+                startNewClient={newClient}
+                onNewClientStarted={() => setNewClient(false)}
+              />
             ) : current === 'users' ? (
               <UsersTab
                 me={me}
@@ -497,7 +512,12 @@ export function PlatformConsole({
             ) : current === 'signup' ? (
               <SignupTab me={me} online={online} />
             ) : current === 'system' ? (
-              <OverviewTab me={me} online={online} view="system" onOpen={open} />
+              <OverviewTab
+                me={me}
+                online={online}
+                view="system"
+                onOpen={(t) => open(t === 'orgs:new' ? 'orgs' : t)}
+              />
             ) : (
               <AuditTab onOpenOrg={(id) => (setTab('orgs'), setOrgFocus(id))} />
             )}
@@ -569,7 +589,8 @@ function OverviewTab({
 }: {
   me: PlatformMe;
   online: boolean;
-  onOpen: (t: Tab, org?: string) => void;
+  /** 'orgs:new' = Organizations with the New client form open. */
+  onOpen: (t: Tab | 'orgs:new', org?: string) => void;
   /** The operator's name, for the greeting. */
   name?: string;
   /** 'system' shows the health board (System management). */
@@ -702,7 +723,7 @@ function OverviewTab({
         name={name ?? ''}
         healthy={healthy}
         can={(p) => platformCan(me.role, p)}
-        onOpen={(t) => onOpen(t as Tab)}
+        onOpen={(t) => onOpen(t as Tab | 'orgs:new')}
       />
       <PlatformInsights
         onOpenOrg={platformCan(me.role, 'orgs.view') ? (id) => onOpen('orgs', id) : undefined}

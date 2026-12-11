@@ -264,7 +264,7 @@ export function CommandCentre({
               </button>
               {can('orgs.manage') ? (
                 <button
-                  onClick={() => onOpen('orgs')}
+                  onClick={() => onOpen('orgs:new')}
                   className="flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-label font-semibold text-[#0b1324] shadow-lg transition-transform hover:-translate-y-0.5"
                 >
                   <Plus className="size-4" /> New client
