@@ -52,6 +52,7 @@ import { errorText } from '../network/ui';
 import { ReportDialog } from '../network/people';
 import { Clamp, MenuItem, PopMenu, RichText } from './bits';
 import { PostBody } from './media';
+import { EmojiButton } from '../workspace/emoji-picker';
 
 export interface PostCardHandlers {
   onTag?: (tag: string) => void;
@@ -947,6 +948,7 @@ function CommentBox({
           className="min-h-10 flex-1 resize-none rounded-2xl"
           maxLength={1250}
         />
+        <EmojiButton inputRef={ref} value={text} onChange={setText} maxLength={1250} />
         <Button
           size="icon"
           onClick={send}
@@ -979,6 +981,7 @@ function CommentRow({
   const [showReplies, setShowReplies] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState(c.text);
+  const editRef = React.useRef<HTMLTextAreaElement>(null);
   React.useEffect(() => setLiked(c.likedByMe), [c.likedByMe]);
   const like = () => {
     const on = !liked;
@@ -1023,8 +1026,20 @@ function CommentRow({
           </p>
           {editing ? (
             <div className="mt-1 flex flex-col gap-1">
-              <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} />
-              <div className="flex justify-end gap-1">
+              <Textarea
+                ref={editRef}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                rows={2}
+              />
+              <div className="flex items-center justify-end gap-1">
+                <EmojiButton
+                  inputRef={editRef}
+                  value={draft}
+                  onChange={setDraft}
+                  maxLength={1250}
+                  className="me-auto size-8"
+                />
                 <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
                   Cancel
                 </Button>

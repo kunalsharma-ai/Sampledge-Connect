@@ -23,7 +23,7 @@ import { deleteExpoDatabase, openExpoDriver } from '../db/expoDriver';
 import { secureStorage } from '../db/secureStorage';
 import { LocalStore } from '../db/store';
 import type { SqlDriver } from '../db/driver';
-import { expoPushToken } from '../lib/push';
+import { expoPushToken, setForegroundSpace } from '../lib/push';
 import { RealtimeClient } from '../sync/realtime';
 import { HttpTransport, NoServerTransport } from '../sync/transport';
 import { DEMO_SELF, seedDemo } from './demoSeed';
@@ -156,6 +156,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [sessionState, space]);
 
+  // Pushes from the account that isn't on screen still show while the app is open.
+  useEffect(() => {
+    setForegroundSpace(sessionState === 'active' ? space : null);
+  }, [sessionState, space]);
+
   // Connectivity and foreground triggers.
   useEffect(() => {
     if (!workspace) return;
@@ -234,7 +239,26 @@ async function logoutOther(s: StoredSession): Promise<void> {
 /** Registers this install for push when the build and the OS allow it (no-op otherwise). */
 async function registerPush(engine: ConnectEngine): Promise<void> {
   const token = await expoPushToken().catch(() => null);
-  if (token) await engine.registerPush(token, devicePlatform);
+  if (!token) return;
+  await engine.registerPush(token, devicePlatform);
+  // The other account too (Network while in Work, and back), so its notifications reach this
+  // phone even if it was never opened here since the app was installed.
+  const other = sessions.isPersonal
+    ? null
+    : sessions.space === 'network'
+      ? sessions.primary
+      : sessions.networkSession;
+  if (!other) return;
+  try {
+    await new HttpTransport({
+      baseUrl: other.serverUrl,
+      networkSpace: isNetworkTenant(other),
+      getAccessToken: () =>
+        sessions.space === 'network' ? sessions.primaryToken() : sessions.networkToken(),
+    }).registerPushToken({ provider: 'expo', token, platform: devicePlatform });
+  } catch {
+    // Offline or that session ended: tried again next time the app comes to the front.
+  }
 }
 
 export function useApp(): AppContextValue {

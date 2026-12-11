@@ -30,7 +30,7 @@ and build communities.
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Connect ID          | A unique handle, editable in _People → Profile_. Search by handle, name, email or phone (each discoverable only if the person allows it).                                                                                                                                                                                                                                                    |
 | Connection requests | Free. Each request has a circle (**business** or **friends**), and either side can change it later. Accept, decline or withdraw. Each pair can have one pending request.                                                                                                                                                                                                                     |
-| Chat                | A direct message needs a connection and no block, both to start and on every send. Calls and files reuse the normal chat infrastructure.                                                                                                                                                                                                                                                     |
+| Chat                | A direct message needs no block and a connection, or a follow (see Connection degrees and following), both to start and on every send. Calls and files reuse the normal chat infrastructure.                                                                                                                                                                                                 |
 | Follow / unfollow   | Follow a person or a community without connecting. Registered users follow in-app. Visitors without an account follow from the public page, which offers a quick signup and then completes the follow.                                                                                                                                                                                       |
 | Invites             | Invite by email (sent through the database `smtp` integration), by shareable link, or by SMS (sent through the database `sms` integration, else the phone's own SMS app sends the link). The invitee gets a lightweight personal account, and accepting connects you automatically.                                                                                                          |
 | Status              | Text (12 backgrounds, 5 fonts, emoji), a photo, a video or a voice note (up to 3 minutes), for an audience, expiring after 1–168 hours. Rings are coloured by type, with likes, reactions, comments, private replies and sharing. See [Status updates](#status-updates).                                                                                                                     |
@@ -137,10 +137,13 @@ followers and connections (`StatusService.canView`), and its public page shows n
 SampConnect follows the LinkedIn model:
 
 - **Following is open.** Anyone can follow anyone (a private account approves follow requests
-  first). Following shows you their public statuses and posts. It never opens a chat.
-- **Connecting needs a yes.** Only accepted connections (1st degree) can message or call each
-  other. The server enforces this (`NetworkRules.assertCanDm`), and web and phone hide Message
-  for followers and show "Following · connect to chat" instead.
+  first). Following shows you their public statuses and posts.
+- **Who can message whom (issue #199).** Connections message and call each other. You can also
+  start a chat with your **followers** (they chose to follow you, like X/Instagram), and once a
+  chat exists either side may answer while one of you still follows the other. Following someone
+  does not let you start a chat with them. The server enforces this (`NetworkRules.assertCanDm`,
+  `assertCanSend`) and sets `relationship.canMessage` to match. Messages search on web and phone
+  lists your connections, followers and people you follow ("People") with Message or Profile.
 - **Degrees.** Every relationship carries `degree` (1, 2, 3 or null) and, for 2nd degree,
   `mutualConnections`. 1st = connected; 2nd = connected to one of your connections; 3rd =
   connected to a 2nd-degree person; anyone further is out of network. Shown as 1st/2nd/3rd

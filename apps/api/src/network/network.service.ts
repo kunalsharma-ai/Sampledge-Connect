@@ -700,7 +700,11 @@ export class NetworkService {
           !policyReason &&
           o.privacy.allowRequestsFrom === 'everyone',
         canFollow: !blocked && o.privacy.allowFollowers && o.userId !== meId,
-        canMessage: connection === 'connected' && !blocked && !policyReason,
+        // Connections, and your followers (network-rules.ts assertCanDm, issue #199).
+        canMessage:
+          (connection === 'connected' || followMe.some((f) => f.followerId === o.userId)) &&
+          !blocked &&
+          !policyReason,
       });
     }
     return out;

@@ -6,8 +6,12 @@ import { NetworkTenant } from './network-tenant.js';
 
 /**
  * Network rules the shared conversation code enforces. Organization tenants are unaffected;
- * in the network tenant a DM needs an accepted connection and no block, and members can only
- * be added to community groups if they are in that community.
+ * in the network tenant a DM needs no block and a connection or a follow (issue #199):
+ *  - starting one: you're connected, or they follow you (your followers can be messaged, like
+ *    on X/Instagram), or you follow each other;
+ *  - sending in one: connected, or either of you follows the other (so whoever was messaged
+ *    can always answer);
+ * and members can only be added to community groups if they are in that community.
  */
 @Injectable()
 export class NetworkRules {
@@ -32,13 +36,27 @@ export class NetworkRules {
     return !!(await net.network_connections.findOne({ userId: a, otherUserId: b }));
   }
 
+  /** `follower` follows `target` (an accepted follow; pending requests don't count). */
+  async follows(follower: string, target: string): Promise<boolean> {
+    const net = await this.network.scoped();
+    return !!(await net.network_follows.findOne({
+      followerId: follower,
+      targetType: 'user',
+      targetId: target,
+    }));
+  }
+
   /** Before creating a DM in the network tenant. */
   async assertCanDm(ctx: TenantContext, otherId: string): Promise<void> {
     if (!(await this.isNetwork(ctx.tenantId))) return;
     if (await this.blockedBetween(ctx.userId, otherId))
       throw forbidden("You can't message this person");
-    if (!(await this.connected(ctx.userId, otherId)))
-      throw new AppError('FORBIDDEN', 'Connect with this person before messaging them');
+    if (await this.connected(ctx.userId, otherId)) return;
+    if (await this.follows(otherId, ctx.userId)) return;
+    throw new AppError(
+      'FORBIDDEN',
+      'Connect with this person, or wait for them to follow you, before messaging them',
+    );
   }
 
   /** Before sending (and calling) in a network conversation. */
@@ -49,8 +67,9 @@ export class NetworkRules {
     if (!other) return;
     if (await this.blockedBetween(ctx.userId, other))
       throw forbidden("You can't message this person");
-    if (!(await this.connected(ctx.userId, other)))
-      throw forbidden('You are no longer connected with this person');
+    if (await this.connected(ctx.userId, other)) return;
+    if ((await this.follows(other, ctx.userId)) || (await this.follows(ctx.userId, other))) return;
+    throw forbidden('You are no longer connected with this person');
   }
 
   /** Before adding people to a network conversation. */

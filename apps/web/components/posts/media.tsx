@@ -21,6 +21,7 @@ import {
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
+import { usePostMediaSrc } from '@/lib/post-media';
 import { formatBytes } from '@/lib/uploads';
 import { trackPostLinkClick, trackPostView, trackVideoWatch } from '@/lib/insights';
 
@@ -63,12 +64,14 @@ export function MediaImg({
   loading?: 'lazy' | 'eager';
 }) {
   const look = useLook(media.look);
+  const file = usePostMediaSrc(media);
   return (
     <>
       {look.defs}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={src(media)}
+        src={file.src}
+        onError={file.onError}
         alt={alt ?? (media.alt || media.caption || 'Photo')}
         loading={loading}
         className={className}
@@ -116,6 +119,7 @@ function TrackedVideo({
   const started = React.useRef<number | null>(null);
   const viewed = React.useRef(false);
   const look = useLook(media.look);
+  const file = usePostMediaSrc(media);
   const trim = trimHandlers(media, vertical);
   const flush = (el: HTMLVideoElement) => {
     if (started.current === null) return;
@@ -126,7 +130,8 @@ function TrackedVideo({
     <>
       {look.defs}
       <video
-        src={src(media)}
+        src={file.src}
+        onError={file.onError}
         poster={poster}
         style={look.filter ? { filter: look.filter } : undefined}
         {...trim}
@@ -557,6 +562,20 @@ function PollView({ post, onVote }: { post: Post; onVote: (o: number[]) => void 
   );
 }
 
+/** A video's first frame (after its trim start) as a still thumbnail. */
+function ThumbVideo({ media }: { media: PostMedia }) {
+  const file = usePostMediaSrc(media);
+  return (
+    <video
+      src={`${file.src}#t=${media.trim ? media.trim.startMs / 1000 + 0.5 : 0.5}`}
+      onError={file.onError}
+      muted
+      preload="metadata"
+      className="h-full w-full object-cover"
+    />
+  );
+}
+
 /** Small square thumbnail for grids and the Content manager. */
 export function PostThumb({ post, className }: { post: Post; className?: string }) {
   const m = post.cover ?? post.media[0];
@@ -584,12 +603,7 @@ export function PostThumb({ post, className }: { post: Post; className?: string 
           className="h-full w-full object-cover"
         />
       ) : m && isVideo(m) ? (
-        <video
-          src={`${src(m)}#t=${m.trim ? m.trim.startMs / 1000 + 0.5 : 0.5}`}
-          muted
-          preload="metadata"
-          className="h-full w-full object-cover"
-        />
+        <ThumbVideo media={m} />
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-gradient-to-br from-accent-soft to-surface p-2 text-center">
           {label ? <span className="text-2xl">{label}</span> : null}

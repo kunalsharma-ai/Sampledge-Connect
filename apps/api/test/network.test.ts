@@ -249,6 +249,43 @@ describe('search, requests and connections', () => {
     sock.disconnect();
   });
 
+  it('your followers can be messaged without a connection, and can answer (issue #199)', async () => {
+    // Ravi follows Gloria: Gloria may start a chat with Ravi, Ravi may not start one with her.
+    const f = await api(h, 'PUT', `/v1/network/follows/user/${gloriaNet.user.userId}`, {
+      token: raviNet.accessToken,
+    });
+    expect(f.status).toBeLessThan(300);
+    const refused = await api(h, 'POST', '/v1/conversations', {
+      token: raviNet.accessToken,
+      body: { kind: 'dm', memberIds: [gloriaNet.user.userId] },
+    });
+    expect(refused.status).toBe(403);
+    const dm = await api<{ conversationId: string }>(h, 'POST', '/v1/conversations', {
+      token: gloriaNet.accessToken,
+      body: { kind: 'dm', memberIds: [raviNet.user.userId] },
+    });
+    expect(dm.status).toBe(201);
+    const reply = await api(h, 'POST', `/v1/conversations/${dm.body.conversationId}/messages`, {
+      token: raviNet.accessToken,
+      body: {
+        conversationId: dm.body.conversationId,
+        clientMessageId: uuidv7(),
+        content: { text: 'Thanks for reaching out', mentions: [] },
+      },
+    });
+    expect(reply.status).toBe(200);
+    // Gloria's followers list says she can message Ravi.
+    const list = await api<{
+      items: { person: { userId: string }; relationship: { canMessage: boolean } }[];
+    }>(h, 'GET', '/v1/network/posts/my-people?kind=followers', { token: gloriaNet.accessToken });
+    expect(
+      list.body.items.find((i) => i.person.userId === raviNet.user.userId)?.relationship.canMessage,
+    ).toBe(true);
+    await api(h, 'DELETE', `/v1/network/follows/user/${gloriaNet.user.userId}`, {
+      token: raviNet.accessToken,
+    });
+  });
+
   it('blocking ends the connection and stops messages', async () => {
     const dm = await api<{ conversationId: string }>(h, 'POST', '/v1/conversations', {
       token: gloriaNet.accessToken,

@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import {
   Archive,
@@ -10,6 +11,7 @@ import {
   CheckSquare,
   ChevronRight,
   Hash,
+  MessageCircle,
   MessagesSquare,
   Lock,
   MoreHorizontal,
@@ -32,6 +34,7 @@ import {
   PERSONAL_SPACE_NAME,
   PERSONAL_SPACE_SUBTITLE,
   type Conversation,
+  type ProfilePeopleList,
   type SearchResponse,
 } from '@sampledge/contracts';
 import { useProfileViewer } from '../profile/profile-viewer';
@@ -39,6 +42,7 @@ import { Avatar, Button, Kbd, Skeleton, Tooltip, UnreadCounter, cn, useToast } f
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useAuth } from '@/lib/auth';
 import { apiRequest } from '@/lib/api';
+import { toApiUrl } from '@/lib/config';
 import { useArchive, useFavourite } from '@/lib/chat-spaces';
 import { openLifecycle } from '@/lib/message-lifecycle';
 import { avatarOf, conversationTitle, relativeShort } from './helpers';
@@ -57,6 +61,7 @@ export function ConversationList({
   onNew,
   onOpenPalette,
   filter,
+  onMessagePerson,
 }: {
   conversations: Conversation[] | undefined;
   activeId: string | null;
@@ -67,6 +72,8 @@ export function ConversationList({
   onNew: () => void;
   onOpenPalette: () => void;
   filter: 'all' | 'channels';
+  /** Opens your chat with someone (created if needed): People results in the search. */
+  onMessagePerson?: (userId: string) => void;
 }) {
   const [q, setQ] = React.useState('');
   const [view, setView] = React.useState<View>('main');
@@ -449,6 +456,18 @@ export function ConversationList({
                 </div>
               ))
             )}
+            {view === 'main' && filter === 'all' && q.trim() && onMessagePerson ? (
+              <PeopleSearch
+                q={q.trim()}
+                me={me}
+                directory={directory}
+                conversations={all}
+                onMessage={(id) => {
+                  setQ('');
+                  onMessagePerson(id);
+                }}
+              />
+            ) : null}
             {view === 'archived' && q.trim().length >= 2 && state.connectivity === 'online' ? (
               <ArchivedMessageSearch q={q.trim()} onOpen={onSelect} />
             ) : null}
@@ -526,15 +545,49 @@ function Row({
 }) {
   const [menu, setMenu] = React.useState(false);
   const ref = React.useRef<HTMLLIElement>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
+  const moreRef = React.useRef<HTMLButtonElement>(null);
+  // The menu floats above everything (issue #199): it is drawn in a layer of its own at the
+  // page level, so the rows below, the list's scroll edge and the panels beside it can't cover
+  // or clip it. It opens upwards when there's no room below.
+  const [pos, setPos] = React.useState<{ top: number; left: number; up: boolean } | null>(null);
+  const place = React.useCallback(() => {
+    const anchor = moreRef.current ?? ref.current;
+    if (!anchor) return;
+    const r = anchor.getBoundingClientRect();
+    const h = menuRef.current?.offsetHeight ?? 180;
+    const up = r.bottom + 6 + h > window.innerHeight - 8 && r.top - 6 - h > 8;
+    setPos({
+      top: up ? r.top - 6 - h : r.bottom + 6,
+      left: Math.max(8, Math.min(r.right - 192, window.innerWidth - 200)),
+      up,
+    });
+  }, []);
+  React.useLayoutEffect(() => {
+    if (!menu) return setPos(null);
+    place();
+    // Measure again once the menu is drawn (its real height decides up or down).
+    const raf = requestAnimationFrame(place);
+    return () => cancelAnimationFrame(raf);
+  }, [menu, place]);
   React.useEffect(() => {
     if (!menu) return;
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setMenu(false);
+    const onDown = (e: MouseEvent) =>
+      !ref.current?.contains(e.target as Node) &&
+      !menuRef.current?.contains(e.target as Node) &&
+      setMenu(false);
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
+    const onMove = () => setMenu(false);
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onMove);
+    // Scrolling the list moves the row away from the menu: close it, like a native menu.
+    document.addEventListener('scroll', onMove, true);
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onMove);
+      document.removeEventListener('scroll', onMove, true);
     };
   }, [menu]);
   const title = conversationTitle(c, me, directory);
@@ -642,6 +695,7 @@ function Row({
       </button>
       {canArchive && !selecting ? (
         <button
+          ref={moreRef}
           onClick={() => setMenu(!menu)}
           aria-label={`More for ${title}`}
           aria-haspopup="menu"
@@ -654,66 +708,246 @@ function Row({
           <MoreHorizontal className="size-4" />
         </button>
       ) : null}
-      {menu ? (
-        <div
-          role="menu"
-          className="absolute right-2 top-9 z-30 w-48 overflow-hidden rounded-md border border-border bg-surface py-1 shadow-lg"
-        >
-          <button
-            role="menuitem"
-            onClick={() => {
-              setMenu(false);
-              onArchive(!c.myArchivedAt);
-            }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
-          >
-            {c.myArchivedAt ? (
-              <>
-                <ArchiveRestore className="size-4" /> Unarchive chat
-              </>
-            ) : (
-              <>
-                <Archive className="size-4" /> Archive chat
-              </>
-            )}
-          </button>
-          <button
-            role="menuitem"
-            onClick={() => {
-              setMenu(false);
-              onFavourite(!c.myFavouriteAt);
-            }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
-          >
-            <Star className="size-4" />
-            {c.myFavouriteAt ? 'Remove from favourites' : 'Add to favourites'}
-          </button>
-          <button
-            role="menuitem"
-            onClick={() => {
-              setMenu(false);
-              onSelectMode();
-            }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
-          >
-            <CheckSquare className="size-4" /> Select chats
-          </button>
-          {c.kind === 'personal' ? null : (
-            <button
-              role="menuitem"
-              data-testid="row-delete-chat"
-              onClick={() => {
-                setMenu(false);
-                openLifecycle({ kind: 'delete-chat', conversation: c });
+      {menu && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              ref={menuRef}
+              role="menu"
+              data-testid="row-menu"
+              style={{
+                top: pos?.top ?? -9999,
+                left: pos?.left ?? -9999,
+                visibility: pos ? 'visible' : 'hidden',
               }}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-danger hover:bg-surface-raised"
+              className="fixed z-[90] w-48 overflow-hidden rounded-md border border-border bg-surface py-1 shadow-xl"
             >
-              <Trash2 className="size-4" /> Delete chat
-            </button>
-          )}
-        </div>
-      ) : null}
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false);
+                  onArchive(!c.myArchivedAt);
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
+              >
+                {c.myArchivedAt ? (
+                  <>
+                    <ArchiveRestore className="size-4" /> Unarchive chat
+                  </>
+                ) : (
+                  <>
+                    <Archive className="size-4" /> Archive chat
+                  </>
+                )}
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false);
+                  onFavourite(!c.myFavouriteAt);
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
+              >
+                <Star className="size-4" />
+                {c.myFavouriteAt ? 'Remove from favourites' : 'Add to favourites'}
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false);
+                  onSelectMode();
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
+              >
+                <CheckSquare className="size-4" /> Select chats
+              </button>
+              {c.kind === 'personal' ? null : (
+                <button
+                  role="menuitem"
+                  data-testid="row-delete-chat"
+                  onClick={() => {
+                    setMenu(false);
+                    openLifecycle({ kind: 'delete-chat', conversation: c });
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-danger hover:bg-surface-raised"
+                >
+                  <Trash2 className="size-4" /> Delete chat
+                </button>
+              )}
+            </div>,
+            document.body,
+          )
+        : null}
     </li>
+  );
+}
+
+interface PersonHit {
+  userId: string;
+  name: string;
+  avatar: string | null;
+  /** Why they're here: colleague, connection, follows you, you follow them. */
+  why: string;
+  canMessage: boolean;
+}
+
+/**
+ * People in the Messages search (issue #199): your colleagues (work) or connections, followers
+ * and people you follow (network) whose name matches, so a chat starts right here instead of
+ * going through People. Someone you already chat with is found through that chat above.
+ */
+function PeopleSearch({
+  q,
+  me,
+  directory,
+  conversations,
+  onMessage,
+}: {
+  q: string;
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+  conversations: Conversation[];
+  onMessage: (userId: string) => void;
+}) {
+  const { space, getAccessToken } = useAuth();
+  const { previewProfile } = useProfileViewer();
+  const { toast } = useToast();
+  const [remote, setRemote] = React.useState<PersonHit[]>([]);
+  const network = space === 'network';
+  const needle = q.toLowerCase();
+
+  // Followers and people you follow come from the server (they aren't in the directory).
+  React.useEffect(() => {
+    if (!network) return setRemote([]);
+    let live = true;
+    const t = setTimeout(async () => {
+      try {
+        const token = await getAccessToken();
+        const get = (kind: 'followers' | 'following') =>
+          apiRequest<ProfilePeopleList>(
+            'GET',
+            `/v1/network/posts/my-people?kind=${kind}&q=${encodeURIComponent(q)}`,
+            { token },
+          ).catch(() => null);
+        const [followers, following] = await Promise.all([get('followers'), get('following')]);
+        const out = new Map<string, PersonHit>();
+        for (const [list, label] of [
+          [followers, 'Follows you'],
+          [following, 'You follow them'],
+        ] as const)
+          for (const it of list?.items ?? []) {
+            if (it.isSelf || it.relationship.blocked) continue;
+            const prev = out.get(it.person.userId);
+            out.set(it.person.userId, {
+              userId: it.person.userId,
+              name: it.person.displayName,
+              avatar: it.person.avatarUrl ? toApiUrl(it.person.avatarUrl) : null,
+              why:
+                it.relationship.connection === 'connected'
+                  ? 'Connection'
+                  : prev
+                    ? 'You follow each other'
+                    : label,
+              canMessage: it.relationship.canMessage,
+            });
+          }
+        if (live) setRemote([...out.values()]);
+      } catch {
+        if (live) setRemote([]);
+      }
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [q, network, getAccessToken]);
+
+  const hits = React.useMemo(() => {
+    // People you already have a direct chat with show up through that chat.
+    const withChat = new Set(
+      conversations
+        .filter(
+          (c) =>
+            c.kind === 'dm' && conversationTitle(c, me, directory).toLowerCase().includes(needle),
+        )
+        .flatMap((c) => c.memberIds),
+    );
+    const out = new Map<string, PersonHit>();
+    for (const d of directory.values()) {
+      if (d.userId === me || d.status === 'deactivated' || withChat.has(d.userId)) continue;
+      const hay = `${d.displayName} ${d.email ?? ''} ${d.title ?? ''}`.toLowerCase();
+      if (!hay.includes(needle)) continue;
+      out.set(d.userId, {
+        userId: d.userId,
+        name: d.displayName,
+        avatar: avatarOf(d.userId, directory),
+        why: network ? 'Connection' : d.title || 'Colleague',
+        canMessage: true,
+      });
+    }
+    for (const h of remote) {
+      if (h.userId === me || withChat.has(h.userId)) continue;
+      const known = out.get(h.userId);
+      out.set(
+        h.userId,
+        known
+          ? {
+              ...known,
+              canMessage: known.canMessage || h.canMessage,
+              why: h.why === 'Connection' ? known.why : h.why,
+            }
+          : h,
+      );
+    }
+    return [...out.values()].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 20);
+  }, [directory, remote, conversations, me, needle, network]);
+
+  if (!hits.length) return null;
+  return (
+    <div className="mb-3" data-testid="messages-people-results">
+      <p className="px-3 pb-1 pt-2 text-overline uppercase text-text-subtle">People</p>
+      <ul className="flex flex-col gap-0.5">
+        {hits.map((h) => (
+          <li key={h.userId}>
+            <div className="group flex w-full items-center gap-3 rounded-md px-3 py-2 hover:bg-surface-raised">
+              <button
+                type="button"
+                aria-label={`${h.name}, open profile`}
+                onClick={() => previewProfile(h.userId)}
+                className="shrink-0 rounded-full transition hover:scale-105"
+              >
+                <Avatar name={h.name} src={h.avatar} size="sm" userId={h.userId} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (h.canMessage) return onMessage(h.userId);
+                  toast({
+                    title: `You can’t message ${h.name.split(' ')[0]} yet`,
+                    description: 'Connect with them, or message them once they follow you.',
+                  });
+                  previewProfile(h.userId);
+                }}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-label text-text">{h.name}</span>
+                  <span className="block truncate text-meta text-text-subtle">{h.why}</span>
+                </span>
+                <span
+                  className={cn(
+                    'flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-meta font-medium',
+                    h.canMessage ? 'bg-accent-soft text-accent' : 'text-text-subtle',
+                  )}
+                >
+                  <MessageCircle className="size-3.5" aria-hidden />
+                  {h.canMessage ? 'Message' : 'Profile'}
+                </span>
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

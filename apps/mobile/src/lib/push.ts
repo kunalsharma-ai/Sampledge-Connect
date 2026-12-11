@@ -91,21 +91,45 @@ export async function setupToneChannels(): Promise<void> {
   }
 }
 
+/** The account on screen ('work' / 'network'), set by the app (state/AppProvider.tsx). */
+let foregroundSpace: 'work' | 'network' | null = null;
+export function setForegroundSpace(space: 'work' | 'network' | null): void {
+  foregroundSpace = space;
+}
+
+/**
+ * Whether the OS shows a push that arrives while the app is open. The account on screen has
+ * a live connection and shows its own in-app banner, so its pushes stay quiet. A push from
+ * your OTHER account (Network while you're in Work, and back) has nothing else to show it,
+ * so it appears as a normal notification with its sound.
+ */
+export function showsWhileOpen(data: Record<string, unknown> | undefined): boolean {
+  const space = data?.space;
+  return (
+    (space === 'work' || space === 'network') &&
+    foregroundSpace !== null &&
+    space !== foregroundSpace
+  );
+}
+
 /**
  * Pushes that arrive while the app is open are not shown by the OS (the in-app banner covers
- * them). Calls back with the push data when the person taps a notification, and which button
+ * them), except those from your other account (showsWhileOpen). Calls back with the push data when the person taps a notification, and which button
  * they pressed (`answer` / `decline` on call notifications), if any.
  */
 export function onPushOpened(
   cb: (data: Record<string, unknown>, action?: string) => void,
 ): () => void {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: false,
-      shouldShowList: false,
-      shouldPlaySound: false,
-      shouldSetBadge: true,
-    }),
+    handleNotification: async (n) => {
+      const other = showsWhileOpen(n.request.content.data as Record<string, unknown> | undefined);
+      return {
+        shouldShowBanner: other,
+        shouldShowList: other,
+        shouldPlaySound: other,
+        shouldSetBadge: true,
+      };
+    },
   });
   void setupCallNotifications();
   void setupToneChannels();
