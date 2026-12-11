@@ -3,7 +3,7 @@ import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Building2, Link2 } from 'lucide-react';
+import { Building2, Link2, Mail, Users } from 'lucide-react';
 import { AuthShell } from '@/components/auth-shell';
 import { AuthField, FormError, SubmitButton, type FieldState } from '@/components/auth/fields';
 import { phoneE164 } from '@/components/auth/country';
@@ -102,29 +102,71 @@ export default function RegisterPage() {
     }
   }
 
+  // Don't flash the sign-up form while checking whether sign-up is open.
+  if (open === null)
+    return (
+      <AuthShell title={t('Create your organization')} subtitle="" footer={null}>
+        <div className="flex justify-center py-8" aria-busy="true">
+          <span className="size-6 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+        </div>
+      </AuthShell>
+    );
+
   if (open === false)
     return (
       <AuthShell
-        title="Workspaces are set up for you"
-        subtitle="New organization workspaces are created by the SampConnect team. Contact us and we’ll set yours up, then send the owner an invitation by email."
+        title={t('Workspaces are set up by the SampConnect team')}
+        subtitle={t(
+          'Company workspaces can’t be created from this page. Contact the SampConnect team: we create your organization’s workspace and email its owner an invitation.',
+        )}
         footer={
           <>
-            Already invited?{' '}
+            {t('Already invited?')}{' '}
             <Link href="/login" className="font-semibold text-accent hover:underline">
-              Sign in
+              {t('Sign in')}
             </Link>
             <span className="mx-2 text-text-subtle">·</span>
-            Just for you?{' '}
+            {t('Just for you?')}{' '}
             <Link href="/signup" className="font-semibold text-accent hover:underline">
-              Free personal account
+              {t('Free personal account')}
             </Link>
           </>
         }
       >
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-sunken/60 p-4 text-label text-text-muted">
-          <Building2 className="size-5 shrink-0 text-accent" aria-hidden />
-          The owner gets an email to choose a password, then adds their members.
-        </div>
+        <ol className="flex flex-col gap-3" data-testid="register-closed">
+          {[
+            {
+              icon: Building2,
+              title: t('1. The SampConnect team creates your workspace'),
+              text: t(
+                'Tell us your company name, the owner’s name and email, and the plan you want.',
+              ),
+            },
+            {
+              icon: Mail,
+              title: t('2. The owner gets an invitation'),
+              text: t(
+                'An email (or a link from the SampConnect team) to choose a password. The link works for 7 days.',
+              ),
+            },
+            {
+              icon: Users,
+              title: t('3. The owner adds members'),
+              text: t('Members get their own sign-in. Nobody else can create a workspace.'),
+            },
+          ].map((s) => (
+            <li
+              key={s.title}
+              className="flex items-start gap-3 rounded-xl border border-border bg-surface-sunken/60 p-4"
+            >
+              <s.icon className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden />
+              <span>
+                <span className="block text-label font-semibold text-text">{s.title}</span>
+                <span className="block text-meta text-text-muted">{s.text}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
       </AuthShell>
     );
 

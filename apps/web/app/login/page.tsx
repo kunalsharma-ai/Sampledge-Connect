@@ -26,6 +26,7 @@ import { ApiFailure } from '@/lib/api';
 import { apiRequest } from '@/lib/api';
 import { ssoStartUrl, useAuth } from '@/lib/auth';
 import { SocialSignIn } from '@/components/auth/social-sign-in';
+import { useWorkspaceSignupOpen } from '@/lib/signup-options';
 import { signInErrorText, workspaceChoices } from '@/lib/login-errors';
 import {
   NETWORK_TENANT_SLUG,
@@ -42,6 +43,7 @@ const CONNECT_ID = /^@?[a-z0-9][a-z0-9._-]{2,}$/i;
 
 export default function LoginPage() {
   const t = useT();
+  const signupOpen = useWorkspaceSignupOpen();
   const auth = useAuth();
   const router = useRouter();
   const [error, setError] = React.useState<string | null>(null);
@@ -359,7 +361,9 @@ export default function LoginPage() {
           <>
             {t('New to SampConnect?')}{' '}
             <Link href="/register" className="font-semibold text-accent hover:underline">
-              {t('Create an organization')}
+              {signupOpen === false
+                ? t('Get SampConnect for your company')
+                : t('Create an organization')}
             </Link>
           </>
         )

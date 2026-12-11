@@ -59,6 +59,23 @@ turn on two-step verification. Their workspace accounts stay exactly as they wer
 console access. `PLATFORM_ADMIN_EMAILS` still works as a bootstrap, but only for console
 accounts.
 
+### "Organization registration isn't working"
+
+That is expected on a live server: `/register` is closed, so it shows "Workspaces are set up by
+the SampConnect team" and the sign-in page's link reads "Get SampConnect for your company". To
+add a company:
+
+1. Create the first console admin with the command above (once).
+2. Sign in at `/console`, choose your password, turn on two-step verification.
+3. **New client** (on the Command centre or under Organizations): company, owner, plan.
+4. Send the owner the invitation link shown at the end (it is emailed too when SMTP is set up).
+   The owner chooses a password and signs in at `/login`, then adds members.
+
+To let companies sign themselves up instead, turn on **Organizations → Who creates workspaces**.
+
+If `console-admin-cli.js` is "not found", the server is running an image from before the
+console (PR #186): rebuild or pull the latest `api` image and run `docker compose up -d` first.
+
 ## Mobile
 
 Phones open the console in the browser at `/console`; the phone app has no console screens.
