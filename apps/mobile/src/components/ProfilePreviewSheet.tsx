@@ -4,7 +4,6 @@ import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Linking,
   Modal,
   Pressable,
@@ -23,7 +22,7 @@ import {
   type Relationship,
   type RichProfile,
 } from '@sampledge/contracts';
-import { bannerColors } from '../lib/bannerImage';
+import { ProfileCover } from './profile/ProfileCover';
 import { confirmThen } from '../lib/confirm';
 import { useWorkspace } from '../state/AppProvider';
 import { useConversations, useNow, usePresence, useRichProfile } from '../state/hooks';
@@ -170,7 +169,6 @@ function Card({
   const [error, setError] = useState<string | null>(null);
   const first = p.displayName.split(' ')[0] ?? p.displayName;
   const blocked = !!p.blockedByMe;
-  const colors = bannerColors(p.userId);
   const enter = (i: number) =>
     motion.base ? FadeInDown.delay(40 * i + 60).duration(motion.base) : undefined;
 
@@ -312,17 +310,12 @@ function Card({
   const avatar = <Avatar name={p.displayName} uri={p.avatarUrl} size={92} />;
   return (
     <ScrollView bounces={false} contentContainerStyle={{ paddingBottom: space.sm }}>
-      <View style={styles.cover}>
-        {p.bannerUrl ? (
-          <Image source={{ uri: p.bannerUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-        ) : (
-          <LinearGradient
-            colors={colors}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-        )}
+      <ProfileCover
+        uri={p.bannerUrl ?? null}
+        framing={p.bannerFraming}
+        seed={p.displayName + p.userId}
+        testID="preview-cover"
+      >
         <LinearGradient
           colors={['rgba(0,0,0,0.25)', 'transparent', alpha(c.background, 0.75)]}
           style={StyleSheet.absoluteFill}
@@ -337,7 +330,7 @@ function Card({
         >
           <Ionicons name="close" size={18} color="#fff" />
         </Pressable>
-      </View>
+      </ProfileCover>
 
       <View style={{ paddingHorizontal: space.lg }}>
         <View style={styles.photoRow}>
