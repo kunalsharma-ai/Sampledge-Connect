@@ -14,6 +14,7 @@ import type {
   TranscriptChangedEvent,
   ModerationChangedEvent,
   PlatformChangedEvent,
+  ComplianceChangedEvent,
   NetworkChangedEvent,
   CelebrationChangedEvent,
   Ack,
@@ -113,6 +114,7 @@ type RealtimeEvents = {
   moderation: ModerationChangedEvent;
   /** Platform admins: an area of the super admin console changed (`me`: your own role). */
   platform: PlatformChangedEvent;
+  compliance: ComplianceChangedEvent;
   /** A Client Inbox conversation you can see changed (or you read it on another device). */
   inbox: InboxChangedEvent;
   /** A Help center query you asked or handle changed. */
@@ -223,6 +225,7 @@ export class RealtimeClient {
     socket.on('celebration:changed', (e) => this.events.emit('celebration', e));
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));
+    socket.on('compliance:changed', (e) => this.events.emit('compliance', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
     socket.on('support:changed', (e) => this.events.emit('support', e));
     socket.on('session:expired', () => {

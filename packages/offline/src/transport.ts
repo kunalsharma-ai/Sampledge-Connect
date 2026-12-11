@@ -33,6 +33,7 @@ import type {
   CelebrationChangedEvent,
   NetworkChangedEvent,
   PlatformChangedEvent,
+  ComplianceChangedEvent,
 } from '@sampledge/contracts';
 import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
 
@@ -140,6 +141,8 @@ export type ChangeEvent =
   | { type: 'platform'; area: PlatformChangedEvent['area']; tenantId?: string }
   /** A Help center query you asked or handle changed (any device, admins, support). */
   | { type: 'support'; queryId: string }
+  /** Security & Compliance changed (people with compliance access; docs/compliance.md). */
+  | { type: 'compliance'; area: ComplianceChangedEvent['area'] }
   /** Birthdays, wishes, achievements or celebration settings changed (docs/celebrations.md). */
   | { type: 'celebration'; scope: CelebrationChangedEvent['scope']; userId?: string }
   | { type: 'reconnected' }
@@ -348,6 +351,7 @@ export class HttpSocketTransport implements Transport {
     s.on('network:changed', (e) => this.handlers?.onNetwork?.(e));
     s.on('moderation:changed', (e) => this.handlers?.onChange?.({ type: 'moderation', ...e }));
     s.on('platform:changed', (e) => this.handlers?.onChange?.({ type: 'platform', ...e }));
+    s.on('compliance:changed', (e) => this.handlers?.onChange?.({ type: 'compliance', ...e }));
     s.on('support:changed', (e) =>
       this.handlers?.onChange?.({ type: 'support', queryId: e.queryId }),
     );
