@@ -94,12 +94,13 @@ describe('contacts in SampConnect Network', () => {
       canMessage: true,
     });
     expect(by.get(c.user.userId)).toMatchObject({ sources: ['connection'], phone: '+14155550100' });
-    // A follower isn't a connection: their number stays private and chat needs a connection.
+    // A follower isn't a connection, so their number stays private, but you can message
+    // people who follow you (issue #199).
     expect(by.get(d.user.userId)).toMatchObject({
       sources: ['follower'],
       phone: null,
       phoneHidden: true,
-      canMessage: false,
+      canMessage: true,
     });
     expect(by.has(e.user.userId)).toBe(false);
   });
