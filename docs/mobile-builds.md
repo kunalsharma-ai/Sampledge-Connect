@@ -21,6 +21,24 @@ Every command below runs from `apps/mobile`.
   names; `toneSoundFile()` in `@sampledge/contracts` is the single place that maps a tone id to its file.
 - The local native module `modules/camera-effects` and `expo-dev-client` are linked automatically.
 
+## With only Docker on the server
+
+`deploy/mobile-builder/docker-compose.yml` runs Node 26, pnpm and eas-cli in a container (host network,
+no ports, separate from the main stack). It copies the checkout (mounted read only) to `/work`, installs
+packages and opens a shell in `/work/apps/mobile`. Login, eas-cli and the pnpm store are kept in the
+`eas-home` volume.
+
+```bash
+docker compose -f deploy/mobile-builder/docker-compose.yml run --rm eas
+# inside:
+eas login --device        # once: open the link on any phone or laptop and approve
+eas init                  # once: commit the projectId/owner it adds to apps/mobile/app.json
+eas build -p android --profile preview
+```
+
+One command without a shell: `docker compose -f deploy/mobile-builder/docker-compose.yml run --rm eas eas build -p android --profile preview`.
+`EXPO_TOKEN=... docker compose ...` uses an Expo access token instead of `eas login`.
+
 ## First time
 
 ```bash

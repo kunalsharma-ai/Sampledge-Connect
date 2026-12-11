@@ -1,0 +1,28 @@
+# Builds the phone app with EAS from a container, so the server needs nothing but Docker.
+# Separate from the main stack (own project name, no ports, nothing published).
+#   docker compose -f deploy/mobile-builder/docker-compose.yml run --rm eas
+# See docs/mobile-builds.md.
+name: sampconnect-mobile-builder
+
+services:
+  eas:
+    image: node:26
+    network_mode: host
+    working_dir: /
+    entrypoint: ['sh', '/src/deploy/mobile-builder/start.sh']
+    command: ['bash']
+    stdin_open: true
+    tty: true
+    environment:
+      NPM_CONFIG_PREFIX: /root/.npm-global
+      PATH: /root/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+      # Optional: an Expo access token instead of `eas login --device`.
+      EXPO_TOKEN: ${EXPO_TOKEN:-}
+    volumes:
+      # The checkout is read only: builds run on a fresh copy in /work.
+      - ../..:/src:ro
+      # Expo login, eas-cli, pnpm and the pnpm store survive between runs.
+      - eas-home:/root
+
+volumes:
+  eas-home:
