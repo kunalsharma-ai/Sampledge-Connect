@@ -37,7 +37,7 @@ import { StatusRing } from '../network/status-ring';
 import { StatusViewer } from '../network/status';
 import { ConnectDialog } from '../network/people';
 import { errorText } from '../network/ui';
-import { bannerGradient } from './profile-page';
+import { ProfileCover } from './profile-cover';
 import { useProfileSafety } from './profile-safety';
 import { SocialIcon, socialTint } from './social-icon';
 
@@ -336,12 +336,13 @@ function Card({
   return (
     <div className="relative">
       {/* Cover */}
-      <div className="relative aspect-[3/1] w-full overflow-hidden">
-        {banner ? (
-          <img src={banner} alt="" className="size-full object-cover" />
-        ) : (
-          <div className="size-full" style={{ background: bannerGradient(p.userId) }} />
-        )}
+      <ProfileCover
+        url={banner}
+        framing={p.bannerFraming}
+        seed={p.displayName + p.userId}
+        rounded={false}
+        testId="preview-cover"
+      >
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-bg/70" />
         <div className="absolute right-3 top-3 flex items-center gap-1.5">
           {safety.actions ? (
@@ -356,7 +357,7 @@ function Card({
             <X className="size-4" />
           </DialogPrimitive.Close>
         </div>
-      </div>
+      </ProfileCover>
 
       <div className="relative px-5 pb-5">
         {/* Photo with status ring */}
