@@ -544,6 +544,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return;
     }
     if (t.type === 'call.missed') return setModule('calls');
+    // A People tab of the personal space (work Home's connections/followers/requests cards).
+    if (t.type === 'people') {
+      const tab = str('tab');
+      setPeopleTab(tab === 'requests' || tab === 'follows' ? tab : 'connections');
+      return setModule('people');
+    }
     // "X is online now" push: open your chat with them.
     if (t.type === 'presence.online' && typeof t.userId === 'string')
       return void messagePersonRef.current(t.userId);
@@ -586,17 +592,29 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
   const openTargetRef = React.useRef(openTarget);
   openTargetRef.current = openTarget;
-  // Switched accounts to open something: open it now.
+  // Switched accounts to open something: open it now. The key stays until it is applied, so a
+  // workspace that unmounts during the switch (sessions settling) leaves it for the next one.
   React.useEffect(() => {
-    let pending: string | null = null;
-    try {
-      pending = sessionStorage.getItem(PENDING_OPEN_KEY);
-      sessionStorage.removeItem(PENDING_OPEN_KEY);
-    } catch {
-      /* ignore */
-    }
-    if (pending) setTimeout(() => openTargetRef.current(JSON.parse(pending!) as PushTarget), 400);
-  }, []);
+    const read = () => {
+      try {
+        return sessionStorage.getItem(PENDING_OPEN_KEY);
+      } catch {
+        return null;
+      }
+    };
+    if (!read()) return;
+    const timer = setTimeout(() => {
+      const pending = read();
+      if (!pending) return;
+      try {
+        sessionStorage.removeItem(PENDING_OPEN_KEY);
+      } catch {
+        /* ignore */
+      }
+      openTargetRef.current(JSON.parse(pending) as PushTarget);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [network]);
   // Opening a conversation clears its mention and reply notifications.
   React.useEffect(() => {
     if (activeId && module !== 'notifications' && unreadNotifIn.has(activeId))
@@ -802,13 +820,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (m === 'network') return void openNetwork();
     setModule(m);
   };
-  // Home: the stat cards and shortcuts. Personal space: People tabs. Work space: My profile
-  // (its people lists come with the profile redesign).
+  // Home's stat cards and shortcuts open your People tabs. Your followers, following and
+  // connections live in your personal space (the profile list is empty in a work account), so
+  // the work Home switches there and opens the tab.
   const openPeopleList = (kind: PeopleListKind) => {
-    if (!network) return setModule('profile');
-    setPeopleTab(
-      kind === 'requests' ? 'requests' : kind === 'connections' ? 'connections' : 'follows',
-    );
+    const tab =
+      kind === 'requests' ? 'requests' : kind === 'connections' ? 'connections' : 'follows';
+    if (!network) return openTarget({ space: 'network', type: 'people', tab });
+    setPeopleTab(tab);
     setModule('people');
   };
   const navigateFromHome = (to: QuickTarget) => {

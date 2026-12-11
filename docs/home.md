@@ -13,10 +13,11 @@ Home is the one-glance view of your SampConnect account, in the work account and
   tap the clock). The strip uses the mood's gradient with soft glows and a few small emoji that
   only rise in the empty end of the shortcuts row, never over text (none on phones).
 - **Social cards** (one compact row; a swipeable row on phones): connections, followers, following, pending requests (connection + follow),
-  new followers (7 days) and profile views (7 days, only you see them). Each opens its list:
-  personal space = People tabs; phone = People tab with `?tab=`. The profiles redesign adds a
-  people-list sheet (`openPeopleList`) that also works in the work account; swap
-  `openPeopleList` in `workspace.tsx` and `open()` in `MoodHome.tsx` to it once merged.
+  new followers (7 days) and profile views (7 days, only you see them). Each opens its list in
+  the People tabs (phone: People tab with `?tab=`). These lists belong to your personal space
+  (the profile people-list sheet is empty in a work account by design), so from the work account
+  Home switches to the personal space first and then opens the tab: web `openPeopleList` in
+  `workspace.tsx` (pending target `type: 'people'`), phone `useOpenPeople` in `MoodHome.tsx`.
 - **What's new for you**: a small conversation. Your mood (and how many statuses you have live)
   is your own bubble on the right; tap it to change your mood. Story bubbles show you and the
   people with statuses (coloured ring = not seen yet; on the phone the status strip at the top
