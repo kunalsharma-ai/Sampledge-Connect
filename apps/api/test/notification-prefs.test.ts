@@ -196,7 +196,7 @@ describe('notification settings', () => {
     expect(expoPushed).toHaveLength(1);
     expect(expoPushed[0]).toMatchObject({
       to: 'ExponentPushToken[ravi]',
-      sound: 'tone-pop.wav',
+      sound: 'tone_pop.wav',
       channelId: 'notify-pop',
     });
     expect(expoPushed[0]!.data).toMatchObject({
@@ -402,7 +402,7 @@ describe('Firebase Cloud Messaging', () => {
     expect(payload).toMatchObject({ category: 'mentions', sound: 'tone-ping', space: 'work' });
     const android = sends.find((m) => m.token === 'fcm-android-token-ravi-01')!;
     expect(android.android).toMatchObject({
-      notification: { channel_id: 'notify-ping', sound: 'tone-ping.wav' },
+      notification: { channel_id: 'notify-ping', sound: 'tone_ping.wav' },
     });
     expect((android.data as Record<string, string>).category).toBe('mentions');
   });

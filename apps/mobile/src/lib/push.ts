@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
-import { NOTIFICATION_TONES, pushChannelFor } from '@sampledge/contracts';
+import { NOTIFICATION_TONES, pushChannelFor, toneSoundFile } from '@sampledge/contracts';
 
 export type PushPermission = 'granted' | 'denied' | 'undetermined' | 'unsupported';
 
@@ -75,7 +75,7 @@ export async function setupToneChannels(): Promise<void> {
         name: `${t.name} notifications`,
         description: `SampConnect notifications that play “${t.name}”`,
         importance: Notifications.AndroidImportance.HIGH,
-        sound: `${t.id}.wav`,
+        sound: toneSoundFile(t.id),
         vibrationPattern: [0, 200, 100, 200],
         enableVibrate: true,
       });

@@ -384,6 +384,14 @@ export function toneName(id: string): string {
 }
 
 /**
+ * File name of a tone's sound on phones (bundled by the expo-notifications plugin). Android
+ * resource names allow only a-z, 0-9 and _, so `tone-pop` ships as `tone_pop.wav`.
+ */
+export function toneSoundFile(tone: NotificationToneId): string {
+  return `${tone.replace(/-/g, '_')}.wav`;
+}
+
+/**
  * Phone push channel for a tone (Android channels fix their sound when created, so there is
  * one channel per tone, plus `silent`). The app creates them all at start-up.
  */
