@@ -16,9 +16,10 @@ import { moodTheme, type MoodTheme } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutUp } from 'react-native-reanimated';
-import { useWorkspace } from '../../state/AppProvider';
+import Constants from 'expo-constants';
+import { devicePlatform, useApp, useWorkspace } from '../../state/AppProvider';
 import { useRichProfile } from '../../state/hooks';
 import { useAppearanceChoice } from '../../state/useAppearanceChoice';
 import { useInNetwork, useNet } from '../../state/useNetwork';
@@ -373,10 +374,34 @@ const STAT: { key: string; label: string; icon: IconName; colors: [string, strin
 ];
 
 /** Six compact cards; each opens its list (or Insights for views). */
+/**
+ * Opens a People tab (connections, followers, requests). Those lists live in your personal
+ * space, so from a work account this switches there first, then opens the tab.
+ */
+function useOpenPeople() {
+  const network = useInNetwork();
+  const { sessions } = useApp();
+  return useCallback(
+    async (tab: 'connections' | 'followers' | 'requests') => {
+      const href: Href = { pathname: '/people', params: { tab } };
+      if (network) return router.push(href);
+      try {
+        await sessions.openNetwork({
+          name: Constants.deviceName ?? `${Platform.OS} device`,
+          platform: devicePlatform,
+        });
+        setTimeout(() => router.push(href), 400);
+      } catch {
+        router.push('/profile');
+      }
+    },
+    [network, sessions],
+  );
+}
+
 export function SocialStats({ summary }: { summary: HomeSummary | undefined }) {
   const { theme } = useTheme();
   const c = theme.colors;
-  const network = useInNetwork();
   const k = summary?.counts;
   const values: Record<string, number | null> = {
     connections: k?.connections ?? null,
@@ -386,12 +411,12 @@ export function SocialStats({ summary }: { summary: HomeSummary | undefined }) {
     newFollowers: k?.newFollowers ?? null,
     views: k?.profileViews ?? null,
   };
-  const open = (key: string): Href => {
-    if (key === 'views') return '/insights';
-    if (!network) return '/profile';
-    const tab =
-      key === 'pending' ? 'requests' : key === 'connections' ? 'connections' : 'followers';
-    return { pathname: '/people', params: { tab } };
+  const openPeople = useOpenPeople();
+  const open = (key: string) => {
+    if (key === 'views') return router.push('/insights');
+    void openPeople(
+      key === 'pending' ? 'requests' : key === 'connections' ? 'connections' : 'followers',
+    );
   };
   return (
     <ScrollView
@@ -403,7 +428,7 @@ export function SocialStats({ summary }: { summary: HomeSummary | undefined }) {
       {STAT.map((s) => (
         <PressableScale
           key={s.key}
-          onPress={() => router.push(open(s.key))}
+          onPress={() => open(s.key)}
           accessibilityRole="button"
           accessibilityLabel={`${s.label}: ${values[s.key] ?? 'loading'}`}
           style={[styles.statTile, { backgroundColor: c.surface, borderColor: c.border }]}
@@ -470,12 +495,11 @@ export function WhatsNewCard({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
-  const network = useInNetwork();
   const [sheet, setSheet] = useState(false);
   const u = summary?.updates ?? null;
   const t = look.theme;
-  const people = (tab: string): Href =>
-    network ? { pathname: '/people', params: { tab } } : '/profile';
+  const openPeople = useOpenPeople();
+  const people = (tab: 'connections' | 'followers' | 'requests') => () => void openPeople(tab);
 
   type Row = {
     key: string;
@@ -485,7 +509,7 @@ export function WhatsNewCard({
     text: string;
     at: string | null;
     action: string;
-    href: Href;
+    run: () => void;
   };
   const rows: Row[] = [];
   if (u) {
@@ -500,10 +524,11 @@ export function WhatsNewCard({
       people: unseen,
       text: `${names(unseen.length, unseen)} ${unseen.length === 1 ? 'shared a new status' : 'shared new statuses'}`,
       action: 'View',
-      href: {
-        pathname: '/network/status/[userId]',
-        params: { userId: unseen[0]?.userId ?? 'me' },
-      },
+      run: () =>
+        router.push({
+          pathname: '/network/status/[userId]',
+          params: { userId: unseen[0]?.userId ?? 'me' },
+        }),
     });
     push(u.newFollowers.count, {
       key: 'followers',
@@ -512,7 +537,7 @@ export function WhatsNewCard({
       people: u.newFollowers.people,
       text: `${names(u.newFollowers.count, u.newFollowers.people)} started following you`,
       action: 'See followers',
-      href: people('followers'),
+      run: people('followers'),
     });
     push(u.newConnections.count, {
       key: 'connections',
@@ -521,7 +546,7 @@ export function WhatsNewCard({
       people: u.newConnections.people,
       text: `You're now connected with ${names(u.newConnections.count, u.newConnections.people)}`,
       action: 'Connections',
-      href: people('connections'),
+      run: people('connections'),
     });
     push(u.requests.count, {
       key: 'requests',
@@ -530,7 +555,7 @@ export function WhatsNewCard({
       people: u.requests.people,
       text: `${names(u.requests.count, u.requests.people)} ${u.requests.count === 1 ? 'wants' : 'want'} to connect`,
       action: 'Review',
-      href: people('requests'),
+      run: people('requests'),
     });
     push(u.posts.count, {
       key: 'posts',
@@ -539,7 +564,7 @@ export function WhatsNewCard({
       people: u.posts.people,
       text: `${names(u.posts.people.length, u.posts.people)} ${u.posts.count === 1 ? 'posted something new' : `shared ${u.posts.count} new posts`} today`,
       action: 'Explore',
-      href: '/posts',
+      run: () => router.push('/posts'),
     });
   }
   rows.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
@@ -629,7 +654,7 @@ export function WhatsNewCard({
               </View>
             </View>
             <PressableScale
-              onPress={() => router.push(r.href)}
+              onPress={r.run}
               accessibilityRole="button"
               accessibilityLabel={`${r.text}. ${r.action}`}
               style={[
