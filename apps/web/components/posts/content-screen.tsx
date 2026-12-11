@@ -155,6 +155,8 @@ function Content(openProps: OpenPostProps) {
       data-testid="content-screen"
     >
       <ScreenHeader
+        section="feed"
+        icon={LayoutGrid}
         title="My content"
         subtitle="Everything you’ve posted, planned and saved, sorted by type"
       >

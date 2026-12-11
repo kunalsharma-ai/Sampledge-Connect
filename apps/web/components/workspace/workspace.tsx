@@ -81,6 +81,13 @@ import {
   type ModuleId,
 } from './modules';
 import { SectionTabs } from './section-tabs';
+import {
+  SectionFrame,
+  SectionIcon,
+  SectionSpaceProvider,
+  useSectionEnter,
+  useSectionStyles,
+} from '../section/section-identity';
 import { isWorkspaceOwner } from '@sampledge/contracts';
 import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
@@ -208,10 +215,16 @@ export function Workspace() {
   if (isNetworkSession(session))
     return (
       <NetworkProvider>
-        <WorkspaceInner network />
+        <SectionSpaceProvider space="network">
+          <WorkspaceInner network />
+        </SectionSpaceProvider>
       </NetworkProvider>
     );
-  return <WorkspaceInner network={false} />;
+  return (
+    <SectionSpaceProvider space="work">
+      <WorkspaceInner network={false} />
+    </SectionSpaceProvider>
+  );
 }
 
 /** Connection requests waiting in the network, for the badge (network space only). */
@@ -244,6 +257,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const conversations = useConversations();
   const unread = useUnreadCounts(me);
   const [module, setModule] = React.useState<ModuleId>(network ? 'network-home' : 'home');
+  const sectionBodyRef = React.useRef<HTMLDivElement>(null);
+  useSectionEnter(sectionBodyRef, module);
   const [requestCount, setRequestCount] = React.useState(0);
   const missedCalls = useMissedCalls();
   const callsCtx = useCalls();
@@ -776,6 +791,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
               notificationCount={notifications.unreadCount}
               onSignOut={() => void signOut()}
               modules={network ? NETWORK_MODULES : orgModules}
+              space={network ? 'network' : 'work'}
               spaceSwitcher={<SpaceSwitcher expanded={railExpanded} />}
               networkBadge={requestCount}
               missedCalls={missedCalls.count}
@@ -784,7 +800,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
             {network ? <NetworkRequestCount onCount={setRequestCount} /> : null}
             {network ? <InsightsBeacon /> : null}
 
-            <div className="flex min-w-0 flex-1 flex-col">
+            <SectionFrame section={module} className="flex min-w-0 flex-1 flex-col">
               <TopBar
                 section={
                   navModules.find((m) => m.id === navEntryOf(module, navModules))?.label ??
@@ -805,11 +821,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   setTimeout(() => setHighlightId(n.messageId), 300);
                 }}
                 onSeeAllNotifications={() => setModule('notifications')}
+                sectionId={navEntryOf(module, navModules)}
+                sectionIcon={
+                  navModules.find((m) => m.id === navEntryOf(module, navModules))?.icon ?? mod?.icon
+                }
               />
               {sectionTabs.length ? (
                 <SectionTabs tabs={sectionTabs} active={module} onSelect={setModule} />
               ) : null}
-              <div className="relative flex min-h-0 flex-1 overflow-hidden">
+              <div ref={sectionBodyRef} className="relative flex min-h-0 flex-1 overflow-hidden">
                 {module === 'profile' || module === 'scan-profile' ? (
                   // Scan Profile lives inside your profile (its own tab), not as a section.
                   <main className="min-w-0 flex-1 overflow-hidden">
@@ -1603,7 +1623,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   </main>
                 )}
               </div>
-            </div>
+            </SectionFrame>
 
             <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
             <IncomingCall conversations={conversations ?? []} me={me} directory={directory} />
@@ -1903,6 +1923,10 @@ function MobileNav({
       (!m.platformOnly || platform),
   );
   const moreActive = !ids.includes(active);
+  const secStyles = useSectionStyles(
+    [...ids, ...rest.map((m) => m.id)],
+    network ? 'network' : 'work',
+  );
   const tab = (on: boolean) =>
     cn(
       'relative flex flex-1 flex-col items-center justify-center gap-1 text-[11px]',
@@ -1970,16 +1994,17 @@ function MobileNav({
                   setMore(false);
                   onSelect(m.id);
                 }}
+                data-section-item={m.id}
                 aria-current={active === m.id ? 'page' : undefined}
                 className={cn(
-                  'flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-lg px-1 text-center text-[12px]',
+                  'flex min-h-20 py-2 flex-col items-center justify-center gap-1.5 rounded-lg px-1 text-center text-[12px]',
                   active === m.id
                     ? 'bg-accent-soft font-semibold text-text ring-1 ring-accent'
                     : 'text-text hover:bg-surface',
                 )}
               >
-                <m.icon className="size-5" aria-hidden />
-                {t(m.label)}
+                <SectionIcon section={m.id} icon={m.icon} size={34} interactive />
+                <span className="line-clamp-2 leading-tight">{t(m.label)}</span>
               </button>
             ))}
           </nav>
@@ -1999,6 +2024,7 @@ function MobileNav({
                 setMore(false);
                 onSelect(id);
               }}
+              data-section-item={id}
               aria-current={on ? 'page' : undefined}
               aria-label={
                 id === 'notifications' && notificationCount > 0
@@ -2006,9 +2032,15 @@ function MobileNav({
                   : m.label
               }
               className={tab(on)}
+              style={secStyles[id]}
             >
-              <m.icon className="size-5" />
-              <span className="max-w-full truncate px-0.5">{t(m.label).split(' ')[0]}</span>
+              <SectionIcon section={id} icon={m.icon} size={26} muted={!on} />
+              <span
+                className={cn('max-w-full truncate px-0.5', on && 'font-semibold')}
+                style={on ? { color: 'var(--sec-ink)' } : undefined}
+              >
+                {t(m.label).split(' ')[0]}
+              </span>
               {id === 'messages' && unreadTotal > 0 ? (
                 <span className="absolute right-[calc(50%-18px)] top-2 size-2 rounded-full bg-accent" />
               ) : null}

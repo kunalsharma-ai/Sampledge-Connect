@@ -86,6 +86,8 @@ export const AppearanceSchema = z
     sidebar: z.enum(APPEARANCE_SIDEBARS).nullable().optional(),
     /** Soft background glows and texture behind the app. */
     effects: z.boolean().nullable().optional(),
+    /** Each section in its own colours (on by default). Off = your palette's accent everywhere. */
+    sectionColors: z.boolean().nullable().optional(),
     /** The preset from the gallery that set these (shown as "In use"). */
     presetId: z.string().max(40).nullable().optional(),
     /** Your app icon (see APP_ICONS). Each phone applies it when you choose it there. */
@@ -110,6 +112,7 @@ export const APPEARANCE_DEFAULTS = {
   motion: 'system',
   sidebar: 'glass',
   effects: true,
+  sectionColors: true,
 } as const satisfies Partial<Appearance>;
 
 /** GET /v1/me/appearance: null until the person picks something (devices keep their own). */

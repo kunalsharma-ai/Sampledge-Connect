@@ -1,0 +1,121 @@
+import type { Ionicons } from '@expo/vector-icons';
+import type { FeatureHelpId } from '@sampledge/contracts';
+import type { SectionKey } from '@sampledge/design-tokens';
+import { View } from 'react-native';
+import { FeatureHelp } from '../components/FeatureHelp';
+import { Text } from '../components/Text';
+import { fonts, space } from '../theme/themes';
+import { useTheme } from '../theme/ThemeProvider';
+import { GradientIcon } from './GradientIcon';
+
+type IconName = keyof typeof Ionicons.glyphMap;
+
+/** The icon each section's 3D tile shows on the phone. */
+export const SECTION_IONICON: Record<SectionKey, IconName> = {
+  home: 'home',
+  messages: 'chatbubbles',
+  calls: 'call',
+  contacts: 'book',
+  feed: 'newspaper',
+  channels: 'grid',
+  meetings: 'calendar',
+  projects: 'folder-open',
+  tasks: 'checkbox',
+  'client-inbox': 'mail',
+  files: 'document',
+  celebrations: 'gift',
+  insights: 'trending-up',
+  ai: 'sparkles',
+  admin: 'shield-checkmark',
+  platform: 'ribbon',
+  people: 'person-add',
+  communities: 'people',
+  notifications: 'notifications',
+  profile: 'person-circle',
+  saved: 'bookmark',
+  search: 'search',
+  help: 'help-buoy',
+  settings: 'settings',
+};
+
+/** Stack routes (first path segment) and the section they belong to. */
+const ROUTE_SECTIONS: Record<string, SectionKey> = {
+  calendar: 'meetings',
+  meeting: 'meetings',
+  meetings: 'meetings',
+  'booking-pages': 'meetings',
+  minutes: 'meetings',
+  transcript: 'meetings',
+  summary: 'meetings',
+  task: 'tasks',
+  tasks: 'tasks',
+  approval: 'tasks',
+  planned: 'tasks',
+  files: 'files',
+  recordings: 'files',
+  contacts: 'contacts',
+  channels: 'channels',
+  assistant: 'ai',
+  inbox: 'client-inbox',
+  insights: 'insights',
+  celebrations: 'celebrations',
+  birthday: 'celebrations',
+  greeting: 'celebrations',
+  posts: 'feed',
+  content: 'feed',
+  'people-list': 'people',
+  person: 'profile',
+  profile: 'profile',
+  'scan-profile': 'profile',
+  admin: 'admin',
+  platform: 'platform',
+  help: 'help',
+  saved: 'saved',
+  'personal-items': 'saved',
+  pinned: 'saved',
+  scheduled: 'messages',
+  poll: 'messages',
+  'your-day': 'home',
+  settings: 'settings',
+};
+
+/** The section a stack route belongs to, or null (no section look). */
+export function routeSection(routeName: string): SectionKey | null {
+  const parts = routeName.split('/');
+  if (parts[0] === 'network') return parts[1] === 'communities' ? 'communities' : 'people';
+  return ROUTE_SECTIONS[parts[0]!] ?? null;
+}
+
+/**
+ * Stack header title with the section's 3D tile, so every screen shows which section it is
+ * in (and its colour), plus the gold help mark when the screen has a feature guide.
+ */
+export function SectionHeaderTitle({
+  title,
+  section,
+  help,
+}: {
+  title: string;
+  section: SectionKey;
+  help?: FeatureHelpId;
+}) {
+  const { theme } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, maxWidth: 270 }}>
+      <GradientIcon sectionKey={section} icon={SECTION_IONICON[section]} size={28} />
+      <Text
+        numberOfLines={1}
+        style={{
+          fontFamily: fonts.semibold,
+          fontSize: 17,
+          color: theme.colors.text,
+          flexShrink: 1,
+        }}
+        accessibilityRole="header"
+      >
+        {title}
+      </Text>
+      {help ? <FeatureHelp id={help} size={20} /> : null}
+    </View>
+  );
+}

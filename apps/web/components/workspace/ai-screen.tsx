@@ -31,6 +31,8 @@ import { aiErrorText, type AiApi } from '@/lib/ai';
 import { ActionItemRow, EngineBadge } from './ai-parts';
 import { avatarOf, conversationTitle, nameOf, relativeShort } from './helpers';
 import { FeatureHelp } from '../feature-help';
+import { SectionIcon } from '../section/section-identity';
+import { SectionAmbientArt } from '../section/section-ambient';
 
 type Turn =
   | { role: 'user'; text: string }
@@ -178,10 +180,9 @@ export function AiScreen({
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
-      <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
-        <span className="flex size-8 items-center justify-center rounded-md bg-gradient-to-br from-accent to-accent2 text-accent-fg shadow-sm">
-          <Bot className="size-4" />
-        </span>
+      <header className="sc-screen-header relative isolate flex h-[60px] shrink-0 items-center gap-3 overflow-hidden border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+        <SectionAmbientArt section="ai" />
+        <SectionIcon section="ai" icon={Bot} size={32} />
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="font-display text-h3 text-text">AI Assistant</h1>
@@ -259,9 +260,9 @@ export function AiScreen({
                   <motion.span
                     initial={{ scale: 0.9, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
-                    className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-accent to-accent2 text-accent-fg shadow-lg"
+                    className="mx-auto flex w-fit"
                   >
-                    <Sparkles className="size-6" />
+                    <SectionIcon section="ai" icon={Sparkles} size={56} />
                   </motion.span>
                   <h2 className="mt-5 font-display text-h2 text-text">Ask about your work</h2>
                   <p className="mt-2 text-label font-normal text-text-muted">

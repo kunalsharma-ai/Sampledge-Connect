@@ -11,6 +11,7 @@ import { addDays, dayKey, dayLabel, startOfDay, timeRange } from '../../lib/time
 import { useWorkspace } from '../../state/AppProvider';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 const fmt = (min: number) =>
   `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
@@ -19,7 +20,7 @@ const fmt = (min: number) =>
  * Block time: mark yourself busy (lunch, travel, focus). Booking links and "find a time" skip it.
  * Blocks made in SampForce show here too and are changed there.
  */
-export default function BlockTime() {
+function BlockTime() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -240,3 +241,5 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
 });
+
+export default withSection('meetings', BlockTime);

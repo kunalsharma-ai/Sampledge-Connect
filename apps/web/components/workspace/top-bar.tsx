@@ -26,6 +26,10 @@ import { openAppearanceStudio } from './appearance-studio';
 import { conversationTitle, relativeShort } from './helpers';
 import { NOTIFICATION_KIND, actorOf } from './notifications-screen';
 import { LanguagePicker } from '../language-picker';
+import { SectionIcon, SectionTitle } from '../section/section-identity';
+import { SectionAmbientArt } from '../section/section-ambient';
+import { sectionKeyFor } from '@sampledge/design-tokens';
+import type { LucideIcon } from 'lucide-react';
 
 /** A small anchored panel: closes on outside click and Escape, and returns focus. */
 function Popover({
@@ -517,8 +521,13 @@ export function TopBar({
   directory,
   onOpenNotification,
   onSeeAllNotifications,
+  sectionId,
+  sectionIcon,
 }: {
   section: string;
+  /** The current section (module id) and its icon, drawn as a 3D tile before the title. */
+  sectionId?: string;
+  sectionIcon?: LucideIcon;
   onSearch: () => void;
   notifications: NotificationsApi;
   conversations: Conversation[];
@@ -537,19 +546,32 @@ export function TopBar({
       data-testid="top-bar"
       className="relative z-30 flex h-[52px] shrink-0 items-center gap-2 border-b border-border bg-surface-glass px-3 backdrop-blur-xl sm:px-4"
     >
+      {sectionId ? <SectionAmbientArt section={sectionKeyFor(sectionId)} /> : null}
       <span className="flex items-center gap-2 md:hidden">
         <OrgLogo
           className="size-7 shrink-0 rounded-md object-contain"
           fallback={<LogoMark className="size-7 shrink-0" />}
         />
       </span>
+      {sectionIcon && sectionId ? (
+        <SectionIcon
+          section={sectionId}
+          icon={sectionIcon}
+          size={26}
+          className="hidden sm:inline-flex"
+        />
+      ) : null}
       <p className="min-w-0 truncate text-label text-text">
         <span className="font-display font-semibold">{displayName}</span>
         <span className="mx-1.5 text-text-subtle" aria-hidden>
           /
         </span>
-        <span className="text-text-muted">{t(section)}</span>
+        <SectionTitle className="font-semibold">{t(section)}</SectionTitle>
       </p>
+      <span
+        aria-hidden
+        className="sc-gradient-bar pointer-events-none absolute inset-x-0 bottom-[-1px] h-[2px] opacity-70"
+      />
       <button
         type="button"
         onClick={onSearch}

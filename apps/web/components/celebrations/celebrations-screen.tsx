@@ -23,6 +23,8 @@ import { FeatureHelp } from '../feature-help';
 import { AchievementBadge, AchievementsTimeline } from './achievements';
 import { BirthdayPage } from './birthday-page';
 import { BirthdayFrame } from './effects';
+import { SectionIcon } from '../section/section-identity';
+import { SectionAmbientArt } from '../section/section-ambient';
 
 type Tab = 'overview' | 'birthdays' | 'achievements' | 'settings';
 
@@ -386,14 +388,18 @@ export function CelebrationsScreen({
   ];
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="celebrations-screen">
-      <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
-        <CakeSlice className="size-5 text-pink-500" aria-hidden />
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="font-display text-h3 text-text">Celebrations</h1>
+      <header className="sc-screen-header relative isolate flex h-[60px] shrink-0 items-center gap-3 overflow-hidden border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+        <SectionAmbientArt section="celebrations" />
+        <SectionIcon section="celebrations" icon={CakeSlice} size={36} interactive />
+        <div className="flex min-w-0 shrink-0 items-center gap-2">
+          <h1 className="whitespace-nowrap font-display text-h3 text-text">Celebrations</h1>
           <FeatureHelp id="celebrations" />
         </div>
         {!person ? (
-          <nav className="ml-4 flex gap-1 overflow-x-auto" aria-label="Celebrations sections">
+          <nav
+            className="ml-2 flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] sm:ml-4"
+            aria-label="Celebrations sections"
+          >
             {tabs.map((t) => (
               <button
                 key={t.id}

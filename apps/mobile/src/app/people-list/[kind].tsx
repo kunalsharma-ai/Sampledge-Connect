@@ -18,6 +18,7 @@ import { useWorkspace } from '../../state/AppProvider';
 import { useInNetwork } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 const LABEL: Record<ProfilePeopleKind, string> = {
   followers: 'Followers',
@@ -74,7 +75,7 @@ function sortItems(items: readonly ProfilePeopleItem[], sort: Sort): ProfilePeop
  * Followers, following or connections of a profile (yours with userId "me"): search, sort,
  * mutuals, and message / follow / unfollow / remove right from the row.
  */
-export default function PeopleListScreen() {
+function PeopleListScreen() {
   const params = useLocalSearchParams<{ kind: string; userId?: string; name?: string }>();
   const first = (PROFILE_PEOPLE_KINDS as readonly string[]).includes(params.kind)
     ? (params.kind as ProfilePeopleKind)
@@ -285,3 +286,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
   },
 });
+
+export default withSection('people', PeopleListScreen);

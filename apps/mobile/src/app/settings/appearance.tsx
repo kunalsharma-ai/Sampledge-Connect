@@ -401,6 +401,21 @@ export default function AppearanceScreen() {
               trackColor={{ true: c.accent, false: c.border }}
             />
           </View>
+          <View style={styles.rowBetween}>
+            <View style={{ flex: 1 }}>
+              <Text variant="label">Section colours</Text>
+              <Text variant="meta" tone="muted">
+                Every section in its own colours and icons. Off uses your palette everywhere.
+              </Text>
+            </View>
+            <Switch
+              value={appearance.sectionColors !== false}
+              onValueChange={(on) => choose({ sectionColors: on })}
+              accessibilityLabel="Section colours"
+              testID="section-colors"
+              trackColor={{ true: c.accent, false: c.border }}
+            />
+          </View>
         </Section>
         <Pressable
           onPress={() =>
@@ -416,6 +431,7 @@ export default function AppearanceScreen() {
               motion: null,
               sidebar: null,
               effects: null,
+              sectionColors: null,
               presetId: null,
             })
           }

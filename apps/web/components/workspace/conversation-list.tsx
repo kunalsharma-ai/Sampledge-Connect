@@ -10,6 +10,7 @@ import {
   CheckSquare,
   ChevronRight,
   Hash,
+  MessagesSquare,
   Lock,
   MoreHorizontal,
   Plus,
@@ -19,6 +20,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { SectionIcon } from '../section/section-identity';
 import {
   CHAT_FILTER_LABEL,
   chatFilterCounts,
@@ -181,7 +183,13 @@ export function ConversationList({
           </div>
         ) : (
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className="font-display text-h3 text-text">
+            <SectionIcon
+              section={filter === 'channels' ? 'channels' : 'messages'}
+              icon={filter === 'channels' ? Hash : MessagesSquare}
+              size={30}
+              interactive
+            />
+            <h2 className="truncate whitespace-nowrap font-display text-h3 text-text">
               {filter === 'channels' ? 'Teams & Channels' : 'Messages'}
             </h2>
             <FeatureHelp id={filter === 'channels' ? 'channels' : 'messages'} />
@@ -518,7 +526,7 @@ function Row({
   const other = c.kind === 'dm' ? c.memberIds.find((id) => id !== me) : undefined;
   const canArchive = c.myRole !== null;
   return (
-    <li ref={ref} className="group relative">
+    <li ref={ref} className="sc-row-in group relative">
       <button
         onClick={onClick}
         onContextMenu={(e) => {
@@ -538,7 +546,7 @@ function Row({
         {active && !selecting ? (
           <motion.span
             layoutId="conv-active"
-            className="absolute inset-0 rounded-md border border-border-strong bg-surface-raised shadow-sm"
+            className="sc-active-pill absolute inset-0 rounded-md border border-border-strong bg-surface-raised shadow-sm"
             transition={{ type: 'spring', stiffness: 500, damping: 40 }}
           />
         ) : null}
@@ -557,15 +565,12 @@ function Row({
           {c.kind === 'dm' ? (
             <Avatar name={title} src={avatarOf(other, directory)} size="sm" userId={other} />
           ) : (
-            <span className="flex size-8 items-center justify-center rounded-md border border-border bg-surface-sunken text-text-muted">
-              {c.kind === 'channel_private' ? (
-                <Lock className="size-3.5" />
-              ) : c.kind === 'group' ? (
-                <Users className="size-3.5" />
-              ) : (
-                <Hash className="size-3.5" />
-              )}
-            </span>
+            <SectionIcon
+              section={c.kind === 'group' ? 'communities' : 'channels'}
+              icon={c.kind === 'channel_private' ? Lock : c.kind === 'group' ? Users : Hash}
+              size={32}
+              muted={!active}
+            />
           )}
         </span>
         <span className="relative min-w-0 flex-1">

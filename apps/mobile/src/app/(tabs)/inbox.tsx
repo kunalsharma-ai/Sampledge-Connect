@@ -23,13 +23,14 @@ import { useInboxChannels, useInboxList } from '../../state/useInbox';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
+import { withSection } from '../../ui/section';
 
 /**
  * The Client Inbox: every client conversation from every connected channel (Telegram, Teams,
  * Slack...), worked by agents. Opens from the copy on this phone, updates live from other
  * agents and your other devices, and replies written offline are sent on reconnect.
  */
-export default function Inbox() {
+function Inbox() {
   const { theme } = useTheme();
   const c = theme.colors;
   const role = useTenantRole();
@@ -319,3 +320,5 @@ const styles = StyleSheet.create({
   count: { borderRadius: radius.pill, paddingHorizontal: 6, minWidth: 18, alignItems: 'center' },
   empty: { alignItems: 'center', gap: space.md, padding: space.xxl },
 });
+
+export default withSection('client-inbox', Inbox);

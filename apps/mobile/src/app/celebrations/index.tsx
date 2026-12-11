@@ -21,6 +21,7 @@ import {
   useCelebrations,
 } from '../../state/useCelebrations';
 import { radius, space } from '../../theme/themes';
+import { withSection } from '../../ui/section';
 
 type Tab = 'overview' | 'birthdays' | 'achievements' | 'settings';
 
@@ -45,7 +46,7 @@ function Stat({
 }
 
 /** Celebrations: your birthday and wishes, everyone's upcoming birthdays, achievements, settings. */
-export default function Celebrations() {
+function Celebrations() {
   const params = useLocalSearchParams<{ tab?: Tab }>();
   const [tab, setTab] = useState<Tab>(params.tab ?? 'overview');
   const { policy, prefs } = useCelebrationState();
@@ -312,3 +313,5 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(127,127,127,0.25)',
   },
 });
+
+export default withSection('celebrations', Celebrations);

@@ -1,0 +1,617 @@
+/*
+ * Section looks (docs/section-looks.md): 3D icon tiles, ambient scenes and per-section motion.
+ * Colours come from the --sec-* variables a SectionFrame / SectionIcon sets. Only opacity and
+ * transform animate, so nothing shifts the layout. All motion stops under reduced motion.
+ */
+
+/* ---------- 3D icon tile ---------- */
+.sc-icon3d {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 30%;
+  color: #fff;
+  background: linear-gradient(150deg, var(--sec-from) 0%, var(--sec-via) 58%, var(--sec-to) 115%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    inset 0 -2px 4px rgb(0 0 0 / 0.22),
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 4px 10px -4px var(--sec-glow);
+  transform: translateZ(0);
+  transition:
+    transform var(--sc-duration-base, 200ms) cubic-bezier(0.2, 0, 0, 1),
+    box-shadow var(--sc-duration-base, 200ms) ease,
+    filter var(--sc-duration-base, 200ms) ease;
+}
+/* Gloss: the light catching the top of the tile. */
+.sc-icon3d::before {
+  content: '';
+  position: absolute;
+  inset: 1px 1px 46% 1px;
+  border-radius: inherit;
+  border-bottom-left-radius: 50% 30%;
+  border-bottom-right-radius: 50% 30%;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.04));
+  pointer-events: none;
+}
+.sc-icon3d-glyph {
+  position: relative;
+  width: calc(var(--icon3d-size, 32px) * 0.54);
+  height: calc(var(--icon3d-size, 32px) * 0.54);
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.35));
+}
+.sc-icon3d[data-muted] {
+  filter: saturate(0.78);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    inset 0 -2px 4px rgb(0 0 0 / 0.2),
+    0 2px 6px -3px var(--sec-glow);
+}
+.sc-icon3d[data-alert] {
+  --sec-from: #be123c;
+  --sec-via: #e11d48;
+  --sec-to: #fb7185;
+  --sec-glow: rgb(225 29 72 / 0.5);
+}
+.group:hover .sc-icon3d-interactive,
+.sc-icon3d-interactive:hover {
+  transform: perspective(240px) rotateX(10deg) rotateY(-12deg) translateY(-1px) scale(1.06);
+  filter: none;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    inset 0 -2px 4px rgb(0 0 0 / 0.22),
+    0 8px 16px -6px var(--sec-glow);
+}
+
+/* ---------- Section title in its gradient ---------- */
+.sc-section-title {
+  background: var(--sec-gradient, none);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: var(--sec-ink, var(--sc-color-text));
+  -webkit-text-fill-color: transparent;
+}
+@supports not (background-clip: text) {
+  .sc-section-title {
+    -webkit-text-fill-color: currentColor;
+  }
+}
+html[data-section-colors='off'] .sc-section-title {
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  color: var(--sc-color-text);
+}
+
+/* ---------- Ambient scene behind the header area ---------- */
+.sc-ambient {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 240px;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 40%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 40%, transparent 100%);
+}
+.sc-ambient-wash {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 120% at 0% 0%, var(--sec-wash), transparent 70%),
+    radial-gradient(50% 120% at 100% 0%, var(--sec-wash-2), transparent 70%);
+}
+/*
+ * The motif lives inside the top bar (over its glass, under its content). It never crosses
+ * page content, so it can't be mistaken for chat bubbles, loading placeholders or chart data.
+ * Faded at both ends so the title and the header buttons stay clean.
+ */
+.sc-ambient-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.85;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
+}
+html[data-effects='off'] .sc-ambient,
+html[data-effects='off'] .sc-ambient-art,
+html[data-section-colors='off'] .sc-ambient,
+html[data-section-colors='off'] .sc-ambient-art {
+  display: none;
+}
+
+/* Motif motion families. transform-box keeps SVG transforms around each shape. */
+.sc-ambient-art * {
+  transform-box: fill-box;
+}
+.sc-a-float {
+  animation: sc-a-float 10s ease-in-out infinite;
+}
+.sc-a-pulse {
+  transform-origin: center;
+  animation: sc-a-pulse 3.6s cubic-bezier(0.2, 0, 0, 1) infinite;
+}
+.sc-a-tilt {
+  animation: sc-a-tilt 9s ease-in-out infinite;
+}
+.sc-a-rise {
+  animation: sc-a-rise 6s ease-in-out infinite;
+}
+.sc-a-layer {
+  animation: sc-a-layer 7s ease-in-out infinite;
+}
+.sc-a-breathe {
+  animation: sc-a-breathe 5s ease-in-out infinite;
+}
+.sc-a-fill {
+  animation: sc-a-fill 6s cubic-bezier(0.2, 0, 0, 1) infinite;
+}
+.sc-a-draw {
+  stroke-dasharray: 1;
+  animation: sc-a-draw 7s cubic-bezier(0.3, 0, 0, 1) infinite;
+}
+.sc-a-pop {
+  animation: sc-a-pop 4s cubic-bezier(0.2, 0, 0, 1) infinite;
+}
+.sc-a-wave {
+  animation: sc-a-wave 12s linear infinite;
+}
+.sc-a-twinkle {
+  animation: sc-a-twinkle 3.2s ease-in-out infinite;
+}
+.sc-a-orbit {
+  animation: sc-a-orbit 18s linear infinite;
+}
+.sc-a-sweep {
+  animation: sc-a-sweep 9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes sc-a-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes sc-a-pulse {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+@keyframes sc-a-tilt {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  50% {
+    transform: rotate(3deg) translateY(-6px);
+  }
+}
+@keyframes sc-a-rise {
+  0%,
+  100% {
+    transform: translateY(6px);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translateY(-6px);
+    opacity: 1;
+  }
+}
+@keyframes sc-a-layer {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-10px, -6px);
+  }
+}
+@keyframes sc-a-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes sc-a-fill {
+  0% {
+    transform: scaleY(0.2);
+  }
+  35%,
+  100% {
+    transform: scaleY(1);
+  }
+}
+@keyframes sc-a-draw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  45%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes sc-a-pop {
+  0%,
+  60%,
+  100% {
+    transform: scale(1);
+  }
+  10% {
+    transform: scale(0.8);
+  }
+  25% {
+    transform: scale(1.12);
+  }
+}
+@keyframes sc-a-wave {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-600px);
+  }
+}
+@keyframes sc-a-twinkle {
+  0%,
+  100% {
+    transform: scale(0.7);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+}
+@keyframes sc-a-orbit {
+  from {
+    transform: rotate(0deg) translateX(26px) rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg) translateX(26px) rotate(-360deg);
+  }
+}
+@keyframes sc-a-sweep {
+  0% {
+    transform: skewX(-24deg) translateX(0);
+  }
+  60%,
+  100% {
+    transform: skewX(-24deg) translateX(1900px);
+  }
+}
+
+/* ---------- Side bar items ---------- */
+.sc-nav-item[data-active] {
+  background:
+    linear-gradient(90deg, var(--sec-soft), transparent 140%), var(--sc-color-surface-raised);
+  box-shadow:
+    inset 0 0 0 1px var(--sec-line),
+    0 6px 18px -12px var(--sec-glow);
+}
+.sc-nav-item[data-active] .sc-nav-label {
+  color: var(--sec-ink);
+  font-weight: 600;
+}
+.sc-nav-bar {
+  background: linear-gradient(180deg, var(--sec-from), var(--sec-to));
+  box-shadow: 0 0 10px var(--sec-glow);
+}
+.sc-gradient-bar {
+  background: var(--sec-gradient, var(--sc-color-accent));
+}
+html[data-section-colors='off'] .sc-nav-item[data-active] {
+  background: var(--sc-color-accent-soft);
+  box-shadow: none;
+}
+html[data-section-colors='off'] .sc-nav-item[data-active] .sc-nav-label {
+  color: var(--sc-color-text);
+}
+html[data-section-colors='off'] .sc-nav-bar,
+html[data-section-colors='off'] .sc-gradient-bar {
+  background: var(--sc-color-accent);
+  box-shadow: none;
+}
+html[data-section-colors='off'] .sc-icon3d {
+  --sec-from: var(--sc-color-accent);
+  --sec-via: var(--sc-color-accent);
+  --sec-to: var(--sc-color-accent-2);
+}
+
+/* ---------- Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-ambient-art *,
+  html:not([data-motion='full']) .sc-icon3d {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+html[data-motion='reduced'] .sc-ambient-art * {
+  animation: none !important;
+}
+
+/* ---------- Section hero (a section-coloured header band) ---------- */
+.sc-hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(
+      90% 140% at 100% 0%,
+      color-mix(in oklab, var(--sec-to) 50%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(60% 120% at 0% 100%, rgb(0 0 0 / 0.18), transparent 70%),
+    linear-gradient(
+      135deg,
+      var(--sec-from) 0%,
+      color-mix(in oklab, var(--sec-via) 62%, var(--sec-from)) 100%
+    );
+}
+.sc-hero-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 55% 0;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.14), transparent);
+}
+.sc-hero-text {
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
+}
+.sc-glass-tile {
+  color: #fff;
+  background: rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    inset 0 0 0 1px rgb(255 255 255 / 0.22),
+    0 10px 24px -10px rgb(0 0 0 / 0.45);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.sc-ambient-art[data-on-hero] {
+  --sec-from: #ffffff;
+  --sec-via: #ffffff;
+  --sec-to: #ffffff;
+  opacity: 1;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 45%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 45%);
+}
+html[data-section-colors='off'] .sc-hero-bg {
+  background: linear-gradient(135deg, var(--sc-color-accent), var(--sc-color-accent-hover));
+}
+
+/* ---------- Screen headers and empty states inside a section ---------- */
+[data-section] .sc-screen-header {
+  background-image: linear-gradient(90deg, var(--sec-soft), transparent 65%);
+}
+[data-section] [data-state='empty'] .sc-state-icon {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border: 0;
+  border-radius: 30%;
+  color: #fff;
+  background: linear-gradient(150deg, var(--sec-from) 0%, var(--sec-via) 58%, var(--sec-to) 115%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    inset 0 -3px 6px rgb(0 0 0 / 0.22),
+    0 14px 30px -12px var(--sec-glow),
+    0 0 0 10px var(--sec-soft);
+  animation: sc-a-float 6s ease-in-out infinite;
+}
+[data-section] [data-state='empty'] .sc-state-icon svg {
+  width: 28px;
+  height: 28px;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.3));
+}
+html[data-section-colors='off'] [data-section] [data-state='empty'] .sc-state-icon {
+  background: linear-gradient(150deg, var(--sc-color-accent), var(--sc-color-accent-hover));
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-state-icon {
+    animation: none !important;
+  }
+}
+
+/* ---------- Lists: rows rise in, cards follow the section's motion ---------- */
+[data-section] .sc-row-in {
+  animation: sc-row-in 360ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation-delay: calc(min(var(--i, 0), 12) * 28ms);
+}
+@keyframes sc-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+[data-section] .sc-row[data-active] {
+  background: linear-gradient(90deg, var(--sec-soft), transparent 140%);
+  box-shadow: inset 3px 0 0 var(--sec-via);
+}
+[data-section] .sc-card {
+  transition:
+    transform 220ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 220ms ease,
+    border-color 220ms ease;
+}
+[data-section] .sc-card:hover {
+  border-color: var(--sec-line);
+  box-shadow: 0 14px 30px -18px var(--sec-glow);
+  transform: translateY(-2px);
+}
+[data-section-motion='tilt'] .sc-card:hover {
+  transform: perspective(700px) rotateX(3deg) rotateY(-4deg) translateY(-3px);
+}
+[data-section-motion='stack'] .sc-card:hover {
+  box-shadow:
+    6px 6px 0 -1px var(--sec-soft),
+    12px 12px 0 -2px color-mix(in oklab, var(--sec-soft) 60%, transparent),
+    0 16px 30px -18px var(--sec-glow);
+  transform: translate(-3px, -3px);
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-row-in {
+    animation: none !important;
+  }
+  html:not([data-motion='full']) .sc-card:hover {
+    transform: none !important;
+  }
+}
+
+/* Calls: a soft pulse ring around the section tile. */
+.sc-pulse-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 30%;
+  border: 2px solid var(--sec-via);
+  animation: sc-pulse-ring 2.8s cubic-bezier(0.2, 0, 0, 1) infinite;
+  pointer-events: none;
+}
+@keyframes sc-pulse-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-pulse-ring {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* Messages / Teams & Channels: the chosen chat. */
+[data-section] .sc-active-pill {
+  border-color: var(--sec-line);
+  background:
+    linear-gradient(90deg, var(--sec-soft), transparent 140%), var(--sc-color-surface-raised);
+  box-shadow:
+    inset 3px 0 0 var(--sec-via),
+    0 10px 24px -16px var(--sec-glow);
+}
+html[data-section-colors='off'] [data-section] .sc-active-pill {
+  background: var(--sc-color-surface-raised);
+  box-shadow: inset 3px 0 0 var(--sc-color-accent);
+}
+
+/* Tasks: a tick burst when something is marked done. */
+.sc-tick[data-done] {
+  animation: sc-tick-pop 420ms cubic-bezier(0.2, 0, 0, 1);
+}
+.sc-tick[data-done]::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 9px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, transparent 52%, var(--sec-to, #fde047) 54%, transparent 62%),
+    conic-gradient(
+      from 0deg,
+      var(--sec-via, #f59e0b) 0 6%,
+      transparent 6% 12.5%,
+      var(--sec-to, #fde047) 12.5% 18.5%,
+      transparent 18.5% 25%,
+      var(--sec-via, #f59e0b) 25% 31%,
+      transparent 31% 37.5%,
+      var(--sec-to, #fde047) 37.5% 43.5%,
+      transparent 43.5% 50%,
+      var(--sec-via, #f59e0b) 50% 56%,
+      transparent 56% 62.5%,
+      var(--sec-to, #fde047) 62.5% 68.5%,
+      transparent 68.5% 75%,
+      var(--sec-via, #f59e0b) 75% 81%,
+      transparent 81% 87.5%,
+      var(--sec-to, #fde047) 87.5% 93.5%,
+      transparent 93.5%
+    );
+  -webkit-mask: radial-gradient(circle, transparent 45%, #000 46%);
+  mask: radial-gradient(circle, transparent 45%, #000 46%);
+  opacity: 0;
+  animation: sc-tick-burst 620ms cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes sc-tick-pop {
+  0% {
+    transform: scale(0.7);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes sc-tick-burst {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.5) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6) rotate(25deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-tick[data-done],
+  html:not([data-motion='full']) .sc-tick[data-done]::after {
+    animation: none;
+  }
+}
+
+/* Projects / Insights: progress bars fill in. Add sc-fill to a bar's inner element. */
+[data-section] .sc-fill {
+  transform-origin: left center;
+  animation: sc-fill-x 900ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+@keyframes sc-fill-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-fill {
+    animation: none;
+  }
+}
+
+/* Calendar: the "now" line breathes, and its dot sends a soft pulse. */
+.sc-now-line {
+  box-shadow: 0 0 8px rgb(244 63 94 / 0.6);
+  animation: sc-a-breathe 4s ease-in-out infinite;
+}
+.sc-now-dot {
+  box-shadow: 0 0 0 0 rgb(244 63 94 / 0.5);
+  animation: sc-now-dot 2.4s ease-out infinite;
+}
+@keyframes sc-now-dot {
+  0% {
+    box-shadow: 0 0 0 0 rgb(244 63 94 / 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 9px rgb(244 63 94 / 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-now-line,
+  html:not([data-motion='full']) .sc-now-dot {
+    animation: none;
+  }
+}

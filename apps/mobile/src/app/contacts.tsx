@@ -19,6 +19,8 @@ import {
 } from '@sampledge/contracts';
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
+import { mix } from '@sampledge/design-tokens';
+import { useSectionLook, withSection } from '../ui/section';
 import { router, Stack } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -44,15 +46,19 @@ import { useTheme } from '../theme/ThemeProvider';
 import { EmptyState } from '../ui/EmptyState';
 import { PressableScale } from '../ui/PressableScale';
 
-const HERO: [string, string, string] = ['#10B981', '#0D9488', '#0E7490'];
-
 /**
  * Contacts (docs/contacts.md): everyone you know on SampConnect with their number when they
  * share it, searchable by name, Connect ID or mobile number, with one-tap chat, voice and video,
  * the phone's own dialler for numbers you can see, and an opt-in address-book match.
  */
-export default function ContactsScreen() {
+function ContactsScreen() {
   const { theme } = useTheme();
+  const look = useSectionLook('contacts');
+  const HERO: [string, string, string] = [
+    look.stops[0],
+    mix(look.stops[1], look.stops[0], 0.35),
+    mix(look.stops[2], look.stops[0], 0.5),
+  ];
   const c = theme.colors;
   const { engine } = useWorkspace();
   const { engineState } = useApp();
@@ -239,15 +245,15 @@ export default function ContactsScreen() {
               style={[
                 styles.chip,
                 {
-                  borderColor: on ? '#059669' : c.border,
-                  backgroundColor: on ? '#059669' : 'transparent',
+                  borderColor: on ? look.ink : c.border,
+                  backgroundColor: on ? look.ink : 'transparent',
                 },
               ]}
             >
               {f === 'favourites' ? (
-                <Ionicons name="star" size={12} color={on ? '#fff' : '#F59E0B'} />
+                <Ionicons name="star" size={12} color={on ? look.inkFg : '#F59E0B'} />
               ) : null}
-              <Text variant="label" style={{ color: on ? '#fff' : c.textMuted }}>
+              <Text variant="label" style={{ color: on ? look.inkFg : c.textMuted }}>
                 {CONTACT_FILTER_LABELS[f]} {counts[f]}
               </Text>
             </Pressable>
@@ -282,7 +288,7 @@ export default function ContactsScreen() {
       {!q && filter === 'all' && book.me ? (
         <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <LinearGradient colors={['#34D399', '#0D9488']} style={styles.round40}>
+            <LinearGradient colors={look.stops} style={styles.round40}>
               <Ionicons name="call" size={18} color="#fff" />
             </LinearGradient>
             <View style={{ flex: 1 }}>
@@ -421,8 +427,8 @@ export default function ContactsScreen() {
         </>
       ) : null}
       {q && typed && !shown.length && !discover.length ? (
-        <View style={[styles.invite, { borderColor: '#10B981' }]}>
-          <Ionicons name="paper-plane" size={20} color="#10B981" />
+        <View style={[styles.invite, { borderColor: look.ink }]}>
+          <Ionicons name="paper-plane" size={20} color={look.ink} />
           <View style={{ flex: 1 }}>
             <Text variant="bodyStrong">Invite {contactPhoneText(typed)}</Text>
             <Text variant="meta" tone="muted">
@@ -435,9 +441,9 @@ export default function ContactsScreen() {
                 ? router.push({ pathname: '/network/invite', params: { phone: typed } })
                 : void Linking.openURL(`sms:${typed}`)
             }
-            style={[styles.smallBtn, { backgroundColor: '#10B981', borderColor: '#10B981' }]}
+            style={[styles.smallBtn, { backgroundColor: look.ink, borderColor: look.ink }]}
           >
-            <Text variant="label" style={{ color: '#fff' }}>
+            <Text variant="label" style={{ color: look.inkFg }}>
               Invite
             </Text>
           </Pressable>
@@ -484,7 +490,7 @@ export default function ContactsScreen() {
           }
           renderSectionHeader={({ section }) => (
             <View style={styles.letter}>
-              <Text variant="label" style={{ color: '#059669', fontFamily: fonts.bold }}>
+              <Text variant="label" style={{ color: look.ink, fontFamily: fonts.bold }}>
                 {section.title}
               </Text>
             </View>
@@ -765,3 +771,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
   },
 });
+
+export default withSection('contacts', ContactsScreen);

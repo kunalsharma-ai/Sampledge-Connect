@@ -37,12 +37,13 @@ import { useNet, useNetPending } from '../../state/useNetwork';
 import { fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
+import { withSection } from '../../ui/section';
 
 type Tab = 'find' | 'requests' | 'connections' | 'followers';
 type Requests = { incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] };
 
 /** People in SampConnect Network: find by Connect ID, requests, connections and followers. */
-export default function People() {
+function People() {
   const params = useLocalSearchParams<{ tab?: Tab }>();
   const [tab, setTab] = useState<Tab>(params.tab ?? 'find');
   useEffect(() => {
@@ -550,3 +551,5 @@ function FollowRequests() {
     </Section>
   );
 }
+
+export default withSection('people', People);

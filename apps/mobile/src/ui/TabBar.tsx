@@ -20,6 +20,8 @@ import { openCreateSheet } from '../lib/createActions';
 import { alpha, fonts } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PressableScale } from './PressableScale';
+import { GradientIcon } from './GradientIcon';
+import { useSectionLook } from './section';
 import { PersonAvatar } from '../components/Avatar';
 import { useApp, useWorkspace } from '../state/AppProvider';
 import { useProfile } from '../state/hooks';
@@ -38,6 +40,62 @@ const ICONS: Record<Exclude<TabName, 'create'>, [IconName, IconName]> = {
 };
 
 export const TAB_BAR_HEIGHT = 58;
+
+/** Each tab's section identity (design-tokens section-identity.ts). */
+const TAB_SECTION: Record<TabName, string> = {
+  index: 'home',
+  messages: 'messages',
+  create: 'feed',
+  activity: 'notifications',
+  profile: 'profile',
+};
+
+/**
+ * A tab's icon and label in its section's colours: the chosen tab becomes a glossy 3D tile
+ * that bounces in; the others are outline icons in the section's colour, calmer.
+ */
+function TabGlyph({
+  tab,
+  label,
+  focused,
+  icon,
+}: {
+  tab: string;
+  label: string;
+  focused: boolean;
+  icon: IconName;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const look = useSectionLook(TAB_SECTION[tab as TabName] ?? tab);
+  return (
+    <>
+      {tab === 'profile' ? (
+        <MeIcon focused={focused} color={focused ? look.ink : c.textSubtle} />
+      ) : (
+        <TabIcon
+          name={icon}
+          focused={focused}
+          color={c.textSubtle}
+          tile={focused}
+          section={look.key}
+        />
+      )}
+      <Text
+        style={[
+          styles.label,
+          {
+            color: focused ? look.ink : c.textSubtle,
+            fontFamily: focused ? fonts.semibold : fonts.medium,
+          },
+        ]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </>
+  );
+}
 
 /**
  * Bottom navigation built for thumbs: a sliding pill marks where you are, icons bounce when
@@ -65,6 +123,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
   }, [activeSlot, slot, reducedMotion, x]);
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   const onCreate = focusedName === 'create';
+  const activeLook = useSectionLook(TAB_SECTION[focusedName as TabName] ?? 'home');
 
   return (
     <View
@@ -92,7 +151,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
       >
         {slot && !onCreate ? (
           <Animated.View pointerEvents="none" style={[styles.pillTrack, { width: slot }, pill]}>
-            <View style={[styles.pill, { backgroundColor: alpha(c.accent, 0.14) }]} />
+            <View style={[styles.pill, { backgroundColor: activeLook.soft }]} />
           </Animated.View>
         ) : null}
         {routes.map((route) => {
@@ -134,27 +193,12 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
               accessibilityLabel={`${label}${badge ? `, ${badge} new` : ''}`}
               style={styles.item}
             >
-              {route.name === 'profile' ? (
-                <MeIcon focused={focused} color={focused ? c.accent : c.textSubtle} />
-              ) : (
-                <TabIcon
-                  name={focused ? on : off}
-                  focused={focused}
-                  color={focused ? c.accent : c.textSubtle}
-                />
-              )}
-              <Text
-                style={[
-                  styles.label,
-                  {
-                    color: focused ? c.accent : c.textSubtle,
-                    fontFamily: focused ? fonts.semibold : fonts.medium,
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {label}
-              </Text>
+              <TabGlyph
+                tab={route.name}
+                label={label}
+                focused={focused}
+                icon={focused ? on : off}
+              />
               {badge !== undefined && badge !== null && badge !== '' ? (
                 <Badge value={badge} />
               ) : null}
@@ -166,7 +210,20 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
   );
 }
 
-function TabIcon({ name, focused, color }: { name: IconName; focused: boolean; color: string }) {
+function TabIcon({
+  name,
+  focused,
+  color,
+  tile,
+  section,
+}: {
+  name: IconName;
+  focused: boolean;
+  color: string;
+  /** Draw as the section's 3D tile (the chosen tab). */
+  tile?: boolean;
+  section?: string;
+}) {
   const { reducedMotion } = useTheme();
   const s = useSharedValue(1);
   useEffect(() => {
@@ -179,7 +236,11 @@ function TabIcon({ name, focused, color }: { name: IconName; focused: boolean; c
   const st = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return (
     <Animated.View style={st}>
-      <Ionicons name={name} size={24} color={color} />
+      {tile && section ? (
+        <GradientIcon sectionKey={section} icon={name} size={30} />
+      ) : (
+        <Ionicons name={name} size={24} color={color} />
+      )}
     </Animated.View>
   );
 }

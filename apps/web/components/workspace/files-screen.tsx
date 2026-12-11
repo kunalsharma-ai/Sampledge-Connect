@@ -25,6 +25,7 @@ import { ALL_FILES, useFiles, type FileFilters } from '@/lib/files';
 import { attachmentUrl, formatBytes, useAttachmentUrl } from '@/lib/uploads';
 import { conversationTitle, formatDay, nameOf } from './helpers';
 import { FeatureHelp } from '../feature-help';
+import { SectionIcon } from '../section/section-identity';
 
 const KINDS: { id: FileKind | null; label: string }[] = [
   { id: null, label: 'All files' },
@@ -104,12 +105,10 @@ export function FilesScreen({
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="files-screen">
-      <header className="shrink-0 border-b border-border bg-surface/40 backdrop-blur-xl">
+      <header className="sc-screen-header shrink-0 border-b border-border bg-surface/40 backdrop-blur-xl">
         <div className="mx-auto w-full max-w-6xl px-4 pt-5 sm:px-6">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="flex size-9 items-center justify-center rounded-lg bg-accent-soft text-accent">
-              <FolderOpen className="size-[18px]" aria-hidden />
-            </span>
+            <SectionIcon section="files" icon={FolderOpen} size={38} interactive />
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
                 <h1 className="font-display text-h3 text-text">Files</h1>
@@ -250,7 +249,7 @@ export function FilesScreen({
               {files.items.map((f) => (
                 <li
                   key={f.attachmentId}
-                  className="group overflow-hidden rounded-xl border border-border bg-surface transition-[border-color,transform,box-shadow] duration-[var(--sc-duration-fast)] hover:-translate-y-0.5 hover:border-border-strong hover:shadow-md"
+                  className="sc-card group overflow-hidden rounded-xl border border-border bg-surface transition-[border-color,transform,box-shadow] duration-[var(--sc-duration-fast)] hover:-translate-y-0.5 hover:border-border-strong hover:shadow-md"
                 >
                   <button
                     className="block w-full text-left"

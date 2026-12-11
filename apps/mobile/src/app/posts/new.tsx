@@ -46,6 +46,7 @@ import { useNet } from '../../state/useNetwork';
 import { usePost, usePostActions, usePostingRules } from '../../state/usePosts';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 const ICON: Record<PostFormat, keyof typeof Ionicons.glyphMap> = {
   text: 'create-outline',
@@ -77,7 +78,7 @@ const WHO: { key: EngageWho; label: string }[] = [
 ];
 
 /** Create Post studio on the phone: format, words, files, audience, controls, publish/schedule/draft. */
-export default function NewPost() {
+function NewPost() {
   const params = useLocalSearchParams<{
     format?: string;
     quote?: string;
@@ -964,3 +965,5 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
 });
+
+export default withSection('feed', NewPost);

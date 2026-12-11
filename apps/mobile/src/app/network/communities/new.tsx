@@ -11,12 +11,13 @@ import { Text } from '../../../components/Text';
 import { useWorkspace } from '../../../state/AppProvider';
 import { space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
+import { withSection } from '../../../ui/section';
 
 /**
  * A new community. It comes with an Announcements channel and a General group. Made offline,
  * it shows at once in your list and is created when you're back online.
  */
-export default function NewCommunity() {
+function NewCommunity() {
   const { theme } = useTheme();
   const { engine } = useWorkspace();
   const [name, setName] = useState('');
@@ -107,3 +108,5 @@ export default function NewCommunity() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
 });
+
+export default withSection('communities', NewCommunity);

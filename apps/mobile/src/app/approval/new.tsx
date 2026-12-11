@@ -18,9 +18,10 @@ import { useWorkspace } from '../../state/AppProvider';
 import { useMessages, usePeopleChoices } from '../../state/hooks';
 import { radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 /** Ask people to approve something, from a message or on its own. Works offline (sent on reconnect). */
-export default function NewApproval() {
+function NewApproval() {
   const { conversationId, messageId } = useLocalSearchParams<{
     conversationId?: string;
     messageId?: string;
@@ -247,3 +248,5 @@ const styles = StyleSheet.create({
   },
   quote: { borderLeftWidth: 3, paddingLeft: space.md, paddingVertical: 2 },
 });
+
+export default withSection('tasks', NewApproval);

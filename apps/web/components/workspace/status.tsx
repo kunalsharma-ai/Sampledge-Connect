@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import {
   AVAILABILITIES,
   PRESENCE_AUDIENCES,
@@ -48,6 +49,7 @@ import { FeatureHelp } from '../feature-help';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { usePresence, usePresenceLine, usePresenceSettings } from '@/lib/presence';
 import { useAuth } from '@/lib/auth';
+import { SectionIcon } from '../section/section-identity';
 
 /** The badge each choice shows (automatic shows what you are right now). */
 const BADGE: Record<Exclude<Availability, 'auto'>, PresenceStatus> = {
@@ -115,8 +117,11 @@ function MenuRow({
   testId,
   tone,
   trailing,
+  section,
 }: {
   icon: React.ComponentType<{ className?: string }>;
+  /** Draws the icon as that section's 3D tile (same look as the side bar). */
+  section?: string;
   label: string;
   hint?: string;
   onClick: () => void;
@@ -134,7 +139,11 @@ function MenuRow({
         tone === 'danger' ? 'text-danger' : 'text-text',
       )}
     >
-      <Icon className={cn('size-4 shrink-0', tone === 'danger' ? '' : 'text-text-muted')} />
+      {section ? (
+        <SectionIcon section={section} icon={Icon as LucideIcon} size={24} />
+      ) : (
+        <Icon className={cn('size-4 shrink-0', tone === 'danger' ? '' : 'text-text-muted')} />
+      )}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-label">{label}</span>
         {hint ? <span className="block truncate text-meta text-text-subtle">{hint}</span> : null}
@@ -295,6 +304,7 @@ export function StatusMenu({
             {onOpenScanProfile ? (
               <MenuRow
                 icon={QrCode}
+                section="profile"
                 label="Scan Profile"
                 hint="Your QR code card to share"
                 testId="open-scan-profile"
@@ -440,6 +450,7 @@ export function StatusMenu({
             {onOpenSaved ? (
               <MenuRow
                 icon={Bookmark}
+                section="saved"
                 label="Saved"
                 testId="open-saved"
                 onClick={go(onOpenSaved)}
@@ -447,6 +458,7 @@ export function StatusMenu({
             ) : null}
             <MenuRow
               icon={Settings}
+              section="settings"
               label="Settings"
               testId="open-settings"
               onClick={go(onOpenSettings)}
@@ -454,6 +466,7 @@ export function StatusMenu({
             {onOpenHelp ? (
               <MenuRow
                 icon={LifeBuoy}
+                section="help"
                 label="Help & feedback"
                 testId="open-help"
                 onClick={go(onOpenHelp)}

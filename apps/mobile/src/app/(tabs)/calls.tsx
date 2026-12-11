@@ -30,6 +30,7 @@ import { useCallLog, useMissedCalls } from '../../state/useCallLog';
 import { useInNetwork } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -75,7 +76,7 @@ function when(iso: string): string {
  * Calls: the call history, like the call log on a phone. Every voice and video call you made,
  * got or missed, with one-tap call back. Opening it clears the missed-calls badge everywhere.
  */
-export default function Calls() {
+function Calls() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -625,3 +626,5 @@ const styles = StyleSheet.create({
   person: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 6 },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm },
 });
+
+export default withSection('calls', Calls);

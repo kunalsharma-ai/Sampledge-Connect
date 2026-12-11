@@ -32,11 +32,14 @@ import { fonts } from '../theme/themes';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
 import { AppLockProvider } from '../ui/AppLock';
 import { BootSplash } from '../ui/BootSplash';
+import { routeSection, SectionHeaderTitle } from '../ui/SectionHeaderTitle';
+import { useSectionSpace } from '../ui/section';
+import { sectionColors, type SectionKey } from '@sampledge/design-tokens';
 
 void SplashScreen.preventAutoHideAsync();
 
 function RootStack() {
-  const { theme, motion } = useTheme();
+  const { theme, motion, appearance } = useTheme();
   const t = useT();
   const { sessionState, workspace } = useApp();
   const hasSession =
@@ -48,6 +51,16 @@ function RootStack() {
   const booted = useRef(false);
   if (sessionState !== 'loading' && (!hasSession || workspace !== null)) booted.current = true;
   const ready = booted.current;
+  const space = useSectionSpace();
+  const sectionsOn = appearance.sectionColors !== false;
+  const headerTint = (section: SectionKey | null) =>
+    section && sectionsOn
+      ? sectionColors(section, space, {
+          dark: theme.dark,
+          surface: theme.colors.background,
+          surfaceRaised: theme.colors.surface,
+        }).ink
+      : theme.colors.accent;
 
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(theme.colors.background);
@@ -74,9 +87,22 @@ function RootStack() {
                   ),
                 }
               : null),
+            // Section screens show the section's 3D tile and colour (docs/section-looks.md).
+            ...(routeSection(route.name)
+              ? {
+                  headerTitle: ({ children }: { children: string }) =>
+                    children ? (
+                      <SectionHeaderTitle
+                        title={children}
+                        section={routeSection(route.name)!}
+                        help={ROUTE_HELP[route.name]}
+                      />
+                    ) : null,
+                }
+              : null),
             headerShadowVisible: false,
             headerStyle: { backgroundColor: theme.colors.background },
-            headerTintColor: theme.colors.accent,
+            headerTintColor: headerTint(routeSection(route.name)),
             headerTitleStyle: { fontFamily: fonts.semibold, color: theme.colors.text },
             contentStyle: { backgroundColor: theme.colors.background },
             animation: motion.base ? 'default' : 'none',
