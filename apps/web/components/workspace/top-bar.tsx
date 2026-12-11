@@ -18,6 +18,8 @@ import { Avatar, Tooltip, cn, useTheme, type AppearanceChoice } from '@sampledge
 import { useT } from '@sampledge/i18n/react';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { NotificationsApi } from '@/lib/notifications';
+import { spaceLabel, useOtherSpace } from '@/lib/other-space';
+import { useAuth } from '@/lib/auth';
 import { useAppearance } from '@/lib/appearance';
 import { useLanguageSync } from '@/lib/language-sync';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
@@ -326,6 +328,9 @@ function NotificationBell({
   const reduce = useReducedMotion();
   const close = React.useCallback(() => setOpen(false), []);
   const count = api.unreadCount;
+  const other = useOtherSpace();
+  const auth = useAuth();
+  const otherCount = other.space ? other.unread : 0;
   // Ring the bell when something new arrives.
   const [ring, setRing] = React.useState(0);
   const last = React.useRef(count);
@@ -333,6 +338,11 @@ function NotificationBell({
     if (count > last.current) setRing((r) => r + 1);
     last.current = count;
   }, [count]);
+  const lastOther = React.useRef(otherCount);
+  React.useEffect(() => {
+    if (otherCount > lastOther.current) setRing((r) => r + 1);
+    lastOther.current = otherCount;
+  }, [otherCount]);
 
   const byId = React.useMemo(
     () => new Map(conversations.map((c) => [c.conversationId, c])),
@@ -346,6 +356,11 @@ function NotificationBell({
   };
   const items = (api.items ?? []).filter((n) => filter === 'all' || !n.readAt).slice(0, 12);
   const label = count > 0 ? t('Notifications, {count} unread', { count }) : t('Notifications');
+  const openOther = () => {
+    setOpen(false);
+    if (other.space === 'network') void auth.enterNetwork().catch(() => undefined);
+    else auth.enterWork();
+  };
 
   return (
     <div className="relative">
@@ -380,6 +395,12 @@ function NotificationBell({
             >
               {count > 99 ? '99+' : count}
             </motion.span>
+          ) : otherCount > 0 ? (
+            <span
+              className="absolute -end-0 -top-0 size-2.5 rounded-full border-2 border-bg bg-accent"
+              aria-hidden
+              data-testid="bell-other-dot"
+            />
           ) : null}
         </button>
       </Tooltip>
@@ -406,6 +427,22 @@ function NotificationBell({
             <CheckCheck className="size-3.5" /> {t('Mark all read')}
           </button>
         </div>
+        {other.space && otherCount > 0 ? (
+          <button
+            type="button"
+            data-testid="bell-other-space"
+            onClick={openOther}
+            className="mx-3 mt-2 flex items-center gap-2 rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-start text-meta text-text hover:border-accent"
+          >
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-bold text-accent-fg">
+              {otherCount > 99 ? '99+' : otherCount}
+            </span>
+            <span className="min-w-0 flex-1">
+              {t('New in your {account}', { account: t(spaceLabel(other.space)) })}
+            </span>
+            <span className="font-semibold text-accent">{t('Open')}</span>
+          </button>
+        ) : null}
         <div role="tablist" aria-label={t('Filter')} className="flex gap-1 px-3 pt-2">
           {(['all', 'unread'] as const).map((f) => (
             <button

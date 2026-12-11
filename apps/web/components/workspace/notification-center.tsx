@@ -38,6 +38,7 @@ import { useEngine } from '@/lib/engine';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { firstTime, playTone } from '@/lib/notification-sounds';
 import { useMyStatus } from '@/lib/status';
+import { onOtherSpaceAlert, spaceLabel } from '@/lib/other-space';
 import { avatarOf, nameOf } from './helpers';
 import { NOTIFICATION_KIND, actorOf } from './notifications-screen';
 
@@ -269,6 +270,67 @@ export function NotificationCenter({
         );
       }),
     [engine, handle, me],
+  );
+
+  // Your other account (Work while you are in Network, and back): its notifications, messages
+  // and calls arrive here too, labelled with the account (lib/other-space.tsx).
+  React.useEffect(
+    () =>
+      onOtherSpaceAlert((a) => {
+        const L = live.current;
+        const otherSpace = spaceLabel(a.target.space === 'network' ? 'network' : 'work');
+        if (a.ringing) {
+          const id = a.keys[0]!;
+          if (!firstTime(id, 'ring')) return;
+          if (!L.dnd) {
+            const ring = ringtoneFor(L.callPrefs, a.ringing);
+            if (ring) void playTone(id, ring, L.callPrefs.volume);
+          }
+          if (visible())
+            setBanners((bs) =>
+              [
+                {
+                  id,
+                  category: 'calls' as const,
+                  title: a.title,
+                  body: `${a.body} · tap to answer`,
+                  avatar: a.avatar,
+                  target: a.target,
+                  otherSpace,
+                },
+                ...bs.filter((x) => x.id !== id),
+              ].slice(0, MAX_BANNERS),
+            );
+          else
+            void handle(a.keys, {
+              category: 'calls',
+              title: a.title,
+              body: a.body,
+              avatar: a.avatar,
+              target: a.target,
+              otherSpace,
+            });
+          return;
+        }
+        const verb =
+          a.target.type === 'network' || a.target.notificationId
+            ? (NOTIFICATION_KIND[String(a.target.kind) as keyof typeof NOTIFICATION_KIND]?.verb ??
+              'sent you a notification')
+            : null;
+        void handle(
+          a.keys,
+          {
+            category: a.category,
+            title: a.title,
+            body: verb ? (a.body ? `${verb}: ${a.body}` : verb) : a.body,
+            avatar: a.avatar,
+            target: a.target,
+            otherSpace,
+          },
+          { priority: !!a.actorId && L.prefs.priorityUserIds.includes(a.actorId) },
+        );
+      }),
+    [handle],
   );
 
   // The service worker asks what to do with a push (public/sw.js).

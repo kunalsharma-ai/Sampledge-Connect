@@ -1,8 +1,9 @@
 'use client';
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { EMOJI_GROUPS, pushRecentEmoji, searchEmoji } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
-import { Search } from 'lucide-react';
+import { Search, Smile } from 'lucide-react';
 
 const RECENT_KEY = 'sampconnect.recentEmoji';
 
@@ -23,9 +24,14 @@ function loadRecent(): string[] {
 export function EmojiPicker({
   onPick,
   onClose,
+  className,
+  style,
 }: {
   onPick: (emoji: string) => void;
   onClose: () => void;
+  /** Replaces where it opens (default: above the chat composer, from the left). */
+  className?: string;
+  style?: React.CSSProperties;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [recent, setRecent] = React.useState<string[]>([]);
@@ -84,7 +90,11 @@ export function EmojiPicker({
       ref={ref}
       role="dialog"
       aria-label="Emoji picker"
-      className="absolute bottom-full left-4 z-30 mb-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-border bg-surface shadow-xl sm:left-6"
+      style={style}
+      className={cn(
+        'absolute z-30 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-border bg-surface shadow-xl',
+        className ?? 'bottom-full left-4 mb-2 sm:left-6',
+      )}
     >
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <Search className="size-4 shrink-0 text-text-subtle" aria-hidden />
@@ -149,5 +159,93 @@ export function EmojiPicker({
         ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * A smiley button that opens the emoji picker for any text box (post comments and replies,
+ * issue #199). The emoji goes in at the caret; the box keeps focus so typing carries on.
+ */
+export function EmojiButton({
+  inputRef,
+  value,
+  onChange,
+  maxLength,
+  className,
+}: {
+  inputRef: React.RefObject<HTMLTextAreaElement | HTMLInputElement | null>;
+  value: string;
+  onChange: (next: string) => void;
+  maxLength?: number;
+  className?: string;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const btn = React.useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = React.useState<React.CSSProperties | null>(null);
+  const live = React.useRef(value);
+  live.current = value;
+  const close = React.useCallback(() => setOpen(false), []);
+  // Drawn at the page level (fixed), so a post card or a scrolling comment list can't clip it.
+  // Opens above the button when there's room, else below.
+  React.useLayoutEffect(() => {
+    if (!open || !btn.current) return setPos(null);
+    const r = btn.current.getBoundingClientRect();
+    const h = 340;
+    const w = Math.min(352, window.innerWidth - 16);
+    const above = r.top - h - 8 > 8;
+    setPos({
+      position: 'fixed',
+      zIndex: 95,
+      top: above ? r.top - h - 8 : Math.min(r.bottom + 8, window.innerHeight - h - 8),
+      left: Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)),
+    });
+  }, [open]);
+  React.useEffect(() => {
+    if (!open) return;
+    window.addEventListener('resize', close);
+    return () => window.removeEventListener('resize', close);
+  }, [open, close]);
+  const insert = (emoji: string) => {
+    const el = inputRef.current;
+    const cur = live.current;
+    const start = el?.selectionStart ?? cur.length;
+    const end = el?.selectionEnd ?? cur.length;
+    const next = cur.slice(0, start) + emoji + cur.slice(end);
+    if (maxLength && next.length > maxLength) return;
+    live.current = next;
+    onChange(next);
+    const caret = start + emoji.length;
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(caret, caret);
+    });
+  };
+  return (
+    <span className="relative inline-flex shrink-0">
+      <button
+        ref={btn}
+        type="button"
+        data-emoji-toggle
+        data-testid="comment-emoji"
+        aria-label="Add emoji"
+        aria-expanded={open}
+        title="Emoji"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          'flex size-10 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text',
+          open && 'bg-surface-raised text-text',
+          className,
+        )}
+      >
+        <Smile className="size-5" />
+      </button>
+      {open && pos
+        ? createPortal(
+            <EmojiPicker onPick={insert} onClose={close} className="" style={pos} />,
+            document.body,
+          )
+        : null}
+    </span>
   );
 }

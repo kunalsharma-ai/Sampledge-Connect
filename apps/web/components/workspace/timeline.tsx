@@ -313,7 +313,7 @@ export function Timeline({
                     <div
                       className={cn(
                         'flex min-w-0 max-w-[min(640px,78%)] flex-col',
-                        own && 'items-end',
+                        own ? 'items-end' : 'items-start',
                       )}
                     >
                       {!grouped ? (
@@ -374,7 +374,11 @@ export function Timeline({
                           own={own}
                         />
                       ) : null}
-                      <div className="relative max-w-full">
+                      {/* Hover target for the action bar: just the bubble, not the row. */}
+                      <div
+                        className="group/bubble relative max-w-full"
+                        data-testid="message-bubble"
+                      >
                         {m.messageId && !m.deletedAt && onReact && onReply ? (
                           <MessageActions
                             own={own}

@@ -2296,6 +2296,19 @@ export function withAbsolutePhotos<T>(value: T, baseUrl: string): T {
   return walk(value) as T;
 }
 
+/**
+ * A file or photo link on this server, as an address the phone can reach. The server builds
+ * absolute links from its public address setting; when that names another host (localhost, an
+ * internal name, http instead of https) the phone couldn't load anyone's photos or videos
+ * (issue #199), so links to the API's own files are always taken from the server address the
+ * app signed in to.
+ */
+export function ownServerLink(url: string, baseUrl: string): string {
+  if (url.startsWith('/')) return apiUrl(baseUrl, url);
+  const m = /^https?:\/\/[^/]+(?:\/[^?#]*?)?(\/v1\/(?:files|avatars)\/.*)$/i.exec(url);
+  return m ? apiUrl(baseUrl, m[1]!) : url;
+}
+
 export function withAbsoluteMedia<T>(value: T, baseUrl: string): T {
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
@@ -2309,12 +2322,16 @@ export function withAbsoluteMedia<T>(value: T, baseUrl: string): T {
         typeof (x as { url?: unknown }).url === 'string'
       ) {
         const m = x as { url: string };
-        out[k] = { ...m, url: m.url.startsWith('/') ? apiUrl(baseUrl, m.url) : m.url };
+        out[k] = { ...m, url: ownServerLink(m.url, baseUrl) };
       } else if ((k === 'avatarUrl' || k === 'actorAvatarUrl') && typeof x === 'string')
-        out[k] = x.startsWith('/') ? apiUrl(baseUrl, x) : x;
-      // Post files (media[], cover, download links): signed API paths.
-      else if (k === 'url' && typeof x === 'string' && x.startsWith('/v1/'))
-        out[k] = apiUrl(baseUrl, x);
+        out[k] = ownServerLink(x, baseUrl);
+      // Post files (media[], cover, download links): signed API links.
+      else if (
+        k === 'url' &&
+        typeof x === 'string' &&
+        (x.startsWith('/v1/') || /\/v1\/files\//.test(x))
+      )
+        out[k] = ownServerLink(x, baseUrl);
       else out[k] = walk(x);
     }
     return out;

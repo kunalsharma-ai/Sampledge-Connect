@@ -175,6 +175,19 @@ plus reposts, saved posts and posts that mention you. Totals for reactions, comm
 saves. Search (words and hashtags), sort (newest, oldest, most engagement), grid or list, and bulk
 actions (archive, unarchive, delete, comments on/off, reactions on/off, reposts on/off).
 
+## Media links (issue #199)
+
+Post files use signed links that last at least 10 minutes and are the same for everyone within
+a 5-minute step (`stableSignedUrls`), so browsers and phones reuse what they downloaded. A feed
+left open (or shown from the device cache) can outlive them: the web asks
+`POST media-links` for a fresh link before one runs out or when a file fails to load
+(`lib/post-media.ts`), so photos and videos never turn into broken images for other people.
+The phone always loads files from the server address it signed in to (`ownServerLink`), even
+when the server's public address setting names another host.
+
+The Feed shows your **Followers / Following** on the right (search, Follow back in the
+personal space), from `GET my-people`, which works from a work session too.
+
 ## API
 
 All under `/v1/network/posts` (allowed for network and work sessions):
@@ -195,6 +208,8 @@ All under `/v1/network/posts` (allowed for network and work sessions):
 | `PUT/DELETE :id/save`, `PUT/DELETE :id/vote`                                         | Save, poll vote                                   |
 | `POST :id/share`, `GET :id/media/:attachmentId/download`                             | Share count, signed download link                 |
 | `PUT :id/pinned-comment`                                                             | Pin a comment                                     |
+| `POST media-links` `{ attachmentIds }`                                               | Fresh links for files of posts you may see        |
+| `GET my-people?kind=followers\|following&q=`                                         | Your followers / following (Feed side panel)      |
 | `GET/POST :id/comments`, `PATCH/DELETE comments/:id`, `PUT/DELETE comments/:id/like` | Comments                                          |
 
 Reports: `POST /v1/network/reports` with `targetType: 'post' | 'comment'`. Platform moderators

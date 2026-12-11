@@ -59,6 +59,11 @@ interface AuthContextValue {
   renewAccessToken(): Promise<string | null>;
   /** Token for a specific slot (the organization while you are in the network, and back). */
   tokenFor(slot: SessionSlot): Promise<string | null>;
+  /**
+   * The other account signed in on this browser (Network while you are in Work, Work while you
+   * are in Network), so its notifications can reach you here. Null when there is none.
+   */
+  otherSlot: SessionSlot | null;
   /** Opens SampConnect Network: links this work account on first use (online), then switches. */
   enterNetwork(): Promise<void>;
   enterWork(): void;
@@ -421,6 +426,14 @@ export function AuthProvider({
 
   const session = activeSlot === 'network' ? linked : primary;
   const personal = isNetworkSession(primary);
+  const otherSlot: SessionSlot | null =
+    status !== 'signed-in' || personal || scope === 'console' || !primary
+      ? null
+      : activeSlot === 'network'
+        ? 'current'
+        : linked
+          ? 'network'
+          : null;
   const value = React.useMemo(
     () => ({
       status,
@@ -431,6 +444,7 @@ export function AuthProvider({
       getAccessToken,
       renewAccessToken,
       tokenFor,
+      otherSlot,
       enterNetwork,
       enterWork,
       login,
@@ -452,6 +466,7 @@ export function AuthProvider({
       getAccessToken,
       renewAccessToken,
       tokenFor,
+      otherSlot,
       enterNetwork,
       enterWork,
       login,

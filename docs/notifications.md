@@ -56,6 +56,21 @@ in `.env`.
 - The OS must allow the browser to notify, and Focus/Do not disturb on the computer hides them.
 - Push needs HTTPS (or localhost). The card shows "needs a secure connection" otherwise.
 
+## Both accounts at once (issue #199)
+
+Someone with a work account and a SampConnect Network account sees one at a time, but
+notifications from the other one still reach them:
+
+- **Web:** while both are signed in on the browser, a second light connection listens to the
+  other account (`lib/other-space.tsx`). Its notifications, new direct/group messages and calls
+  become banners with sound, labelled "Personal account" / "Work account"; tapping one switches
+  accounts and opens it. The unread count shows on the Work/Network switcher, a dot on the bell
+  and a "New in your … account" row in the bell. No web push setup is needed for this.
+- **Phone:** the push token is registered with both accounts' sessions, and a push from the
+  account that is not on screen shows as a normal notification with sound while the app is open
+  (`showsWhileOpen` in `lib/push.ts`). Pushes for the account on screen stay quiet (its in-app
+  banner shows them).
+
 ## Settings (per person, synced)
 
 `GET/PUT /v1/me/notification-prefs`, `POST /v1/me/notification-prefs/test`. Changes go to

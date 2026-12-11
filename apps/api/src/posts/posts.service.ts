@@ -57,6 +57,7 @@ import {
   type PostFormat,
   type PostNotificationKind,
   type PostReactionEntry,
+  type ProfilePeopleList,
   type ProfilePostsPage,
   type UploadTicket,
 } from '@sampledge/contracts';
@@ -475,13 +476,12 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     const reposted = new Set(reposts.map((r) => r.postId));
     const myVotes = new Map(votes.map((x) => [x.postId, x.options]));
     const attById = new Map(atts.map((a) => [a._id, a]));
-    const urls = new Map(
-      await Promise.all(
-        atts.map(
-          async (a) =>
-            [a._id, await this.attachments.signedUrlUnchecked(a.tenantId, a._id)] as const,
-        ),
-      ),
+    // Stable links (5-minute steps, at least 10 minutes): every viewer and every refresh within
+    // a step gets the same link, so browsers and phones reuse what they already downloaded
+    // (issue #199: a feed left open no longer shows broken photos to other people).
+    const urls = await this.attachments.stableSignedUrls(
+      me.netCtx.tenantId,
+      atts.map((a) => a._id),
     );
     const mediaOf = (m: {
       attachmentId: string;
@@ -2428,6 +2428,59 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
   /** Your posting identity (the network profile, also from a work session). */
   async whoami(ctx: TenantContext): Promise<NetworkPerson> {
     return toPerson((await this.me(ctx)).profile);
+  }
+
+  /**
+   * Fresh links for post files whose link ran out while a feed stayed open (issue #199). Only
+   * files of posts you may see; anything else is left out.
+   */
+  async mediaLinks(
+    ctx: TenantContext,
+    body: unknown,
+  ): Promise<{ links: Record<string, { url: string; expiresAt: string }> }> {
+    const raw = (body as { attachmentIds?: unknown } | null)?.attachmentIds;
+    const ids = [
+      ...new Set(
+        (Array.isArray(raw) ? raw : []).filter(
+          (x): x is string => typeof x === 'string' && x.length <= 64,
+        ),
+      ),
+    ].slice(0, 100);
+    if (!ids.length) return { links: {} };
+    const me = await this.me(ctx);
+    const [posts, v] = await Promise.all([
+      me.net.posts
+        .find({
+          $or: [{ 'media.attachmentId': { $in: ids } }, { coverId: { $in: ids } }],
+        } as never)
+        .toArray(),
+      this.viewer(me.userId),
+    ]);
+    const authors = await this.profiles(posts.map((p) => p.authorId));
+    const wanted = new Set(ids);
+    const allowed = new Set<string>();
+    for (const p of posts) {
+      if (!this.canView(p, v, authors.get(p.authorId))) continue;
+      for (const id of [...p.media.map((m) => m.attachmentId), p.coverId])
+        if (id && wanted.has(id)) allowed.add(id);
+    }
+    const urls = await this.attachments.stableSignedUrls(me.netCtx.tenantId, [...allowed]);
+    return {
+      links: Object.fromEntries(
+        [...urls].map(([id, u]) => [id, { url: u.url, expiresAt: u.expiresAt }]),
+      ),
+    };
+  }
+
+  /**
+   * Your followers or the people you follow (Feed side panel, issue #199). Same list and order
+   * as your profile's Followers / Following, reached from a work session too.
+   */
+  async myPeople(ctx: TenantContext, kind: string, q: string): Promise<ProfilePeopleList> {
+    if (kind !== 'followers' && kind !== 'following')
+      throw new AppError('VALIDATION_FAILED', 'kind must be followers or following');
+    const me = await this.me(ctx);
+    return this.network.peopleOf(me.netCtx, me.userId, kind, q.slice(0, 80));
   }
 
   /**

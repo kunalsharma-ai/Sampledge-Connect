@@ -24,3 +24,25 @@ describe('withAbsoluteMedia', () => {
     expect(r.person.avatarUrl).toBeNull();
   });
 });
+
+describe('ownServerLink (issue #199)', () => {
+  it('takes file links from the server the phone signed in to', async () => {
+    const { ownServerLink } = await import('./transport');
+    const base = 'https://connect.test/api';
+    expect(ownServerLink('http://localhost:8080/api/v1/files/t/a?exp=1&sig=x', base)).toBe(
+      'https://connect.test/api/v1/files/t/a?exp=1&sig=x',
+    );
+    expect(ownServerLink('/v1/avatars/t/k', base)).toBe('https://connect.test/api/v1/avatars/t/k');
+    expect(ownServerLink('https://youtube.com/watch?v=1', base)).toBe(
+      'https://youtube.com/watch?v=1',
+    );
+  });
+
+  it('rewrites post media links in a feed', () => {
+    const r = withAbsoluteMedia(
+      { items: [{ post: { media: [{ url: 'http://10.0.0.5/api/v1/files/t/a?sig=1' }] } }] },
+      'https://connect.test/api',
+    );
+    expect(r.items[0]!.post.media[0]!.url).toBe('https://connect.test/api/v1/files/t/a?sig=1');
+  });
+});

@@ -85,6 +85,18 @@ export class PostsController {
     return this.posts.pickable(ctx);
   }
 
+  /** Fresh links for post files after theirs ran out (a feed left open). */
+  @Post('media-links')
+  mediaLinks(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.posts.mediaLinks(ctx, body);
+  }
+
+  /** Your followers or the people you follow, for the Feed's side panel (works from Work too). */
+  @Get('my-people')
+  myPeople(@Ctx() ctx: TenantContext, @Query('kind') kind: string, @Query('q') q = '') {
+    return this.posts.myPeople(ctx, kind, String(q));
+  }
+
   // Hashtags
   @Get('hashtags/mine')
   myHashtags(@Ctx() ctx: TenantContext) {

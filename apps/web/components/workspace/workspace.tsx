@@ -174,6 +174,7 @@ import {
 import { ChatExportButton } from './chat-export';
 import { NotificationCenter, targetFromQuery, type PushTarget } from './notification-center';
 import { PushPrompt } from './push-prompt';
+import { OtherSpaceListener } from '@/lib/other-space';
 import { ProjectsScreen } from './projects-screen';
 import { TasksScreen } from './tasks-screen';
 import { SearchScreen } from './search-screen';
@@ -1324,6 +1325,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         onNew={() => setDialog('new')}
                         onOpenPalette={() => setPalette(true)}
                         filter={module === 'channels' ? 'channels' : 'all'}
+                        onMessagePerson={(id) => void messagePerson(id)}
                       />
                     </div>
 
@@ -1910,6 +1912,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
               conversations={conversations ?? []}
               onOpen={(t) => openTargetRef.current(t)}
             />
+            <OtherSpaceListener />
             <PushPrompt />
             <OnlineAlerts onMessage={(id) => void messagePerson(id)} />
             <CallStage

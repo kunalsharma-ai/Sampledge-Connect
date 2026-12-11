@@ -27,7 +27,14 @@ import { Text } from '../../components/Text';
 import type { LocalConversation } from '../../db/store';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { isUnjoinedChannel } from '../../lib/access';
-import { conversationTitle, useConversations, usePeople } from '../../state/hooks';
+import {
+  conversationTitle,
+  useAvatarUri,
+  useConversations,
+  useDirectory,
+  usePeople,
+} from '../../state/hooks';
+import { Avatar } from '../../components/Avatar';
 import { useChatPrefs } from '../../state/useChatSpaces';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -46,6 +53,28 @@ const asShared = (c: LocalConversation) => ({
 
 type MenuKey =
   'archive' | 'unarchive' | 'favourite' | 'unfavourite' | 'select' | 'open' | 'deleteChat';
+
+function PersonAvatar({
+  userId,
+  name,
+  fallback,
+}: {
+  userId: string;
+  name: string;
+  fallback: string | null;
+}) {
+  const uri = useAvatarUri(userId);
+  return <Avatar name={name} uri={uri ?? fallback} size={40} />;
+}
+
+/** Someone to message from the search (issue #199). */
+interface PersonHit {
+  userId: string;
+  name: string;
+  avatar: string | null;
+  why: string;
+  canMessage: boolean;
+}
 
 interface ArchivedHit {
   messageId: string;
@@ -72,6 +101,9 @@ export default function Messages() {
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<ArchivedHit[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const { space: appSpace } = useApp();
+  const directory = useDirectory();
+  const [followPeople, setFollowPeople] = useState<PersonHit[]>([]);
 
   useEffect(() => {
     if (params.filter && CHAT_FILTERS.includes(params.filter)) setFilter(params.filter);
@@ -99,6 +131,95 @@ export default function Messages() {
       ...list.filter((x) => x.kind !== 'personal'),
     ];
   }, [mine, filter, query, nameOf, selfId]);
+
+  // Network: your followers and the people you follow (they aren't all in the directory), for
+  // People in the search (issue #199). Loaded once when you start searching.
+  const searching = filter !== 'archived' && query.trim().length > 0;
+  useEffect(() => {
+    if (!searching || appSpace !== 'network' || followPeople.length) return;
+    let live = true;
+    void Promise.all([
+      engine.profilePeople('me', 'followers').catch(() => undefined),
+      engine.profilePeople('me', 'following').catch(() => undefined),
+    ]).then(([followers, following]) => {
+      if (!live) return;
+      const out = new Map<string, PersonHit>();
+      for (const [list, why] of [
+        [followers, 'Follows you'],
+        [following, 'You follow them'],
+      ] as const)
+        for (const it of list?.items ?? []) {
+          if (it.isSelf || it.relationship.blocked) continue;
+          const prev = out.get(it.person.userId);
+          out.set(it.person.userId, {
+            userId: it.person.userId,
+            name: it.person.displayName,
+            avatar: it.person.avatarUrl ?? null,
+            why:
+              it.relationship.connection === 'connected'
+                ? 'Connection'
+                : prev
+                  ? 'You follow each other'
+                  : why,
+            canMessage: it.relationship.canMessage,
+          });
+        }
+      setFollowPeople([...out.values()]);
+    });
+    return () => {
+      live = false;
+    };
+  }, [searching, appSpace, engine, followPeople.length]);
+
+  const peopleHits = useMemo(() => {
+    if (!searching) return [];
+    const q = query.trim().toLowerCase();
+    const withChat = new Set(
+      mine
+        .filter(
+          (x) => x.kind === 'dm' && conversationTitle(x, nameOf, selfId).toLowerCase().includes(q),
+        )
+        .flatMap((x) => x.memberIds),
+    );
+    const out = new Map<string, PersonHit>();
+    for (const d of directory) {
+      if (withChat.has(d.userId)) continue;
+      if (!`${d.displayName} ${d.email ?? ''} ${d.title ?? ''}`.toLowerCase().includes(q)) continue;
+      out.set(d.userId, {
+        userId: d.userId,
+        name: d.displayName,
+        avatar: d.avatarUrl ?? null,
+        why: appSpace === 'network' ? 'Connection' : d.title || 'Colleague',
+        canMessage: true,
+      });
+    }
+    for (const h of followPeople) {
+      if (withChat.has(h.userId) || !h.name.toLowerCase().includes(q)) continue;
+      const known = out.get(h.userId);
+      out.set(h.userId, known ? { ...known, canMessage: true } : h);
+    }
+    return [...out.values()].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 20);
+  }, [searching, query, mine, nameOf, selfId, directory, followPeople, appSpace]);
+
+  const messagePerson = async (h: PersonHit) => {
+    if (!h.canMessage) {
+      setNotice(`Connect with ${h.name.split(' ')[0]}, or message them once they follow you.`);
+      router.push({ pathname: '/person/[id]', params: { id: h.userId } });
+      return;
+    }
+    try {
+      const dm = mine.find(
+        (x) => x.kind === 'dm' && x.memberIds.includes(h.userId) && x.memberIds.length === 2,
+      );
+      const id =
+        dm?.conversationId ??
+        (await engine.createConversation({ kind: 'dm', memberIds: [h.userId] }));
+      setQuery('');
+      router.push({ pathname: '/conversation/[id]', params: { id } });
+    } catch (e) {
+      setNotice((e as Error).message || 'Couldn’t start the chat. Try again when online.');
+    }
+  };
 
   // Archived: message text too (server when online, this phone's copy otherwise).
   useEffect(() => {
@@ -179,6 +300,29 @@ export default function Messages() {
 
   const header = (
     <View>
+      {filter !== 'archived' ? (
+        <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>
+          <View
+            style={[styles.search, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
+          >
+            <Ionicons name="search" size={16} color={c.textSubtle} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search chats and people"
+              placeholderTextColor={c.textSubtle}
+              accessibilityLabel="Search chats and people"
+              autoCapitalize="none"
+              style={{ flex: 1, color: c.text, paddingVertical: 8 }}
+            />
+            {query ? (
+              <Pressable onPress={() => setQuery('')} accessibilityLabel="Clear search">
+                <Ionicons name="close-circle" size={16} color={c.textSubtle} />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
       {filter === 'all' && counts.archived > 0 && !query ? (
         <Pressable
           onPress={() => setFilter('archived')}
@@ -259,8 +403,52 @@ export default function Messages() {
     </View>
   );
 
+  const peopleFooter = peopleHits.length ? (
+    <View style={{ paddingTop: space.md }} testID="messages-people-results">
+      <Text variant="label" tone="muted" style={{ paddingHorizontal: space.lg }}>
+        People
+      </Text>
+      {peopleHits.map((h) => (
+        <Pressable
+          key={h.userId}
+          onPress={() => void messagePerson(h)}
+          accessibilityRole="button"
+          accessibilityLabel={`${h.canMessage ? 'Message' : 'Open profile of'} ${h.name}`}
+          style={({ pressed }) => [styles.person, pressed && { backgroundColor: c.surfaceSunken }]}
+        >
+          <PersonAvatar userId={h.userId} name={h.name} fallback={h.avatar} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text variant="bodyStrong" numberOfLines={1}>
+              {h.name}
+            </Text>
+            <Text variant="meta" tone="muted" numberOfLines={1}>
+              {h.why}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.personAction,
+              { backgroundColor: h.canMessage ? alpha(c.accent, 0.12) : c.surfaceRaised },
+            ]}
+          >
+            <Ionicons
+              name={h.canMessage ? 'chatbubble-outline' : 'person-outline'}
+              size={14}
+              color={h.canMessage ? c.accent : c.textSubtle}
+            />
+            <Text variant="meta" tone={h.canMessage ? 'accent' : 'subtle'}>
+              {h.canMessage ? 'Message' : 'Profile'}
+            </Text>
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  ) : undefined;
+
   const footer =
-    filter === 'archived' && hits?.length ? (
+    filter !== 'archived' ? (
+      peopleFooter
+    ) : filter === 'archived' && hits?.length ? (
       <View style={{ paddingTop: space.md }}>
         <Text variant="label" tone="muted" style={{ paddingHorizontal: space.lg }}>
           Messages in archived chats
@@ -468,17 +656,21 @@ export default function Messages() {
           ListEmptyComponent={
             hits?.length ? undefined : (
               <Text tone="muted" style={{ padding: space.xl, textAlign: 'center' }}>
-                {query
-                  ? 'No archived chats match.'
-                  : filter === 'all'
-                    ? 'No conversations on this device yet. Tap the pencil to start one.'
-                    : filter === 'archived'
-                      ? 'No archived chats. Hold a chat and choose Archive to tidy your list.'
-                      : filter === 'favourites'
-                        ? 'No favourites yet. Hold a chat and choose Add to Favourites.'
-                        : filter === 'unread'
-                          ? 'You are all caught up.'
-                          : 'No groups yet.'}
+                {query && filter !== 'archived'
+                  ? peopleHits.length
+                    ? 'No chats match. People you can message are below.'
+                    : 'No chats or people match.'
+                  : query
+                    ? 'No archived chats match.'
+                    : filter === 'all'
+                      ? 'No conversations on this device yet. Tap the pencil to start one.'
+                      : filter === 'archived'
+                        ? 'No archived chats. Hold a chat and choose Archive to tidy your list.'
+                        : filter === 'favourites'
+                          ? 'No favourites yet. Hold a chat and choose Add to Favourites.'
+                          : filter === 'unread'
+                            ? 'You are all caught up.'
+                            : 'No groups yet.'}
               </Text>
             )
           }
@@ -603,6 +795,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   summary: { paddingHorizontal: space.lg, paddingBottom: space.sm },
+  person: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+  },
+  personAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: space.sm,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
   search: {
     flexDirection: 'row',
     alignItems: 'center',

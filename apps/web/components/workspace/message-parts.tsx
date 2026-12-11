@@ -265,7 +265,7 @@ export function MessageActions({
     <div
       onMouseLeave={() => setOpen(false)}
       className={cn(
-        'pointer-events-none absolute -top-4 z-10 flex items-center gap-0.5 rounded-full border border-border bg-surface p-0.5 opacity-0 shadow-md transition-opacity duration-[var(--sc-duration-fast)] group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100',
+        'pointer-events-none absolute -top-4 z-10 flex items-center gap-0.5 rounded-full border border-border bg-surface p-0.5 opacity-0 shadow-md transition-opacity duration-[var(--sc-duration-fast)] group-hover/bubble:pointer-events-auto group-hover/bubble:opacity-100 group-focus-within/bubble:pointer-events-auto group-focus-within/bubble:opacity-100',
         own ? 'left-0 -translate-x-1/2' : 'right-0 translate-x-1/2',
         open && 'pointer-events-auto opacity-100',
       )}

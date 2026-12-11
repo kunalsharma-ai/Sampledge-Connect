@@ -10,6 +10,7 @@ import {
   PenSquare,
   Plus,
   Rows3,
+  Search,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
@@ -22,12 +23,13 @@ import {
   type NetworkPerson,
   type Post,
   type PostFormat,
+  type ProfilePeopleList,
   type ProfilePostsPage,
 } from '@sampledge/contracts';
 import { Avatar, Button, Dialog, DialogContent, StateView, cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
-import { useNet } from '@/lib/network';
+import { useNet, useNetwork } from '@/lib/network';
 import { POSTS, feedItemsOf, usePostPages } from '@/lib/posts';
 import { ScreenHeader, Tabs } from '../network/ui';
 import { FORMAT_ICON, PostStudio, type StudioSeed } from './composer';
@@ -372,6 +374,7 @@ function Feed(open: OpenPostProps) {
             ) : null}
           </div>
           <aside className="hidden flex-col gap-3 lg:flex">
+            <FollowPanel />
             <div className="rounded-xl border border-border bg-surface p-4 shadow-sm">
               <h3 className="mb-2 flex items-center gap-2 text-label text-text">
                 <TrendingUp className="size-4 text-accent" /> Trending hashtags
@@ -409,6 +412,158 @@ function Feed(open: OpenPostProps) {
       </div>
       {ui.dialogs}
     </main>
+  );
+}
+
+/**
+ * Your Followers and Following beside the feed (issue #199): tabs with counts, search, and a
+ * tap on anyone opens their profile. Follow back right here in your personal space.
+ */
+function FollowPanel() {
+  const [kind, setKind] = React.useState<'followers' | 'following'>('followers');
+  const [q, setQ] = React.useState('');
+  const [all, setAll] = React.useState(false);
+  const auth = useAuth();
+  const net = useNetwork();
+  const { openProfile } = useProfileViewer();
+  const query = q.trim();
+  const followers = useNet<ProfilePeopleList>(`${POSTS}/my-people?kind=followers`, [
+    'follows',
+    'connections',
+    'blocks',
+  ]);
+  const following = useNet<ProfilePeopleList>(`${POSTS}/my-people?kind=following`, [
+    'follows',
+    'connections',
+    'blocks',
+  ]);
+  const searched = useNet<ProfilePeopleList>(
+    query ? `${POSTS}/my-people?kind=${kind}&q=${encodeURIComponent(query)}` : null,
+    ['follows'],
+  );
+  const list = query ? searched : kind === 'followers' ? followers : following;
+  const items = list.data?.items ?? [];
+  const shown = all ? items : items.slice(0, 6);
+  const count = (d: ProfilePeopleList | undefined) => (d ? compactCount(d.total) : '–');
+  return (
+    <section
+      className="rounded-xl border border-border bg-surface p-3 shadow-sm"
+      aria-label="Followers and following"
+      data-testid="feed-follow-panel"
+    >
+      <div role="tablist" className="mb-2 grid grid-cols-2 gap-1 rounded-lg bg-surface-raised p-1">
+        {(
+          [
+            { id: 'followers', label: 'Followers', data: followers.data },
+            { id: 'following', label: 'Following', data: following.data },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={kind === t.id}
+            onClick={() => {
+              setKind(t.id);
+              setAll(false);
+            }}
+            className={cn(
+              'flex flex-col items-center rounded-md px-2 py-1.5 transition-colors',
+              kind === t.id ? 'bg-surface text-text shadow-sm' : 'text-text-muted hover:text-text',
+            )}
+          >
+            <span className="font-display text-h4 leading-tight">{count(t.data)}</span>
+            <span className="text-meta">{t.label}</span>
+          </button>
+        ))}
+      </div>
+      <label className="mb-1 flex items-center gap-2 rounded-md border border-border px-2 py-1.5 focus-within:border-accent">
+        <Search className="size-3.5 shrink-0 text-text-subtle" aria-hidden />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={kind === 'followers' ? 'Search followers' : 'Search following'}
+          aria-label={kind === 'followers' ? 'Search followers' : 'Search following'}
+          className="min-w-0 flex-1 bg-transparent text-meta text-text outline-none placeholder:text-text-subtle"
+        />
+      </label>
+      {list.loading && !list.data ? (
+        <p className="px-1 py-4 text-center text-meta text-text-subtle">Loading…</p>
+      ) : items.length === 0 ? (
+        <p className="px-1 py-4 text-center text-meta text-text-subtle">
+          {query
+            ? 'Nobody matches'
+            : kind === 'followers'
+              ? 'No followers yet. Share a post to get noticed.'
+              : 'You don’t follow anyone yet. Follow people to fill your feed.'}
+        </p>
+      ) : (
+        <ul className="flex flex-col">
+          {shown.map((it) => {
+            const p = it.person;
+            const r = it.relationship;
+            return (
+              <li
+                key={p.userId}
+                className="flex items-center gap-2 rounded-md px-1 py-1.5 hover:bg-surface-raised"
+              >
+                <button
+                  type="button"
+                  onClick={() => openProfile(p.userId)}
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                >
+                  <Avatar
+                    name={p.displayName}
+                    src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
+                    size="sm"
+                    userId={p.userId}
+                  />
+                  <span className="min-w-0">
+                    <span className="block truncate text-label text-text">{p.displayName}</span>
+                    <span className="block truncate text-meta text-text-subtle">
+                      {kind === 'followers' && r.following
+                        ? 'You follow each other'
+                        : kind === 'following' && r.followsYou
+                          ? 'Follows you'
+                          : `@${p.handle}`}
+                    </span>
+                  </span>
+                </button>
+                {auth.space === 'network' &&
+                kind === 'followers' &&
+                !it.isSelf &&
+                r.canFollow &&
+                !r.following &&
+                !r.followRequested ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      void net.act({
+                        method: 'PUT',
+                        path: `/v1/network/follows/user/${p.userId}`,
+                        label: `Follow ${p.displayName}`,
+                        scopes: ['follows'],
+                      })
+                    }
+                  >
+                    Follow back
+                  </Button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {items.length > 6 ? (
+        <button
+          type="button"
+          onClick={() => setAll((a) => !a)}
+          className="mt-1 w-full rounded-md px-2 py-1.5 text-meta font-medium text-accent hover:bg-surface-raised"
+        >
+          {all ? 'Show less' : `See all ${list.data?.total ?? items.length}`}
+        </button>
+      ) : null}
+    </section>
   );
 }
 
