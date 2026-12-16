@@ -1038,7 +1038,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     onGo={setModule}
                     onMessage={(id) => void messagePerson(id)}
                     unreadTotal={unreadTotal}
-                    notifications={notifications.items}
+                    notifications={notifications}
                     onOpenNotification={(n) => {
                       if (!n.readAt)
                         void notifications.markRead({ notificationIds: [n.notificationId] });
@@ -1118,6 +1118,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       me={me}
                       myName={session!.user.displayName}
                       tenantName={session!.tenant.name}
+                      role={session!.user.role}
                       directory={directory}
                       conversations={conversations ?? []}
                       unread={unread}

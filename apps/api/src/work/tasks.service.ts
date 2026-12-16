@@ -357,6 +357,20 @@ export class TasksService {
       if (m)
         await this.notifications.notifyAbout(ctx.tenantId, m, added, 'task', 'New task for you');
     }
+    // "New task for you" is done once the task is finished or cancelled, or you're taken off it.
+    if (doc.cardMessageId) {
+      const closed = doc.status === 'done' || doc.status === 'cancelled';
+      const removed = t.assigneeIds.filter((u) => !doc.assigneeIds.includes(u));
+      const who = closed ? [...new Set([...t.assigneeIds, ...doc.assigneeIds])] : removed;
+      if (who.length)
+        await this.notifications
+          .complete(ctx.tenantId, {
+            messageId: doc.cardMessageId,
+            kind: 'task',
+            userId: { $in: who },
+          })
+          .catch((e) => this.log.warn(`task notification done: ${String(e)}`));
+    }
     this.broadcast(ctx.tenantId, doc);
     for (const u of t.assigneeIds.filter((u) => !doc.assigneeIds.includes(u)))
       this.realtime.toUser(ctx.tenantId, u, 'task:upsert', toTask(doc));

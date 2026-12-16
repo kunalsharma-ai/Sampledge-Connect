@@ -757,6 +757,14 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
         { userId },
       );
     }
+    // You wished them: "It's X's birthday" no longer waits on you (Home, bell, every device).
+    await this.notifications
+      .complete(ctx.tenantId, {
+        userId: ctx.userId,
+        actorId: userId,
+        kind: { $in: ['birthday_today', 'birthday_tomorrow'] },
+      })
+      .catch(() => undefined);
     // Everyone looking at the wall refreshes it; the author's other devices too.
     void this.emitWall(ctx.tenantId, userId, [ctx.userId]);
     void this.onWishPosted?.(ctx.tenantId, userId, ctx.userId).catch(() => undefined);

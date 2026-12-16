@@ -90,8 +90,57 @@ export const NotificationSchema = z.object({
   preview: z.string(),
   createdAt: z.string().datetime(),
   readAt: z.string().datetime().nullable(),
+  /**
+   * When it was dealt with: you did what it asked (wished the birthday, finished the task,
+   * decided the approval, answered the request) or dismissed it. Done notifications leave Home
+   * and the active list but stay in the notification history. Absent on older servers.
+   */
+  doneAt: z.string().datetime().nullable().optional(),
 });
 export type Notification = z.infer<typeof NotificationSchema>;
+
+/**
+ * How a notification leaves the active list (docs/home.md → Notification lifecycle).
+ * - `action`: asks you to do something. It stays active, even after you have read it, until
+ *   it is done (you acted, or dismissed it) or it runs out (a birthday that is over).
+ * - `info`: tells you something. Reading it is enough.
+ */
+export type NotificationLifecycle = 'action' | 'info';
+const ACTION_KINDS: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
+  'task',
+  'approval',
+  'request',
+  'follow_request',
+  'birthday_today',
+]);
+export function notificationLifecycle(kind: NotificationKind | string): NotificationLifecycle {
+  return ACTION_KINDS.has(kind as NotificationKind) ? 'action' : 'info';
+}
+
+/** How long a notification can matter at most (ms after it was created), when it runs out. */
+const EXPIRES_AFTER: Partial<Record<NotificationKind, number>> = {
+  // The celebration lasts a day in the birthday person's time zone; allow for time zones.
+  birthday_today: 36 * 3_600_000,
+  birthday_tomorrow: 30 * 3_600_000,
+  post_published: 3 * 86_400_000,
+};
+
+/** True while a notification still belongs in the active list (Home, the Active tab). */
+export function isActiveNotification(
+  n: Pick<Notification, 'kind' | 'readAt' | 'createdAt'> & { doneAt?: string | null },
+  now: number = Date.now(),
+): boolean {
+  if (n.doneAt) return false;
+  const ttl = EXPIRES_AFTER[n.kind];
+  if (ttl !== undefined && now - Date.parse(n.createdAt) > ttl) return false;
+  return notificationLifecycle(n.kind) === 'action' ? true : !n.readAt;
+}
+
+/** POST /v1/notifications/done: you dealt with these (or dismissed them). Idempotent. */
+export const MarkNotificationsDoneRequestSchema = z.object({
+  notificationIds: z.array(ServerIdSchema).min(1).max(200),
+});
+export type MarkNotificationsDoneRequest = z.infer<typeof MarkNotificationsDoneRequestSchema>;
 
 /** GET /v1/notifications?unread=true&before=<notificationId>&limit=50, newest first. */
 export const ListNotificationsQuerySchema = z.object({
