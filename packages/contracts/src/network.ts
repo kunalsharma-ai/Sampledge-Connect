@@ -494,7 +494,9 @@ export interface NetworkChangedEvent {
     /** Posts, reactions, comments or reposts you can see changed (`id` is the post). */
     | 'posts'
     /** Your private "To invite" list (docs/discovery.md). */
-    | 'prospects';
+    | 'prospects'
+    /** Your recent People searches (docs/discovery.md → Search bar). */
+    | 'recentSearches';
   id?: string;
 }
 

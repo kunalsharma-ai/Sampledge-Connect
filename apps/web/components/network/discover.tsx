@@ -29,6 +29,7 @@ import {
   INDUSTRIES,
   INVITE_SHARE_LABELS,
   INVITE_SHARE_TARGETS,
+  PEOPLE_MATCH_LABELS,
   PROSPECT_STATUS_LABELS,
   countryByCode,
   findOutsideLinks,
@@ -152,14 +153,26 @@ export function CardLines({
 const select =
   'h-10 w-full rounded-md border border-border bg-surface px-3 text-label text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
-export function DiscoverPeople({ onMessage }: { onMessage: (userId: string) => void }) {
+/**
+ * The full people search under the search bar: the words from the bar (`q`), filters, facets and
+ * results; People you may know when nothing is asked.
+ */
+export function DiscoverPeople({
+  onMessage,
+  q,
+  onClearQuery,
+}: {
+  onMessage: (userId: string) => void;
+  /** Words from the People search bar (Enter or "See all results"). */
+  q: string;
+  onClearQuery: () => void;
+}) {
   const { getAccessToken } = useAuth();
   const net = useNetwork();
-  const [q, setQ] = React.useState('');
   const [filters, setFilters] = React.useState<Filters>({});
   const [degree, setDegree] = React.useState<'' | '1' | '2' | '3'>('');
   const [openToWork, setOpenToWork] = React.useState(false);
-  const [showFilters, setShowFilters] = React.useState(true);
+  const [showFilters, setShowFilters] = React.useState(false);
   const [page, setPage] = React.useState<DiscoverPage | null>(null);
   const [items, setItems] = React.useState<DiscoverPerson[]>([]);
   const [busy, setBusy] = React.useState(false);
@@ -230,30 +243,30 @@ export function DiscoverPeople({ onMessage }: { onMessage: (userId: string) => v
         className="rounded-xl border border-border bg-surface-glass p-5 shadow-md backdrop-blur-xl"
         data-testid="discover-panel"
       >
-        <div className="flex items-center gap-2">
-          <label htmlFor="people-q" className="text-label text-text">
-            Find people on SampConnect
-          </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-label text-text">
+            {q ? (
+              <>
+                Results for <span className="text-accent">“{q}”</span>
+              </>
+            ) : (
+              'Narrow down with filters'
+            )}
+          </p>
+          {q ? (
+            <Button size="sm" variant="ghost" onClick={onClearQuery}>
+              <X /> Clear search
+            </Button>
+          ) : null}
           <Button
             size="sm"
-            variant="ghost"
+            variant={showFilters ? 'secondary' : 'ghost'}
             className="ml-auto"
             aria-expanded={showFilters}
             onClick={() => setShowFilters((s) => !s)}
           >
             <SlidersHorizontal /> Filters{active.length ? ` (${active.length})` : ''}
           </Button>
-        </div>
-        <div className="relative mt-2">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
-          <Input
-            id="people-q"
-            autoFocus
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Name or @Connect ID"
-            className="pl-9"
-          />
         </div>
         {showFilters ? (
           <div className="mt-4 grid gap-3 sm:grid-cols-3" data-testid="discover-filters">
@@ -347,8 +360,9 @@ export function DiscoverPeople({ onMessage }: { onMessage: (userId: string) => v
           </div>
         ) : null}
         <p className="mt-3 text-meta text-text-subtle">
-          You only find people by what they share with you, and only people who allow it. Exact
-          email or phone lookups live in Contacts.
+          Search covers everyone on SampConnect, not just your organization. You only find people by
+          what they share with you, and only people who allow it. Exact email or phone lookups live
+          in Contacts.
           {net.online ? '' : ' You’re offline: search needs a connection.'}
         </p>
       </div>
@@ -371,7 +385,16 @@ export function DiscoverPeople({ onMessage }: { onMessage: (userId: string) => v
               person={r.person}
               relationship={r.relationship}
               onMessage={onMessage}
-              detail={<CardLines card={r.card} matched={r.matched} />}
+              detail={
+                <>
+                  <CardLines card={r.card} matched={r.matched} />
+                  {r.matchedOn && r.matchedOn !== 'name' ? (
+                    <p className="mt-1 text-meta text-text-subtle" data-testid="matched-on">
+                      Matches your search: {PEOPLE_MATCH_LABELS[r.matchedOn]}
+                    </p>
+                  ) : null}
+                </>
+              }
             />
           ))}
           {!items.length && !busy ? (

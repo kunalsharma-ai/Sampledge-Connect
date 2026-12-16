@@ -81,9 +81,9 @@ const SCOPE_PATHS: Record<Scope, RegExp> = {
   profile: /^\/v1\/network\/(me|people|suggestions)/,
   requests: /^\/v1\/network\/(requests|search|people|suggestions)/,
   connections:
-    /^\/v1\/network\/(connections|search|people|requests|statuses|suggestions|prospects|invites\/personal)/,
-  follows: /^\/v1\/network\/(follows|search|people|statuses)/,
-  blocks: /^\/v1\/network\/(blocks|search|people|connections|follows)/,
+    /^\/v1\/network\/(me$|connections|search|people|requests|statuses|suggestions|prospects|invites\/personal)/,
+  follows: /^\/v1\/network\/(me$|follows|search|people|statuses)/,
+  blocks: /^\/v1\/network\/(blocks|search|people|connections|follows|recent-searches)/,
   statuses: /^\/v1\/network\/statuses/,
   statusLists: /^\/v1\/network\/status-lists/,
   communities: /^\/v1\/network\/communit/,
@@ -93,6 +93,8 @@ const SCOPE_PATHS: Record<Scope, RegExp> = {
   posts: /^\/v1\/network\/posts/,
   /** Your To invite list and who joined from your invites (docs/discovery.md). */
   prospects: /^\/v1\/network\/(prospects|invites\/personal)/,
+  /** Recent People searches under the search bar (docs/discovery.md → Search bar). */
+  recentSearches: /^\/v1\/network\/recent-searches/,
 };
 
 export function NetworkProvider({ children }: { children: React.ReactNode }) {

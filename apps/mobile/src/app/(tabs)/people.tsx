@@ -5,11 +5,12 @@ import {
   type Connection,
   type ConnectionRequest,
   type NetworkPerson,
+  type NetworkProfile,
   type PersonWithRelationship,
 } from '@sampledge/contracts';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
 import {
@@ -32,19 +33,26 @@ import {
 } from '../../lib/network';
 import { useWorkspace } from '../../state/AppProvider';
 import { useNet, useNetPending } from '../../state/useNetwork';
-import { fonts, radius, space } from '../../theme/themes';
+import { alpha, fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
 import { Discover } from '../../components/DiscoverBits';
+import { PeopleSearchBar } from '../../components/PeopleSearch';
 import { withSection } from '../../ui/section';
 
-type Tab = 'find' | 'requests' | 'connections' | 'followers';
+type Tab = 'find' | 'requests' | 'connections' | 'followers' | 'following';
 type Requests = { incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] };
 
 /** People in SampConnect Network: find by Connect ID, requests, connections and followers. */
 function People() {
+  const { theme } = useTheme();
   const params = useLocalSearchParams<{ tab?: Tab }>();
   const [tab, setTab] = useState<Tab>(params.tab ?? 'find');
+  const [typed, setTyped] = useState('');
+  const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const me = useNet<NetworkProfile>('/v1/network/me');
+  const counts = me.data?.counts;
   useEffect(() => {
     if (params.tab) setTab(params.tab);
   }, [params.tab]);
@@ -62,44 +70,97 @@ function People() {
             <Text variant="display">People</Text>
             <FeatureHelp id="network-people" size={24} />
           </View>
-          <Text tone="muted">Connect with anyone on SampConnect, in any organization.</Text>
+          <Text tone="muted">Find anyone on SampConnect, inside or outside your organization.</Text>
         </View>
-        <Chips
-          label="People"
-          options={[
-            { key: 'find', label: 'Find' },
-            { key: 'requests', label: waiting ? `Requests (${waiting})` : 'Requests' },
-            { key: 'connections', label: 'Connections' },
-            { key: 'followers', label: 'Followers' },
-          ]}
-          selected={[tab]}
-          onToggle={setTab}
+        <PeopleSearchBar
+          value={typed}
+          onChange={setTyped}
+          onFocusChange={setSearching}
+          onSubmit={(q) => {
+            setQuery(q);
+            setTab('find');
+          }}
         />
-        {tab === 'find' ? <Discover /> : null}
-        {tab === 'requests' ? (
-          <RequestLists data={requests.data} loading={requests.loading} />
-        ) : null}
-        {tab === 'connections' ? <Connections /> : null}
-        {tab === 'followers' ? <Followers /> : null}
-        <Glass>
-          <View style={styles.links}>
-            <SmallButton
-              icon="person-add-outline"
-              title="Invite"
-              onPress={() => router.push('/network/invite')}
+        {searching ? null : (
+          <>
+            <View style={styles.stats} testID="people-stats">
+              {(
+                [
+                  ['connections', 'Connections', counts?.connections],
+                  ['followers', 'Followers', counts?.followers],
+                  ['following', 'Following', counts?.following],
+                  ['requests', 'Requests', requests.data ? waiting : undefined],
+                ] as const
+              ).map(([key, label, n]) => (
+                <Pressable
+                  key={key}
+                  onPress={() => setTab(key)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${n ?? 0} ${label}`}
+                  style={[
+                    styles.stat,
+                    {
+                      backgroundColor:
+                        tab === key ? alpha(theme.colors.accent, 0.14) : theme.colors.surface,
+                      borderColor: tab === key ? theme.colors.accent : theme.colors.border,
+                    },
+                  ]}
+                >
+                  <Text variant="title">{n ?? '–'}</Text>
+                  <Text variant="meta" tone="muted" numberOfLines={1}>
+                    {label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Chips
+              label="People"
+              options={[
+                { key: 'find', label: 'Find' },
+                { key: 'requests', label: waiting ? `Requests (${waiting})` : 'Requests' },
+                { key: 'connections', label: 'Connections' },
+                { key: 'followers', label: 'Followers' },
+                { key: 'following', label: 'Following' },
+              ]}
+              selected={[tab]}
+              onToggle={setTab}
             />
-            <SmallButton
-              icon="list-outline"
-              title="To invite"
-              onPress={() => router.push('/network/to-invite')}
-            />
-            <SmallButton
-              icon="ban-outline"
-              title="Blocked"
-              onPress={() => router.push('/network/blocked')}
-            />
-          </View>
-        </Glass>
+            {tab === 'find' ? (
+              <Discover
+                q={query}
+                onClearQuery={() => {
+                  setQuery('');
+                  setTyped('');
+                }}
+              />
+            ) : null}
+            {tab === 'requests' ? (
+              <RequestLists data={requests.data} loading={requests.loading} />
+            ) : null}
+            {tab === 'connections' ? <Connections /> : null}
+            {tab === 'followers' ? <Followers show="followers" /> : null}
+            {tab === 'following' ? <Followers show="following" /> : null}
+            <Glass>
+              <View style={styles.links}>
+                <SmallButton
+                  icon="person-add-outline"
+                  title="Invite"
+                  onPress={() => router.push('/network/invite')}
+                />
+                <SmallButton
+                  icon="list-outline"
+                  title="To invite"
+                  onPress={() => router.push('/network/to-invite')}
+                />
+                <SmallButton
+                  icon="ban-outline"
+                  title="Blocked"
+                  onPress={() => router.push('/network/blocked')}
+                />
+              </View>
+            </Glass>
+          </>
+        )}
       </ScrollView>
     </Screen>
   );
@@ -311,7 +372,7 @@ function Connections() {
   );
 }
 
-function Followers() {
+function Followers({ show }: { show: 'followers' | 'following' }) {
   const { data, loading } = useNet<{
     followers: PersonWithRelationship[];
     following: PersonWithRelationship[];
@@ -342,19 +403,28 @@ function Followers() {
   );
   return (
     <View style={{ gap: space.lg }}>
-      {list(
-        'Followers',
-        (data?.followers ?? []).map((f) => f.person),
-      )}
-      {list(
-        'Following',
-        following.map((f) => f.person),
-      )}
+      {show === 'followers'
+        ? list(
+            'Followers',
+            (data?.followers ?? []).map((f) => f.person),
+          )
+        : list(
+            'Following',
+            following.map((f) => f.person),
+          )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  stats: { flexDirection: 'row', gap: space.sm },
+  stat: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: space.sm,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, padding: space.md },
   search: {
     flexDirection: 'row',

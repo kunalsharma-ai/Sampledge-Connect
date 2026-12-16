@@ -1695,6 +1695,7 @@ export interface TenantCollections {
   network_invites: NetworkInviteDoc;
   network_prospects: NetworkProspectDoc;
   network_suggestion_dismissals: NetworkSuggestionDismissalDoc;
+  network_recent_searches: NetworkRecentSearchDoc;
   network_statuses: NetworkStatusDoc;
   network_status_views: NetworkStatusViewDoc;
   network_status_comments: NetworkStatusCommentDoc;
@@ -1856,6 +1857,17 @@ export interface NetworkProspectDoc extends TenantOwned {
   joinedUserId: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** One "Recent" line under the People search bar (docs/discovery.md → Search bar). */
+export interface NetworkRecentSearchDoc extends TenantOwned {
+  userId: string;
+  /** `q:<words>` or `p:<userId>` (recentSearchKey), unique per person. */
+  key: string;
+  query: string | null;
+  personId: string | null;
+  clientActionId: string | null;
+  at: Date;
 }
 
 /** "Not interested" on a People you may know card. */

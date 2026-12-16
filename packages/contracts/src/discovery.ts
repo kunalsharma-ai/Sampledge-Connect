@@ -96,6 +96,101 @@ export interface DiscoverPerson extends PersonWithRelationship {
   card: DiscoverCard;
   /** Filters this person matched, so a card can highlight them. */
   matched: DiscoverFilter[];
+  /**
+   * What the search words matched (the first one, strongest first): their Connect ID, name, or
+   * a detail they share with you. Lets the search bar say why someone came up.
+   */
+  matchedOn?: PeopleMatch | null;
+}
+
+/**
+ * Where the words typed in the People search bar can match (LinkedIn/Instagram style): the
+ * Connect ID, the name, and details the person shares with you and allows search on.
+ */
+export const PEOPLE_MATCHES = [
+  'handle',
+  'name',
+  'title',
+  'company',
+  'industry',
+  'skill',
+  'school',
+  'city',
+] as const;
+export type PeopleMatch = (typeof PEOPLE_MATCHES)[number];
+export const PEOPLE_MATCH_LABELS: Record<PeopleMatch, string> = {
+  handle: 'Connect ID',
+  name: 'Name',
+  title: 'Designation',
+  company: 'Company',
+  industry: 'Industry',
+  skill: 'Skill',
+  school: 'School',
+  city: 'City',
+};
+
+/** GET /v1/network/discover/typeahead?q=: a few people as you type in the search bar. */
+export const PeopleTypeaheadQuerySchema = z.object({
+  q: z.string().trim().max(120).default(''),
+  limit: z.coerce.number().int().min(1).max(10).default(6),
+});
+export interface PeopleTypeahead {
+  q: string;
+  items: DiscoverPerson[];
+  /** Everyone who matches (up to 500), for "See all results". */
+  total: number;
+}
+
+// ─── recent searches ─────────────────────────────────────────────────────────
+
+/** How many recent searches each person keeps (oldest drop off). */
+export const MAX_RECENT_PEOPLE_SEARCHES = 12;
+
+/**
+ * One line of "Recent" under the People search bar: words you searched for, or a person you
+ * opened from the results. Private to you, synced to all your devices.
+ */
+export interface RecentPeopleSearch {
+  id: string;
+  kind: 'query' | 'person';
+  query: string | null;
+  /** The person you opened (null once they're hidden from you: blocked, suspended, gone). */
+  person: NetworkPerson | null;
+  at: string;
+}
+
+/** POST /v1/network/recent-searches: remember a search, or a person you opened from it. */
+export const AddRecentSearchSchema = z
+  .object({
+    clientActionId: ClientIdSchema,
+    query: z.string().trim().min(2).max(120).optional(),
+    userId: z
+      .string()
+      .regex(/^[a-f0-9]{24}$/)
+      .optional(),
+  })
+  .refine((v) => !!v.query !== !!v.userId, 'Send either query or userId');
+export type AddRecentSearch = z.input<typeof AddRecentSearchSchema>;
+
+/** Recent-search key, so the same words or person move to the top instead of repeating. */
+export function recentSearchKey(r: { query?: string | null; userId?: string | null }): string {
+  return r.userId
+    ? `p:${r.userId}`
+    : `q:${(r.query ?? '').trim().toLowerCase().replace(/\s+/g, ' ')}`;
+}
+
+/**
+ * Splits what was typed into search words: "@" dropped, at most 4 words of 2+ letters, so
+ * "priya google pune" finds Priya at Google in Pune.
+ */
+export function searchWords(q: string): string[] {
+  const words = q
+    .replace(/^@/, '')
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .map((w) => w.replace(/^@/, '').trim())
+    .filter((w) => w.length >= 2);
+  return [...new Set(words)].slice(0, 4);
 }
 
 export interface DiscoverFacet {

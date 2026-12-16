@@ -2941,6 +2941,16 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.network<T>('GET', `/v1/network/discover?${query}`));
   }
 
+  /** The People search bar's suggestions as you type (docs/discovery.md → Search bar). */
+  netTypeahead<T>(q: string): Promise<T> {
+    return this.serverAction(() =>
+      this.api.network<T>(
+        'GET',
+        `/v1/network/discover/typeahead?q=${encodeURIComponent(q.trim())}`,
+      ),
+    );
+  }
+
   /**
    * A network change whose answer the screen needs right away (an invite link to share, a new
    * personal link). Online only; everything else goes through netAct.
