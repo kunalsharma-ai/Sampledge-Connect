@@ -828,13 +828,13 @@ function Flow({
 }) {
   const steps = chain(graph, from);
   return (
-    <div className="grid">
+    <div className="grid min-w-0">
       <AddSlot graph={graph} slot={slot} disabled={disabled} onChange={onChange} />
       {steps.map((s) => (
         <React.Fragment key={s.id}>
           <StepCard graph={graph} step={s} n={graph.steps.indexOf(s) + 1} options={options} stats={stats[s.id]} disabled={disabled} onChange={onChange} />
           {s.type === 'if' ? (
-            <div className="mt-2 grid grid-cols-2 gap-3 rounded-xl border border-dashed border-border p-2">
+            <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 rounded-xl border border-dashed border-border p-2">
               {(['yes', 'no'] as const).map((b) => (
                 <div key={b} className="min-w-0">
                   <div className={cn('mx-auto w-fit rounded-full px-2.5 py-0.5 text-meta font-semibold', b === 'yes' ? 'bg-success/15 text-success' : 'bg-danger/10 text-danger')}>
