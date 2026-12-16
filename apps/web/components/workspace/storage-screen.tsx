@@ -252,11 +252,7 @@ export function StorageScreen({ onOpenChat }: { onOpenChat?: (conversationId: st
               <p className="text-h2 text-text" data-testid="storage-used">
                 {formatBytes(me.usedBytes)}
                 <span className="text-label font-normal text-text-muted">
-                  {' '}
-                  of {me.limitBytes === null
-                    ? 'no personal limit'
-                    : formatBytes(me.limitBytes)}{' '}
-                  used
+                  {me.limitBytes === null ? ' used' : ` of ${formatBytes(me.limitBytes)} used`}
                 </span>
               </p>
               <p className="text-meta text-text-muted">
@@ -267,7 +263,7 @@ export function StorageScreen({ onOpenChat }: { onOpenChat?: (conversationId: st
                     ? 'Everyone’s share in this workspace'
                     : me.source === 'personal'
                       ? 'Your personal account’s storage'
-                      : 'Shared from the workspace pool'}
+                      : 'No personal limit, shared from the workspace pool'}
                 {me.pendingBytes ? ` · ${formatBytes(me.pendingBytes)} uploading` : ''}
               </p>
             </div>
@@ -722,7 +718,7 @@ export function StorageFullDialog() {
     <Dialog open={!!error} onOpenChange={(o) => !o && setError(null)}>
       {error ? (
         <DialogContent
-          title={scope === 'workspace' ? 'Workspace storage is full' : 'Your storage is full'}
+          title={scope === 'workspace' ? 'Not enough workspace storage' : 'Not enough storage'}
           description={error.message}
         >
           <div className="flex items-center gap-3 rounded-xl bg-surface-sunken p-3">
@@ -778,8 +774,8 @@ export function StorageSettingsCard({ onOpen }: { onOpen: () => void }) {
         <div className="flex-1">
           <p className="text-label text-text">Storage</p>
           <p className="text-meta text-text-muted">
-            {formatBytes(d.me.usedBytes)} of{' '}
-            {d.me.limitBytes === null ? 'no personal limit' : formatBytes(d.me.limitBytes)} used
+            {formatBytes(d.me.usedBytes)}
+            {d.me.limitBytes === null ? ' used' : ` of ${formatBytes(d.me.limitBytes)} used`}
           </p>
         </div>
         <Button size="sm" variant="secondary" onClick={onOpen}>

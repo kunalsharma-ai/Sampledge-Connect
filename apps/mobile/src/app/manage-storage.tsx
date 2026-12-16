@@ -275,8 +275,9 @@ function ManageStorageScreen() {
             <View style={{ flex: 1 }}>
               <Text variant="title">{formatBytes(me.usedBytes)}</Text>
               <Text variant="meta" tone="muted">
-                of {me.limitBytes === null ? 'no personal limit' : formatBytes(me.limitBytes)} used
-                · {me.files} files
+                {me.limitBytes === null
+                  ? `used · ${me.files} files · no personal limit`
+                  : `of ${formatBytes(me.limitBytes)} used · ${me.files} files`}
               </Text>
             </View>
             {me.limitBytes !== null ? (

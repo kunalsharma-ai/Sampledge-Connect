@@ -331,10 +331,19 @@ export function storageFullMessage(
   scope: 'me' | 'workspace' | 'personal',
   limit: number,
   used: number,
+  needed?: number,
 ): string {
+  const free = Math.max(0, limit - used);
+  // Nearly full: "full". Otherwise the file is simply bigger than what is left.
+  const head =
+    needed !== undefined && free >= limit * 0.05
+      ? `This file (${formatBytes(needed)}) needs more space than is left: ${formatBytes(free)} free of ${formatBytes(limit)}.`
+      : scope === 'workspace'
+        ? `Your workspace has used ${formatBytes(used)} of its ${formatBytes(limit)}.`
+        : `Your storage is full (${formatBytes(used)} of ${formatBytes(limit)}).`;
   if (scope === 'workspace')
-    return `Your workspace has used ${formatBytes(used)} of its ${formatBytes(limit)}. Free up space in Manage storage, or ask your workspace owner to get more storage from SampConnect.`;
+    return `${head} Free up space in Manage storage, or ask your workspace owner to get more storage from SampConnect.`;
   if (scope === 'personal')
-    return `Your storage is full (${formatBytes(used)} of ${formatBytes(limit)}). Open Manage storage to download and delete files you no longer need.`;
-  return `Your storage is full (${formatBytes(used)} of ${formatBytes(limit)}). Open Manage storage to download and delete files, or ask your workspace admin for more space.`;
+    return `${head} Open Manage storage to download and delete files you no longer need.`;
+  return `${head} Open Manage storage to download and delete files, or ask your workspace admin for more space.`;
 }

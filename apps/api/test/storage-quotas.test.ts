@@ -202,7 +202,7 @@ describe('uploads are checked against the share and the workspace', () => {
     expect('refused' in r).toBe(true);
     const res = (r as { refused: Res<unknown> }).refused;
     expect(res.status).toBe(413);
-    expect(res.body.error?.message).toMatch(/Your storage is full/);
+    expect(res.body.error?.message).toMatch(/Your storage is full|needs more space than is left/);
     expect(res.body.error?.details).toMatchObject({
       reason: 'storage',
       scope: 'me',

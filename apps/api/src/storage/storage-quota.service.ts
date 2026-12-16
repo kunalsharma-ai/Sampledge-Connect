@@ -198,7 +198,12 @@ export class StorageQuotaService {
     if (q.limitBytes !== null && q.usedBytes + q.pendingBytes + size > q.limitBytes) {
       throw new AppError(
         'PAYLOAD_TOO_LARGE',
-        storageFullMessage(policy.personal ? 'personal' : 'me', q.limitBytes, q.usedBytes),
+        storageFullMessage(
+          policy.personal ? 'personal' : 'me',
+          q.limitBytes,
+          q.usedBytes + q.pendingBytes,
+          size,
+        ),
         {
           reason: 'storage',
           scope: policy.personal ? 'personal' : 'me',
@@ -216,7 +221,7 @@ export class StorageQuotaService {
       if (ws.bytes + pending + size > policy.capacityBytes)
         throw new AppError(
           'PAYLOAD_TOO_LARGE',
-          storageFullMessage('workspace', policy.capacityBytes, ws.bytes),
+          storageFullMessage('workspace', policy.capacityBytes, ws.bytes + pending, size),
           {
             reason: 'storage',
             scope: 'workspace',
