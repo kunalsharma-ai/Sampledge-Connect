@@ -150,6 +150,7 @@ function MessageBubbleImpl({
           m.status === 'failed' && { borderColor: c.danger, borderWidth: 1 },
           // A greeting card is its own bubble.
           (greeting || game) && styles.cardBubble,
+          game && { maxWidth: '100%' },
         ]}
       >
         {reply && !deleted ? (

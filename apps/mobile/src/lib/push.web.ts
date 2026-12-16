@@ -26,3 +26,6 @@ export function onPushOpened(
 ): () => void {
   return () => undefined;
 }
+
+/** The account on screen; the web preview has no notification handler to tell. */
+export function setForegroundSpace(_space: 'work' | 'network' | null): void {}

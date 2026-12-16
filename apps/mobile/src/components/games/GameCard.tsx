@@ -16,7 +16,7 @@ import {
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useWorkspace } from '../../state/AppProvider';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -96,6 +96,7 @@ export function GameCard({
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
   const [busy, setBusy] = useState(false);
+  const { width: screenW } = useWindowDimensions();
   const info = GAME_CATALOG[g.kind];
   const seat = g.players.indexOf(selfId);
   const playing = seat >= 0;
@@ -131,6 +132,7 @@ export function GameCard({
       testID={`game-card-${g.kind}`}
       style={[
         styles.card,
+        { width: Math.min(320, screenW - 32) },
         { backgroundColor: c.surfaceRaised, borderColor: myTurn ? c.accent : c.border },
         myTurn && { borderWidth: 2 },
       ]}
