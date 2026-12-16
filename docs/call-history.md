@@ -57,3 +57,7 @@ NetworkGate allowlists (server and `apps/mobile/src/lib/networkSpace.ts`). Work 
 are separate. Calls between friends run on the **platform-wide** call server (Super admin →
 Integrations → Calls, or the `LIVEKIT_*` bootstrap variables), because they don't belong to one
 organization; a call server saved only in an organization's own Integrations doesn't cover them.
+
+## Call recordings, transcripts and notes
+
+Recording calls as audio, video and text with consent, notes, the Recordings & transcripts tab of Calls and Settings → Call recording: see [call-records.md](call-records.md).

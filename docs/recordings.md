@@ -75,3 +75,7 @@ it in the conversation as a **Call recording** card and deletes the spool copy.
 The **Settings & backup** panel also holds the organization's minutes and chat export settings:
 who can export chats, the default minutes template and language, and whether live captions are
 kept for minutes. See `minutes.md`.
+
+## Call recordings, transcripts and notes
+
+Recording calls as audio, video and text with consent, notes, the Recordings & transcripts tab of Calls and Settings → Call recording: see [call-records.md](call-records.md).

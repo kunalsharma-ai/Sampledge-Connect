@@ -45,3 +45,7 @@ still work. Workspace rows use the same checks as before (`canAdmin`, `useCompli
 open in your organization when SampConnect Network is on screen. More and Me no longer list
 admin areas or a long settings list: they have one **Settings** row (the Me header gear opens it
 too). `/admin`, `/compliance` and `/my-integrations` count as shared screens for Work | Social.
+
+## Call recordings, transcripts and notes
+
+Recording calls as audio, video and text with consent, notes, the Recordings & transcripts tab of Calls and Settings → Call recording: see [call-records.md](call-records.md).
