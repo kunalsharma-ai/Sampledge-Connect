@@ -100,6 +100,20 @@ export class AutomationService {
     };
   }
 
+  /** Contacts to test with or add by hand: name, email or phone. */
+  async contacts(ctx: TenantContext, q: string) {
+    const term = q.trim().slice(0, 60);
+    const re = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const rows = await this.t(ctx.tenantId)
+      .crm_contacts.find(term ? { $or: [{ name: re }, { emails: re }, { phones: re }] } : {}, {
+        sort: { updatedAt: -1 },
+        limit: 20,
+        projection: { name: 1, emails: 1, phones: 1, lifecycle: 1 },
+      })
+      .toArray();
+    return rows.map((c) => ({ id: c._id, name: c.name, detail: c.emails[0] ?? c.phones[0] ?? '', lifecycle: c.lifecycle }));
+  }
+
   // ─── views ──────────────────────────────────────────────────────────────
 
   /** What stops a workflow from being turned on, in words. */

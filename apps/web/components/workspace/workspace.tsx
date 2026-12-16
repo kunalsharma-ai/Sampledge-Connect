@@ -183,6 +183,7 @@ import { ClientInboxScreen } from './inbox/inbox-screen';
 import { CrmScreen } from '@/components/business/crm-screen';
 import { BusinessProfileScreen } from '@/components/business/business-profile-screen';
 import { BroadcastsScreen } from '@/components/business/broadcasts-screen';
+import { AutomationScreen } from '@/components/business/automation-screen';
 import { BusinessAccessPanel } from '@/components/business/business-access-panel';
 import { AiScreen } from './ai-screen';
 import { AiSummaryCard } from './ai-summary-card';
@@ -775,6 +776,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule('celebrations');
   };
   const openNetworkNotification = (n: Notification) => {
+    // Business → Automation "Notify the team" (docs/automation.md): opens the CRM contact.
+    if (n.kind === 'business_alert') {
+      if (n.crmContactId) setCrmFocus(n.crmContactId);
+      return setModule('crm');
+    }
     // Social publishing: published, failed or finish-in-app (docs/social-publishing.md).
     if (n.kind.startsWith('social_')) {
       setSocialPostId(n.messageId);
@@ -1794,6 +1800,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             ? () => setModule('integrations')
                             : undefined
                         }
+                        onOpenCrmContact={
+                          business.modules.includes('crm')
+                            ? (id) => {
+                                setCrmFocus(id);
+                                setModule('crm');
+                              }
+                            : undefined
+                        }
+                      />
+                    ) : module === 'automation' && navModules.some((m) => m.id === module) ? (
+                      <AutomationScreen
                         onOpenCrmContact={
                           business.modules.includes('crm')
                             ? (id) => {

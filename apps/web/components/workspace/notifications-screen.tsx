@@ -29,6 +29,7 @@ import {
   UserRoundPlus,
   Gamepad2,
   Trophy,
+  Zap,
   Send as SendIcon,
 } from 'lucide-react';
 import {
@@ -112,6 +113,7 @@ export const NOTIFICATION_KIND: Record<
   streak_recovered: { icon: Flame, verb: '· your streak is restored' },
   reward_unlocked: { icon: Trophy, verb: '· you unlocked a new badge' },
   level_up: { icon: Trophy, verb: '· you reached a new level' },
+  business_alert: { icon: Zap, verb: '· from a Business workflow' },
   social_published: { icon: SendIcon, verb: '· your post is live everywhere' },
   social_failed: { icon: SendIcon, verb: '· some of your posts didn’t publish' },
   social_action: { icon: SendIcon, verb: '· finish your post in the app' },

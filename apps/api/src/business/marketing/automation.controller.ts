@@ -16,6 +16,11 @@ export class AutomationController {
     return this.svc.options(ctx);
   }
 
+  @Get('contacts')
+  contacts(@Ctx() ctx: TenantContext, @Query('q') q = '') {
+    return this.svc.contacts(ctx, String(q));
+  }
+
   @Get('contact/:contactId')
   forContact(@Ctx() ctx: TenantContext, @Param('contactId') contactId: string) {
     return this.svc.forContact(ctx, contactId);
