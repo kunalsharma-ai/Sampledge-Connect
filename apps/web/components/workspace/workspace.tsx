@@ -1945,12 +1945,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   )}
                                   role={active.kind !== 'personal' ? 'button' : undefined}
                                   tabIndex={active.kind !== 'personal' ? 0 : undefined}
+                                  // Groups and channels: the visible name and subtitle are the
+                                  // accessible name (axe label-content-name-mismatch).
                                   aria-label={
                                     dmOther
                                       ? `${nameOf(dmOther, directory)}, open profile`
-                                      : active.kind !== 'personal'
-                                        ? `${conversationTitle(active, me, directory)}, open group info`
-                                        : undefined
+                                      : undefined
+                                  }
+                                  title={
+                                    !dmOther && active.kind !== 'personal'
+                                      ? 'Open group info'
+                                      : undefined
                                   }
                                   data-testid="chat-header-person"
                                   onClick={
