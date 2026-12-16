@@ -302,6 +302,11 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
   async (tx) => {
     await tx.exec(`ALTER TABLE notifications ADD COLUMN done_at TEXT;`);
   },
+  // v23: group chats (docs/groups.md): icon, admins, owner, permissions and invite link, kept
+  // together as JSON because they always change together (conversation:upsert).
+  async (tx) => {
+    await tx.exec(`ALTER TABLE conversations ADD COLUMN group_info TEXT;`);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

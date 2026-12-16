@@ -77,6 +77,7 @@ describe('pins on the device', () => {
       'shared_theme',
       'my_pinned_at',
       'pending_pin',
+      'group_info',
     ])
       await db.exec(`ALTER TABLE conversations DROP COLUMN ${col}`);
     await db.exec('ALTER TABLE notifications DROP COLUMN actor_name');

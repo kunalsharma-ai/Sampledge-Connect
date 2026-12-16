@@ -1,4 +1,6 @@
-import type { CreateConversationRequest } from '@sampledge/contracts';
+import type { CreateConversationRequest, SetGroupIconRequest } from '@sampledge/contracts';
+import { GroupIconView, type GroupIconDraft } from '../components/GroupIcon';
+import { GroupIconSheet } from '../components/GroupIconSheet';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
@@ -40,6 +42,9 @@ export default function NewConversation() {
   const [name, setName] = useState('');
   const [topic, setTopic] = useState('');
   const [isPrivate, setPrivate] = useState(false);
+  const [icon, setIcon] = useState<GroupIconDraft>(null);
+  const [iconOpen, setIconOpen] = useState(false);
+  const [joinCode, setJoinCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const blocked = engine.serverActionBlocker();
@@ -56,8 +61,8 @@ export default function NewConversation() {
         ? 'Pick one person.'
         : null
       : kind === 'group'
-        ? selected.length < 2
-          ? 'Pick at least two people. For one person, start a direct message.'
+        ? selected.length < 1
+          ? 'Pick at least one person to start the group with.'
           : null
         : channelNameError(name);
 
@@ -67,7 +72,12 @@ export default function NewConversation() {
       kind === 'dm'
         ? { kind: 'dm', memberIds: selected }
         : kind === 'group'
-          ? { kind: 'group', memberIds: selected, ...(name.trim() ? { name: name.trim() } : {}) }
+          ? {
+              kind: 'group',
+              memberIds: selected,
+              ...(name.trim() ? { name: name.trim() } : {}),
+              ...(topic.trim() ? { topic: topic.trim() } : {}),
+            }
           : {
               kind: isPrivate ? 'channel_private' : 'channel_public',
               name: name.trim(),
@@ -78,6 +88,9 @@ export default function NewConversation() {
     setError(null);
     try {
       const id = await engine.createConversation(req);
+      // The icon goes up once the group exists (everyone sees it; a failure leaves initials).
+      if (icon && kind !== 'dm')
+        await engine.setGroupIcon(id, icon as SetGroupIconRequest).catch(() => undefined);
       router.dismiss();
       router.push({ pathname: '/conversation/[id]', params: { id } });
     } catch (e) {
@@ -114,15 +127,69 @@ export default function NewConversation() {
         })}
       </View>
       {kind === 'group' ? (
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          placeholder="Group name (optional)"
-          placeholderTextColor={c.textSubtle}
-          maxLength={80}
-          accessibilityLabel="Group name"
-          style={field}
-        />
+        <View style={{ gap: space.sm }}>
+          <View style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
+            <Pressable
+              onPress={() => setIconOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Choose group icon"
+              testID="new-group-icon"
+            >
+              <GroupIconView icon={icon} name={name || 'Group'} size={60} />
+            </Pressable>
+            <View style={{ flex: 1, gap: space.sm }}>
+              <TextInput
+                value={name}
+                onChangeText={setName}
+                placeholder="Group name (optional)"
+                placeholderTextColor={c.textSubtle}
+                maxLength={80}
+                accessibilityLabel="Group name"
+                style={field}
+              />
+            </View>
+          </View>
+          <Text variant="meta" tone="muted">
+            Tap the circle to add a photo, a picture or an emoji as the group icon.
+          </Text>
+          <TextInput
+            value={topic}
+            onChangeText={setTopic}
+            placeholder="Description (optional)"
+            placeholderTextColor={c.textSubtle}
+            maxLength={250}
+            accessibilityLabel="Group description"
+            style={field}
+          />
+          <GroupIconSheet
+            visible={iconOpen}
+            current={icon}
+            name={name || 'Group'}
+            onPick={setIcon}
+            onClose={() => setIconOpen(false)}
+          />
+          <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
+            <TextInput
+              value={joinCode}
+              onChangeText={setJoinCode}
+              placeholder="Or paste an invite link to join"
+              placeholderTextColor={c.textSubtle}
+              autoCapitalize="none"
+              accessibilityLabel="Invite link"
+              style={[field, { flex: 1 }]}
+            />
+            <Button
+              title="Join"
+              kind="quiet"
+              disabled={!joinCode.trim() || !!blocked}
+              onPress={() => {
+                const m = /join=([\w-]+)/.exec(joinCode) ?? /^([\w-]{8,40})$/.exec(joinCode.trim());
+                if (!m) return setError('That doesn’t look like a SampConnect invite link.');
+                router.push({ pathname: '/join-group/[code]', params: { code: m[1]! } });
+              }}
+            />
+          </View>
+        </View>
       ) : null}
       {kind === 'channel' ? (
         <View style={{ gap: space.sm }}>

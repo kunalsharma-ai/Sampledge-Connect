@@ -266,7 +266,7 @@ describe('editing elsewhere', () => {
       (await as(owner, 'PATCH', `/v1/conversations/${ch.conversationId}`, { archived: true }))
         .status,
     ).toBe(200);
-    // A group gets a name but no description.
+    // A group gets a name and, like WhatsApp, a description (docs/groups.md).
     expect(
       (
         await as<Conversation>(owner, 'PATCH', `/v1/conversations/${group.conversationId}`, {
@@ -275,9 +275,12 @@ describe('editing elsewhere', () => {
       ).body.name,
     ).toBe('Q4 tracker team');
     expect(
-      (await as(owner, 'PATCH', `/v1/conversations/${group.conversationId}`, { topic: 'x' }))
-        .status,
-    ).toBe(400);
+      (
+        await as<Conversation>(owner, 'PATCH', `/v1/conversations/${group.conversationId}`, {
+          topic: 'Tracker wave planning',
+        })
+      ).body.topic,
+    ).toBe('Tracker wave planning');
   });
 
   it('edits every part of a task', async () => {

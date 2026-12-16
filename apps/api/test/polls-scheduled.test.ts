@@ -264,6 +264,7 @@ describe('announcement channels', () => {
     expect((await send(ravi)).status).toBe(403);
     expect((await poll(ravi, { question: 'q', options: ['a', 'b'] }, ch)).status).toBe(403);
     expect((await send(owner)).status).toBe(200);
+    // Groups can be announcement-only too (group admins send; docs/groups.md).
     expect(
       (
         await api(h, 'PUT', `/v1/conversations/${group.conversationId}/posting-policy`, {
@@ -271,7 +272,7 @@ describe('announcement channels', () => {
           body: { policy: 'moderators' },
         })
       ).status,
-    ).toBe(400);
+    ).toBe(200);
     await set(owner, 'everyone');
     expect((await send(ravi)).status).toBe(200);
   });

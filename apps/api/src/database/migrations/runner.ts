@@ -57,6 +57,7 @@ import { streaksMigration } from './103-streaks.js';
 import { workHubMigration } from './096-work-hub.js';
 import { workspaceAdminsMigration } from './100-workspace-admins.js';
 import { storageQuotasMigration } from './101-storage-quotas.js';
+import { groupChatsMigration } from './104-group-chats.js';
 import { peopleSearchMigration } from './103-people-search.js';
 
 export interface Migration {
@@ -127,6 +128,7 @@ export const MIGRATIONS: Migration[] = [
   notificationTonesMigration,
   peopleSearchMigration,
   streaksMigration,
+  groupChatsMigration,
 ];
 
 /**

@@ -402,7 +402,9 @@ function SystemEvent({ message: m, animate }: { message: LocalMessage; animate: 
           ? 'timer-outline'
           : m.metadata?.sharedTheme
             ? 'color-palette-outline'
-            : 'information-circle-outline';
+            : m.metadata?.group
+              ? 'people-outline'
+              : 'information-circle-outline';
   const label = systemText(m.text, m.metadata);
   const minutesCallId =
     mins && !mins.deleted ? mins.callId : call?.status === 'ended' ? call.callId : undefined;

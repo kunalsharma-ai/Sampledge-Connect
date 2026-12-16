@@ -256,6 +256,7 @@ export class TenantDb {
       scan_saved: c('scan_saved'),
       call_log_state: c('call_log_state'),
       message_receipts: c('message_receipts'),
+      receipt_marks: c('receipt_marks'),
       devices: c('devices'),
       sync_checkpoints: c('sync_checkpoints'),
       audit_logs: c('audit_logs'),

@@ -237,6 +237,9 @@ export interface PostMediaMeta extends StatusMediaMeta {
   width?: number;
   height?: number;
 }
+/** Group chats (docs/groups.md): icon, permissions, admins, invite links, Message info. */
+const GROUP_PATH =
+  /^\/v1\/(conversations\/[\w-]+\/(icon|group-settings|invite|members\/[\w-]+\/role)|group-invites\/[\w-]+(\/join)?|messages\/[\w-]+\/seen)$/;
 const WORKSPACE_ADMIN_PATH =
   /^\/v1\/(workspace\/access|admin\/super-admins|admin\/integration-hub|admin\/groups|admin\/calendar\/keys|me\/integrations)(\/|$|\?)/;
 
@@ -302,6 +305,8 @@ export interface ApiTransport {
     localUri: string,
   ): Promise<string>;
   workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Group chats: icon, permissions, admins, invite links, Message info (docs/groups.md). */
+  groups<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Manage storage and Administration → Storage (docs/storage-quotas.md). */
   storage<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Makes a server path (like an export link) absolute for this server. */
@@ -799,6 +804,11 @@ export class HttpTransport implements ApiTransport {
       return o;
     };
     return this.request<T>(method, path, body).then((r) => abs(r) as T);
+  }
+
+  groups<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!GROUP_PATH.test(path)) throw new Error(`Not a group path: ${path}`);
+    return this.request<T>(method, path, body);
   }
 
   /** Super admins, integration hub, groups and My integrations (docs/workspace-admins.md). */
@@ -2233,6 +2243,7 @@ export class NoServerTransport implements ApiTransport {
   chatSpaces = async <T>(): Promise<T> => this.fail();
   games = async <T>(): Promise<T> => this.fail();
   workspaceAdmin = async <T>(): Promise<T> => this.fail();
+  groups = async <T>(): Promise<T> => this.fail();
   storage = async <T>(): Promise<T> => this.fail();
   absoluteUrl = (path: string) => path;
   uploadStatusMedia = async (): Promise<string> => this.fail();

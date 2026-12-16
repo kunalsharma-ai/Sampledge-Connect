@@ -56,6 +56,7 @@ import { LanguageController } from './directory/language.controller.js';
 import { ConversationsService } from './conversations/conversations.service.js';
 import {
   ConversationsController,
+  GroupInvitesController,
   MessagesController,
 } from './conversations/conversations.controller.js';
 import { MessagesService } from './messages/messages.service.js';
@@ -128,6 +129,7 @@ import { FilesController, FilesService } from './files/files.controller.js';
 import { AnalyticsController, AnalyticsService } from './analytics/analytics.controller.js';
 import { ChatThemesController, ChatThemesService } from './chat-themes/chat-themes.controller.js';
 import { ChatSettingsService } from './messages/chat-settings.service.js';
+import { GroupsService } from './conversations/groups.service.js';
 import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
@@ -299,6 +301,7 @@ export class AppModule {
         ScanController,
         ScanPublicController,
         ConversationsController,
+        GroupInvitesController,
         MessagesController,
         RecentlyDeletedController,
         MessageEditingController,
@@ -424,6 +427,7 @@ export class AppModule {
         AnalyticsService,
         ChatThemesService,
         ChatSettingsService,
+        GroupsService,
         GamesService,
         GamesHubService,
         StreaksService,

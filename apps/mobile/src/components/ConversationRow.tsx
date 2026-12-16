@@ -8,7 +8,8 @@ import type { LocalConversation } from '../db/store';
 import { conversationTitle } from '../state/hooks';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
-import { Avatar, PersonAvatar } from './Avatar';
+import { PersonAvatar } from './Avatar';
+import { GroupIconView } from './GroupIcon';
 import { PersonalSpaceAvatar, Pill } from './ChatSpaces';
 import { useProfilePreview } from './ProfilePreviewSheet';
 import { alpha } from '../theme/themes';
@@ -114,7 +115,7 @@ export function ConversationRow({
           <PersonAvatar userId={c.memberIds.find((m) => m !== selfId) ?? selfId} name={title} />
         </Pressable>
       ) : (
-        <Avatar name={title} channel={isChannel} />
+        <GroupIconView icon={c.group?.icon} name={title} kind={c.kind} />
       )}
       <View style={styles.body}>
         <View style={styles.line}>
