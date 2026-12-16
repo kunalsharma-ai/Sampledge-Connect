@@ -68,6 +68,12 @@ const POLICIES = {
   post_engage: { points: 300, duration: 600 },
   /** Link previews in chat: pages fetched for someone (cached ones are free). */
   link_preview: { points: 60, duration: 60 },
+  /** Games hub: moves and room actions per user (a fast game sends a few a second). */
+  game_action: { points: 120, duration: 10 },
+  /** Games hub: new rooms, solo games and invites per user per minute. */
+  game_create: { points: 30, duration: 60 },
+  /** Sketch and guess: stroke batches from the drawer. */
+  game_draw: { points: 60, duration: 10 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 

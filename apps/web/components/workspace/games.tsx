@@ -702,7 +702,7 @@ function scoreOf(g: GameView): number[] | null {
 
 // ---------------------------------------------------------------- boards
 
-function GameBoard({
+export function GameBoard({
   g,
   me,
   seat,

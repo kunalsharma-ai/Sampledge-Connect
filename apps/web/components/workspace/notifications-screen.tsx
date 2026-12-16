@@ -26,6 +26,8 @@ import {
   UserCheck,
   UserPlus,
   UserRoundPlus,
+  Gamepad2,
+  Trophy,
 } from 'lucide-react';
 import {
   isActiveNotification,
@@ -93,6 +95,15 @@ export const NOTIFICATION_KIND: Record<
   post_mention: { icon: AtSign, verb: 'mentioned you in a post' },
   post_published: { icon: CalendarCheck, verb: 'Your scheduled post is live' },
   post_failed: { icon: CircleAlert, verb: 'Your scheduled post couldn’t be posted' },
+  // Games hub (docs/games-hub.md): no conversation; they open the game room.
+  game_invite: { icon: Gamepad2, verb: 'invited you to a game' },
+  game_joined: { icon: Gamepad2, verb: 'joined your game' },
+  game_declined: { icon: Gamepad2, verb: 'can’t play right now' },
+  game_start: { icon: Gamepad2, verb: 'started the game' },
+  game_turn: { icon: Gamepad2, verb: 'made a move. It’s your turn' },
+  game_result: { icon: Trophy, verb: 'finished a game with you' },
+  game_daily: { icon: Gamepad2, verb: 'has new daily challenges for you' },
+  game_achievement: { icon: Trophy, verb: 'gave you a new badge' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */
@@ -310,7 +321,7 @@ export function NotificationsScreen({
                               </span>
                               {n.doneAt ? (
                                 <span className="inline-flex items-center gap-0.5 rounded-full bg-success/12 px-1.5 text-meta text-success">
-                                  <DoneIcon className="size-3" /> Done
+                                  <DoneIcon className="size-3" /> {n.doneLabel ?? 'Done'}
                                 </span>
                               ) : !n.readAt ? (
                                 <span

@@ -32,6 +32,11 @@ export function PushOpenHandler() {
             router.push({ pathname: '/birthday/[id]', params: { id: data.userId } });
           return;
         }
+        // Games hub: invites, turns and results open the game room (docs/games-hub.md).
+        if (data.type === 'game' && typeof data.roomId === 'string') {
+          router.push({ pathname: '/games/room/[id]', params: { id: data.roomId } });
+          return;
+        }
         const conversationId = typeof data.conversationId === 'string' ? data.conversationId : null;
         if (!conversationId) return;
         // A ringing call: show the incoming call sheet if it is still ringing for you.

@@ -161,6 +161,12 @@ export default function More() {
               onPress={() => router.push('/celebrations')}
               divider
             />
+            <Row
+              icon="game-controller-outline"
+              title="Games: daily challenges, play with colleagues and friends"
+              onPress={() => router.push('/games')}
+              divider
+            />
           </Glass>
         ) : null}
 

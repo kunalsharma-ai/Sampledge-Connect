@@ -795,7 +795,12 @@ export class HttpTransport implements ApiTransport {
 
   /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/(conversations\/[^/]+\/games|messages\/[^/]+\/game)$/.test(path))
+    // Games in chats, and the Games hub (docs/games-hub.md).
+    if (
+      !/^\/v1\/(conversations\/[^/]+\/games|messages\/[^/]+\/game|games(\/[^?]*)?(\?.*)?)$/.test(
+        path,
+      )
+    )
       throw new Error(`Not a games path: ${path}`);
     return this.request<T>(method, path, body);
   }

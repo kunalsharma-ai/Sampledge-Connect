@@ -36,6 +36,8 @@ import type {
   NetworkChangedEvent,
   PlatformChangedEvent,
   ComplianceChangedEvent,
+  RoomView,
+  Stroke,
 } from '@sampledge/contracts';
 import type {
   NotificationPrefs,
@@ -166,6 +168,14 @@ export type ChangeEvent =
   | { type: 'compliance'; area: ComplianceChangedEvent['area'] }
   /** Birthdays, wishes, achievements or celebration settings changed (docs/celebrations.md). */
   | { type: 'celebration'; scope: CelebrationChangedEvent['scope']; userId?: string }
+  /** A game room you're in changed (docs/games-hub.md). */
+  | { type: 'gameRoom'; room: RoomView }
+  /** Sketch and guess: new strokes for a room you're in. */
+  | { type: 'gameDraw'; roomId: string; round: number; strokes: Stroke[]; clear?: boolean }
+  /** Your games (scores, saved puzzles, prefs) or the workspace's game settings changed. */
+  | { type: 'games'; scope: 'me' | 'settings' }
+  /** A notification is no longer active (an invite was accepted, declined or the game ended). */
+  | { type: 'notificationDone'; messageId: string; doneLabel: string }
   | { type: 'reconnected' }
   | { type: 'action'; key: string; ok: boolean; result?: unknown; error?: ApiError };
 
@@ -382,6 +392,10 @@ export class HttpSocketTransport implements Transport {
     s.on('network:changed', (e) => this.handlers?.onNetwork?.(e));
     s.on('moderation:changed', (e) => this.handlers?.onChange?.({ type: 'moderation', ...e }));
     s.on('platform:changed', (e) => this.handlers?.onChange?.({ type: 'platform', ...e }));
+    s.on('game-room:updated', (room) => this.handlers?.onChange?.({ type: 'gameRoom', room }));
+    s.on('game-room:draw', (e) => this.handlers?.onChange?.({ type: 'gameDraw', ...e }));
+    s.on('games:changed', (e) => this.handlers?.onChange?.({ type: 'games', scope: e.scope }));
+    s.on('notification:done', (e) => this.handlers?.onChange?.({ type: 'notificationDone', ...e }));
     s.on('entitlements:changed', (e) =>
       this.handlers?.onChange?.({ type: 'entitlements', reason: e.reason }),
     );

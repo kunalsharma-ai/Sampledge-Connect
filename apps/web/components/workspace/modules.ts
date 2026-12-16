@@ -40,6 +40,7 @@ import {
   KeyRound,
   Link2,
   type LucideIcon,
+  Gamepad2,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -307,6 +308,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true, hidden: true },
   { id: 'files', label: 'Files', icon: FolderOpen, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
+  // Games hub (docs/games-hub.md): on the Social side of the menu.
+  { id: 'games', label: 'Games', icon: Gamepad2, built: true },
   { id: 'insights', label: 'Insights', tabLabel: 'Your insights', icon: TrendingUp, built: true },
   {
     id: 'ai',
@@ -375,6 +378,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
+  { id: 'games', label: 'Games', icon: Gamepad2, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
   {
     id: 'content',
@@ -453,6 +457,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'storage',
       'profile',
       'scan-profile',
+      'games',
     ].includes(id)
   )
     return 'current';
@@ -487,7 +492,7 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'celebrations',
   'insights',
   'communities',
-  // The Games hub (its own thread) shows here once its menu entry exists.
+  // The Games hub (docs/games-hub.md).
   'games',
   'people',
   'files',

@@ -64,6 +64,20 @@ export const NOTIFICATION_KINDS = [
   // (`actorId` is you, `messageId` the list entry).
   'invite_joined',
   'prospect_reminder',
+  // Games hub (docs/games-hub.md). No conversation: `messageId` is the game room (or the
+  // achievement / daily challenge). game_invite: you were invited; game_joined / game_declined:
+  // someone answered your invite; game_start: the game began; game_turn: your move in a game
+  // that waits for you; game_result: it finished; game_daily: today's challenges are ready;
+  // game_achievement: you earned a badge. When the thing is dealt with (accepted, declined,
+  // played, finished) the notification is marked done and leaves the active list.
+  'game_invite',
+  'game_joined',
+  'game_declined',
+  'game_start',
+  'game_turn',
+  'game_result',
+  'game_daily',
+  'game_achievement',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -91,6 +105,8 @@ export const NotificationSchema = z.object({
   approvalId: ServerIdSchema.nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
+  /** Why it is done, shown as a chip (a game invite: Accepted, Declined, Game over). */
+  doneLabel: z.string().nullable().optional(),
   createdAt: z.string().datetime(),
   readAt: z.string().datetime().nullable(),
   /**
@@ -115,6 +131,8 @@ const ACTION_KINDS: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   'request',
   'follow_request',
   'birthday_today',
+  // Stays active until you accept or decline (or the room closes).
+  'game_invite',
 ]);
 export function notificationLifecycle(kind: NotificationKind | string): NotificationLifecycle {
   return ACTION_KINDS.has(kind as NotificationKind) ? 'action' : 'info';

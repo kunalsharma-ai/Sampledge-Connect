@@ -1,3 +1,4 @@
+import type { RoomRecord } from '@sampledge/contracts';
 import type { SupportRoute, SupportSide, SupportStatus, SupportTopic } from '@sampledge/contracts';
 import type { GameRecord } from '@sampledge/contracts';
 import type {
@@ -602,6 +603,86 @@ export interface NotificationDoc extends TenantOwned {
   readAt: Date | null;
   /** Dealt with (acted on or dismissed): leaves the active list, stays in history. */
   doneAt?: Date | null;
+  /** Why it's done, shown as a chip (game invites: Accepted, Declined, Game over). */
+  doneLabel?: string | null;
+}
+
+// ---- Games hub (docs/games-hub.md) ----
+
+export interface GameRoomDoc extends TenantOwned, RoomRecord {
+  clientId: string;
+  /** When it ended (rooms are removed 30 days later). */
+  endedDate: Date | null;
+  /** Everyone invited or in the room (for "my rooms" lookups). */
+  memberIds: string[];
+  /** Public lobby rooms people can browse. */
+  open: boolean;
+}
+export interface GameSoloDoc extends TenantOwned {
+  userId: string;
+  clientId: string;
+  game: string;
+  rules: string;
+  mode: 'solo' | 'computer';
+  difficulty: import('@sampledge/contracts').Difficulty;
+  seed: number;
+  daily: string | null;
+  status: 'playing' | 'finished' | 'abandoned';
+  log: unknown[];
+  elapsedMs: number;
+  summary: string;
+  result: {
+    done: boolean;
+    won: boolean;
+    score: number;
+    summary: string;
+    points: number;
+    rank: number | null;
+  } | null;
+  startedAt: Date;
+  updatedAt: Date;
+}
+/** One finished game for one person: the only thing leaderboards read. */
+export interface GameScoreDoc extends TenantOwned {
+  userId: string;
+  game: string;
+  mode: import('@sampledge/contracts').HubMode | 'daily';
+  difficulty: import('@sampledge/contracts').Difficulty | null;
+  score: number;
+  won: boolean;
+  draw: boolean;
+  points: number;
+  /** Team name in team games. */
+  team: string | null;
+  daily: string | null;
+  with: string[];
+  sourceId: string;
+  summary: string;
+  perfect: boolean;
+  /** Excluded from leaderboards (the person turned them off). */
+  hidden: boolean;
+  at: Date;
+}
+export interface GameAchievementDoc extends TenantOwned {
+  userId: string;
+  achievementId: string;
+  at: Date;
+}
+export interface GamePrefsDoc extends TenantOwned {
+  userId: string;
+  prefs: import('@sampledge/contracts').GamePrefs;
+  updatedAt: Date;
+}
+export interface GameReportDoc extends TenantOwned {
+  roomId: string;
+  game: string;
+  reporterId: string;
+  userId: string | null;
+  reason: string;
+  details: string | null;
+  status: 'open' | 'dismissed' | 'closed';
+  createdAt: Date;
+  handledBy: string | null;
 }
 
 export interface CallParticipantDoc {
@@ -697,6 +778,8 @@ export interface TenantSettingsDoc extends TenantOwned {
   sessionPolicy?: import('@sampledge/contracts').SessionPolicy;
   /** SampConnect Network policy for this organization's members (absent = defaults). */
   networkPolicy?: import('@sampledge/contracts').NetworkPolicy;
+  /** Games hub rules (Workspace admin → Games). Absent: defaults. */
+  games?: import('@sampledge/contracts').GamesSettings;
   /** Minutes and chat export (Administration › Minutes and export). Absent: defaults. */
   minutes?: MinutesSettings;
   /** Call backgrounds: organization default and whether the logo background is required. */
@@ -1552,6 +1635,12 @@ export interface TenantCollections {
   audit_logs: AuditLogDoc;
   attachments: AttachmentDoc;
   notifications: NotificationDoc;
+  game_rooms: GameRoomDoc;
+  game_solo: GameSoloDoc;
+  game_scores: GameScoreDoc;
+  game_achievements: GameAchievementDoc;
+  game_prefs: GamePrefsDoc;
+  game_reports: GameReportDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;
   meetings: MeetingDoc;

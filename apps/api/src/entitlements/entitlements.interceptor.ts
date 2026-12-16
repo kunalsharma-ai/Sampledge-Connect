@@ -51,6 +51,8 @@ export const ROUTE_RULES: RouteRule[] = [
   P('PUT', '/v1/conversations/:id/reactions/:emoji', 'messaging.reactions'),
   P('POST', '/v1/conversations/:id/polls', 'messaging.polls'),
   P('POST', '/v1/conversations/:id/games', 'messaging.games'),
+  P('POST', '/v1/games/solo', 'games.hub'),
+  P('POST', '/v1/games/rooms', 'games.rooms'),
   P('POST', '/v1/conversations/:id/scheduled-messages', 'messaging.scheduled'),
   P('PUT', '/v1/conversations/:id/pin', 'messaging.pins_stars'),
   P('PUT', '/v1/messages/:id/bookmark', 'messaging.pins_stars'),

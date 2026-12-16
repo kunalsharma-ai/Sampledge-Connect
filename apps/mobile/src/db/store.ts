@@ -2384,6 +2384,12 @@ const fromNotificationRow = (r: NotificationRow): LocalNotification => ({
 });
 
 async function insertNotification(tx: SqlExecutor, n: ServerNotification): Promise<number> {
+  // Games hub: one notification per room; a newer one replaces the older (docs/games-hub.md).
+  if (n.kind.startsWith('game_'))
+    await tx.run(
+      `DELETE FROM notifications WHERE message_id = ? AND kind LIKE 'game_%' AND notification_id != ?`,
+      [n.messageId, n.notificationId],
+    );
   return (
     await tx.run(
       `INSERT OR IGNORE INTO notifications (notification_id, kind, conversation_id, message_id, actor_id, actor_name, actor_avatar_url, post_id, preview, created_at, read_at, done_at)

@@ -40,6 +40,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'celebrations',
       'insights',
       'communities',
+      'games',
       'people',
       'files',
     ]);

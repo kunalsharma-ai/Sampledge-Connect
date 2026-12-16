@@ -69,8 +69,8 @@ export const NOTIFICATION_CATEGORY_IDS = [
   'work',
   'celebrations',
   'reminders',
-  'games',
   'online',
+  'games',
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORY_IDS)[number];
 export const NotificationCategorySchema = z.enum(NOTIFICATION_CATEGORY_IDS);
@@ -174,18 +174,18 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     tone: 'tone-bell',
   },
   {
-    id: 'games',
-    name: 'Games',
-    description: 'Game invites, your move, and results of games in your chats.',
-    tone: 'tone-chirp',
-  },
-  {
     id: 'online',
     name: 'Online now alerts',
     description:
       'A pop-up when a colleague or friend comes online, so you can chat while they’re around.',
     tone: 'tone-sparkle',
     pushOffByDefault: true,
+  },
+  {
+    id: 'games',
+    name: 'Games',
+    description: 'Game invites, your turn, results, daily challenges and badges.',
+    tone: 'tone-chime',
   },
 ];
 
@@ -355,6 +355,14 @@ const KIND_CATEGORY: Partial<
   birthday_wish: 'celebrations',
   achievement: 'celebrations',
   reminder: 'reminders',
+  game_invite: 'games',
+  game_joined: 'games',
+  game_declined: 'games',
+  game_start: 'games',
+  game_turn: 'games',
+  game_result: 'games',
+  game_daily: 'games',
+  game_achievement: 'games',
 };
 
 const TYPE_CATEGORY: Record<string, NotificationCategory> = {

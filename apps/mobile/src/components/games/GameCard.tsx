@@ -325,7 +325,7 @@ export function GameCard({
 
 // ---------------------------------------------------------------- boards
 
-type BoardProps = {
+export type BoardProps = {
   g: GameView;
   seat: number;
   canPlay: boolean;
@@ -334,7 +334,7 @@ type BoardProps = {
   self: string;
 };
 
-function Board(p: BoardProps) {
+export function Board(p: BoardProps) {
   switch (p.g.kind) {
     case 'tictactoe':
       return <TicTacToe {...p} />;
