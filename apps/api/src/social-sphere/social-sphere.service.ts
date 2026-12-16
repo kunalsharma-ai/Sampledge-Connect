@@ -28,6 +28,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import type { SocialHighlightDoc, SocialSphereDoc } from '../database/documents.js';
 import { TenantDb, newId, type ScopedDb } from '../database/tenant-db.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 
 /** A person as SocialSphere sees them: their home account and their Network identity. */
 interface Owner {
@@ -51,7 +52,13 @@ export class SocialSphereService {
     private readonly db: TenantDb,
     private readonly network: NetworkTenant,
     private readonly attachments: AttachmentsService,
+    private readonly realtime: RealtimePublisher,
   ) {}
+
+  /** Your other devices reload your profile (full sync rule). */
+  private touched(ctx: TenantContext) {
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'directory:updated', { userId: ctx.userId });
+  }
 
   // ─── who is who ─────────────────────────────────────────────────────────────
 
@@ -82,8 +89,10 @@ export class SocialSphereService {
   }
 
   /** Viewer → owner: self, connection (colleagues count), blocked either way. */
-  private async relation(ctx: TenantContext, me: Owner, them: Owner) {
+  private async relation(ctx: TenantContext, me: Owner, them: Owner, preview = false) {
     const self = me.userId === them.userId;
+    // "Preview as visitor": you, seen as someone with no tie to you.
+    if (self && preview) return { self: false, connection: false, blocked: false };
     if (self) return { self, connection: true, blocked: false };
     const net = await this.network.scoped();
     let blocked = false;
@@ -121,14 +130,14 @@ export class SocialSphereService {
 
   // ─── summary ────────────────────────────────────────────────────────────────
 
-  async summary(ctx: TenantContext, userId: string): Promise<SocialSphere> {
+  async summary(ctx: TenantContext, userId: string, preview = false): Promise<SocialSphere> {
     const id = userId === 'me' ? ctx.userId : userId;
     await this.assertPerson(ctx, id);
     const [me, them] = await Promise.all([
       this.ownerOf(ctx.tenantId, ctx.userId),
       this.ownerOf(ctx.tenantId, id),
     ]);
-    const rel = await this.relation(ctx, me, them);
+    const rel = await this.relation(ctx, me, them, preview);
     if (rel.blocked) throw notFound('Person');
     const empty: SocialSphere = {
       userId: id,
@@ -167,7 +176,7 @@ export class SocialSphereService {
       } as never),
     ]);
     let mutualIds: string[] = [];
-    if (!rel.self && me.netId && can('connections')) {
+    if (!rel.self && me.userId !== them.userId && me.netId && can('connections')) {
       const mine = new Set(await this.friendIds(net, me.netId));
       mutualIds = friendIds.filter((f) => mine.has(f));
     }
@@ -497,7 +506,12 @@ export class SocialSphereService {
 
   // ─── activity ───────────────────────────────────────────────────────────────
 
-  async activity(ctx: TenantContext, userId: string, input: unknown): Promise<SocialActivityPage> {
+  async activity(
+    ctx: TenantContext,
+    userId: string,
+    input: unknown,
+    preview = false,
+  ): Promise<SocialActivityPage> {
     const q = parse(SocialActivityQuerySchema, input);
     const id = userId === 'me' ? ctx.userId : userId;
     await this.assertPerson(ctx, id);
@@ -505,7 +519,7 @@ export class SocialSphereService {
       this.ownerOf(ctx.tenantId, ctx.userId),
       this.ownerOf(ctx.tenantId, id),
     ]);
-    const rel = await this.relation(ctx, me, them);
+    const rel = await this.relation(ctx, me, them, preview);
     if (rel.blocked) throw notFound('Person');
     const net = await this.network.scoped();
     const doc = them.netId ? await this.prefsDoc(net, them.netId) : null;
@@ -744,6 +758,7 @@ export class SocialSphereService {
     if (req.hobbies) set.hobbies = req.hobbies;
     if (req.topics) set.topics = req.topics;
     await this.upsert(net, netId, set);
+    this.touched(ctx);
     return this.summary(ctx, 'me');
   }
 
@@ -795,6 +810,7 @@ export class SocialSphereService {
     await net.social_highlights.insertOne(doc);
     const cur = await this.prefsDoc(net, netId);
     await this.upsert(net, netId, { highlightOrder: [doc._id, ...(cur?.highlightOrder ?? [])] });
+    this.touched(ctx);
     return this.oneHighlight(net, doc);
   }
 
@@ -825,6 +841,7 @@ export class SocialSphereService {
       );
     }
     const doc = await net.social_highlights.findOne({ _id: id });
+    this.touched(ctx);
     return this.oneHighlight(net, doc!);
   }
 
@@ -843,6 +860,7 @@ export class SocialSphereService {
       await this.upsert(net, netId, {
         highlightOrder: prefs.highlightOrder.filter((x) => x !== id),
       });
+    this.touched(ctx);
     return { ok: true };
   }
 
@@ -855,6 +873,7 @@ export class SocialSphereService {
       ).map((h) => h._id),
     );
     await this.upsert(net, netId, { highlightOrder: ids.filter((x) => own.has(x)) });
+    this.touched(ctx);
     return this.summary(ctx, 'me');
   }
 

@@ -233,4 +233,15 @@ describe('SocialSphere', () => {
     });
     expect(dup.status).toBe(400);
   });
+  it('previews your SocialSphere as a visitor sees it', async () => {
+    const pv = await api<SocialSphere>(h, 'GET', '/v1/profiles/me/social?preview=1', {
+      token: ownerNet.accessToken,
+    });
+    expect(pv.body.isSelf).toBe(false);
+    expect(pv.body.privacy).toBeNull();
+    expect(pv.body.hidden).toEqual(expect.arrayContaining(['activity', 'interests', 'stats']));
+    expect(pv.body.mutual.count).toBe(0);
+    expect(pv.body.highlights.every((x) => x.audience === 'everyone')).toBe(true);
+    expect((await activity(ownerNet, 'me', '?preview=1')).status).toBe(403);
+  });
 });

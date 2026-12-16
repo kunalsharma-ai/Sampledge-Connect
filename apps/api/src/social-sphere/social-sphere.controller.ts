@@ -25,13 +25,14 @@ export class SocialSphereController {
   constructor(private readonly social: SocialSphereService) {}
 
   @Get('profiles/:id/social')
-  summary(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.social.summary(ctx, id);
+  summary(@Ctx() ctx: TenantContext, @Param('id') id: string, @Query('preview') preview?: string) {
+    return this.social.summary(ctx, id, preview === '1');
   }
 
   @Get('profiles/:id/social/activity')
   activity(@Ctx() ctx: TenantContext, @Param('id') id: string, @Query() q: Record<string, string>) {
-    return this.social.activity(ctx, id, q);
+    const { preview, ...rest } = q;
+    return this.social.activity(ctx, id, rest, preview === '1');
   }
 
   @Patch('me/social')

@@ -270,7 +270,7 @@ export interface ApiTransport {
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
-  /** CareerSpace calls (endorsements, uploads, AI writer). */
+  /** CareerSpace + SocialSphere calls (endorsements, uploads, AI writer, social side). */
   identity<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   identityPutFile(path: string, localUri: string, contentType: string): Promise<string>;
   /** Someone's card as a vCard (text), for Save contact. */
@@ -1110,7 +1110,7 @@ export class HttpTransport implements ApiTransport {
    */
   identity<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (
-      !/^\/v1\/(me\/endorsements\/|me\/profile\/uploads$|uploads\/[a-f0-9]{24}\/complete$|ai\/profile-writer$|ai\/status$|me\/mode-(photo|banner)\/)/.test(
+      !/^\/v1\/(me\/endorsements\/|me\/profile\/uploads$|uploads\/[a-f0-9]{24}\/complete$|ai\/profile-writer$|ai\/status$|me\/mode-(photo|banner)\/|me\/social(\/highlights(\/order|\/[a-f0-9]{24})?)?$|profiles\/[\w-]+\/social(\/activity)?(\?[\w=.&:%-]*)?$|network\/posts\/uploads(\/[a-f0-9]{24}\/complete)?$)/.test(
         path,
       )
     )
@@ -1121,7 +1121,7 @@ export class HttpTransport implements ApiTransport {
   /** Raw bytes of a picked file: a mode photo (answers your profile) or an upload ticket's file. */
   async identityPutFile(path: string, localUri: string, contentType: string): Promise<string> {
     if (
-      !/^\/v1\/(me\/mode-(photo|banner)\/(career|social)(\?[\w=.&]*)?|uploads\/[a-f0-9]{24}\/content)$/.test(
+      !/^\/v1\/(me\/mode-(photo|banner)\/(career|social)(\?[\w=.&]*)?|(network\/posts\/)?uploads\/[a-f0-9]{24}\/content)$/.test(
         path,
       )
     )
