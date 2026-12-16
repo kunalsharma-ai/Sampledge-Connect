@@ -58,6 +58,7 @@ const PUBLIC = new Set([
   'GET /v1/connectors/webhooks/:key', // WeChat URL verification (signed query)
   'GET /v1/files/:tenantId/:id', // signed, expiring URL
   'GET /v1/file-bundles/:tenantId', // ZIP of several files: signed, expiring URL (HMAC over ids)
+  'GET /v1/storage-exports/:token', // export ZIP: random single-job token, expires (docs/storage-quotas.md)
   'GET /v1/avatars/:tenantId/:key', // profile photo, 128-bit random key per photo
   'GET /v1/call-backgrounds/:tenantId/:key', // call background image, 128-bit random key
   'GET /v1/chat-theme-images/:tenantId/:key', // chat theme picture, unguessable random key
