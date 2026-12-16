@@ -478,6 +478,7 @@ export function TasksScreen({
               size="sm"
               onClick={() => setCompose({ boardId: board?.boardId ?? null })}
               data-testid="hub-new-task"
+              aria-label="New task"
             >
               <Plus /> <span className="hidden sm:inline">New task</span>
             </Button>
@@ -560,7 +561,7 @@ export function TasksScreen({
                 className={cn(
                   'flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-label font-medium transition-colors',
                   on
-                    ? 'bg-accent-soft text-accent'
+                    ? 'bg-accent-soft text-text [&>svg]:text-accent'
                     : 'text-text-muted hover:bg-surface-raised hover:text-text',
                 )}
               >
@@ -597,7 +598,7 @@ export function TasksScreen({
                     className={cn(
                       'flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-label transition-colors',
                       on
-                        ? 'bg-accent-soft font-semibold text-accent'
+                        ? 'bg-accent-soft font-semibold text-text'
                         : 'text-text-muted hover:bg-surface-raised hover:text-text',
                     )}
                   >

@@ -177,7 +177,7 @@ export function NotificationsScreen({
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
-      <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6">
+      <header className="sc-screen-header flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b py-2 border-border px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
           <span className="relative flex">
             <span aria-hidden className="sc-pulse-ring" />
@@ -205,7 +205,7 @@ export function NotificationsScreen({
                 onClick={() => setFilter(f)}
                 data-testid={`notif-filter-${f}`}
                 className={cn(
-                  'rounded-sm px-3 py-1 text-meta transition-colors',
+                  'whitespace-nowrap rounded-sm px-3 py-1 text-meta transition-colors',
                   filter === f ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
                 )}
               >
