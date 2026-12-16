@@ -55,6 +55,13 @@ function BusinessHome() {
               onPress={() => router.push('/business/broadcasts')}
             />
           ) : null}
+          {me.modules.includes('campaigns') ? (
+            <IconButton
+              icon="flag-outline"
+              label="Campaigns"
+              onPress={() => router.push('/business/campaigns')}
+            />
+          ) : null}
           {me.modules.includes('automation') ? (
             <IconButton
               icon="git-branch-outline"

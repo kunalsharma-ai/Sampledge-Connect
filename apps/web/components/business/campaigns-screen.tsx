@@ -315,7 +315,7 @@ function GoalBar({ c }: { c: Campaign }) {
 }
 
 function Channels({ list }: { list: BroadcastChannel[] }) {
-  if (!list.length) return <span className="text-meta text-text-subtle">No channels yet</span>;
+  if (!list.length) return <span className="text-meta text-text-subtle">No messages</span>;
   return (
     <span className="flex items-center gap-1.5">
       {list.map((ch) => {
@@ -1381,7 +1381,19 @@ function CompareView({ api, tick }: { api: CampaignsApi; tick: number }) {
   }, [api, tick]);
   const [picked, setPicked] = React.useState<string[]>([]);
   React.useEffect(() => {
-    if (data && !picked.length) setPicked(data.slice(0, 3).map((c) => c.id));
+    if (data && !picked.length)
+      setPicked(
+        [...data]
+          .sort(
+            (a, b) =>
+              b.results.sent +
+              b.results.visits +
+              b.results.scans -
+              (a.results.sent + a.results.visits + a.results.scans),
+          )
+          .slice(0, 3)
+          .map((c) => c.id),
+      );
   }, [data, picked.length]);
   if (!data)
     return error ? (
