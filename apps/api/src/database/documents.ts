@@ -587,6 +587,9 @@ export interface NotificationDoc extends TenantOwned {
   statusId?: string | null;
   /** Post notifications: the post the reaction, comment or repost is on. */
   postId?: string | null;
+  /** Tasks & Approvals hub notifications: the item to open. */
+  taskId?: string | null;
+  approvalId?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;

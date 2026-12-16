@@ -8,6 +8,8 @@ import {
   type Call,
   type CallRingingEvent,
   type Approval,
+  type Board,
+  type WorkComment,
   type Task,
   type Meeting,
   type MeetingReminderEvent,
@@ -165,7 +167,12 @@ export type ChangeEvent =
   | { type: 'reconnected' }
   | { type: 'action'; key: string; ok: boolean; result?: unknown; error?: ApiError };
 
-export type WorkEvent = { type: 'task'; task: Task } | { type: 'approval'; approval: Approval };
+export type WorkEvent =
+  | { type: 'task'; task: Task }
+  | { type: 'approval'; approval: Approval }
+  | { type: 'board'; board: Board }
+  | { type: 'board_removed'; boardId: string }
+  | { type: 'comment'; comment: WorkComment };
 
 export type MeetingEvent =
   { type: 'upsert'; meeting: Meeting } | { type: 'reminder'; reminder: MeetingReminderEvent };
@@ -365,6 +372,11 @@ export class HttpSocketTransport implements Transport {
     s.on('scheduled:updated', (x) => this.handlers?.onScheduled?.(x));
     s.on('task:upsert', (task) => this.handlers?.onWork?.({ type: 'task', task }));
     s.on('approval:upsert', (approval) => this.handlers?.onWork?.({ type: 'approval', approval }));
+    s.on('board:upsert', (board) => this.handlers?.onWork?.({ type: 'board', board }));
+    s.on('board:removed', (e) =>
+      this.handlers?.onWork?.({ type: 'board_removed', boardId: e.boardId }),
+    );
+    s.on('work:comment', (comment) => this.handlers?.onWork?.({ type: 'comment', comment }));
     s.on('network:changed', (e) => this.handlers?.onNetwork?.(e));
     s.on('moderation:changed', (e) => this.handlers?.onChange?.({ type: 'moderation', ...e }));
     s.on('platform:changed', (e) => this.handlers?.onChange?.({ type: 'platform', ...e }));

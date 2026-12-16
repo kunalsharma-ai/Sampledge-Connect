@@ -221,8 +221,10 @@ export function NotificationCenter({
             body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
             avatar: actor.avatar,
             target: {
-              type: n.conversationId ? 'message' : 'network',
+              type: n.taskId || n.approvalId ? 'work' : n.conversationId ? 'message' : 'network',
               kind: n.kind,
+              taskId: n.taskId ?? undefined,
+              approvalId: n.approvalId ?? undefined,
               notificationId: n.notificationId,
               conversationId: n.conversationId,
               messageId: n.messageId,
@@ -531,6 +533,8 @@ export function targetUrl(t: PushTarget): string {
   if (str('postId')) q.set('post', str('postId')!);
   if (str('statusId')) q.set('status', str('statusId')!);
   if (str('meetingId')) q.set('meeting', str('meetingId')!);
+  if (str('taskId')) q.set('task', str('taskId')!);
+  if (str('approvalId')) q.set('approval', str('approvalId')!);
   if (t.type === 'network' && str('actorId') && !t.postId && !t.statusId)
     q.set('person', str('actorId')!);
   if (t.type === 'call.missed') q.set('open', 'calls');
@@ -550,6 +554,8 @@ export function targetFromQuery(q: URLSearchParams): PushTarget | null {
     ['post', 'postId'],
     ['status', 'statusId'],
     ['meeting', 'meetingId'],
+    ['task', 'taskId'],
+    ['approval', 'approvalId'],
     ['person', 'actorId'],
     ['n', 'notificationId'],
     ['k', 'kind'],
@@ -564,6 +570,7 @@ export function targetFromQuery(q: URLSearchParams): PushTarget | null {
   else if (t.callId) t.type = 'call';
   else if (t.conversationId) t.type = 'message';
   else if (t.meetingId) t.type = 'meeting';
+  else if (t.taskId || t.approvalId) t.type = 'work';
   else if (t.actorId || t.postId || t.statusId) t.type = 'network';
   return Object.keys(t).length ? t : null;
 }

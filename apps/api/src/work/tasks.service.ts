@@ -1,14 +1,23 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MongoServerError } from 'mongodb';
 import {
+  ACTIVE_TASK_STATUSES,
+  AddWorkAttachmentRequestSchema,
+  BulkUpdateTasksRequestSchema,
   CreateTaskRequestSchema,
+  CreateWorkUploadRequestSchema,
   ListTasksQuerySchema,
+  LogTimeRequestSchema,
   MODULE_CATALOG,
   UpdateTaskRequestSchema,
   tenantCan,
+  type BulkUpdateTasksResponse,
+  type ChecklistItem,
   type Task,
   type TaskKind,
   type TaskPriority,
+  type TaskRecurrence,
+  type WorkAttachment,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -18,9 +27,18 @@ import { MessagesService } from '../messages/messages.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { WorkStore } from '../integrations/collections.js';
-import type { LinkedRecordDoc, TaskDoc, WorkRecordDoc } from '../integrations/docs.js';
+import type {
+  BoardDoc,
+  LinkedRecordDoc,
+  TaskDoc,
+  WorkAttachmentDoc,
+  WorkRecordDoc,
+} from '../integrations/docs.js';
 import { ModuleActionsService } from '../integrations/module-actions.service.js';
 import { WebhooksService } from '../integrations/webhooks.service.js';
+import { AttachmentsService } from '../attachments/attachments.service.js';
+import { BoardsService } from './boards.service.js';
+import { WorkActivityService, type WorkAudience } from './work-activity.service.js';
 
 export const toTask = (t: TaskDoc): Task => ({
   taskId: t._id,
@@ -43,7 +61,70 @@ export const toTask = (t: TaskDoc): Task => ({
   createdAt: t.createdAt.toISOString(),
   updatedAt: t.updatedAt.toISOString(),
   completedAt: t.completedAt?.toISOString() ?? null,
+  boardId: t.boardId ?? null,
+  stackId: t.stackId ?? null,
+  position: t.position ?? 0,
+  labels: t.labels ?? [],
+  watcherIds: t.watcherIds ?? [],
+  startAt: t.startAt?.toISOString() ?? null,
+  checklist: t.checklist ?? [],
+  dependsOn: t.dependsOn ?? [],
+  estimateMinutes: t.estimateMinutes ?? null,
+  timeSpentMinutes: t.timeSpentMinutes ?? 0,
+  progress: t.progress ?? null,
+  recurrence: t.recurrence ?? null,
+  reminderMinutes: t.reminderMinutes ?? null,
+  attachments: (t.attachments ?? []).map((a) => toWorkAttachment(a)),
+  commentCount: t.commentCount ?? 0,
+  archivedAt: t.archivedAt?.toISOString() ?? null,
 });
+
+export const toWorkAttachment = (
+  a: WorkAttachmentDoc,
+  url: string | null = null,
+): WorkAttachment => ({
+  attachmentId: a.attachmentId,
+  fileName: a.fileName,
+  mimeType: a.mimeType,
+  sizeBytes: a.sizeBytes,
+  uploaderId: a.uploaderId,
+  url,
+  addedAt: a.addedAt.toISOString(),
+});
+
+const ACTIVE = new Set<string>(ACTIVE_TASK_STATUSES);
+/** A validated task change (defaults applied). */
+type UpdateTaskRequest = ReturnType<typeof UpdateTaskRequestSchema.parse>;
+
+/** The next date of a repeating task. */
+export function nextOccurrence(d: Date, r: TaskRecurrence): Date {
+  const n = new Date(d);
+  const k = r.interval || 1;
+  switch (r.freq) {
+    case 'daily':
+      n.setUTCDate(n.getUTCDate() + k);
+      break;
+    case 'weekdays': {
+      let left = k;
+      while (left > 0) {
+        n.setUTCDate(n.getUTCDate() + 1);
+        const wd = n.getUTCDay();
+        if (wd !== 0 && wd !== 6) left--;
+      }
+      break;
+    }
+    case 'weekly':
+      n.setUTCDate(n.getUTCDate() + 7 * k);
+      break;
+    case 'monthly':
+      n.setUTCMonth(n.getUTCMonth() + k);
+      break;
+    case 'yearly':
+      n.setUTCFullYear(n.getUTCFullYear() + k);
+      break;
+  }
+  return n;
+}
 
 export const recordOf = (r: LinkedRecordDoc | null): WorkRecordDoc | null =>
   r && r.recordType !== '_channel'
@@ -65,14 +146,23 @@ const KIND_WORD: Record<TaskKind, string> = {
 const STATUS_WORD: Record<TaskDoc['status'], string> = {
   open: 'Open',
   in_progress: 'In progress',
+  review: 'In review',
   blocked: 'Blocked',
   done: 'Done',
   cancelled: 'Cancelled',
+};
+const PRIORITY_WORD: Record<TaskPriority, string> = {
+  low: 'Low',
+  normal: 'Normal',
+  high: 'High',
+  urgent: 'Urgent',
 };
 
 /**
  * Tasks: Connect's own work items, created by hand, from a chat message ("chat-to-task") or by
  * a module event. A task in a conversation posts a live card there; assignees are notified.
+ * The Tasks & Approvals hub adds boards, checklists, watchers, dependencies, time, files,
+ * repeats, reminders, comments and a full activity history (docs/work.md).
  */
 @Injectable()
 export class TasksService {
@@ -87,14 +177,26 @@ export class TasksService {
     private readonly realtime: RealtimePublisher,
     private readonly actions: ModuleActionsService,
     private readonly webhooks: WebhooksService,
+    private readonly boards: BoardsService,
+    private readonly activity: WorkActivityService,
+    private readonly attachments: AttachmentsService,
   ) {}
 
   private isAdmin(ctx: TenantContext) {
     return tenantCan(ctx, 'work.manage');
   }
 
+  private involved(t: TaskDoc, userId: string) {
+    return (
+      t.createdBy === userId ||
+      t.assigneeIds.includes(userId) ||
+      (t.watcherIds ?? []).includes(userId)
+    );
+  }
+
   async canSee(ctx: TenantContext, t: TaskDoc): Promise<boolean> {
-    if (t.createdBy === ctx.userId || t.assigneeIds.includes(ctx.userId)) return true;
+    if (this.involved(t, ctx.userId)) return true;
+    if (t.boardId && (await this.boards.visible(ctx, t.boardId))) return true;
     if (t.conversationId) {
       try {
         await this.conversations.authorize(ctx, t.conversationId, 'conversation.read');
@@ -106,33 +208,122 @@ export class TasksService {
     return this.isAdmin(ctx);
   }
 
+  /** Whether someone else may see the task (for mentions), without their session. */
+  private async userCanSee(tenantId: string, userId: string, t: TaskDoc): Promise<boolean> {
+    if (this.involved(t, userId)) return true;
+    if (t.boardId) {
+      const b = await this.store.for(tenantId).work_boards.findOne({ _id: t.boardId });
+      if (b?.memberIds.includes(userId)) return true;
+    }
+    if (t.conversationId) {
+      const c = await this.db.for(tenantId).conversations.findOne({ _id: t.conversationId });
+      if (c?.kind === 'channel_public') return true;
+      return (await this.conversations.memberIds(tenantId, t.conversationId)).includes(userId);
+    }
+    return false;
+  }
+
+  private async canEdit(ctx: TenantContext, t: TaskDoc): Promise<boolean> {
+    if (t.createdBy === ctx.userId || t.assigneeIds.includes(ctx.userId) || this.isAdmin(ctx))
+      return true;
+    if (t.boardId) {
+      const b = await this.boards.visible(ctx, t.boardId);
+      if (b && this.boards.canEdit(ctx, b)) return true;
+    }
+    return false;
+  }
+
   private async load(ctx: TenantContext, id: string): Promise<TaskDoc> {
     const t = await this.store.for(ctx.tenantId).tasks.findOne({ _id: id });
     if (!t || !(await this.canSee(ctx, t))) throw notFound('Task');
     return t;
   }
 
+  /** The task with signed links for its files (the detail view). */
   async get(ctx: TenantContext, id: string): Promise<Task> {
-    return toTask(await this.load(ctx, id));
+    const t = await this.load(ctx, id);
+    return this.withUrls(ctx.tenantId, t);
   }
 
-  private async checkAssignees(tenantId: string, ids: string[], conversationId: string | null) {
+  private async withUrls(tenantId: string, t: TaskDoc): Promise<Task> {
+    const dto = toTask(t);
+    dto.attachments = await Promise.all(
+      (t.attachments ?? []).map(async (a) =>
+        toWorkAttachment(
+          a,
+          (await this.attachments.signedUrlUnchecked(tenantId, a.attachmentId))?.url ?? null,
+        ),
+      ),
+    );
+    return dto;
+  }
+
+  private async checkPeopleIn(
+    tenantId: string,
+    ids: string[],
+    conversationId: string | null,
+    what: string,
+  ) {
     const unique = [...new Set(ids)];
     if (!unique.length) return unique;
     const found = await this.db
       .for(tenantId)
       .users.countDocuments({ _id: { $in: unique }, status: 'active' });
     if (found !== unique.length)
-      throw new AppError('VALIDATION_FAILED', 'One or more assignees do not exist');
+      throw new AppError('VALIDATION_FAILED', `One or more ${what} do not exist`);
     if (conversationId) {
       const c = await this.db.for(tenantId).conversations.findOne({ _id: conversationId });
       if (c && c.kind !== 'channel_public') {
         const members = new Set(await this.conversations.memberIds(tenantId, conversationId));
         if (unique.some((id) => !members.has(id)))
-          throw new AppError('VALIDATION_FAILED', 'Assignees must be members of this conversation');
+          throw new AppError(
+            'VALIDATION_FAILED',
+            `${what[0]!.toUpperCase()}${what.slice(1)} must be members of this conversation`,
+          );
       }
     }
     return unique;
+  }
+
+  private checkAssignees(tenantId: string, ids: string[], conversationId: string | null) {
+    return this.checkPeopleIn(tenantId, ids, conversationId, 'assignees');
+  }
+
+  private async checkDependencies(ctx: TenantContext, ids: string[], self: string | null) {
+    const unique = [...new Set(ids)].filter((x) => x !== self);
+    if (!unique.length) return unique;
+    const rows = await this.store
+      .for(ctx.tenantId)
+      .tasks.find({ _id: { $in: unique } })
+      .toArray();
+    if (rows.length !== unique.length) throw notFound('Task this one depends on');
+    for (const r of rows)
+      if (!(await this.canSee(ctx, r))) throw notFound('Task this one depends on');
+    return unique;
+  }
+
+  private checkChecklist(items: ChecklistItem[]) {
+    const seen = new Set<string>();
+    for (const i of items) {
+      if (seen.has(i.itemId)) throw new AppError('VALIDATION_FAILED', 'Duplicate checklist item');
+      seen.add(i.itemId);
+    }
+    return items;
+  }
+
+  /** Board, list and status for a card placed on a board. */
+  private async placeOnBoard(
+    ctx: TenantContext,
+    boardId: string,
+    stackId: string | null,
+  ): Promise<{ board: BoardDoc; stackId: string; status: TaskDoc['status'] | null }> {
+    const board = await this.boards.load(ctx, boardId);
+    if (!this.boards.canEdit(ctx, board))
+      throw forbidden('You can only read this board; ask a board admin to make you an editor');
+    if (board.archivedAt) throw new AppError('CONFLICT', 'This board is archived');
+    const stack = stackId ? board.stacks.find((s) => s.stackId === stackId) : board.stacks[0];
+    if (!stack) throw notFound('List');
+    return { board, stackId: stack.stackId, status: stack.status ?? null };
   }
 
   async create(ctx: TenantContext, body: unknown): Promise<Task> {
@@ -170,6 +361,19 @@ export class TasksService {
       req.assigneeIds,
       req.conversationId,
     );
+    const watcherIds = (
+      await this.checkPeopleIn(ctx.tenantId, req.watcherIds, req.conversationId, 'watchers')
+    ).filter((u) => u !== ctx.userId || !assigneeIds.includes(u));
+    let boardId: string | null = null;
+    let stackId: string | null = null;
+    let status: TaskDoc['status'] = req.status;
+    if (req.boardId) {
+      const placed = await this.placeOnBoard(ctx, req.boardId, req.stackId);
+      boardId = placed.board._id;
+      stackId = placed.stackId;
+      if (placed.status && req.status === 'open') status = placed.status;
+    }
+    const dependsOn = await this.checkDependencies(ctx, req.dependsOn, null);
     const task = await this.insert(ctx.tenantId, {
       title: req.title,
       description: req.description,
@@ -184,8 +388,34 @@ export class TasksService {
       record,
       origin: 'connect',
       requestKey: req.clientRequestId ? `client:${ctx.userId}:${req.clientRequestId}` : null,
+      status,
+      boardId,
+      stackId,
+      position: Date.now(),
+      labels: [...new Set(req.labels)],
+      watcherIds,
+      startAt: req.startAt ? new Date(req.startAt) : null,
+      checklist: this.checkChecklist(req.checklist),
+      dependsOn,
+      estimateMinutes: req.estimateMinutes,
+      timeSpentMinutes: 0,
+      progress: null,
+      recurrence: req.recurrence,
+      reminderMinutes: req.reminderMinutes,
+      remindedFor: null,
+      attachments: [],
+      commentCount: 0,
+      archivedAt: null,
     });
     if (task.duplicate) return toTask(task.doc);
+    await this.activity.log(
+      ctx.tenantId,
+      'task',
+      task.doc._id,
+      ctx.userId,
+      'created',
+      task.doc.title,
+    );
     const doc = await this.afterCreate(ctx.tenantId, task.doc, { postCard: true });
     return toTask(doc);
   }
@@ -213,6 +443,7 @@ export class TasksService {
       origin: 'module',
     });
     if (r.duplicate) return r.doc;
+    await this.activity.log(tenantId, 'task', r.doc._id, input.createdBy, 'created', r.doc.title);
     return this.afterCreate(tenantId, r.doc, { postCard: false });
   }
 
@@ -228,18 +459,19 @@ export class TasksService {
       | 'completedAt'
       | 'cardMessageId'
       | 'moduleSync'
-    >,
+    > & { status?: TaskDoc['status'] },
   ): Promise<{ doc: TaskDoc; duplicate: boolean }> {
     const now = new Date();
     try {
+      const status = d.status ?? 'open';
       const doc = await this.store.for(tenantId).tasks.insertOne({
         ...d,
-        status: 'open',
+        status,
         cardMessageId: null,
         moduleSync: null,
         createdAt: now,
         updatedAt: now,
-        completedAt: null,
+        completedAt: status === 'done' ? now : null,
       });
       return { doc, duplicate: false };
     } catch (e) {
@@ -266,6 +498,31 @@ export class TasksService {
     };
   }
 
+  private async nameOf(tenantId: string, userId: string) {
+    const u = await this.db
+      .for(tenantId)
+      .users.findOne({ _id: userId }, { projection: { displayName: 1 } });
+    return u?.displayName ?? 'Someone';
+  }
+
+  /** Assignment notifications for tasks with no conversation card (hub tasks). */
+  private async notifyAssigned(tenantId: string, t: TaskDoc, userIds: string[], actorId: string) {
+    const to = userIds.filter((u) => u !== actorId);
+    if (!to.length) return;
+    const who = await this.nameOf(tenantId, actorId);
+    await this.notifications
+      .notifyWork(tenantId, {
+        userIds: to,
+        actorId,
+        kind: 'task',
+        taskId: t._id,
+        conversationId: t.conversationId,
+        pushTitle: `${who} assigned you a task`,
+        preview: t.title,
+      })
+      .catch((e) => this.log.warn(`task notify: ${String(e)}`));
+  }
+
   private async afterCreate(tenantId: string, t: TaskDoc, opts: { postCard: boolean }) {
     const w = this.store.for(tenantId);
     let doc = t;
@@ -284,9 +541,11 @@ export class TasksService {
         await this.notifications
           .notifyAbout(tenantId, m, t.assigneeIds, 'task', 'New task for you')
           .catch((e) => this.log.warn(`task notify: ${String(e)}`));
+    } else if (opts.postCard) {
+      await this.notifyAssigned(tenantId, doc, doc.assigneeIds, doc.createdBy);
     }
     if (doc.record && doc.origin === 'connect') doc = await this.pushToModule(tenantId, doc);
-    this.broadcast(tenantId, doc);
+    await this.broadcast(tenantId, doc);
     void this.webhooks.emit(tenantId, 'task.created', toTask(doc), doc.record?.module ?? null);
     return doc;
   }
@@ -318,32 +577,195 @@ export class TasksService {
     return { ...t, moduleSync };
   }
 
-  private broadcast(tenantId: string, t: TaskDoc) {
+  /** Everyone involved, plus the board's members, get the task live. */
+  private async broadcast(tenantId: string, t: TaskDoc, also: string[] = []) {
     const dto = toTask(t);
-    for (const u of new Set([t.createdBy, ...t.assigneeIds]))
-      this.realtime.toUser(tenantId, u, 'task:upsert', dto);
+    const people = new Set([t.createdBy, ...t.assigneeIds, ...(t.watcherIds ?? []), ...also]);
+    if (t.boardId) {
+      const b = await this.store.for(tenantId).work_boards.findOne({ _id: t.boardId });
+      for (const u of b?.memberIds ?? []) people.add(u);
+    }
+    for (const u of people) this.realtime.toUser(tenantId, u, 'task:upsert', dto);
+  }
+
+  private audience(tenantId: string, t: TaskDoc): WorkAudience {
+    return {
+      kind: 'task',
+      id: t._id,
+      title: t.title,
+      conversationId: t.conversationId,
+      people: [...new Set([t.createdBy, ...t.assigneeIds, ...(t.watcherIds ?? [])])],
+      canSee: (u) => this.userCanSee(tenantId, u, t),
+    };
   }
 
   async update(ctx: TenantContext, id: string, body: unknown): Promise<Task> {
     const req = parse(UpdateTaskRequestSchema, body);
     const t = await this.load(ctx, id);
-    const allowed =
-      t.createdBy === ctx.userId || t.assigneeIds.includes(ctx.userId) || this.isAdmin(ctx);
-    if (!allowed) throw forbidden('Only the creator, assignees or an admin can change this task');
+    // Watching is open to anyone who can see the task: following it changes nothing else.
+    const onlyWatch =
+      Object.keys(req).length === 1 &&
+      req.watcherIds !== undefined &&
+      sameExceptMe(t.watcherIds ?? [], req.watcherIds, ctx.userId);
+    if (!onlyWatch && !(await this.canEdit(ctx, t)))
+      throw forbidden(
+        'Only the creator, assignees, board editors or an admin can change this task',
+      );
+    const doc = await this.apply(ctx, t, req);
+    return this.withUrls(ctx.tenantId, doc);
+  }
+
+  /** Applies a validated change: activity, notifications, card, live events, repeats. */
+  private async apply(ctx: TenantContext, t: TaskDoc, req: UpdateTaskRequest): Promise<TaskDoc> {
+    const id = t._id;
     const set: Partial<TaskDoc> = { updatedAt: new Date() };
-    if (req.title !== undefined) set.title = req.title;
-    if (req.description !== undefined) set.description = req.description;
-    if (req.priority !== undefined) set.priority = req.priority;
-    if (req.dueAt !== undefined) set.dueAt = req.dueAt ? new Date(req.dueAt) : null;
+    const notes: { action: Parameters<WorkActivityService['log']>[4]; detail: string }[] = [];
+    const changed: string[] = [];
+    if (req.title !== undefined && req.title !== t.title) {
+      set.title = req.title;
+      changed.push('title');
+    }
+    if (req.description !== undefined && req.description !== t.description) {
+      set.description = req.description;
+      changed.push('details');
+    }
+    if (req.kind !== undefined && req.kind !== t.kind) {
+      set.kind = req.kind;
+      changed.push(`type: ${KIND_WORD[req.kind]}`);
+    }
+    if (req.priority !== undefined && req.priority !== t.priority) {
+      set.priority = req.priority;
+      changed.push(`priority: ${PRIORITY_WORD[req.priority]}`);
+    }
+    if (req.dueAt !== undefined) {
+      set.dueAt = req.dueAt ? new Date(req.dueAt) : null;
+      set.remindedFor = null;
+      if ((t.dueAt?.toISOString() ?? null) !== (set.dueAt?.toISOString() ?? null))
+        changed.push(set.dueAt ? `due ${set.dueAt.toISOString().slice(0, 10)}` : 'no due date');
+    }
+    if (req.startAt !== undefined) {
+      set.startAt = req.startAt ? new Date(req.startAt) : null;
+      changed.push(
+        set.startAt ? `start ${set.startAt.toISOString().slice(0, 10)}` : 'no start date',
+      );
+    }
+    if (req.labels !== undefined) {
+      set.labels = [...new Set(req.labels)];
+      changed.push('labels');
+    }
+    if (req.estimateMinutes !== undefined) {
+      set.estimateMinutes = req.estimateMinutes;
+      changed.push('estimate');
+    }
+    if (req.progress !== undefined) {
+      set.progress = req.progress;
+      changed.push(req.progress === null ? 'progress: automatic' : `progress: ${req.progress}%`);
+    }
+    if (req.recurrence !== undefined) {
+      set.recurrence = req.recurrence;
+      changed.push(req.recurrence ? `repeats ${req.recurrence.freq}` : 'no repeat');
+    }
+    if (req.reminderMinutes !== undefined) {
+      set.reminderMinutes = req.reminderMinutes;
+      set.remindedFor = null;
+      changed.push('reminder');
+    }
+    if (req.dependsOn !== undefined) {
+      set.dependsOn = await this.checkDependencies(ctx, req.dependsOn, id);
+      changed.push('dependencies');
+    }
+    if (req.checklist !== undefined) {
+      set.checklist = this.checkChecklist(req.checklist);
+      const before = new Map((t.checklist ?? []).map((i) => [i.itemId, i]));
+      const ticked = req.checklist.filter((i) => i.done && before.get(i.itemId)?.done === false);
+      const added = req.checklist.filter((i) => !before.has(i.itemId));
+      const detail = ticked.length
+        ? `Ticked “${ticked.map((i) => i.text).join('”, “')}”`
+        : added.length
+          ? `Added “${added.map((i) => i.text).join('”, “')}”`
+          : 'Checklist changed';
+      notes.push({ action: 'checklist', detail });
+    }
     if (req.assigneeIds !== undefined)
       set.assigneeIds = await this.checkAssignees(ctx.tenantId, req.assigneeIds, t.conversationId);
-    if (req.status !== undefined && req.status !== t.status) {
-      set.status = req.status;
-      set.completedAt = req.status === 'done' ? new Date() : null;
+    if (req.watcherIds !== undefined)
+      set.watcherIds = await this.checkPeopleIn(
+        ctx.tenantId,
+        req.watcherIds,
+        t.conversationId,
+        'watchers',
+      );
+    if (req.archived !== undefined) {
+      const now = req.archived ? new Date() : null;
+      if (!!t.archivedAt !== req.archived) {
+        set.archivedAt = now;
+        notes.push({ action: req.archived ? 'archived' : 'restored', detail: '' });
+      }
     }
+    // Board and list.
+    let status = req.status;
+    if (req.boardId !== undefined || req.stackId !== undefined) {
+      const boardId = req.boardId !== undefined ? req.boardId : (t.boardId ?? null);
+      if (boardId) {
+        const placed = await this.placeOnBoard(
+          ctx,
+          boardId,
+          req.stackId !== undefined
+            ? req.stackId
+            : boardId === t.boardId
+              ? (t.stackId ?? null)
+              : null,
+        );
+        set.boardId = boardId;
+        set.stackId = placed.stackId;
+        if (placed.status && status === undefined && placed.status !== t.status)
+          status = placed.status;
+        if (boardId !== t.boardId || placed.stackId !== t.stackId) {
+          const stack = placed.board.stacks.find((s) => s.stackId === placed.stackId)!;
+          notes.push({
+            action: 'moved',
+            detail:
+              boardId !== t.boardId
+                ? `To ${placed.board.name} › ${stack.name}`
+                : `To ${stack.name}`,
+          });
+        }
+      } else {
+        set.boardId = null;
+        set.stackId = null;
+        if (t.boardId) notes.push({ action: 'moved', detail: 'Off the board' });
+      }
+    } else if (status !== undefined && status !== t.status && t.boardId && t.stackId) {
+      // Status changed on a board card: follow it to the list for that status.
+      const b = await this.store.for(ctx.tenantId).work_boards.findOne({ _id: t.boardId });
+      const cur = b?.stacks.find((s) => s.stackId === t.stackId);
+      if (b && cur?.status && cur.status !== status) {
+        const to = b.stacks.find((s) => s.status === status);
+        if (to) set.stackId = to.stackId;
+      }
+    }
+    if (req.position !== undefined) set.position = req.position;
+    if (status !== undefined && status !== t.status) {
+      set.status = status;
+      set.completedAt = status === 'done' ? new Date() : null;
+      notes.push({ action: 'status', detail: `${STATUS_WORD[t.status]} → ${STATUS_WORD[status]}` });
+    }
+    if (changed.length) notes.push({ action: 'updated', detail: changed.join(', ') });
+
     const doc = (await this.store
       .for(ctx.tenantId)
       .tasks.findOneAndUpdate({ _id: id }, { $set: set }, { returnDocument: 'after' }))!;
+    const added = (set.assigneeIds ?? []).filter((u) => !t.assigneeIds.includes(u));
+    const removed = set.assigneeIds
+      ? t.assigneeIds.filter((u) => !doc.assigneeIds.includes(u))
+      : [];
+    for (const u of added)
+      notes.push({ action: 'assigned', detail: await this.nameOf(ctx.tenantId, u) });
+    for (const u of removed)
+      notes.push({ action: 'unassigned', detail: await this.nameOf(ctx.tenantId, u) });
+    for (const n of notes)
+      await this.activity.log(ctx.tenantId, 'task', id, ctx.userId, n.action, n.detail);
+
     if (doc.cardMessageId)
       await this.messages.updateSystem(
         ctx.tenantId,
@@ -351,25 +773,108 @@ export class TasksService {
         this.cardText(doc),
         this.cardMeta(doc),
       );
-    const added = (set.assigneeIds ?? []).filter((u) => !t.assigneeIds.includes(u));
     if (added.length && doc.cardMessageId) {
       const m = await this.db.for(ctx.tenantId).messages.findOne({ _id: doc.cardMessageId });
       if (m)
         await this.notifications.notifyAbout(ctx.tenantId, m, added, 'task', 'New task for you');
+    } else if (added.length) {
+      await this.notifyAssigned(ctx.tenantId, doc, added, ctx.userId);
     }
-    this.broadcast(ctx.tenantId, doc);
-    for (const u of t.assigneeIds.filter((u) => !doc.assigneeIds.includes(u)))
-      this.realtime.toUser(ctx.tenantId, u, 'task:upsert', toTask(doc));
+    if (set.status) {
+      const who = await this.nameOf(ctx.tenantId, ctx.userId);
+      const people = [doc.createdBy, ...doc.assigneeIds, ...(doc.watcherIds ?? [])].filter(
+        (u) => !added.includes(u),
+      );
+      await this.notifications
+        .notifyWork(ctx.tenantId, {
+          userIds: people,
+          actorId: ctx.userId,
+          kind: 'task',
+          taskId: doc._id,
+          conversationId: doc.conversationId,
+          pushTitle: `${who} moved a task to ${STATUS_WORD[doc.status]}`,
+          preview: doc.title,
+        })
+        .catch((e) => this.log.warn(`task notify: ${String(e)}`));
+    }
+    await this.broadcast(ctx.tenantId, doc, [
+      ...removed,
+      ...(t.watcherIds ?? []).filter((u) => !(doc.watcherIds ?? []).includes(u)),
+      ...(t.boardId && t.boardId !== doc.boardId
+        ? ((await this.store.for(ctx.tenantId).work_boards.findOne({ _id: t.boardId }))
+            ?.memberIds ?? [])
+        : []),
+    ]);
     void this.webhooks.emit(ctx.tenantId, 'task.updated', toTask(doc), doc.record?.module ?? null);
-    return toTask(doc);
+    if (set.status === 'done' && doc.recurrence) await this.repeat(ctx, doc);
+    return doc;
+  }
+
+  /** A repeating task was finished: the next one is created with its dates moved on. */
+  private async repeat(ctx: TenantContext, t: TaskDoc) {
+    const r = t.recurrence!;
+    const nextDue = t.dueAt ? nextOccurrence(t.dueAt, r) : null;
+    const nextStart = t.startAt ? nextOccurrence(t.startAt, r) : null;
+    let stackId = t.stackId ?? null;
+    if (t.boardId) {
+      const b = await this.store.for(ctx.tenantId).work_boards.findOne({ _id: t.boardId });
+      stackId = (b?.stacks.find((s) => s.status === 'open') ?? b?.stacks[0])?.stackId ?? null;
+    }
+    const next = await this.insert(ctx.tenantId, {
+      title: t.title,
+      description: t.description,
+      kind: t.kind,
+      priority: t.priority,
+      assigneeIds: t.assigneeIds,
+      createdBy: t.createdBy,
+      dueAt: nextDue,
+      conversationId: t.conversationId,
+      sourceMessageId: t.sourceMessageId,
+      sourceExcerpt: t.sourceExcerpt,
+      record: t.record,
+      origin: 'connect',
+      // One next occurrence per finished one, even if "done" is sent twice.
+      requestKey: `repeat:${t._id}`,
+      boardId: t.boardId ?? null,
+      stackId,
+      position: Date.now(),
+      labels: t.labels ?? [],
+      watcherIds: t.watcherIds ?? [],
+      startAt: nextStart,
+      checklist: (t.checklist ?? []).map((i) => ({ ...i, done: false })),
+      dependsOn: [],
+      estimateMinutes: t.estimateMinutes ?? null,
+      timeSpentMinutes: 0,
+      progress: null,
+      recurrence: r,
+      reminderMinutes: t.reminderMinutes ?? null,
+      remindedFor: null,
+      attachments: [],
+      commentCount: 0,
+      archivedAt: null,
+    });
+    if (next.duplicate) return;
+    await this.activity.log(
+      ctx.tenantId,
+      'task',
+      t._id,
+      ctx.userId,
+      'recurred',
+      nextDue ? `Next one due ${nextDue.toISOString().slice(0, 10)}` : 'Next one created',
+    );
+    await this.activity.log(ctx.tenantId, 'task', next.doc._id, ctx.userId, 'created', 'Repeat');
+    await this.broadcast(ctx.tenantId, next.doc);
   }
 
   async list(ctx: TenantContext, query: unknown): Promise<Task[]> {
     const q = parse(ListTasksQuerySchema, query);
     const w = this.store.for(ctx.tenantId);
     const filter: Record<string, unknown> = {};
-    if (q.status === 'active') filter.status = { $in: ['open', 'in_progress', 'blocked'] };
+    if (q.status === 'active') filter.status = { $in: [...ACTIVE_TASK_STATUSES] };
     else if (q.status === 'done') filter.status = { $in: ['done', 'cancelled'] };
+    if (q.archived === 'true') filter.archivedAt = { $ne: null };
+    else filter.archivedAt = null;
+    let sort: Record<string, 1 | -1> = { dueAt: 1, _id: -1 };
     switch (q.scope) {
       case 'mine':
         filter.assigneeIds = ctx.userId;
@@ -377,6 +882,23 @@ export class TasksService {
       case 'created':
         filter.createdBy = ctx.userId;
         break;
+      case 'watching':
+        filter.watcherIds = ctx.userId;
+        break;
+      case 'involved':
+        filter.$or = [
+          { assigneeIds: ctx.userId },
+          { createdBy: ctx.userId },
+          { watcherIds: ctx.userId },
+        ];
+        break;
+      case 'board': {
+        if (!q.boardId) throw new AppError('VALIDATION_FAILED', 'boardId is required');
+        await this.boards.load(ctx, q.boardId);
+        filter.boardId = q.boardId;
+        sort = { position: 1, _id: 1 };
+        break;
+      }
       case 'conversation':
         if (!q.conversationId)
           throw new AppError('VALIDATION_FAILED', 'conversationId is required');
@@ -393,16 +915,241 @@ export class TasksService {
         break;
       }
       case 'all':
-        if (!tenantCan(ctx, 'members.manage')) throw forbidden();
+        if (!tenantCan(ctx, 'members.manage') && !this.isAdmin(ctx)) throw forbidden();
         break;
     }
-    const rows = await w.tasks
-      .find(filter, { sort: { dueAt: 1, _id: -1 }, limit: q.limit })
-      .toArray();
+    const rows = await w.tasks.find(filter, { sort, limit: q.limit }).toArray();
     if (q.scope !== 'all') return rows.map(toTask);
     // Admins see everything except tasks in private conversations they can't read.
     const visible: TaskDoc[] = [];
     for (const r of rows) if (await this.canSee(ctx, r)) visible.push(r);
     return visible.map(toTask);
   }
+
+  async bulk(ctx: TenantContext, body: unknown): Promise<BulkUpdateTasksResponse> {
+    const req = parse(BulkUpdateTasksRequestSchema, body);
+    const out: BulkUpdateTasksResponse = { updated: [], failed: [] };
+    for (const id of [...new Set(req.taskIds)]) {
+      try {
+        const t = await this.load(ctx, id);
+        if (!(await this.canEdit(ctx, t))) throw forbidden('You can’t change this task');
+        const p = req.patch;
+        const change: UpdateTaskRequest = {};
+        if (p.status !== undefined) change.status = p.status;
+        if (p.priority !== undefined) change.priority = p.priority;
+        if (p.dueAt !== undefined) change.dueAt = p.dueAt;
+        if (p.boardId !== undefined) change.boardId = p.boardId;
+        if (p.stackId !== undefined) change.stackId = p.stackId;
+        if (p.archived !== undefined) change.archived = p.archived;
+        if (p.addAssigneeId && !t.assigneeIds.includes(p.addAssigneeId))
+          change.assigneeIds = [...t.assigneeIds, p.addAssigneeId];
+        if (p.addLabel && !(t.labels ?? []).includes(p.addLabel))
+          change.labels = [...(t.labels ?? []), p.addLabel];
+        if (!Object.keys(change).length) {
+          out.updated.push(toTask(t));
+          continue;
+        }
+        out.updated.push(toTask(await this.apply(ctx, t, change)));
+      } catch (e) {
+        out.failed.push({ taskId: id, reason: (e as Error).message });
+      }
+    }
+    return out;
+  }
+
+  /** A copy of the task (not its comments, time or files), placed right after it. */
+  async duplicate(ctx: TenantContext, id: string): Promise<Task> {
+    const t = await this.load(ctx, id);
+    if (t.boardId) await this.placeOnBoard(ctx, t.boardId, t.stackId ?? null);
+    const r = await this.insert(ctx.tenantId, {
+      title: `${t.title} (copy)`.slice(0, 200),
+      description: t.description,
+      kind: t.kind,
+      priority: t.priority,
+      assigneeIds: t.assigneeIds,
+      createdBy: ctx.userId,
+      dueAt: t.dueAt,
+      conversationId: t.conversationId,
+      sourceMessageId: null,
+      sourceExcerpt: t.sourceExcerpt,
+      record: t.record,
+      origin: 'connect',
+      requestKey: null,
+      boardId: t.boardId ?? null,
+      stackId: t.stackId ?? null,
+      position: (t.position ?? 0) + 0.5,
+      labels: t.labels ?? [],
+      watcherIds: t.watcherIds ?? [],
+      startAt: t.startAt ?? null,
+      checklist: (t.checklist ?? []).map((i) => ({ ...i, done: false })),
+      dependsOn: t.dependsOn ?? [],
+      estimateMinutes: t.estimateMinutes ?? null,
+      timeSpentMinutes: 0,
+      progress: null,
+      recurrence: t.recurrence ?? null,
+      reminderMinutes: t.reminderMinutes ?? null,
+      remindedFor: null,
+      attachments: [],
+      commentCount: 0,
+      archivedAt: null,
+    });
+    await this.activity.log(
+      ctx.tenantId,
+      'task',
+      r.doc._id,
+      ctx.userId,
+      'created',
+      `Copy of ${t.title}`,
+    );
+    await this.broadcast(ctx.tenantId, r.doc);
+    return toTask(r.doc);
+  }
+
+  async logTime(ctx: TenantContext, id: string, body: unknown): Promise<Task> {
+    const req = parse(LogTimeRequestSchema, body);
+    const t = await this.load(ctx, id);
+    if (!(await this.canEdit(ctx, t))) throw forbidden('You can’t log time on this task');
+    const doc = (await this.store
+      .for(ctx.tenantId)
+      .tasks.findOneAndUpdate(
+        { _id: id },
+        { $inc: { timeSpentMinutes: req.minutes }, $set: { updatedAt: new Date() } },
+        { returnDocument: 'after' },
+      ))!;
+    await this.activity.log(
+      ctx.tenantId,
+      'task',
+      id,
+      ctx.userId,
+      'time_logged',
+      req.note,
+      req.minutes,
+      req.at ? new Date(req.at) : new Date(),
+    );
+    await this.broadcast(ctx.tenantId, doc);
+    return toTask(doc);
+  }
+
+  async createUpload(ctx: TenantContext, id: string, body: unknown) {
+    const req = parse(CreateWorkUploadRequestSchema, body);
+    const t = await this.load(ctx, id);
+    if (!(await this.canEdit(ctx, t))) throw forbidden('You can’t add files to this task');
+    if ((t.attachments ?? []).length >= 50)
+      throw new AppError('VALIDATION_FAILED', 'A task can hold up to 50 files');
+    return this.attachments.createScopedUpload(ctx, `task:${id}`, req);
+  }
+
+  async addAttachment(ctx: TenantContext, id: string, body: unknown): Promise<Task> {
+    const { attachmentId } = parse(AddWorkAttachmentRequestSchema, body);
+    const t = await this.load(ctx, id);
+    if (!(await this.canEdit(ctx, t))) throw forbidden('You can’t add files to this task');
+    if ((t.attachments ?? []).some((a) => a.attachmentId === attachmentId))
+      return this.withUrls(ctx.tenantId, t);
+    const a = await this.db.for(ctx.tenantId).attachments.findOne({ _id: attachmentId });
+    if (!a || a.conversationId !== `task:${id}` || a.uploaderId !== ctx.userId)
+      throw notFound('Upload');
+    if (a.status !== 'ready') throw new AppError('CONFLICT', 'Finish the upload first');
+    const entry: WorkAttachmentDoc = {
+      attachmentId,
+      fileName: a.fileName,
+      mimeType: a.mimeType,
+      sizeBytes: a.sizeBytes,
+      uploaderId: ctx.userId,
+      addedAt: new Date(),
+    };
+    const doc = (await this.store
+      .for(ctx.tenantId)
+      .tasks.findOneAndUpdate(
+        { _id: id },
+        { $push: { attachments: entry }, $set: { updatedAt: new Date() } },
+        { returnDocument: 'after' },
+      ))!;
+    await this.activity.log(ctx.tenantId, 'task', id, ctx.userId, 'attachment_added', a.fileName);
+    await this.broadcast(ctx.tenantId, doc);
+    return this.withUrls(ctx.tenantId, doc);
+  }
+
+  async removeAttachment(ctx: TenantContext, id: string, attachmentId: string): Promise<Task> {
+    const t = await this.load(ctx, id);
+    if (!(await this.canEdit(ctx, t))) throw forbidden('You can’t remove files from this task');
+    const a = (t.attachments ?? []).find((x) => x.attachmentId === attachmentId);
+    if (!a) throw notFound('File');
+    const doc = (await this.store
+      .for(ctx.tenantId)
+      .tasks.findOneAndUpdate(
+        { _id: id },
+        { $pull: { attachments: { attachmentId } }, $set: { updatedAt: new Date() } },
+        { returnDocument: 'after' },
+      ))!;
+    await this.activity.log(ctx.tenantId, 'task', id, ctx.userId, 'attachment_removed', a.fileName);
+    await this.broadcast(ctx.tenantId, doc);
+    return this.withUrls(ctx.tenantId, doc);
+  }
+
+  async activityOf(ctx: TenantContext, id: string) {
+    await this.load(ctx, id);
+    return this.activity.activity(ctx.tenantId, 'task', id);
+  }
+  async commentsOf(ctx: TenantContext, id: string) {
+    await this.load(ctx, id);
+    return this.activity.comments(ctx.tenantId, 'task', id);
+  }
+  async addComment(ctx: TenantContext, id: string, body: unknown) {
+    const t = await this.load(ctx, id);
+    const c = await this.activity.addComment(ctx, this.audience(ctx.tenantId, t), body);
+    const fresh = await this.store.for(ctx.tenantId).tasks.findOne({ _id: id });
+    if (fresh) await this.broadcast(ctx.tenantId, fresh);
+    return c;
+  }
+  async editComment(ctx: TenantContext, id: string, commentId: string, body: unknown) {
+    const t = await this.load(ctx, id);
+    return this.activity.editComment(ctx, this.audience(ctx.tenantId, t), commentId, body);
+  }
+  async deleteComment(ctx: TenantContext, id: string, commentId: string) {
+    const t = await this.load(ctx, id);
+    const c = await this.activity.deleteComment(
+      ctx,
+      this.audience(ctx.tenantId, t),
+      commentId,
+      this.isAdmin(ctx) || t.createdBy === ctx.userId,
+    );
+    const fresh = await this.store.for(ctx.tenantId).tasks.findOne({ _id: id });
+    if (fresh) await this.broadcast(ctx.tenantId, fresh);
+    return c;
+  }
+
+  /** Due reminders: called by the reminder sweep for one claimed task. */
+  async sendDueReminder(tenantId: string, t: TaskDoc) {
+    const people = t.assigneeIds.length ? t.assigneeIds : [t.createdBy];
+    const when = t.dueAt!;
+    const mins = Math.round((when.getTime() - Date.now()) / 60_000);
+    const text =
+      mins <= 0
+        ? 'is due now'
+        : mins < 120
+          ? `is due in ${mins} min`
+          : mins < 48 * 60
+            ? `is due in ${Math.round(mins / 60)} h`
+            : `is due in ${Math.round(mins / 1440)} days`;
+    await this.notifications.notifyWork(tenantId, {
+      userIds: people,
+      actorId: t.createdBy,
+      kind: 'reminder',
+      taskId: t._id,
+      conversationId: t.conversationId,
+      pushTitle: `Reminder: “${t.title}” ${text}`,
+      preview: `“${t.title}” ${text}`,
+    });
+  }
+
+  isActive(t: Pick<TaskDoc, 'status'>) {
+    return ACTIVE.has(t.status);
+  }
+}
+
+/** True when `next` differs from `prev` only by adding or removing `me`. */
+function sameExceptMe(prev: string[], next: string[], me: string) {
+  const a = new Set(prev.filter((u) => u !== me));
+  const b = new Set(next.filter((u) => u !== me));
+  return a.size === b.size && [...a].every((u) => b.has(u));
 }

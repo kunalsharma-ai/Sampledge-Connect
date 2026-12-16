@@ -1,3 +1,4 @@
+import { APPROVAL_HUB_DEFAULTS, TASK_HUB_DEFAULTS } from '@sampledge/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CALL_APPEARANCE,
@@ -72,6 +73,7 @@ const task = (over: Partial<Task> = {}): Task => ({
   createdAt: '2026-11-20T10:00:00.000Z',
   updatedAt: '2026-11-20T10:00:00.000Z',
   completedAt: null,
+  ...TASK_HUB_DEFAULTS,
   ...over,
 });
 
@@ -93,6 +95,7 @@ const approval = (over: Partial<Approval> = {}): Approval => ({
   dueAt: null,
   createdAt: '2026-11-20T10:00:00.000Z',
   decidedAt: null,
+  ...APPROVAL_HUB_DEFAULTS,
   ...over,
 });
 

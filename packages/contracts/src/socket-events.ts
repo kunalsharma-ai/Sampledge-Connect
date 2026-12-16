@@ -103,6 +103,12 @@ export interface ServerToClientEvents {
   'task:upsert': (task: Task) => void;
   /** An approval you requested or must decide was created or decided. */
   'approval:upsert': (approval: Approval) => void;
+  /** A board you're on was created, changed, archived, or you were added (docs/work.md). */
+  'board:upsert': (board: import('./work.js').Board) => void;
+  /** You were removed from a board, or it was deleted. */
+  'board:removed': (e: { boardId: string }) => void;
+  /** A comment on a task or approval you can see was added, edited or deleted. */
+  'work:comment': (comment: import('./work.js').WorkComment) => void;
   /** SampConnect Network: requests, follows, statuses or communities changed; refetch that scope. */
   'network:changed': (e: NetworkChangedEvent) => void;
   /** Platform operators: SampConnect Network reports or suspensions changed; refetch. */

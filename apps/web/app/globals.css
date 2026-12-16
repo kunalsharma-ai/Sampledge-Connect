@@ -1238,3 +1238,20 @@ select option:disabled {
 .sc-account-hidden [data-account-overlay='interactive'] {
   pointer-events: auto;
 }
+
+/* Tasks & Approvals hub: side panels slide in from the right. */
+@keyframes sc-slide-in-right {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*='sc-slide-in-right'] {
+    animation: none !important;
+  }
+}

@@ -33,7 +33,7 @@ import type {
   NotificationDoc,
 } from '../database/documents.js';
 import { isDnd } from '../auth/auth.service.js';
-import { TenantDb } from '../database/tenant-db.js';
+import { TenantDb, newId } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 
@@ -47,6 +47,8 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.actorAvatarUrl !== undefined ? { actorAvatarUrl: n.actorAvatarUrl } : {}),
   ...(n.statusId ? { statusId: n.statusId } : {}),
   ...(n.postId ? { postId: n.postId } : {}),
+  ...(n.taskId ? { taskId: n.taskId } : {}),
+  ...(n.approvalId ? { approvalId: n.approvalId } : {}),
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
@@ -552,6 +554,65 @@ export class NotificationsService {
         await this.pushToUsers(tenantId, [d.userId], pushTitle, preview, { ...data });
       }
     })().catch((e) => this.log.warn(`push failed for ${message._id}: ${String(e)}`));
+  }
+
+  /**
+   * Tasks & Approvals hub (docs/work.md): an assignment, comment, mention, decision or due
+   * reminder about a task or approval, for people who may not share a conversation with it.
+   * In-app notification (opens the item), live event and push. Never notifies the actor.
+   */
+  async notifyWork(
+    tenantId: string,
+    input: {
+      userIds: string[];
+      actorId: string;
+      kind: 'task' | 'approval' | 'mention' | 'reminder';
+      taskId?: string;
+      approvalId?: string;
+      conversationId?: string | null;
+      pushTitle: string;
+      preview: string;
+    },
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const targets = [...new Set(input.userIds)].filter(
+      (u) => u !== input.actorId || input.kind === 'reminder',
+    );
+    if (!targets.length) return;
+    const preview = input.preview.replace(/\s+/g, ' ').trim().slice(0, NOTIFICATION_PREVIEW_LENGTH);
+    const now = new Date();
+    for (const userId of targets) {
+      const d = await t.notifications.insertOne({
+        userId,
+        kind: input.kind,
+        conversationId: input.conversationId ?? null,
+        // No message: a fresh id keeps the (user, message) uniqueness of other kinds intact.
+        messageId: newId(),
+        actorId: input.actorId,
+        ...(input.taskId ? { taskId: input.taskId } : {}),
+        ...(input.approvalId ? { approvalId: input.approvalId } : {}),
+        preview,
+        createdAt: now,
+        readAt: null,
+      });
+      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      void this.pushToUsers(
+        tenantId,
+        [userId],
+        input.pushTitle,
+        preview,
+        {
+          type: 'work',
+          kind: input.kind,
+          notificationId: d._id,
+          messageId: d.messageId,
+          actorId: input.actorId,
+          ...(input.taskId ? { taskId: input.taskId } : {}),
+          ...(input.approvalId ? { approvalId: input.approvalId } : {}),
+        },
+        { actorId: input.actorId },
+      ).catch((e) => this.log.warn(`work push failed: ${String(e)}`));
+    }
   }
 
   /**
