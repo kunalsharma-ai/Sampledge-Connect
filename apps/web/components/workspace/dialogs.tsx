@@ -33,6 +33,7 @@ import { NotificationSettingsCard } from './notification-settings';
 import { TwoStepCard } from './two-step-card';
 import { PasswordCard } from './password-card';
 import { SignInMethodsCard } from './sign-in-methods-card';
+import { MyIntegrationsCard } from './my-integrations-card';
 import { avatarUrl, relativeShort } from './helpers';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
 
@@ -470,6 +471,7 @@ export function SettingsDialog({
         <PasswordCard />
         <SignInMethodsCard />
         <TwoStepCard />
+        <MyIntegrationsCard />
         <button
           type="button"
           onClick={() => openFeatureGuide()}

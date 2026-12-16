@@ -786,7 +786,7 @@ const FEED_HELP: Record<CalendarFeedProvider, string> = {
  * Google, Outlook or Apple calendars read through their private iCal address: their busy
  * times close slots on booking links and in SampForce. Read-only, refreshed every 15 minutes.
  */
-function ConnectedCalendars() {
+export function ConnectedCalendars() {
   const api = useCalendarApi();
   const [list, setList] = React.useState<ConnectedCalendar[] | null>(null);
   const [provider, setProvider] = React.useState<CalendarFeedProvider>('google');

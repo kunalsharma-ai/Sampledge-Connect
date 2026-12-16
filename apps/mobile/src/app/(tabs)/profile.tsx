@@ -23,6 +23,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { GradientIcon } from '../../ui/GradientIcon';
 import { HeaderButton } from '../../ui/AppHeader';
 import { PressableScale } from '../../ui/PressableScale';
+import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 interface Tile {
@@ -72,6 +73,9 @@ export default function ProfileTab() {
   const rich = useRichProfile(demo ? null : selfId);
   const openMe = () => router.push({ pathname: '/person/[id]', params: { id: selfId } });
   const owner = !network && isWorkspaceOwner(session?.user.role);
+  const access = useWorkspaceAccess();
+  const superAdmin = !network && canAdmin(access, session?.user.role);
+  const aiAdmin = !network && canAdmin(access, session?.user.role, ['ai.manage']);
 
   const tiles: Tile[] = [
     { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
@@ -105,8 +109,9 @@ export default function ProfileTab() {
             ['admin', 'Admin', 'shield-checkmark', 'settings'],
           ] as const
         ).flatMap(([key, title, icon, section]): Tile[] => {
-          // AI and admin are the workspace owner's only (the server refuses everyone else).
-          if ((key === 'ai' || key === 'admin') && !owner) return [];
+          // AI and admin: the owner, or a super admin given those powers (server enforces).
+          if (key === 'ai' && !(owner || aiAdmin)) return [];
+          if (key === 'admin' && !(owner || superAdmin)) return [];
           const href = moduleHref(key);
           return href ? [{ key, title, icon, section, href }] : [];
         })),

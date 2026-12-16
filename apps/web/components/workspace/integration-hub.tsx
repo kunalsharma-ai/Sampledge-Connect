@@ -708,7 +708,15 @@ function GenericConnect({
   );
 }
 
-function CopyRow({ label, value, secret }: { label: string; value: string; secret?: boolean }) {
+export function CopyRow({
+  label,
+  value,
+  secret,
+}: {
+  label: string;
+  value: string;
+  secret?: boolean;
+}) {
   const [copied, setCopied] = React.useState(false);
   return (
     <div>

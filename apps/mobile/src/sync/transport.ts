@@ -235,6 +235,9 @@ export interface PostMediaMeta extends StatusMediaMeta {
   width?: number;
   height?: number;
 }
+const WORKSPACE_ADMIN_PATH =
+  /^\/v1\/(workspace\/access|admin\/super-admins|admin\/integration-hub|admin\/groups|admin\/calendar\/keys|me\/integrations)(\/|$|\?)/;
+
 export type NetworkMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface DeviceRegistration {
   deviceId: string;
@@ -276,6 +279,7 @@ export interface ApiTransport {
    * /v1/personal-space, /v1/reminders, /v1/me/chat-prefs, /v1/messages/:id/labels.
    */
   chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
   uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string>;
   /** Uploads a post's photo, video, audio or document (works from a work session too). */
@@ -748,6 +752,12 @@ export class HttpTransport implements ApiTransport {
       return o;
     };
     return this.request<T>(method, path, body).then((r) => abs(r) as T);
+  }
+
+  /** Super admins, integration hub, groups and My integrations (docs/workspace-admins.md). */
+  workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!WORKSPACE_ADMIN_PATH.test(path)) throw new Error(`Not a workspace admin path: ${path}`);
+    return this.request<T>(method, path, body);
   }
 
   /** Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md). */
@@ -2091,6 +2101,7 @@ export class NoServerTransport implements ApiTransport {
   celebrations = async <T>(): Promise<T> => this.fail();
   contacts = async <T>(): Promise<T> => this.fail();
   chatSpaces = async <T>(): Promise<T> => this.fail();
+  workspaceAdmin = async <T>(): Promise<T> => this.fail();
   uploadStatusMedia = async (): Promise<string> => this.fail();
   uploadPostMedia = async (): Promise<string> => this.fail();
   sendMessage = async (): Promise<SendMessageAck> => this.fail();

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   COMPANY_SIZES,
+  DEFAULT_WORKSPACE_LIMITS,
   type BillingPlan,
   type CreateClientRequest,
   type CreatedClient,
@@ -126,6 +127,8 @@ export function NewClientDialog({
     billPhone: '',
     planId: '',
     seats: '10',
+    maxSuperAdmins: '',
+    maxAdmins: '',
     interval: 'month' as 'month' | 'year',
     trialDays: '0',
     sendInvite: true,
@@ -189,6 +192,14 @@ export function NewClientDialog({
         trialDays: Number(f.trialDays) || 0,
       },
       sendInvite: f.sendInvite,
+      limits:
+        f.maxSuperAdmins || f.maxAdmins
+          ? {
+              ...DEFAULT_WORKSPACE_LIMITS,
+              maxSuperAdmins: f.maxSuperAdmins ? Math.max(1, Number(f.maxSuperAdmins)) : null,
+              maxAdmins: f.maxAdmins ? Math.max(0, Number(f.maxAdmins)) : null,
+            }
+          : null,
     };
     try {
       setDone(await api.createClient(body));
@@ -389,6 +400,30 @@ export function NewClientDialog({
                     required
                     value={f.seats}
                     onChange={set('seats')}
+                  />
+                </Field>
+                <Field
+                  label="Super admins (optional)"
+                  htmlFor="nc-max-super"
+                  hint="Includes the owner. Empty = no limit."
+                >
+                  <Input
+                    id="nc-max-super"
+                    type="number"
+                    min={1}
+                    placeholder="No limit"
+                    value={f.maxSuperAdmins}
+                    onChange={set('maxSuperAdmins')}
+                  />
+                </Field>
+                <Field label="Admins (optional)" htmlFor="nc-max-admins" hint="Empty = no limit.">
+                  <Input
+                    id="nc-max-admins"
+                    type="number"
+                    min={0}
+                    placeholder="No limit"
+                    value={f.maxAdmins}
+                    onChange={set('maxAdmins')}
                   />
                 </Field>
                 <Field label="Billing" htmlFor="nc-interval">

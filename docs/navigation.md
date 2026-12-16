@@ -23,24 +23,24 @@ else lives, and which areas only the workspace owner can open.
 
 ### Work space
 
-| Entry               | Tabs inside it                                                 |
-| ------------------- | -------------------------------------------------------------- |
-| Home                |                                                                |
-| Messages            | Chats, filters, archived chats, personal space                 |
-| Calls               |                                                                |
-| Contacts            |                                                                |
-| Feed                | Feed · My content                                              |
-| Teams & Channels    |                                                                |
-| Calendar & Meetings |                                                                |
-| Projects            |                                                                |
-| Tasks & Approvals   |                                                                |
-| Client Inbox        | Shown only to people whose role can use it                     |
-| Files               | Files · Recordings                                             |
-| Celebrations        |                                                                |
-| Insights            | Insights · Work analytics                                      |
-| AI Assistant        | Owner only                                                     |
-| Workspace admin     | Owner only: Administration · Integrations · Branding · Billing |
-| Super admin         | SampConnect console admins only                                |
+| Entry               | Tabs inside it                                                    |
+| ------------------- | ----------------------------------------------------------------- |
+| Home                |                                                                   |
+| Messages            | Chats, filters, archived chats, personal space                    |
+| Calls               |                                                                   |
+| Contacts            |                                                                   |
+| Feed                | Feed · My content                                                 |
+| Teams & Channels    |                                                                   |
+| Calendar & Meetings |                                                                   |
+| Projects            |                                                                   |
+| Tasks & Approvals   |                                                                   |
+| Client Inbox        | Shown only to people whose role can use it                        |
+| Files               | Files · Recordings                                                |
+| Celebrations        |                                                                   |
+| Insights            | Insights · Work analytics                                         |
+| AI Assistant        | Owner, or a super admin with AI powers                            |
+| Workspace admin     | Owner and super admins, per delegated power (workspace-admins.md) |
+| Super admin         | SampConnect console admins only                                   |
 
 ### Network space
 
@@ -86,7 +86,9 @@ Client Inbox, manage everyone's tasks). Members and guests see only what they us
 
 - `OWNER_ONLY_PERMISSIONS` in `packages/contracts/src/permissions.ts` lists the owner's
   permissions. `tenantCan()` refuses them for any other role, whatever a saved permission policy
-  says, and `cleanPolicy()` drops them from other roles when a policy is read. In Super admin →
+  says, and `cleanPolicy()` drops them from other roles when a policy is read. The owner can
+  delegate them to super admins (full or custom access, docs/workspace-admins.md); that is the
+  only way another person gets one. In Super admin →
   Permissions those cells are locked and say "Owner only".
 - Every API route behind those areas checks one of them, so a direct URL or API call from a
   member or admin gets `403 FORBIDDEN`. `GET /v1/billing` and the organization recording and

@@ -26,3 +26,6 @@ export function onPushOpened(
 ): () => void {
   return () => undefined;
 }
+
+/** No native notifications on the web build: nothing to track (lib/push.ts has the phone version). */
+export function setForegroundSpace(_space: 'work' | 'network' | null): void {}
