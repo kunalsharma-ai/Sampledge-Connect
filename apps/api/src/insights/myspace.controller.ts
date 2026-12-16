@@ -1,4 +1,5 @@
 import { Controller, Get, Header, Inject, Injectable, UseGuards } from '@nestjs/common';
+import type { Db } from 'mongodb';
 import type { Redis } from 'ioredis';
 import {
   memoryWhen,
@@ -14,6 +15,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { ScopedDb } from '../database/tenant-db.js';
 import type { NetworkProfileDoc, PostDoc } from '../database/documents.js';
 import { REDIS } from '../redis/redis.module.js';
+import { MONGO_DB } from '../database/database.module.js';
 import { StatusService } from '../network/status.service.js';
 import { PostsService } from '../posts/posts.service.js';
 import { InsightsService } from './insights.service.js';
@@ -40,7 +42,13 @@ export class MySpaceService {
     private readonly statuses: StatusService,
     private readonly posts: PostsService,
     @Inject(REDIS) private readonly redis: Redis,
-  ) {}
+    @Inject(MONGO_DB) mongo: Db,
+  ) {
+    // Per database: deployments or test runs that share one Redis must not see each other's
+    // trending tags (same rule as storage quotas).
+    this.globalKey = `${GLOBAL_KEY}:${mongo.databaseName}`;
+  }
+  private readonly globalKey: string;
 
   async summary(ctx: TenantContext, now = new Date()): Promise<MySpaceSummary> {
     const { net, ownerId } = await this.insights.ownerFor(ctx);
@@ -335,7 +343,7 @@ export class MySpaceService {
 
   /** Trending hashtags and the busiest public communities, shared by everyone. */
   private async global(net: ScopedDb): Promise<Global> {
-    const cached = await this.redis.get(GLOBAL_KEY).catch(() => null);
+    const cached = await this.redis.get(this.globalKey).catch(() => null);
     if (cached) {
       try {
         return JSON.parse(cached) as Global;
@@ -401,7 +409,7 @@ export class MySpaceService {
         .sort((a, b) => b.memberCount - a.memberCount)
         .slice(0, 30),
     };
-    await this.redis.set(GLOBAL_KEY, JSON.stringify(value), 'EX', GLOBAL_TTL_S).catch(() => {});
+    await this.redis.set(this.globalKey, JSON.stringify(value), 'EX', GLOBAL_TTL_S).catch(() => {});
     return value;
   }
 

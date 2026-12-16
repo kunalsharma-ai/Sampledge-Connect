@@ -158,6 +158,7 @@ for (const theme of THEMES) {
       await auditMenus(page);
       for (const id of [
         'messages',
+        'home',
         'channels',
         'files',
         'recordings',
