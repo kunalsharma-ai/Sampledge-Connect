@@ -338,6 +338,7 @@ export class ConnectEngine {
     gameRoom: RoomView;
     gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
     games: { scope: 'me' | 'settings' | null };
+    streaks: { scope: 'me' | 'friends' | null };
     social: { scope: 'accounts' | 'posts' | null; postId?: string };
     compliance: { area: ComplianceChangedEvent['area'] | null };
     branding: BrandingView;
@@ -605,6 +606,7 @@ export class ConnectEngine {
         this.realtime.events.on('gameRoom', (r) => this.events.emit('gameRoom', r)),
         this.realtime.events.on('gameDraw', (e) => this.events.emit('gameDraw', e)),
         this.realtime.events.on('games', (e) => this.events.emit('games', e)),
+        this.realtime.events.on('streaks', (e) => this.events.emit('streaks', e)),
         this.realtime.events.on('social', (e) => this.events.emit('social', e)),
         this.realtime.events.on(
           'state',
@@ -3989,6 +3991,13 @@ export class ConnectEngine {
   /** Games hub REST call (docs/games-hub.md); online only, like chat games. */
   gamesHub<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
     return this.serverAction(() => this.api.games<T>(method, path, body));
+  }
+
+  /** Streaks, XP and rewards REST call (docs/streaks.md); online only. */
+  streaks<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    const api = this.api;
+    if (!api.streaks) return Promise.reject(new Error('Streaks are not available'));
+    return this.serverAction(() => api.streaks!<T>(method, path, body));
   }
 
   /** Social publishing REST call (docs/social-publishing.md); online only. */

@@ -59,6 +59,7 @@ import { CelebrationsScreen } from '../celebrations/celebrations-screen';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { CommunitiesScreen } from '../network/communities';
 import { GamesHubScreen } from '../games/games-hub-screen';
+import { StreaksScreen } from '../streaks/streaks-screen';
 import { PublishingScreen } from '../publishing/publishing-screen';
 import { threadCounts, useBookmarks } from '@/lib/bookmarks';
 import {
@@ -690,6 +691,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (n.kind.startsWith('social_')) {
       setSocialPostId(n.messageId);
       return setModule('publishing');
+    }
+    // Streaks and rewards (docs/streaks.md): a friend streak opens its chat, the rest Streaks.
+    if (/^(streak_|reward_|level_)/.test(n.kind)) {
+      if (n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:'))
+        return openConversation(n.messageId.slice(3));
+      return setModule('streaks');
     }
     // Games hub: invites, turns and results open the room (docs/games-hub.md).
     if (n.kind.startsWith('game_') && !n.conversationId) {
@@ -1486,6 +1493,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             ? () => setModule('integrations')
                             : undefined
                         }
+                      />
+                    ) : module === 'streaks' ? (
+                      <StreaksScreen
+                        onOpen={(target, id) => {
+                          if (target === 'messages')
+                            return id ? openConversation(id) : setModule('messages');
+                          setModule(
+                            target === 'status'
+                              ? 'network-home'
+                              : target === 'compose' || target === 'feed'
+                                ? 'feed'
+                                : target === 'communities'
+                                  ? 'communities'
+                                  : 'games',
+                          );
+                        }}
                       />
                     ) : module === 'games' ? (
                       <GamesHubScreen

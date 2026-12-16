@@ -85,6 +85,17 @@ export const NOTIFICATION_KINDS = [
   'social_published',
   'social_failed',
   'social_action',
+  // Streaks and rewards (docs/streaks.md). No conversation: `messageId` is the streak record or
+  // badge. streak_reminder: a streak of 3+ days ends tonight (at most one a day, can be turned
+  // off); streak_at_risk: a friend streak ends tonight; streak_milestone: a milestone was
+  // reached; streak_recovered: a lost streak was restored; reward_unlocked: a badge;
+  // level_up: a new level. One per person and subject, replaced as it changes.
+  'streak_reminder',
+  'streak_at_risk',
+  'streak_milestone',
+  'streak_recovered',
+  'reward_unlocked',
+  'level_up',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

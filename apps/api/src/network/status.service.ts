@@ -44,6 +44,7 @@ import { MessagesService } from '../messages/messages.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { InsightsService } from '../insights/insights.service.js';
+import { StreaksService } from '../streaks/streaks.service.js';
 import * as insight from '../insights/insight-events.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkService, toPerson } from './network.service.js';
@@ -107,6 +108,7 @@ export class StatusService {
     private readonly notifications: NotificationsService,
     private readonly rateLimit: RateLimitService,
     private readonly insights: InsightsService,
+    private readonly streaks: StreaksService,
   ) {
     // Insights can check a status's owner and visibility (for shares reported by clients).
     insights.registerSubject('status', {
@@ -504,6 +506,8 @@ export class StatusService {
         createdAt: doc.createdAt,
       })
       .then(() => this.insights.record(insight.statusPublished(doc)));
+    // Status streak (docs/streaks.md): counted by the server, never throws.
+    void this.streaks.trackStatus(doc.tenantId, userId, doc);
     const audience = await this.audienceOf(doc);
     await this.network.changed([userId, ...audience], { scope: 'statuses', id: doc._id });
     // Only people allowed to see it hear about it, and the notification never carries media.

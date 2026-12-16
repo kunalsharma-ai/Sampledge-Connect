@@ -1,3 +1,4 @@
+import type { StreakState } from '@sampledge/contracts';
 import type { RoomRecord } from '@sampledge/contracts';
 import type { SupportRoute, SupportSide, SupportStatus, SupportTopic } from '@sampledge/contracts';
 import type { GameRecord } from '@sampledge/contracts';
@@ -1691,6 +1692,68 @@ export interface SocialDeliveryDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+// ─── Streaks, XP and rewards (docs/streaks.md) ───────────────────────────────
+
+/** One streak of one person (their network identity when linked). */
+export interface StreakDoc extends TenantOwned, StreakState {
+  userId: string;
+  kind: import('@sampledge/contracts').StreakKind;
+  /** The local day `todayCount` counts for. */
+  todayDay: string | null;
+  todayCount: number;
+  /** Optimistic concurrency. */
+  v: number;
+  updatedAt: Date;
+}
+/** One qualifying action, so the same thing never counts twice (TTL a few days). */
+export interface StreakMarkDoc extends TenantOwned {
+  userId: string;
+  kind: string;
+  key: string;
+  at: Date;
+}
+export interface RewardProfileDoc extends TenantOwned {
+  userId: string;
+  xp: number;
+  xpDay: string | null;
+  xpToday: number;
+  level: number;
+  badges: { id: string; at: Date }[];
+  prefs: Partial<import('@sampledge/contracts').StreakPrefs>;
+  tz: string;
+  breakFrom: string | null;
+  breakUntil: string | null;
+  breakNextAllowed: string | null;
+  winRun: number;
+  bestWinRun: number;
+  /** Unseen celebrations (newest last, at most 10). */
+  celebrations: import('@sampledge/contracts').StreakCelebration[];
+  /** When the next streak reminder may go out (null = none planned). */
+  nextReminderAt: Date | null;
+  v: number;
+  updatedAt: Date;
+}
+/** XP and actions per local day (heatmap, insights). */
+export interface ActivityDayDoc extends TenantOwned {
+  userId: string;
+  day: string;
+  xp: number;
+  counts: Record<string, number>;
+}
+/** A friend streak: both people of a 1:1 chat messaged each other on the same day. */
+export interface FriendStreakDoc extends TenantOwned {
+  conversationId: string;
+  members: string[];
+  tz: string;
+  current: number;
+  longest: number;
+  lastDay: string | null;
+  today: { day: string; by: string[] } | null;
+  /** When to warn that it ends tonight. */
+  riskAt: Date | null;
+  updatedAt: Date;
+}
+
 export interface TenantCollections {
   storage_policies: StoragePolicyDoc;
   storage_allocations: StorageAllocationDoc;
@@ -1724,6 +1787,11 @@ export interface TenantCollections {
   social_accounts: SocialAccountDoc;
   social_posts: SocialPostDoc;
   social_deliveries: SocialDeliveryDoc;
+  streaks: StreakDoc;
+  streak_marks: StreakMarkDoc;
+  reward_profiles: RewardProfileDoc;
+  activity_days: ActivityDayDoc;
+  friend_streaks: FriendStreakDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;
   meetings: MeetingDoc;

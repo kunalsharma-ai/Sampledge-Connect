@@ -177,6 +177,13 @@ export default function ProfileTab() {
       href: '/publishing' as Href,
     },
     {
+      key: 'streaks',
+      title: 'Streaks',
+      icon: 'flame',
+      section: 'statuses',
+      href: '/streaks' as Href,
+    },
+    {
       key: 'games',
       title: 'Games',
       icon: 'game-controller',

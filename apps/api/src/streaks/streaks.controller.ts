@@ -1,0 +1,81 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import { StreaksService } from './streaks.service.js';
+
+/** Streaks, XP and rewards (docs/streaks.md). Works in work and personal accounts alike. */
+@Controller('v1/streaks')
+@UseGuards(AuthGuard)
+export class StreaksController {
+  constructor(private readonly streaks: StreaksService) {}
+
+  @Get('me')
+  me(@Ctx() ctx: TenantContext) {
+    return this.streaks.overview(ctx);
+  }
+
+  @Get('activity')
+  activity(@Ctx() ctx: TenantContext, @Query('days') days?: string) {
+    return this.streaks.activity(ctx, Math.max(7, Math.min(400, Number(days) || 371)));
+  }
+
+  @Get('friends')
+  friends(@Ctx() ctx: TenantContext) {
+    return this.streaks.friendsOf(ctx);
+  }
+
+  /** conversationId → friend streak days, for chat lists. */
+  @Get('flames')
+  flames(@Ctx() ctx: TenantContext) {
+    return this.streaks.friendFlames(ctx);
+  }
+
+  @Get('leaderboard')
+  leaderboard(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
+    return this.streaks.leaderboard(ctx, q);
+  }
+
+  @Get('users/:userId')
+  user(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.streaks.publicFor(ctx, userId);
+  }
+
+  @Put('prefs')
+  prefs(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.streaks.setPrefs(ctx, body);
+  }
+
+  @Post(':kind/restore')
+  @HttpCode(200)
+  restore(@Ctx() ctx: TenantContext, @Param('kind') kind: string) {
+    return this.streaks.restore(ctx, kind);
+  }
+
+  @Post('break')
+  @HttpCode(200)
+  startBreak(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.streaks.startBreak(ctx, body);
+  }
+
+  @Delete('break')
+  endBreak(@Ctx() ctx: TenantContext) {
+    return this.streaks.endBreak(ctx);
+  }
+
+  @Post('celebrations/seen')
+  @HttpCode(200)
+  seen(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.streaks.seenCelebrations(ctx, body);
+  }
+}

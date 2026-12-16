@@ -174,6 +174,7 @@ export type ChangeEvent =
   | { type: 'gameDraw'; roomId: string; round: number; strokes: Stroke[]; clear?: boolean }
   /** Your games (scores, saved puzzles, prefs) or the workspace's game settings changed. */
   | { type: 'games'; scope: 'me' | 'settings' }
+  | { type: 'streaks'; scope: 'me' | 'friends' }
   /** A notification is no longer active (an invite was accepted, declined or the game ended). */
   | { type: 'notificationDone'; messageId: string; doneLabel: string }
   /** Social publishing: your connected accounts or a publishing job changed (docs/social-publishing.md). */
@@ -397,6 +398,7 @@ export class HttpSocketTransport implements Transport {
     s.on('game-room:updated', (room) => this.handlers?.onChange?.({ type: 'gameRoom', room }));
     s.on('game-room:draw', (e) => this.handlers?.onChange?.({ type: 'gameDraw', ...e }));
     s.on('games:changed', (e) => this.handlers?.onChange?.({ type: 'games', scope: e.scope }));
+    s.on('streaks:changed', (e) => this.handlers?.onChange?.({ type: 'streaks', scope: e.scope }));
     s.on('social:changed', (e) => this.handlers?.onChange?.({ type: 'social', ...e }));
     s.on('notification:done', (e) => this.handlers?.onChange?.({ type: 'notificationDone', ...e }));
     s.on('entitlements:changed', (e) =>

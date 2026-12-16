@@ -112,6 +112,12 @@ export class InsightsService implements OnModuleDestroy {
   private readonly log = new Logger('Insights');
   private readonly resolvers = new Map<InsightSubjectType, InsightSubjectResolver>();
   private readonly pendingEmit = new Map<string, NodeJS.Timeout>();
+  private readonly listeners: ((events: InsightEventInput[]) => void)[] = [];
+
+  /** Other features hear about recorded events (Streaks counts comments and replies). */
+  onRecorded(fn: (events: InsightEventInput[]) => void) {
+    this.listeners.push(fn);
+  }
 
   /** Shutting down: drop pending live pings (Redis may already be closed). */
   onModuleDestroy() {
@@ -216,6 +222,14 @@ export class InsightsService implements OnModuleDestroy {
         inserted = e.insertedCount ?? e.result?.insertedCount ?? 0;
       }
       for (const owner of new Set(docs.map((d) => d.ownerId))) this.ping(owner);
+      if (inserted > 0)
+        for (const fn of this.listeners) {
+          try {
+            fn(list);
+          } catch {
+            // a listener must never break recording
+          }
+        }
       return inserted;
     } catch (e) {
       this.log.warn(`record failed: ${(e as Error).message}`);

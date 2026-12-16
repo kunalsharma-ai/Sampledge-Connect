@@ -164,6 +164,12 @@ export default function More() {
               divider
             />
             <Row
+              icon="flame-outline"
+              title="Streaks & Rewards: flames, missions, badges and leaderboards"
+              onPress={() => router.push('/streaks')}
+              divider
+            />
+            <Row
               icon="game-controller-outline"
               title="Games: daily challenges, play with colleagues and friends"
               onPress={() => router.push('/games')}

@@ -5,6 +5,7 @@ import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlarmClock,
+  Flame,
   AtSign,
   Bell,
   CakeSlice,
@@ -105,6 +106,12 @@ export const NOTIFICATION_KIND: Record<
   game_result: { icon: Trophy, verb: 'finished a game with you' },
   game_daily: { icon: Gamepad2, verb: 'has new daily challenges for you' },
   game_achievement: { icon: Trophy, verb: 'gave you a new badge' },
+  streak_reminder: { icon: Flame, verb: '· your streak is waiting for you' },
+  streak_at_risk: { icon: Flame, verb: '· a friend streak ends tonight' },
+  streak_milestone: { icon: Flame, verb: '· you reached a streak milestone' },
+  streak_recovered: { icon: Flame, verb: '· your streak is restored' },
+  reward_unlocked: { icon: Trophy, verb: '· you unlocked a new badge' },
+  level_up: { icon: Trophy, verb: '· you reached a new level' },
   social_published: { icon: SendIcon, verb: '· your post is live everywhere' },
   social_failed: { icon: SendIcon, verb: '· some of your posts didn’t publish' },
   social_action: { icon: SendIcon, verb: '· finish your post in the app' },

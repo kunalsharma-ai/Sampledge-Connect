@@ -55,6 +55,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import type { GameRoomDoc, GameScoreDoc, GameSoloDoc } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { StreaksService } from '../streaks/streaks.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
@@ -98,6 +99,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     private readonly network: NetworkTenant,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly streaks: StreaksService,
   ) {}
 
   onModuleInit() {
@@ -824,6 +826,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       if (e instanceof MongoServerError && e.code === 11000) return; // already recorded
       throw e;
     }
+    // Games, brain and win streaks (docs/streaks.md). Never throws.
+    void this.streaks.trackGame(tenantId, row);
   }
 
   private async recordRoom(tenantId: string, doc: GameRoomDoc) {
