@@ -146,14 +146,27 @@ describe("a meeting's guest link (anyone with the link)", () => {
     );
     expect(res.status).toBe(200);
     link = res.body;
+    // No email code by default (spam folders kept outsiders out); the lobby protects it.
     expect(link).toMatchObject({
       enabled: true,
-      verifyEmail: true,
+      verifyEmail: false,
       emailEnabled: true,
       canManage: true,
+      admission: 'lobby',
+      passcode: null,
+      locked: false,
+      problems: [],
     });
     expect(link.url).toMatch(/^https:\/\/connect\.acme\.test\/join\/m\/[0-9a-f]{24}\.[\w-]{32}$/);
     token = linkToken(link.url);
+    // The organizer can still ask for an email code.
+    const verify = await api<MeetingGuestLink>(
+      h,
+      'PATCH',
+      `/v1/meetings/${meeting.meetingId}/guest-link`,
+      { token: owner.accessToken, body: { verifyEmail: true } },
+    );
+    expect(verify.body.verifyEmail).toBe(true);
 
     const asRavi = await api<MeetingGuestLink>(
       h,
@@ -359,5 +372,147 @@ describe("a meeting's guest link (anyone with the link)", () => {
     const st = (await api<GuestJoinState>(h, 'GET', `/v1/guest/${j.body.token}/lobby`)).body.state;
     expect(['not_started', 'ready']).toContain(st);
     await flush();
+  });
+
+  describe('guest access: passcode, lock, straight in, accept from the email', () => {
+    let m: Meeting;
+    let t: string;
+    const patch = (body: object) =>
+      api<MeetingGuestLink>(h, 'PATCH', `/v1/meetings/${m.meetingId}/guest-link`, {
+        token: owner.accessToken,
+        body,
+      });
+
+    it('asks for the passcode when one is set, and tells guests clearly when it is wrong', async () => {
+      m = (
+        await api<Meeting>(h, 'POST', '/v1/meetings', {
+          token: owner.accessToken,
+          body: {
+            title: 'Supplier review',
+            startsAt: inMinutes(-5),
+            endsAt: inMinutes(40),
+            attendeeIds: [ravi.user.userId],
+            media: 'video',
+          },
+        })
+      ).body;
+      const l = (
+        await api<MeetingGuestLink>(h, 'GET', `/v1/meetings/${m.meetingId}/guest-link`, {
+          token: owner.accessToken,
+        })
+      ).body;
+      t = linkToken(l.url);
+      expect((await patch({ passcode: 'ab' })).status).toBe(400);
+      const set = await patch({ passcode: 'K7Q2PX' });
+      expect(set.body.passcode).toBe('K7Q2PX');
+      const view = (await api<OpenInviteView>(h, 'GET', `/v1/guest-link/${t}`)).body;
+      expect(view).toMatchObject({ passcodeRequired: true, locked: false, admission: 'lobby' });
+      // The passcode itself is never shown to outsiders.
+      expect(JSON.stringify(view)).not.toContain('K7Q2PX');
+
+      const who = { name: 'Gina Gmail', email: 'gina.outside@gmail.com' };
+      const none = await api(h, 'POST', `/v1/guest-link/${t}/join`, { body: who });
+      expect(none.status).toBe(400);
+      expect(JSON.stringify(none.body)).toContain('passcode');
+      const wrong = await api(h, 'POST', `/v1/guest-link/${t}/join`, {
+        body: { ...who, passcode: 'NOPE11' },
+      });
+      expect(wrong.status).toBe(400);
+      expect(JSON.stringify(wrong.body)).toContain("isn't right");
+      // Any email provider works; letters are not case-sensitive.
+      const ok = await api<OpenInviteJoinResponse>(h, 'POST', `/v1/guest-link/${t}/join`, {
+        body: { ...who, passcode: 'k7q2px' },
+      });
+      expect(ok.status).toBe(200);
+      const zoho = await api(h, 'POST', `/v1/guest-link/${t}/join`, {
+        body: { name: 'Zed Zoho', email: 'zed@zohomail.in', passcode: 'K7Q2PX' },
+      });
+      expect(zoho.status).toBe(200);
+    });
+
+    it('a locked meeting lets nobody new in, on the link or from the lobby', async () => {
+      const locked = await patch({ locked: true });
+      expect(locked.body.locked).toBe(true);
+      expect((await api<OpenInviteView>(h, 'GET', `/v1/guest-link/${t}`)).body.locked).toBe(true);
+      const refused = await api(h, 'POST', `/v1/guest-link/${t}/join`, {
+        body: { name: 'Late', email: 'late@outlook.com', passcode: 'K7Q2PX' },
+      });
+      expect(refused.status).toBe(409);
+      expect(JSON.stringify(refused.body)).toContain('locked');
+
+      // An invited guest can't enter the lobby of the live call either.
+      await api(h, 'PATCH', `/v1/meetings/${m.meetingId}`, {
+        token: owner.accessToken,
+        body: { addGuests: [{ email: 'olivia@outlook.com', name: 'Olivia' }] },
+      });
+      const fresh = (
+        await api<Meeting>(h, 'GET', `/v1/meetings/${m.meetingId}`, { token: owner.accessToken })
+      ).body;
+      const olivia = fresh.guests!.find((g) => g.email === 'olivia@outlook.com')!;
+      const url = (
+        await api<{ url: string }>(
+          h,
+          'GET',
+          `/v1/meetings/${m.meetingId}/guests/${olivia.guestId}/link`,
+          { token: owner.accessToken },
+        )
+      ).body.url;
+      const personal = url.split('/join/')[1]!;
+      await api(h, 'POST', `/v1/conversations/${m.conversationId}/calls`, {
+        token: owner.accessToken,
+        body: { media: 'video' },
+      });
+      const asked = await api<GuestJoinState>(h, 'POST', `/v1/guest/${personal}/lobby`, {
+        body: { name: 'Olivia' },
+      });
+      expect(asked.body.state).toBe('locked');
+
+      // "Let in automatically" + unlock: straight into the call, nobody has to press Admit.
+      const open = await patch({ locked: false, admission: 'auto' });
+      expect(open.body).toMatchObject({ locked: false, admission: 'auto' });
+      const view = (await api<GuestMeetingView>(h, 'GET', `/v1/guest/${personal}`)).body;
+      expect(view.admission).toBe('auto');
+      const inNow = await api<GuestJoinState>(h, 'POST', `/v1/guest/${personal}/lobby`, {
+        body: { name: 'Olivia' },
+      });
+      expect(inNow.body.state).toBe('admitted');
+      expect(inNow.body.join?.token).toBeTruthy();
+    });
+
+    it('the host can remove a guest from the call', async () => {
+      const live = (
+        await api<{ call: Call | null }>(
+          h,
+          'GET',
+          `/v1/conversations/${m.conversationId}/calls/active`,
+          { token: owner.accessToken },
+        )
+      ).body.call;
+      const callId = live?.callId;
+      expect(callId).toBeTruthy();
+      const guest = live!.guests?.[0];
+      expect(guest).toBeTruthy();
+      const res = await api<Call>(
+        h,
+        'POST',
+        `/v1/calls/${callId}/participants/${encodeURIComponent(`guest:${guest!.guestId}`)}/remove`,
+        { token: owner.accessToken },
+      );
+      expect(res.status).toBe(200);
+      expect(res.body.guests?.find((g) => g.guestId === guest!.guestId)?.state).toBe('denied');
+    });
+
+    it('invitation emails carry Accept / Decline and add-to-calendar links; ?rsvp= answers', async () => {
+      await flush();
+      const mail = smtp.inbox.find(
+        (x) => x.to.includes('olivia@outlook.com') && x.raw.includes('Subject: Invitation'),
+      );
+      expect(mail).toBeTruthy();
+      const raw = mail!.raw.replace(/=\r?\n/g, '').replace(/=3D/g, '=');
+      expect(raw).toContain('?rsvp=accepted');
+      expect(raw).toContain('?rsvp=declined');
+      expect(raw).toContain('calendar.google.com/calendar/render');
+      expect(raw).toContain('outlook.live.com/calendar');
+    });
   });
 });

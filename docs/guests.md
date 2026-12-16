@@ -32,6 +32,43 @@ mail goes through **your SMTP server**, media through your self-hosted LiveKit (
 Guests see only the meeting's title, agenda, time, organizer name and organization name. They
 don't see other attendees' or guests' emails, the conversation's history or files.
 
+## Guest access (organizer controls)
+
+Meeting details → **Guest link** → **Guest access** (web), or the meeting's **Guests from outside**
+card (phone). Recurring meetings: the settings belong to the whole series.
+
+| Setting                   | Default       | What it does                                                                                                                                                                                                                              |
+| ------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **How guests get in**     | Wait in lobby | _Wait in lobby_: someone in the call presses Admit. _Let in automatically_: guests (from the guest link or a personal invitation) go straight into the call once it has started. Switching to automatic lets in everyone already waiting. |
+| **Passcode**              | none          | 4 to 12 letters or digits, typed on the guest link page (not case-sensitive). Copy / Share then copies the link and the passcode together. Personal invitation links don't need it. 10 wrong tries per 10 minutes per address and link.   |
+| **Lock meeting**          | off           | Nobody new gets in, by the guest link or an invitation; the page says the host locked it. People already in the call stay, and people already waiting stay in the lobby.                                                                  |
+| **Ask for an email code** | off           | Since 2026-12-16 off by default: Gmail, Zoho and Outlook often put the code in Spam, which left outsiders stuck. Turn it on per meeting if you want proof of the email address.                                                           |
+
+Anyone in the call who may moderate it (the person who started it, conversation owners and
+moderators, admins) can **remove** an admitted guest: `POST /v1/calls/:callId/participants/guest:<guestId>/remove`
+(their access to that call ends; `mute` works too on LiveKit). **End for everyone** ends the call
+for guests as well.
+
+### Why outsiders could not get in (and what the card now shows)
+
+The guest link card lists anything on the server that keeps people outside the organization out,
+with the fix:
+
+- `address_missing` / `address_local`: `PUBLIC_WEB_URL` is unset, `localhost` or a private network
+  address, so links don't open outside your network.
+- `address_http`: the address isn't HTTPS, so outside browsers refuse camera and microphone.
+  The guest page also warns the guest about this.
+- `no_call_server`: neither Calls (LiveKit) nor Calls (Jitsi Meet) is set up.
+
+### Accept, decline and add to calendar
+
+Invitation and update emails carry **Accept / Maybe / Decline** buttons. Each opens the guest's own
+page with `?rsvp=accepted|tentative|declined`; the page records the answer (organizers see it
+live), shows a confirmation and removes the parameter from the address. The email and the page
+also have **Add to calendar** links for Google Calendar, Outlook.com and Microsoft 365, and the
+`invite.ics` file (attached, and downloadable from the page) for Apple Calendar, Zoho Calendar and
+any other calendar. Any email address works: there is no domain allow-list.
+
 ## Guest link (anyone with the link)
 
 Every meeting also has one **guest link** to send to people outside your organization by any
@@ -46,7 +83,7 @@ now or next.
   name and email, enters the **one-time 6-digit code** emailed to them (10 minutes, 5 tries, new
   code on request), and lands on their own guest page `/join/<token>`: camera and mic check,
   **Ask to join**, the lobby, then the voice or video call once someone in it admits them.
-- **Verification**: on by default. It needs email (Integrations → Email (SMTP)); without email
+- **Verification**: off by default since 2026-12-16 (see Guest access). When on, it needs email (Integrations → Email (SMTP)); without email
   the link still works with name and email only, and the meeting details say so. The organizer
   can turn codes off for a meeting.
 - A guest who joined through the link becomes a normal guest of the meeting ("via link",
@@ -61,9 +98,11 @@ now or next.
   (`guest_code_email`) and 30 an hour per IP (`guest_code_ip`).
 
 API: `GET|PATCH /v1/meetings/:id/guest-link` (`{ url, enabled, verifyEmail, emailEnabled,
-canManage }`; PATCH `{ enabled?, verifyEmail?, reset? }`, organizer only). Public:
+canManage, admission, passcode, locked, problems }`; PATCH `{ enabled?, verifyEmail?, reset?,
+admission?, passcode? (null removes), locked? }`, organizer only). Public:
 `GET /v1/guest-link/:token` (`OpenInviteView`), `POST /v1/guest-link/:token/code`
-(`{ name, email }`), `POST /v1/guest-link/:token/join` (`{ name, email, code? }` → `{ token, url }`).
+(`{ name, email }`), `POST /v1/guest-link/:token/join` (`{ name, email, code?, passcode? }` → `{ token, url }`).
+`OpenInviteView` also has `passcodeRequired`, `locked` and `admission` (never the passcode).
 
 Before this, **Copy meeting link** in the calendar copied the in-app address (`/app?meeting=…`,
 which asks outsiders to sign in) or, for a booked meeting, the client's own personal link
@@ -166,7 +205,7 @@ Guests (the link token is the credential, no account):
 | POST   | `/v1/guest/:token/chat`         | `{ text }` (1–4000). Returns the chat. 403 unless admitted. |
 
 States: `too_early`, `not_started`, `ready`, `waiting`, `admitted` (with `join: { url, token,
-expiresAt }`), `denied`, `ended`, `cancelled`.
+expiresAt }`), `denied`, `ended`, `cancelled`, `locked` (the host locked the meeting).
 
 ## Planned
 

@@ -1208,6 +1208,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
     const docs = await t.meetings.insertMany(
       starts.map((st) => this.occurrenceDoc(series, st, now)),
     );
+    for (const d of docs) this.changed(ctx.tenantId, 'created', d);
     const first = docs[0]!;
     try {
       const msg = await this.messages.postSystem(
@@ -1378,6 +1379,9 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
       for (const old of before)
         this.broadcastDto(ctx.tenantId, old, { ...toMeeting(old), status: 'cancelled' });
       const docs = await t.meetings.insertMany(future.map((d) => this.occurrenceDoc(next, d, now)));
+      for (const old of before)
+        this.changed(ctx.tenantId, 'cancelled', { ...old, status: 'cancelled' });
+      for (const d of docs) this.changed(ctx.tenantId, 'created', d);
       // Hand back the meeting that took the edited one's place (same position in the series).
       const pos = before.findIndex((o) => o._id === m._id);
       result = docs[Math.max(0, Math.min(pos, docs.length - 1))]!;
@@ -1409,6 +1413,9 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
         );
       }
       result = await t.meetings.findOne({ _id: m._id });
+      if (contentChanged || add.length || newGuests.length || removed.length)
+        for (const o of await this.upcoming(ctx.tenantId, s._id, now))
+          this.changed(ctx.tenantId, 'updated', o, 'sampconnect');
     }
 
     const fresh = { ...s, ...template } as MeetingSeriesDoc;
@@ -1451,10 +1458,15 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
       { _id: s._id },
       { $set: { status: 'cancelled', updatedAt: now }, $inc: { sequence: 1 } },
     );
+    const ending = await t.meetings
+      .find({ 'series.seriesId': s._id, startsAt: { $gt: now }, status: 'scheduled' })
+      .toArray();
     await t.meetings.updateMany(
       { 'series.seriesId': s._id, startsAt: { $gt: now }, status: 'scheduled' },
       { $set: { status: 'cancelled', updatedAt: now }, $inc: { sequence: 1 } },
     );
+    for (const o of ending)
+      this.changed(ctx.tenantId, 'cancelled', { ...o, status: 'cancelled', updatedAt: now });
     const fresh = (await t.meeting_series.findOne({ _id: s._id }))!;
     const self = (await t.meetings.findOne({ _id: m._id }))!;
     await this.refreshSeriesCard(ctx.tenantId, fresh, self, 'cancelled');
@@ -1505,9 +1517,10 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
         },
       );
       if (!claimed.modifiedCount || !out.starts.length) continue;
-      await this.db
+      const docs = await this.db
         .for(s.tenantId)
         .meetings.insertMany(out.starts.map((d) => this.occurrenceDoc(s, d, now)));
+      for (const d of docs) this.changed(s.tenantId, 'created', d);
       created += out.starts.length;
     }
     if (this.cfg.NODE_ENV !== 'test') await this.redis.del('lock:meetings:series');

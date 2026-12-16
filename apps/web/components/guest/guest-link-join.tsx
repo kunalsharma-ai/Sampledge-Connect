@@ -6,6 +6,8 @@ import {
   ArrowRight,
   Clock,
   DoorOpen,
+  KeyRound,
+  Lock,
   Mail,
   Mic,
   Repeat,
@@ -49,6 +51,7 @@ export function GuestLinkJoin({ token }: { token: string }) {
   const [name, setName] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [code, setCode] = React.useState('');
+  const [passcode, setPasscode] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [sentTo, setSentTo] = React.useState<{ email: string; minutes: number } | null>(null);
@@ -69,7 +72,7 @@ export function GuestLinkJoin({ token }: { token: string }) {
     try {
       if (view.verifyEmail) {
         const r = await apiRequest<OpenInviteCodeResponse>('POST', `${base}/code`, {
-          body: { name, email },
+          body: { name, email, ...(view.passcodeRequired ? { passcode } : {}) },
         });
         setSentTo({ email: email.trim().toLowerCase(), minutes: r.expiresInMinutes });
         setCode('');
@@ -77,7 +80,7 @@ export function GuestLinkJoin({ token }: { token: string }) {
       } else {
         go(
           await apiRequest<OpenInviteJoinResponse>('POST', `${base}/join`, {
-            body: { name, email },
+            body: { name, email, ...(view.passcodeRequired ? { passcode } : {}) },
           }),
         );
       }
@@ -95,7 +98,7 @@ export function GuestLinkJoin({ token }: { token: string }) {
     try {
       go(
         await apiRequest<OpenInviteJoinResponse>('POST', `${base}/join`, {
-          body: { name, email, code },
+          body: { name, email, code, ...(view?.passcodeRequired ? { passcode } : {}) },
         }),
       );
     } catch (err) {
@@ -203,7 +206,7 @@ export function GuestLinkJoin({ token }: { token: string }) {
             {[
               ['1', 'Your name and email'],
               ['2', view.verifyEmail ? 'Code from your inbox' : 'Check camera and mic'],
-              ['3', 'Wait to be let in'],
+              ['3', view.admission === 'auto' ? 'Join the call' : 'Wait to be let in'],
             ].map(([n, t]) => (
               <li
                 key={n}
@@ -231,6 +234,23 @@ export function GuestLinkJoin({ token }: { token: string }) {
               title={cancelled ? 'This meeting was cancelled' : 'This meeting has ended'}
               description="Contact the organizer if you think this is a mistake."
             />
+          ) : view.locked ? (
+            <div
+              className="flex flex-col items-center gap-3 py-8 text-center"
+              data-testid="guest-link-locked"
+            >
+              <span className="flex size-14 items-center justify-center rounded-full bg-warning/15 text-warning">
+                <Lock className="size-6" />
+              </span>
+              <p className="font-display text-h3 text-text">The meeting is locked</p>
+              <p className="text-label font-normal text-text-muted">
+                {view.organizerName} locked it, so nobody new can join right now. Ask them to unlock
+                it, then reload this page.
+              </p>
+              <Button variant="secondary" onClick={() => location.reload()}>
+                Reload
+              </Button>
+            </div>
           ) : (
             <AnimatePresence mode="wait" initial={false}>
               {step === 'details' ? (
@@ -274,6 +294,23 @@ export function GuestLinkJoin({ token }: { token: string }) {
                       data-testid="guest-link-email"
                     />
                   </label>
+                  {view.passcodeRequired ? (
+                    <label className="block space-y-1.5">
+                      <span className="flex items-center gap-1.5 text-label text-text">
+                        <KeyRound className="size-3.5 text-accent" /> Meeting passcode
+                      </span>
+                      <Input
+                        value={passcode}
+                        onChange={(e) => setPasscode(e.target.value)}
+                        maxLength={12}
+                        autoComplete="off"
+                        required
+                        placeholder="From your invitation"
+                        className="font-mono tracking-widest"
+                        data-testid="guest-link-passcode"
+                      />
+                    </label>
+                  ) : null}
                   {error ? (
                     <p className="text-meta text-danger" role="alert">
                       {error}
@@ -283,7 +320,9 @@ export function GuestLinkJoin({ token }: { token: string }) {
                     type="submit"
                     className="w-full"
                     loading={busy}
-                    disabled={!name.trim() || !email.trim()}
+                    disabled={
+                      !name.trim() || !email.trim() || (!!view.passcodeRequired && !passcode.trim())
+                    }
                     data-testid="guest-link-continue"
                   >
                     {view.verifyEmail ? <Mail /> : <ArrowRight />}
@@ -293,7 +332,9 @@ export function GuestLinkJoin({ token }: { token: string }) {
                     <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
                     {view.verifyEmail
                       ? 'We send a one-time code to confirm the email is yours.'
-                      : 'Someone in the meeting lets you in from the lobby.'}{' '}
+                      : view.admission === 'auto'
+                        ? 'Any email works (Gmail, Outlook, Zoho or your company’s). You go straight in once the meeting starts.'
+                        : 'Any email works (Gmail, Outlook, Zoho or your company’s). Someone in the meeting lets you in from the lobby.'}{' '}
                     Have an account at {view.organizationName}?{' '}
                     <a href="/login" className="text-accent hover:underline">
                       Sign in instead
@@ -316,7 +357,7 @@ export function GuestLinkJoin({ token }: { token: string }) {
                     <p className="mt-1 text-meta text-text-subtle">
                       We sent a {GUEST_CODE_LENGTH}-digit code to{' '}
                       <span className="text-text">{sentTo?.email}</span>. It works for{' '}
-                      {sentTo?.minutes ?? 10} minutes.
+                      {sentTo?.minutes ?? 10} minutes. Not there? Check Spam or Promotions.
                     </p>
                   </div>
                   <Input

@@ -203,6 +203,24 @@ export class ScheduleController {
     return this.sync.summary(ctx.tenantId);
   }
 
+  /** My own SampForce sync: on/off, last sync, waiting and failed (Calendar header). */
+  @Get('sampforce')
+  mySampforce(@Ctx() ctx: TenantContext) {
+    return this.sync.mine(ctx);
+  }
+
+  @Patch('sampforce')
+  setMySampforce(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.sync.setMine(ctx, body);
+  }
+
+  /** Sync now: send all my meetings and blocks (yesterday to 90 days ahead) again. */
+  @Post('sampforce/sync')
+  @HttpCode(200)
+  syncMySampforce(@Ctx() ctx: TenantContext) {
+    return this.sync.syncNow(ctx);
+  }
+
   /** Retry sending one of my meetings to SampForce. */
   @Post('sync/retry/:meetingId')
   @HttpCode(200)

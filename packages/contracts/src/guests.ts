@@ -72,6 +72,25 @@ export type GuestLinkResponse = z.infer<typeof GuestLinkResponseSchema>;
  * guest of the meeting with their own personal link. They still wait in the lobby until
  * someone in the call admits them.
  */
+export const GUEST_ADMISSIONS = ['lobby', 'auto'] as const;
+export const GuestAdmissionSchema = z.enum(GUEST_ADMISSIONS);
+export type GuestAdmission = z.infer<typeof GuestAdmissionSchema>;
+
+/** Letters and digits, 4 to 12 long (shown to the organizer, typed by guests). */
+export const MeetingPasscodeSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9]{4,12}$/, 'Use 4 to 12 letters or digits');
+
+export const GuestAccessProblemSchema = z.object({
+  code: z.enum(['address_local', 'address_http', 'address_missing', 'no_call_server']),
+  /** What is wrong and what outsiders see. */
+  message: z.string(),
+  /** How to fix it. */
+  fix: z.string(),
+});
+export type GuestAccessProblem = z.infer<typeof GuestAccessProblemSchema>;
+
 export const MeetingGuestLinkSchema = z.object({
   url: z.string().url(),
   enabled: z.boolean(),
@@ -81,6 +100,17 @@ export const MeetingGuestLinkSchema = z.object({
   emailEnabled: z.boolean(),
   /** Only the organizer can turn the link off, change verification or make a new link. */
   canManage: z.boolean(),
+  /** lobby: someone in the call lets each guest in. auto: guests go straight into the call. */
+  admission: GuestAdmissionSchema,
+  /** Guests who open the guest link must type this. Null: no passcode. */
+  passcode: z.string().nullable(),
+  /** Locked: nobody new gets in (guest link or invitation); people already admitted stay. */
+  locked: z.boolean(),
+  /**
+   * Things on this server that stop people outside the organization from joining, in plain
+   * words (the address is localhost or not HTTPS, no call server...). Empty when all is well.
+   */
+  problems: z.array(GuestAccessProblemSchema),
 });
 export type MeetingGuestLink = z.infer<typeof MeetingGuestLinkSchema>;
 
@@ -89,6 +119,10 @@ export const UpdateMeetingGuestLinkSchema = z.object({
   enabled: z.boolean().optional(),
   verifyEmail: z.boolean().optional(),
   reset: z.boolean().optional(),
+  admission: GuestAdmissionSchema.optional(),
+  /** A passcode, or null to remove it. */
+  passcode: MeetingPasscodeSchema.nullable().optional(),
+  locked: z.boolean().optional(),
 });
 export type UpdateMeetingGuestLink = z.infer<typeof UpdateMeetingGuestLinkSchema>;
 
@@ -106,6 +140,12 @@ export const OpenInviteViewSchema = z.object({
   organizationName: z.string(),
   /** A one-time code will be emailed before the guest gets in. */
   verifyEmail: z.boolean(),
+  /** The guest must type the meeting passcode. */
+  passcodeRequired: z.boolean().optional(),
+  /** The host locked the meeting: nobody new can join right now. */
+  locked: z.boolean().optional(),
+  /** Guests go straight in (auto) or wait for someone to let them in (lobby). */
+  admission: GuestAdmissionSchema.optional(),
   joinOpensAt: z.string().datetime(),
   joinClosesAt: z.string().datetime(),
 });
@@ -119,6 +159,8 @@ export const GUEST_CODE_MINUTES = 10;
 export const OpenInviteCodeRequestSchema = z.object({
   name: z.string().trim().min(1).max(80),
   email: GuestEmailSchema,
+  /** The meeting passcode, when the organizer set one (checked before any email goes out). */
+  passcode: z.string().trim().max(40).optional(),
 });
 export const OpenInviteCodeResponseSchema = z.object({
   sent: z.literal(true),
@@ -135,6 +177,8 @@ export const OpenInviteJoinRequestSchema = z.object({
     .trim()
     .regex(/^[0-9]{6}$/, 'Enter the 6-digit code')
     .optional(),
+  /** The meeting passcode, when the organizer set one. */
+  passcode: z.string().trim().max(40).optional(),
 });
 /** The guest's own link token: the page moves on to `/join/<token>` (lobby, then the call). */
 export const OpenInviteJoinResponseSchema = z.object({ token: z.string(), url: z.string().url() });
@@ -200,6 +244,10 @@ export const GuestMeetingViewSchema = z.object({
   /** Earliest and latest time the guest may join. */
   joinOpensAt: z.string().datetime(),
   joinClosesAt: z.string().datetime(),
+  /** Guests go straight in (auto) or wait in the lobby. */
+  admission: GuestAdmissionSchema.optional(),
+  /** Booked meetings held elsewhere: "In person: …" or "Meeting link: …". */
+  place: z.string().nullable().optional(),
 });
 export type GuestMeetingView = z.infer<typeof GuestMeetingViewSchema>;
 
@@ -214,7 +262,8 @@ export const GuestLobbyRequestSchema = z.object({ name: z.string().trim().min(1)
  * GET or POST /v1/guest/:token/lobby. The guest page polls this every few seconds.
  * too_early / ended / cancelled: can't join now. not_started: nobody has started the call yet
  * (a guest who already pressed Join keeps polling with their name and enters the lobby as soon
- * as it starts). ready: the call is live; press Join to ask to be let in. waiting: in the lobby. admitted: `join` holds a short-lived SFU token. denied: turned away.
+ * as it starts). ready: the call is live; press Join to ask to be let in. waiting: in the lobby. admitted: `join` holds a short-lived SFU token. denied: turned away. locked: the host locked
+ * the meeting, so nobody new gets in until they unlock it.
  */
 export const GUEST_JOIN_STATES = [
   'too_early',
@@ -225,6 +274,7 @@ export const GUEST_JOIN_STATES = [
   'denied',
   'ended',
   'cancelled',
+  'locked',
 ] as const;
 export const GuestJoinStateSchema = z.object({
   state: z.enum(GUEST_JOIN_STATES),

@@ -999,6 +999,42 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     return toCall(updated);
   }
 
+  /**
+   * Admits a guest waiting in the lobby without anyone in the call deciding (the meeting lets
+   * guests in automatically). `decidedBy` is the organizer. Returns the call as it now stands.
+   */
+  async admitFromLobby(
+    tenantId: string,
+    call: CallDoc,
+    guestId: string,
+    decidedBy: string,
+  ): Promise<CallDoc> {
+    const waiting = call.lobby?.find((l) => l.guestId === guestId);
+    if (!waiting) return call;
+    const guest: CallGuestDoc = {
+      guestId,
+      meetingId: waiting.meetingId,
+      name: waiting.name,
+      email: waiting.email,
+      state: 'admitted',
+      decidedBy,
+      joinedAt: null,
+      leftAt: null,
+    };
+    const updated = await this.db.for(tenantId).calls.findOneAndUpdate(
+      { _id: call._id, status: 'live', 'lobby.guestId': guestId },
+      {
+        $pull: { lobby: { guestId } },
+        $push: { guests: guest },
+        $set: { lastActivityAt: new Date() },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!updated) return (await this.db.for(tenantId).calls.findOne({ _id: call._id })) ?? call;
+    this.broadcast(tenantId, updated);
+    return updated;
+  }
+
   /** SFU token for an admitted guest. Identity `guest:<id>` keeps them apart from members. */
   async guestJoinToken(call: CallDoc, guest: { guestId: string; name: string }): Promise<CallJoin> {
     if (call.engine === 'jitsi')
@@ -1236,8 +1272,17 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     this.requireJoined(call, ctx.userId);
     if (userId === ctx.userId) throw new AppError('VALIDATION_FAILED', 'Use your own controls');
     await this.assertCanModerate(ctx, call);
+    // An outside guest (identity guest:<id>): remove takes them out of this call for good.
+    if (isGuestIdentity(userId)) {
+      const guestId = userId.slice(GUEST_IDENTITY_PREFIX.length);
+      if (!call.guests?.some((g) => g.guestId === guestId)) throw notFound('Participant');
+      if (action === 'remove') {
+        await this.removeGuest(ctx.tenantId, call.conversationId, guestId);
+        return toCall((await this.db.for(ctx.tenantId).calls.findOne({ _id: call._id })) ?? call);
+      }
+    }
     const target = call.participants.find((p) => p.userId === userId);
-    if (!target) throw notFound('Participant');
+    if (!target && !isGuestIdentity(userId)) throw notFound('Participant');
     if (call.engine === 'jitsi')
       throw new AppError('VALIDATION_FAILED', 'Use the Jitsi Meet controls for this call');
     const lk = await this.requireSfu(ctx.tenantId);
