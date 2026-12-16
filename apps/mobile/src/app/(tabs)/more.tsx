@@ -250,6 +250,11 @@ export default function More() {
               title="Celebrations: birthdays, wishes and achievements"
               onPress={() => router.push('/celebrations')}
             />
+            <Row
+              icon="game-controller-outline"
+              title="Games: daily challenges, play with colleagues and friends"
+              onPress={() => router.push('/games')}
+            />
             {network ? (
               <Row
                 icon="at-outline"

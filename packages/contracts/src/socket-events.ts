@@ -109,7 +109,12 @@ export interface ServerToClientEvents {
   /** A game room you're in or invited to changed (your own view: hidden hands stay hidden). */
   'game-room:updated': (room: RoomView) => void;
   /** Sketch and guess: new strokes (or a cleared canvas) from the drawer. */
-  'game-room:draw': (e: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean }) => void;
+  'game-room:draw': (e: {
+    roomId: string;
+    round: number;
+    strokes: Stroke[];
+    clear?: boolean;
+  }) => void;
   /** A notification about this thing was dealt with (game invite answered, game over). */
   'notification:done': (e: { messageId: string; doneLabel: string }) => void;
   /** Your scores, saved games, prefs or the workspace's game settings changed: refetch the hub. */

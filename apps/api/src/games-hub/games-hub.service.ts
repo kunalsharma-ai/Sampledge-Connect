@@ -62,8 +62,19 @@ import { REDIS, RateLimitService } from '../redis/redis.module.js';
 const SWEEP_MS = 10_000;
 const SEEN_EVERY_MS = 20_000;
 const DAY_MS = 86_400_000;
-const PUZZLES = new Set(['sudoku', 'mines', 'merge', 'slide', 'lights', 'wordsearch', 'crossword', 'memory', 'solitaire']);
-const sketchKey = (tenantId: string, roomId: string, round: number) => `gsk:${tenantId}:${roomId}:${round}`;
+const PUZZLES = new Set([
+  'sudoku',
+  'mines',
+  'merge',
+  'slide',
+  'lights',
+  'wordsearch',
+  'crossword',
+  'memory',
+  'solitaire',
+]);
+const sketchKey = (tenantId: string, roomId: string, round: number) =>
+  `gsk:${tenantId}:${roomId}:${round}`;
 
 /**
  * Games hub (docs/games-hub.md). Built to stay light on the server:
@@ -91,7 +102,10 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call sweep() directly
-    this.timer = setInterval(() => void this.sweep().catch((e) => this.log.warn(String(e))), SWEEP_MS);
+    this.timer = setInterval(
+      () => void this.sweep().catch((e) => this.log.warn(String(e))),
+      SWEEP_MS,
+    );
     this.timer.unref();
   }
   onApplicationShutdown() {
@@ -101,7 +115,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   // ---------------------------------------------------------------- settings and prefs
 
   async settings(tenantId: string): Promise<GamesSettings> {
-    const row = await this.db.for(tenantId).tenant_settings.findOne({}, { projection: { games: 1 } });
+    const row = await this.db
+      .for(tenantId)
+      .tenant_settings.findOne({}, { projection: { games: 1 } });
     return GamesSettingsSchema.safeParse(row?.games ?? {}).data ?? DEFAULT_GAMES_SETTINGS;
   }
 
@@ -121,8 +137,15 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   async setPrefs(ctx: TenantContext, body: unknown): Promise<GamePrefs> {
     const prefs = parse(GamePrefsSchema, body);
     const t = this.db.for(ctx.tenantId);
-    await t.game_prefs.updateOne({ userId: ctx.userId }, { $set: { prefs, updatedAt: new Date() } }, { upsert: true });
-    await t.game_scores.updateMany({ userId: ctx.userId }, { $set: { hidden: !prefs.leaderboards } });
+    await t.game_prefs.updateOne(
+      { userId: ctx.userId },
+      { $set: { prefs, updatedAt: new Date() } },
+      { upsert: true },
+    );
+    await t.game_scores.updateMany(
+      { userId: ctx.userId },
+      { $set: { hidden: !prefs.leaderboards } },
+    );
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
     return prefs;
   }
@@ -136,17 +159,24 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     this.assertAdmin(ctx);
     const s = parse(GamesSettingsSchema, body);
     s.disabledGames = s.disabledGames.filter((id) => HUB_GAME_BY_ID[id]);
-    s.maxPlayers = Object.fromEntries(Object.entries(s.maxPlayers).filter(([id]) => HUB_GAME_BY_ID[id]));
+    s.maxPlayers = Object.fromEntries(
+      Object.entries(s.maxPlayers).filter(([id]) => HUB_GAME_BY_ID[id]),
+    );
     await this.db
       .for(ctx.tenantId)
-      .tenant_settings.updateOne({}, { $set: { games: s, updatedAt: new Date(), updatedBy: ctx.userId } }, { upsert: true });
+      .tenant_settings.updateOne(
+        {},
+        { $set: { games: s, updatedAt: new Date(), updatedBy: ctx.userId } },
+        { upsert: true },
+      );
     this.realtime.toTenant(ctx.tenantId, 'games:changed', { scope: 'settings' });
     return s;
   }
 
   private assertAdmin(ctx: TenantContext) {
     // Workspace rules are the owner's (docs/navigation.md: owner-only admin).
-    if (!tenantCan(ctx, 'tenant.manage')) throw forbidden('Only the workspace owner can change game settings');
+    if (!tenantCan(ctx, 'tenant.manage'))
+      throw forbidden('Only the workspace owner can change game settings');
   }
 
   // ---------------------------------------------------------------- people
@@ -164,13 +194,17 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   private async assertInvitable(ctx: TenantContext, ids: string[]) {
     if (!ids.length) return;
     const t = this.db.for(ctx.tenantId);
-    const users = await t.users.find({ _id: { $in: ids }, status: 'active' }, { projection: { _id: 1 } }).toArray();
-    if (users.length !== new Set(ids).size) throw new AppError('VALIDATION_FAILED', 'Someone you picked can’t be invited');
+    const users = await t.users
+      .find({ _id: { $in: ids }, status: 'active' }, { projection: { _id: 1 } })
+      .toArray();
+    if (users.length !== new Set(ids).size)
+      throw new AppError('VALIDATION_FAILED', 'Someone you picked can’t be invited');
     if (await this.network.isNetwork(ctx.tenantId)) {
       const links = await t.network_connections
         .find({ userId: ctx.userId, otherUserId: { $in: ids } }, { projection: { otherUserId: 1 } })
         .toArray();
-      if (links.length !== new Set(ids).size) throw new AppError('VALIDATION_FAILED', 'You can invite your connections only');
+      if (links.length !== new Set(ids).size)
+        throw new AppError('VALIDATION_FAILED', 'You can invite your connections only');
     }
     const closed = await t.game_prefs
       .find({ userId: { $in: ids }, 'prefs.invites': 'nobody' }, { projection: { userId: 1 } })
@@ -186,7 +220,12 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   /** Each member gets their own view (hidden hands stay hidden). */
   private broadcast(tenantId: string, doc: GameRoomDoc, extra: string[] = []) {
-    const who = new Set([...doc.members.filter((m) => m.status === 'joined' || m.status === 'invited').map((m) => m.userId), ...extra]);
+    const who = new Set([
+      ...doc.members
+        .filter((m) => m.status === 'joined' || m.status === 'invited')
+        .map((m) => m.userId),
+      ...extra,
+    ]);
     for (const u of who) this.realtime.toUser(tenantId, u, 'game-room:updated', this.view(doc, u));
   }
 
@@ -197,14 +236,21 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     if (again) return this.view(again, ctx.userId);
     await this.rateLimit.consume('game_create', `${ctx.tenantId}:${ctx.userId}`);
     const { settings, game } = await this.assertGame(ctx, req.game);
-    if (!game.room || !game.modes.includes(req.mode)) throw new AppError('VALIDATION_FAILED', `${game.title} can’t be played that way`);
-    if (req.visibility === 'public' && (!settings.publicRooms || (await this.network.isNetwork(ctx.tenantId))))
+    if (!game.room || !game.modes.includes(req.mode))
+      throw new AppError('VALIDATION_FAILED', `${game.title} can’t be played that way`);
+    if (
+      req.visibility === 'public' &&
+      (!settings.publicRooms || (await this.network.isNetwork(ctx.tenantId)))
+    )
       throw new AppError('VALIDATION_FAILED', 'Open rooms are off here: invite people instead');
     const invite = [...new Set(req.invite)].filter((u) => u !== ctx.userId);
     await this.assertInvitable(ctx, invite);
-    const max = req.mode === 'two' ? 2 : Math.min(game.players.max, req.maxPlayers ?? game.players.max);
-    if (invite.length + 1 > max) throw new AppError('VALIDATION_FAILED', `${game.title} is for up to ${max} players`);
-    if (req.mode === 'two' && !invite.length && req.visibility === 'private') throw new AppError('VALIDATION_FAILED', 'Pick who to play with');
+    const max =
+      req.mode === 'two' ? 2 : Math.min(game.players.max, req.maxPlayers ?? game.players.max);
+    if (invite.length + 1 > max)
+      throw new AppError('VALIDATION_FAILED', `${game.title} is for up to ${max} players`);
+    if (req.mode === 'two' && !invite.length && req.visibility === 'private')
+      throw new AppError('VALIDATION_FAILED', 'Pick who to play with');
     const now = new Date();
     const record = newRoom({
       game,
@@ -212,8 +258,15 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       hostId: ctx.userId,
       hostTeam: req.hostTeam,
       visibility: req.visibility,
-      invite: invite.map((userId, i) => ({ userId, team: req.teams?.[i] ?? (i % 2 === 0 ? 1 : 0) })),
-      settings: Object.fromEntries(Object.entries(req.settings).filter(([k]) => ['category', 'count', 'seconds', 'rounds', 'difficulty', 'prompt'].includes(k))),
+      invite: invite.map((userId, i) => ({
+        userId,
+        team: req.teams?.[i] ?? (i % 2 === 0 ? 1 : 0),
+      })),
+      settings: Object.fromEntries(
+        Object.entries(req.settings).filter(([k]) =>
+          ['category', 'count', 'seconds', 'rounds', 'difficulty', 'prompt'].includes(k),
+        ),
+      ),
       max,
       teamNames: req.teamNames ?? ['Team Blue', 'Team Orange'],
       title: req.title ?? null,
@@ -238,7 +291,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     }
     this.broadcast(ctx.tenantId, doc);
     if (doc.open) this.realtime.toTenant(ctx.tenantId, 'games:changed', { scope: 'settings' });
-    void this.notifyInvites(ctx, doc, invite).catch((e) => this.log.warn(`invite notify failed: ${String(e)}`));
+    void this.notifyInvites(ctx, doc, invite).catch((e) =>
+      this.log.warn(`invite notify failed: ${String(e)}`),
+    );
     return this.view(doc, ctx.userId);
   }
 
@@ -261,8 +316,15 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const t = this.db.for(ctx.tenantId);
     const since = new Date(Date.now() - 7 * DAY_MS).toISOString();
     const [mine, open] = await Promise.all([
-      t.game_rooms.find({ memberIds: ctx.userId, activityAt: { $gte: since } }, { sort: { activityAt: -1 }, limit: 40 }).toArray(),
-      t.game_rooms.find({ open: true, status: 'lobby' }, { sort: { createdAt: -1 }, limit: 20 }).toArray(),
+      t.game_rooms
+        .find(
+          { memberIds: ctx.userId, activityAt: { $gte: since } },
+          { sort: { activityAt: -1 }, limit: 40 },
+        )
+        .toArray(),
+      t.game_rooms
+        .find({ open: true, status: 'lobby' }, { sort: { createdAt: -1 }, limit: 20 })
+        .toArray(),
     ]);
     const visible = mine.filter((d) => {
       const m = d.members.find((x) => x.userId === ctx.userId);
@@ -270,7 +332,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     });
     return {
       rooms: visible.map((d) => this.view(d, ctx.userId)),
-      open: open.filter((d) => !d.memberIds.includes(ctx.userId)).map((d) => this.view(d, ctx.userId)),
+      open: open
+        .filter((d) => !d.memberIds.includes(ctx.userId))
+        .map((d) => this.view(d, ctx.userId)),
     };
   }
 
@@ -290,13 +354,19 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     m.seenAt = at;
     await this.db
       .for(tenantId)
-      .game_rooms.updateOne({ _id: doc._id }, { $set: { 'members.$[m].seenAt': at } } as never, { arrayFilters: [{ 'm.userId': userId }] });
+      .game_rooms.updateOne({ _id: doc._id }, { $set: { 'members.$[m].seenAt': at } } as never, {
+        arrayFilters: [{ 'm.userId': userId }],
+      });
   }
 
   async getRoom(ctx: TenantContext, roomId: string): Promise<RoomView> {
     let doc = await this.load(ctx, roomId);
     // A timer that ran out while nobody was looking.
-    if ((doc.status === 'active' || doc.status === 'lobby') && doc.deadlineAt !== null && doc.deadlineAt <= Date.now())
+    if (
+      (doc.status === 'active' || doc.status === 'lobby') &&
+      doc.deadlineAt !== null &&
+      doc.deadlineAt <= Date.now()
+    )
       doc = (await this.apply(ctx.tenantId, roomId, ctx.userId, { action: 'tick' }, true)) ?? doc;
     await this.seen(ctx.tenantId, doc, ctx.userId);
     return this.view(doc, ctx.userId);
@@ -306,7 +376,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const req = parse(RoomActionRequestSchema, body);
     await this.rateLimit.consume('game_action', `${ctx.tenantId}:${ctx.userId}`);
     const doc = await this.load(ctx, roomId);
-    if (req.action === 'invite') await this.assertInvitable(ctx, (req.userIds ?? []).filter((u) => u !== ctx.userId));
+    if (req.action === 'invite')
+      await this.assertInvitable(
+        ctx,
+        (req.userIds ?? []).filter((u) => u !== ctx.userId),
+      );
     if (req.action === 'rematch') return this.rematch(ctx, doc);
     const out = await this.apply(ctx.tenantId, roomId, ctx.userId, req, false);
     const fresh = out ?? doc;
@@ -347,7 +421,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         open: r.visibility === 'public' && r.status === 'lobby',
         endedDate: r.endedAt ? new Date(r.endedAt) : null,
       };
-      const doc = await t.game_rooms.findOneAndUpdate({ _id: roomId, version: cur.version }, { $set: set }, { returnDocument: 'after' });
+      const doc = await t.game_rooms.findOneAndUpdate(
+        { _id: roomId, version: cur.version },
+        { $set: set },
+        { returnDocument: 'after' },
+      );
       if (!doc) continue; // someone else moved first: try again on the new state
       this.broadcast(tenantId, doc, out.touched);
       void this.afterAction(tenantId, cur, doc, actorId, out.events, out.touched).catch((e) =>
@@ -401,7 +479,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         done: 'Declined',
       });
     }
-    if (events.includes('removed')) for (const u of touched) await n.markGameDone(tenantId, doc._id, [u], 'Removed');
+    if (events.includes('removed'))
+      for (const u of touched) await n.markGameDone(tenantId, doc._id, [u], 'Removed');
     if (events.includes('left')) await n.markGameDone(tenantId, doc._id, [actorId], 'Left');
     if (events.includes('started')) {
       const players = doc.seats.filter((u) => u !== actorId);
@@ -416,10 +495,17 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       const waiting = doc.members.filter((m) => m.status === 'invited').map((m) => m.userId);
       if (waiting.length) await n.markGameDone(tenantId, doc._id, waiting, 'Started without you');
     }
-    if (events.includes('moved') && doc.status === 'active') await this.turnReminders(tenantId, doc, actorId, title);
+    if (events.includes('moved') && doc.status === 'active')
+      await this.turnReminders(tenantId, doc, actorId, title);
     if (events.includes('cancelled') || events.includes('expired'))
-      await n.markGameDone(tenantId, doc._id, null, events.includes('expired') ? 'Expired' : 'Cancelled');
-    if (events.includes('finished') && before.status !== 'finished') await this.recordRoom(tenantId, doc);
+      await n.markGameDone(
+        tenantId,
+        doc._id,
+        null,
+        events.includes('expired') ? 'Expired' : 'Cancelled',
+      );
+    if (events.includes('finished') && before.status !== 'finished')
+      await this.recordRoom(tenantId, doc);
   }
 
   /**
@@ -430,7 +516,10 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     await this.notifications.markGameDone(tenantId, doc._id, [actorId], 'Played');
     const rules = ROOM_RULES[doc.kind]!;
     if (rules.deadline?.(doc.state as never)) return; // timed games: everyone is in the room
-    const toMove = rules.toMove(doc.state as never).map((s) => doc.seats[s]!).filter((u) => u && u !== actorId);
+    const toMove = rules
+      .toMove(doc.state as never)
+      .map((s) => doc.seats[s]!)
+      .filter((u) => u && u !== actorId);
     const away = toMove.filter((u) => {
       const m = doc.members.find((x) => x.userId === u);
       return !m?.seenAt || Date.now() - Date.parse(m.seenAt) > 45_000;
@@ -438,7 +527,10 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     if (!away.length) return;
     const t = this.db.for(tenantId);
     const pending = await t.notifications
-      .find({ userId: { $in: away }, messageId: doc._id, kind: 'game_turn', readAt: null }, { projection: { userId: 1 } })
+      .find(
+        { userId: { $in: away }, messageId: doc._id, kind: 'game_turn', readAt: null },
+        { projection: { userId: 1 } },
+      )
       .toArray();
     const fresh = away.filter((u) => !pending.some((p) => p.userId === u));
     if (!fresh.length) return;
@@ -454,7 +546,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async rematch(ctx: TenantContext, doc: GameRoomDoc): Promise<RoomView> {
-    if (doc.status !== 'finished' && doc.status !== 'expired') throw new AppError('CONFLICT', 'Finish this game first');
+    if (doc.status !== 'finished' && doc.status !== 'expired')
+      throw new AppError('CONFLICT', 'Finish this game first');
     if (!doc.seats.includes(ctx.userId)) throw forbidden('Only the players can ask for a rematch');
     const others = doc.seats.filter((u) => u !== ctx.userId);
     const teamOf = (u: string) => doc.members.find((m) => m.userId === u)?.team ?? 0;
@@ -480,8 +573,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     await this.rateLimit.consume('game_draw', `${ctx.tenantId}:${ctx.userId}`);
     const doc = await this.load(ctx, roomId);
     const s = doc.state as { order?: number[]; round?: number; phase?: string } | null;
-    if (doc.kind !== 'sketch' || doc.status !== 'active' || !s) throw new AppError('CONFLICT', 'Nothing to draw on');
-    if (s.round !== req.round || s.phase !== 'draw' || doc.seats[s.order![s.round!]!] !== ctx.userId)
+    if (doc.kind !== 'sketch' || doc.status !== 'active' || !s)
+      throw new AppError('CONFLICT', 'Nothing to draw on');
+    if (
+      s.round !== req.round ||
+      s.phase !== 'draw' ||
+      doc.seats[s.order![s.round!]!] !== ctx.userId
+    )
       throw new AppError('CONFLICT', 'It’s not your turn to draw');
     const key = sketchKey(ctx.tenantId, roomId, req.round);
     if (req.clear) await this.redis.del(key);
@@ -492,7 +590,12 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     await this.redis.expire(key, 3 * 3600);
     for (const m of doc.members)
       if (m.status === 'joined' && m.userId !== ctx.userId)
-        this.realtime.toUser(ctx.tenantId, m.userId, 'game-room:draw', { roomId, round: req.round, strokes: req.strokes, clear: req.clear });
+        this.realtime.toUser(ctx.tenantId, m.userId, 'game-room:draw', {
+          roomId,
+          round: req.round,
+          strokes: req.strokes,
+          clear: req.clear,
+        });
     return { ok: true };
   }
 
@@ -547,12 +650,14 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const again = await t.game_solo.findOne({ userId: ctx.userId, clientId: req.clientId });
     if (again) return this.soloOut(again);
     const { settings, game } = await this.assertGame(ctx, req.game);
-    if (!game.modes.includes(req.mode)) throw new AppError('VALIDATION_FAILED', `${game.title} can’t be played that way`);
+    if (!game.modes.includes(req.mode))
+      throw new AppError('VALIDATION_FAILED', `${game.title} can’t be played that way`);
     let daily: string | null = null;
     let seed = randomInt(2 ** 31);
     let difficulty = req.difficulty;
     if (req.daily) {
-      if (!game.daily || !settings.dailyChallenges) throw new AppError('VALIDATION_FAILED', 'No daily challenge for this game');
+      if (!game.daily || !settings.dailyChallenges)
+        throw new AppError('VALIDATION_FAILED', 'No daily challenge for this game');
       daily = this.acceptDay(req.day);
       seed = dailySeed(ctx.tenantId, daily, game.id);
       difficulty = DAILY_DIFFICULTY;
@@ -582,7 +687,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       return this.soloOut(doc);
     } catch (e) {
       if (e instanceof MongoServerError && e.code === 11000) {
-        const won = (await t.game_solo.findOne({ userId: ctx.userId, clientId: req.clientId })) ?? (daily ? await t.game_solo.findOne({ userId: ctx.userId, daily, game: game.id }) : null);
+        const won =
+          (await t.game_solo.findOne({ userId: ctx.userId, clientId: req.clientId })) ??
+          (daily ? await t.game_solo.findOne({ userId: ctx.userId, daily, game: game.id }) : null);
         if (won) return this.soloOut(won);
       }
       throw e;
@@ -593,7 +700,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const today = dayKey(new Date());
     if (!day) return today;
     const diff = Math.abs(Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`));
-    if (!Number.isFinite(diff) || diff > DAY_MS) throw new AppError('VALIDATION_FAILED', 'That day’s challenge isn’t open');
+    if (!Number.isFinite(diff) || diff > DAY_MS)
+      throw new AppError('VALIDATION_FAILED', 'That day’s challenge isn’t open');
     return day;
   }
 
@@ -614,7 +722,10 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     if (d.status !== 'playing') throw new AppError('CONFLICT', 'This game is over');
     await this.db
       .for(ctx.tenantId)
-      .game_solo.updateOne({ _id: id, status: 'playing' }, { $set: { log: req.log, elapsedMs: req.elapsedMs, updatedAt: new Date() } });
+      .game_solo.updateOne(
+        { _id: id, status: 'playing' },
+        { $set: { log: req.log, elapsedMs: req.elapsedMs, updatedAt: new Date() } },
+      );
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
     return { ok: true };
   }
@@ -627,19 +738,32 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     try {
       replay = replaySolo(d.rules, d.seed, d.difficulty, req.log);
     } catch (e) {
-      if (e instanceof GameMoveError) throw new AppError('VALIDATION_FAILED', `This game can’t be scored: ${e.message}`);
+      if (e instanceof GameMoveError)
+        throw new AppError('VALIDATION_FAILED', `This game can’t be scored: ${e.message}`);
       throw e;
     }
     // Play time can't be longer than the time since the game started (plus a little slack).
-    const lastT = req.log.reduce<number>((x, a) => Math.max(x, typeof (a as { t?: unknown })?.t === 'number' ? ((a as { t: number }).t) : 0), 0);
-    if (lastT > Date.now() - d.startedAt.getTime() + 10_000) throw new AppError('VALIDATION_FAILED', 'This game can’t be scored: the clock doesn’t add up');
+    const lastT = req.log.reduce<number>(
+      (x, a) =>
+        Math.max(x, typeof (a as { t?: unknown })?.t === 'number' ? (a as { t: number }).t : 0),
+      0,
+    );
+    if (lastT > Date.now() - d.startedAt.getTime() + 10_000)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'This game can’t be scored: the clock doesn’t add up',
+      );
     const st = replay.status;
     if (!st.done && !req.abandon) throw new AppError('CONFLICT', 'Finish the game first');
     const won = st.done && st.won;
     const draw = d.mode === 'computer' && st.done && !st.won && st.score > 0;
     const mode: HubMode | 'daily' = d.daily ? 'daily' : d.mode;
-    const points = req.abandon && !st.done ? 0 : pointsFor({ mode, won, draw, difficulty: d.difficulty });
-    const perfect = d.rules.startsWith('trivia-') && ((replay.state as { correct?: number; qs?: unknown[] }).correct ?? 0) === ((replay.state as { qs?: unknown[] }).qs?.length ?? -1);
+    const points =
+      req.abandon && !st.done ? 0 : pointsFor({ mode, won, draw, difficulty: d.difficulty });
+    const perfect =
+      d.rules.startsWith('trivia-') &&
+      ((replay.state as { correct?: number; qs?: unknown[] }).correct ?? 0) ===
+        ((replay.state as { qs?: unknown[] }).qs?.length ?? -1);
     const t = this.db.for(ctx.tenantId);
     const prefs = await this.prefs(ctx.tenantId, ctx.userId);
     const now = new Date();
@@ -663,12 +787,27 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         at: now,
       });
     let rank: number | null = null;
-    if (d.daily) rank = (await t.game_scores.countDocuments({ daily: d.daily, game: d.game, score: { $gt: st.score } })) + 1;
+    if (d.daily)
+      rank =
+        (await t.game_scores.countDocuments({
+          daily: d.daily,
+          game: d.game,
+          score: { $gt: st.score },
+        })) + 1;
     const result = { ...st, points, rank };
     const updated = await t.game_solo.findOneAndUpdate(
       { _id: id, status: 'playing' },
       // The log isn't needed any more once the score is in.
-      { $set: { status: req.abandon && !st.done ? 'abandoned' : 'finished', result, summary: st.summary, elapsedMs: req.elapsedMs, updatedAt: now, log: [] } },
+      {
+        $set: {
+          status: req.abandon && !st.done ? 'abandoned' : 'finished',
+          result,
+          summary: st.summary,
+          elapsedMs: req.elapsedMs,
+          updatedAt: now,
+          log: [],
+        },
+      },
       { returnDocument: 'after' },
     );
     await this.checkAchievements(ctx.tenantId, ctx.userId);
@@ -693,13 +832,23 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const title = hubGameTitle(doc.game);
     const t = this.db.for(tenantId);
     const hidden = new Set(
-      (await t.game_prefs.find({ userId: { $in: doc.seats }, 'prefs.leaderboards': false }, { projection: { userId: 1 } }).toArray()).map((p) => p.userId),
+      (
+        await t.game_prefs
+          .find(
+            { userId: { $in: doc.seats }, 'prefs.leaderboards': false },
+            { projection: { userId: 1 } },
+          )
+          .toArray()
+      ).map((p) => p.userId),
     );
     const names = await this.names(tenantId, doc.seats);
     const now = new Date();
     for (const u of doc.seats) {
       const won = r.winners.includes(u);
-      const team = doc.mode === 'teams' ? (doc.teamNames[doc.members.find((m) => m.userId === u)?.team ?? 0] ?? null) : null;
+      const team =
+        doc.mode === 'teams'
+          ? (doc.teamNames[doc.members.find((m) => m.userId === u)?.team ?? 0] ?? null)
+          : null;
       await this.addScore(tenantId, {
         userId: u,
         game: doc.game,
@@ -708,7 +857,10 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         score: r.scores?.[u] ?? (won ? 1 : 0),
         won,
         draw: r.draw,
-        points: r.leftBy === u ? 0 : pointsFor({ mode: doc.mode, won, draw: r.draw, team: doc.mode === 'teams' }),
+        points:
+          r.leftBy === u
+            ? 0
+            : pointsFor({ mode: doc.mode, won, draw: r.draw, team: doc.mode === 'teams' }),
         team,
         daily: null,
         with: doc.seats.filter((x) => x !== u),
@@ -733,7 +885,10 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       await this.notifications.notifyGame(tenantId, [u], {
         kind: 'game_result',
         roomId: doc._id,
-        actorId: doc.lastMove?.by && doc.lastMove.by !== u ? doc.lastMove.by : (doc.seats.find((x) => x !== u) ?? doc.hostId),
+        actorId:
+          doc.lastMove?.by && doc.lastMove.by !== u
+            ? doc.lastMove.by
+            : (doc.seats.find((x) => x !== u) ?? doc.hostId),
         title: won ? `🏆 You won ${title}` : `🎮 ${title} is over`,
         preview: line,
         push: false,
@@ -768,13 +923,35 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
             _id: null,
             played: { $sum: 1 },
             wins: { $sum: { $cond: ['$won', 1, 0] } },
-            soloWins: { $sum: { $cond: [{ $and: ['$won', { $in: ['$mode', ['solo', 'daily']] }] }, 1, 0] } },
-            hardComputerWins: { $sum: { $cond: [{ $and: ['$won', { $eq: ['$mode', 'computer'] }, { $eq: ['$difficulty', 'hard'] }] }, 1, 0] } },
-            multiWins: { $sum: { $cond: [{ $and: ['$won', { $in: ['$mode', ['two', 'group', 'teams']] }] }, 1, 0] } },
+            soloWins: {
+              $sum: { $cond: [{ $and: ['$won', { $in: ['$mode', ['solo', 'daily']] }] }, 1, 0] },
+            },
+            hardComputerWins: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      '$won',
+                      { $eq: ['$mode', 'computer'] },
+                      { $eq: ['$difficulty', 'hard'] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            multiWins: {
+              $sum: {
+                $cond: [{ $and: ['$won', { $in: ['$mode', ['two', 'group', 'teams']] }] }, 1, 0],
+              },
+            },
             multiPlayed: { $sum: { $cond: [{ $in: ['$mode', ['two', 'group', 'teams']] }, 1, 0] } },
             teamWins: { $sum: { $cond: [{ $and: ['$won', { $eq: ['$mode', 'teams'] }] }, 1, 0] } },
             perfect: { $sum: { $cond: ['$perfect', 1, 0] } },
-            puzzleWins: { $sum: { $cond: [{ $and: ['$won', { $in: ['$game', [...PUZZLES]] }] }, 1, 0] } },
+            puzzleWins: {
+              $sum: { $cond: [{ $and: ['$won', { $in: ['$game', [...PUZZLES]] }] }, 1, 0] },
+            },
             dailyDone: { $sum: { $cond: [{ $ne: ['$daily', null] }, 1, 0] } },
             games: { $addToSet: '$game' },
             opponents: { $push: '$with' },
@@ -783,7 +960,23 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         },
       ])
       .toArray();
-    if (!agg) return { played: 0, wins: 0, soloWins: 0, hardComputerWins: 0, multiWins: 0, multiPlayed: 0, teamWins: 0, opponents: 0, games: 0, dailyDone: 0, bestStreak: 0, perfectQuiz: false, puzzleWins: 0, weekTop: false };
+    if (!agg)
+      return {
+        played: 0,
+        wins: 0,
+        soloWins: 0,
+        hardComputerWins: 0,
+        multiWins: 0,
+        multiPlayed: 0,
+        teamWins: 0,
+        opponents: 0,
+        games: 0,
+        dailyDone: 0,
+        bestStreak: 0,
+        perfectQuiz: false,
+        puzzleWins: 0,
+        weekTop: false,
+      };
     const streaks = streakOf(agg.days.filter((x): x is string => !!x));
     return {
       played: agg.played,
@@ -805,19 +998,28 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   private async checkAchievements(tenantId: string, userId: string) {
     const t = this.db.for(tenantId);
-    const have = new Set((await t.game_achievements.find({ userId }, { projection: { achievementId: 1 } }).toArray()).map((a) => a.achievementId));
+    const have = new Set(
+      (
+        await t.game_achievements.find({ userId }, { projection: { achievementId: 1 } }).toArray()
+      ).map((a) => a.achievementId),
+    );
     const pending = ACHIEVEMENTS.filter((a) => !have.has(a.id));
     if (!pending.length) return;
     const f = await this.facts(tenantId, userId);
     for (const a of pending.filter((x) => x.test(f))) {
       try {
-        const row = await t.game_achievements.insertOne({ userId, achievementId: a.id, at: new Date() });
+        const row = await t.game_achievements.insertOne({
+          userId,
+          achievementId: a.id,
+          at: new Date(),
+        });
         await this.notifications.notifyGame(tenantId, [userId], {
           kind: 'game_achievement',
           roomId: `ach-${row._id}`,
           actorId: 'sampconnect',
+          actorName: 'Games',
           title: `${a.emoji} New badge: ${a.title}`,
-          preview: a.description,
+          preview: `${a.emoji} ${a.title}: ${a.description}`,
           push: false,
         });
       } catch (e) {
@@ -831,20 +1033,44 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const t = this.db.for(ctx.tenantId);
     const weekStart = startOfWeek(new Date());
     const [stats, perGame, week, earned, history, saved, prefs, days] = await Promise.all([
-      t.game_scores.aggregate<{ played: number; wins: number; draws: number; points: number }>([
-        { $match: { userId: ctx.userId } },
-        { $group: { _id: null, played: { $sum: 1 }, wins: { $sum: { $cond: ['$won', 1, 0] } }, draws: { $sum: { $cond: ['$draw', 1, 0] } }, points: { $sum: '$points' } } },
-      ]).toArray(),
-      t.game_scores.aggregate<{ _id: string; played: number; wins: number; best: number }>([
-        { $match: { userId: ctx.userId } },
-        { $group: { _id: '$game', played: { $sum: 1 }, wins: { $sum: { $cond: ['$won', 1, 0] } }, best: { $max: '$score' } } },
-        { $sort: { played: -1 } },
-        { $limit: 60 },
-      ]).toArray(),
+      t.game_scores
+        .aggregate<{ played: number; wins: number; draws: number; points: number }>([
+          { $match: { userId: ctx.userId } },
+          {
+            $group: {
+              _id: null,
+              played: { $sum: 1 },
+              wins: { $sum: { $cond: ['$won', 1, 0] } },
+              draws: { $sum: { $cond: ['$draw', 1, 0] } },
+              points: { $sum: '$points' },
+            },
+          },
+        ])
+        .toArray(),
+      t.game_scores
+        .aggregate<{ _id: string; played: number; wins: number; best: number }>([
+          { $match: { userId: ctx.userId } },
+          {
+            $group: {
+              _id: '$game',
+              played: { $sum: 1 },
+              wins: { $sum: { $cond: ['$won', 1, 0] } },
+              best: { $max: '$score' },
+            },
+          },
+          { $sort: { played: -1 } },
+          { $limit: 60 },
+        ])
+        .toArray(),
       this.weekBoard(ctx, weekStart),
       t.game_achievements.find({ userId: ctx.userId }).toArray(),
       t.game_scores.find({ userId: ctx.userId }, { sort: { at: -1 }, limit: 40 }).toArray(),
-      t.game_solo.find({ userId: ctx.userId, status: 'playing', mode: 'solo', daily: null }, { sort: { updatedAt: -1 }, limit: 12, projection: { log: 0 } }).toArray(),
+      t.game_solo
+        .find(
+          { userId: ctx.userId, status: 'playing', mode: 'solo', daily: null },
+          { sort: { updatedAt: -1 }, limit: 12, projection: { log: 0 } },
+        )
+        .toArray(),
       this.prefs(ctx.tenantId, ctx.userId),
       t.game_scores.distinct('daily', { userId: ctx.userId, daily: { $ne: null } }),
     ]);
@@ -865,19 +1091,49 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         bestStreak: streaks.best,
         dailyToday: history.filter((h) => h.daily === today).map((h) => h.game),
         favourite: perGame[0]?._id ?? null,
-        perGame: perGame.map((p) => ({ game: p._id, played: p.played, wins: p.wins, best: p.best })),
+        perGame: perGame.map((p) => ({
+          game: p._id,
+          played: p.played,
+          wins: p.wins,
+          best: p.best,
+        })),
       },
-      achievements: ACHIEVEMENTS.map(({ test: _test, ...a }) => ({ ...a, earnedAt: earnedMap.get(a.id) ?? null })),
-      history: history.map((h) => ({ id: h._id, game: h.game, mode: h.mode, won: h.won, draw: h.draw, score: h.score, points: h.points, summary: h.summary, with: h.with, at: h.at.toISOString() })),
+      achievements: ACHIEVEMENTS.map(({ test: _test, ...a }) => ({
+        ...a,
+        earnedAt: earnedMap.get(a.id) ?? null,
+      })),
+      history: history.map((h) => ({
+        id: h._id,
+        game: h.game,
+        mode: h.mode,
+        won: h.won,
+        draw: h.draw,
+        score: h.score,
+        points: h.points,
+        summary: h.summary,
+        with: h.with,
+        at: h.at.toISOString(),
+      })),
       saved: saved
         .filter((x) => HUB_GAME_BY_ID[x.game]?.resumable)
-        .map((x) => ({ sessionId: x._id, game: x.game, difficulty: x.difficulty, updatedAt: x.updatedAt.toISOString(), summary: x.summary })),
+        .map((x) => ({
+          sessionId: x._id,
+          game: x.game,
+          difficulty: x.difficulty,
+          updatedAt: x.updatedAt.toISOString(),
+          summary: x.summary,
+        })),
       prefs,
     };
   }
 
   private async hiddenPlayers(tenantId: string): Promise<string[]> {
-    return (await this.db.for(tenantId).game_prefs.find({ 'prefs.leaderboards': false }, { projection: { userId: 1 } }).toArray()).map((p) => p.userId);
+    return (
+      await this.db
+        .for(tenantId)
+        .game_prefs.find({ 'prefs.leaderboards': false }, { projection: { userId: 1 } })
+        .toArray()
+    ).map((p) => p.userId);
   }
 
   private async weekBoard(ctx: TenantContext, since: Date): Promise<LeaderboardRow[]> {
@@ -895,8 +1151,23 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const hidden = await this.hiddenPlayers(ctx.tenantId);
     const rows = await t.game_scores
       .aggregate<{ _id: string; points: number; wins: number; played: number; best: number }>([
-        { $match: { ...match, hidden: { $ne: true }, ...(hidden.length ? { userId: { $nin: hidden } } : {}), ...(by === '$team' ? { team: { $ne: null } } : {}) } },
-        { $group: { _id: by, points: { $sum: '$points' }, wins: { $sum: { $cond: ['$won', 1, 0] } }, played: { $sum: 1 }, best: { $max: '$score' } } },
+        {
+          $match: {
+            ...match,
+            hidden: { $ne: true },
+            ...(hidden.length ? { userId: { $nin: hidden } } : {}),
+            ...(by === '$team' ? { team: { $ne: null } } : {}),
+          },
+        },
+        {
+          $group: {
+            _id: by,
+            points: { $sum: '$points' },
+            wins: { $sum: { $cond: ['$won', 1, 0] } },
+            played: { $sum: 1 },
+            best: { $max: '$score' },
+          },
+        },
         { $sort: sortBy === 'best' ? { best: -1, points: -1 } : { points: -1, wins: -1 } },
         { $limit: limit },
       ])
@@ -907,46 +1178,104 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       const key = sortBy === 'best' ? r.best : r.points;
       if (key !== prev) rank = i + 1;
       prev = key;
-      return { rank, id: r._id, points: r.points, wins: r.wins, played: r.played, best: r.best ?? null, me: by === '$userId' && r._id === ctx.userId };
+      return {
+        rank,
+        id: r._id,
+        points: r.points,
+        wins: r.wins,
+        played: r.played,
+        best: r.best ?? null,
+        me: by === '$userId' && r._id === ctx.userId,
+      };
     });
   }
 
-  async leaderboard(ctx: TenantContext, query: unknown): Promise<{ rows: LeaderboardRow[]; enabled: boolean }> {
+  async leaderboard(
+    ctx: TenantContext,
+    query: unknown,
+  ): Promise<{ rows: LeaderboardRow[]; enabled: boolean }> {
     const q = parse(LeaderboardQuerySchema, query);
     const settings = await this.settings(ctx.tenantId);
     if (!settings.leaderboards) return { rows: [], enabled: false };
-    if (q.day && q.game) return { rows: await this.board(ctx, { daily: q.day, game: q.game }, 'best', 100), enabled: true };
-    const since = q.period === 'week' ? startOfWeek(new Date()) : q.period === 'month' ? startOfMonth(new Date()) : new Date(0);
-    const match: Record<string, unknown> = { at: { $gte: since }, ...(q.game ? { game: q.game } : {}) };
+    if (q.day && q.game)
+      return {
+        rows: await this.board(ctx, { daily: q.day, game: q.game }, 'best', 100),
+        enabled: true,
+      };
+    const since =
+      q.period === 'week'
+        ? startOfWeek(new Date())
+        : q.period === 'month'
+          ? startOfMonth(new Date())
+          : new Date(0);
+    const match: Record<string, unknown> = {
+      at: { $gte: since },
+      ...(q.game ? { game: q.game } : {}),
+    };
     const solo = q.game ? HUB_GAME_BY_ID[q.game]?.modes.every((m) => m === 'solo') : false;
-    const rows = await this.board(ctx, match, solo ? 'best' : 'points', 100, q.scope === 'teams' ? '$team' : '$userId');
+    const rows = await this.board(
+      ctx,
+      match,
+      solo ? 'best' : 'points',
+      100,
+      q.scope === 'teams' ? '$team' : '$userId',
+    );
     return { rows, enabled: true };
   }
 
   async hub(ctx: TenantContext, dayParam?: string): Promise<GamesHub> {
     const settings = await this.settings(ctx.tenantId);
     const games = enabledHubGames(settings);
-    const day = dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? this.acceptDayLoose(dayParam) : dayKey(new Date());
+    const day =
+      dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam)
+        ? this.acceptDayLoose(dayParam)
+        : dayKey(new Date());
     const t = this.db.for(ctx.tenantId);
     const dailyGames = settings.dailyChallenges ? games.filter((g) => g.daily) : [];
     const weekStart = startOfWeek(new Date());
     const [rooms, mine, todays, counts, week, totals, days, active] = await Promise.all([
       this.listRooms(ctx),
-      t.game_solo.find({ userId: ctx.userId, daily: day }, { projection: { game: 1, result: 1, status: 1 } }).toArray(),
-      t.game_scores.find({ userId: ctx.userId, daily: day }, { projection: { game: 1, score: 1 } }).toArray(),
-      t.game_scores.aggregate<{ _id: string; n: number }>([{ $match: { daily: day } }, { $group: { _id: '$game', n: { $sum: 1 } } }]).toArray(),
-      settings.leaderboards ? this.weekBoard(ctx, weekStart) : Promise.resolve([] as LeaderboardRow[]),
-      t.game_scores.aggregate<{ points: number; wins: number; played: number }>([
-        { $match: { userId: ctx.userId } },
-        { $group: { _id: null, points: { $sum: '$points' }, wins: { $sum: { $cond: ['$won', 1, 0] } }, played: { $sum: 1 } } },
-      ]).toArray(),
+      t.game_solo
+        .find({ userId: ctx.userId, daily: day }, { projection: { game: 1, result: 1, status: 1 } })
+        .toArray(),
+      t.game_scores
+        .find({ userId: ctx.userId, daily: day }, { projection: { game: 1, score: 1 } })
+        .toArray(),
+      t.game_scores
+        .aggregate<{ _id: string; n: number }>([
+          { $match: { daily: day } },
+          { $group: { _id: '$game', n: { $sum: 1 } } },
+        ])
+        .toArray(),
+      settings.leaderboards
+        ? this.weekBoard(ctx, weekStart)
+        : Promise.resolve([] as LeaderboardRow[]),
+      t.game_scores
+        .aggregate<{ points: number; wins: number; played: number }>([
+          { $match: { userId: ctx.userId } },
+          {
+            $group: {
+              _id: null,
+              points: { $sum: '$points' },
+              wins: { $sum: { $cond: ['$won', 1, 0] } },
+              played: { $sum: 1 },
+            },
+          },
+        ])
+        .toArray(),
       t.game_scores.distinct('daily', { userId: ctx.userId, daily: { $ne: null } }),
       t.game_scores.distinct('userId', { at: { $gte: weekStart } }),
     ]);
     const daily = await Promise.all(
       dailyGames.map(async (g) => {
         const sc = todays.find((x) => x.game === g.id);
-        const rank = sc ? (await t.game_scores.countDocuments({ daily: day, game: g.id, score: { $gt: sc.score } })) + 1 : null;
+        const rank = sc
+          ? (await t.game_scores.countDocuments({
+              daily: day,
+              game: g.id,
+              score: { $gt: sc.score },
+            })) + 1
+          : null;
         return {
           game: g.id,
           done: !!mine.find((x) => x.game === g.id && x.status !== 'playing'),
@@ -958,14 +1287,24 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     );
     const me = week.find((r) => r.me);
     const total = totals[0] ?? { points: 0, wins: 0, played: 0 };
-    const streak = streakOf((days as (string | null)[]).filter((x): x is string => !!x), day).current;
+    const streak = streakOf(
+      (days as (string | null)[]).filter((x): x is string => !!x),
+      day,
+    ).current;
     return {
       settings,
       games,
       daily: { day, games: daily, streak },
       rooms: rooms.rooms,
       openRooms: settings.publicRooms ? rooms.open : [],
-      me: { points: total.points, pointsThisWeek: me?.points ?? 0, rankThisWeek: me?.rank ?? null, wins: total.wins, played: total.played, streak },
+      me: {
+        points: total.points,
+        pointsThisWeek: me?.points ?? 0,
+        rankThisWeek: me?.rank ?? null,
+        wins: total.wins,
+        played: total.played,
+        streak,
+      },
       top: week.slice(0, 5),
       activePlayers: active.length,
     };
@@ -987,16 +1326,26 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const since = new Date(Date.now() - 14 * DAY_MS);
     // Aggregate counts only: no one's individual games are listed here.
     const [days, perGame, open, active, reports] = await Promise.all([
-      t.game_scores.aggregate<{ _id: string; games: number; players: string[] }>([
-        { $match: { at: { $gte: since } } },
-        { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$at' } }, games: { $sum: 1 }, players: { $addToSet: '$userId' } } },
-        { $sort: { _id: 1 } },
-      ]).toArray(),
-      t.game_scores.aggregate<{ _id: string; plays: number; players: string[] }>([
-        { $match: { at: { $gte: since } } },
-        { $group: { _id: '$game', plays: { $sum: 1 }, players: { $addToSet: '$userId' } } },
-        { $sort: { plays: -1 } },
-      ]).toArray(),
+      t.game_scores
+        .aggregate<{ _id: string; games: number; players: string[] }>([
+          { $match: { at: { $gte: since } } },
+          {
+            $group: {
+              _id: { $dateToString: { format: '%Y-%m-%d', date: '$at' } },
+              games: { $sum: 1 },
+              players: { $addToSet: '$userId' },
+            },
+          },
+          { $sort: { _id: 1 } },
+        ])
+        .toArray(),
+      t.game_scores
+        .aggregate<{ _id: string; plays: number; players: string[] }>([
+          { $match: { at: { $gte: since } } },
+          { $group: { _id: '$game', plays: { $sum: 1 }, players: { $addToSet: '$userId' } } },
+          { $sort: { plays: -1 } },
+        ])
+        .toArray(),
       t.game_rooms.countDocuments({ status: 'lobby' }),
       t.game_rooms.countDocuments({ status: 'active' }),
       t.game_reports.find({}, { sort: { createdAt: -1 }, limit: 50 }).toArray(),
@@ -1005,14 +1354,25 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       days: days.map((d) => ({ day: d._id, games: d.games, players: d.players.length })),
       perGame: perGame.map((g) => ({ game: g._id, plays: g.plays, players: g.players.length })),
       rooms: { open, active },
-      reports: reports.map((r) => ({ id: r._id, roomId: r.roomId, game: r.game, reason: r.reason, details: r.details, reporterId: r.reporterId, userId: r.userId, status: r.status, createdAt: r.createdAt.toISOString() })),
+      reports: reports.map((r) => ({
+        id: r._id,
+        roomId: r.roomId,
+        game: r.game,
+        reason: r.reason,
+        details: r.details,
+        reporterId: r.reporterId,
+        userId: r.userId,
+        status: r.status,
+        createdAt: r.createdAt.toISOString(),
+      })),
     };
   }
 
   async handleReport(ctx: TenantContext, reportId: string, body: unknown): Promise<{ ok: true }> {
     this.assertAdmin(ctx);
     const action = (body as { action?: unknown })?.action;
-    if (action !== 'dismiss' && action !== 'close-room') throw new AppError('VALIDATION_FAILED', 'Pick dismiss or close-room');
+    if (action !== 'dismiss' && action !== 'close-room')
+      throw new AppError('VALIDATION_FAILED', 'Pick dismiss or close-room');
     const t = this.db.for(ctx.tenantId);
     const r = await t.game_reports.findOne({ _id: reportId });
     if (!r) throw notFound('Report');
@@ -1022,7 +1382,16 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         const at = new Date();
         const doc = await t.game_rooms.findOneAndUpdate(
           { _id: room._id },
-          { $set: { status: 'cancelled', endedAt: at.toISOString(), endedDate: at, deadlineAt: null, open: false }, $inc: { version: 1 } },
+          {
+            $set: {
+              status: 'cancelled',
+              endedAt: at.toISOString(),
+              endedDate: at,
+              deadlineAt: null,
+              open: false,
+            },
+            $inc: { version: 1 },
+          },
           { returnDocument: 'after' },
         );
         if (doc) {
@@ -1031,7 +1400,10 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         }
       }
     }
-    await t.game_reports.updateOne({ _id: reportId }, { $set: { status: action === 'dismiss' ? 'dismissed' : 'closed', handledBy: ctx.userId } });
+    await t.game_reports.updateOne(
+      { _id: reportId },
+      { $set: { status: action === 'dismiss' ? 'dismissed' : 'closed', handledBy: ctx.userId } },
+    );
     return { ok: true };
   }
 
@@ -1042,9 +1414,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const got = await this.redis.set('games:sweep', '1', 'PX', SWEEP_MS - 500, 'NX');
     if (got !== 'OK' && this.cfg.NODE_ENV !== 'test') return 0;
     const due = await this.db.gameRoomsDue
-      .find({ status: { $in: ['lobby', 'active'] }, deadlineAt: { $lte: now } }, { projection: { _id: 1, tenantId: 1, hostId: 1 }, limit: 200 })
+      .find(
+        { status: { $in: ['lobby', 'active'] }, deadlineAt: { $lte: now } },
+        { projection: { _id: 1, tenantId: 1, hostId: 1 }, limit: 200 },
+      )
       .toArray();
-    for (const r of due) await this.apply(r.tenantId, r._id, r.hostId, { action: 'tick' }, true).catch(() => null);
+    for (const r of due)
+      await this.apply(r.tenantId, r._id, r.hostId, { action: 'tick' }, true).catch(() => null);
     return due.length;
   }
 }
@@ -1059,7 +1435,10 @@ export function startOfMonth(d: Date): Date {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 }
 /** Current and best runs of consecutive days (YYYY-MM-DD). */
-export function streakOf(days: string[], today = new Date().toISOString().slice(0, 10)): { current: number; best: number } {
+export function streakOf(
+  days: string[],
+  today = new Date().toISOString().slice(0, 10),
+): { current: number; best: number } {
   const set = new Set(days);
   const sorted = [...set].sort();
   let best = 0;

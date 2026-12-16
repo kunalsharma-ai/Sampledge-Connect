@@ -5,7 +5,14 @@
  * server still replays the whole game with the same rules before it records a result.
  */
 import { chessLegalMoves, chessPlay, type ChessState } from './games-chess.js';
-import { PARTY_RULES, dominoFits, ludoMoves, type DominoState, type FleetState, type LudoState } from './games-party.js';
+import {
+  PARTY_RULES,
+  dominoFits,
+  ludoMoves,
+  type DominoState,
+  type FleetState,
+  type LudoState,
+} from './games-party.js';
 import {
   C4_COLS,
   C4_ROWS,
@@ -41,7 +48,8 @@ const TTT = [
 function tttScore(cells: (number | null)[], me: number, turn: number, depth: number): number {
   for (const l of TTT) {
     const v = cells[l[0]!];
-    if (v !== null && v !== undefined && l.every((i) => cells[i] === v)) return v === me ? 10 - depth : depth - 10;
+    if (v !== null && v !== undefined && l.every((i) => cells[i] === v))
+      return v === me ? 10 - depth : depth - 10;
   }
   const free = cells.map((c, i) => (c === null ? i : -1)).filter((i) => i >= 0);
   if (!free.length) return 0;
@@ -134,7 +142,14 @@ function c4Eval(cells: number[], me: number): number {
       }
   return score;
 }
-function c4Search(cells: number[], depth: number, alpha: number, beta: number, who: number, me: number): number {
+function c4Search(
+  cells: number[],
+  depth: number,
+  alpha: number,
+  beta: number,
+  who: number,
+  me: number,
+): number {
   const order = [3, 2, 4, 1, 5, 0, 6];
   let moved = false;
   for (const col of order) {
@@ -163,7 +178,9 @@ const connect4: Bot = (s, seat, level, rand) => {
   let picks: number[] = [];
   for (const col of cols) {
     const i = c4Drop(cells, col, seat);
-    const v = c4Wins(cells, i) ? 100_000 : c4Search(cells, depth - 1, -Infinity, Infinity, 1 - seat, seat);
+    const v = c4Wins(cells, i)
+      ? 100_000
+      : c4Search(cells, depth - 1, -Infinity, Infinity, 1 - seat, seat);
     cells[i] = -1;
     if (v > best) {
       best = v;
@@ -185,19 +202,37 @@ function chessEval(s: ChessState, me: 'w' | 'b'): number {
     const r = Math.floor(i / 8);
     const c = i % 8;
     const centre = 3.5 - Math.max(Math.abs(3.5 - r), Math.abs(3.5 - c));
-    let val = VALUE[lower]! + (lower === 'n' || lower === 'b' ? centre * 8 : lower === 'p' ? centre * 3 : 0);
+    let val =
+      VALUE[lower]! +
+      (lower === 'n' || lower === 'b' ? centre * 8 : lower === 'p' ? centre * 3 : 0);
     if (lower === 'p') val += (p === 'P' ? 6 - r : r - 1) * 6;
     v += (p === p.toUpperCase() ? 'w' : 'b') === me ? val : -val;
   });
   return v;
 }
-function chessSearch(s: ChessState, depth: number, alpha: number, beta: number, me: 'w' | 'b', budget: { n: number }): number {
+function chessSearch(
+  s: ChessState,
+  depth: number,
+  alpha: number,
+  beta: number,
+  me: 'w' | 'b',
+  budget: { n: number },
+): number {
   if (depth === 0 || s.result || budget.n <= 0) return chessEval(s, me);
-  const moves = chessLegalMoves(s).sort((a, b) => (s.board[b.to] ? 1 : 0) - (s.board[a.to] ? 1 : 0));
+  const moves = chessLegalMoves(s).sort(
+    (a, b) => (s.board[b.to] ? 1 : 0) - (s.board[a.to] ? 1 : 0),
+  );
   const maxi = s.turn === me;
   for (const m of moves) {
     budget.n--;
-    const v = chessSearch(chessPlay(s, { ...m, promotion: m.promotion ?? 'q' }), depth - 1, alpha, beta, me, budget);
+    const v = chessSearch(
+      chessPlay(s, { ...m, promotion: m.promotion ?? 'q' }),
+      depth - 1,
+      alpha,
+      beta,
+      me,
+      budget,
+    );
     if (maxi) alpha = Math.max(alpha, v);
     else beta = Math.min(beta, v);
     if (alpha >= beta) break;
@@ -216,7 +251,16 @@ const chess: Bot = (s: ChessState, _seat, level, rand) => {
   let best = -Infinity;
   let picks: typeof moves = [];
   for (const m of moves) {
-    const v = chessSearch(chessPlay(s, { ...m, promotion: m.promotion ?? 'q' }), depth - 1, -Infinity, Infinity, s.turn, budget) + rand() * 4;
+    const v =
+      chessSearch(
+        chessPlay(s, { ...m, promotion: m.promotion ?? 'q' }),
+        depth - 1,
+        -Infinity,
+        Infinity,
+        s.turn,
+        budget,
+      ) +
+      rand() * 4;
     if (v > best) {
       best = v;
       picks = [m];
@@ -240,13 +284,27 @@ function ckEval(s: CheckersState, me: number): number {
   }
   return v;
 }
-function ckSearch(s: CheckersState, depth: number, alpha: number, beta: number, me: number, budget: { n: number }): number {
+function ckSearch(
+  s: CheckersState,
+  depth: number,
+  alpha: number,
+  beta: number,
+  me: number,
+  budget: { n: number },
+): number {
   if (depth === 0 || s.winner !== null || s.draw || budget.n <= 0) return ckEval(s, me);
   const moves = checkersMoves(s);
   const maxi = s.turn === me;
   for (const m of moves) {
     budget.n--;
-    const v = ckSearch(ckRules.play(s, s.turn, { from: m.from, to: m.to }), depth - 1, alpha, beta, me, budget);
+    const v = ckSearch(
+      ckRules.play(s, s.turn, { from: m.from, to: m.to }),
+      depth - 1,
+      alpha,
+      beta,
+      me,
+      budget,
+    );
     if (maxi) alpha = Math.max(alpha, v);
     else beta = Math.min(beta, v);
     if (alpha >= beta) break;
@@ -265,7 +323,14 @@ const checkers: Bot = (s: CheckersState, seat, level, rand) => {
   let best = -Infinity;
   let picks: typeof moves = [];
   for (const m of moves) {
-    const v = ckSearch(ckRules.play(s, seat, { from: m.from, to: m.to }), depth - 1, -Infinity, Infinity, seat, budget);
+    const v = ckSearch(
+      ckRules.play(s, seat, { from: m.from, to: m.to }),
+      depth - 1,
+      -Infinity,
+      Infinity,
+      seat,
+      budget,
+    );
     if (v > best) {
       best = v;
       picks = [m];
@@ -281,7 +346,12 @@ function dotsSides(s: DotsState, b: number): number {
   const z = s.size;
   const r = Math.floor(b / z);
   const c = b % z;
-  return [s.h[r * z + c], s.h[(r + 1) * z + c], s.v[r * (z + 1) + c], s.v[r * (z + 1) + c + 1]].filter((x) => x !== null).length;
+  return [
+    s.h[r * z + c],
+    s.h[(r + 1) * z + c],
+    s.v[r * (z + 1) + c],
+    s.v[r * (z + 1) + c + 1],
+  ].filter((x) => x !== null).length;
 }
 function dotsBoxesOf(s: DotsState, kind: 'h' | 'v', i: number): number[] {
   const z = s.size;
@@ -305,7 +375,8 @@ const dots: Bot = (s: DotsState, _seat, level, rand) => {
   const safe = free.filter((m) => dotsBoxesOf(s, m.kind, m.i).every((b) => dotsSides(s, b) < 2));
   if (safe.length && level !== 'easy') return any(safe, rand);
   // Give away as little as possible.
-  const cost = (m: { kind: 'h' | 'v'; i: number }) => dotsBoxesOf(s, m.kind, m.i).filter((b) => dotsSides(s, b) === 2).length;
+  const cost = (m: { kind: 'h' | 'v'; i: number }) =>
+    dotsBoxesOf(s, m.kind, m.i).filter((b) => dotsSides(s, b) === 2).length;
   const least = Math.min(...free.map(cost));
   return any(
     free.filter((m) => cost(m) === least),
@@ -322,13 +393,17 @@ const rps: Bot = (s: RpsState, seat, level, rand) => {
   const counts = RPS_PICKS.map((p) => theirs.filter((x) => x === p).length);
   const likely = RPS_PICKS[counts.indexOf(Math.max(...counts))]!;
   const counter = { rock: 'paper', paper: 'scissors', scissors: 'rock' } as const;
-  return { pick: rand() < (level === 'hard' ? 0.75 : 0.5) ? counter[likely] : any([...RPS_PICKS], rand) };
+  return {
+    pick: rand() < (level === 'hard' ? 0.75 : 0.5) ? counter[likely] : any([...RPS_PICKS], rand),
+  };
 };
 
 // ---------------------------------------------------------------- Memory match
 
 const memory: Bot = (s: MemoryState, _seat, level, rand) => {
-  const open = s.matched.map((m, i) => (m === null ? i : -1)).filter((i) => i >= 0 && !s.flipped.includes(i));
+  const open = s.matched
+    .map((m, i) => (m === null ? i : -1))
+    .filter((i) => i >= 0 && !s.flipped.includes(i));
   const recall = level === 'easy' ? 0.2 : level === 'medium' ? 0.5 : 0.85;
   if (s.flipped.length === 1) {
     const first = s.flipped[0]!;
@@ -353,7 +428,9 @@ const wordguess: Bot = (s: WordState, _seat, level, rand) => {
   if (level === 'easy') return { letter: any(left, rand) };
   const known = [...s.word].filter((l) => s.guessed.includes(l)).length / s.word.length;
   if (level === 'hard' && known >= 0.75 && rand() < 0.7) return { solve: s.word };
-  return { letter: rand() < (level === 'hard' ? 0.9 : 0.7) ? left[0]! : any(left.slice(0, 10), rand) };
+  return {
+    letter: rand() < (level === 'hard' ? 0.9 : 0.7) ? left[0]! : any(left.slice(0, 10), rand),
+  };
 };
 
 // ---------------------------------------------------------------- Fleet strike
@@ -368,12 +445,18 @@ const fleet: Bot = (s: FleetState, seat, level, rand) => {
   const near = (i: number) => {
     const r = Math.floor(i / 10);
     const c = i % 10;
-    return [r > 0 ? i - 10 : -1, r < 9 ? i + 10 : -1, c > 0 ? i - 1 : -1, c < 9 ? i + 1 : -1].filter((j) => j >= 0 && !shots[j]);
+    return [
+      r > 0 ? i - 10 : -1,
+      r < 9 ? i + 10 : -1,
+      c > 0 ? i - 1 : -1,
+      c < 9 ? i + 1 : -1,
+    ].filter((j) => j >= 0 && !shots[j]);
   };
   const targets = [...new Set(hits.flatMap(near))];
   if (targets.length) return { cell: any(targets, rand) };
   // Hunting: a checkerboard pattern finds every ship sooner.
-  const pattern = level === 'hard' ? free.filter((i) => (Math.floor(i / 10) + (i % 10)) % 2 === 0) : free;
+  const pattern =
+    level === 'hard' ? free.filter((i) => (Math.floor(i / 10) + (i % 10)) % 2 === 0) : free;
   return { cell: any(pattern.length ? pattern : free, rand) };
 };
 
@@ -414,9 +497,14 @@ const ludo: Bot = (s: LudoState, seat, level, rand) => {
 
 const dominoes: Bot = (s: DominoState, seat, level, rand) => {
   const hand = s.hands[seat]!;
-  const playable = hand.map((t, i) => ({ t, i, ends: dominoFits(s.line, t) })).filter((x) => x.ends.length);
+  const playable = hand
+    .map((t, i) => ({ t, i, ends: dominoFits(s.line, t) }))
+    .filter((x) => x.ends.length);
   if (!playable.length) return s.bone.length ? { draw: true } : { pass: true };
-  const choice = level === 'easy' ? any(playable, rand) : playable.sort((a, b) => b.t[0] + b.t[1] - (a.t[0] + a.t[1]))[0]!;
+  const choice =
+    level === 'easy'
+      ? any(playable, rand)
+      : playable.sort((a, b) => b.t[0] + b.t[1] - (a.t[0] + a.t[1]))[0]!;
   return { tile: choice.i, end: choice.ends[0] };
 };
 

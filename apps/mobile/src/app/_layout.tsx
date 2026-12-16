@@ -246,6 +246,11 @@ function RootStack() {
                 options={{ title: 'New poll', presentation: 'modal' }}
               />
               <Stack.Screen name="games/new" options={{ title: 'Games', presentation: 'modal' }} />
+              {/* Games hub (docs/games-hub.md). */}
+              <Stack.Screen name="games/index" options={{ title: 'Games' }} />
+              <Stack.Screen name="games/game/[id]" options={{ title: 'Game' }} />
+              <Stack.Screen name="games/play" options={{ title: 'Play' }} />
+              <Stack.Screen name="games/room/[id]" options={{ title: 'Game room' }} />
               <Stack.Screen
                 name="greeting/new"
                 options={{ title: 'Greeting card', presentation: 'modal' }}

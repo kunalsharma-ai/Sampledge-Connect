@@ -29,7 +29,12 @@ export function useGamesApi() {
       hub: (day?: string) => call<GamesHub>('GET', `/v1/games/hub${day ? `?day=${day}` : ''}`),
       me: () => call<MyGames>('GET', '/v1/games/me'),
       setPrefs: (p: GamePrefs) => call<GamePrefs>('PUT', '/v1/games/me/prefs', p),
-      leaderboard: (q: { period: string; game?: string; scope?: 'people' | 'teams'; day?: string }) =>
+      leaderboard: (q: {
+        period: string;
+        game?: string;
+        scope?: 'people' | 'teams';
+        day?: string;
+      }) =>
         call<{ rows: LeaderboardRow[]; enabled: boolean }>(
           'GET',
           `/v1/games/leaderboard?${new URLSearchParams(
@@ -42,7 +47,8 @@ export function useGamesApi() {
       room: (id: string) => call<RoomView>('GET', `/v1/games/rooms/${id}`),
       createRoom: (r: Omit<CreateRoomRequest, 'clientId'>) =>
         call<RoomView>('POST', '/v1/games/rooms', { clientId: uuidv7(), ...r }),
-      act: (id: string, a: RoomActionRequest) => call<RoomView>('POST', `/v1/games/rooms/${id}/actions`, a),
+      act: (id: string, a: RoomActionRequest) =>
+        call<RoomView>('POST', `/v1/games/rooms/${id}/actions`, a),
       draw: (id: string, b: { round: number; strokes: Stroke[]; clear?: boolean }) =>
         call<{ ok: true }>('POST', `/v1/games/rooms/${id}/draw`, b),
       strokes: (id: string, round: number) =>
@@ -57,7 +63,8 @@ export function useGamesApi() {
       finishSolo: (id: string, log: unknown[], elapsedMs: number, abandon = false) =>
         call<SoloSession>('POST', `/v1/games/solo/${id}/finish`, { log, elapsedMs, abandon }),
       adminSettings: () => call<GamesSettings>('GET', '/v1/games/admin/settings'),
-      setAdminSettings: (s: Partial<GamesSettings>) => call<GamesSettings>('PUT', '/v1/games/admin/settings', s),
+      setAdminSettings: (s: Partial<GamesSettings>) =>
+        call<GamesSettings>('PUT', '/v1/games/admin/settings', s),
       activity: () => call<GamesActivity>('GET', '/v1/games/admin/activity'),
       handleReport: (id: string, action: 'dismiss' | 'close-room') =>
         call<{ ok: true }>('POST', `/v1/games/admin/reports/${id}`, { action }),

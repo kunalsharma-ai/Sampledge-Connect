@@ -585,7 +585,14 @@ export interface GameSoloDoc extends TenantOwned {
   log: unknown[];
   elapsedMs: number;
   summary: string;
-  result: { done: boolean; won: boolean; score: number; summary: string; points: number; rank: number | null } | null;
+  result: {
+    done: boolean;
+    won: boolean;
+    score: number;
+    summary: string;
+    points: number;
+    rank: number | null;
+  } | null;
   startedAt: Date;
   updatedAt: Date;
 }

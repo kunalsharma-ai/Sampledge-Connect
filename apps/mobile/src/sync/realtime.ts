@@ -8,6 +8,8 @@ import {
   type NotificationPrefs,
   type OnlineAlertEvent,
   type SupportChangedEvent,
+  type RoomView,
+  type Stroke,
 } from '@sampledge/contracts';
 import type {
   CallLogChangedEvent,
@@ -133,6 +135,10 @@ type RealtimeEvents = {
   inbox: InboxChangedEvent;
   /** A Help center query you asked or handle changed. */
   support: SupportChangedEvent;
+  /** Games hub (docs/games-hub.md): a room you're in, sketch strokes, your games or the rules. */
+  gameRoom: RoomView;
+  gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
+  games: { scope: 'me' | 'settings' };
 };
 
 /**
@@ -245,6 +251,9 @@ export class RealtimeClient {
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));
     socket.on('entitlements:changed', (e) => this.events.emit('entitlements', e));
+    socket.on('game-room:updated', (r) => this.events.emit('gameRoom', r));
+    socket.on('game-room:draw', (e) => this.events.emit('gameDraw', e));
+    socket.on('games:changed', (e) => this.events.emit('games', e));
     socket.on('compliance:changed', (e) => this.events.emit('compliance', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
     socket.on('support:changed', (e) => this.events.emit('support', e));

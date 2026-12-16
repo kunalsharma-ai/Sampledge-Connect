@@ -35,19 +35,29 @@ describe('catalogue', () => {
         expect(BOTS[g.room!], g.id).toBeTypeOf('function');
         expect(soloRules(`vs:${g.id}`), g.id).not.toBeNull();
       }
-      if (g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams')) expect(ROOM_RULES[g.room!], g.id).toBeDefined();
+      if (g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams'))
+        expect(ROOM_RULES[g.room!], g.id).toBeDefined();
     }
     expect(new Set(HUB_GAMES.map((g) => g.id)).size).toBe(HUB_GAMES.length);
     expect(HUB_GAMES.length).toBeGreaterThanOrEqual(40);
   });
   it('filters by search, category and mode', () => {
-    expect(filterHubGames(HUB_GAMES, { q: 'sudoku' }).map((g) => g.id)).toEqual(['sudoku', 'teamsudoku']);
-    expect(filterHubGames(HUB_GAMES, { category: 'team' }).every((g) => g.category === 'team')).toBe(true);
-    expect(filterHubGames(HUB_GAMES, { mode: 'computer' }).every((g) => g.modes.includes('computer'))).toBe(true);
+    expect(filterHubGames(HUB_GAMES, { q: 'sudoku' }).map((g) => g.id)).toEqual([
+      'sudoku',
+      'teamsudoku',
+    ]);
+    expect(
+      filterHubGames(HUB_GAMES, { category: 'team' }).every((g) => g.category === 'team'),
+    ).toBe(true);
+    expect(
+      filterHubGames(HUB_GAMES, { mode: 'computer' }).every((g) => g.modes.includes('computer')),
+    ).toBe(true);
   });
   it('daily seeds are the same for everyone in a workspace on a day', () => {
     expect(dailySeed('t1', '2026-12-16', 'sudoku')).toBe(dailySeed('t1', '2026-12-16', 'sudoku'));
-    expect(dailySeed('t1', '2026-12-16', 'sudoku')).not.toBe(dailySeed('t1', '2026-12-17', 'sudoku'));
+    expect(dailySeed('t1', '2026-12-16', 'sudoku')).not.toBe(
+      dailySeed('t1', '2026-12-17', 'sudoku'),
+    );
   });
 });
 
@@ -92,7 +102,8 @@ describe('single-player games', () => {
     const rand = seededRandom(3);
     const merge = soloRules('merge')!;
     let m = merge.create(3, 'medium');
-    for (let k = 0; k < 3000 && !merge.status(m).done; k++) m = merge.apply(m, { dir: ['up', 'left', 'down', 'right'][Math.floor(rand() * 4)] });
+    for (let k = 0; k < 3000 && !merge.status(m).done; k++)
+      m = merge.apply(m, { dir: ['up', 'left', 'down', 'right'][Math.floor(rand() * 4)] });
     expect(merge.status(m).done).toBe(true);
     expect(merge.status(m).score).toBeGreaterThan(0);
 
@@ -169,9 +180,30 @@ describe('against the computer', () => {
 function play(r: RoomRecord, who: string, req: RoomActionRequest, at = T0) {
   return applyRoomAction(r, who, req, at).room;
 }
-function room(game: string, mode: RoomRecord['mode'], invite: string[], extra: Partial<Parameters<typeof newRoom>[0]> = {}) {
+function room(
+  game: string,
+  mode: RoomRecord['mode'],
+  invite: string[],
+  extra: Partial<Parameters<typeof newRoom>[0]> = {},
+) {
   const g = HUB_GAME_BY_ID[game]!;
-  return newRoom({ game: g, mode, hostId: 'u1', visibility: 'private', invite: invite.map((userId, i) => ({ userId, team: mode === 'teams' ? (i % 2 === 0 ? 1 : 0) : null })), settings: {}, max: g.players.max, teamNames: ['Red', 'Blue'], title: null, seed: 77, now: T0, ...extra });
+  return newRoom({
+    game: g,
+    mode,
+    hostId: 'u1',
+    visibility: 'private',
+    invite: invite.map((userId, i) => ({
+      userId,
+      team: mode === 'teams' ? (i % 2 === 0 ? 1 : 0) : null,
+    })),
+    settings: {},
+    max: g.players.max,
+    teamNames: ['Red', 'Blue'],
+    title: null,
+    seed: 77,
+    now: T0,
+    ...extra,
+  });
 }
 
 describe('rooms', () => {
@@ -189,7 +221,9 @@ describe('rooms', () => {
   });
 
   it('declining a two-player invite closes the room; groups wait for the host', () => {
-    expect(play(room('chess', 'two', ['u2']), 'u2', { action: 'decline' }).status).toBe('cancelled');
+    expect(play(room('chess', 'two', ['u2']), 'u2', { action: 'decline' }).status).toBe(
+      'cancelled',
+    );
     let r = room('wordchain', 'group', ['u2', 'u3']);
     r = play(r, 'u2', { action: 'join' });
     expect(r.status).toBe('lobby');
@@ -206,7 +240,9 @@ describe('rooms', () => {
     const letter = (r.state as { letter: string }).letter;
     const v = r.version;
     r = play(r, 'u1', { action: 'move', move: { word: `${letter}ppleton` }, version: v });
-    expect(() => play(r, 'u2', { action: 'move', move: { word: 'x' }, version: v })).toThrow(/moved on/);
+    expect(() => play(r, 'u2', { action: 'move', move: { word: 'x' }, version: v })).toThrow(
+      /moved on/,
+    );
     const later = new Date(T0.getTime() + 31_000);
     r = applyRoomAction(r, 'u1', { action: 'tick' }, later).room;
     expect((r.state as { lives: number[] }).lives[1]).toBe(2);
@@ -219,8 +255,19 @@ describe('rooms', () => {
     expect(r.status).toBe('active');
     const rules = PARTY_RULES.trivia;
     for (let q = 0; q < 12 && r.status === 'active'; q++) {
-      for (const [k, u] of r.seats.entries()) r = applyRoomAction(r, u, { action: 'move', move: { answer: k % 4, at: 0 } }, new Date(T0.getTime() + q * 30_000 + 1000 + k)).room;
-      r = applyRoomAction(r, 'u1', { action: 'tick' }, new Date(T0.getTime() + q * 30_000 + 25_000)).room;
+      for (const [k, u] of r.seats.entries())
+        r = applyRoomAction(
+          r,
+          u,
+          { action: 'move', move: { answer: k % 4, at: 0 } },
+          new Date(T0.getTime() + q * 30_000 + 1000 + k),
+        ).room;
+      r = applyRoomAction(
+        r,
+        'u1',
+        { action: 'tick' },
+        new Date(T0.getTime() + q * 30_000 + 25_000),
+      ).room;
     }
     expect(r.status).toBe('finished');
     expect(r.result!.teamScores).toHaveLength(2);
@@ -232,7 +279,12 @@ describe('rooms', () => {
       const n = kind === 'fleet' ? 2 : 3;
       const s = rules.setup(n, seededRandom(1), { now: T0.getTime(), settings: {} });
       for (const seat of Array.from({ length: n }, (_, k) => k)) {
-        const scene = rules.scene(rules.view(s, seat), seat, { now: T0.getTime(), names: ['A', 'B', 'C'], local: {}, myTurn: rules.toMove(s).includes(seat) });
+        const scene = rules.scene(rules.view(s, seat), seat, {
+          now: T0.getTime(),
+          names: ['A', 'B', 'C'],
+          local: {},
+          myTurn: rules.toMove(s).includes(seat),
+        });
         expect(scene, kind).toBeTypeOf('object');
       }
       if (rules.drop) expect(() => rules.drop!(s, n - 1), kind).not.toThrow();
@@ -241,7 +293,9 @@ describe('rooms', () => {
 
   it('leaving mid-game: two players = the other wins; the host can remove someone', () => {
     let r = room('ludo', 'group', ['u2', 'u3']);
-    r = play(play(play(r, 'u2', { action: 'join' }), 'u3', { action: 'join' }), 'u1', { action: 'start' });
+    r = play(play(play(r, 'u2', { action: 'join' }), 'u3', { action: 'join' }), 'u1', {
+      action: 'start',
+    });
     r = play(r, 'u1', { action: 'remove', userId: 'u3' });
     expect(r.status).toBe('active');
     r = play(r, 'u2', { action: 'leave' });
@@ -251,7 +305,12 @@ describe('rooms', () => {
 
   it('lobbies expire after a day', () => {
     const r = room('chess', 'two', ['u2']);
-    const out = applyRoomAction(r, 'u1', { action: 'tick' }, new Date(T0.getTime() + 25 * 3600_000));
+    const out = applyRoomAction(
+      r,
+      'u1',
+      { action: 'tick' },
+      new Date(T0.getTime() + 25 * 3600_000),
+    );
     expect(out.room.status).toBe('expired');
   });
 
@@ -259,7 +318,12 @@ describe('rooms', () => {
     let r = room('sketch', 'group', ['u2']);
     r = play(play(r, 'u2', { action: 'join' }), 'u1', { action: 'start' });
     const v = roomView('r', r, 'u1', T0);
-    const scene = roomScene(v, { now: T0.getTime(), names: ['Kunal', 'Sara'], local: {}, me: 'u1' });
+    const scene = roomScene(v, {
+      now: T0.getTime(),
+      names: ['Kunal', 'Sara'],
+      local: {},
+      me: 'u1',
+    });
     expect(scene?.buttons?.length).toBe(3);
     const v2 = roomView('r', r, 'u2', T0);
     expect((v2.board as { choices: unknown }).choices).toBeNull();

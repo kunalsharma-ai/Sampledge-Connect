@@ -8,6 +8,8 @@ import type {
   GameActionRequest,
   GameKind,
   GameStanding,
+  RoomView,
+  Stroke,
 } from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
@@ -332,6 +334,10 @@ export class ConnectEngine {
     platform: { area: PlatformChangedEvent['area'] | null; tenantId?: string };
     /** Your plan or usage changed (live), or null after a reconnect: re-read entitlements. */
     entitlements: { reason: string | null };
+    /** Games hub (docs/games-hub.md). `games` null = re-read after a reconnect. */
+    gameRoom: RoomView;
+    gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
+    games: { scope: 'me' | 'settings' | null };
     compliance: { area: ComplianceChangedEvent['area'] | null };
     branding: BrandingView;
     /** An admin added or changed a member on this device (other devices see it on sync). */
@@ -591,6 +597,13 @@ export class ConnectEngine {
         ),
         this.realtime.events.on('platform', (e) => this.events.emit('platform', e)),
         this.realtime.events.on('entitlements', (e) => this.events.emit('entitlements', e)),
+        this.realtime.events.on('gameRoom', (r) => this.events.emit('gameRoom', r)),
+        this.realtime.events.on('gameDraw', (e) => this.events.emit('gameDraw', e)),
+        this.realtime.events.on('games', (e) => this.events.emit('games', e)),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('games', { scope: null }),
+        ),
         this.realtime.events.on(
           'state',
           (s) => s === 'connected' && this.events.emit('entitlements', { reason: null }),
@@ -3839,6 +3852,11 @@ export class ConnectEngine {
     );
     await this.store.applyServerMessages([m]);
     return m;
+  }
+
+  /** Games hub REST call (docs/games-hub.md); online only, like chat games. */
+  gamesHub<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.games<T>(method, path, body));
   }
 
   /** The chat's games and leaderboard. */

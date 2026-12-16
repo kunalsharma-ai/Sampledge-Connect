@@ -42,10 +42,18 @@ import { SceneView } from './scene-view';
 
 type Dir = Map<string, DirectoryEntry>;
 const COMPUTER = 'computer';
-const isClassic = (kind: string): kind is GameKind => (GAME_KINDS as readonly string[]).includes(kind);
+const isClassic = (kind: string): kind is GameKind =>
+  (GAME_KINDS as readonly string[]).includes(kind);
 
 /** A GameView for the classic boards from in-chat games (docs/games.md). */
-function classicView(kind: GameKind, board: unknown, players: string[], toMove: string[], done: boolean, version: number): GameView {
+function classicView(
+  kind: GameKind,
+  board: unknown,
+  players: string[],
+  toMove: string[],
+  done: boolean,
+  version: number,
+): GameView {
   return {
     kind,
     status: done ? 'finished' : 'active',
@@ -85,7 +93,13 @@ function GameHeader({
       className="flex items-center gap-3 rounded-2xl px-4 py-3 text-white shadow-md"
       style={{ background: `linear-gradient(120deg, ${game.colors[0]}, ${game.colors[1]})` }}
     >
-      <Button variant="ghost" size="icon-sm" onClick={onBack} aria-label="Back to games" className="text-white hover:bg-white/20 hover:text-white">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={onBack}
+        aria-label="Back to games"
+        className="text-white hover:bg-white/20 hover:text-white"
+      >
         <ArrowLeft />
       </Button>
       <div className="text-3xl">{game.emoji}</div>
@@ -156,7 +170,16 @@ export function SoloRunner({
     setError(null);
     void (async () => {
       try {
-        const s = resumeId && round === 0 ? await api.solo(resumeId) : await api.startSolo({ game: game.id, mode, difficulty, daily: !!daily, day: daily ? undefined : undefined });
+        const s =
+          resumeId && round === 0
+            ? await api.solo(resumeId)
+            : await api.startSolo({
+                game: game.id,
+                mode,
+                difficulty,
+                daily: !!daily,
+                day: daily ? undefined : undefined,
+              });
         if (stale) return;
         const r = soloRules(s.rules);
         if (!r) throw new Error('This game isn’t available on this version of the app');
@@ -212,7 +235,10 @@ export function SoloRunner({
     const rand = seededRandom((sess.seed ^ (vs.moves * 2654435761)) >>> 0);
     const m = botMove(vs, rand);
     if (!m) return;
-    const id = setTimeout(() => apply({ seat: m.seat, move: m.move }), 450 + Math.floor(rand() * 400));
+    const id = setTimeout(
+      () => apply({ seat: m.seat, move: m.move }),
+      450 + Math.floor(rand() * 400),
+    );
     return () => clearTimeout(id);
   }, [state, sess, mode, paused, done, apply]);
 
@@ -251,7 +277,9 @@ export function SoloRunner({
   // Save puzzles now and then so they carry on on any device.
   const save = React.useCallback(async () => {
     if (!sess || !game.resumable || done || result || !logRef.current.length) return;
-    await api.saveSolo(sess.sessionId, logRef.current, Math.round(elapsed())).catch(() => undefined);
+    await api
+      .saveSolo(sess.sessionId, logRef.current, Math.round(elapsed()))
+      .catch(() => undefined);
   }, [sess, game.resumable, done, result, api, elapsed]);
   React.useEffect(() => {
     if (!game.resumable) return;
@@ -272,12 +300,18 @@ export function SoloRunner({
   const quit = async () => {
     if (sess && !done && !result) {
       if (game.resumable && !daily) await save();
-      else await api.finishSolo(sess.sessionId, logRef.current, Math.round(elapsed()), true).catch(() => undefined);
+      else
+        await api
+          .finishSolo(sess.sessionId, logRef.current, Math.round(elapsed()), true)
+          .catch(() => undefined);
     }
     onExit();
   };
   const restart = async () => {
-    if (sess && !done && !result) await api.finishSolo(sess.sessionId, logRef.current, Math.round(elapsed()), true).catch(() => undefined);
+    if (sess && !done && !result)
+      await api
+        .finishSolo(sess.sessionId, logRef.current, Math.round(elapsed()), true)
+        .catch(() => undefined);
     setState(null);
     setPaused(false);
     setRound((r) => r + 1);
@@ -302,10 +336,24 @@ export function SoloRunner({
     const myTurn = !done && toMove.includes(0);
     if (isClassic(vs.kind)) {
       const dir = new Map(directory);
-      dir.set(COMPUTER, { userId: COMPUTER, displayName: 'Computer', email: '', role: 'member', title: null, status: 'active' } as DirectoryEntry);
+      dir.set(COMPUTER, {
+        userId: COMPUTER,
+        displayName: 'Computer',
+        email: '',
+        role: 'member',
+        title: null,
+        status: 'active',
+      } as DirectoryEntry);
       board = (
         <GameBoard
-          g={classicView(vs.kind, view, players, toMove.map((s) => players[s]!), done, vs.moves)}
+          g={classicView(
+            vs.kind,
+            view,
+            players,
+            toMove.map((s) => players[s]!),
+            done,
+            vs.moves,
+          )}
           me={me}
           seat={0}
           canPlay={myTurn && !paused}
@@ -314,8 +362,19 @@ export function SoloRunner({
         />
       );
     } else if (r.scene) {
-      const sc = r.scene(view, 0, { now: Date.now(), names: ['You', 'Computer'], local: {}, myTurn });
-      board = <SceneView scene={sc} onAction={(m) => apply({ seat: 0, move: m })} disabled={!myTurn || paused} />;
+      const sc = r.scene(view, 0, {
+        now: Date.now(),
+        names: ['You', 'Computer'],
+        local: {},
+        myTurn,
+      });
+      board = (
+        <SceneView
+          scene={sc}
+          onAction={(m) => apply({ seat: 0, move: m })}
+          disabled={!myTurn || paused}
+        />
+      );
     }
   }
 
@@ -328,15 +387,35 @@ export function SoloRunner({
         right={
           !result ? (
             <div className="flex gap-1">
-              <Button size="icon-sm" variant="ghost" className="text-white hover:bg-white/20 hover:text-white" aria-label={paused ? 'Resume' : 'Pause'} onClick={togglePause} disabled={!sess || done}>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="text-white hover:bg-white/20 hover:text-white"
+                aria-label={paused ? 'Resume' : 'Pause'}
+                onClick={togglePause}
+                disabled={!sess || done}
+              >
                 {paused ? <Play /> : <Pause />}
               </Button>
               {!daily ? (
-                <Button size="icon-sm" variant="ghost" className="text-white hover:bg-white/20 hover:text-white" aria-label="Restart" onClick={() => void restart()} disabled={!sess}>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="text-white hover:bg-white/20 hover:text-white"
+                  aria-label="Restart"
+                  onClick={() => void restart()}
+                  disabled={!sess}
+                >
                   <RotateCcw />
                 </Button>
               ) : null}
-              <Button size="icon-sm" variant="ghost" className="text-white hover:bg-white/20 hover:text-white" aria-label="Exit" onClick={() => void quit()}>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="text-white hover:bg-white/20 hover:text-white"
+                aria-label="Exit"
+                onClick={() => void quit()}
+              >
                 <X />
               </Button>
             </div>
@@ -344,14 +423,24 @@ export function SoloRunner({
         }
       />
       {error ? (
-        <div className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-body text-danger">{error}</div>
+        <div className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-body text-danger">
+          {error}
+        </div>
       ) : null}
       {!sess && !error ? <div className="p-10 text-center text-text-muted">Setting up…</div> : null}
       {result?.result ? (
         <ResultCard
           game={game}
           won={result.result.won}
-          title={result.status === 'abandoned' ? 'Game ended' : result.result.won ? 'You did it!' : mode === 'computer' && result.result.score > 0 ? 'A draw' : 'Good try'}
+          title={
+            result.status === 'abandoned'
+              ? 'Game ended'
+              : result.result.won
+                ? 'You did it!'
+                : mode === 'computer' && result.result.score > 0
+                  ? 'A draw'
+                  : 'Good try'
+          }
           summary={result.result.summary}
           score={result.result.score}
           points={result.result.points}
@@ -363,7 +452,9 @@ export function SoloRunner({
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-surface-raised p-10">
           <Pause className="size-10 text-accent" />
           <div className="text-title font-semibold">Paused</div>
-          <div className="text-body text-text-muted">{game.resumable ? 'Your progress is saved.' : 'The clock is stopped.'}</div>
+          <div className="text-body text-text-muted">
+            {game.resumable ? 'Your progress is saved.' : 'The clock is stopped.'}
+          </div>
           <Button onClick={togglePause}>
             <Play /> Resume
           </Button>
@@ -416,7 +507,10 @@ function ResultCard({
   extra?: React.ReactNode;
 }) {
   return (
-    <div className="sc-pop-in flex flex-col items-center gap-4 rounded-3xl border border-border bg-surface-raised p-8 text-center shadow-lg" data-testid="game-result">
+    <div
+      className="sc-pop-in flex flex-col items-center gap-4 rounded-3xl border border-border bg-surface-raised p-8 text-center shadow-lg"
+      data-testid="game-result"
+    >
       <div className="text-6xl">{won ? '🏆' : game.emoji}</div>
       <div className="text-heading font-bold">{title}</div>
       <div className="text-body text-text-muted">{summary}</div>
@@ -500,7 +594,12 @@ export function RoomScreen({
   }, [room, now, act]);
   React.useEffect(() => setLocal({}), [room?.version]);
 
-  if (error) return <div className="m-4 rounded-xl border border-danger/40 bg-danger/10 p-4 text-danger">{error}</div>;
+  if (error)
+    return (
+      <div className="m-4 rounded-xl border border-danger/40 bg-danger/10 p-4 text-danger">
+        {error}
+      </div>
+    );
   if (!room) return <div className="p-10 text-center text-text-muted">Opening the room…</div>;
   const game = HUB_GAME_BY_ID[room.game]!;
   const host = room.hostId === me;
@@ -508,7 +607,13 @@ export function RoomScreen({
   const names = room.seats.map((u) => (u === me ? 'You' : nameOf(u, directory).split(' ')[0]!));
   const myTurn = room.toMove.includes(me);
   const sub = `${room.mode === 'teams' ? 'Team vs team' : room.mode === 'two' ? 'Two players' : 'Group'} · ${
-    room.status === 'lobby' ? 'Waiting room' : room.status === 'active' ? (myTurn ? 'Your turn' : 'Playing') : 'Game over'
+    room.status === 'lobby'
+      ? 'Waiting room'
+      : room.status === 'active'
+        ? myTurn
+          ? 'Your turn'
+          : 'Playing'
+        : 'Game over'
   }`;
 
   const onMove = (move: unknown) => {
@@ -519,7 +624,17 @@ export function RoomScreen({
 
   let body: React.ReactNode;
   if (room.status === 'lobby') {
-    body = <Lobby room={room} me={me} dir={directory} busy={busy} act={act} onInvite={() => onInvite(room)} game={game} />;
+    body = (
+      <Lobby
+        room={room}
+        me={me}
+        dir={directory}
+        busy={busy}
+        act={act}
+        onInvite={() => onInvite(room)}
+        game={game}
+      />
+    );
   } else if (room.status === 'active' || room.status === 'finished') {
     const live = room.status === 'active';
     const canPlay = live && !busy && room.mySeat !== null;
@@ -544,7 +659,13 @@ export function RoomScreen({
             onAction={onMove}
             disabled={!canPlay}
             now={now}
-            canvas={<SketchCanvas room={room} canDraw={!!sc.canvas?.canDraw && live} round={sc.canvas?.round ?? 0} />}
+            canvas={
+              <SketchCanvas
+                room={room}
+                canDraw={!!sc.canvas?.canDraw && live}
+                round={sc.canvas?.round ?? 0}
+              />
+            }
           />
         );
     }
@@ -576,15 +697,21 @@ export function RoomScreen({
             onExit={onExit}
           />
         ) : null}
-        <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-4">{board}</div>
-        {room.lastMove?.text ? <div className="text-center text-meta text-text-muted">{room.lastMove.text}</div> : null}
+        <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-4">
+          {board}
+        </div>
+        {room.lastMove?.text ? (
+          <div className="text-center text-meta text-text-muted">{room.lastMove.text}</div>
+        ) : null}
       </div>
     );
   } else {
     body = (
       <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-surface-raised p-10 text-center">
         <div className="text-5xl">{game.emoji}</div>
-        <div className="text-title font-semibold">{room.status === 'cancelled' ? 'This game was cancelled' : 'This room has closed'}</div>
+        <div className="text-title font-semibold">
+          {room.status === 'cancelled' ? 'This game was cancelled' : 'This room has closed'}
+        </div>
         <Button variant="secondary" onClick={onExit}>
           Back to games
         </Button>
@@ -605,11 +732,17 @@ export function RoomScreen({
               variant="ghost"
               className="text-white hover:bg-white/20 hover:text-white"
               onClick={() =>
-                void act({ action: host && room.status === 'lobby' ? 'cancel' : 'leave' }).then((r) => r && onExit())
+                void act({ action: host && room.status === 'lobby' ? 'cancel' : 'leave' }).then(
+                  (r) => r && onExit(),
+                )
               }
             >
               {room.status === 'active' ? <Flag /> : <DoorOpen />}
-              {host && room.status === 'lobby' ? 'Cancel game' : room.status === 'active' ? 'Leave game' : 'Leave'}
+              {host && room.status === 'lobby'
+                ? 'Cancel game'
+                : room.status === 'active'
+                  ? 'Leave game'
+                  : 'Leave'}
             </Button>
           ) : null
         }
@@ -623,7 +756,9 @@ export function RoomScreen({
           onClick={() =>
             void api
               .report(room.roomId, { reason: 'other', details: 'Reported from the game screen' })
-              .then(() => toast({ title: 'Thanks. The workspace owner will take a look.', tone: 'success' }))
+              .then(() =>
+                toast({ title: 'Thanks. The workspace owner will take a look.', tone: 'success' }),
+              )
           }
         >
           Report a problem in this game
@@ -650,12 +785,18 @@ function Scoreboard({ room, me, dir }: { room: RoomView; me: string; dir: Dir })
             )}
           >
             <Avatar size="xs" name={nameOf(u, dir)} src={avatarOf(u, dir)} userId={u} />
-            <span className="text-label font-medium">{u === me ? 'You' : nameOf(u, dir).split(' ')[0]}</span>
+            <span className="text-label font-medium">
+              {u === me ? 'You' : nameOf(u, dir).split(' ')[0]}
+            </span>
             {room.mode === 'teams' && m?.team !== null && m?.team !== undefined ? (
               <span className="text-meta text-text-muted">{room.teamNames[m.team]}</span>
             ) : null}
-            {Array.isArray(scores) && scores[i] !== undefined ? <span className="text-label font-bold tabular-nums">{scores[i]}</span> : null}
-            {m?.away && room.status === 'active' ? <span className="text-meta text-warning">away</span> : null}
+            {Array.isArray(scores) && scores[i] !== undefined ? (
+              <span className="text-label font-bold tabular-nums">{scores[i]}</span>
+            ) : null}
+            {m?.away && room.status === 'active' ? (
+              <span className="text-meta text-warning">away</span>
+            ) : null}
             {room.result?.winners.includes(u) ? <Crown className="size-4 text-warning" /> : null}
           </div>
         );
@@ -677,7 +818,11 @@ function Lobby({
   me: string;
   dir: Dir;
   busy: boolean;
-  act: (b: { action: 'join' | 'decline' | 'start' | 'remove' | 'team'; userId?: string; team?: number }) => Promise<RoomView | null>;
+  act: (b: {
+    action: 'join' | 'decline' | 'start' | 'remove' | 'team';
+    userId?: string;
+    team?: number;
+  }) => Promise<RoomView | null>;
   onInvite: () => void;
   game: HubGame;
 }) {
@@ -685,7 +830,13 @@ function Lobby({
   const mine = room.members.find((m) => m.userId === me);
   const joined = room.members.filter((m) => m.status === 'joined');
   const open = room.max - joined.length;
-  const label: Record<string, string> = { joined: 'Joined', invited: 'Invited', declined: 'Declined', left: 'Left', removed: 'Removed' };
+  const label: Record<string, string> = {
+    joined: 'Joined',
+    invited: 'Invited',
+    declined: 'Declined',
+    left: 'Left',
+    removed: 'Removed',
+  };
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -697,24 +848,46 @@ function Lobby({
           {room.visibility === 'public' ? 'Open to the workspace' : 'Invite only'}
         </span>
         {room.deadlineAt ? (
-          <span className="text-meta text-text-subtle">Closes {new Date(room.deadlineAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+          <span className="text-meta text-text-subtle">
+            Closes{' '}
+            {new Date(room.deadlineAt).toLocaleString([], {
+              weekday: 'short',
+              hour: 'numeric',
+              minute: '2-digit',
+            })}
+          </span>
         ) : null}
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         {room.members
           .filter((m) => m.status !== 'removed')
           .map((m) => (
-            <div key={m.userId} className="flex items-center gap-3 rounded-xl border border-border bg-surface-raised px-3 py-2" data-testid="lobby-member">
-              <Avatar size="sm" name={nameOf(m.userId, dir)} src={avatarOf(m.userId, dir)} userId={m.userId} />
+            <div
+              key={m.userId}
+              className="flex items-center gap-3 rounded-xl border border-border bg-surface-raised px-3 py-2"
+              data-testid="lobby-member"
+            >
+              <Avatar
+                size="sm"
+                name={nameOf(m.userId, dir)}
+                src={avatarOf(m.userId, dir)}
+                userId={m.userId}
+              />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-label font-medium">
                   {m.userId === me ? 'You' : nameOf(m.userId, dir)}
-                  {m.userId === room.hostId ? <span className="ml-1.5 text-meta text-accent">Host</span> : null}
+                  {m.userId === room.hostId ? (
+                    <span className="ml-1.5 text-meta text-accent">Host</span>
+                  ) : null}
                 </div>
                 <div
                   className={cn(
                     'text-meta',
-                    m.status === 'joined' ? 'text-success' : m.status === 'declined' ? 'text-danger' : 'text-text-muted',
+                    m.status === 'joined'
+                      ? 'text-success'
+                      : m.status === 'declined'
+                        ? 'text-danger'
+                        : 'text-text-muted',
                   )}
                 >
                   {label[m.status]}
@@ -725,7 +898,9 @@ function Lobby({
                 <select
                   value={m.team ?? 0}
                   disabled={busy || !(host || m.userId === me)}
-                  onChange={(e) => void act({ action: 'team', userId: m.userId, team: Number(e.target.value) })}
+                  onChange={(e) =>
+                    void act({ action: 'team', userId: m.userId, team: Number(e.target.value) })
+                  }
                   className="h-8 rounded-md border border-border bg-surface px-2 text-meta"
                   aria-label="Team"
                 >
@@ -737,14 +912,23 @@ function Lobby({
                 </select>
               ) : null}
               {host && m.userId !== me && m.status !== 'declined' ? (
-                <Button size="icon-sm" variant="ghost" aria-label="Remove" disabled={busy} onClick={() => void act({ action: 'remove', userId: m.userId })}>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Remove"
+                  disabled={busy}
+                  onClick={() => void act({ action: 'remove', userId: m.userId })}
+                >
                   <UserMinus />
                 </Button>
               ) : null}
             </div>
           ))}
         {Array.from({ length: Math.max(0, Math.min(open, 4)) }).map((_, i) => (
-          <div key={`open-${i}`} className="flex items-center gap-3 rounded-xl border border-dashed border-border px-3 py-2 text-meta text-text-subtle">
+          <div
+            key={`open-${i}`}
+            className="flex items-center gap-3 rounded-xl border border-dashed border-border px-3 py-2 text-meta text-text-subtle"
+          >
             <div className="size-8 rounded-full border border-dashed border-border" /> Open seat
           </div>
         ))}
@@ -755,7 +939,11 @@ function Lobby({
             <Button disabled={busy} onClick={() => void act({ action: 'join' })}>
               <Play /> Accept and join
             </Button>
-            <Button variant="secondary" disabled={busy} onClick={() => void act({ action: 'decline' })}>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => void act({ action: 'decline' })}
+            >
               Decline
             </Button>
           </>
@@ -768,7 +956,11 @@ function Lobby({
         ) : null}
         {host ? (
           <>
-            <Button disabled={busy || joined.length < room.min} onClick={() => void act({ action: 'start' })} data-testid="start-game">
+            <Button
+              disabled={busy || joined.length < room.min}
+              onClick={() => void act({ action: 'start' })}
+              data-testid="start-game"
+            >
               <Trophy /> Start {game.title}
             </Button>
             <Button variant="secondary" disabled={busy || open <= 0} onClick={onInvite}>
@@ -776,7 +968,9 @@ function Lobby({
             </Button>
           </>
         ) : mine?.status === 'joined' ? (
-          <div className="self-center text-body text-text-muted">You’re in. The host starts the game when everyone’s here.</div>
+          <div className="self-center text-body text-text-muted">
+            You’re in. The host starts the game when everyone’s here.
+          </div>
         ) : null}
       </div>
     </div>
@@ -788,7 +982,15 @@ function Lobby({
 const PEN_COLORS = ['#0F172A', '#EF4444', '#3B82F6', '#22C55E', '#F59E0B', '#A855F7'];
 
 /** Drawing board: strokes go through the server to the room (kept briefly in Redis). */
-function SketchCanvas({ room, canDraw, round }: { room: RoomView; canDraw: boolean; round: number }) {
+function SketchCanvas({
+  room,
+  canDraw,
+  round,
+}: {
+  room: RoomView;
+  canDraw: boolean;
+  round: number;
+}) {
   const api = useGamesApi();
   const ref = React.useRef<HTMLCanvasElement>(null);
   const strokes = React.useRef<Stroke[]>([]);
@@ -869,7 +1071,10 @@ function SketchCanvas({ room, canDraw, round }: { room: RoomView; canDraw: boole
         ref={ref}
         width={1000}
         height={1000}
-        className={cn('aspect-square w-full max-w-md touch-none rounded-2xl border border-border shadow-inner', canDraw && 'cursor-crosshair')}
+        className={cn(
+          'aspect-square w-full max-w-md touch-none rounded-2xl border border-border shadow-inner',
+          canDraw && 'cursor-crosshair',
+        )}
         data-testid="sketch-canvas"
         onPointerDown={(e) => {
           if (!canDraw) return;
@@ -897,7 +1102,10 @@ function SketchCanvas({ room, canDraw, round }: { room: RoomView; canDraw: boole
               type="button"
               aria-label={`Pen colour ${c}`}
               onClick={() => setColor(c)}
-              className={cn('size-7 rounded-full border-2', color === c ? 'border-accent' : 'border-transparent')}
+              className={cn(
+                'size-7 rounded-full border-2',
+                color === c ? 'border-accent' : 'border-transparent',
+              )}
               style={{ background: c }}
             />
           ))}

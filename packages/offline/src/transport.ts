@@ -381,9 +381,7 @@ export class HttpSocketTransport implements Transport {
     s.on('game-room:updated', (room) => this.handlers?.onChange?.({ type: 'gameRoom', room }));
     s.on('game-room:draw', (e) => this.handlers?.onChange?.({ type: 'gameDraw', ...e }));
     s.on('games:changed', (e) => this.handlers?.onChange?.({ type: 'games', scope: e.scope }));
-    s.on('notification:done', (e) =>
-      this.handlers?.onChange?.({ type: 'notificationDone', ...e }),
-    );
+    s.on('notification:done', (e) => this.handlers?.onChange?.({ type: 'notificationDone', ...e }));
     s.on('entitlements:changed', (e) =>
       this.handlers?.onChange?.({ type: 'entitlements', reason: e.reason }),
     );

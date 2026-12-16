@@ -107,11 +107,28 @@ const VERB: Record<LocalNotification['kind'], string> = {
   // People discovery (docs/discovery.md)
   invite_joined: 'joined through your invite',
   prospect_reminder: 'is on your To invite list',
+  // Games hub (docs/games-hub.md)
+  game_invite: 'invited you to a game',
+  game_joined: 'joined your game',
+  game_declined: 'can’t play right now',
+  game_start: 'started the game',
+  game_turn: 'made a move. It’s your turn',
+  game_result: 'finished a game with you',
+  game_daily: 'has new daily challenges for you',
+  game_achievement: 'gave you a new badge',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
   mention: 'at',
   reply: 'arrow-undo',
+  game_invite: 'game-controller',
+  game_joined: 'game-controller',
+  game_declined: 'game-controller',
+  game_start: 'game-controller',
+  game_turn: 'game-controller',
+  game_result: 'trophy',
+  game_daily: 'game-controller',
+  game_achievement: 'trophy',
   request: 'person-add',
   connected: 'people',
   follow: 'heart',
@@ -184,6 +201,11 @@ function Activity() {
         params: { userId: n.kind === 'status' ? n.actorId : 'me' },
       });
     if (openCelebrationNotification(n, selfId)) return;
+    // Games hub: invites, turns and results open the room; daily and badges open the hub.
+    if (n.kind.startsWith('game_') && !n.conversationId)
+      return n.kind === 'game_daily' || n.kind === 'game_achievement'
+        ? router.push('/games')
+        : router.push({ pathname: '/games/room/[id]', params: { id: n.messageId } });
     if (n.kind === 'prospect_reminder') return router.push('/network/to-invite');
     if (n.kind === 'invite_joined') return router.push('/network/invite');
     // Network requests, accepts and follows have no conversation: open People instead.

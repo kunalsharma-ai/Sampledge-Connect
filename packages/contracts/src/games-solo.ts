@@ -342,7 +342,17 @@ const around = (i: number, w: number, h: number): number[] => {
     }
   return out;
 };
-const MINE_COLORS = ['', '#2563EB', '#16A34A', '#DC2626', '#7C3AED', '#B45309', '#0891B2', '#111827', '#6B7280'];
+const MINE_COLORS = [
+  '',
+  '#2563EB',
+  '#16A34A',
+  '#DC2626',
+  '#7C3AED',
+  '#B45309',
+  '#0891B2',
+  '#111827',
+  '#6B7280',
+];
 
 const mines: SoloRules<MinesState> = {
   create(seed, difficulty) {
@@ -384,7 +394,9 @@ const mines: SoloRules<MinesState> = {
       // The first square opened is always safe, and so are its neighbours.
       const safe = new Set([openAt!, ...around(openAt!, n.w, n.h)]);
       const spots = Array.from({ length: size }, (_, i) => i).filter((i) => !safe.has(i));
-      n.mines = shuffle(spots, seededRandom(n.seed)).slice(0, n.n).sort((x, y) => x - y);
+      n.mines = shuffle(spots, seededRandom(n.seed))
+        .slice(0, n.n)
+        .sort((x, y) => x - y);
     }
     const mineSet = new Set(n.mines);
     if (mineSet.has(openAt!)) {
@@ -413,7 +425,11 @@ const mines: SoloRules<MinesState> = {
       done: won || s.lost !== null,
       won,
       score: won ? Math.max(100, base - secs(s.lastT)) : 0,
-      summary: won ? `Cleared in ${clock(s.lastT)}` : s.lost !== null ? 'Boom!' : `${opened}/${safe}`,
+      summary: won
+        ? `Cleared in ${clock(s.lastT)}`
+        : s.lost !== null
+          ? 'Boom!'
+          : `${opened}/${safe}`,
     };
   },
   scene(s, t) {
@@ -435,7 +451,9 @@ const mines: SoloRules<MinesState> = {
     });
     const flags = s.flags.filter(Boolean).length;
     return {
-      status: s.flagMode ? 'Flag mode: tap to plant or lift a flag' : 'Tap to open. Long-press or right-click to flag',
+      status: s.flagMode
+        ? 'Flag mode: tap to plant or lift a flag'
+        : 'Tap to open. Long-press or right-click to flag',
       stats: [
         { label: 'Time', value: clock(t) },
         { label: 'Mines', value: String(s.n - flags) },
@@ -443,7 +461,11 @@ const mines: SoloRules<MinesState> = {
       clock: true,
       grids: [{ cols: s.w, rows: s.h, cells, gap: 2, fontScale: 0.6 }],
       controls: [
-        { label: s.flagMode ? '🚩 Flag mode on' : '⛏️ Open mode', action: { mode: true }, selected: s.flagMode },
+        {
+          label: s.flagMode ? '🚩 Flag mode on' : '⛏️ Open mode',
+          action: { mode: true },
+          selected: s.flagMode,
+        },
       ],
     };
   },
@@ -564,7 +586,10 @@ const merge: SoloRules<MergeState> = {
   scene(s) {
     const best = Math.max(...s.cells);
     return {
-      status: best >= s.target ? `🎉 ${s.target} reached! Keep going for a higher score` : `Join tiles to reach ${s.target}`,
+      status:
+        best >= s.target
+          ? `🎉 ${s.target} reached! Keep going for a higher score`
+          : `Join tiles to reach ${s.target}`,
       statusTone: best >= s.target ? 'good' : 'info',
       stats: [
         { label: 'Score', value: String(s.score) },
@@ -579,7 +604,8 @@ const merge: SoloRules<MergeState> = {
           gap: 6,
           fontScale: 0.36,
           cells: s.cells.map((v) => {
-            const [bg, fg] = MERGE_COLORS[v] ?? (v ? ['#9F1239', '#FFFFFF'] : ['#E2E8F0', '#0F172A']);
+            const [bg, fg] =
+              MERGE_COLORS[v] ?? (v ? ['#9F1239', '#FFFFFF'] : ['#E2E8F0', '#0F172A']);
             return { text: v ? String(v) : '', bg, fg, bold: true };
           }),
         },
@@ -602,11 +628,15 @@ export interface SlideState {
 const slideNeighbours = (i: number, n: number) => {
   const r = Math.floor(i / n);
   const c = i % n;
-  return [r > 0 ? i - n : -1, r < n - 1 ? i + n : -1, c > 0 ? i - 1 : -1, c < n - 1 ? i + 1 : -1].filter(
-    (x) => x >= 0,
-  );
+  return [
+    r > 0 ? i - n : -1,
+    r < n - 1 ? i + n : -1,
+    c > 0 ? i - 1 : -1,
+    c < n - 1 ? i + 1 : -1,
+  ].filter((x) => x >= 0);
 };
-const slideSolved = (s: SlideState) => s.tiles.every((v, i) => v === (i === s.tiles.length - 1 ? 0 : i + 1));
+const slideSolved = (s: SlideState) =>
+  s.tiles.every((v, i) => v === (i === s.tiles.length - 1 ? 0 : i + 1));
 
 const slide: SoloRules<SlideState> = {
   create(seed, difficulty) {
@@ -749,7 +779,9 @@ const lights: SoloRules<LightsState> = {
       done: won,
       won,
       score: won ? Math.max(50, base - Math.max(0, s.presses - s.par) * 25 - secs(s.lastT)) : 0,
-      summary: won ? `${s.presses} presses (par ${s.par})` : `${s.on.filter(Boolean).length} lights on`,
+      summary: won
+        ? `${s.presses} presses (par ${s.par})`
+        : `${s.on.filter(Boolean).length} lights on`,
     };
   },
   scene(s, t) {
@@ -791,7 +823,18 @@ export interface WordSearchState {
   lastT: number;
   difficulty: Difficulty;
 }
-const WS_COLORS = ['#FDE68A', '#BBF7D0', '#BFDBFE', '#FBCFE8', '#DDD6FE', '#FED7AA', '#A7F3D0', '#FECACA', '#C7D2FE', '#FEF08A'];
+const WS_COLORS = [
+  '#FDE68A',
+  '#BBF7D0',
+  '#BFDBFE',
+  '#FBCFE8',
+  '#DDD6FE',
+  '#FED7AA',
+  '#A7F3D0',
+  '#FECACA',
+  '#C7D2FE',
+  '#FEF08A',
+];
 
 const wordsearch: SoloRules<WordSearchState> = {
   create(seed, difficulty) {
@@ -873,7 +916,8 @@ const wordsearch: SoloRules<WordSearchState> = {
     const k = n.words.findIndex(
       (w, j) =>
         !n.found[j] &&
-        ((w.cells[0] === from && w.cells.at(-1) === i) || (w.cells[0] === i && w.cells.at(-1) === from)),
+        ((w.cells[0] === from && w.cells.at(-1) === i) ||
+          (w.cells[0] === i && w.cells.at(-1) === from)),
     );
     if (k >= 0) n.found[k] = true;
     else n.pick = i;
@@ -886,7 +930,9 @@ const wordsearch: SoloRules<WordSearchState> = {
       done: won,
       won,
       score: won ? Math.max(100, base - secs(s.lastT)) : 0,
-      summary: won ? `Found all in ${clock(s.lastT)}` : `${s.found.filter(Boolean).length}/${s.words.length} found`,
+      summary: won
+        ? `Found all in ${clock(s.lastT)}`
+        : `${s.found.filter(Boolean).length}/${s.words.length} found`,
     };
   },
   scene(s, t) {
@@ -964,7 +1010,8 @@ export function makeCrossword(seed: number, count: number) {
   const fits = (word: string, r: number, c: number, dir: 'across' | 'down') => {
     const dr = dir === 'down' ? 1 : 0;
     const dc = dir === 'across' ? 1 : 0;
-    if (r < 0 || c < 0 || r + dr * (word.length - 1) >= S || c + dc * (word.length - 1) >= S) return -1;
+    if (r < 0 || c < 0 || r + dr * (word.length - 1) >= S || c + dc * (word.length - 1) >= S)
+      return -1;
     if (at(r - dr, c - dc) || at(r + dr * word.length, c + dc * word.length)) return -1;
     let crossings = 0;
     for (let k = 0; k < word.length; k++) {
@@ -1018,7 +1065,9 @@ export function makeCrossword(seed: number, count: number) {
   const h = maxR - minR + 1;
   const letters: string[] = [];
   for (let r = minR; r <= maxR; r++) for (let c = minC; c <= maxC; c++) letters.push(g[r * S + c]!);
-  const starts = [...new Set(placed.map((p) => (p.r - minR) * w + p.c - minC))].sort((a, b) => a - b);
+  const starts = [...new Set(placed.map((p) => (p.r - minR) * w + p.c - minC))].sort(
+    (a, b) => a - b,
+  );
   const entries: CrossEntry[] = placed
     .map((p) => ({
       num: starts.indexOf((p.r - minR) * w + p.c - minC) + 1,
@@ -1052,7 +1101,8 @@ const crossword: SoloRules<CrosswordState> = {
       const hits = n.entries
         .map((e, k) => (entryCells(e, n.w).includes(i) ? k : -1))
         .filter((k) => k >= 0);
-      if (hits.length) n.sel = hits.includes(n.sel) && hits.length > 1 ? hits.find((k) => k !== n.sel)! : hits[0]!;
+      if (hits.length)
+        n.sel = hits.includes(n.sel) && hits.length > 1 ? hits.find((k) => k !== n.sel)! : hits[0]!;
       return n;
     }
     const e = n.entries[n.sel]!;
@@ -1068,7 +1118,8 @@ const crossword: SoloRules<CrosswordState> = {
     } else fail('Type an answer');
     // Answers that cross can solve each other when every square is filled in.
     const filled = new Set(n.entries.filter((x) => x.solved).flatMap((x) => entryCells(x, n.w)));
-    for (const x of n.entries) if (!x.solved && entryCells(x, n.w).every((p) => filled.has(p))) x.solved = true;
+    for (const x of n.entries)
+      if (!x.solved && entryCells(x, n.w).every((p) => filled.has(p))) x.solved = true;
     const next = n.entries.findIndex((x, k) => k > n.sel && !x.solved);
     const any = n.entries.findIndex((x) => !x.solved);
     if (e.solved && any >= 0) n.sel = next >= 0 ? next : any;
@@ -1097,7 +1148,10 @@ const crossword: SoloRules<CrosswordState> = {
       status: `${e.num} ${e.dir === 'across' ? 'Across' : 'Down'}: ${e.clue} (${e.word.length})`,
       stats: [
         { label: 'Time', value: clock(t) },
-        { label: 'Solved', value: `${s.entries.filter((x) => x.solved).length}/${s.entries.length}` },
+        {
+          label: 'Solved',
+          value: `${s.entries.filter((x) => x.solved).length}/${s.entries.length}`,
+        },
         { label: 'Mistakes', value: String(s.mistakes) },
       ],
       clock: true,
@@ -1132,8 +1186,15 @@ const crossword: SoloRules<CrosswordState> = {
       buttonLayout: 'list',
       input: e.solved
         ? undefined
-        : { placeholder: `Answer for ${e.num} ${e.dir === 'across' ? 'Across' : 'Down'}`, key: 'answer', maxLength: 15, submitLabel: 'Check' },
-      controls: e.solved ? [] : [{ label: 'Reveal this answer', action: { reveal: true }, tone: 'plain' }],
+        : {
+            placeholder: `Answer for ${e.num} ${e.dir === 'across' ? 'Across' : 'Down'}`,
+            key: 'answer',
+            maxLength: 15,
+            submitLabel: 'Check',
+          },
+      controls: e.solved
+        ? []
+        : [{ label: 'Reveal this answer', action: { reveal: true }, tone: 'plain' }],
     };
   },
 };
@@ -1186,7 +1247,9 @@ const memorySolo: SoloRules<MemorySoloState> = {
       done: won,
       won,
       score: won ? Math.max(50, base - s.moves * 10 - secs(s.lastT)) : 0,
-      summary: won ? `${s.moves} turns in ${clock(s.lastT)}` : `${s.matched.filter(Boolean).length / 2} pairs`,
+      summary: won
+        ? `${s.moves} turns in ${clock(s.lastT)}`
+        : `${s.matched.filter(Boolean).length / 2} pairs`,
     };
   },
   scene(s, t) {
@@ -1208,7 +1271,11 @@ const memorySolo: SoloRules<MemorySoloState> = {
           cells: s.cards.map((f, i) => {
             const open = s.matched[i] || s.up.includes(i);
             return open
-              ? { text: MEMORY_FACES_HUB[f], bg: s.matched[i] ? '#DCFCE7' : '#FFFFFF', dim: s.matched[i] }
+              ? {
+                  text: MEMORY_FACES_HUB[f],
+                  bg: s.matched[i] ? '#DCFCE7' : '#FFFFFF',
+                  dim: s.matched[i],
+                }
               : { text: '', bg: '#7C3AED', action: { card: i } };
           }),
         },

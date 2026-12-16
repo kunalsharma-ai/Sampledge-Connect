@@ -102,11 +102,16 @@ export function SceneView({
             act(scene.hero.action);
           }}
           className="flex min-h-40 w-full max-w-md select-none flex-col items-center justify-center gap-2 rounded-3xl text-6xl font-black shadow-lg transition active:scale-[0.98]"
-          style={{ background: scene.hero.bg ?? 'var(--color-surface-raised)', color: scene.hero.fg }}
+          style={{
+            background: scene.hero.bg ?? 'var(--color-surface-raised)',
+            color: scene.hero.fg,
+          }}
           data-testid="game-hero"
         >
           <span>{scene.hero.text}</span>
-          {scene.hero.caption ? <span className="text-body font-semibold">{scene.hero.caption}</span> : null}
+          {scene.hero.caption ? (
+            <span className="text-body font-semibold">{scene.hero.caption}</span>
+          ) : null}
         </button>
       ) : null}
       {canvas && scene.canvas ? canvas : null}
@@ -118,9 +123,16 @@ export function SceneView({
         </div>
       ) : null}
       {scene.buttons?.length ? (
-        <Buttons buttons={scene.buttons} layout={scene.buttonLayout} onAction={act} disabled={disabled} />
+        <Buttons
+          buttons={scene.buttons}
+          layout={scene.buttonLayout}
+          onAction={act}
+          disabled={disabled}
+        />
       ) : null}
-      {scene.input ? <SceneInputBox input={scene.input} onAction={act} disabled={disabled} /> : null}
+      {scene.input ? (
+        <SceneInputBox input={scene.input} onAction={act} disabled={disabled} />
+      ) : null}
       {scene.controls?.length ? (
         <div className="flex flex-wrap justify-center gap-2">
           {scene.controls.map((b, i) => (
@@ -201,12 +213,18 @@ function Grid({
   const max = Math.min(560, w || 480);
   // Tall boards (falling blocks) also fit the window's height.
   const tall = typeof window === 'undefined' ? 900 : window.innerHeight;
-  const byHeight = grid.rows > 10 ? Math.floor((tall * 0.62 - gap * (grid.rows + 1)) / grid.rows) : 56;
-  const cell = Math.max(14, Math.min(56, byHeight, Math.floor((max - gap * (grid.cols + 1)) / grid.cols)));
+  const byHeight =
+    grid.rows > 10 ? Math.floor((tall * 0.62 - gap * (grid.rows + 1)) / grid.rows) : 56;
+  const cell = Math.max(
+    14,
+    Math.min(56, byHeight, Math.floor((max - gap * (grid.cols + 1)) / grid.cols)),
+  );
   const radius = gap <= 2 ? 2 : cell < 28 ? 4 : 8;
   return (
     <div className="flex flex-col items-center gap-1.5">
-      {grid.label ? <div className="text-label font-semibold text-text-muted">{grid.label}</div> : null}
+      {grid.label ? (
+        <div className="text-label font-semibold text-text-muted">{grid.label}</div>
+      ) : null}
       <div
         ref={ref}
         className="grid rounded-xl shadow-inner"
@@ -220,7 +238,15 @@ function Grid({
         onContextMenu={(e) => e.preventDefault()}
       >
         {grid.cells.map((c, i) => (
-          <Cell key={i} c={c} size={cell} radius={radius} font={grid.fontScale ?? 0.5} onAction={onAction} disabled={disabled} />
+          <Cell
+            key={i}
+            c={c}
+            size={cell}
+            radius={radius}
+            font={grid.fontScale ?? 0.5}
+            onAction={onAction}
+            disabled={disabled}
+          />
         ))}
       </div>
     </div>
@@ -268,19 +294,22 @@ function Cell({
         fontSize: Math.round(size * font),
         background: c.bg ?? 'transparent',
         color: c.fg,
-        boxShadow: [
-          c.ring ? `inset 0 0 0 3px ${c.ring}` : '',
-          e?.t ? 'inset 0 2px 0 #0F172A' : '',
-          e?.l ? 'inset 2px 0 0 #0F172A' : '',
-          e?.b ? 'inset 0 -2px 0 #0F172A' : '',
-          e?.r ? 'inset -2px 0 0 #0F172A' : '',
-        ]
-          .filter(Boolean)
-          .join(', ') || undefined,
+        boxShadow:
+          [
+            c.ring ? `inset 0 0 0 3px ${c.ring}` : '',
+            e?.t ? 'inset 0 2px 0 #0F172A' : '',
+            e?.l ? 'inset 2px 0 0 #0F172A' : '',
+            e?.b ? 'inset 0 -2px 0 #0F172A' : '',
+            e?.r ? 'inset -2px 0 0 #0F172A' : '',
+          ]
+            .filter(Boolean)
+            .join(', ') || undefined,
       }}
     >
       {c.corner ? (
-        <span className="absolute left-0.5 top-0 text-[9px] font-semibold leading-tight opacity-70">{c.corner}</span>
+        <span className="absolute left-0.5 top-0 text-[9px] font-semibold leading-tight opacity-70">
+          {c.corner}
+        </span>
       ) : null}
       {c.text}
     </button>
@@ -307,8 +336,15 @@ function Buttons({
             type="button"
             disabled={disabled || b.disabled}
             onPointerDown={() => !(disabled || b.disabled) && onAction(b.action)}
-            className={cn('aspect-square rounded-2xl shadow-md transition active:scale-95', b.selected && 'ring-4 ring-white')}
-            style={{ background: b.color, opacity: b.disabled ? 0.6 : 1, filter: b.selected ? 'brightness(1.4)' : undefined }}
+            className={cn(
+              'aspect-square rounded-2xl shadow-md transition active:scale-95',
+              b.selected && 'ring-4 ring-white',
+            )}
+            style={{
+              background: b.color,
+              opacity: b.disabled ? 0.6 : 1,
+              filter: b.selected ? 'brightness(1.4)' : undefined,
+            }}
             aria-label={b.label}
           />
         ))}
@@ -337,7 +373,8 @@ function Buttons({
             b.tone === 'good' && 'border-success bg-success/15 text-success',
             b.tone === 'bad' && 'border-danger bg-danger/15 text-danger',
             b.selected && 'ring-2 ring-accent',
-            (disabled || b.disabled) && 'cursor-not-allowed opacity-60 hover:translate-y-0 hover:shadow-none',
+            (disabled || b.disabled) &&
+              'cursor-not-allowed opacity-60 hover:translate-y-0 hover:shadow-none',
           )}
           style={b.color ? { background: b.color, color: '#fff' } : undefined}
         >

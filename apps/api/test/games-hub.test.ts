@@ -26,7 +26,9 @@ const room = (s: Session, body: Record<string, unknown>) =>
 const act = (s: Session, r: RoomView, body: Record<string, unknown>) =>
   call<RoomView>(s, 'POST', `/v1/games/rooms/${r.roomId}/actions`, body);
 const gameNotes = async (s: Session) =>
-  (await call<NotificationPage>(s, 'GET', '/v1/notifications')).body.items.filter((n) => n.kind.startsWith('game_'));
+  (await call<NotificationPage>(s, 'GET', '/v1/notifications')).body.items.filter((n) =>
+    n.kind.startsWith('game_'),
+  );
 
 beforeAll(async () => {
   h = await startHarness();
@@ -47,7 +49,11 @@ describe('games hub', () => {
   });
 
   it('two-player room: invite, accept closes the invite, moves are checked, result scores points', async () => {
-    const created = await room(owner, { game: 'tictactoe', mode: 'two', invite: [ravi.user.userId] });
+    const created = await room(owner, {
+      game: 'tictactoe',
+      mode: 'two',
+      invite: [ravi.user.userId],
+    });
     expect(created.status).toBe(200);
     let r = created.body;
     expect(r.status).toBe('lobby');
@@ -68,7 +74,13 @@ describe('games hub', () => {
     const [a, b] = first === owner.user.userId ? [owner, ravi] : [ravi, owner];
     const wrong = await act(b, r, { action: 'move', move: { cell: 4 }, version: r.version });
     expect(wrong.status).toBe(409);
-    for (const [s, cell] of [[a, 0], [b, 3], [a, 1], [b, 4], [a, 2]] as const) {
+    for (const [s, cell] of [
+      [a, 0],
+      [b, 3],
+      [a, 1],
+      [b, 4],
+      [a, 2],
+    ] as const) {
       const res = await act(s, r, { action: 'move', move: { cell }, version: r.version });
       expect(res.status).toBe(200);
       r = res.body;
@@ -76,12 +88,16 @@ describe('games hub', () => {
     expect(r.status).toBe('finished');
     expect(r.result?.winners).toEqual([a.user.userId]);
     // Replaying the same move again is refused (stale version).
-    expect((await act(b, r, { action: 'move', move: { cell: 5 }, version: r.version - 1 })).status).toBe(409);
+    expect(
+      (await act(b, r, { action: 'move', move: { cell: 5 }, version: r.version - 1 })).status,
+    ).toBe(409);
 
     const mine = (await call<MyGames>(a, 'GET', '/v1/games/me')).body;
     expect(mine.stats.wins).toBeGreaterThanOrEqual(1);
     expect(mine.history[0]).toMatchObject({ game: 'tictactoe', won: true });
-    const board = (await call<{ rows: LeaderboardRow[] }>(owner, 'GET', '/v1/games/leaderboard?period=week')).body;
+    const board = (
+      await call<{ rows: LeaderboardRow[] }>(owner, 'GET', '/v1/games/leaderboard?period=week')
+    ).body;
     expect(board.rows.find((x) => x.id === a.user.userId)?.points).toBeGreaterThan(0);
   });
 
@@ -118,19 +134,32 @@ describe('games hub', () => {
     expect(done.body.result).toMatchObject({ won: true });
 
     const daily = { game: 'scramble', daily: true };
-    const d1 = await call<SoloSession>(mia, 'POST', '/v1/games/solo', { clientId: uuidv7(), ...daily });
+    const d1 = await call<SoloSession>(mia, 'POST', '/v1/games/solo', {
+      clientId: uuidv7(),
+      ...daily,
+    });
     expect(d1.status).toBe(200);
     expect(d1.body.daily).toBeTruthy();
-    const quit = await call<SoloSession>(mia, 'POST', `/v1/games/solo/${d1.body.sessionId}/finish`, { log: [], elapsedMs: 0, abandon: true });
+    const quit = await call<SoloSession>(
+      mia,
+      'POST',
+      `/v1/games/solo/${d1.body.sessionId}/finish`,
+      { log: [], elapsedMs: 0, abandon: true },
+    );
     expect(quit.status).toBe(200);
-    const d2 = await call<SoloSession>(mia, 'POST', '/v1/games/solo', { clientId: uuidv7(), ...daily });
+    const d2 = await call<SoloSession>(mia, 'POST', '/v1/games/solo', {
+      clientId: uuidv7(),
+      ...daily,
+    });
     expect(d2.body).toMatchObject({ sessionId: d1.body.sessionId, status: 'abandoned' });
   });
 
   it('only the owner changes game settings; switched-off games cannot be started', async () => {
     const no = await call(ravi, 'PUT', '/v1/games/admin/settings', { enabled: false });
     expect(no.status).toBe(403);
-    const set = await call<GamesSettings>(owner, 'PUT', '/v1/games/admin/settings', { disabledGames: ['chess'] });
+    const set = await call<GamesSettings>(owner, 'PUT', '/v1/games/admin/settings', {
+      disabledGames: ['chess'],
+    });
     expect(set.status).toBe(200);
     expect(set.body.disabledGames).toEqual(['chess']);
     const blocked = await room(ravi, { game: 'chess', mode: 'two', invite: [mia.user.userId] });

@@ -87,8 +87,8 @@ export const NOTIFICATION_KIND: Record<
   game_start: { icon: Gamepad2, verb: 'started the game' },
   game_turn: { icon: Gamepad2, verb: 'made a move. It’s your turn' },
   game_result: { icon: Trophy, verb: 'finished a game with you' },
-  game_daily: { icon: Gamepad2, verb: 'New daily challenges are ready' },
-  game_achievement: { icon: Trophy, verb: 'You earned a games badge' },
+  game_daily: { icon: Gamepad2, verb: 'has new daily challenges for you' },
+  game_achievement: { icon: Trophy, verb: 'gave you a new badge' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */

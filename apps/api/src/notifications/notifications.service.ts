@@ -835,17 +835,33 @@ export class NotificationsService {
    * A game notification was dealt with (invite answered, your move made, game over or
    * cancelled): it stops being active. Kept as read history with a label.
    */
-  async markGameDone(tenantId: string, roomId: string, userIds: string[] | null, label: string): Promise<void> {
+  async markGameDone(
+    tenantId: string,
+    roomId: string,
+    userIds: string[] | null,
+    label: string,
+  ): Promise<void> {
     const t = this.db.for(tenantId);
-    const filter = { messageId: roomId, doneAt: null, ...(userIds ? { userId: { $in: userIds } } : {}) } as never;
-    const rows = await t.notifications.find(filter, { projection: { userId: 1, readAt: 1 } }).toArray();
+    const filter = {
+      messageId: roomId,
+      doneAt: null,
+      ...(userIds ? { userId: { $in: userIds } } : {}),
+    } as never;
+    const rows = await t.notifications
+      .find(filter, { projection: { userId: 1, readAt: 1 } })
+      .toArray();
     if (!rows.length) return;
     const now = new Date();
-    await t.notifications.updateMany(filter, { $set: { doneAt: now, doneLabel: label, readAt: now } } as never);
+    await t.notifications.updateMany(filter, {
+      $set: { doneAt: now, doneLabel: label, readAt: now },
+    } as never);
     for (const r of rows) {
       const unreadCount = await this.unreadCount({ tenantId, userId: r.userId } as TenantContext);
       this.realtime.toUser(tenantId, r.userId, 'notification:read', { unreadCount });
-      this.realtime.toUser(tenantId, r.userId, 'notification:done', { messageId: roomId, doneLabel: label });
+      this.realtime.toUser(tenantId, r.userId, 'notification:done', {
+        messageId: roomId,
+        doneLabel: label,
+      });
     }
   }
 

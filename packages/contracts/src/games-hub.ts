@@ -10,9 +10,23 @@ import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { BOTS } from './games-ai.js';
 import { TRIVIA_CATEGORY_NAMES, type TriviaCategory } from './games-hub-content.js';
 import { PARTY_RULES, type RoomRules, type SceneCtx } from './games-party.js';
-import { GAME_RULES, GameMoveError, seededRandom, topSeats, type GameOutcome, type GameRules } from './games-rules.js';
+import {
+  GAME_RULES,
+  GameMoveError,
+  seededRandom,
+  topSeats,
+  type GameOutcome,
+  type GameRules,
+} from './games-rules.js';
 import type { Scene } from './games-scene.js';
-import { DIFFICULTIES, PUZZLE_RULES, clone, type Difficulty, type SoloRules, type SoloStatus } from './games-solo.js';
+import {
+  DIFFICULTIES,
+  PUZZLE_RULES,
+  clone,
+  type Difficulty,
+  type SoloRules,
+  type SoloStatus,
+} from './games-solo.js';
 import { QUICK_RULES, triviaSolo } from './games-solo-quick.js';
 
 export { DIFFICULTIES, type Difficulty };
@@ -39,7 +53,10 @@ export const HUB_MODE_LABELS: Record<HubMode, string> = {
   teams: 'Team vs team',
 };
 
-export const ROOM_RULES = { ...GAME_RULES, ...PARTY_RULES } as Record<string, GameRules & Partial<Pick<RoomRules, 'scene'>>>;
+export const ROOM_RULES = { ...GAME_RULES, ...PARTY_RULES } as Record<
+  string,
+  GameRules & Partial<Pick<RoomRules, 'scene'>>
+>;
 export type RoomKind = keyof typeof GAME_RULES | keyof typeof PARTY_RULES;
 
 export interface HubGame {
@@ -72,13 +89,20 @@ export interface HubGame {
   daily?: boolean;
 }
 
-const g = (x: Omit<HubGame, 'tags' | 'difficulty'> & { tags?: string[]; difficulty?: boolean }): HubGame => ({
+const g = (
+  x: Omit<HubGame, 'tags' | 'difficulty'> & { tags?: string[]; difficulty?: boolean },
+): HubGame => ({
   difficulty: false,
   tags: [],
   ...x,
 });
 const ONE = { min: 1, max: 1 };
-const trivia = (cat: TriviaCategory, emoji: string, colors: [string, string], extra: Partial<HubGame> = {}): HubGame =>
+const trivia = (
+  cat: TriviaCategory,
+  emoji: string,
+  colors: [string, string],
+  extra: Partial<HubGame> = {},
+): HubGame =>
   g({
     id: `trivia-${cat}`,
     title: `${TRIVIA_CATEGORY_NAMES[cat]} quiz`,
@@ -90,7 +114,11 @@ const trivia = (cat: TriviaCategory, emoji: string, colors: [string, string], ex
     minutes: '3 min',
     difficulty: true,
     colors,
-    howTo: ['Pick one of four answers.', 'Right answers score 100, plus up to 50 for speed.', 'In a group, the first right answer earns 20 more.'],
+    howTo: [
+      'Pick one of four answers.',
+      'Right answers score 100, plus up to 50 for speed.',
+      'In a group, the first right answer earns 20 more.',
+    ],
     tags: ['quiz', 'trivia', cat],
     solo: `trivia-${cat}`,
     room: 'trivia',
@@ -100,17 +128,212 @@ const trivia = (cat: TriviaCategory, emoji: string, colors: [string, string], ex
 
 export const HUB_GAMES: HubGame[] = [
   // Brain & puzzles
-  g({ id: 'sudoku', title: 'Sudoku', emoji: '🔢', blurb: 'Fill the grid so every row, column and box has 1 to 9.', category: 'brain', modes: ['solo'], players: ONE, minutes: '10 min', difficulty: true, colors: ['#4F46E5', '#7C3AED'], howTo: ['Tap a square, then a number.', 'Each row, column and 3×3 box holds 1–9 once.', 'Five mistakes and the puzzle is over.'], tags: ['numbers', 'logic', 'puzzle'], solo: 'sudoku', resumable: true, featured: true, daily: true }),
-  g({ id: 'chess', title: 'Chess', emoji: '♟️', blurb: 'The full game. Take on the computer or a colleague.', category: 'strategy', modes: ['computer', 'two'], players: { min: 2, max: 2 }, minutes: '20+ min', difficulty: true, colors: ['#334155', '#0F766E'], howTo: ['Tap a piece to see where it can go.', 'Checkmate the other king to win.'], tags: ['board', 'strategy'], room: 'chess', featured: true }),
-  g({ id: 'mines', title: 'Mine finder', emoji: '💣', blurb: 'Open every safe square. Numbers tell you how many mines touch it.', category: 'brain', modes: ['solo'], players: ONE, minutes: '5 min', difficulty: true, colors: ['#475569', '#0EA5E9'], howTo: ['Tap to open a square; the first one is always safe.', 'A number shows how many mines touch that square.', 'Long-press or right-click to plant a flag.'], tags: ['logic', 'minesweeper', 'puzzle'], solo: 'mines', resumable: true }),
-  g({ id: 'merge', title: 'Number merge', emoji: '🟪', blurb: 'Slide the tiles, join equal numbers and climb as high as you can.', category: 'brain', modes: ['solo'], players: ONE, minutes: '10 min', difficulty: true, colors: ['#6366F1', '#EC4899'], howTo: ['Slide every tile with the arrows or arrow keys.', 'Two equal tiles join into one worth double.', 'The game ends when nothing can move.'], tags: ['numbers', 'tiles', 'puzzle'], solo: 'merge', resumable: true, featured: true }),
-  g({ id: 'memory', title: 'Memory match', emoji: '🃏', blurb: 'Flip two cards at a time and find every pair.', category: 'brain', modes: ['solo', 'computer', 'two', 'group'], players: { min: 2, max: 4 }, minutes: '4 min', difficulty: true, colors: ['#DB2777', '#F59E0B'], howTo: ['Turn over two cards.', 'A pair stays face up (and in a game with others, you go again).'], tags: ['cards', 'memory', 'concentration'], solo: 'memory', room: 'memory', resumable: true }),
-  g({ id: 'wordsearch', title: 'Word search', emoji: '🔍', blurb: 'Find the hidden words on a theme.', category: 'brain', modes: ['solo'], players: ONE, minutes: '5 min', difficulty: true, colors: ['#0891B2', '#22C55E'], howTo: ['Tap the first letter of a word, then its last letter.', 'Harder levels hide words diagonally and backwards.'], tags: ['words', 'vocabulary'], solo: 'wordsearch', resumable: true }),
-  g({ id: 'lights', title: 'Light switch', emoji: '💡', blurb: 'A logic puzzle: switch every light off.', category: 'brain', modes: ['solo'], players: ONE, minutes: '3 min', difficulty: true, colors: ['#CA8A04', '#F97316'], howTo: ['Tapping a light flips it and the lights next to it.', 'Turn them all off in as few taps as you can.'], tags: ['logic', 'puzzle'], solo: 'lights', resumable: true, daily: true }),
-  g({ id: 'crossword', title: 'Mini crossword', emoji: '📝', blurb: 'A fresh small crossword with friendly clues.', category: 'brain', modes: ['solo'], players: ONE, minutes: '6 min', difficulty: true, colors: ['#1D4ED8', '#0EA5E9'], howTo: ['Pick a clue, type the answer and check it.', 'Crossing answers fill each other in.'], tags: ['words', 'clues', 'puzzle'], solo: 'crossword', resumable: true, featured: true, daily: true }),
-  g({ id: 'slide', title: 'Slide puzzle', emoji: '🔲', blurb: 'Slide the numbered tiles back into order.', category: 'brain', modes: ['solo'], players: ONE, minutes: '5 min', difficulty: true, colors: ['#7C3AED', '#2563EB'], howTo: ['Tap a tile next to the gap to slide it.', 'Get 1, 2, 3… in order with the gap last.'], tags: ['numbers', 'puzzle', 'logic'], solo: 'slide', resumable: true }),
-  g({ id: 'sequence', title: 'Sequence memory', emoji: '🟥', blurb: 'Watch the colours, then repeat them. It gets longer each time.', category: 'brain', modes: ['solo'], players: ONE, minutes: '2 min', difficulty: true, colors: ['#EF4444', '#3B82F6'], howTo: ['Remember the order of the colours.', 'Tap the pads in the same order.', 'One more colour every round.'], tags: ['memory', 'brain training'], solo: 'sequence' }),
-  g({ id: 'oddone', title: 'Pattern match', emoji: '👀', blurb: 'Spot the one that’s different, as fast as you can.', category: 'brain', modes: ['solo'], players: ONE, minutes: '45 s', difficulty: true, colors: ['#14B8A6', '#6366F1'], howTo: ['One picture is slightly different.', 'Tap it. The grid grows as you go.'], tags: ['pattern', 'brain training', 'speed'], solo: 'oddone' }),
+  g({
+    id: 'sudoku',
+    title: 'Sudoku',
+    emoji: '🔢',
+    blurb: 'Fill the grid so every row, column and box has 1 to 9.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '10 min',
+    difficulty: true,
+    colors: ['#4F46E5', '#7C3AED'],
+    howTo: [
+      'Tap a square, then a number.',
+      'Each row, column and 3×3 box holds 1–9 once.',
+      'Five mistakes and the puzzle is over.',
+    ],
+    tags: ['numbers', 'logic', 'puzzle'],
+    solo: 'sudoku',
+    resumable: true,
+    featured: true,
+    daily: true,
+  }),
+  g({
+    id: 'chess',
+    title: 'Chess',
+    emoji: '♟️',
+    blurb: 'The full game. Take on the computer or a colleague.',
+    category: 'strategy',
+    modes: ['computer', 'two'],
+    players: { min: 2, max: 2 },
+    minutes: '20+ min',
+    difficulty: true,
+    colors: ['#334155', '#0F766E'],
+    howTo: ['Tap a piece to see where it can go.', 'Checkmate the other king to win.'],
+    tags: ['board', 'strategy'],
+    room: 'chess',
+    featured: true,
+  }),
+  g({
+    id: 'mines',
+    title: 'Mine finder',
+    emoji: '💣',
+    blurb: 'Open every safe square. Numbers tell you how many mines touch it.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '5 min',
+    difficulty: true,
+    colors: ['#475569', '#0EA5E9'],
+    howTo: [
+      'Tap to open a square; the first one is always safe.',
+      'A number shows how many mines touch that square.',
+      'Long-press or right-click to plant a flag.',
+    ],
+    tags: ['logic', 'minesweeper', 'puzzle'],
+    solo: 'mines',
+    resumable: true,
+  }),
+  g({
+    id: 'merge',
+    title: 'Number merge',
+    emoji: '🟪',
+    blurb: 'Slide the tiles, join equal numbers and climb as high as you can.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '10 min',
+    difficulty: true,
+    colors: ['#6366F1', '#EC4899'],
+    howTo: [
+      'Slide every tile with the arrows or arrow keys.',
+      'Two equal tiles join into one worth double.',
+      'The game ends when nothing can move.',
+    ],
+    tags: ['numbers', 'tiles', 'puzzle'],
+    solo: 'merge',
+    resumable: true,
+    featured: true,
+  }),
+  g({
+    id: 'memory',
+    title: 'Memory match',
+    emoji: '🃏',
+    blurb: 'Flip two cards at a time and find every pair.',
+    category: 'brain',
+    modes: ['solo', 'computer', 'two', 'group'],
+    players: { min: 2, max: 4 },
+    minutes: '4 min',
+    difficulty: true,
+    colors: ['#DB2777', '#F59E0B'],
+    howTo: [
+      'Turn over two cards.',
+      'A pair stays face up (and in a game with others, you go again).',
+    ],
+    tags: ['cards', 'memory', 'concentration'],
+    solo: 'memory',
+    room: 'memory',
+    resumable: true,
+  }),
+  g({
+    id: 'wordsearch',
+    title: 'Word search',
+    emoji: '🔍',
+    blurb: 'Find the hidden words on a theme.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '5 min',
+    difficulty: true,
+    colors: ['#0891B2', '#22C55E'],
+    howTo: [
+      'Tap the first letter of a word, then its last letter.',
+      'Harder levels hide words diagonally and backwards.',
+    ],
+    tags: ['words', 'vocabulary'],
+    solo: 'wordsearch',
+    resumable: true,
+  }),
+  g({
+    id: 'lights',
+    title: 'Light switch',
+    emoji: '💡',
+    blurb: 'A logic puzzle: switch every light off.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '3 min',
+    difficulty: true,
+    colors: ['#CA8A04', '#F97316'],
+    howTo: [
+      'Tapping a light flips it and the lights next to it.',
+      'Turn them all off in as few taps as you can.',
+    ],
+    tags: ['logic', 'puzzle'],
+    solo: 'lights',
+    resumable: true,
+    daily: true,
+  }),
+  g({
+    id: 'crossword',
+    title: 'Mini crossword',
+    emoji: '📝',
+    blurb: 'A fresh small crossword with friendly clues.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '6 min',
+    difficulty: true,
+    colors: ['#1D4ED8', '#0EA5E9'],
+    howTo: ['Pick a clue, type the answer and check it.', 'Crossing answers fill each other in.'],
+    tags: ['words', 'clues', 'puzzle'],
+    solo: 'crossword',
+    resumable: true,
+    featured: true,
+    daily: true,
+  }),
+  g({
+    id: 'slide',
+    title: 'Slide puzzle',
+    emoji: '🔲',
+    blurb: 'Slide the numbered tiles back into order.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '5 min',
+    difficulty: true,
+    colors: ['#7C3AED', '#2563EB'],
+    howTo: ['Tap a tile next to the gap to slide it.', 'Get 1, 2, 3… in order with the gap last.'],
+    tags: ['numbers', 'puzzle', 'logic'],
+    solo: 'slide',
+    resumable: true,
+  }),
+  g({
+    id: 'sequence',
+    title: 'Sequence memory',
+    emoji: '🟥',
+    blurb: 'Watch the colours, then repeat them. It gets longer each time.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '2 min',
+    difficulty: true,
+    colors: ['#EF4444', '#3B82F6'],
+    howTo: [
+      'Remember the order of the colours.',
+      'Tap the pads in the same order.',
+      'One more colour every round.',
+    ],
+    tags: ['memory', 'brain training'],
+    solo: 'sequence',
+  }),
+  g({
+    id: 'oddone',
+    title: 'Pattern match',
+    emoji: '👀',
+    blurb: 'Spot the one that’s different, as fast as you can.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '45 s',
+    difficulty: true,
+    colors: ['#14B8A6', '#6366F1'],
+    howTo: ['One picture is slightly different.', 'Tap it. The grid grows as you go.'],
+    tags: ['pattern', 'brain training', 'speed'],
+    solo: 'oddone',
+  }),
   // Trivia & knowledge
   trivia('general', '🌍', ['#7C3AED', '#2563EB'], { featured: true }),
   trivia('science', '🔬', ['#0891B2', '#10B981']),
@@ -118,44 +341,456 @@ export const HUB_GAMES: HubGame[] = [
   trivia('technology', '💻', ['#2563EB', '#06B6D4']),
   trivia('sports', '🏏', ['#16A34A', '#84CC16']),
   trivia('history', '🏛️', ['#92400E', '#D97706']),
-  g({ id: 'rapidfire', title: 'Rapid fire', emoji: '⏱️', blurb: 'As many questions as you can in 60 seconds.', category: 'trivia', modes: ['solo', 'group', 'teams'], players: { min: 2, max: 20 }, minutes: '1 min', colors: ['#DC2626', '#F97316'], howTo: ['Right +10, wrong −5.', 'In a group: 15 questions, 8 seconds each.'], tags: ['quiz', 'speed', 'trivia'], solo: 'rapidfire', room: 'trivia', settings: { category: 'mixed', count: 15, seconds: 8 } }),
-  g({ id: 'quickmath', title: 'Quick maths', emoji: '➗', blurb: 'Mental maths against the clock.', category: 'casual', modes: ['solo'], players: ONE, minutes: '1 min', difficulty: true, colors: ['#0F766E', '#22C55E'], howTo: ['Pick the right answer.', 'Right +10, wrong −5, 60 seconds.'], tags: ['numbers', 'brain training', 'speed'], solo: 'quickmath' }),
-  g({ id: 'vocab', title: 'Word power', emoji: '📚', blurb: 'Do you know what these words mean?', category: 'trivia', modes: ['solo'], players: ONE, minutes: '3 min', colors: ['#9333EA', '#DB2777'], howTo: ['Pick the meaning of each word.', '10 words, 100 points each.'], tags: ['vocabulary', 'words', 'language'], solo: 'vocab' }),
+  g({
+    id: 'rapidfire',
+    title: 'Rapid fire',
+    emoji: '⏱️',
+    blurb: 'As many questions as you can in 60 seconds.',
+    category: 'trivia',
+    modes: ['solo', 'group', 'teams'],
+    players: { min: 2, max: 20 },
+    minutes: '1 min',
+    colors: ['#DC2626', '#F97316'],
+    howTo: ['Right +10, wrong −5.', 'In a group: 15 questions, 8 seconds each.'],
+    tags: ['quiz', 'speed', 'trivia'],
+    solo: 'rapidfire',
+    room: 'trivia',
+    settings: { category: 'mixed', count: 15, seconds: 8 },
+  }),
+  g({
+    id: 'quickmath',
+    title: 'Quick maths',
+    emoji: '➗',
+    blurb: 'Mental maths against the clock.',
+    category: 'casual',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '1 min',
+    difficulty: true,
+    colors: ['#0F766E', '#22C55E'],
+    howTo: ['Pick the right answer.', 'Right +10, wrong −5, 60 seconds.'],
+    tags: ['numbers', 'brain training', 'speed'],
+    solo: 'quickmath',
+  }),
+  g({
+    id: 'vocab',
+    title: 'Word power',
+    emoji: '📚',
+    blurb: 'Do you know what these words mean?',
+    category: 'trivia',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '3 min',
+    colors: ['#9333EA', '#DB2777'],
+    howTo: ['Pick the meaning of each word.', '10 words, 100 points each.'],
+    tags: ['vocabulary', 'words', 'language'],
+    solo: 'vocab',
+  }),
   // Multiplayer & social
-  g({ id: 'tictactoe', title: 'Tic-tac-toe', emoji: '❌', blurb: 'Three in a row. Quick and classic.', category: 'social', modes: ['computer', 'two'], players: { min: 2, max: 2 }, minutes: '1 min', difficulty: true, colors: ['#F97316', '#EF4444'], howTo: ['Take turns placing X and O.', 'Three in a row wins.'], tags: ['noughts and crosses', 'quick'], room: 'tictactoe' }),
-  g({ id: 'fourinrow', title: 'Four in a row', emoji: '🔴', blurb: 'Drop discs and line up four before your rival.', category: 'social', modes: ['computer', 'two'], players: { min: 2, max: 2 }, minutes: '5 min', difficulty: true, colors: ['#EAB308', '#DC2626'], howTo: ['Drop a disc into a column.', 'Four in a line across, down or diagonally wins.'], tags: ['connect', 'discs'], room: 'connect4', featured: true }),
-  g({ id: 'ludo', title: 'Ludo', emoji: '🎲', blurb: 'Roll, race your four tokens home and send rivals back to base.', category: 'social', modes: ['computer', 'two', 'group'], players: { min: 2, max: 4 }, minutes: '20 min', difficulty: true, colors: ['#DC2626', '#2563EB'], howTo: ['Roll a 6 to bring a token out.', 'Land on a rival to send it home (not on a ☆ square).', 'A 6, a capture or reaching home gives another roll.'], tags: ['dice', 'board', 'family'], room: 'ludo', featured: true }),
-  g({ id: 'dominoes', title: 'Dominoes', emoji: '🁫', blurb: 'Match the ends and be first to play every tile.', category: 'social', modes: ['computer', 'two', 'group'], players: { min: 2, max: 4 }, minutes: '8 min', difficulty: true, colors: ['#1F2937', '#64748B'], howTo: ['Play a tile that matches an end of the line.', 'No match? Draw from the boneyard, or pass when it’s empty.', 'Empty your hand first, or hold the fewest pips when it’s blocked.'], tags: ['tiles', 'classic'], room: 'dominoes' }),
-  g({ id: 'wordchain', title: 'Word chain', emoji: '🔗', blurb: 'Each word starts with the last letter of the one before.', category: 'social', modes: ['group'], players: { min: 2, max: 8 }, minutes: '5 min', colors: ['#0EA5E9', '#6366F1'], howTo: ['Your word must start with the last letter of the previous word.', '30 seconds a turn, three lives each.', 'Others can reject a word that isn’t real.'], tags: ['words', 'association', 'party'], room: 'wordchain' }),
-  g({ id: 'wordguess', title: 'Guess the word', emoji: '🔤', blurb: 'Take turns guessing letters of a hidden word.', category: 'social', modes: ['computer', 'two', 'group'], players: { min: 2, max: 6 }, minutes: '3 min', difficulty: true, colors: ['#059669', '#84CC16'], howTo: ['Guess a letter on your turn; a hit keeps your turn.', 'Solve the whole word for a bonus.'], tags: ['words', 'letters'], room: 'wordguess' }),
-  g({ id: 'sketch', title: 'Sketch and guess', emoji: '✏️', blurb: 'One person draws, everyone else races to guess.', category: 'social', modes: ['group', 'teams'], players: { min: 2, max: 10 }, minutes: '8 min', colors: ['#F472B6', '#8B5CF6'], howTo: ['The drawer picks a word and draws it live.', 'Guess in the box: faster guesses score more.', 'Everyone takes a turn at drawing.'], tags: ['drawing', 'pictures', 'party'], room: 'sketch', featured: true }),
-  g({ id: 'rps', title: 'Rock paper scissors', emoji: '✊', blurb: 'Pick in secret, reveal together. First to 3.', category: 'casual', modes: ['computer', 'two'], players: { min: 2, max: 2 }, minutes: '1 min', difficulty: true, colors: ['#EC4899', '#8B5CF6'], howTo: ['Rock beats scissors, scissors beat paper, paper beats rock.', 'First to 3 round wins.'], tags: ['quick', 'hand game'], room: 'rps' }),
-  g({ id: 'scramblebattle', title: 'Scramble battle', emoji: '🔀', blurb: 'Everyone races to unscramble the same word.', category: 'social', modes: ['group', 'teams'], players: { min: 2, max: 20 }, minutes: '4 min', colors: ['#F59E0B', '#EF4444'], howTo: ['8 scrambled words, 30 seconds each.', 'First right answer 150, others 100.'], tags: ['words', 'speed', 'party'], room: 'scramblebattle' }),
+  g({
+    id: 'tictactoe',
+    title: 'Tic-tac-toe',
+    emoji: '❌',
+    blurb: 'Three in a row. Quick and classic.',
+    category: 'social',
+    modes: ['computer', 'two'],
+    players: { min: 2, max: 2 },
+    minutes: '1 min',
+    difficulty: true,
+    colors: ['#F97316', '#EF4444'],
+    howTo: ['Take turns placing X and O.', 'Three in a row wins.'],
+    tags: ['noughts and crosses', 'quick'],
+    room: 'tictactoe',
+  }),
+  g({
+    id: 'fourinrow',
+    title: 'Four in a row',
+    emoji: '🔴',
+    blurb: 'Drop discs and line up four before your rival.',
+    category: 'social',
+    modes: ['computer', 'two'],
+    players: { min: 2, max: 2 },
+    minutes: '5 min',
+    difficulty: true,
+    colors: ['#EAB308', '#DC2626'],
+    howTo: ['Drop a disc into a column.', 'Four in a line across, down or diagonally wins.'],
+    tags: ['connect', 'discs'],
+    room: 'connect4',
+    featured: true,
+  }),
+  g({
+    id: 'ludo',
+    title: 'Ludo',
+    emoji: '🎲',
+    blurb: 'Roll, race your four tokens home and send rivals back to base.',
+    category: 'social',
+    modes: ['computer', 'two', 'group'],
+    players: { min: 2, max: 4 },
+    minutes: '20 min',
+    difficulty: true,
+    colors: ['#DC2626', '#2563EB'],
+    howTo: [
+      'Roll a 6 to bring a token out.',
+      'Land on a rival to send it home (not on a ☆ square).',
+      'A 6, a capture or reaching home gives another roll.',
+    ],
+    tags: ['dice', 'board', 'family'],
+    room: 'ludo',
+    featured: true,
+  }),
+  g({
+    id: 'dominoes',
+    title: 'Dominoes',
+    emoji: '🁫',
+    blurb: 'Match the ends and be first to play every tile.',
+    category: 'social',
+    modes: ['computer', 'two', 'group'],
+    players: { min: 2, max: 4 },
+    minutes: '8 min',
+    difficulty: true,
+    colors: ['#1F2937', '#64748B'],
+    howTo: [
+      'Play a tile that matches an end of the line.',
+      'No match? Draw from the boneyard, or pass when it’s empty.',
+      'Empty your hand first, or hold the fewest pips when it’s blocked.',
+    ],
+    tags: ['tiles', 'classic'],
+    room: 'dominoes',
+  }),
+  g({
+    id: 'wordchain',
+    title: 'Word chain',
+    emoji: '🔗',
+    blurb: 'Each word starts with the last letter of the one before.',
+    category: 'social',
+    modes: ['group'],
+    players: { min: 2, max: 8 },
+    minutes: '5 min',
+    colors: ['#0EA5E9', '#6366F1'],
+    howTo: [
+      'Your word must start with the last letter of the previous word.',
+      '30 seconds a turn, three lives each.',
+      'Others can reject a word that isn’t real.',
+    ],
+    tags: ['words', 'association', 'party'],
+    room: 'wordchain',
+  }),
+  g({
+    id: 'wordguess',
+    title: 'Guess the word',
+    emoji: '🔤',
+    blurb: 'Take turns guessing letters of a hidden word.',
+    category: 'social',
+    modes: ['computer', 'two', 'group'],
+    players: { min: 2, max: 6 },
+    minutes: '3 min',
+    difficulty: true,
+    colors: ['#059669', '#84CC16'],
+    howTo: [
+      'Guess a letter on your turn; a hit keeps your turn.',
+      'Solve the whole word for a bonus.',
+    ],
+    tags: ['words', 'letters'],
+    room: 'wordguess',
+  }),
+  g({
+    id: 'sketch',
+    title: 'Sketch and guess',
+    emoji: '✏️',
+    blurb: 'One person draws, everyone else races to guess.',
+    category: 'social',
+    modes: ['group', 'teams'],
+    players: { min: 2, max: 10 },
+    minutes: '8 min',
+    colors: ['#F472B6', '#8B5CF6'],
+    howTo: [
+      'The drawer picks a word and draws it live.',
+      'Guess in the box: faster guesses score more.',
+      'Everyone takes a turn at drawing.',
+    ],
+    tags: ['drawing', 'pictures', 'party'],
+    room: 'sketch',
+    featured: true,
+  }),
+  g({
+    id: 'rps',
+    title: 'Rock paper scissors',
+    emoji: '✊',
+    blurb: 'Pick in secret, reveal together. First to 3.',
+    category: 'casual',
+    modes: ['computer', 'two'],
+    players: { min: 2, max: 2 },
+    minutes: '1 min',
+    difficulty: true,
+    colors: ['#EC4899', '#8B5CF6'],
+    howTo: [
+      'Rock beats scissors, scissors beat paper, paper beats rock.',
+      'First to 3 round wins.',
+    ],
+    tags: ['quick', 'hand game'],
+    room: 'rps',
+  }),
+  g({
+    id: 'scramblebattle',
+    title: 'Scramble battle',
+    emoji: '🔀',
+    blurb: 'Everyone races to unscramble the same word.',
+    category: 'social',
+    modes: ['group', 'teams'],
+    players: { min: 2, max: 20 },
+    minutes: '4 min',
+    colors: ['#F59E0B', '#EF4444'],
+    howTo: ['8 scrambled words, 30 seconds each.', 'First right answer 150, others 100.'],
+    tags: ['words', 'speed', 'party'],
+    room: 'scramblebattle',
+  }),
   // Strategy
-  g({ id: 'checkers', title: 'Checkers', emoji: '⛀', blurb: 'Jump and capture. Reach the far side to crown a king.', category: 'strategy', modes: ['computer', 'two'], players: { min: 2, max: 2 }, minutes: '10 min', difficulty: true, colors: ['#B91C1C', '#1F2937'], howTo: ['Move diagonally forward.', 'Jumping is compulsory and jumps chain.', 'Reach the far row to crown a king.'], tags: ['draughts', 'board'], room: 'checkers' }),
-  g({ id: 'fleet', title: 'Fleet strike', emoji: '🚢', blurb: 'Hide your fleet, then hunt theirs square by square.', category: 'strategy', modes: ['computer', 'two'], players: { min: 2, max: 2 }, minutes: '10 min', difficulty: true, colors: ['#1D4ED8', '#0F172A'], howTo: ['Shuffle your fleet until you like it, then tap Ready.', 'Take turns firing at the other grid.', 'Sink all five ships to win.'], tags: ['sea battle', 'ships', 'naval'], room: 'fleet', featured: true }),
-  g({ id: 'dots', title: 'Dots and boxes', emoji: '🔳', blurb: 'Draw lines, close boxes, earn another turn.', category: 'strategy', modes: ['computer', 'two', 'group'], players: { min: 2, max: 4 }, minutes: '5 min', difficulty: true, colors: ['#2563EB', '#06B6D4'], howTo: ['Draw one line on your turn.', 'Close a box to claim it and go again.'], tags: ['lines', 'paper game'], room: 'dots' }),
+  g({
+    id: 'checkers',
+    title: 'Checkers',
+    emoji: '⛀',
+    blurb: 'Jump and capture. Reach the far side to crown a king.',
+    category: 'strategy',
+    modes: ['computer', 'two'],
+    players: { min: 2, max: 2 },
+    minutes: '10 min',
+    difficulty: true,
+    colors: ['#B91C1C', '#1F2937'],
+    howTo: [
+      'Move diagonally forward.',
+      'Jumping is compulsory and jumps chain.',
+      'Reach the far row to crown a king.',
+    ],
+    tags: ['draughts', 'board'],
+    room: 'checkers',
+  }),
+  g({
+    id: 'fleet',
+    title: 'Fleet strike',
+    emoji: '🚢',
+    blurb: 'Hide your fleet, then hunt theirs square by square.',
+    category: 'strategy',
+    modes: ['computer', 'two'],
+    players: { min: 2, max: 2 },
+    minutes: '10 min',
+    difficulty: true,
+    colors: ['#1D4ED8', '#0F172A'],
+    howTo: [
+      'Shuffle your fleet until you like it, then tap Ready.',
+      'Take turns firing at the other grid.',
+      'Sink all five ships to win.',
+    ],
+    tags: ['sea battle', 'ships', 'naval'],
+    room: 'fleet',
+    featured: true,
+  }),
+  g({
+    id: 'dots',
+    title: 'Dots and boxes',
+    emoji: '🔳',
+    blurb: 'Draw lines, close boxes, earn another turn.',
+    category: 'strategy',
+    modes: ['computer', 'two', 'group'],
+    players: { min: 2, max: 4 },
+    minutes: '5 min',
+    difficulty: true,
+    colors: ['#2563EB', '#06B6D4'],
+    howTo: ['Draw one line on your turn.', 'Close a box to claim it and go again.'],
+    tags: ['lines', 'paper game'],
+    room: 'dots',
+  }),
   // Quick & casual
-  g({ id: 'reaction', title: 'Reaction time', emoji: '⚡', blurb: 'Wait for green, then tap as fast as you can.', category: 'casual', modes: ['solo'], players: ONE, minutes: '1 min', colors: ['#16A34A', '#DC2626'], howTo: ['Tap to start, wait for green, tap!', 'Too soon is a false start.', 'Your average of 5 rounds counts.'], tags: ['speed', 'reflex'], solo: 'reaction' }),
-  g({ id: 'numberguess', title: 'Number guess', emoji: '🎯', blurb: 'Higher or lower? Find the secret number.', category: 'casual', modes: ['solo'], players: ONE, minutes: '1 min', difficulty: true, colors: ['#9333EA', '#3B82F6'], howTo: ['Guess a number; we say higher or lower.', 'Fewer tries score more.'], tags: ['numbers', 'logic'], solo: 'numberguess', resumable: true }),
-  g({ id: 'scramble', title: 'Word scramble', emoji: '🔀', blurb: 'Unscramble 10 words. Hints if you’re stuck.', category: 'casual', modes: ['solo'], players: ONE, minutes: '3 min', difficulty: true, colors: ['#F59E0B', '#F97316'], howTo: ['Type the word the letters make.', 'A hint shows the next letter (−30).'], tags: ['words', 'anagram'], solo: 'scramble', resumable: true, daily: true }),
-  g({ id: 'blockdrop', title: 'Block drop', emoji: '🧱', blurb: 'Turn and drop the falling blocks to clear full lines.', category: 'casual', modes: ['solo'], players: ONE, minutes: '5 min', difficulty: true, colors: ['#06B6D4', '#A855F7'], howTo: ['Move ◀ ▶, turn ⟳, drop ⤓ (arrow keys and space on a keyboard).', 'Fill a whole row to clear it.', 'It speeds up every 10 lines.'], tags: ['falling blocks', 'arcade'], solo: 'blockdrop', featured: true }),
-  g({ id: 'solitaire', title: 'Solitaire', emoji: '🂡', blurb: 'Classic Klondike: build the four piles from Ace to King.', category: 'casual', modes: ['solo'], players: ONE, minutes: '10 min', difficulty: true, colors: ['#166534', '#15803D'], howTo: ['Tap a card, then where it goes.', 'Build down in alternating colours; Kings go in empty columns.', 'Hard deals three at a time.'], tags: ['cards', 'patience', 'klondike'], solo: 'solitaire', resumable: true }),
+  g({
+    id: 'reaction',
+    title: 'Reaction time',
+    emoji: '⚡',
+    blurb: 'Wait for green, then tap as fast as you can.',
+    category: 'casual',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '1 min',
+    colors: ['#16A34A', '#DC2626'],
+    howTo: [
+      'Tap to start, wait for green, tap!',
+      'Too soon is a false start.',
+      'Your average of 5 rounds counts.',
+    ],
+    tags: ['speed', 'reflex'],
+    solo: 'reaction',
+  }),
+  g({
+    id: 'numberguess',
+    title: 'Number guess',
+    emoji: '🎯',
+    blurb: 'Higher or lower? Find the secret number.',
+    category: 'casual',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '1 min',
+    difficulty: true,
+    colors: ['#9333EA', '#3B82F6'],
+    howTo: ['Guess a number; we say higher or lower.', 'Fewer tries score more.'],
+    tags: ['numbers', 'logic'],
+    solo: 'numberguess',
+    resumable: true,
+  }),
+  g({
+    id: 'scramble',
+    title: 'Word scramble',
+    emoji: '🔀',
+    blurb: 'Unscramble 10 words. Hints if you’re stuck.',
+    category: 'casual',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '3 min',
+    difficulty: true,
+    colors: ['#F59E0B', '#F97316'],
+    howTo: ['Type the word the letters make.', 'A hint shows the next letter (−30).'],
+    tags: ['words', 'anagram'],
+    solo: 'scramble',
+    resumable: true,
+    daily: true,
+  }),
+  g({
+    id: 'blockdrop',
+    title: 'Block drop',
+    emoji: '🧱',
+    blurb: 'Turn and drop the falling blocks to clear full lines.',
+    category: 'casual',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '5 min',
+    difficulty: true,
+    colors: ['#06B6D4', '#A855F7'],
+    howTo: [
+      'Move ◀ ▶, turn ⟳, drop ⤓ (arrow keys and space on a keyboard).',
+      'Fill a whole row to clear it.',
+      'It speeds up every 10 lines.',
+    ],
+    tags: ['falling blocks', 'arcade'],
+    solo: 'blockdrop',
+    featured: true,
+  }),
+  g({
+    id: 'solitaire',
+    title: 'Solitaire',
+    emoji: '🂡',
+    blurb: 'Classic Klondike: build the four piles from Ace to King.',
+    category: 'casual',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '10 min',
+    difficulty: true,
+    colors: ['#166534', '#15803D'],
+    howTo: [
+      'Tap a card, then where it goes.',
+      'Build down in alternating colours; Kings go in empty columns.',
+      'Hard deals three at a time.',
+    ],
+    tags: ['cards', 'patience', 'klondike'],
+    solo: 'solitaire',
+    resumable: true,
+  }),
   // Team building
   trivia('workplace', '🏢', ['#0F766E', '#0EA5E9']),
-  g({ id: 'teamquiz', title: 'Team quiz battle', emoji: '🏆', blurb: 'Split into teams and battle on mixed questions.', category: 'team', modes: ['teams'], players: { min: 2, max: 20 }, minutes: '4 min', colors: ['#B91C1C', '#1D4ED8'], howTo: ['The host splits everyone into teams.', 'Every right answer adds to your team’s score.'], tags: ['quiz', 'teams', 'competition'], room: 'trivia', settings: { category: 'mixed', count: 12, seconds: 20 }, featured: true }),
-  g({ id: 'truths', title: 'Two truths and a lie', emoji: '🤥', blurb: 'Share three facts about you. Can they spot the lie?', category: 'team', modes: ['group', 'teams'], players: { min: 3, max: 12 }, minutes: '8 min', colors: ['#F97316', '#DB2777'], howTo: ['Write two true things and one lie.', 'Everyone votes on each person’s lie.', 'Spot it for 100; fool someone for 50.'], tags: ['icebreaker', 'get to know'], room: 'truths' }),
-  g({ id: 'guesswho', title: 'Guess the colleague', emoji: '🕵️', blurb: 'Answer a fun question, then guess who wrote each answer.', category: 'team', modes: ['group', 'teams'], players: { min: 3, max: 12 }, minutes: '6 min', colors: ['#0D9488', '#6366F1'], howTo: ['Everyone answers the same light question.', 'Answers show without names: guess who wrote each.', 'Only what you type in the game is used, never profiles.'], tags: ['icebreaker', 'get to know', 'team'], room: 'guesswho' }),
-  g({ id: 'thisorthat', title: 'This or that', emoji: '⚖️', blurb: 'Quick picks. Score by thinking like the room.', category: 'team', modes: ['group', 'teams'], players: { min: 2, max: 30 }, minutes: '3 min', colors: ['#22C55E', '#0EA5E9'], howTo: ['Pick one of two.', 'Match the majority for 100.'], tags: ['icebreaker', 'poll', 'quick'], room: 'thisorthat' }),
-  g({ id: 'teamsudoku', title: 'Team Sudoku', emoji: '🧩', blurb: 'Solve one Sudoku together, live.', category: 'team', modes: ['group'], players: { min: 2, max: 8 }, minutes: '10 min', colors: ['#4F46E5', '#14B8A6'], howTo: ['Everyone fills the same grid at once.', 'The team shares 8 mistakes.'], tags: ['collaborative', 'puzzle', 'co-op'], room: 'teamsudoku' }),
+  g({
+    id: 'teamquiz',
+    title: 'Team quiz battle',
+    emoji: '🏆',
+    blurb: 'Split into teams and battle on mixed questions.',
+    category: 'team',
+    modes: ['teams'],
+    players: { min: 2, max: 20 },
+    minutes: '4 min',
+    colors: ['#B91C1C', '#1D4ED8'],
+    howTo: [
+      'The host splits everyone into teams.',
+      'Every right answer adds to your team’s score.',
+    ],
+    tags: ['quiz', 'teams', 'competition'],
+    room: 'trivia',
+    settings: { category: 'mixed', count: 12, seconds: 20 },
+    featured: true,
+  }),
+  g({
+    id: 'truths',
+    title: 'Two truths and a lie',
+    emoji: '🤥',
+    blurb: 'Share three facts about you. Can they spot the lie?',
+    category: 'team',
+    modes: ['group', 'teams'],
+    players: { min: 3, max: 12 },
+    minutes: '8 min',
+    colors: ['#F97316', '#DB2777'],
+    howTo: [
+      'Write two true things and one lie.',
+      'Everyone votes on each person’s lie.',
+      'Spot it for 100; fool someone for 50.',
+    ],
+    tags: ['icebreaker', 'get to know'],
+    room: 'truths',
+  }),
+  g({
+    id: 'guesswho',
+    title: 'Guess the colleague',
+    emoji: '🕵️',
+    blurb: 'Answer a fun question, then guess who wrote each answer.',
+    category: 'team',
+    modes: ['group', 'teams'],
+    players: { min: 3, max: 12 },
+    minutes: '6 min',
+    colors: ['#0D9488', '#6366F1'],
+    howTo: [
+      'Everyone answers the same light question.',
+      'Answers show without names: guess who wrote each.',
+      'Only what you type in the game is used, never profiles.',
+    ],
+    tags: ['icebreaker', 'get to know', 'team'],
+    room: 'guesswho',
+  }),
+  g({
+    id: 'thisorthat',
+    title: 'This or that',
+    emoji: '⚖️',
+    blurb: 'Quick picks. Score by thinking like the room.',
+    category: 'team',
+    modes: ['group', 'teams'],
+    players: { min: 2, max: 30 },
+    minutes: '3 min',
+    colors: ['#22C55E', '#0EA5E9'],
+    howTo: ['Pick one of two.', 'Match the majority for 100.'],
+    tags: ['icebreaker', 'poll', 'quick'],
+    room: 'thisorthat',
+  }),
+  g({
+    id: 'teamsudoku',
+    title: 'Team Sudoku',
+    emoji: '🧩',
+    blurb: 'Solve one Sudoku together, live.',
+    category: 'team',
+    modes: ['group'],
+    players: { min: 2, max: 8 },
+    minutes: '10 min',
+    colors: ['#4F46E5', '#14B8A6'],
+    howTo: ['Everyone fills the same grid at once.', 'The team shares 8 mistakes.'],
+    tags: ['collaborative', 'puzzle', 'co-op'],
+    room: 'teamsudoku',
+  }),
 ];
 
-export const HUB_GAME_BY_ID: Record<string, HubGame> = Object.fromEntries(HUB_GAMES.map((x) => [x.id, x]));
+export const HUB_GAME_BY_ID: Record<string, HubGame> = Object.fromEntries(
+  HUB_GAMES.map((x) => [x.id, x]),
+);
 
 /** Search and filter the catalogue. */
 export function filterHubGames(
   games: HubGame[],
-  f: { q?: string; category?: HubCategory | 'all'; mode?: HubMode | 'all'; players?: 'solo' | 'multi' | 'all' },
+  f: {
+    q?: string;
+    category?: HubCategory | 'all';
+    mode?: HubMode | 'all';
+    players?: 'solo' | 'multi' | 'all';
+  },
 ): HubGame[] {
   const q = (f.q ?? '').trim().toLowerCase();
   return games.filter(
@@ -165,7 +800,9 @@ export function filterHubGames(
       (!f.mode || f.mode === 'all' || x.modes.includes(f.mode)) &&
       (!f.players ||
         f.players === 'all' ||
-        (f.players === 'solo' ? x.modes.some((m) => m === 'solo' || m === 'computer') : x.modes.some((m) => m === 'two' || m === 'group' || m === 'teams'))),
+        (f.players === 'solo'
+          ? x.modes.some((m) => m === 'solo' || m === 'computer')
+          : x.modes.some((m) => m === 'two' || m === 'group' || m === 'teams'))),
   );
 }
 
@@ -188,13 +825,23 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
   const rules = ROOM_RULES[kind]!;
   const self: SoloRules<VersusState> = {
     create(seed, level) {
-      return { kind, seats, level, g: rules.setup(seats, seededRandom(seed), { now: 0, settings: {} }), moves: 0, lastT: 0 };
+      return {
+        kind,
+        seats,
+        level,
+        g: rules.setup(seats, seededRandom(seed), { now: 0, settings: {} }),
+        moves: 0,
+        lastT: 0,
+      };
     },
     apply(s, a) {
       if (rules.outcome(s.g as never)) throw new GameMoveError('The game is over');
       const seat = typeof a?.seat === 'number' ? a.seat : 0;
-      if (!Number.isInteger(seat) || seat < 0 || seat >= s.seats) throw new GameMoveError('Unknown seat');
-      const may = rules.mayAct ? rules.mayAct(s.g as never, seat, a?.move) : rules.toMove(s.g as never).includes(seat);
+      if (!Number.isInteger(seat) || seat < 0 || seat >= s.seats)
+        throw new GameMoveError('Unknown seat');
+      const may = rules.mayAct
+        ? rules.mayAct(s.g as never, seat, a?.move)
+        : rules.toMove(s.g as never).includes(seat);
       if (!may) throw new GameMoveError('It’s not your turn');
       const n = clone(s);
       n.g = rules.play(n.g as never, seat, a?.move ?? {});
@@ -211,7 +858,13 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
         done: !!o,
         won,
         score: won ? base : draw ? Math.round(base / 3) : 0,
-        summary: !o ? `${s.moves} moves` : won ? `You won (${o.reason})` : draw ? `Draw (${o.reason})` : `Computer won (${o.reason})`,
+        summary: !o
+          ? `${s.moves} moves`
+          : won
+            ? `You won (${o.reason})`
+            : draw
+              ? `Draw (${o.reason})`
+              : `Computer won (${o.reason})`,
       };
     },
     scene: () => ({}),
@@ -220,7 +873,10 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
 }
 
 /** The computer's move in a versus game, or null when it isn't its turn. */
-export function botMove(s: VersusState, rand: () => number): { seat: number; move: unknown } | null {
+export function botMove(
+  s: VersusState,
+  rand: () => number,
+): { seat: number; move: unknown } | null {
   const rules = ROOM_RULES[s.kind]!;
   if (rules.outcome(s.g as never)) return null;
   const seats = rules.toMove(s.g as never).filter((k) => k > 0);
@@ -233,7 +889,17 @@ export function botMove(s: VersusState, rand: () => number): { seat: number; mov
 }
 
 const SOLO_TRIVIA: Record<string, SoloRules> = Object.fromEntries(
-  (['general', 'science', 'business', 'technology', 'sports', 'history', 'workplace'] as TriviaCategory[]).map((c) => [`trivia-${c}`, triviaSolo(c, false)]),
+  (
+    [
+      'general',
+      'science',
+      'business',
+      'technology',
+      'sports',
+      'history',
+      'workplace',
+    ] as TriviaCategory[]
+  ).map((c) => [`trivia-${c}`, triviaSolo(c, false)]),
 );
 
 /** Every single-player rule set by id (`vs:<kind>` = against the computer). */
@@ -244,11 +910,21 @@ export function soloRules(id: string): SoloRules | null {
     return versusRules(game.room, 2);
   }
   if (id === 'rapidfire') return triviaSolo('mixed', true);
-  return (PUZZLE_RULES as Record<string, SoloRules>)[id] ?? (QUICK_RULES as Record<string, SoloRules>)[id] ?? SOLO_TRIVIA[id] ?? null;
+  return (
+    (PUZZLE_RULES as Record<string, SoloRules>)[id] ??
+    (QUICK_RULES as Record<string, SoloRules>)[id] ??
+    SOLO_TRIVIA[id] ??
+    null
+  );
 }
 
 /** Replays a single-player log. Throws GameMoveError on an illegal or out-of-order action. */
-export function replaySolo(id: string, seed: number, difficulty: Difficulty, log: unknown[]): { state: unknown; status: SoloStatus } {
+export function replaySolo(
+  id: string,
+  seed: number,
+  difficulty: Difficulty,
+  log: unknown[],
+): { state: unknown; status: SoloStatus } {
   const rules = soloRules(id);
   if (!rules) throw new GameMoveError('Unknown game');
   let s = rules.create(seed, difficulty);
@@ -270,7 +946,12 @@ export const DAILY_GAMES = HUB_GAMES.filter((x) => x.daily).map((x) => x.id);
 /** Today's date (YYYY-MM-DD) in a time zone, for daily challenges. */
 export function dayKey(d: Date, timeZone = 'UTC'): string {
   try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
   } catch {
     return d.toISOString().slice(0, 10);
   }
@@ -381,7 +1062,19 @@ export interface RoomView {
   serverNow: number;
 }
 
-export const ROOM_ACTIONS = ['join', 'decline', 'leave', 'start', 'cancel', 'invite', 'remove', 'team', 'move', 'tick', 'rematch'] as const;
+export const ROOM_ACTIONS = [
+  'join',
+  'decline',
+  'leave',
+  'start',
+  'cancel',
+  'invite',
+  'remove',
+  'team',
+  'move',
+  'tick',
+  'rematch',
+] as const;
 export type RoomAction = (typeof ROOM_ACTIONS)[number];
 
 export const CreateRoomRequestSchema = z.object({
@@ -456,10 +1149,26 @@ export function newRoom(input: {
     max: input.max,
     teamNames: input.teamNames,
     members: [
-      { userId: input.hostId, status: 'joined', team: input.mode === 'teams' ? (input.hostTeam ?? 0) : null, seat: null, invitedBy: null, at, seenAt: at },
+      {
+        userId: input.hostId,
+        status: 'joined',
+        team: input.mode === 'teams' ? (input.hostTeam ?? 0) : null,
+        seat: null,
+        invitedBy: null,
+        at,
+        seenAt: at,
+      },
       ...input.invite
         .filter((m) => m.userId !== input.hostId)
-        .map((m) => ({ userId: m.userId, status: 'invited' as const, team: input.mode === 'teams' ? (m.team ?? 1) : null, seat: null, invitedBy: input.hostId, at, seenAt: null })),
+        .map((m) => ({
+          userId: m.userId,
+          status: 'invited' as const,
+          team: input.mode === 'teams' ? (m.team ?? 1) : null,
+          seat: null,
+          invitedBy: input.hostId,
+          at,
+          seenAt: null,
+        })),
     ],
     status: 'lobby',
     seed: input.seed,
@@ -479,7 +1188,18 @@ export function newRoom(input: {
 
 const joinedOf = (r: RoomRecord) => r.members.filter((m) => m.status === 'joined');
 
-export type RoomEvent = 'joined' | 'declined' | 'left' | 'removed' | 'invited' | 'started' | 'cancelled' | 'moved' | 'finished' | 'expired' | 'team';
+export type RoomEvent =
+  | 'joined'
+  | 'declined'
+  | 'left'
+  | 'removed'
+  | 'invited'
+  | 'started'
+  | 'cancelled'
+  | 'moved'
+  | 'finished'
+  | 'expired'
+  | 'team';
 
 function teamsOk(r: RoomRecord): string | null {
   if (r.mode !== 'teams') return null;
@@ -488,7 +1208,9 @@ function teamsOk(r: RoomRecord): string | null {
 }
 
 function outcomeToResult(r: RoomRecord, o: GameOutcome, leftBy: string | null = null): RoomResult {
-  const scores = o.scores ? Object.fromEntries(r.seats.map((u, i) => [u, o.scores![i] ?? 0])) : null;
+  const scores = o.scores
+    ? Object.fromEntries(r.seats.map((u, i) => [u, o.scores![i] ?? 0]))
+    : null;
   let teamScores: number[] | null = null;
   let winningTeams: number[] = [];
   let winners = o.winners.map((s) => r.seats[s]!).filter(Boolean);
@@ -502,14 +1224,27 @@ function outcomeToResult(r: RoomRecord, o: GameOutcome, leftBy: string | null = 
     if (winningTeams.length === playing.length) winningTeams = [];
     winners = r.seats.filter((u) => winningTeams.includes(teamOf(u)));
   }
-  return { winners, draw: o.draw || (r.mode === 'teams' && !winningTeams.length), scores, teamScores, winningTeams, reason: o.reason, leftBy };
+  return {
+    winners,
+    draw: o.draw || (r.mode === 'teams' && !winningTeams.length),
+    scores,
+    teamScores,
+    winningTeams,
+    reason: o.reason,
+    leftBy,
+  };
 }
 
 /**
  * Applies one action to a room. Pure: returns the new record and what happened, or throws
  * GameMoveError with a message for the person. `now` is the server clock.
  */
-export function applyRoomAction(r: RoomRecord, actorId: string, req: RoomActionRequest, now: Date): { room: RoomRecord; events: RoomEvent[]; touched: string[] } {
+export function applyRoomAction(
+  r: RoomRecord,
+  actorId: string,
+  req: RoomActionRequest,
+  now: Date,
+): { room: RoomRecord; events: RoomEvent[]; touched: string[] } {
   const rules = ROOM_RULES[r.kind]!;
   const n: RoomRecord = clone(r);
   const events: RoomEvent[] = [];
@@ -542,9 +1277,12 @@ export function applyRoomAction(r: RoomRecord, actorId: string, req: RoomActionR
     if (t) err(t);
     n.status = 'active';
     // Team games seat players alternately by team so turns take turns between teams.
-    const order = n.mode === 'teams' ? [...joined].sort((a, b) => (a.team ?? 0) - (b.team ?? 0)) : joined;
+    const order =
+      n.mode === 'teams' ? [...joined].sort((a, b) => (a.team ?? 0) - (b.team ?? 0)) : joined;
     n.seats = order.map((m) => m.userId);
-    n.members.forEach((m) => (m.seat = n.seats.indexOf(m.userId) >= 0 ? n.seats.indexOf(m.userId) : null));
+    n.members.forEach(
+      (m) => (m.seat = n.seats.indexOf(m.userId) >= 0 ? n.seats.indexOf(m.userId) : null),
+    );
     n.state = rules.setup(n.seats.length, seededRandom(n.seed), { now: ms, settings: n.settings });
     n.startedAt = at;
     events.push('started');
@@ -558,11 +1296,28 @@ export function applyRoomAction(r: RoomRecord, actorId: string, req: RoomActionR
       settle();
       return;
     }
-    const stillIn = new Set(n.members.filter((m) => m.status === 'joined' && m.userId !== userId).map((m) => m.userId));
-    const others = n.seats.map((u, i) => (stillIn.has(u) ? i : -1)).filter((i) => i >= 0 && i !== seat);
+    const stillIn = new Set(
+      n.members.filter((m) => m.status === 'joined' && m.userId !== userId).map((m) => m.userId),
+    );
+    const others = n.seats
+      .map((u, i) => (stillIn.has(u) ? i : -1))
+      .filter((i) => i >= 0 && i !== seat);
     const scores = rules.scores?.(n.state as never) ?? null;
     const winners = others.length === 1 ? others : scores ? topSeats(scores, others) : [];
-    finish({ winners, draw: false, scores, reason: how === 'removed' ? 'a player was removed' : others.length === 1 ? 'resigned' : 'a player left' }, userId);
+    finish(
+      {
+        winners,
+        draw: false,
+        scores,
+        reason:
+          how === 'removed'
+            ? 'a player was removed'
+            : others.length === 1
+              ? 'resigned'
+              : 'a player left',
+      },
+      userId,
+    );
   };
 
   switch (req.action) {
@@ -576,7 +1331,16 @@ export function applyRoomAction(r: RoomRecord, actorId: string, req: RoomActionR
         me.status = 'joined';
         me.at = at;
         me.seenAt = at;
-      } else n.members.push({ userId: actorId, status: 'joined', team: n.mode === 'teams' ? 1 : null, seat: null, invitedBy: null, at, seenAt: at });
+      } else
+        n.members.push({
+          userId: actorId,
+          status: 'joined',
+          team: n.mode === 'teams' ? 1 : null,
+          seat: null,
+          invitedBy: null,
+          at,
+          seenAt: at,
+        });
       events.push('joined');
       touched.push(actorId);
       // Everyone invited is in (two-player games start right away).
@@ -589,7 +1353,12 @@ export function applyRoomAction(r: RoomRecord, actorId: string, req: RoomActionR
       me!.at = at;
       events.push('declined');
       touched.push(actorId);
-      if (n.mode === 'two' && n.status === 'lobby' && !n.members.some((m) => m.status === 'invited') && n.visibility === 'private') {
+      if (
+        n.mode === 'two' &&
+        n.status === 'lobby' &&
+        !n.members.some((m) => m.status === 'invited') &&
+        n.visibility === 'private'
+      ) {
         n.status = 'cancelled';
         n.endedAt = at;
         n.deadlineAt = null;
@@ -645,10 +1414,20 @@ export function applyRoomAction(r: RoomRecord, actorId: string, req: RoomActionR
           m.status = 'invited';
           m.at = at;
           m.invitedBy = actorId;
-        } else n.members.push({ userId: u, status: 'invited', team: n.mode === 'teams' ? (req.team ?? 1) : null, seat: null, invitedBy: actorId, at, seenAt: null });
+        } else
+          n.members.push({
+            userId: u,
+            status: 'invited',
+            team: n.mode === 'teams' ? (req.team ?? 1) : null,
+            seat: null,
+            invitedBy: actorId,
+            at,
+            seenAt: null,
+          });
         touched.push(u);
       }
-      if (n.members.filter((m) => m.status === 'joined' || m.status === 'invited').length > n.max) err(`This room has ${n.max} places`);
+      if (n.members.filter((m) => m.status === 'joined' || m.status === 'invited').length > n.max)
+        err(`This room has ${n.max} places`);
       if (touched.length) events.push('invited');
       break;
     }
@@ -681,14 +1460,17 @@ export function applyRoomAction(r: RoomRecord, actorId: string, req: RoomActionR
       if (n.status !== 'active') err('This game isn’t being played');
       const seat = n.seats.indexOf(actorId);
       if (seat < 0 || me?.status !== 'joined') err('You’re not playing in this game');
-      if (req.version !== undefined && req.version !== r.version) err('The game moved on. Have a look and try again');
+      if (req.version !== undefined && req.version !== r.version)
+        err('The game moved on. Have a look and try again');
       // Timed games: let the clock catch up first.
       if (rules.tick && rules.deadline) {
         const d = rules.deadline(n.state as never);
         if (d !== null && d <= ms) n.state = rules.tick(n.state as never, ms);
       }
       const move = { ...((req.move as Record<string, unknown>) ?? {}), at: ms };
-      const may = rules.mayAct ? rules.mayAct(n.state as never, seat, move) : rules.toMove(n.state as never).includes(seat);
+      const may = rules.mayAct
+        ? rules.mayAct(n.state as never, seat, move)
+        : rules.toMove(n.state as never).includes(seat);
       if (!may) err('It’s not your turn');
       n.state = rules.play(n.state as never, seat, move);
       n.moves += 1;
@@ -714,7 +1496,12 @@ export function applyRoomAction(r: RoomRecord, actorId: string, req: RoomActionR
       } else if (d === null && n.deadlineAt !== null && n.deadlineAt <= ms) {
         // Nobody played for a week: it ends on the current scores.
         const scores = rules.scores?.(n.state as never) ?? null;
-        finish({ winners: scores ? topSeats(scores) : [], draw: !scores, scores, reason: 'no moves for a week' });
+        finish({
+          winners: scores ? topSeats(scores) : [],
+          draw: !scores,
+          scores,
+          reason: 'no moves for a week',
+        });
       } else return { room: r, events, touched };
       break;
     }
@@ -743,11 +1530,20 @@ export function roomView(roomId: string, r: RoomRecord, viewer: string, now: Dat
     min: r.min,
     max: r.max,
     teamNames: r.teamNames,
-    members: r.members.map((m) => ({ ...m, away: m.status === 'joined' && (!m.seenAt || ms - Date.parse(m.seenAt) > AWAY_MS) })),
+    members: r.members.map((m) => ({
+      ...m,
+      away: m.status === 'joined' && (!m.seenAt || ms - Date.parse(m.seenAt) > AWAY_MS),
+    })),
     status: r.status,
     seats: r.seats,
     mySeat: seat >= 0 ? seat : null,
-    toMove: r.status === 'active' && r.state !== null ? rules.toMove(r.state as never).map((s) => r.seats[s]!).filter(Boolean) : [],
+    toMove:
+      r.status === 'active' && r.state !== null
+        ? rules
+            .toMove(r.state as never)
+            .map((s) => r.seats[s]!)
+            .filter(Boolean)
+        : [],
     board: r.state === null ? null : rules.view(r.state as never, seat >= 0 ? seat : 0),
     version: r.version,
     moves: r.moves,
@@ -762,7 +1558,10 @@ export function roomView(roomId: string, r: RoomRecord, viewer: string, now: Dat
 }
 
 /** Scene for a room game that draws with scenes (games-party.ts). Null for the classic boards. */
-export function roomScene(v: RoomView, ctx: Omit<SceneCtx, 'myTurn'> & { me: string }): Scene | null {
+export function roomScene(
+  v: RoomView,
+  ctx: Omit<SceneCtx, 'myTurn'> & { me: string },
+): Scene | null {
   const rules = ROOM_RULES[v.kind];
   if (!rules?.scene || v.board === null) return null;
   return rules.scene(v.board, v.mySeat ?? 0, { ...ctx, myTurn: v.toMove.includes(ctx.me) });
@@ -779,7 +1578,10 @@ export const StartSoloRequestSchema = z.object({
   /** Play today's daily challenge for this game. */
   daily: z.boolean().default(false),
   /** Your local date (YYYY-MM-DD) for the daily challenge; within a day of the server's. */
-  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  day: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
 });
 export type StartSoloRequest = z.input<typeof StartSoloRequestSchema>;
 
@@ -814,7 +1616,13 @@ export interface SoloSession {
 // ---------------------------------------------------------------- scores, points, achievements
 
 /** Points for the overall leaderboard. */
-export function pointsFor(r: { mode: HubMode | 'daily'; won: boolean; draw: boolean; difficulty?: Difficulty | null; team?: boolean }): number {
+export function pointsFor(r: {
+  mode: HubMode | 'daily';
+  won: boolean;
+  draw: boolean;
+  difficulty?: Difficulty | null;
+  team?: boolean;
+}): number {
   const bonus = r.difficulty === 'hard' ? 10 : r.difficulty === 'medium' ? 5 : 0;
   switch (r.mode) {
     case 'solo':
@@ -835,7 +1643,10 @@ export const LeaderboardQuerySchema = z.object({
   game: z.string().max(40).optional(),
   scope: z.enum(['people', 'teams']).default('people'),
   /** Daily challenge board for one day (YYYY-MM-DD). */
-  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  day: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
 });
 
 export interface LeaderboardRow {
@@ -888,21 +1699,111 @@ export interface AchievementFacts {
   weekTop: boolean;
 }
 export const ACHIEVEMENTS: (GameAchievement & { test: (f: AchievementFacts) => boolean })[] = [
-  { id: 'first-game', title: 'Game on', emoji: '🎮', description: 'Play your first game.', test: (f) => f.played >= 1 },
-  { id: 'first-win', title: 'First win', emoji: '🥇', description: 'Win a game.', test: (f) => f.wins >= 1 },
-  { id: 'ten-wins', title: 'On a roll', emoji: '🔥', description: 'Win 10 games.', test: (f) => f.wins >= 10 },
-  { id: 'fifty-wins', title: 'Champion', emoji: '🏆', description: 'Win 50 games.', test: (f) => f.wins >= 50 },
-  { id: 'explorer', title: 'Explorer', emoji: '🧭', description: 'Try 10 different games.', test: (f) => f.games >= 10 },
-  { id: 'puzzle-pro', title: 'Puzzle pro', emoji: '🧩', description: 'Solve 10 puzzles.', test: (f) => f.puzzleWins >= 10 },
-  { id: 'beat-hard', title: 'Machine tamer', emoji: '🤖', description: 'Beat the computer on Hard.', test: (f) => f.hardComputerWins >= 1 },
-  { id: 'social', title: 'Social player', emoji: '🤝', description: 'Play with 5 different people.', test: (f) => f.opponents >= 5 },
-  { id: 'multi-ten', title: 'Crowd pleaser', emoji: '🎉', description: 'Play 10 multiplayer games.', test: (f) => f.multiPlayed >= 10 },
-  { id: 'team-win', title: 'Team spirit', emoji: '🛡️', description: 'Win a team game.', test: (f) => f.teamWins >= 1 },
-  { id: 'quiz-perfect', title: 'Quiz whiz', emoji: '🧠', description: 'Get every question right in a quiz.', test: (f) => f.perfectQuiz },
-  { id: 'daily-first', title: 'Daily habit', emoji: '📅', description: 'Finish a daily challenge.', test: (f) => f.dailyDone >= 1 },
-  { id: 'streak-3', title: 'Three in a row', emoji: '📆', description: 'Play daily challenges 3 days running.', test: (f) => f.bestStreak >= 3 },
-  { id: 'streak-7', title: 'Week streak', emoji: '🌟', description: 'Play daily challenges 7 days running.', test: (f) => f.bestStreak >= 7 },
-  { id: 'week-top', title: 'Top of the week', emoji: '👑', description: 'Finish a week at the top of the leaderboard.', test: (f) => f.weekTop },
+  {
+    id: 'first-game',
+    title: 'Game on',
+    emoji: '🎮',
+    description: 'Play your first game.',
+    test: (f) => f.played >= 1,
+  },
+  {
+    id: 'first-win',
+    title: 'First win',
+    emoji: '🥇',
+    description: 'Win a game.',
+    test: (f) => f.wins >= 1,
+  },
+  {
+    id: 'ten-wins',
+    title: 'On a roll',
+    emoji: '🔥',
+    description: 'Win 10 games.',
+    test: (f) => f.wins >= 10,
+  },
+  {
+    id: 'fifty-wins',
+    title: 'Champion',
+    emoji: '🏆',
+    description: 'Win 50 games.',
+    test: (f) => f.wins >= 50,
+  },
+  {
+    id: 'explorer',
+    title: 'Explorer',
+    emoji: '🧭',
+    description: 'Try 10 different games.',
+    test: (f) => f.games >= 10,
+  },
+  {
+    id: 'puzzle-pro',
+    title: 'Puzzle pro',
+    emoji: '🧩',
+    description: 'Solve 10 puzzles.',
+    test: (f) => f.puzzleWins >= 10,
+  },
+  {
+    id: 'beat-hard',
+    title: 'Machine tamer',
+    emoji: '🤖',
+    description: 'Beat the computer on Hard.',
+    test: (f) => f.hardComputerWins >= 1,
+  },
+  {
+    id: 'social',
+    title: 'Social player',
+    emoji: '🤝',
+    description: 'Play with 5 different people.',
+    test: (f) => f.opponents >= 5,
+  },
+  {
+    id: 'multi-ten',
+    title: 'Crowd pleaser',
+    emoji: '🎉',
+    description: 'Play 10 multiplayer games.',
+    test: (f) => f.multiPlayed >= 10,
+  },
+  {
+    id: 'team-win',
+    title: 'Team spirit',
+    emoji: '🛡️',
+    description: 'Win a team game.',
+    test: (f) => f.teamWins >= 1,
+  },
+  {
+    id: 'quiz-perfect',
+    title: 'Quiz whiz',
+    emoji: '🧠',
+    description: 'Get every question right in a quiz.',
+    test: (f) => f.perfectQuiz,
+  },
+  {
+    id: 'daily-first',
+    title: 'Daily habit',
+    emoji: '📅',
+    description: 'Finish a daily challenge.',
+    test: (f) => f.dailyDone >= 1,
+  },
+  {
+    id: 'streak-3',
+    title: 'Three in a row',
+    emoji: '📆',
+    description: 'Play daily challenges 3 days running.',
+    test: (f) => f.bestStreak >= 3,
+  },
+  {
+    id: 'streak-7',
+    title: 'Week streak',
+    emoji: '🌟',
+    description: 'Play daily challenges 7 days running.',
+    test: (f) => f.bestStreak >= 7,
+  },
+  {
+    id: 'week-top',
+    title: 'Top of the week',
+    emoji: '👑',
+    description: 'Finish a week at the top of the leaderboard.',
+    test: (f) => f.weekTop,
+  },
 ];
 
 export interface MyGames {
@@ -921,7 +1822,13 @@ export interface MyGames {
     at: string;
   }[];
   /** Puzzles you can carry on with. */
-  saved: { sessionId: string; game: string; difficulty: Difficulty; updatedAt: string; summary: string }[];
+  saved: {
+    sessionId: string;
+    game: string;
+    difficulty: Difficulty;
+    updatedAt: string;
+    summary: string;
+  }[];
   prefs: GamePrefs;
 }
 
@@ -940,7 +1847,9 @@ export const GamesSettingsSchema = z.object({
   /** Games switched off for this workspace. */
   disabledGames: z.array(z.string()).default([]),
   /** Categories hidden from the hub. */
-  hiddenCategories: z.array(z.enum(HUB_CATEGORIES.map((c) => c.id) as [HubCategory, ...HubCategory[]])).default([]),
+  hiddenCategories: z
+    .array(z.enum(HUB_CATEGORIES.map((c) => c.id) as [HubCategory, ...HubCategory[]]))
+    .default([]),
   /** Lower player limits per game (never above the game's own). */
   maxPlayers: z.record(z.string(), z.number().int().min(2).max(30)).default({}),
   publicRooms: z.boolean().default(true),
@@ -953,18 +1862,45 @@ export const DEFAULT_GAMES_SETTINGS: GamesSettings = GamesSettingsSchema.parse({
 /** Games this workspace offers, in catalogue order. */
 export function enabledHubGames(s: GamesSettings): HubGame[] {
   if (!s.enabled) return [];
-  return HUB_GAMES.filter((x) => !s.disabledGames.includes(x.id) && !s.hiddenCategories.includes(x.category)).map((x) =>
-    s.maxPlayers[x.id] ? { ...x, players: { ...x.players, max: Math.max(x.players.min, Math.min(x.players.max, s.maxPlayers[x.id]!)) } } : x,
+  return HUB_GAMES.filter(
+    (x) => !s.disabledGames.includes(x.id) && !s.hiddenCategories.includes(x.category),
+  ).map((x) =>
+    s.maxPlayers[x.id]
+      ? {
+          ...x,
+          players: {
+            ...x.players,
+            max: Math.max(x.players.min, Math.min(x.players.max, s.maxPlayers[x.id]!)),
+          },
+        }
+      : x,
   );
 }
 
 export interface GamesHub {
   settings: GamesSettings;
   games: HubGame[];
-  daily: { day: string; games: { game: string; done: boolean; score: number | null; rank: number | null; players: number }[]; streak: number };
+  daily: {
+    day: string;
+    games: {
+      game: string;
+      done: boolean;
+      score: number | null;
+      rank: number | null;
+      players: number;
+    }[];
+    streak: number;
+  };
   rooms: RoomView[];
   openRooms: RoomView[];
-  me: { points: number; pointsThisWeek: number; rankThisWeek: number | null; wins: number; played: number; streak: number };
+  me: {
+    points: number;
+    pointsThisWeek: number;
+    rankThisWeek: number | null;
+    wins: number;
+    played: number;
+    streak: number;
+  };
   top: LeaderboardRow[];
   /** People in the workspace who played this week. */
   activePlayers: number;
@@ -974,7 +1910,17 @@ export interface GamesActivity {
   days: { day: string; games: number; players: number }[];
   perGame: { game: string; plays: number; players: number }[];
   rooms: { open: number; active: number };
-  reports: { id: string; roomId: string; game: string; reason: string; details: string | null; reporterId: string; userId: string | null; status: 'open' | 'dismissed' | 'closed'; createdAt: string }[];
+  reports: {
+    id: string;
+    roomId: string;
+    game: string;
+    reason: string;
+    details: string | null;
+    reporterId: string;
+    userId: string | null;
+    status: 'open' | 'dismissed' | 'closed';
+    createdAt: string;
+  }[];
 }
 
 export function hubGameTitle(id: string): string {
