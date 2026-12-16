@@ -130,10 +130,13 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         if (!e.actorId || e.actorId === e.ownerId) continue;
         if (!['post.comment', 'post.reply', 'status.comment', 'status.reply'].includes(e.kind))
           continue;
-        void this.network
-          .id()
-          .then((net) => this.trackEngagement(net, e.actorId!, `${e.subjectType}:${e.subjectId}`))
-          .catch(() => undefined);
+        void this.keep(
+          this.network
+            .id()
+            .then((net) =>
+              this.trackEngagement(net, e.actorId!, `${e.subjectType}:${e.subjectId}`),
+            ),
+        ).catch(() => undefined);
       }
     });
   }
@@ -145,6 +148,40 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
   onApplicationShutdown() {
     if (this.timer) clearInterval(this.timer);
+  }
+
+  /**
+   * Hooks run after the request that caused them has answered. Shutdown waits (briefly) for
+   * the ones still running, so they never touch Redis or Mongo after those have closed.
+   */
+  private readonly running = new Set<Promise<unknown>>();
+  private keep<T>(p: Promise<T>): Promise<T> {
+    this.running.add(p);
+    void p.finally(() => this.running.delete(p)).catch(() => undefined);
+    return p;
+  }
+  async beforeApplicationShutdown() {
+    if (this.timer) clearInterval(this.timer);
+    await Promise.race([
+      Promise.allSettled([...this.running]),
+      new Promise((r) => setTimeout(r, 5000).unref()),
+    ]);
+  }
+
+  trackStatus(...a: Parameters<StreaksService['trackStatusNow']>) {
+    return this.keep(this.trackStatusNow(...a));
+  }
+  trackContent(...a: Parameters<StreaksService['trackContentNow']>) {
+    return this.keep(this.trackContentNow(...a));
+  }
+  trackEngagement(...a: Parameters<StreaksService['trackEngagementNow']>) {
+    return this.keep(this.trackEngagementNow(...a));
+  }
+  trackGame(...a: Parameters<StreaksService['trackGameNow']>) {
+    return this.keep(this.trackGameNow(...a));
+  }
+  onMessage(...a: Parameters<StreaksService['onMessageNow']>) {
+    return this.keep(this.onMessageNow(...a));
   }
 
   // ─── identity ───────────────────────────────────────────────────────────────
@@ -556,7 +593,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   // ─── feature hooks ───────────────────────────────────────────────────────────
 
   /** A status was posted (network tenant). */
-  async trackStatus(
+  private async trackStatusNow(
     tenantId: string,
     userId: string,
     s: { _id: string; kind: string; text: string },
@@ -571,7 +608,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** A post went live (Content Studio) or a Social publishing job was published. */
-  async trackContent(tenantId: string, userId: string, postKey: string) {
+  private async trackContentNow(tenantId: string, userId: string, postKey: string) {
     const ok = await this.track(tenantId, userId, {
       kind: 'content',
       key: `post:${postKey}`,
@@ -601,7 +638,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** A comment, reply, wish or community message on someone else's thing. Each target once a day. */
-  async trackEngagement(tenantId: string, userId: string, target: string) {
+  private async trackEngagementNow(tenantId: string, userId: string, target: string) {
     const o = await this.ownerOf(tenantId, userId);
     const tz = (await this.profile(o)).tz;
     const day = localDayHour(new Date(), tz).day;
@@ -613,7 +650,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** A game score was recorded by the Games hub (finished, server-checked). */
-  async trackGame(
+  private async trackGameNow(
     tenantId: string,
     row: Pick<
       GameScoreDoc,
@@ -653,7 +690,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
    * A message was sent. 1:1 chats feed friend streaks; community groups feed the community
    * streak (and Community spirit). Cheap: one Redis check per sender, chat and day first.
    */
-  async onMessage(
+  private async onMessageNow(
     tenantId: string,
     msg: Pick<MessageDoc, '_id' | 'conversationId' | 'senderId' | 'content' | 'messageType'>,
   ) {
