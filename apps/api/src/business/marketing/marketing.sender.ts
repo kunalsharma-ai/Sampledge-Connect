@@ -38,6 +38,7 @@ import { MailerService } from '../../mail/mailer.service.js';
 import { IntegrationSettingsService } from '../../integration-settings/integration-settings.service.js';
 import { sendSms } from '../../integration-settings/sms.js';
 import { MarketingService } from './marketing.service.js';
+import { AutomationBus } from './automation.bus.js';
 import {
   WA_OPTED_OUT_CODES,
   WA_TEMPLATE_STATUS,
@@ -94,6 +95,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     private readonly settings: IntegrationSettingsService,
     private readonly mailer: MailerService,
     private readonly audit: AuditService,
+    private readonly bus: AutomationBus,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {
@@ -314,9 +316,20 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     const set = async (s: Partial<MarketingSendDoc>) => {
       await t.marketing_sends.updateOne({ _id: row._id, status: 'sending' }, { $set: { ...s, leaseUntil: null, updatedAt: now() } });
     };
-    const b = await t.broadcasts.findOne({ _id: row.broadcastId });
-    if (!b || b.status === 'cancelled') return set({ status: 'cancelled', attempts: row.attempts - 1 });
-    if (b.status === 'paused') return set({ status: 'paused', attempts: row.attempts - 1 });
+    // A broadcast row, or a workflow message (docs/automation.md) that reads its template now.
+    let b: Pick<BroadcastDoc, 'fallback' | 'utmCampaign' | 'snapshot'> & { medium: string };
+    if (row.broadcastId) {
+      const bc = await t.broadcasts.findOne({ _id: row.broadcastId });
+      if (!bc || bc.status === 'cancelled') return set({ status: 'cancelled', attempts: row.attempts - 1 });
+      if (bc.status === 'paused') return set({ status: 'paused', attempts: row.attempts - 1 });
+      b = { ...bc, medium: 'broadcast' };
+    } else {
+      const w = row.workflowId ? await t.marketing_workflows.findOne({ _id: row.workflowId }) : null;
+      if (!w) return set({ status: 'cancelled', attempts: row.attempts - 1 });
+      const tpl = row.templateId ? await t.marketing_templates.findOne({ _id: row.templateId }) : null;
+      const usable = tpl && tpl.channel === row.channel && (tpl.channel !== 'whatsapp' || tpl.whatsapp?.status === 'approved');
+      b = { fallback: w.fallback, utmCampaign: w.utmCampaign, snapshot: usable ? { [row.channel]: tpl } : {}, medium: 'automation' };
+    }
     const settings = await this.svc.settings(row.tenantId);
     if (!(await this.underRate(row.tenantId, row.channel, settings.rate[row.channel])))
       return set({ status: 'queued', attempts: row.attempts - 1, dueAt: new Date(Date.now() + 1000) });
@@ -329,7 +342,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     else {
       const tpl = b.snapshot[row.channel];
       try {
-        if (!tpl) throw new SendError('The template was deleted', false);
+        if (!tpl) throw new SendError(row.broadcastId ? 'The template was deleted' : 'The template was deleted or is not approved', false);
         const values = await this.values(row.tenantId, contact);
         const r = await this.sendOne(row, b, tpl, values);
         await set({ status: 'sent', sentAt: now(), providerMessageId: r.id, links: r.links, error: null });
@@ -364,12 +377,12 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     return out;
   }
 
-  private withUtm(url: string, b: Pick<BroadcastDoc, 'utmCampaign'>, ch: BroadcastChannel) {
+  private withUtm(url: string, b: Pick<BroadcastDoc, 'utmCampaign'> & { medium?: string }, ch: BroadcastChannel) {
     if (!b.utmCampaign) return url;
     try {
       const u = new URL(url);
       if (!u.searchParams.has('utm_source')) u.searchParams.set('utm_source', `sampconnect_${ch}`);
-      if (!u.searchParams.has('utm_medium')) u.searchParams.set('utm_medium', 'broadcast');
+      if (!u.searchParams.has('utm_medium')) u.searchParams.set('utm_medium', b.medium ?? 'broadcast');
       if (!u.searchParams.has('utm_campaign')) u.searchParams.set('utm_campaign', b.utmCampaign);
       return u.toString();
     } catch {
@@ -380,7 +393,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
   /** One message. `row` null = a test send (no tracking, marked as a test). */
   private async sendOne(
     row: Pick<MarketingSendDoc, '_id' | 'tenantId' | 'channel' | 'to' | 'contactName'> | null,
-    b: Pick<BroadcastDoc, 'fallback' | 'utmCampaign'>,
+    b: Pick<BroadcastDoc, 'fallback' | 'utmCampaign'> & { medium?: string },
     tpl: MarketingTemplateDoc,
     values: Record<string, string>,
     test?: { tenantId: string; to: string },
@@ -557,7 +570,8 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
   // ─── stats ──────────────────────────────────────────────────────────────
 
   /** Recounts a broadcast (at most every 1.5 s while it sends) and finishes the run when done. */
-  async stats(tenantId: string, broadcastId: string, now = false) {
+  async stats(tenantId: string, broadcastId: string | null, now = false) {
+    if (!broadcastId) return; // workflow messages are counted when the workflow is shown
     const key = `${tenantId}:${broadcastId}`;
     if (!now && this.cfg.NODE_ENV !== 'test') {
       if (this.statsDue.has(key)) return;
@@ -651,7 +665,10 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
     await this.db
       .for(row.tenantId)
       .marketing_sends.updateOne({ _id: row._id }, { $inc: { clicks: 1 }, $set: { clickedAt: row.clickedAt ?? now, updatedAt: now } });
-    if (!row.clickedAt) await this.stats(row.tenantId, row.broadcastId);
+    if (!row.clickedAt) {
+      await this.stats(row.tenantId, row.broadcastId);
+      this.bus.emit({ tenantId: row.tenantId, type: 'link_clicked', contactId: row.contactId, broadcastId: row.broadcastId, channel: row.channel });
+    }
     return url;
   }
 
@@ -725,7 +742,7 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
     if (want.length !== got.length || !timingSafeEqual(want, got)) return false;
     const body = JSON.parse(raw.toString('utf8')) as WaWebhook;
     const t = this.db.for(wa.tenantId);
-    const touched = new Set<string>();
+    const touched = new Set<string | null>();
     for (const entry of body.entry ?? [])
       for (const change of entry.changes ?? []) {
         const v = change.value ?? {};
@@ -783,13 +800,20 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
             touched.add(last.broadcastId);
           }
           if (stop) await this.svc.suppress(wa.tenantId, 'whatsapp', from, 'stop_reply', null);
-          const b = last ? await t.broadcasts.findOne({ _id: last.broadcastId }, { projection: { name: 1 } }) : null;
+          const b = last?.broadcastId ? await t.broadcasts.findOne({ _id: last.broadcastId }, { projection: { name: 1 } }) : null;
+          const w = last?.workflowId ? await t.marketing_workflows.findOne({ _id: last.workflowId }, { projection: { name: 1 } }) : null;
+          const what = b ? ` to “${b.name}”` : w ? ` to workflow “${w.name}”` : '';
           const contacts = await t.crm_contacts.find({ phones: from }, { projection: { _id: 1 } }).toArray();
+          if (contacts.length) {
+            await t.crm_contacts.updateMany({ _id: { $in: contacts.map((c) => c._id) } }, { $set: { lastActivityAt: new Date() } });
+            if (!stop)
+              for (const c of contacts) this.bus.emit({ tenantId: wa.tenantId, type: 'replied', contactId: c._id, channel: 'whatsapp' });
+          }
           if (contacts.length)
             await t.crm_activities.insertMany(
               contacts.map((c) => ({
                 kind: 'conversation',
-                text: `WhatsApp reply${b ? ` to “${b.name}”` : ''}: ${text.slice(0, 300)}`,
+                text: `WhatsApp reply${what}: ${text.slice(0, 300)}`,
                 contactId: c._id, dealId: null, dueAt: null, done: true, doneAt: null, assigneeId: null, actorId: null, at: new Date(),
               })),
             );

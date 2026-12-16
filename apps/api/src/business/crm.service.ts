@@ -35,6 +35,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { BusinessAccessService } from './business-access.service.js';
+import { AutomationBus } from './marketing/automation.bus.js';
 
 const PAGE = 50;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -53,6 +54,7 @@ export class CrmService {
     private readonly access: BusinessAccessService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
+    private readonly bus: AutomationBus,
   ) {}
 
   private t(ctx: TenantContext) {
@@ -387,6 +389,8 @@ export class CrmService {
       metadata: { kind: input.kind, source: doc.source },
     });
     await this.changed(ctx, { area: 'contacts', id: doc._id });
+    this.bus.emit({ tenantId: ctx.tenantId, type: 'contact_added', contactId: doc._id, source: doc.source });
+    for (const tag of doc.tags) this.bus.emit({ tenantId: ctx.tenantId, type: 'tag_added', contactId: doc._id, tag });
     return this.contact(ctx, doc._id);
   }
 
@@ -462,6 +466,10 @@ export class CrmService {
         });
     }
     await this.changed(ctx, { area: 'contacts', id });
+    if (p.lifecycle && p.lifecycle !== d.lifecycle)
+      this.bus.emit({ tenantId: ctx.tenantId, type: 'lifecycle_changed', contactId: id, lifecycle: p.lifecycle });
+    for (const tag of set.tags ?? [])
+      if (!d.tags.includes(tag)) this.bus.emit({ tenantId: ctx.tenantId, type: 'tag_added', contactId: id, tag });
     return this.contact(ctx, id);
   }
 
@@ -485,6 +493,7 @@ export class CrmService {
       metadata: { kind: d.kind },
     });
     await this.changed(ctx, { area: 'contacts', id });
+    this.bus.emit({ tenantId: ctx.tenantId, type: 'contact_deleted', contactId: id });
     return { deleted: true };
   }
 
@@ -785,6 +794,10 @@ export class CrmService {
         dealId: id,
         contactId: (set.contactId ?? d.contactId) || (set.companyId ?? d.companyId),
       });
+    if (moved) {
+      const who = (set.contactId ?? d.contactId) || (set.companyId ?? d.companyId);
+      if (who) this.bus.emit({ tenantId: ctx.tenantId, type: 'deal_stage_changed', contactId: who, stageId: moved.id });
+    }
     if (moved?.kind === 'won') {
       // A won deal makes its contact (and company) a customer.
       const ids = [set.contactId ?? d.contactId, set.companyId ?? d.companyId].filter(

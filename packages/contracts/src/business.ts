@@ -128,12 +128,13 @@ export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
   },
   {
     key: 'automation',
-    label: 'Automation & AI Agents',
+    label: 'Automation',
     feature: 'business.automation',
-    group: 'intelligence',
-    description: 'Trigger, condition, action workflows with human oversight',
-    built: false,
-    phase: 5,
+    group: 'growth',
+    description:
+      'Workflows: when something happens in the CRM or a campaign, send messages, wait, branch, tag, assign and notify the team',
+    built: true,
+    phase: 2,
   },
   {
     key: 'analytics',
@@ -765,6 +766,7 @@ export interface BusinessChangedEvent {
     | 'broadcasts'
     | 'audiences'
     | 'templates'
-    | 'marketing';
+    | 'marketing'
+    | 'workflows';
   id?: string;
 }

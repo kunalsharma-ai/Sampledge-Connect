@@ -630,6 +630,7 @@ export interface NotificationDoc extends TenantOwned {
   approvalId?: string | null;
   /** Call note follow-up reminders: the call record to open. */
   callRecordId?: string | null;
+  crmContactId?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
@@ -2023,8 +2024,14 @@ export interface BroadcastDoc extends TenantOwned {
 }
 
 export interface MarketingSendDoc extends TenantOwned {
-  broadcastId: string;
+  /** Null for a workflow message (then `workflowId`, `enrollmentId`, `stepId` are set and run is 0). */
+  broadcastId: string | null;
   run: number;
+  workflowId?: string;
+  enrollmentId?: string;
+  stepId?: string;
+  /** Workflow messages: the template, read when sending. */
+  templateId?: string;
   contactId: string;
   contactName: string;
   channel: 'whatsapp' | 'email' | 'sms';
@@ -2057,6 +2064,55 @@ export interface MarketingSuppressionDoc extends TenantOwned {
   note: string | null;
   contactId: string | null;
   by: string | null;
+  at: Date;
+}
+
+export interface MarketingWorkflowDoc extends TenantOwned {
+  name: string;
+  description: string;
+  trigger: import('@sampledge/contracts').WorkflowTrigger;
+  filters: import('@sampledge/contracts').Condition[];
+  start: string | null;
+  steps: import('@sampledge/contracts').WorkflowStep[];
+  reentry: import('@sampledge/contracts').Reentry;
+  reentryDays: number;
+  exitOnReply: boolean;
+  fallback: string;
+  utmCampaign: string;
+  status: import('@sampledge/contracts').WorkflowStatus;
+  /** Round-robin position for "Assign an owner" steps, per step id. */
+  turns?: Record<string, number>;
+  /** Last pass of the hourly "goes quiet" check. */
+  scannedAt?: Date | null;
+  createdBy: string;
+  activatedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MarketingEnrollmentDoc extends TenantOwned {
+  workflowId: string;
+  contactId: string;
+  status: import('@sampledge/contracts').EnrollmentStatus;
+  /** The next step to run (null = finished). */
+  stepId: string | null;
+  nextAt: Date | null;
+  leaseUntil: Date | null;
+  reason: string;
+  note: string | null;
+  startedAt: Date;
+  endedAt: Date | null;
+  updatedAt: Date;
+}
+
+export interface MarketingWorkflowLogDoc extends TenantOwned {
+  workflowId: string;
+  enrollmentId: string;
+  contactId: string;
+  stepId: string | null;
+  stepType: import('@sampledge/contracts').StepType | null;
+  outcome: import('@sampledge/contracts').LogOutcome;
+  detail: string;
   at: Date;
 }
 
@@ -2120,6 +2176,9 @@ export interface TenantCollections {
   marketing_sends: MarketingSendDoc;
   marketing_suppressions: MarketingSuppressionDoc;
   marketing_settings: MarketingSettingsDoc;
+  marketing_workflows: MarketingWorkflowDoc;
+  marketing_enrollments: MarketingEnrollmentDoc;
+  marketing_workflow_logs: MarketingWorkflowLogDoc;
   avatar_studios: AvatarStudioDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;

@@ -186,6 +186,8 @@ export class TenantDb {
       broadcasts: this.db.collection<TenantCollections['broadcasts']>('broadcasts'),
       sends: this.db.collection<TenantCollections['marketing_sends']>('marketing_sends'),
       settings: this.db.collection<TenantCollections['marketing_settings']>('marketing_settings'),
+      workflows: this.db.collection<TenantCollections['marketing_workflows']>('marketing_workflows'),
+      enrollments: this.db.collection<TenantCollections['marketing_enrollments']>('marketing_enrollments'),
     };
   }
 
@@ -401,6 +403,9 @@ export class TenantDb {
       marketing_sends: c('marketing_sends'),
       marketing_suppressions: c('marketing_suppressions'),
       marketing_settings: c('marketing_settings'),
+      marketing_workflows: c('marketing_workflows'),
+      marketing_enrollments: c('marketing_enrollments'),
+      marketing_workflow_logs: c('marketing_workflow_logs'),
       avatar_studios: c('avatar_studios'),
     };
   }

@@ -58,6 +58,7 @@ import { AuditService } from '../../audit/audit.service.js';
 import { RealtimePublisher } from '../../realtime/realtime.publisher.js';
 import { IntegrationSettingsService } from '../../integration-settings/integration-settings.service.js';
 import { BusinessAccessService } from '../business-access.service.js';
+import { AutomationBus } from './automation.bus.js';
 import {
   WHATSAPP_PROVIDER,
   WA_TEMPLATE_STATUS,
@@ -102,6 +103,7 @@ export class MarketingService {
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
     private readonly settingsStore: IntegrationSettingsService,
+    private readonly bus: AutomationBus,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -397,7 +399,7 @@ export class MarketingService {
     return this.audience(ctx, id);
   }
 
-  private async addToList(tenantId: string, audienceId: string, contactIds: string[]) {
+  async addToList(tenantId: string, audienceId: string, contactIds: string[]) {
     const now = new Date();
     for (let i = 0; i < contactIds.length; i += BATCH) {
       const docs = contactIds.slice(i, i + BATCH).map((contactId) => ({ audienceId, contactId, addedAt: now }));
@@ -497,6 +499,7 @@ export class MarketingService {
         });
         ids.push(doc._id);
         result.created++;
+        this.bus.emit({ tenantId: ctx.tenantId, type: 'contact_added', contactId: doc._id, source: 'import' });
       }
     }
     if (input.optIn.length && ids.length)
@@ -541,6 +544,7 @@ export class MarketingService {
     const now = new Date();
     for (const c of contacts) {
       if (c.consent?.[ch] === 'opted_out') continue;
+      this.bus.emit({ tenantId, type: 'unsubscribed', contactId: c._id, channel: ch });
       await t.crm_contacts.updateOne({ _id: c._id }, { $set: { [`consent.${ch}`]: 'opted_out', consentAt: now, updatedAt: now } });
       await t.crm_activities.insertOne({
         kind: 'note', text: `Opted out of ${CHANNEL_GUIDES[ch].label} messages (${reason.replace('_', ' ')})`,

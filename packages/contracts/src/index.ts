@@ -30,6 +30,7 @@ export * from './connector-catalog.js';
 export * from './client-inbox.js';
 export * from './business.js';
 export * from './marketing.js';
+export * from './automation.js';
 export * from './recurrence.js';
 export * from './ai.js';
 export * from './minutes.js';

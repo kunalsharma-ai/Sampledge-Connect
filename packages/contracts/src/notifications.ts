@@ -96,6 +96,9 @@ export const NOTIFICATION_KINDS = [
   'streak_recovered',
   'reward_unlocked',
   'level_up',
+  // Business → Automation (docs/automation.md): a workflow's "Notify the team" step.
+  // `crmContactId` is the contact it is about; `messageId` is a fresh id.
+  'business_alert',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -123,6 +126,7 @@ export const NotificationSchema = z.object({
   approvalId: ServerIdSchema.nullable().optional(),
   /** Call note follow-up reminders: the call record to open (Calls → Recordings & transcripts). */
   callRecordId: ServerIdSchema.nullable().optional(),
+  crmContactId: ServerIdSchema.nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
   /** Why it is done, shown as a chip (a game invite: Accepted, Declined, Game over). */

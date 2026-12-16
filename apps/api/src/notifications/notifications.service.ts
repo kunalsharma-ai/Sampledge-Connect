@@ -60,6 +60,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.taskId ? { taskId: n.taskId } : {}),
   ...(n.approvalId ? { approvalId: n.approvalId } : {}),
   ...(n.callRecordId ? { callRecordId: n.callRecordId } : {}),
+  ...(n.crmContactId ? { crmContactId: n.crmContactId } : {}),
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
@@ -881,6 +882,41 @@ export class NotificationsService {
       actorId: input.userId,
       callRecordId: input.recordId,
     }).catch((e) => this.log.warn(`call note push failed: ${String(e)}`));
+  }
+
+  /**
+   * Business → Automation "Notify the team" step (docs/automation.md): in-app notification that
+   * opens the CRM contact, live event and push. `actorId` is the person who made the workflow.
+   */
+  async notifyBusiness(
+    tenantId: string,
+    input: { userIds: string[]; actorId: string; contactId: string; title: string; preview: string },
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const preview = input.preview.replace(/\s+/g, ' ').trim().slice(0, NOTIFICATION_PREVIEW_LENGTH);
+    const now = new Date();
+    for (const userId of [...new Set(input.userIds)]) {
+      const d = await t.notifications.insertOne({
+        userId,
+        kind: 'business_alert',
+        conversationId: null,
+        messageId: newId(),
+        actorId: input.actorId,
+        crmContactId: input.contactId,
+        preview,
+        createdAt: now,
+        readAt: null,
+      });
+      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      void this.pushToUsers(tenantId, [userId], input.title, preview, {
+        type: 'business',
+        kind: 'business_alert',
+        notificationId: d._id,
+        messageId: d.messageId,
+        actorId: input.actorId,
+        crmContactId: input.contactId,
+      }).catch((e) => this.log.warn(`business push failed: ${String(e)}`));
+    }
   }
 
   /**
