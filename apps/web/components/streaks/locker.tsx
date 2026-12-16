@@ -169,9 +169,11 @@ export function LockerTab({ initials = 'Me' }: { initials?: string }) {
                     <div className={cn(!it.unlocked && 'grayscale')}>
                       <Preview it={it} initials={initials} />
                     </div>
-                    <p className="text-label font-semibold text-text">
-                      {it.emoji} {it.title}
-                    </p>
+                    {kind !== 'flair' ? (
+                      <p className="text-label font-semibold text-text">
+                        {it.emoji} {it.title}
+                      </p>
+                    ) : null}
                     {it.unlocked ? (
                       <Button
                         size="sm"

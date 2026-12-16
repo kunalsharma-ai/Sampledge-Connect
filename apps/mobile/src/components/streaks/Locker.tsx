@@ -174,10 +174,12 @@ export function LockerTab() {
                     ]}
                   >
                     <Preview it={it} />
-                    <Text variant="label" style={{ textAlign: 'center' }}>
-                      {it.unlocked ? '' : '🔒 '}
-                      {it.title}
-                    </Text>
+                    {kind !== 'flair' || !it.unlocked ? (
+                      <Text variant="label" style={{ textAlign: 'center' }}>
+                        {it.unlocked ? '' : '🔒 '}
+                        {kind === 'flair' ? '' : it.title}
+                      </Text>
+                    ) : null}
                     {it.unlocked ? (
                       <Pressable
                         accessibilityRole="button"
