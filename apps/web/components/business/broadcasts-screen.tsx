@@ -91,6 +91,17 @@ const when = (iso: string | null) =>
     ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
     : '—';
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+const SEND_LABELS: Record<BroadcastRecipient['status'], string> = {
+  queued: 'Waiting',
+  sending: 'Sending',
+  sent: 'Sent',
+  delivered: 'Delivered',
+  read: 'Read',
+  failed: 'Failed',
+  skipped: 'Skipped',
+  paused: 'Paused',
+  cancelled: 'Cancelled',
+};
 const SAMPLE: Record<string, string> = Object.fromEntries(MESSAGE_VARIABLES.map((v) => [v.key, v.example]));
 
 /**
@@ -277,8 +288,8 @@ function Overview({
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
           <Stat label="Broadcasts" value={l.broadcasts} />
           <Stat label="Sent" value={l.sent} />
-          <Stat label="Delivered" value={l.delivered} hint={pct(l.delivered, l.sent)} />
-          <Stat label="Read / opened" value={l.read} hint={pct(l.read, l.sent)} />
+          <Stat label="Delivered" value={l.delivered} hint={l.delivered ? pct(l.delivered, l.sent) : 'WhatsApp receipts'} />
+          <Stat label="Read / opened" value={l.read} hint={l.read ? pct(l.read, l.sent) : 'WhatsApp, or email opens if on'} />
           <Stat label="Clicked" value={l.clicked} hint={pct(l.clicked, l.sent)} />
           <Stat label="Replied" value={l.replied} />
           <Stat label="Unsubscribed" value={l.unsubscribed} hint={l.failed ? `${l.failed} failed` : undefined} />
@@ -334,7 +345,7 @@ function Overview({
           />
         )}
         <p className="mt-3 text-meta text-text-subtle">
-          {data.suppressed} address{data.suppressed === 1 ? '' : 'es'} on your opt-out list never get marketing.
+          {data.suppressed === 1 ? '1 address on your opt-out list never gets' : `${data.suppressed} addresses on your opt-out list never get`} marketing.
         </p>
       </section>
     </div>
@@ -486,7 +497,7 @@ function Composer({
       <DialogContent
         title={initial ? 'Edit broadcast' : 'New broadcast'}
         description="Saved as a draft. You check who it reaches before it goes out."
-        className="max-w-2xl"
+        className="w-[min(720px,calc(100vw-2rem))]"
       >
         <div className="grid max-h-[70vh] gap-4 overflow-y-auto pe-1" data-testid="broadcast-composer">
           <Field label="Name" htmlFor="bc-name">
@@ -678,7 +689,7 @@ function BroadcastDetail({
   const st = b?.stats;
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent title={b?.name ?? 'Broadcast'} className="max-w-3xl">
+      <DialogContent title={b?.name ?? 'Broadcast'} className="w-[min(980px,calc(100vw-2rem))]">
         {!b || !st ? (
           <Loading data={b} error={error} label="Loading" />
         ) : (
@@ -723,11 +734,17 @@ function BroadcastDetail({
             {st.recipients ? (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                 <Stat label="Sent" value={st.sent} hint={st.queued ? `${st.queued} waiting` : undefined} />
-                <Stat label="Delivered" value={st.delivered} hint={pct(st.delivered, st.sent)} />
-                <Stat label="Read" value={st.read} hint={pct(st.read, st.sent)} />
+                {b.content.some((c) => c.channel === 'whatsapp') ? (
+                  <>
+                    <Stat label="Delivered" value={st.delivered} hint={pct(st.delivered, st.sent)} />
+                    <Stat label="Read" value={st.read} hint={pct(st.read, st.sent)} />
+                  </>
+                ) : null}
                 <Stat label="Clicked" value={st.clicked} hint={pct(st.clicked, st.sent)} />
                 <Stat label="Replied" value={st.replied} />
-                <Stat label="Opted out" value={st.unsubscribed} hint={`${st.failed} failed · ${st.skipped} skipped`} />
+                <Stat label="Opted out" value={st.unsubscribed} />
+                <Stat label="Failed" value={st.failed} />
+                <Stat label="Skipped" value={st.skipped} />
               </div>
             ) : null}
             <div className="flex flex-wrap gap-2">
@@ -832,7 +849,7 @@ function BroadcastDetail({
                           </td>
                           <td className="p-2">{CHANNEL_GUIDES[r.channel].label}</td>
                           <td className="p-2">
-                            {r.status === 'skipped' && r.skipReason ? SKIP_LABELS[r.skipReason] : r.status}
+                            {r.status === 'skipped' && r.skipReason ? SKIP_LABELS[r.skipReason] : SEND_LABELS[r.status]}
                             {r.error ? <div className="max-w-[16rem] text-danger">{r.error}</div> : null}
                           </td>
                           <td className="p-2">{when(r.sentAt)}</td>
@@ -992,7 +1009,7 @@ function AudienceDialog({ api, kind, onClose, onDone }: { api: BroadcastsApi; ki
   };
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent title={kind === 'list' ? 'New list' : 'New segment'} className="max-w-xl">
+      <DialogContent title={kind === 'list' ? 'New list' : 'New segment'} className="w-[min(620px,calc(100vw-2rem))]">
         <div className="grid gap-3">
           <Field label="Name" htmlFor="a-name">
             <Input id="a-name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -1037,7 +1054,7 @@ function ImportDialog({ api, lists, onClose }: { api: BroadcastsApi; lists: Mark
   };
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent title="Import contacts (CSV)" description="Columns: name, email, phone (+country), title, company, city, country, timezone, tags. Other columns become custom fields. Up to 20,000 rows." className="max-w-xl">
+      <DialogContent title="Import contacts (CSV)" description="Columns: name, email, phone (+country), title, company, city, country, timezone, tags. Other columns become custom fields. Up to 20,000 rows." className="w-[min(620px,calc(100vw-2rem))]">
         {result ? (
           <div className="grid gap-2" data-testid="import-result">
             <p className="text-label text-text">
@@ -1152,7 +1169,7 @@ function AudienceDetail({
   const a = data?.audience;
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent title={a?.name ?? 'Audience'} className="max-w-2xl">
+      <DialogContent title={a?.name ?? 'Audience'} className="w-[min(720px,calc(100vw-2rem))]">
         {!data || !a ? (
           <Loading data={data} error={error} label="Loading" />
         ) : (
@@ -1354,7 +1371,7 @@ function TemplateDialog({
   const buttons = d.buttons ?? [];
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent title={`${initial ? 'Edit' : 'New'} ${CHANNEL_GUIDES[channel].label} template`} className="max-w-4xl">
+      <DialogContent title={`${initial ? 'Edit' : 'New'} ${CHANNEL_GUIDES[channel].label} template`} className="w-[min(980px,calc(100vw-2rem))]">
         <div className="grid max-h-[72vh] gap-5 overflow-y-auto pe-1 md:grid-cols-[1fr_300px]">
           <div className="grid content-start gap-3">
             <div className="grid gap-3 sm:grid-cols-3">

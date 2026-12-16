@@ -96,7 +96,10 @@ export default function BroadcastScreen() {
         {s.recipients ? (
           <Card title="Results">
             <Text>
-              {s.sent} sent · {s.delivered} delivered{pct(s.delivered, s.sent)} · {s.read} read{pct(s.read, s.sent)}
+              {s.sent} sent
+              {x.content.some((c) => c.channel === 'whatsapp')
+                ? ` · ${s.delivered} delivered${pct(s.delivered, s.sent)} · ${s.read} read${pct(s.read, s.sent)}`
+                : ''}
             </Text>
             <Text>
               {s.clicked} clicked · {s.replied} replied · {s.unsubscribed} opted out
@@ -162,7 +165,9 @@ export default function BroadcastScreen() {
                 <Text variant="label">{r.contactName}</Text>
                 <Text variant="meta" tone="muted">
                   {CHANNEL_GUIDES[r.channel].label} {r.to} ·{' '}
-                  {r.status === 'skipped' && r.skipReason ? SKIP_LABELS[r.skipReason] : r.status}
+                  {r.status === 'skipped' && r.skipReason
+                    ? SKIP_LABELS[r.skipReason]
+                    : r.status.charAt(0).toUpperCase() + r.status.slice(1)}
                   {r.clickedAt ? ' · clicked' : ''}
                   {r.repliedAt ? ' · replied' : ''}
                 </Text>
