@@ -37,6 +37,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/message-editing', methods: ['GET'] },
   { prefix: '/v1/greetings/policy', methods: ['GET'] },
   { prefix: '/v1/support/queries' },
+  // Avatar Studio works in both accounts (docs/avatar-studio.md).
+  { prefix: '/v1/avatar-studio' },
 ];
 
 export function networkAllows(method: string, path: string): boolean {

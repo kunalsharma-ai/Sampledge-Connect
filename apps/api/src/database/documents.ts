@@ -1740,6 +1740,31 @@ export interface ActivityDayDoc extends TenantOwned {
   xp: number;
   counts: Record<string, number>;
 }
+/**
+ * Avatar Studio (docs/avatar-studio.md): one small document per person holding the avatar
+ * recipe, saved looks (max 20) and the last 30 versions, so a studio opens with one read.
+ */
+export interface AvatarStudioDoc extends TenantOwned {
+  userId: string;
+  avatar: import('@sampledge/contracts').AvatarSpec | null;
+  usedAsPhoto: boolean;
+  looks: {
+    id: string;
+    name: string;
+    spec: import('@sampledge/contracts').AvatarSpec;
+    createdAt: Date;
+    updatedAt: Date;
+  }[];
+  /** Newest first. */
+  versions: {
+    id: string;
+    spec: import('@sampledge/contracts').AvatarSpec;
+    note: string | null;
+    createdAt: Date;
+  }[];
+  privacy: Partial<import('@sampledge/contracts').AvatarPrivacy>;
+  updatedAt: Date;
+}
 /** A friend streak: both people of a 1:1 chat messaged each other on the same day. */
 export interface FriendStreakDoc extends TenantOwned {
   conversationId: string;
@@ -1792,6 +1817,7 @@ export interface TenantCollections {
   reward_profiles: RewardProfileDoc;
   activity_days: ActivityDayDoc;
   friend_streaks: FriendStreakDoc;
+  avatar_studios: AvatarStudioDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;
   meetings: MeetingDoc;

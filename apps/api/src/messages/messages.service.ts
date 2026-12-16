@@ -136,6 +136,8 @@ export class MessagesService {
         throw new AppError('VALIDATION_FAILED', 'A greeting card can’t also be a forward');
       await this.greetings.assertAllowed(ctx.tenantId, req.greeting);
     }
+    if (req.avatarSticker && (req.forwardOf || req.greeting))
+      throw new AppError('VALIDATION_FAILED', 'An avatar sticker can’t also be a forward or a card');
     const forward = req.forwardOf
       ? await this.prepareForward(ctx, req.forwardOf, req.conversationId, ordered.length)
       : null;
@@ -173,6 +175,7 @@ export class MessagesService {
             ...(req.composedAt ? { composedAt: req.composedAt } : {}),
             ...(forward ? { forwarded: forward.snapshot } : {}),
             ...(req.greeting ? { greeting: req.greeting } : {}),
+            ...(req.avatarSticker ? { avatarSticker: req.avatarSticker } : {}),
             ...expiresMeta(conversation.disappearingSeconds),
           },
         });

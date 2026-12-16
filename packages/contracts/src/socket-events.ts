@@ -127,6 +127,8 @@ export interface ServerToClientEvents {
   'games:changed': (e: { scope: 'me' | 'settings' }) => void;
   /** Streaks, XP or badges changed (docs/streaks.md): refetch. `friends` = a friend streak. */
   'streaks:changed': (e: { scope: 'me' | 'friends' }) => void;
+  /** Your avatar, saved looks, history or avatar privacy changed (docs/avatar-studio.md). */
+  'avatar:changed': (e: { scope: 'me' }) => void;
   /** Social publishing: your connected accounts or a publishing job changed; refetch. */
   'social:changed': (e: import('./social-publishing.js').SocialChangedEvent) => void;
   /** Platform operators: SampConnect Network reports or suspensions changed; refetch. */

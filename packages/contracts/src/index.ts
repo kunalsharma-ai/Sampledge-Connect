@@ -101,3 +101,5 @@ export * from './integration-hub.js';
 export * from './storage.js';
 export * from './social-publishing.js';
 export * from './streaks.js';
+export * from './avatar.js';
+export * from './avatar-art.js';
