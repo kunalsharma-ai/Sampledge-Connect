@@ -5,7 +5,7 @@ import {
   Room,
   RoomEvent,
   Track,
-  VideoPresets,
+  DisconnectReason,
   type Participant,
 } from 'livekit-client';
 import {
@@ -26,11 +26,17 @@ import {
   CallMedia,
   CallRingingEvent,
   CallsConfig,
+  CALL_REJOIN_ATTEMPTS,
+  CALL_REJOIN_DELAY_MS,
+  callShouldEnd,
+  isOneToOneCall,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest, postCaptionClip } from './api';
+import { API_URL } from './config';
 import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
 import { deviceOptions } from './call-devices';
+import { hdRoomOptions } from './call-quality';
 import { CallSoundsProvider } from './call-sounds';
 import { playDtmf, startLocalRecording, type LocalRecorder } from './call-extras';
 
@@ -175,9 +181,14 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   currentRef.current = current;
   const online = state.connectivity === 'online';
 
+  /** Last access token used, for the "I left" request sent while the tab closes. */
+  const tokenRef = React.useRef<string | null>(null);
   const req = React.useCallback(
-    async <T,>(method: string, path: string, body?: unknown) =>
-      apiRequest<T>(method, path, { token: await getAccessToken(), body }),
+    async <T,>(method: string, path: string, body?: unknown) => {
+      const token = await getAccessToken();
+      tokenRef.current = token;
+      return apiRequest<T>(method, path, { token, body });
+    },
     [getAccessToken],
   );
 
@@ -265,11 +276,19 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       setJitsi(null);
       await currentRef.current?.room.disconnect().catch(() => undefined);
       const dev = deviceOptions();
+      // HD: the saved quality (Auto/Full HD/HD/Data saver), simulcast layers so each viewer
+      // gets the best size their screen and connection can take, Retina-sharp tiles.
+      const hd = hdRoomOptions();
       const room = new Room({
-        adaptiveStream: true,
-        dynacast: true,
-        videoCaptureDefaults: { resolution: VideoPresets.h720.resolution, ...dev.video },
-        publishDefaults: { simulcast: true },
+        adaptiveStream: hd.adaptiveStream,
+        dynacast: hd.dynacast,
+        videoCaptureDefaults: { ...hd.capture, ...dev.video },
+        publishDefaults: hd.publishDefaults,
+        // Ride out network changes (Wi-Fi to mobile data) for longer before giving up.
+        reconnectPolicy: {
+          nextRetryDelayInMs: (ctx) =>
+            ctx.retryCount > 12 ? null : Math.min(5000, 300 * 2 ** ctx.retryCount),
+        },
         ...(dev.audioOutput ? { audioOutput: dev.audioOutput } : {}),
         audioCaptureDefaults: {
           ...dev.audio,
@@ -313,12 +332,39 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         else if (s === ConnectionState.Reconnecting || s === ConnectionState.SignalReconnecting)
           bump({ phase: 'reconnecting' });
       });
-      room.on(RoomEvent.Disconnected, () => {
-        if (currentRef.current?.room === room) {
-          localRecRef.current?.stop();
-          currentRef.current = null;
-          setCurrent(null);
+      room.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
+        if (currentRef.current?.room !== room) return;
+        // The network dropped for longer than the media server waits: rejoin the same call
+        // (it keeps going for everyone else) instead of silently closing the screen.
+        const lost =
+          reason === undefined ||
+          reason === DisconnectReason.UNKNOWN_REASON ||
+          reason === DisconnectReason.SIGNAL_CLOSE ||
+          reason === DisconnectReason.CONNECTION_TIMEOUT ||
+          reason === DisconnectReason.MEDIA_FAILURE;
+        if (lost && rejoinRef.current) {
+          bump({ phase: 'reconnecting' });
+          void rejoinRef.current(res.call.callId, room);
+          return;
         }
+        localRecRef.current?.stop();
+        currentRef.current = null;
+        setCurrent(null);
+      });
+      // One-to-one call: the other person hung up. Close this side at once (the server ends
+      // the call too; this just doesn't wait for its event).
+      room.on(RoomEvent.ParticipantDisconnected, (p, reason?: DisconnectReason) => {
+        const c = currentRef.current;
+        if (c?.room !== room || room.remoteParticipants.size > 0) return;
+        if (!isOneToOneCall(c.call)) return;
+        if (reason !== DisconnectReason.CLIENT_INITIATED) return; // dropped: they may come back
+        const after = {
+          ...c.call,
+          participants: c.call.participants.map((x) =>
+            x.userId === p.identity ? { ...x, state: 'left' as const } : x,
+          ),
+        };
+        if (callShouldEnd(after)) void leaveRef.current?.();
       });
       // Reactions and keypad presses from the others.
       room.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
@@ -412,6 +458,35 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     }
   }, [disconnectRoom, req, upsertLive]);
 
+  const leaveRef = React.useRef<(() => Promise<void>) | null>(null);
+  leaveRef.current = leave;
+
+  /**
+   * Rejoins a call after the connection dropped for good (laptop slept, Wi-Fi changed). Tries
+   * a few times; if the call ended meanwhile, or every try fails, the call screen closes.
+   */
+  const rejoinRef = React.useRef<((callId: string, old: Room) => Promise<void>) | null>(null);
+  rejoinRef.current = async (callId: string, old: Room) => {
+    const video = old.localParticipant.isCameraEnabled;
+    for (let i = 0; i < CALL_REJOIN_ATTEMPTS; i++) {
+      await new Promise((r) => setTimeout(r, CALL_REJOIN_DELAY_MS * (i + 1)));
+      if (currentRef.current?.room !== old) return; // left or switched calls meanwhile
+      try {
+        const res = await req<CallJoinResponse>('POST', `/v1/calls/${callId}/join`);
+        if (currentRef.current?.room !== old) return;
+        await connectTo(res, video);
+        return;
+      } catch (e) {
+        if (e instanceof ApiFailure && e.status === 409) break; // the call ended
+      }
+    }
+    if (currentRef.current?.room === old) {
+      currentRef.current = null;
+      setCurrent(null);
+      setError('The connection was lost and the call could not be rejoined.');
+    }
+  };
+
   const endForAll = React.useCallback(async () => {
     const c = currentRef.current ?? jitsiRef.current;
     await disconnectRoom();
@@ -495,9 +570,25 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   // Leaving the page leaves the call, so the others see it right away.
   React.useEffect(() => {
     const onUnload = () => {
-      const c = currentRef.current;
+      const c = currentRef.current ?? jitsiRef.current;
       if (!c) return;
-      void c.room.disconnect();
+      if (currentRef.current) void currentRef.current.room.disconnect();
+      // Tell the server right away (keepalive survives the tab closing), so a one-to-one call
+      // ends for the other person now instead of when the media server notices.
+      const token = tokenRef.current;
+      try {
+        void fetch(`${API_URL}/v1/calls/${c.call.callId}/leave`, {
+          method: 'POST',
+          keepalive: true,
+          headers: {
+            'content-type': 'application/json',
+            ...(token ? { authorization: `Bearer ${token}` } : {}),
+          },
+          body: '{}',
+        });
+      } catch {
+        /* the media server's webhook or the sweeper closes it */
+      }
     };
     window.addEventListener('pagehide', onUnload);
     return () => window.removeEventListener('pagehide', onUnload);

@@ -6,12 +6,19 @@ import {
   CallReactionPacketSchema,
   encodeCallPacket,
   explainCallConnectFailure,
+  isOneToOneCall,
   readCallPacket,
+  CALL_REJOIN_ATTEMPTS,
+  CALL_REJOIN_DELAY_MS,
+  type Call,
+  type CallVideoQuality,
   type CallJoin,
   type CallMedia,
 } from '@sampledge/contracts';
 import {
+  ConnectionQuality,
   ConnectionState,
+  DisconnectReason,
   LocalVideoTrack,
   Room,
   RoomEvent,
@@ -30,6 +37,7 @@ import {
   startCallAudio,
   stopCallAudio,
 } from './mediaSetup';
+import { loadVideoQuality, saveVideoQuality, videoQualityOptions } from './videoQuality';
 
 export interface CallTile {
   /** The member's userId (the SFU identity). */
@@ -44,6 +52,10 @@ export interface CallTile {
   onHold: boolean;
   /** The camera track to render, when on. */
   video: { participant: Participant; publication: TrackPublication } | null;
+  /** Their link is struggling (shown as "Weak connection" on the tile). */
+  weak: boolean;
+  /** Height of the video arriving (720 = HD, 1080 = Full HD), when known. */
+  videoHeight: number | null;
 }
 
 /** A reaction or keypad press someone sent, shown for a few seconds. */
@@ -64,7 +76,13 @@ export type MediaStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconn
 export function useCallMedia(
   join: CallJoin | null,
   media: CallMedia,
-  opts: { onTokenExpired?: () => Promise<CallJoin | null> } = {},
+  opts: {
+    onTokenExpired?: () => Promise<CallJoin | null>;
+    /** The call record, to tell a one-to-one call (it ends when the other person hangs up). */
+    call?: Call | null;
+    /** The other person hung up a one-to-one call: close it here at once. */
+    onPeerHungUp?: () => void;
+  } = {},
 ) {
   const roomRef = useRef<Room | null>(null);
   /** The room, for features that listen to it (captions). */
@@ -74,6 +92,8 @@ export function useCallMedia(
   const [error, setError] = useState<string | null>(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(media === 'video');
+  const camOnRef = useRef(camOn);
+  camOnRef.current = camOn;
   const [handUp, setHandUp] = useState(false);
   const [onHold, setOnHold] = useState(false);
   const micBeforeHold = useRef(true);
@@ -97,11 +117,25 @@ export function useCallMedia(
   const [output, setOutput] = useState<string | null>(null);
   const onTokenExpired = useRef(opts.onTokenExpired);
   onTokenExpired.current = opts.onTokenExpired;
+  const callRef = useRef(opts.call ?? null);
+  callRef.current = opts.call ?? null;
+  const onPeerHungUp = useRef(opts.onPeerHungUp);
+  onPeerHungUp.current = opts.onPeerHungUp;
+  const [quality, setQualityState] = useState<CallVideoQuality>('auto');
+  const qualityRef = useRef<CallVideoQuality>('auto');
 
   useEffect(() => {
     if (!join) return;
     setupCallMedia();
-    const room = new Room({ adaptiveStream: true, dynacast: true });
+    // HD: saved quality (Auto HD by default) with simulcast layers, so each person gets the
+    // sharpest picture their screen and connection can take.
+    const hd = videoQualityOptions(qualityRef.current);
+    const room = new Room({
+      adaptiveStream: { pixelDensity: 'screen' },
+      dynacast: true,
+      videoCaptureDefaults: hd.capture,
+      publishDefaults: hd.publish,
+    });
     roomRef.current = room;
     setRoom(room);
     let cancelled = false;
@@ -122,6 +156,10 @@ export function useCallMedia(
             handUp: !!p.attributes?.hand,
             onHold: !!p.attributes?.[CALL_ATTR_HOLD],
             video: camLive ? { participant: p, publication: cam } : null,
+            weak:
+              p.connectionQuality === ConnectionQuality.Poor ||
+              p.connectionQuality === ConnectionQuality.Lost,
+            videoHeight: camLive ? (cam.dimensions?.height ?? null) : null,
           };
         }),
       );
@@ -149,8 +187,56 @@ export function useCallMedia(
       RoomEvent.LocalTrackUnpublished,
       RoomEvent.ActiveSpeakersChanged,
       RoomEvent.ParticipantAttributesChanged,
+      RoomEvent.ConnectionQualityChanged,
+      RoomEvent.TrackStreamStateChanged,
     ])
       room.on(e, snapshot);
+    // One-to-one call: the other person hung up. Close this side at once.
+    room.on(RoomEvent.ParticipantDisconnected, (_p, reason?: DisconnectReason) => {
+      const call = callRef.current;
+      if (room.remoteParticipants.size > 0 || !call || !isOneToOneCall(call)) return;
+      if (reason === DisconnectReason.CLIENT_INITIATED) onPeerHungUp.current?.();
+    });
+    // The network dropped for longer than the media server waits (lift, tunnel, Wi-Fi to
+    // mobile data): rejoin the same call a few times before giving up.
+    let rejoining = false;
+    room.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
+      if (cancelled || rejoining) return;
+      const lost =
+        reason === undefined ||
+        reason === DisconnectReason.UNKNOWN_REASON ||
+        reason === DisconnectReason.SIGNAL_CLOSE ||
+        reason === DisconnectReason.CONNECTION_TIMEOUT ||
+        reason === DisconnectReason.MEDIA_FAILURE;
+      if (!lost) return;
+      rejoining = true;
+      setStatus('reconnecting');
+      void (async () => {
+        const camWasOn = camOnRef.current;
+        for (let i = 0; i < CALL_REJOIN_ATTEMPTS && !cancelled; i++) {
+          await new Promise((r) => setTimeout(r, CALL_REJOIN_DELAY_MS * (i + 1)));
+          if (cancelled) return;
+          const fresh = await onTokenExpired.current?.().catch(() => null);
+          if (!fresh) continue;
+          try {
+            await room.connect(fresh.url, fresh.token);
+            await room.localParticipant.setMicrophoneEnabled(true).catch(() => setMicOn(false));
+            if (camWasOn)
+              await room.localParticipant.setCameraEnabled(true).catch(() => setCamOn(false));
+            rejoining = false;
+            snapshot();
+            return;
+          } catch {
+            // try again
+          }
+        }
+        rejoining = false;
+        if (!cancelled) {
+          setStatus('failed');
+          setError('The connection was lost and the call could not be rejoined.');
+        }
+      })();
+    });
     room.on(RoomEvent.ConnectionStateChanged, onState);
     room.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
       if (!participant) return;
@@ -240,6 +326,40 @@ export function useCallMedia(
       () => setError('Camera is not available'),
     );
   }, [camOn]);
+
+  useEffect(() => {
+    void loadVideoQuality().then((q) => {
+      qualityRef.current = q;
+      setQualityState(q);
+    });
+  }, []);
+
+  /** Changes my video quality now (the camera is sent again at the new size) and saves it. */
+  const setQuality = useCallback(
+    async (q: CallVideoQuality) => {
+      qualityRef.current = q;
+      setQualityState(q);
+      await saveVideoQuality(q);
+      const room = roomRef.current;
+      if (!room) return;
+      const { capture, publish } = videoQualityOptions(q);
+      room.options.videoCaptureDefaults = { ...room.options.videoCaptureDefaults, ...capture };
+      room.options.publishDefaults = { ...room.options.publishDefaults, ...publish };
+      if (!room.localParticipant.isCameraEnabled) return;
+      const pub = room.localParticipant.getTrackPublication(Track.Source.Camera);
+      try {
+        if (pub?.track) await room.localParticipant.unpublishTrack(pub.track, true);
+        await room.localParticipant.setCameraEnabled(
+          true,
+          { ...capture, facingMode: facing },
+          publish,
+        );
+      } catch {
+        setError('Could not change video quality');
+      }
+    },
+    [facing],
+  );
 
   /** Front to back camera and back, without leaving the call. */
   const flipCamera = useCallback(async () => {
@@ -352,5 +472,7 @@ export function useCallMedia(
     refreshOutputs,
     chooseOutput,
     showRoutePicker,
+    quality,
+    setQuality,
   };
 }

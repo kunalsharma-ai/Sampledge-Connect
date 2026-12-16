@@ -38,6 +38,7 @@ import { CallDeviceSettings } from '@/components/workspace/call-devices';
 import { CaptionsButton, CaptionsOverlay } from '@/components/workspace/call-captions';
 import { useLiveCaptions } from '@/lib/captions';
 import { useGuestCallBackground } from '@/lib/call-backgrounds';
+import { hdRoomOptions } from '@/lib/call-quality';
 import { deviceOptions } from '@/lib/call-devices';
 import { ApiFailure, apiRequest, postCaptionClip } from '@/lib/api';
 import { API_URL } from '@/lib/config';
@@ -202,10 +203,12 @@ export function GuestJoin({ token }: { token: string }) {
       return;
     }
     const dev = deviceOptions();
+    const hd = hdRoomOptions();
     const room = new Room({
-      adaptiveStream: true,
-      dynacast: true,
-      videoCaptureDefaults: { resolution: VideoPresets.h720.resolution, ...dev.video },
+      adaptiveStream: hd.adaptiveStream,
+      dynacast: hd.dynacast,
+      publishDefaults: hd.publishDefaults,
+      videoCaptureDefaults: { ...hd.capture, ...dev.video },
       audioCaptureDefaults: { ...dev.audio, echoCancellation: true, noiseSuppression: true },
       ...(dev.audioOutput ? { audioOutput: dev.audioOutput } : {}),
     });

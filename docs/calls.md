@@ -327,3 +327,67 @@ live call.
 The phone app has the same voice screen and controls (mute, speaker, keypad, hold, add, react,
 record on the server, switch to video, chat). Recording on the phone itself is not available;
 use server recording.
+
+## Call quality and hanging up
+
+### Hanging up a one-to-one call ends it for both people
+
+A call between two people (a direct chat, or any call with only two participants and no
+guests) ends for both the moment either person hangs up, like a phone call. Before, the call
+only ended when nobody was left, so the other person stayed in an empty call.
+
+- Server rule: `callShouldEnd()` in `packages/contracts/src/call-quality.ts`, used by
+  `CallsService.maybeFinish()` on every leave, decline, LiveKit `participant_left` webhook and
+  sweep. Both engines (LiveKit and Jitsi) go through it. The ended call is sent to everyone as
+  `call:ended`, which closes the call screen on every device.
+- The apps don't wait for that event: when the other person of a one-to-one LiveKit call hangs
+  up (`DisconnectReason.CLIENT_INITIATED`), the web and phone app close their side at once.
+- Closing the browser tab sends "I left" with `fetch(..., { keepalive: true })`, so the other
+  person's call ends straight away instead of after the media server notices (about 20 s).
+- A dropped phone (no goodbye) ends a one-to-one call once the media server or the sweeper
+  sees it gone.
+- Group calls and meetings stay open while two or more people are in them. "Add people" turns a
+  one-to-one call into a group call. "End for all" still ends any call for everyone.
+
+### HD video
+
+Every camera sends HD by default, and each viewer gets the best size their screen and
+connection can take:
+
+| Quality (per device) | Camera       | Max bitrate | Smaller copies sent |
+| -------------------- | ------------ | ----------- | ------------------- |
+| Auto (HD), default   | 720p 30 fps  | 2.5 Mbps    | 180p, 360p          |
+| Full HD (1080p)      | 1080p 30 fps | 4.5 Mbps    | 360p, 720p          |
+| HD (720p)            | 720p 30 fps  | 2.5 Mbps    | 360p                |
+| Data saver (360p)    | 360p 24 fps  | 0.6 Mbps    | 180p                |
+
+Screen sharing sends up to 1080p at 15 fps (3 Mbps) so text stays readable. Incoming video is
+sized in real screen pixels (`adaptiveStream.pixelDensity = 'screen'`), so a Retina or phone
+screen gets the HD layer instead of a blurry half-size one. Presets live in
+`CALL_VIDEO_PRESETS` (contracts), shared by web (`apps/web/lib/call-quality.ts`) and the phone
+(`apps/mobile/src/calls/videoQuality.ts`).
+
+- Web: call settings (gear) → **Quality** tab: pick the quality (applies at once, saved on this
+  device) and see live numbers: connection, round trip, what you send (e.g. `720p · 30 fps ·
+2.4 Mbps`), what arrives from each person, and a plain-words note when the browser lowers
+  your video because the computer is busy or the connection is slow.
+- Phone: the quality chip under the call title cycles Auto (HD) → Full HD → HD → Data saver.
+- Tiles show an **HD** / **Full HD** chip while that person's video arrives sharp, and **Weak
+  connection** when their link is struggling.
+- Incoming video calls show your own camera in a corner (web) so you can check how you look
+  before answering; it starts by itself when the browser already allows the camera.
+- Guests joining from a meeting link get the same HD settings.
+- Jitsi Meet calls: 720p cameras that may go up to 1080p, full resolution for every tile in
+  small calls, bitrate ladder up to 4.5 Mbps (`JITSI_HD_CONFIG` in `apps/api/src/calls/jitsi.ts`
+  and `deploy/jitsi/custom-config.js`; restart the Jitsi web container after updating).
+
+Each Full HD camera needs about 4.5 Mbps up and the media server's bandwidth to match. The
+server's own link is usually the limit when many people send HD at once.
+
+### Reconnecting
+
+Short network blips are handled by the media connection itself (status shows "Reconnecting…").
+If the connection is lost for longer (laptop sleep, Wi-Fi to mobile data), the app now rejoins
+the same call up to 4 times, a few seconds apart, with a "Connection lost. Reconnecting you…"
+banner, instead of silently closing the call screen. If the call ended meanwhile, the screen
+closes.
