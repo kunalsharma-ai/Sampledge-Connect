@@ -36,7 +36,8 @@ brings the data back.
 | Business Inbox (`business.inbox`)     | 1     | Built (client-inbox engine) |
 | CRM & Leads (`business.crm`)          | 1     | Built                       |
 | Business profile (`business.profile`) | 1     | Built                       |
-| Campaigns, Ads, Broadcasts            | 3     | Not built, hidden           |
+| Broadcasts                            | 2     | Built (docs/broadcasts.md)  |
+| Campaigns, Ads                        | 3     | Not built, hidden           |
 | Automation & AI agents                | 2, 5  | Not built, hidden           |
 | Catalogue, Orders & payments          | 3, 4  | Not built, hidden           |
 | Support tickets, Analytics            | 4     | Not built, hidden           |
