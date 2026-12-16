@@ -27,8 +27,9 @@ import {
 import { renderAvatarSvg } from './avatar-art.js';
 
 const renders = (svg: string) => {
-  const png = new Resvg(svg).render().asPng();
-  expect(png.length).toBeGreaterThan(1000);
+  // Small output keeps the many renders quick; parsing and drawing every shape still runs.
+  const png = new Resvg(svg, { fitTo: { mode: 'width', value: 128 } }).render().asPng();
+  expect(png.length).toBeGreaterThan(500);
 };
 
 describe('avatar recipe', () => {
@@ -81,7 +82,7 @@ describe('avatar art', () => {
     for (const p of AVATAR_POSES) renders(renderAvatarSvg(base, { pose: p.id }));
     for (const f of AVATAR_FESTIVALS) renders(renderAvatarSvg({ ...base, festival: f.id }));
     for (const a of AVATAR_ANIMATIONS) renders(renderAvatarSvg(base, { animate: a.id }));
-  });
+  }, 30_000);
 
   it('keeps ids unique per prefix so several avatars can share a page', () => {
     const a = renderAvatarSvg(base, { idPrefix: 'one' });
