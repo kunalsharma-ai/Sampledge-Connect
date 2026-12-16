@@ -33,6 +33,14 @@ type Scope = CelebrationChangedEvent['scope'];
 const KEY_PREFIX = 'celebr|';
 const cacheKey = (path: string) => `celebrations:${path}`;
 
+/**
+ * People wished from this device in this session. Covers the moment between a queued wish being
+ * sent (it leaves the queue) and the refreshed list arriving with wishedByMe, so a wished
+ * birthday never pops back on Home.
+ */
+const wishedHere = new Set<string>();
+export const wishedOnThisDevice = (userId: string) => wishedHere.has(userId);
+
 /** Live data for one celebrations path. */
 export function useCelebrations<T>(
   path: string | null,
@@ -94,6 +102,7 @@ export function useCelebrationActions() {
       act,
       wish: (userId: string, name: string, w: Omit<CreateWish, 'clientId'>) => {
         const clientId = uuidv7();
+        wishedHere.add(userId);
         return act(
           'POST',
           `/v1/celebrations/birthdays/${userId}/wishes`,

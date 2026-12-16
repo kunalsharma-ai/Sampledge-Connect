@@ -23,6 +23,7 @@ import {
   useCelebrations,
   useCelebrationsPending,
   useMyBirthdayToday,
+  wishedOnThisDevice,
 } from '../../state/useCelebrations';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -127,7 +128,13 @@ export function usePhoneAttention(opts: {
         .map((p) => p.path.split('/')[4]),
     );
     for (const p of bdays.data?.today ?? []) {
-      if (p.userId === selfId || p.wishedByMe || wishing.has(p.userId)) continue;
+      if (
+        p.userId === selfId ||
+        p.wishedByMe ||
+        wishing.has(p.userId) ||
+        wishedOnThisDevice(p.userId)
+      )
+        continue;
       const key = homeItemKey('birthday', p.userId, year);
       if (hidden.has(key)) continue;
       const related = opts.notifications

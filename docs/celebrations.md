@@ -27,6 +27,12 @@ personal SampConnect Network account, on the web and on the phone.
   counter and wishers, the cards strip and the wall (messages, cards, reactions ❤️ 🎉 🥳 😂 🙏 👏).
   The birthday person can hide or remove any wish; anyone can report one. At most 5 wishes per
   person per year; the birthday person is notified once per well-wisher.
+- **Wished birthdays leave Home.** Once you wish someone (on their page, in the greeting
+  studio, or by sending a Birthday greeting card in your direct chat with them), their
+  birthday item and their row in the Birthdays today card leave your Home on every device. A
+  wish made offline hides it at once and is sent on reconnect. The chat card counts as a wish
+  without being posted on their wall (`birthday_notices` kind `chat-wish`). The birthday stays
+  in Celebrations and in notification history, and comes back only next year.
 - **Takeover.** For the birthday person, Home opens with confetti, balloons and “🎂 Happy
   Birthday, Kunal! Today is all about celebrating you! …” for the celebration window (from local
   midnight, 24/48/72 hours by policy), then disappears on its own. It changes no settings.
