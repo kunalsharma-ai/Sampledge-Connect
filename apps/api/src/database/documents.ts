@@ -1225,6 +1225,37 @@ export interface SearchHistoryDoc extends TenantOwned {
 
 /** A profile photo. `_id` is a random key, so its public URL can't be guessed. */
 /** One person's endorsement of one skill on someone's CareerSpace (docs/identity.md). */
+/** SocialSphere settings and interests of a Network identity (docs/identity.md → SocialSphere). */
+export interface SocialSphereDoc extends TenantOwned {
+  userId: string;
+  privacy: Partial<
+    Record<
+      import('@sampledge/contracts').SocialSection,
+      import('@sampledge/contracts').SocialAudience
+    >
+  >;
+  interests: string[];
+  hobbies: string[];
+  topics: string[];
+  /** Highlight ids in the owner's order. */
+  highlightOrder: string[];
+  updatedAt: Date;
+}
+
+/** A SocialSphere highlight: saved photos and videos with a cover. */
+export interface SocialHighlightDoc extends TenantOwned {
+  ownerId: string;
+  title: string;
+  kind: import('@sampledge/contracts').HighlightKind;
+  emoji: string;
+  color: string;
+  coverIndex: number;
+  items: import('@sampledge/contracts').HighlightItem[];
+  audience: import('@sampledge/contracts').SocialAudience;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface ProfileEndorsementDoc extends TenantOwned {
   ownerId: string;
   /** Lower-case skill name (the key). */
@@ -1893,6 +1924,8 @@ export interface TenantCollections {
   search_history: SearchHistoryDoc;
   user_avatars: UserAvatarDoc;
   profile_endorsements: ProfileEndorsementDoc;
+  social_spheres: SocialSphereDoc;
+  social_highlights: SocialHighlightDoc;
   call_background_prefs: CallBackgroundPrefDoc;
   call_background_images: CallBackgroundImageDoc;
   chat_theme_images: ChatThemeImageDoc;

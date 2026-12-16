@@ -5,5 +5,10 @@ controller routes, migration 105, AI profile-writer, test/profile-identity.test.
 (identity-toggle, career-space, career-editor, profile-page/editor), phone (IdentityToggle,
 CareerSpaceView, CareerSections editor, edit.tsx tabs career/modes). Docs: docs/identity.md.
 
-Pending: stage 2 SocialSphere, 3 recommendations/privacy dashboard, 4 insights/share/cross-post,
+Done (follow-ups): own cover/link/look per side; SocialSphere (contracts social-sphere.ts, API
+social-sphere/ + migration 106 + test/social-sphere.test.ts, web social-sphere.tsx +
+lib/social-sphere.ts, phone profile/SocialSphereView.tsx); external accounts split by side with
+per-handle audience (contracts profile.ts SOCIAL_NETWORK_SIDE, web/phone SocialLinksEditor).
+
+Pending: 3 recommendations/privacy dashboard, 4 insights/share/cross-post,
 5 Profile Complete + Identity Verified. Avatar Studio avatar per side after PR #235.

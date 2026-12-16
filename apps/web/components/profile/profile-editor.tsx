@@ -12,6 +12,7 @@ import {
   type SocialAccount,
   type UpdateRichProfile,
   EMPTY_PROFILE_SECTIONS,
+  socialSide,
   type ProfileSections,
 } from '@sampledge/contracts';
 import {
@@ -48,7 +49,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'photos', label: 'Photos' },
   { id: 'modes', label: 'CareerSpace & SocialSphere' },
   { id: 'contact', label: 'Contact & details' },
-  { id: 'social', label: 'Social accounts' },
+  { id: 'social', label: 'External accounts' },
   { id: 'work', label: 'Work' },
   { id: 'career', label: 'Portfolio & skills' },
   { id: 'education', label: 'Education' },
@@ -121,7 +122,16 @@ function diff(p: MyRichProfile, d: Draft): UpdateRichProfile {
           }
         : null;
   const clean = (list: SocialAccount[]) =>
-    list.filter((x) => x.value.trim()).map((x) => ({ network: x.network, value: x.value.trim() }));
+    list
+      .filter((x) => x.value.trim())
+      .map((x) => ({
+        network: x.network,
+        value: x.value.trim(),
+        side: socialSide(x),
+        audience: x.audience ?? 'everyone',
+        label: x.network === 'custom' ? x.label?.trim() || null : null,
+        description: x.description?.trim() || null,
+      }));
   if (JSON.stringify(clean(d.socials)) !== JSON.stringify(clean(s.socials)))
     body.socials = clean(d.socials);
   Object.assign(body, sectionsPatch(s.sections, d.sections));
@@ -426,10 +436,16 @@ export function ProfileEditor({
             ) : null}
 
             {tab === 'social' ? (
-              <SocialLinksEditor
-                value={draft.socials}
-                onChange={(socials) => setDraft((d) => (d ? { ...d, socials } : d))}
-              />
+              <div className="space-y-6">
+                {(['career', 'social'] as const).map((side) => (
+                  <SocialLinksEditor
+                    key={side}
+                    side={side}
+                    value={draft.socials}
+                    onChange={(socials) => setDraft((d) => (d ? { ...d, socials } : d))}
+                  />
+                ))}
+              </div>
             ) : null}
 
             {tab === 'work' || tab === 'education' || tab === 'more'
