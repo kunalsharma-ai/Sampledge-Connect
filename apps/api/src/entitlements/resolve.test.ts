@@ -11,9 +11,26 @@ const get = (key: string) => cat.find((f) => f.key === key)!;
 const none = { plan: null, addOns: [], platform: [], workspace: [] };
 
 describe('entitlement rules', () => {
-  it('leaves everything on and unlimited without a plan', () => {
+  it('leaves everything on and unlimited without a plan (Business stays off)', () => {
     const all = resolveAll(cat, none);
-    expect(Object.values(all).every((r) => r.access === 'on' && r.limits.length === 0)).toBe(true);
+    const [business, rest] = [
+      Object.entries(all).filter(([k]) => k.startsWith('business.')),
+      Object.entries(all).filter(([k]) => !k.startsWith('business.')),
+    ];
+    expect(rest.every(([, r]) => r.access === 'on' && r.limits.length === 0)).toBe(true);
+    // Business is off until a plan or the console turns it on (docs/business.md).
+    expect(business.length).toBeGreaterThan(1);
+    expect(business.every(([, r]) => r.access === 'off')).toBe(true);
+    const on = { access: 'on', limits: [], allow: null };
+    const turned = resolveAll(cat, {
+      ...none,
+      platform: [{ 'business.hub': on, 'business.crm': on }],
+    });
+    expect(turned['business.crm']!.access).toBe('on');
+    expect(turned['business.inbox']!.access).toBe('off');
+    // A module follows the Business switch.
+    const noHub = resolveAll(cat, { ...none, platform: [{ 'business.crm': on }] });
+    expect(noHub['business.crm']!.access).toBe('off');
   });
 
   it('applies a plan’s access and limits', () => {

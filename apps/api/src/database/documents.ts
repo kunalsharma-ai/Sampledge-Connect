@@ -1754,6 +1754,99 @@ export interface FriendStreakDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+// ─── Business (docs/business.md) ───────────────────────────────────────────
+
+/** Who has a Business seat and which modules the owner gave them. */
+export interface BusinessAccessDoc extends TenantOwned {
+  userId: string;
+  modules: string[];
+  grantedBy: string;
+  grantedAt: Date;
+  updatedAt: Date;
+}
+
+export interface BusinessProfileDoc extends TenantOwned {
+  name: string;
+  category: string | null;
+  description: string | null;
+  email: string | null;
+  phone: string | null;
+  website: string | null;
+  address: string | null;
+  timezone: string | null;
+  hours: { day: number; closed: boolean; open: string; close: string }[];
+  updatedAt: Date;
+  updatedBy: string;
+}
+
+export interface CrmContactDoc extends TenantOwned {
+  kind: 'person' | 'company';
+  name: string;
+  /** Lowercase name for search and sorting. */
+  nameLower: string;
+  title: string | null;
+  companyId: string | null;
+  emails: string[];
+  phones: string[];
+  website: string | null;
+  city: string | null;
+  country: string | null;
+  source: string;
+  sourceDetail: string | null;
+  lifecycle: string;
+  ownerId: string | null;
+  tags: string[];
+  customFields: Record<string, string>;
+  consent: Record<string, string>;
+  consentAt: Date | null;
+  notes: string | null;
+  inboxClientId: string | null;
+  lastActivityAt: Date | null;
+  nextFollowUpAt: Date | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CrmStageDoc extends TenantOwned {
+  name: string;
+  color: string;
+  kind: 'open' | 'won' | 'lost';
+  order: number;
+}
+
+export interface CrmDealDoc extends TenantOwned {
+  title: string;
+  contactId: string | null;
+  companyId: string | null;
+  value: number;
+  currency: string;
+  stageId: string;
+  status: 'open' | 'won' | 'lost';
+  ownerId: string | null;
+  expectedCloseAt: Date | null;
+  closedAt: Date | null;
+  lostReason: string | null;
+  source: string | null;
+  order: number;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CrmActivityDoc extends TenantOwned {
+  kind: string;
+  text: string;
+  contactId: string | null;
+  dealId: string | null;
+  dueAt: Date | null;
+  done: boolean;
+  doneAt: Date | null;
+  assigneeId: string | null;
+  actorId: string | null;
+  at: Date;
+}
+
 export interface TenantCollections {
   storage_policies: StoragePolicyDoc;
   storage_allocations: StorageAllocationDoc;
@@ -1792,6 +1885,12 @@ export interface TenantCollections {
   reward_profiles: RewardProfileDoc;
   activity_days: ActivityDayDoc;
   friend_streaks: FriendStreakDoc;
+  business_access: BusinessAccessDoc;
+  business_profiles: BusinessProfileDoc;
+  crm_contacts: CrmContactDoc;
+  crm_stages: CrmStageDoc;
+  crm_deals: CrmDealDoc;
+  crm_activities: CrmActivityDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;
   meetings: MeetingDoc;

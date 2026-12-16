@@ -25,6 +25,7 @@ import {
   FEATURE_ACCESS_INFO,
   FEATURE_CATEGORIES,
   FEATURE_CATEGORY_INFO,
+  BUILT_IN_FEATURES,
   LIMIT_PERIOD_LABELS,
   LIMIT_UNIT_LABELS,
   type FeatureAccess,
@@ -255,7 +256,9 @@ function FeatureRow({
   readOnly?: boolean;
   onChange: (r: RuleDraft | null) => void;
 }) {
-  const access: FeatureAccess = rule?.access ?? 'on';
+  // Business features are off until a rule turns them on (docs/business.md).
+  const base: FeatureAccess = f.defaultAccess ?? 'on';
+  const access: FeatureAccess = rule?.access ?? base;
   const limits = (rule?.limits ?? []) as FeatureLimit[];
   const allow = rule?.allow ?? null;
   const color = FEATURE_CATEGORY_INFO[f.category].color;
@@ -264,7 +267,7 @@ function FeatureRow({
   const patch = (p: Partial<RuleDraft>) => {
     const next: RuleDraft = { access, limits, allow, ...p };
     const empty =
-      (next.access ?? 'on') === 'on' &&
+      (next.access ?? base) === base &&
       !(next.limits ?? []).length &&
       !next.allow &&
       mode !== 'addon';
@@ -563,7 +566,8 @@ function ChoicePicker({
 export function cleanDraft(d: RulesDraft, mode: RulesMode): FeatureRules {
   const out: Record<string, unknown> = {};
   for (const [k, r] of Object.entries(d)) {
-    const plain = (r.access ?? 'on') === 'on' && !(r.limits ?? []).length && !r.allow;
+    const base = BUILT_IN_FEATURES.find((f) => f.key === k)?.defaultAccess ?? 'on';
+    const plain = (r.access ?? base) === base && !(r.limits ?? []).length && !r.allow;
     if (plain && mode !== 'addon') continue;
     out[k] = { access: r.access ?? 'on', limits: r.limits ?? [], allow: r.allow ?? null };
   }

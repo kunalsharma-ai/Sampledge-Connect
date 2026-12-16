@@ -58,6 +58,7 @@ import { workHubMigration } from './096-work-hub.js';
 import { workspaceAdminsMigration } from './100-workspace-admins.js';
 import { storageQuotasMigration } from './101-storage-quotas.js';
 import { peopleSearchMigration } from './103-people-search.js';
+import { businessMigration } from './104-business.js';
 
 export interface Migration {
   id: string;
@@ -127,6 +128,7 @@ export const MIGRATIONS: Migration[] = [
   notificationTonesMigration,
   peopleSearchMigration,
   streaksMigration,
+  businessMigration,
 ];
 
 /**

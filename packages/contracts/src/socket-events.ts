@@ -143,6 +143,8 @@ export interface ServerToClientEvents {
    * Plans, the feature catalogue, add-ons or overrides changed, or your usage crossed a warning
    * (docs/entitlements.md). Refetch GET /v1/me/entitlements (also on reconnect).
    */
+  /** Business (docs/business.md): refetch what you show of that area. */
+  'business:changed': (e: import('./business.js').BusinessChangedEvent) => void;
   'entitlements:changed': (e: { reason: 'plan' | 'catalogue' | 'override' | 'usage' }) => void;
   /**
    * A module record in this conversation was linked or updated, or someone ran a record action.

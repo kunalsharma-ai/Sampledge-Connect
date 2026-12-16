@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BUSINESS_MODULES } from './business.js';
 import type { BillingPlan } from './billing.js';
 
 /**
@@ -35,6 +36,7 @@ export const FEATURE_CATEGORIES = [
   'personalisation',
   'notifications',
   'storage',
+  'business',
 ] as const;
 export type FeatureCategory = (typeof FEATURE_CATEGORIES)[number];
 export const FEATURE_CATEGORY_INFO: Record<
@@ -86,6 +88,12 @@ export const FEATURE_CATEGORY_INFO: Record<
     description: 'Uploads, media and cloud storage',
     color: '#64748b',
   },
+  business: {
+    label: 'Business (customers, sales, marketing)',
+    description:
+      'The Business side: Business Inbox, CRM, campaigns and more. Off unless turned on here.',
+    color: '#0f766e',
+  },
 };
 
 /** What a limit counts. `uses`: each time; `minutes`: call minutes. */
@@ -118,6 +126,11 @@ export interface FeatureDefinition {
   dependsOn?: readonly string[];
   /** Built in (code) or added by a super admin. */
   builtIn: boolean;
+  /**
+   * What the feature is when no plan rule mentions it. Absent = 'on' (every feature before
+   * Business). Business features are 'off': SampConnect turns them on per plan or workspace.
+   */
+  defaultAccess?: 'on' | 'off';
 }
 
 const BOTH = ['workspace', 'personal'] as const;
@@ -738,6 +751,28 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: BOTH,
     units: USES,
   }),
+
+  // Business (docs/business.md): OFF unless a plan or the console turns them on.
+  f({
+    key: 'business.hub',
+    label: 'Business side',
+    category: 'business',
+    description: 'The Business switch for the people the owner chooses',
+    audiences: WORK,
+    defaultAccess: 'off',
+  }),
+  ...BUSINESS_MODULES.map((m) =>
+    f({
+      key: m.feature,
+      label: m.label,
+      category: 'business',
+      description: m.description,
+      audiences: WORK,
+      enforcement: m.built ? 'server' : 'catalogue',
+      dependsOn: ['business.hub'],
+      defaultAccess: 'off',
+    }),
+  ),
 ] as const;
 
 export const BUILT_IN_FEATURE_KEYS = BUILT_IN_FEATURES.map((x) => x.key);

@@ -133,6 +133,17 @@ import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
 import { StreaksController } from './streaks/streaks.controller.js';
+import {
+  BusinessAccessController,
+  BusinessMeController,
+  BusinessProfileController,
+  ConsoleBusinessController,
+  CrmController,
+} from './business/business.controller.js';
+import { BusinessAccessService } from './business/business-access.service.js';
+import { BusinessProfileService } from './business/business-profile.service.js';
+import { BusinessGuard } from './business/business.guard.js';
+import { CrmService } from './business/crm.service.js';
 import { StreaksService } from './streaks/streaks.service.js';
 import {
   SocialPublishingCallbackController,
@@ -320,6 +331,11 @@ export class AppModule {
         GamesController,
         GamesHubController,
         StreaksController,
+        BusinessMeController,
+        BusinessAccessController,
+        BusinessProfileController,
+        CrmController,
+        ConsoleBusinessController,
         SocialPublishingController,
         SocialPublishingCallbackController,
         CelebrationsController,
@@ -427,6 +443,10 @@ export class AppModule {
         GamesService,
         GamesHubService,
         StreaksService,
+        BusinessAccessService,
+        BusinessProfileService,
+        BusinessGuard,
+        CrmService,
         SocialPublishingService,
         GreetingsService,
         CelebrationsService,
