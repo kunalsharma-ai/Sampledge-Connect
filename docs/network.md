@@ -254,6 +254,7 @@ pop-up and push) of kind `status`, `status_like` or `status_comment`, which carr
 All routes are under `/v1/network` with a network session, unless noted.
 
 - `GET|POST /link` (work session): link status, and open the network
+- `GET /colleagues`: network people from your own organization (`{ colleagues: [{ userId, workUserId }] }`); profiles also carry `relationship.colleague` and `workUserId` (docs/unified-app.md)
 - `GET|PATCH /me`, `GET /search?q=`, `GET /people/:id`
 - `GET|POST /requests`, `POST /requests/:id/respond`, `DELETE /requests/:id`
 - `GET /connections`, `PUT /connections/:userId/circle`, `DELETE /connections/:userId`

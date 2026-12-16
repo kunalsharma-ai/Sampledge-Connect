@@ -23,14 +23,26 @@ export async function openInAccount(sessions: SessionManager, space: Space, href
   else await sessions.openWork();
 }
 
+/**
+ * Takes what is waiting to open in this account (once). Sign-in's "leave" step uses it too,
+ * because swapping accounts briefly drops to that screen, which then returns to Home.
+ */
+export function takePendingOpen(space: Space): Href | null {
+  if (!pending || pending.space !== space) return null;
+  const { href } = pending;
+  pending = null;
+  return href;
+}
+
 /** Mounted once at the root: opens what was asked for once that account is ready. */
 export function PendingAccountOpen() {
   const { space, workspace, sessionState } = useApp();
   useEffect(() => {
     if (!pending || !workspace || sessionState !== 'active' || pending.space !== space) return;
-    const { href } = pending;
-    pending = null;
-    const t = setTimeout(() => router.push(href), 350);
+    const t = setTimeout(() => {
+      const href = takePendingOpen(space);
+      if (href) router.push(href);
+    }, 1200);
     return () => clearTimeout(t);
   }, [space, workspace, sessionState]);
   return null;

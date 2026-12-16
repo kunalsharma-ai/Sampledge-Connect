@@ -688,7 +688,7 @@ export default function Messages() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={{ flexGrow: 0 }}
+        style={{ flexGrow: 0, flexShrink: 0 }}
         contentContainerStyle={styles.filters}
         accessibilityRole="tablist"
         accessibilityLabel="Filter chats"
@@ -911,6 +911,7 @@ const styles = StyleSheet.create({
   },
   filters: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: space.sm,
     paddingHorizontal: space.lg,
     paddingBottom: space.sm,

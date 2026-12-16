@@ -1,7 +1,12 @@
 import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
-import type { Conversation, Notification, NotificationPage } from '@sampledge/contracts';
+import {
+  apiBaseFor,
+  type Conversation,
+  type Notification,
+  type NotificationPage,
+} from '@sampledge/contracts';
 import type { SessionManager, Space } from '../auth/session';
 import { devicePlatform } from './AppProvider';
 
@@ -40,7 +45,7 @@ function publish(next: Snapshot) {
 }
 
 async function get<T>(base: string, path: string, token: string): Promise<T> {
-  const r = await fetch(`${base.replace(/\/+$/, '')}${path}`, {
+  const r = await fetch(`${apiBaseFor(base)}${path}`, {
     headers: { authorization: `Bearer ${token}` },
   });
   if (!r.ok) throw new Error(`${path} ${r.status}`);
@@ -170,7 +175,7 @@ export async function markOtherRead(sessions: SessionManager, ids: string[] | 'a
       unreadNotifications: ids === 'all' ? 0 : snapshot.other.unreadNotifications,
     },
   });
-  await fetch(`${base.replace(/\/+$/, '')}/v1/notifications/read`, {
+  await fetch(`${apiBaseFor(base)}/v1/notifications/read`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify(ids === 'all' ? { all: true } : { notificationIds: ids }),
