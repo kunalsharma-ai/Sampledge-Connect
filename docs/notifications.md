@@ -78,6 +78,26 @@ after sign-in (before, only from Settings), which Android 13+ and iOS need.
     Calls always show a system notification with Answer / Decline and stay until handled.
     Clicking opens the right chat, call, post, status, meeting or person, switching accounts if
     needed.
+- **Where a click lands, for every kind.** `webUrl()` (api `push/push-provider.ts`) puts what
+  the notification is about in the link: `k` (kind), `m` (message/item), `n` (notification),
+  `t` (opened by type: `game`, `social`, `celebration`, `presence.online`, `support`), `room`
+  (games hub room) and `uid` (the person who came online). The workspace reads it with
+  `targetFromQuery()` (`lib/notification-links.ts`) and opens it like a tap in the bell:
+  follows and requests open People, birthdays the wish, streaks Streaks (a friend streak its
+  chat), games hub pushes their room, publishing its job, help answers Help. Before this,
+  those clicks only opened the app's start screen. Each chat, item or game room has its own
+  notification `tag`, so one game no longer replaces another's notification.
+- **Both accounts, kept current.** The subscription is shared with every account signed in on
+  the browser again whenever one signs in or links (not only on page load).
+- **When the browser renews its subscription while SampConnect is closed.** Browsers may renew
+  or expire a push subscription (Firefox does; `pushsubscriptionchange`). Registering returns a
+  signed renew ticket per account (`renewTicket`, HMAC from `FILES_URL_SECRET`), which the page
+  hands to the service worker (stored in the `sc-push` cache, kept across versions). On
+  `pushsubscriptionchange` the service worker subscribes again with the same key and calls
+  `POST /v1/push/renew` (no sign-in) with the tickets, the old endpoint and the new
+  subscription. The API only replaces a stored browser subscription whose old endpoint
+  matches, so a ticket alone can't redirect anyone's notifications. Open tabs also
+  re-register as before.
 
 ### Firebase Cloud Messaging (optional)
 
@@ -177,6 +197,6 @@ and `planInAppNotification()` in `notification-prefs.ts`, so web and phone decid
   calls too and a link to the studio. While muted the icon turns amber and shows until when;
   Unmute now ends it. It writes `mutedUntil`, so every device follows live.
 - New categories: New followers, Stories and status, Streak reminders, Achievements and
-  rewards, Events and communities, Platform announcements (push off by default). Old settings
+  rewards, Events and communities, Platform announcements (all on outside the app by default; only "X is online now" stays off). Old settings
   are copied into the split kinds the first time they are read. Kinds starting `streak_`,
   `reward_`, `level_`, `badge_`, `community_`, `event_`, `announcement`, `story_` route automatically.

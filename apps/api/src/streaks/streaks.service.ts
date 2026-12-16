@@ -442,7 +442,13 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           [o.userId],
           title,
           body,
-          { type: 'celebration', kind, notificationId: d._id, route: 'streaks' },
+          {
+            type: 'celebration',
+            kind,
+            notificationId: d._id,
+            messageId,
+            route: 'streaks',
+          },
           // The notification settings thread adds these categories; until then the kind's
           // own category (celebrations) applies.
           { category: category as never },

@@ -34,7 +34,9 @@ import { avatarOf, nameOf } from './helpers';
 import { NOTIFICATION_KIND, actorOf } from './notifications-screen';
 
 /** Where a banner or a system notification leads (same fields as a push's data). */
-export type PushTarget = Record<string, unknown>;
+import type { PushTarget } from '@/lib/notification-links';
+export type { PushTarget } from '@/lib/notification-links';
+export { targetFromQuery } from '@/lib/notification-links';
 
 interface Banner extends PopupData {
   target: PushTarget;
@@ -639,37 +641,6 @@ export function targetUrl(t: PushTarget): string {
 }
 
 /** The target an app link points at (the reverse of targetUrl). */
-export function targetFromQuery(q: URLSearchParams): PushTarget | null {
-  const t: PushTarget = {};
-  const map: [string, string][] = [
-    ['c', 'conversationId'],
-    ['m', 'messageId'],
-    ['call', 'callId'],
-    ['post', 'postId'],
-    ['status', 'statusId'],
-    ['meeting', 'meetingId'],
-    ['task', 'taskId'],
-    ['approval', 'approvalId'],
-    ['rec', 'callRecordId'],
-    ['person', 'actorId'],
-    ['n', 'notificationId'],
-    ['k', 'kind'],
-    ['space', 'space'],
-    ['answer', 'answer'],
-  ];
-  for (const [from, to] of map) {
-    const v = q.get(from);
-    if (v) t[to] = v;
-  }
-  if (q.get('open') === 'calls') t.type = 'call.missed';
-  else if (t.callId) t.type = 'call';
-  else if (t.conversationId) t.type = 'message';
-  else if (t.meetingId) t.type = 'meeting';
-  else if (t.taskId || t.approvalId) t.type = 'work';
-  else if (t.actorId || t.postId || t.statusId) t.type = 'network';
-  return Object.keys(t).length ? t : null;
-}
-
 /** A system notification from the page itself (tab hidden, no push for it). */
 async function showSystemNotification(b: Omit<Banner, 'id'>, tag: string, silent: boolean) {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;

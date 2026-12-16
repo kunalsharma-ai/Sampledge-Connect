@@ -1110,6 +1110,8 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
         type: 'celebration',
         kind,
         notificationId: d._id,
+        messageId: targetId,
+        actorId: actor.userId,
         ...pushData,
       })
       .catch((e) => this.log.warn(`celebration push failed: ${String(e)}`));

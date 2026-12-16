@@ -112,7 +112,7 @@ import {
   NotificationTonesController,
 } from './notifications/notification-prefs.controller.js';
 import { NotificationsService } from './notifications/notifications.service.js';
-import { PushController } from './push/push.controller.js';
+import { PushController, PushRenewController } from './push/push.controller.js';
 import { PushProviders } from './push/push-provider.js';
 import { IntegrationSettingsModule } from './integration-settings/integration-settings.module.js';
 import {
@@ -319,6 +319,7 @@ export class AppModule {
         NotificationPrefsController,
         NotificationTonesController,
         PushController,
+        PushRenewController,
         BookmarksController,
         LinkPreviewsController,
         SupportController,
