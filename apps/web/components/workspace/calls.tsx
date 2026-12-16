@@ -15,6 +15,7 @@ import {
   MessageSquare,
   PictureInPicture2,
   Expand,
+  Film,
   Shrink,
   Signal,
   SignalLow,
@@ -36,6 +37,7 @@ import {
 } from 'lucide-react';
 import { ConnectionQuality, Track, type Participant } from 'livekit-client';
 import {
+  callShareLabel,
   formatCallDuration,
   resolutionLabel,
   isJitsiLeftEvent,
@@ -70,6 +72,8 @@ import {
   VideoMoreMenu,
   VoiceCallStage,
 } from './call-controls';
+import { SharePanel, ShareNotice, VideoShareControls } from './call-share';
+import { shareInfoOf } from '@/lib/call-share';
 
 const iconBtn =
   'rounded-sm p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:pointer-events-none disabled:opacity-40';
@@ -659,6 +663,7 @@ export function CallStage({
         </p>
       ) : null}
       <LobbyPanel call={call} onDecide={(id, allow) => void calls.decideGuest(id, allow)} />
+      <ShareNotice text={cur.shareNotice} />
       <SwitchedNotice cur={cur} me={me} directory={directory} />
 
       <div className="relative flex min-h-0 flex-1 gap-3 p-3 sm:p-4">
@@ -666,11 +671,23 @@ export function CallStage({
           <>
             <div className="relative min-w-0 flex-[3] overflow-hidden rounded-xl border border-white/10 bg-black">
               <TrackVideo track={share} contain />
-              <span className="absolute left-3 top-3 rounded-md bg-black/60 px-2 py-1 text-meta">
-                {sharer === lp
-                  ? 'You are presenting'
-                  : `${sharer.name || nameOf(sharer.identity, directory)} is presenting`}
+              <span
+                className="absolute left-3 top-3 flex max-w-[80%] items-center gap-1.5 truncate rounded-md bg-black/60 px-2 py-1 text-meta"
+                data-testid="call-share-label"
+              >
+                {callShareLabel(
+                  sharer === lp ? null : sharer.name || nameOf(sharer.identity, directory),
+                  shareInfoOf(sharer),
+                )}
+                {shareInfoOf(sharer)?.sound ? (
+                  <span className="text-white/60" aria-label="with sound">
+                    · with sound
+                  </span>
+                ) : null}
               </span>
+              {sharer === lp && cur.videoShare ? (
+                <VideoShareControls share={cur.videoShare} />
+              ) : null}
             </div>
             <div className="hidden w-56 flex-col gap-3 overflow-y-auto md:flex">
               {everyone.map((p) => (
@@ -826,13 +843,25 @@ export function CallStage({
         >
           {lp.isCameraEnabled ? <Video /> : <VideoOff />}
         </ControlButton>
-        <ControlButton
-          label={lp.isScreenShareEnabled ? 'Stop presenting' : 'Share your screen'}
-          onClick={() => void calls.toggleScreenShare()}
-          disabled={!!sharer && sharer !== lp}
+        <ControlPopover
+          label={
+            lp.isScreenShareEnabled ? 'Sharing: stop or change' : 'Share screen or play a video'
+          }
+          on={lp.isScreenShareEnabled}
+          testId="share-menu"
+          width={340}
+          icon={lp.isScreenShareEnabled ? <ScreenShareOff /> : <MonitorUp />}
         >
-          {lp.isScreenShareEnabled ? <ScreenShareOff /> : <MonitorUp />}
-        </ControlButton>
+          {(close) => (
+            <SharePanel
+              cur={cur}
+              otherSharer={
+                sharer && sharer !== lp ? sharer.name || nameOf(sharer.identity, directory) : null
+              }
+              close={close}
+            />
+          )}
+        </ControlPopover>
         <ControlButton
           label={handRaisedAt(lp) ? 'Lower your hand' : 'Raise your hand'}
           onClick={() => void calls.toggleHand()}
@@ -1066,6 +1095,20 @@ export function JitsiCallStage({
           <span className="hidden rounded-full border border-white/15 px-2.5 py-1 text-meta text-white/70 sm:inline">
             Jitsi Meet · your own server
           </span>
+          {call.media !== 'audio' ? (
+            <Tooltip content="Opens a player tab. Then press Share screen in the call, pick that tab and keep “Also share tab audio” on. Jitsi’s More menu also has Share video for YouTube links.">
+              <a
+                href="/play"
+                target="_blank"
+                rel="noopener"
+                className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-meta text-white/85 hover:bg-white/10"
+                data-testid="jitsi-play-video"
+              >
+                <Film className="size-4" />
+                <span className="hidden md:inline">Play a video</span>
+              </a>
+            </Tooltip>
+          ) : null}
           <Tooltip content={chatOpen ? 'Hide chat' : 'Chat with the conversation'}>
             <button
               onClick={() => setChatOpen((o) => !o)}

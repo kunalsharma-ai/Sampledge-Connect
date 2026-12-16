@@ -1,5 +1,9 @@
 import {
   CALL_ATTR_HOLD,
+  CALL_ATTR_SHARE,
+  encodeCallShare,
+  readCallShare,
+  type CallShareInfo,
   CALL_DTMF_TOPIC,
   CALL_REACTIONS_TOPIC,
   CallDtmfPacketSchema,
@@ -31,6 +35,7 @@ import { defaultOutput, type AudioOutput } from '../lib/audioRoute';
 import {
   hasRoutePicker,
   listAudioOutputs,
+  screenShareSupported,
   selectAudioOutput,
   setupCallMedia,
   showRoutePicker,
@@ -56,6 +61,14 @@ export interface CallTile {
   weak: boolean;
   /** Height of the video arriving (720 = HD, 1080 = Full HD), when known. */
   videoHeight: number | null;
+}
+
+/** What someone is sharing (a screen, or a video file played from a computer). */
+export interface CallShareView {
+  userId: string;
+  isLocal: boolean;
+  info: CallShareInfo;
+  video: { participant: Participant; publication: TrackPublication };
 }
 
 /** A reaction or keypad press someone sent, shown for a few seconds. */
@@ -89,6 +102,7 @@ export function useCallMedia(
   const [room, setRoom] = useState<Room | null>(null);
   const [status, setStatus] = useState<MediaStatus>('connecting');
   const [tiles, setTiles] = useState<CallTile[]>([]);
+  const [share, setShare] = useState<CallShareView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(media === 'video');
@@ -142,6 +156,24 @@ export function useCallMedia(
 
     const snapshot = () => {
       const all: Participant[] = [room.localParticipant, ...room.remoteParticipants.values()];
+      // One person shares at a time: their screen or video is shown big above the tiles.
+      let shown: CallShareView | null = null;
+      for (const p of all) {
+        const pub = p.getTrackPublication(Track.Source.ScreenShare);
+        if (!pub || pub.isMuted || !pub.track) continue;
+        shown = {
+          userId: p.identity,
+          isLocal: p === room.localParticipant,
+          info: readCallShare(p.attributes?.[CALL_ATTR_SHARE]) ?? {
+            kind: 'screen',
+            title: '',
+            sound: !!p.getTrackPublication(Track.Source.ScreenShareAudio),
+          },
+          video: { participant: p, publication: pub },
+        };
+        break;
+      }
+      setShare(shown);
       setTiles(
         all.map((p) => {
           const cam = p.getTrackPublication(Track.Source.Camera);
@@ -327,6 +359,28 @@ export function useCallMedia(
     );
   }, [camOn]);
 
+  /** Share this phone's screen (Android, web preview), or stop sharing it. */
+  const toggleScreenShare = useCallback(async () => {
+    const room = roomRef.current;
+    if (!room || !screenShareSupported) return;
+    const lp = room.localParticipant;
+    const next = !lp.isScreenShareEnabled;
+    try {
+      await lp.setScreenShareEnabled(next, { audio: true });
+      const sound = next && !!lp.getTrackPublication(Track.Source.ScreenShareAudio)?.track;
+      await lp
+        .setAttributes({
+          [CALL_ATTR_SHARE]: next ? encodeCallShare({ kind: 'screen', title: '', sound }) : '',
+        })
+        .catch(() => undefined);
+    } catch (e) {
+      // Saying no to Android's "Start recording or casting?" is not an error worth showing.
+      const name = e instanceof Error ? e.name : '';
+      if (name !== 'NotAllowedError' && name !== 'AbortError')
+        setError('Could not share your screen');
+    }
+  }, []);
+
   useEffect(() => {
     void loadVideoQuality().then((q) => {
       qualityRef.current = q;
@@ -457,6 +511,9 @@ export function useCallMedia(
     sendReaction,
     status,
     tiles,
+    share,
+    canShareScreen: screenShareSupported,
+    toggleScreenShare,
     error,
     micOn,
     camOn,

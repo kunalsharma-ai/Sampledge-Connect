@@ -25,6 +25,7 @@ config.toolbarButtons = [
   'microphone',
   'camera',
   'desktop',
+  'sharedvideo',
   'chat',
   'raisehand',
   'reactions',
@@ -40,6 +41,17 @@ config.toolbarButtons = [
   'hangup',
 ];
 config.legalUrls = {};
+// Share video (docs/calls.md → Share your screen or play a video): YouTube links and direct
+// video links (MP4/WebM) play in sync for everyone. Add your own file server's host here so its
+// links are accepted.
+config.sharedVideoAllowedURLDomains = [
+  'youtube.com',
+  'www.youtube.com',
+  'youtu.be',
+  'm.youtube.com',
+];
+// Screen sharing: smooth enough for a video playing in a shared tab, with its sound.
+config.desktopSharingFrameRate = { min: 5, max: 30 };
 // Connect back to whichever address the page was opened on (https → wss, http → ws), so the
 // same server works behind your TLS proxy and on http://localhost for a local try-out.
 config.bosh = '/' + subdir + 'http-bind';
