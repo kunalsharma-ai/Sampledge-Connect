@@ -59,6 +59,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.postId ? { postId: n.postId } : {}),
   ...(n.taskId ? { taskId: n.taskId } : {}),
   ...(n.approvalId ? { approvalId: n.approvalId } : {}),
+  ...(n.callRecordId ? { callRecordId: n.callRecordId } : {}),
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
@@ -842,6 +843,44 @@ export class NotificationsService {
         { actorId: input.actorId },
       ).catch((e) => this.log.warn(`work push failed: ${String(e)}`));
     }
+  }
+
+  /**
+   * A call note's follow-up reminder came due (docs/call-records.md → Notes): in-app
+   * notification that opens the call's record, live event and push. Only the note's author.
+   */
+  async notifyCallNote(
+    tenantId: string,
+    input: {
+      userId: string;
+      recordId: string;
+      conversationId: string;
+      title: string;
+      preview: string;
+    },
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const preview = input.preview.replace(/\s+/g, ' ').trim().slice(0, NOTIFICATION_PREVIEW_LENGTH);
+    const d = await t.notifications.insertOne({
+      userId: input.userId,
+      kind: 'reminder',
+      conversationId: input.conversationId,
+      messageId: newId(),
+      actorId: input.userId,
+      callRecordId: input.recordId,
+      preview,
+      createdAt: new Date(),
+      readAt: null,
+    });
+    this.realtime.toUser(tenantId, input.userId, 'notification:new', toNotification(d));
+    void this.pushToUsers(tenantId, [input.userId], input.title, preview, {
+      type: 'work',
+      kind: 'reminder',
+      notificationId: d._id,
+      messageId: d.messageId,
+      actorId: input.userId,
+      callRecordId: input.recordId,
+    }).catch((e) => this.log.warn(`call note push failed: ${String(e)}`));
   }
 
   /**

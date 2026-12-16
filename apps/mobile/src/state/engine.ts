@@ -11,6 +11,11 @@ import type {
   RoomView,
   Stroke,
   BusinessChangedEvent,
+  GroupInvitePreview,
+  GroupSettings,
+  MessageSeenBy,
+  SetGroupIconRequest,
+  Conversation,
 } from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
@@ -103,6 +108,15 @@ import {
   type UpdateBookingPageRequest,
   type UpdateProfileRequest,
   type MyRichProfile,
+  type UploadTicket,
+  type ProfileMode,
+  type SkillEndorsement,
+  type SocialSphere,
+  type SocialActivityKind,
+  type SocialActivityPage,
+  type UpdateSocialSphere,
+  type Highlight,
+  type HighlightInput,
   type ProfilePeopleKind,
   type ProfilePeopleList,
   type RichProfile,
@@ -149,6 +163,7 @@ import {
   DEFAULT_GREETING_POLICY,
   GreetingPolicySchema,
   type GreetingCard,
+  type AvatarStickerMessage,
   type GreetingPolicy,
   type ChatBackgroundAdjust,
   DEFAULT_CHAT_PREFS,
@@ -340,6 +355,8 @@ export class ConnectEngine {
     gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
     games: { scope: 'me' | 'settings' | null };
     streaks: { scope: 'me' | 'friends' | null };
+    /** Your avatar, looks or avatar privacy changed on some device. */
+    avatar: { scope: 'me' };
     social: { scope: 'accounts' | 'posts' | null; postId?: string };
     compliance: { area: ComplianceChangedEvent['area'] | null };
     branding: BrandingView;
@@ -404,6 +421,11 @@ export class ConnectEngine {
      * your devices). `missedUnseen` is the badge.
      */
     callLog: { missedUnseen: number };
+    /**
+     * A call recording, its transcript or notes changed (docs/call-records.md); null after a
+     * reconnect (re-read everything open).
+     */
+    callRecord: { recordId: string; callId: string; noteId?: string; deleted?: boolean } | null;
     /**
      * The calendar changed (blocks, preferences, sync, or any meeting): here, on another device,
      * from SampForce or after a reconnect. Calendar screens re-read.
@@ -612,6 +634,7 @@ export class ConnectEngine {
         this.realtime.events.on('gameDraw', (e) => this.events.emit('gameDraw', e)),
         this.realtime.events.on('games', (e) => this.events.emit('games', e)),
         this.realtime.events.on('streaks', (e) => this.events.emit('streaks', e)),
+        this.realtime.events.on('avatar', (e) => this.events.emit('avatar', e)),
         this.realtime.events.on('social', (e) => this.events.emit('social', e)),
         this.realtime.events.on(
           'state',
@@ -631,6 +654,11 @@ export class ConnectEngine {
           (s) => s === 'connected' && this.events.emit('compliance', { area: null }),
         ),
         this.realtime.events.on('support', (e) => void this.refreshSupport(e.queryId)),
+        this.realtime.events.on('callRecord', (e) => this.events.emit('callRecord', e)),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('callRecord', null),
+        ),
         this.realtime.events.on('callLog', (e) => {
           if (typeof e.missedUnseen === 'number') void this.setMissedCalls(e.missedUnseen);
           else void this.refreshMissedCalls();
@@ -1500,6 +1528,16 @@ export class ConnectEngine {
     this.events.emit('profile', null);
   }
 
+  /**
+   * Sets the profile photo now (online only), for Avatar Studio's "Use as profile picture",
+   * which must mark the photo as the avatar's right after the upload (docs/avatar-studio.md).
+   */
+  async setAvatarNow(image: string): Promise<void> {
+    const u = await this.serverAction(() => this.api.setAvatar(image));
+    await this.receiveSelf(u);
+    this.events.emit('profile', null);
+  }
+
   /** A new photo (already cropped and compressed to a data URL). Works offline. */
   async setAvatar(image: string): Promise<void> {
     await this.queue({ kind: 'avatar.set', image });
@@ -1630,6 +1668,132 @@ export class ConnectEngine {
   async removeBanner(): Promise<void> {
     await this.queue({ kind: 'banner.remove' });
     this.events.emit('profile', null);
+  }
+
+  // ---- CareerSpace + SocialSphere (docs/identity.md); these need a connection.
+
+  /** Endorse (or take back) one of someone's skills; answers their endorsement list. */
+  async endorseSkill(userId: string, skill: string, on: boolean): Promise<SkillEndorsement[]> {
+    return on
+      ? this.api.identity<SkillEndorsement[]>('PUT', `/v1/me/endorsements/${userId}`, { skill })
+      : this.api.identity<SkillEndorsement[]>(
+          'DELETE',
+          `/v1/me/endorsements/${userId}/${encodeURIComponent(skill)}`,
+        );
+  }
+
+  /** A photo just for CareerSpace or SocialSphere (local JPEG), or null for the main photo. */
+  async setModePhoto(mode: ProfileMode, uri: string | null): Promise<void> {
+    if (uri) await this.api.identityPutFile(`/v1/me/mode-photo/${mode}`, uri, 'image/jpeg');
+    else await this.api.identity('DELETE', `/v1/me/mode-photo/${mode}`);
+    await this.richProfile('me');
+    this.events.emit('profile', null);
+  }
+
+  /** A cover just for CareerSpace or SocialSphere (local JPEG + framing), or null for the main one. */
+  async setModeBanner(mode: ProfileMode, uri: string | null, f?: CoverFraming): Promise<void> {
+    if (uri) {
+      const fr = f ?? { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' as const };
+      await this.api.identityPutFile(
+        `/v1/me/mode-banner/${mode}?x=${fr.x}&y=${fr.y}&zoom=${fr.zoom}&fit=${fr.fit}`,
+        uri,
+        'image/jpeg',
+      );
+    } else await this.api.identity('DELETE', `/v1/me/mode-banner/${mode}`);
+    await this.richProfile('me');
+    this.events.emit('profile', null);
+  }
+
+  /** Uploads a portfolio file or company logo; answers its attachment id. */
+  async uploadProfileFile(f: {
+    uri: string;
+    name: string;
+    mimeType: string;
+    size: number;
+  }): Promise<string> {
+    const t = await this.api.identity<UploadTicket>('POST', '/v1/me/profile/uploads', {
+      fileName: f.name,
+      mimeType: f.mimeType,
+      sizeBytes: f.size,
+    });
+    await this.api.identityPutFile(t.uploadUrl, f.uri, f.mimeType);
+    await this.api.identity('POST', `/v1/uploads/${t.uploadId}/complete`);
+    return t.uploadId;
+  }
+
+  /** SocialSphere (docs/identity.md → SocialSphere); `preview` = you as a visitor sees you. */
+  async socialSphere(userId: string | 'me', preview = false): Promise<SocialSphere> {
+    return this.api.identity<SocialSphere>(
+      'GET',
+      `/v1/profiles/${userId}/social${preview ? '?preview=1' : ''}`,
+    );
+  }
+
+  async socialActivity(
+    userId: string | 'me',
+    q: { kind?: SocialActivityKind | null; before?: string | null; preview?: boolean },
+  ): Promise<SocialActivityPage> {
+    const sp = new URLSearchParams();
+    if (q.kind) sp.set('kind', q.kind);
+    if (q.before) sp.set('before', q.before);
+    if (q.preview) sp.set('preview', '1');
+    const qs = sp.toString();
+    return this.api.identity<SocialActivityPage>(
+      'GET',
+      `/v1/profiles/${userId}/social/activity${qs ? `?${qs}` : ''}`,
+    );
+  }
+
+  async updateSocialSphere(body: UpdateSocialSphere): Promise<SocialSphere> {
+    return this.api.identity<SocialSphere>('PATCH', '/v1/me/social', body);
+  }
+
+  async saveHighlight(id: string | null, body: HighlightInput): Promise<Highlight> {
+    return id
+      ? this.api.identity<Highlight>('PATCH', `/v1/me/social/highlights/${id}`, body)
+      : this.api.identity<Highlight>('POST', '/v1/me/social/highlights', body);
+  }
+
+  async deleteHighlight(id: string): Promise<void> {
+    await this.api.identity('DELETE', `/v1/me/social/highlights/${id}`);
+  }
+
+  async orderHighlights(ids: string[]): Promise<SocialSphere> {
+    return this.api.identity<SocialSphere>('PUT', '/v1/me/social/highlights/order', { ids });
+  }
+
+  /** A highlight photo or video, uploaded like a post file; answers its attachment id. */
+  async uploadHighlightFile(f: { uri: string; mimeType: string; size: number }): Promise<string> {
+    const t = await this.api.identity<UploadTicket>('POST', '/v1/network/posts/uploads', {
+      fileName: f.mimeType.startsWith('video/') ? 'video.mp4' : 'photo.jpg',
+      mimeType: f.mimeType,
+      sizeBytes: f.size,
+    });
+    await this.api.identityPutFile(t.uploadUrl, f.uri, f.mimeType);
+    await this.api.identity('POST', `/v1/network/posts/uploads/${t.uploadId}/complete`);
+    return t.uploadId;
+  }
+
+  /** AI polish for the CareerSpace About (null without an AI model). */
+  async polishProfileText(text: string): Promise<string | null> {
+    const r = await this.api.identity<{ text: string | null }>('POST', '/v1/ai/profile-writer', {
+      kind: 'career_about',
+      text,
+    });
+    return r.text;
+  }
+
+  /** Whether "Polish with AI" can work here (a workspace model you may use). */
+  async canPolishProfile(): Promise<boolean> {
+    try {
+      const s = await this.api.identity<{ enabled: boolean; engine: string }>(
+        'GET',
+        '/v1/ai/status',
+      );
+      return s.enabled && s.engine === 'model';
+    } catch {
+      return false;
+    }
   }
 
   /** Change your sign-in email. Needs a connection (and your password). */
@@ -3513,6 +3677,76 @@ export class ConnectEngine {
     });
   }
 
+  // ---------------------------------------------------------------- group chats (docs/groups.md)
+
+  private groupCall(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) {
+    return this.serverAction(async () => {
+      const c = await this.api.groups<Conversation>(method, path, body);
+      if (c && typeof c === 'object' && 'conversationId' in c)
+        await this.store.upsertConversations([c]);
+      return c;
+    });
+  }
+
+  /** A photo/picture (data URL) or an emoji on a colour as the group icon; null removes it. */
+  setGroupIcon(conversationId: string, icon: SetGroupIconRequest | null): Promise<Conversation> {
+    const path = `/v1/conversations/${encodeURIComponent(conversationId)}/icon`;
+    return icon ? this.groupCall('PUT', path, icon) : this.groupCall('DELETE', path);
+  }
+
+  /** Who may edit info, add people and send messages (group admins). */
+  setGroupSettings(conversationId: string, settings: Partial<GroupSettings>) {
+    return this.groupCall(
+      'PUT',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/group-settings`,
+      settings,
+    );
+  }
+
+  /** Make someone a group admin, or dismiss them. */
+  setGroupAdmin(conversationId: string, userId: string, admin: boolean) {
+    return this.groupCall(
+      'PUT',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/members/${encodeURIComponent(userId)}/role`,
+      { role: admin ? 'moderator' : 'member' },
+    );
+  }
+
+  /** Create (or with `reset`, replace) the invite link. */
+  createGroupInvite(conversationId: string, reset = false) {
+    return this.groupCall(
+      'POST',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/invite`,
+      {
+        reset,
+      },
+    );
+  }
+
+  revokeGroupInvite(conversationId: string) {
+    return this.groupCall(
+      'DELETE',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/invite`,
+    );
+  }
+
+  previewGroupInvite(code: string): Promise<GroupInvitePreview> {
+    return this.serverAction(() =>
+      this.api.groups<GroupInvitePreview>('GET', `/v1/group-invites/${encodeURIComponent(code)}`),
+    );
+  }
+
+  joinGroupInvite(code: string) {
+    return this.groupCall('POST', `/v1/group-invites/${encodeURIComponent(code)}/join`);
+  }
+
+  /** Message info: who has seen your message and when. */
+  messageSeenBy(messageId: string): Promise<MessageSeenBy> {
+    return this.serverAction(() =>
+      this.api.groups<MessageSeenBy>('GET', `/v1/messages/${encodeURIComponent(messageId)}/seen`),
+    );
+  }
+
   /** Announcement channel on or off (channel owners and moderators). */
   setPostingPolicy(conversationId: string, policy: PostingPolicy): Promise<void> {
     return this.serverAction(async () => {
@@ -3554,6 +3788,15 @@ export class ConnectEngine {
     body?: unknown,
   ): Promise<T> {
     return this.serverAction(() => this.api.complianceRequest<T>(method, path, body));
+  }
+
+  /** Call recordings, transcripts and notes: need the server (files stream from it). */
+  callRecords<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    return this.serverAction(() => this.api.callRecordsRequest<T>(method, path, body));
   }
 
   networkSuspensions(): Promise<NetworkSuspensions> {
@@ -4019,6 +4262,17 @@ export class ConnectEngine {
   /** Games hub REST call (docs/games-hub.md); online only, like chat games. */
   gamesHub<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
     return this.serverAction(() => this.api.games<T>(method, path, body));
+  }
+
+  /** Avatar Studio REST call (docs/avatar-studio.md); online only. */
+  avatarStudio<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    const api = this.api;
+    if (!api.avatarStudio) return Promise.reject(new Error('Avatar Studio is not available'));
+    return this.serverAction(() => api.avatarStudio!<T>(method, path, body));
   }
 
   /** Streaks, XP and rewards REST call (docs/streaks.md); online only. */
@@ -4639,6 +4893,8 @@ export class ConnectEngine {
       files?: readonly PendingFileInput[];
       /** Send as a greeting card. Queued like any message, so it works offline. */
       greeting?: GreetingCard;
+      /** Send as an avatar sticker (docs/avatar-studio.md); queued like any message. */
+      avatarSticker?: AvatarStickerMessage;
     } = {},
   ): Promise<void> {
     await this.store.enqueueSend({ conversationId, text, ...opts });

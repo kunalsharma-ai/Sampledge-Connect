@@ -35,6 +35,7 @@ let mia: Session;
 let guest: Session;
 let raviSocket: ClientSocket;
 let sweep: CelebrationsService['sweep'];
+let slug: string;
 
 const now = new Date();
 const today = { day: now.getUTCDate(), month: now.getUTCMonth() + 1 };
@@ -49,6 +50,7 @@ const inbox = async (s: Session) => (await get<NotificationPage>(s, '/v1/notific
 beforeAll(async () => {
   h = await startHarness();
   const t = await registerTenant(h, 'Celebrations Co');
+  slug = t.slug;
   owner = t.session;
   ravi = await inviteAndLogin(h, owner, t.slug, 'Ravi Kumar');
   mia = await inviteAndLogin(h, owner, t.slug, 'Mia Chen');
@@ -229,6 +231,57 @@ describe('birthdays', () => {
       );
       expect(still?.doneAt ?? null).toBeNull();
     }
+  });
+
+  it('counts a birthday card sent in a direct chat as a wish (Home clears, wall untouched)', async () => {
+    // Sam joins and hasn't wished Priya: Priya waits on his Home and bell.
+    const sam = await inviteAndLogin(h, owner, slug, 'Sam Lee');
+    await get(sam, '/v1/celebrations/me/today?tz=UTC');
+    await sweep();
+    const before = (await get<UpcomingBirthdays>(sam, '/v1/celebrations/birthdays')).body;
+    expect(before.today.find((p) => p.userId === owner.user.userId)?.wishedByMe).toBe(false);
+    const wallBefore = (
+      await get<BirthdayCelebration>(sam, `/v1/celebrations/birthdays/${owner.user.userId}`)
+    ).body.wishCount;
+    const dm = (
+      await send<{ conversationId: string }>(sam, 'POST', '/v1/conversations', {
+        kind: 'dm',
+        memberIds: [owner.user.userId],
+      })
+    ).body;
+    // Another occasion changes nothing.
+    const sendCard = (occasionId: string) =>
+      send(sam, 'POST', `/v1/conversations/${dm.conversationId}/messages`, {
+        clientMessageId: uuidv7(),
+        content: { text: 'For you', mentions: [] },
+        greeting: { occasionId, styleId: 'radiant', title: 'Hello', to: 'Priya' },
+      });
+    expect((await sendCard('diwali')).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(
+      (await get<UpcomingBirthdays>(sam, '/v1/celebrations/birthdays')).body.today.find(
+        (p) => p.userId === owner.user.userId,
+      )?.wishedByMe,
+    ).toBe(false);
+    expect((await sendCard('birthday')).status).toBe(200);
+    let after: UpcomingBirthdays | undefined;
+    for (let i = 0; i < 20; i++) {
+      after = (await get<UpcomingBirthdays>(sam, '/v1/celebrations/birthdays')).body;
+      if (after.today.find((p) => p.userId === owner.user.userId)?.wishedByMe) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(after!.today.find((p) => p.userId === owner.user.userId)?.wishedByMe).toBe(true);
+    // His "It's Priya's birthday" is done everywhere; it stays in history.
+    const sams = (await inbox(sam)).items.filter(
+      (x) => x.kind === 'birthday_today' && x.actorId === owner.user.userId,
+    );
+    expect(sams.length).toBeGreaterThan(0);
+    expect(sams.every((n) => n.doneAt)).toBe(true);
+    // The card stays private in the chat: nothing new on the wall.
+    const wallAfter = (
+      await get<BirthdayCelebration>(sam, `/v1/celebrations/birthdays/${owner.user.userId}`)
+    ).body.wishCount;
+    expect(wallAfter).toBe(wallBefore);
   });
 
   it('reacts, hides and reports wishes; admins moderate', async () => {

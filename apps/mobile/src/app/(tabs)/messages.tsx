@@ -44,9 +44,11 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
 import { confirmThen } from '../../lib/confirm';
 import { AppHeader, HeaderButton } from '../../ui/AppHeader';
+import { HeaderMuteButton } from '../../ui/HeaderMute';
 import { ConnectShortcuts } from '../../ui/ConnectShortcuts';
 import { originOf, useOtherAccount } from '../../state/useOtherAccount';
 import { openInAccount } from '../../lib/accountSwitch';
+import { useFriendFlames } from '../../lib/streaks';
 
 /** The shared filter rules read server-style dates; the phone keeps flags. */
 const asShared = (c: LocalConversation) => ({
@@ -137,6 +139,7 @@ interface ArchivedHit {
 }
 
 export default function Messages() {
+  const flames = useFriendFlames();
   const { theme } = useTheme();
   const c = theme.colors;
   const params = useLocalSearchParams<{ filter?: InboxFilter }>();
@@ -220,17 +223,11 @@ export default function Messages() {
       .filter((r) => inInboxFilter(asShared(r.c), r.origin, filter, r.c.unread))
       .filter((r) => !q || conversationTitle(r.c, nameFor(r), meFor(r)).toLowerCase().includes(q))
       .sort((a, b) => compareInbox(asShared(a.c), asShared(b.c)));
-    // My Personal Space stays at the top, like a pinned chat, then pinned chats, then groups
-    // (Kunal, Dec 2026: created groups sit at the top for easy access), then the rest newest first.
-    const rest = list.filter((r) => r.c.kind !== 'personal');
-    const groupsFirst = filter === 'all' && !q;
-    const pinned = groupsFirst ? rest.filter((r) => !!asShared(r.c).myPinnedAt) : [];
-    const unpinned = groupsFirst ? rest.filter((r) => !asShared(r.c).myPinnedAt) : rest;
+    // My Personal Space stays at the top, like a pinned chat, then pinned chats, then every
+    // chat (groups included) by its latest message, like WhatsApp (Kunal, 16 Dec 2026).
     return [
       ...list.filter((r) => r.c.kind === 'personal'),
-      ...pinned,
-      ...(groupsFirst ? unpinned.filter((r) => r.c.kind === 'group') : []),
-      ...(groupsFirst ? unpinned.filter((r) => r.c.kind !== 'group') : unpinned),
+      ...list.filter((r) => r.c.kind !== 'personal'),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, filter, query, nameOf, selfId, other]);
@@ -641,7 +638,7 @@ export default function Messages() {
       ) : (
         <>
           <AppHeader
-            title={filter === 'archived' ? 'Archived' : 'Connect'}
+            title={filter === 'archived' ? 'Archived' : 'Messages'}
             left={
               filter === 'archived' ? (
                 <Pressable
@@ -660,6 +657,7 @@ export default function Messages() {
             right={
               <>
                 {filter !== 'archived' ? <FeatureHelp id="messages" /> : null}
+                <HeaderMuteButton />
                 <HeaderButton
                   icon="checkmark-circle-outline"
                   label="Select chats"
@@ -741,6 +739,7 @@ export default function Messages() {
           renderItem={({ item: r }) => (
             <ConversationRow
               c={r.c}
+              flame={r.c.kind === 'dm' ? flames.get(r.c.conversationId) : undefined}
               nameOf={nameFor(r)}
               selfId={meFor(r)}
               origin={

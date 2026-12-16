@@ -38,6 +38,7 @@ import {
   useCelebrations,
   useCelebrationsPending,
   useMyBirthdayToday,
+  wishedOnThisDevice,
   whenText,
 } from '../state/useCelebrations';
 import { alpha, radius, space, type as typeScale } from '../theme/themes';
@@ -699,8 +700,18 @@ export function BirthdaysTodayCard() {
     'wishes',
     'prefs',
   ]);
+  const pending = useCelebrationsPending();
   if (!policy.birthdaysEnabled || !data) return null;
-  const people = [...data.today, ...data.tomorrow].slice(0, 4);
+  // Once you've wished someone their card leaves (the full list stays in Celebrations).
+  const wishing = new Set(
+    pending
+      .filter((p) => p.method === 'POST' && /\/birthdays\/[^/]+\/wishes$/.test(p.path))
+      .map((p) => p.path.split('/')[4]),
+  );
+  const today = data.today.filter(
+    (p) => !p.wishedByMe && !wishing.has(p.userId) && !wishedOnThisDevice(p.userId),
+  );
+  const people = [...today, ...data.tomorrow].slice(0, 4);
   if (!people.length) return null;
   return (
     <Glass style={{ padding: space.md, gap: space.xs, overflow: 'hidden' }}>
@@ -713,7 +724,7 @@ export function BirthdaysTodayCard() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <Text style={{ fontSize: 22 }}>🎂</Text>
         <Text variant="heading" style={{ flex: 1 }}>
-          {data.today.length ? 'Birthdays today' : 'Birthdays tomorrow'}
+          {today.length ? 'Birthdays today' : 'Birthdays tomorrow'}
         </Text>
         <FeatureHelp id="celebrations" />
       </View>

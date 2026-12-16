@@ -40,6 +40,7 @@ import { WebhooksService } from '../integrations/webhooks.service.js';
 import { MessageEditingService } from './message-editing.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { GreetingsService } from '../greetings/greetings.controller.js';
+import { CelebrationsService } from '../celebrations/celebrations.service.js';
 
 @Injectable()
 export class MessagesService {
@@ -57,6 +58,7 @@ export class MessagesService {
     private readonly audit: AuditService,
     private readonly greetings: GreetingsService,
     private readonly streaks: StreaksService,
+    private readonly celebrations: CelebrationsService,
   ) {}
 
   lockKey(tenantId: string, conversationId: string) {
@@ -136,6 +138,11 @@ export class MessagesService {
         throw new AppError('VALIDATION_FAILED', 'A greeting card can’t also be a forward');
       await this.greetings.assertAllowed(ctx.tenantId, req.greeting);
     }
+    if (req.avatarSticker && (req.forwardOf || req.greeting))
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'An avatar sticker can’t also be a forward or a card',
+      );
     const forward = req.forwardOf
       ? await this.prepareForward(ctx, req.forwardOf, req.conversationId, ordered.length)
       : null;
@@ -173,6 +180,7 @@ export class MessagesService {
             ...(req.composedAt ? { composedAt: req.composedAt } : {}),
             ...(forward ? { forwarded: forward.snapshot } : {}),
             ...(req.greeting ? { greeting: req.greeting } : {}),
+            ...(req.avatarSticker ? { avatarSticker: req.avatarSticker } : {}),
             ...expiresMeta(conversation.disappearingSeconds),
           },
         });
@@ -217,6 +225,12 @@ export class MessagesService {
       .catch((e) => this.log.warn(`webhook fan-out failed for ${doc._id}: ${String(e)}`));
     // Friend and community streaks (docs/streaks.md). Never blocks or fails the send.
     void this.streaks.onMessage(ctx.tenantId, doc);
+    // A birthday card in a DM counts as wishing them (Home and bell clear everywhere).
+    const other = conversation.dmKey?.split(':').find((id) => id !== ctx.userId);
+    if (req.greeting?.occasionId === 'birthday' && conversation.kind === 'dm' && other)
+      void this.celebrations
+        .greetedInChat(ctx.tenantId, ctx.userId, other)
+        .catch((e) => this.log.warn(`birthday greeting wish failed for ${doc._id}: ${String(e)}`));
     return { clientMessageId: req.clientMessageId, message, duplicate: false };
   }
 
@@ -974,20 +988,44 @@ export class MessagesService {
     const upTo = Math.min(req.upToSequence, conversation.lastChangeSequence);
     const $max: Record<string, number> = { deliveredUpTo: upTo };
     if (req.kind === 'read') $max.readUpTo = upTo;
-    const doc = await t.message_receipts.findOneAndUpdate(
+    const now = new Date();
+    const before = await t.message_receipts.findOneAndUpdate(
       { conversationId: req.conversationId, userId: ctx.userId },
       {
         $max,
-        $set: { updatedAt: new Date() },
+        $set: { updatedAt: now },
         $setOnInsert: {
           conversationId: req.conversationId,
           userId: ctx.userId,
           ...(req.kind === 'read' ? {} : { readUpTo: 0 }),
         },
       } as never,
-      { upsert: true, returnDocument: 'after' },
+      { upsert: true, returnDocument: 'before' },
     );
-    const receipt = toReceipt(doc!);
+    const receipt = toReceipt({
+      conversationId: req.conversationId,
+      userId: ctx.userId,
+      deliveredUpTo: Math.max(before?.deliveredUpTo ?? 0, upTo),
+      readUpTo:
+        req.kind === 'read' ? Math.max(before?.readUpTo ?? 0, upTo) : (before?.readUpTo ?? 0),
+      updatedAt: now,
+    } as never);
+    // When each watermark moved, for "Seen by" times (docs/groups.md). Best effort.
+    const marks: { kind: 'delivered' | 'read'; upTo: number }[] = [];
+    if (upTo > (before?.deliveredUpTo ?? 0)) marks.push({ kind: 'delivered', upTo });
+    if (req.kind === 'read' && upTo > (before?.readUpTo ?? 0)) marks.push({ kind: 'read', upTo });
+    if (marks.length && conversation.kind !== 'personal')
+      await t.receipt_marks
+        .insertMany(
+          marks.map((k) => ({
+            conversationId: req.conversationId,
+            userId: ctx.userId,
+            kind: k.kind,
+            upTo: k.upTo,
+            at: now,
+          })),
+        )
+        .catch(() => undefined);
     const memberCount = await t.conversation_members.countDocuments({
       conversationId: req.conversationId,
     });

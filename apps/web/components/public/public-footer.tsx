@@ -1,0 +1,74 @@
+'use client';
+import { useT } from '@sampledge/i18n/react';
+import Link from 'next/link';
+import { Wordmark } from '@/components/brand';
+import { PaletteStrip } from './palette-strip';
+
+const COLS = [
+  {
+    title: 'Product',
+    links: [
+      { href: '/#features', label: 'Features' },
+      { href: '/#security', label: 'Security' },
+      { href: '/pricing', label: 'Pricing' },
+      { href: '/design', label: 'Design system' },
+    ],
+  },
+  {
+    title: 'Account',
+    links: [
+      { href: '/login', label: 'Sign in' },
+      { href: '/register', label: 'Create workspace' },
+      { href: '/forgot-password', label: 'Forgot password' },
+    ],
+  },
+  {
+    title: 'Legal',
+    links: [
+      { href: '/terms', label: 'Terms of Service' },
+      { href: '/terms#privacy', label: 'Privacy Policy' },
+    ],
+  },
+];
+
+export function PublicFooter() {
+  const t = useT();
+  return (
+    <footer className="relative border-t border-border bg-surface/40 backdrop-blur">
+      <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:px-8 md:grid-cols-[1.4fr_repeat(3,1fr)]">
+        <div>
+          <Wordmark animated />
+          <p className="mt-4 max-w-xs text-label font-normal text-text-muted">
+            {t('One Workspace. Every Conversation. Connected.')}
+          </p>
+          <p className="mt-5 text-meta font-semibold uppercase tracking-[0.18em] text-text-muted">
+            {t('Pick a colour')}
+          </p>
+          <PaletteStrip size="sm" className="mt-3 max-w-xs" />
+        </div>
+        {COLS.map((c) => (
+          <div key={c.title}>
+            <p className="text-meta font-semibold uppercase tracking-[0.18em] text-text-muted">
+              {t(c.title)}
+            </p>
+            <ul className="mt-4 space-y-2.5">
+              {c.links.map((l) => (
+                <li key={l.href}>
+                  <Link
+                    href={l.href}
+                    className="text-label font-normal text-text-muted transition-colors hover:text-accent"
+                  >
+                    {t(l.label)}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <div className="mx-auto max-w-7xl border-t border-border px-5 py-6 text-meta text-text-muted sm:px-8">
+        © {new Date().getFullYear()} {t('SampConnect by Sampledge')}
+      </div>
+    </footer>
+  );
+}

@@ -1,0 +1,1790 @@
+'use client';
+import * as React from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  AudioLines,
+  CalendarClock,
+  Check,
+  Clapperboard,
+  Copy,
+  Download,
+  FileText,
+  History,
+  Loader2,
+  NotebookPen,
+  Pause,
+  Pencil,
+  Phone,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Search,
+  Trash2,
+  UserRound,
+  Video,
+  X,
+  MessagesSquare,
+} from 'lucide-react';
+import {
+  CALL_NOTE_KIND_LABEL,
+  CALL_NOTE_KINDS,
+  CALL_RECORD_STATUS_LABEL,
+  TRANSCRIPT_STATUS_LABEL,
+  formatCallDuration,
+  formatTimestamp,
+  segmentAt,
+  transcriptAs,
+  type CallNote,
+  type CallNoteKind,
+  type CallRecord,
+  type CallRecordExport,
+  type CallRecordFile,
+  type CallRecordTab,
+  type CallTranscript,
+  type CallTranscriptSegment,
+} from '@sampledge/contracts';
+import { Button, StateView, cn, useToast } from '@sampledge/ui';
+import {
+  absoluteApiUrl,
+  downloadExport,
+  useCallRecordChange,
+  useCallRecordList,
+  useCallRecordsApi,
+} from '@/lib/call-records';
+import type { DirectoryEntry } from '@/lib/engine';
+import { formatBytes } from '@/lib/uploads';
+import { SectionIcon } from '../section/section-identity';
+import { nameOf } from './helpers';
+
+/**
+ * Calls → Recordings & transcripts (docs/call-records.md): every call you recorded,
+ * transcribed or wrote notes about. Tabs for all records, audio, video, transcripts and notes;
+ * search through names, words said and notes; a player with the transcript beside it (click a
+ * sentence to jump there); notes with follow-ups and reminders; downloads.
+ */
+
+const TABS: {
+  id: CallRecordTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'all', label: 'All recordings', icon: Clapperboard },
+  { id: 'audio', label: 'Audio', icon: AudioLines },
+  { id: 'video', label: 'Video', icon: Video },
+  { id: 'transcripts', label: 'Transcripts', icon: FileText },
+  { id: 'notes', label: 'Meeting notes', icon: NotebookPen },
+];
+
+const when = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+const dayFmt = new Intl.DateTimeFormat(undefined, {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+const SPEAKER_TONES = [
+  '#34d399',
+  '#60a5fa',
+  '#f472b6',
+  '#fbbf24',
+  '#a78bfa',
+  '#f87171',
+  '#2dd4bf',
+  '#fb923c',
+];
+const toneOf = (name: string, names: string[]) =>
+  SPEAKER_TONES[Math.max(0, names.indexOf(name)) % SPEAKER_TONES.length]!;
+
+const STATUS_TONE: Record<CallRecord['status'], string> = {
+  consent: 'bg-warning/15 text-warning',
+  recording: 'bg-danger/15 text-danger',
+  processing: 'bg-accent/15 text-accent',
+  ready: 'bg-success/15 text-success',
+  partial: 'bg-warning/15 text-warning',
+  failed: 'bg-danger/15 text-danger',
+  declined: 'bg-surface-raised text-text-muted',
+  notes: 'bg-surface-raised text-text-muted',
+};
+
+const KIND_TONE: Record<CallNoteKind, string> = {
+  note: 'bg-surface-raised text-text-muted',
+  point: 'bg-[#3b82f6]/15 text-[#2563eb] dark:text-[#93c5fd]',
+  requirement: 'bg-[#a855f7]/15 text-[#7e22ce] dark:text-[#d8b4fe]',
+  commitment: 'bg-[#f59e0b]/15 text-[#b45309] dark:text-[#fcd34d]',
+  decision: 'bg-[#10b981]/15 text-[#047857] dark:text-[#6ee7b7]',
+  action: 'bg-[#ef4444]/15 text-[#b91c1c] dark:text-[#fca5a5]',
+};
+
+function Chip({ className, children }: { className?: string; children: React.ReactNode }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold',
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function filesOf(r: CallRecord) {
+  return r.files.filter((f) => !f.hidden && f.status !== 'deleted');
+}
+
+export function CallRecordsScreen({
+  me,
+  directory,
+  online,
+  initialRecordId,
+  onOpenConversation,
+}: {
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+  online: boolean;
+  initialRecordId?: string | null;
+  onOpenConversation?: (conversationId: string) => void;
+}) {
+  const [tab, setTab] = React.useState<CallRecordTab>('all');
+  const [query, setQuery] = React.useState('');
+  const [media, setMedia] = React.useState<'audio' | 'video' | undefined>();
+  const [open, setOpen] = React.useState<string | null>(initialRecordId ?? null);
+  React.useEffect(() => {
+    if (initialRecordId) setOpen(initialRecordId);
+  }, [initialRecordId]);
+  const list = useCallRecordList(tab === 'notes' ? 'notes' : tab, query.trim(), media);
+
+  return (
+    <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="call-records">
+      <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2">
+          <SectionIcon section="calls" icon={Clapperboard} size={34} />
+          <div className="min-w-0">
+            <h1 className="truncate font-display text-h3 text-text">
+              Recordings &amp; transcripts
+            </h1>
+          </div>
+        </div>
+        <label className="relative ml-auto hidden sm:block">
+          <span className="sr-only">Search recordings, transcripts and notes</span>
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-text-subtle" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search names, words said, notes"
+            className="h-8 w-72 rounded-md border border-border bg-surface pl-8 pr-2 text-meta text-text placeholder:text-text-subtle focus:outline-none focus:ring-2 focus:ring-accent"
+            data-testid="records-search"
+          />
+        </label>
+      </header>
+      <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 scroll-fade-x sm:px-6">
+        <div role="tablist" aria-label="Record type" className="flex shrink-0 items-center gap-1.5">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1 text-meta font-medium transition-colors',
+                tab === t.id
+                  ? 'border-accent bg-accent text-accent-fg'
+                  : 'border-border bg-surface text-text-muted hover:text-text',
+              )}
+            >
+              <t.icon className="size-3.5" />
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <span className="mx-1 h-5 w-px shrink-0 bg-border" />
+        {(
+          [
+            [undefined, 'All calls'],
+            ['audio', 'Voice calls'],
+            ['video', 'Video calls'],
+          ] as const
+        ).map(([m, label]) => (
+          <button
+            key={label}
+            onClick={() => setMedia(m)}
+            className={cn(
+              'shrink-0 rounded-md px-2.5 py-1 text-meta',
+              media === m
+                ? 'bg-surface-raised font-semibold text-text'
+                : 'text-text-muted hover:text-text',
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <label className="relative border-b border-border px-4 py-2 sm:hidden">
+        <Search className="pointer-events-none absolute left-6 top-1/2 size-3.5 -translate-y-1/2 text-text-subtle" />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search names, words said, notes"
+          className="h-9 w-full rounded-md border border-border bg-surface pl-8 pr-2 text-meta text-text"
+        />
+      </label>
+      {list.data && !list.data.transcriptionConfigured ? (
+        <p
+          className="border-b border-border bg-warning/10 px-4 py-2 text-meta text-warning sm:px-6"
+          data-testid="stt-missing"
+        >
+          Transcripts need a speech-to-text server. None is set up yet, so recordings are kept and
+          transcribed once an admin adds one in Settings → Integrations → Speech-to-text.
+        </p>
+      ) : null}
+      <div className="flex min-h-0 flex-1">
+        <section
+          className={cn(
+            'min-h-0 w-full shrink-0 overflow-y-auto border-r border-border lg:w-[400px]',
+            open && 'hidden lg:block',
+          )}
+          aria-label="Recordings"
+        >
+          {tab === 'notes' ? (
+            <NotesList
+              query={query.trim()}
+              me={me}
+              directory={directory}
+              onOpen={setOpen}
+              openId={open}
+            />
+          ) : list.data === null ? (
+            <StateView state={online ? 'loading' : 'offline'} />
+          ) : list.data.items.length === 0 ? (
+            <StateView
+              state="empty"
+              title={query ? 'Nothing matches' : 'No recordings yet'}
+              description="In a voice or video call, press Record and choose audio, video and a transcript. Everyone in the call is asked first. Notes you write during or after a call show up here too."
+            />
+          ) : (
+            <ul className="flex flex-col gap-1 p-2">
+              {list.data.items.map((r) => (
+                <li key={r.recordId}>
+                  <RecordRow
+                    r={r}
+                    active={open === r.recordId}
+                    onOpen={() => setOpen(r.recordId)}
+                  />
+                </li>
+              ))}
+              {list.data.nextBefore ? (
+                <li className="p-2 text-center">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void list.loadMore()}
+                    disabled={list.loadingMore}
+                  >
+                    Show older
+                  </Button>
+                </li>
+              ) : null}
+            </ul>
+          )}
+        </section>
+        <section
+          className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto', !open && 'hidden lg:block')}
+        >
+          {open ? (
+            <RecordDetail
+              key={open}
+              recordId={open}
+              me={me}
+              directory={directory}
+              onBack={() => setOpen(null)}
+              onDeleted={() => void list.reload()}
+              onOpenConversation={onOpenConversation}
+            />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-text-muted">
+              <div className="flex gap-3">
+                <AudioLines className="size-8 text-success" />
+                <Clapperboard className="size-8 text-accent" />
+                <FileText className="size-8 text-warning" />
+                <NotebookPen className="size-8 text-[#a855f7]" />
+              </div>
+              <p className="max-w-sm text-body">
+                Pick a call to play its audio or video, read the transcript with speaker names, and
+                keep notes and follow-ups.
+              </p>
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function RecordRow({ r, active, onOpen }: { r: CallRecord; active: boolean; onOpen: () => void }) {
+  const files = filesOf(r);
+  const hasAudio = files.some((f) => f.kind === 'audio');
+  const hasVideo = files.some((f) => f.kind === 'video');
+  return (
+    <button
+      onClick={onOpen}
+      className={cn(
+        'w-full rounded-xl border px-3 py-2.5 text-left transition',
+        active ? 'border-accent bg-accent/5' : 'border-transparent hover:bg-surface-raised',
+      )}
+      data-testid="record-row"
+    >
+      <div className="flex items-start gap-3">
+        <span
+          className={cn(
+            'mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full',
+            r.media === 'video' ? 'bg-accent/15 text-accent' : 'bg-success/15 text-success',
+          )}
+        >
+          {r.media === 'video' ? <Video className="size-4" /> : <Phone className="size-4" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className="truncate text-label text-text">{r.title}</span>
+            <Chip className={cn('ml-auto shrink-0', STATUS_TONE[r.status])}>
+              {r.status === 'recording' || r.status === 'processing' ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : null}
+              {CALL_RECORD_STATUS_LABEL[r.status]}
+            </Chip>
+          </span>
+          <span className="block text-meta text-text-muted">
+            {r.media === 'video' ? 'Video call' : 'Voice call'} ·{' '}
+            {when.format(new Date(r.callStartedAt))} ·{' '}
+            {formatCallDuration(Math.round(r.durationMs / 1000))}
+          </span>
+          <span className="mt-1 flex flex-wrap gap-1">
+            {hasVideo ? (
+              <Chip className="bg-accent/10 text-accent">
+                <Clapperboard className="size-3" />
+                Video
+              </Chip>
+            ) : null}
+            {hasAudio ? (
+              <Chip className="bg-success/10 text-success">
+                <AudioLines className="size-3" />
+                Audio
+              </Chip>
+            ) : null}
+            {r.transcript.status !== 'off' ? (
+              <Chip
+                className={
+                  r.transcript.status === 'ready'
+                    ? 'bg-warning/10 text-warning'
+                    : 'bg-surface-raised text-text-muted'
+                }
+              >
+                <FileText className="size-3" />
+                {r.transcript.status === 'ready'
+                  ? `Transcript · ${r.transcript.segmentCount} lines`
+                  : TRANSCRIPT_STATUS_LABEL[r.transcript.status]}
+              </Chip>
+            ) : null}
+            {r.notesCount ? (
+              <Chip className="bg-[#a855f7]/10 text-[#9333ea]">
+                <NotebookPen className="size-3" />
+                {r.notesCount} note{r.notesCount === 1 ? '' : 's'}
+              </Chip>
+            ) : null}
+            {r.nextFollowUpAt ? (
+              <Chip className="bg-danger/10 text-danger">
+                <CalendarClock className="size-3" />
+                Follow up {dayFmt.format(new Date(r.nextFollowUpAt))}
+              </Chip>
+            ) : null}
+          </span>
+          {r.match ? (
+            <span className="mt-1 block truncate text-meta italic text-text-muted">
+              “{r.match}”
+            </span>
+          ) : r.transcript.preview ? (
+            <span className="mt-1 block truncate text-meta text-text-subtle">
+              {r.transcript.preview}
+            </span>
+          ) : null}
+        </span>
+      </div>
+    </button>
+  );
+}
+
+// ---------- detail ----------
+
+function RecordDetail({
+  recordId,
+  me,
+  directory,
+  onBack,
+  onDeleted,
+  onOpenConversation,
+}: {
+  recordId: string;
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+  onBack: () => void;
+  onDeleted: () => void;
+  onOpenConversation?: (conversationId: string) => void;
+}) {
+  const api = useCallRecordsApi();
+  const { toast } = useToast();
+  const [r, setR] = React.useState<CallRecord | null>(null);
+  const [tr, setTr] = React.useState<CallTranscript | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [fileId, setFileId] = React.useState<string | null>(null);
+  const [src, setSrc] = React.useState<{ url: string; kind: 'audio' | 'video' } | null>(null);
+  const [pos, setPos] = React.useState(0);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const [showActivity, setShowActivity] = React.useState(false);
+  const player = React.useRef<HTMLVideoElement & HTMLAudioElement>(null);
+  const pendingSeek = React.useRef<number | null>(null);
+
+  const load = React.useCallback(async () => {
+    try {
+      const [rec, t] = await Promise.all([api.get(recordId), api.transcript(recordId)]);
+      setR(rec);
+      setTr(t);
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [api, recordId]);
+  React.useEffect(() => void load(), [load]);
+  useCallRecordChange((e) => {
+    if (!e.recordId || e.recordId === recordId) void load();
+  });
+
+  const files = r
+    ? filesOf(r).filter((f) => f.attachmentId && (f.status === 'ready' || f.status === 'partial'))
+    : [];
+  const file =
+    files.find((f) => f.fileId === fileId) ??
+    files.find((f) => f.kind === 'video') ??
+    files[0] ??
+    null;
+  React.useEffect(() => {
+    if (!file) return setSrc(null);
+    let gone = false;
+    void api.fileUrl(recordId, file.fileId).then((u) => {
+      if (!gone) setSrc({ url: absoluteApiUrl(u.url), kind: file.kind });
+    });
+    return () => {
+      gone = true;
+    };
+  }, [api, recordId, file?.fileId, file?.kind]);
+
+  // Position on the record's timeline (file offset + current time).
+  const timelineMs = (file?.offsetMs ?? 0) + pos * 1000;
+  const segs = tr?.status === 'ready' ? tr.segments : [];
+  const active = segmentAt(segs, timelineMs);
+
+  const seekTo = (ms: number) => {
+    const target =
+      files
+        .filter((f) => f.offsetMs <= ms)
+        .sort((a, b) => b.offsetMs - a.offsetMs)
+        .find((f) => !file || f.kind === file.kind) ?? file;
+    if (!target) return;
+    if (target.fileId !== file?.fileId) {
+      pendingSeek.current = (ms - target.offsetMs) / 1000;
+      setFileId(target.fileId);
+      return;
+    }
+    const el = player.current;
+    if (!el) return;
+    el.currentTime = Math.max(0, (ms - target.offsetMs) / 1000);
+    void el.play().catch(() => undefined);
+  };
+
+  if (error && !r)
+    return <StateView state="error" title="Couldn’t open this recording" description={error} />;
+  if (!r) return <StateView state="loading" />;
+  const speakers = [...new Set(segs.map((s) => s.speakerName))];
+
+  const exports: { what: CallRecordExport; label: string }[] = [
+    { what: 'transcript.txt', label: 'Transcript (.txt)' },
+    { what: 'transcript.srt', label: 'Subtitles (.srt)' },
+    { what: 'transcript.vtt', label: 'Subtitles (.vtt)' },
+    { what: 'transcript.json', label: 'Transcript (.json)' },
+    { what: 'notes.md', label: 'Notes (.md)' },
+    { what: 'everything.zip', label: 'Everything (.zip)' },
+  ];
+
+  return (
+    <div className="mx-auto max-w-6xl p-4 sm:p-6" data-testid="record-detail">
+      <div className="mb-4 flex flex-wrap items-start gap-3">
+        <button
+          onClick={onBack}
+          className="rounded-md p-1.5 text-text-muted hover:bg-surface-raised lg:hidden"
+          aria-label="Back to the list"
+        >
+          <ArrowLeft className="size-5" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-h2 text-text">{r.title}</h2>
+          <p className="text-meta text-text-muted">
+            {r.media === 'video' ? 'Video call' : 'Voice call'} ·{' '}
+            {when.format(new Date(r.callStartedAt))} ·{' '}
+            {formatCallDuration(Math.round(r.durationMs / 1000))}
+            {r.expiresAt
+              ? ` · deleted automatically on ${dayFmt.format(new Date(r.expiresAt))}`
+              : ''}
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-meta text-text-muted">
+            <UserRound className="size-3.5" />
+            {r.participants.map((p) => p.name).join(', ') || 'Participants unknown'}
+          </p>
+        </div>
+        <Chip className={cn('mt-1', STATUS_TONE[r.status])}>
+          {CALL_RECORD_STATUS_LABEL[r.status]}
+        </Chip>
+        {onOpenConversation ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onOpenConversation(r.conversationId)}
+          >
+            <MessagesSquare /> Open chat
+          </Button>
+        ) : null}
+        <DownloadMenu
+          files={files}
+          onFile={async (f) => {
+            const u = await api.fileUrl(recordId, f.fileId, true);
+            window.location.assign(absoluteApiUrl(u.url));
+          }}
+          exports={exports.filter((e) =>
+            e.what.startsWith('transcript')
+              ? segs.length > 0
+              : e.what === 'notes.md'
+                ? r.notesCount > 0
+                : true,
+          )}
+          onExport={(what) =>
+            void downloadExport(api, recordId, what).catch((e: Error) =>
+              toast({ title: e.message, tone: 'danger' }),
+            )
+          }
+        />
+        {r.canDelete ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowActivity((x) => !x)}
+            aria-label="Access history"
+          >
+            <History />
+          </Button>
+        ) : null}
+        {r.canDelete && filesOf(r).length + (r.transcript.status === 'off' ? 0 : 1) > 0 ? (
+          confirmDelete ? (
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                try {
+                  await api.remove(recordId);
+                  toast({ title: 'Recording and transcript deleted. Notes are kept.' });
+                  setConfirmDelete(false);
+                  onDeleted();
+                  void load();
+                } catch (e) {
+                  toast({ title: (e as Error).message, tone: 'danger' });
+                }
+              }}
+            >
+              Delete recording and transcript?
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setConfirmDelete(true)}
+              aria-label="Delete"
+            >
+              <Trash2 />
+            </Button>
+          )
+        ) : null}
+      </div>
+
+      {showActivity ? (
+        <ActivityPanel recordId={recordId} onClose={() => setShowActivity(false)} />
+      ) : null}
+
+      <FileProblems r={r} />
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0 space-y-4">
+          {files.length ? (
+            <div className="overflow-hidden rounded-2xl border border-border bg-[#070b14]">
+              {files.length > 1 ? (
+                <div className="flex flex-wrap gap-1 border-b border-white/10 p-2">
+                  {files.map((f) => (
+                    <button
+                      key={f.fileId}
+                      onClick={() => setFileId(f.fileId)}
+                      className={cn(
+                        'flex items-center gap-1.5 rounded-full px-3 py-1 text-meta',
+                        f.fileId === file?.fileId
+                          ? 'bg-white text-[#111827]'
+                          : 'text-white/75 hover:bg-white/10',
+                      )}
+                      data-testid={`play-${f.kind}`}
+                    >
+                      {f.kind === 'video' ? (
+                        <Clapperboard className="size-3.5" />
+                      ) : (
+                        <AudioLines className="size-3.5" />
+                      )}
+                      {f.kind === 'video' ? 'Video' : 'Audio'}
+                      {files.some((x) => x.part > 1) ? ` · part ${f.part}` : ''}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <Player
+                key={src?.url}
+                src={src}
+                durationMs={file?.durationMs ?? null}
+                media={player}
+                onTime={setPos}
+                onReady={() => {
+                  if (pendingSeek.current !== null && player.current) {
+                    player.current.currentTime = pendingSeek.current;
+                    pendingSeek.current = null;
+                    void player.current.play().catch(() => undefined);
+                  }
+                }}
+                speaker={active >= 0 ? segs[active]!.speakerName : null}
+                caption={active >= 0 ? segs[active]!.text : null}
+              />
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 rounded-2xl border border-dashed border-border p-5 text-meta text-text-muted">
+              {r.status === 'recording' || r.status === 'processing' ? (
+                <Loader2 className="size-5 animate-spin" />
+              ) : (
+                <AudioLines className="size-5" />
+              )}
+              {r.status === 'recording'
+                ? 'Recording now. The files appear here when the recording stops.'
+                : r.status === 'processing'
+                  ? 'Saving the recording…'
+                  : r.status === 'declined'
+                    ? 'Someone in the call didn’t allow recording, so nothing was recorded.'
+                    : 'No audio or video was kept for this call.'}
+            </div>
+          )}
+          <TranscriptPanel
+            r={r}
+            tr={tr}
+            active={active}
+            speakers={speakers}
+            onSeek={seekTo}
+            onChanged={setTr}
+          />
+        </div>
+        <NotesPanel
+          r={r}
+          me={me}
+          directory={directory}
+          currentMs={files.length ? Math.round(timelineMs) : null}
+          onSeek={seekTo}
+        />
+      </div>
+    </div>
+  );
+}
+
+function FileProblems({ r }: { r: CallRecord }) {
+  const bad = r.files.filter((f) => (f.status === 'failed' || f.status === 'partial') && f.error);
+  if (!bad.length) return null;
+  return (
+    <div className="mb-4 space-y-1.5">
+      {bad.map((f) => (
+        <p
+          key={f.fileId}
+          className={cn(
+            'flex items-start gap-2 rounded-lg px-3 py-2 text-meta',
+            f.status === 'failed' ? 'bg-danger/10 text-danger' : 'bg-warning/10 text-warning',
+          )}
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {f.kind === 'video' ? 'Video' : 'Audio'}
+            {f.part > 1 ? ` part ${f.part}` : ''}: {f.error}
+          </span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function DownloadMenu({
+  files,
+  onFile,
+  exports,
+  onExport,
+}: {
+  files: CallRecordFile[];
+  onFile: (f: CallRecordFile) => Promise<void>;
+  exports: { what: CallRecordExport; label: string }[];
+  onExport: (what: CallRecordExport) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <span className="relative">
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => setOpen((o) => !o)}
+        data-testid="record-download"
+      >
+        <Download /> Download
+      </Button>
+      {open ? (
+        <div
+          className="absolute right-0 top-10 z-20 w-60 rounded-xl border border-border bg-surface p-1.5 shadow-xl"
+          onMouseLeave={() => setOpen(false)}
+        >
+          {files.map((f) => (
+            <button
+              key={f.fileId}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-meta hover:bg-surface-raised"
+              onClick={() => {
+                setOpen(false);
+                void onFile(f);
+              }}
+            >
+              {f.kind === 'video' ? (
+                <Clapperboard className="size-4 text-accent" />
+              ) : (
+                <AudioLines className="size-4 text-success" />
+              )}
+              <span className="flex-1">
+                {f.kind === 'video' ? 'Video' : 'Audio'}
+                {f.part > 1 ? ` part ${f.part}` : ''}
+              </span>
+              <span className="text-text-subtle">{formatBytes(f.sizeBytes)}</span>
+            </button>
+          ))}
+          {files.length && exports.length ? <div className="my-1 h-px bg-border" /> : null}
+          {exports.map((e) => (
+            <button
+              key={e.what}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-meta hover:bg-surface-raised"
+              onClick={() => {
+                setOpen(false);
+                onExport(e.what);
+              }}
+            >
+              <FileText className="size-4 text-text-muted" />
+              {e.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </span>
+  );
+}
+
+/** Audio or video with play/pause, 10 s back and forward, speed, and the line being said. */
+function Player({
+  src,
+  durationMs,
+  media,
+  onTime,
+  onReady,
+  speaker,
+  caption,
+}: {
+  src: { url: string; kind: 'audio' | 'video' } | null;
+  durationMs: number | null;
+  media: React.RefObject<(HTMLVideoElement & HTMLAudioElement) | null>;
+  onTime: (s: number) => void;
+  onReady: () => void;
+  speaker: string | null;
+  caption: string | null;
+}) {
+  const [playing, setPlaying] = React.useState(false);
+  const [t, setT] = React.useState(0);
+  const [dur, setDur] = React.useState((durationMs ?? 0) / 1000);
+  const [rate, setRate] = React.useState(1);
+  const fixing = React.useRef(false);
+  if (!src)
+    return (
+      <div className="flex h-40 items-center justify-center text-white/60">
+        <Loader2 className="size-5 animate-spin" />
+      </div>
+    );
+  const el = () => media.current;
+  const common = {
+    ref: media as React.RefObject<HTMLVideoElement & HTMLAudioElement>,
+    src: src.url,
+    preload: 'metadata' as const,
+    onLoadedMetadata: () => {
+      const m = el();
+      if (!m) return;
+      // Browser recordings (WebM) don't say how long they are: find out once, so seeking works.
+      if (!Number.isFinite(m.duration)) {
+        fixing.current = true;
+        m.currentTime = 1e9;
+      } else {
+        setDur(m.duration);
+        onReady();
+      }
+    },
+    onDurationChange: () => {
+      const m = el();
+      if (m && Number.isFinite(m.duration)) setDur(m.duration);
+    },
+    onTimeUpdate: () => {
+      const m = el();
+      if (!m) return;
+      if (fixing.current) {
+        fixing.current = false;
+        if (Number.isFinite(m.duration)) setDur(m.duration);
+        m.currentTime = 0;
+        onReady();
+        return;
+      }
+      setT(m.currentTime);
+      onTime(m.currentTime);
+    },
+    onPlay: () => setPlaying(true),
+    onPause: () => setPlaying(false),
+    onEnded: () => setPlaying(false),
+  };
+  const jump = (d: number) => {
+    const m = el();
+    if (m) m.currentTime = Math.max(0, Math.min(dur || 1e9, m.currentTime + d));
+  };
+  return (
+    <div>
+      {src.kind === 'video' ? (
+        <div className="relative bg-black">
+          <video
+            {...common}
+            className="aspect-video w-full"
+            playsInline
+            data-testid="record-video"
+          />
+          {caption ? (
+            <p className="pointer-events-none absolute inset-x-6 bottom-4 mx-auto w-fit max-w-[90%] rounded-lg bg-black/70 px-3 py-1.5 text-center text-meta text-white">
+              {speaker ? <b className="text-white/80">{speaker}: </b> : null}
+              {caption}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <div className="relative flex h-40 items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_center,#123a32,#070b14_70%)]">
+          <audio {...common} data-testid="record-audio" />
+          <div className="flex h-16 items-end gap-1" aria-hidden>
+            {Array.from({ length: 48 }, (_, i) => (
+              <span
+                key={i}
+                className={cn('w-1.5 rounded-full bg-emerald-300/70', playing && 'animate-pulse')}
+                style={{
+                  height: `${18 + Math.abs(Math.sin(i * 1.7 + t)) * 46}px`,
+                  animationDelay: `${(i % 7) * 90}ms`,
+                }}
+              />
+            ))}
+          </div>
+          {caption ? (
+            <p className="absolute inset-x-6 bottom-3 mx-auto w-fit max-w-[90%] truncate rounded-lg bg-black/60 px-3 py-1 text-center text-meta text-white">
+              {speaker ? <b className="text-white/80">{speaker}: </b> : null}
+              {caption}
+            </p>
+          ) : null}
+        </div>
+      )}
+      <div className="flex items-center gap-2 px-3 py-2.5 text-white">
+        <button
+          className="rounded-full p-2 hover:bg-white/10"
+          onClick={() => jump(-10)}
+          aria-label="Back 10 seconds"
+        >
+          <RotateCcw className="size-4" />
+        </button>
+        <button
+          className="flex size-10 items-center justify-center rounded-full bg-white text-[#111827]"
+          onClick={() => {
+            const m = el();
+            if (!m) return;
+            if (m.paused) void m.play();
+            else m.pause();
+          }}
+          aria-label={playing ? 'Pause' : 'Play'}
+          data-testid="player-toggle"
+        >
+          {playing ? <Pause className="size-4" /> : <Play className="ml-0.5 size-4" />}
+        </button>
+        <button
+          className="rounded-full p-2 hover:bg-white/10"
+          onClick={() => jump(10)}
+          aria-label="Forward 10 seconds"
+        >
+          <RotateCw className="size-4" />
+        </button>
+        <span className="w-24 text-center font-mono text-meta tabular-nums text-white/80">
+          {formatTimestamp(t * 1000)} / {formatTimestamp((dur || 0) * 1000)}
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={Math.max(1, dur)}
+          step={0.1}
+          value={Math.min(t, dur || t)}
+          onChange={(e) => {
+            const m = el();
+            if (m) m.currentTime = Number(e.target.value);
+          }}
+          className="min-w-0 flex-1 accent-emerald-400"
+          aria-label="Position"
+        />
+        <button
+          className="rounded-md px-2 py-1 text-meta text-white/80 hover:bg-white/10"
+          onClick={() => {
+            const next = rate >= 2 ? 0.75 : rate === 0.75 ? 1 : rate + 0.25;
+            setRate(next);
+            const m = el();
+            if (m) m.playbackRate = next;
+          }}
+          aria-label="Playback speed"
+        >
+          {rate}×
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TranscriptPanel({
+  r,
+  tr,
+  active,
+  speakers,
+  onSeek,
+  onChanged,
+}: {
+  r: CallRecord;
+  tr: CallTranscript | null;
+  active: number;
+  speakers: string[];
+  onSeek: (ms: number) => void;
+  onChanged: (t: CallTranscript) => void;
+}) {
+  const api = useCallRecordsApi();
+  const { toast } = useToast();
+  const [find, setFind] = React.useState('');
+  const [editing, setEditing] = React.useState<number | null>(null);
+  const [draft, setDraft] = React.useState('');
+  const [follow, setFollow] = React.useState(true);
+  const [rename, setRename] = React.useState<{ from: string; to: string } | null>(null);
+  const listRef = React.useRef<HTMLOListElement>(null);
+  const status = tr?.status ?? r.transcript.status;
+  const segs = tr?.status === 'ready' ? tr.segments : [];
+  React.useEffect(() => {
+    if (!follow || active < 0 || editing !== null) return;
+    const node = listRef.current?.querySelector<HTMLElement>(`[data-i="${segs[active]?.i}"]`);
+    node?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [active, follow, editing, segs]);
+  const q = find.trim().toLowerCase();
+  const shown = q
+    ? segs.filter(
+        (s) => s.text.toLowerCase().includes(q) || s.speakerName.toLowerCase().includes(q),
+      )
+    : segs;
+
+  const save = async (patch: {
+    segments: { i: number; text?: string }[];
+    renameSpeaker?: { from: string; to: string };
+  }) => {
+    if (!tr) return;
+    try {
+      onChanged(
+        await api.editTranscript(r.recordId, {
+          revision: tr.revision,
+          segments: patch.segments.length ? patch.segments : [{ i: segs[0]!.i }],
+          renameSpeaker: patch.renameSpeaker,
+        }),
+      );
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'danger' });
+    }
+  };
+
+  return (
+    <section
+      className="rounded-2xl border border-border bg-surface"
+      aria-label="Transcript"
+      data-testid="transcript-panel"
+    >
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+        <FileText className="size-4 text-warning" />
+        <h3 className="text-label text-text">Transcript</h3>
+        {tr?.language ? (
+          <Chip className="bg-surface-raised text-text-muted">{tr.language.toUpperCase()}</Chip>
+        ) : null}
+        {tr?.editedAt ? <span className="text-[11px] text-text-subtle">corrected</span> : null}
+        {segs.length ? (
+          <>
+            <label className="relative ml-auto">
+              <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-text-subtle" />
+              <input
+                value={find}
+                onChange={(e) => setFind(e.target.value)}
+                placeholder="Find in transcript"
+                className="h-8 w-44 rounded-md border border-border bg-bg pl-7 pr-2 text-meta"
+              />
+            </label>
+            <label className="flex items-center gap-1 text-meta text-text-muted">
+              <input
+                type="checkbox"
+                checked={follow}
+                onChange={(e) => setFollow(e.target.checked)}
+              />
+              Follow
+            </label>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                void navigator.clipboard.writeText(transcriptAs(segs, 'txt', r.title));
+                toast({ title: 'Transcript copied' });
+              }}
+              aria-label="Copy transcript"
+            >
+              <Copy />
+            </Button>
+          </>
+        ) : null}
+      </div>
+      {speakers.length > 1 || (speakers.length === 1 && tr?.canEdit) ? (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-4 py-2 text-meta">
+          <span className="text-text-subtle">Speakers:</span>
+          {speakers.map((sp) =>
+            rename?.from === sp ? (
+              <span key={sp} className="flex items-center gap-1">
+                <input
+                  autoFocus
+                  value={rename.to}
+                  onChange={(e) => setRename({ from: sp, to: e.target.value })}
+                  className="h-7 w-32 rounded border border-border bg-bg px-1.5"
+                />
+                <button
+                  aria-label="Save name"
+                  onClick={() => {
+                    if (rename.to.trim())
+                      void save({
+                        segments: [],
+                        renameSpeaker: { from: sp, to: rename.to.trim() },
+                      });
+                    setRename(null);
+                  }}
+                >
+                  <Check className="size-4 text-success" />
+                </button>
+                <button aria-label="Cancel" onClick={() => setRename(null)}>
+                  <X className="size-4" />
+                </button>
+              </span>
+            ) : (
+              <button
+                key={sp}
+                disabled={!tr?.canEdit}
+                onClick={() => setRename({ from: sp, to: sp })}
+                className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 hover:bg-surface-raised disabled:hover:bg-transparent"
+                title={tr?.canEdit ? 'Rename this speaker everywhere' : undefined}
+              >
+                <span
+                  className="size-2 rounded-full"
+                  style={{ background: toneOf(sp, speakers) }}
+                />
+                {sp}
+                {tr?.canEdit ? <Pencil className="size-3 text-text-subtle" /> : null}
+              </button>
+            ),
+          )}
+        </div>
+      ) : null}
+      {status !== 'ready' ? (
+        <TranscriptState r={r} tr={tr} onChanged={onChanged} />
+      ) : segs.length === 0 ? (
+        <p className="p-4 text-meta text-text-muted">No speech was heard in this recording.</p>
+      ) : (
+        <ol
+          ref={listRef}
+          className="max-h-[520px] space-y-0.5 overflow-y-auto p-2"
+          data-testid="transcript-lines"
+        >
+          {shown.map((s) => {
+            const on = segs[active]?.i === s.i;
+            return (
+              <li key={s.i} data-i={s.i}>
+                {editing === s.i ? (
+                  <div className="rounded-lg border border-accent p-2">
+                    <textarea
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      rows={2}
+                      className="w-full resize-none rounded border border-border bg-bg p-1.5 text-body"
+                      autoFocus
+                    />
+                    <div className="mt-1 flex justify-end gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          void save({ segments: [{ i: s.i, text: draft }] });
+                          setEditing(null);
+                        }}
+                      >
+                        Save
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onSeek(s.startMs)}
+                    onKeyDown={(e) => e.key === 'Enter' && onSeek(s.startMs)}
+                    className={cn(
+                      'group flex cursor-pointer gap-3 rounded-lg px-2.5 py-2 transition-colors',
+                      on ? 'bg-accent/10 ring-1 ring-accent/40' : 'hover:bg-surface-raised',
+                    )}
+                    data-testid="transcript-line"
+                    data-active={on || undefined}
+                  >
+                    <span className="w-14 shrink-0 pt-0.5 font-mono text-[11px] tabular-nums text-accent">
+                      {formatTimestamp(s.startMs)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className="block text-[12px] font-semibold"
+                        style={{ color: toneOf(s.speakerName, speakers) }}
+                      >
+                        {s.speakerName}
+                        {s.edited ? (
+                          <span className="ml-1 font-normal text-text-subtle">· edited</span>
+                        ) : null}
+                      </span>
+                      <span className="block text-body text-text">{highlight(s.text, q)}</span>
+                    </span>
+                    {tr?.canEdit ? (
+                      <button
+                        className="invisible self-start rounded p-1 text-text-subtle hover:text-text group-hover:visible"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditing(s.i);
+                          setDraft(s.text);
+                        }}
+                        aria-label="Correct this line"
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function highlight(text: string, q: string) {
+  if (!q) return text;
+  const i = text.toLowerCase().indexOf(q);
+  if (i < 0) return text;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark className="rounded bg-warning/30 px-0.5 text-text">{text.slice(i, i + q.length)}</mark>
+      {text.slice(i + q.length)}
+    </>
+  );
+}
+
+function TranscriptState({
+  r,
+  tr,
+  onChanged,
+}: {
+  r: CallRecord;
+  tr: CallTranscript | null;
+  onChanged: (t: CallTranscript) => void;
+}) {
+  const api = useCallRecordsApi();
+  const { toast } = useToast();
+  const status = tr?.status ?? r.transcript.status;
+  const err = tr?.error ?? r.transcript.error;
+  const canAsk =
+    filesOf(r).some((f) => f.status === 'ready' || f.status === 'partial') ||
+    r.files.some((f) => f.hidden && f.status !== 'deleted');
+  const ask = async () => {
+    try {
+      onChanged(await api.requestTranscript(r.recordId));
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'danger' });
+    }
+  };
+  const busy = status === 'queued' || status === 'processing' || status === 'waiting';
+  return (
+    <div
+      className="flex flex-wrap items-center gap-3 p-4 text-meta text-text-muted"
+      data-testid="transcript-state"
+    >
+      {busy ? (
+        <Loader2 className="size-5 animate-spin text-accent" />
+      ) : status === 'failed' || status === 'not_configured' ? (
+        <AlertTriangle className="size-5 text-warning" />
+      ) : (
+        <FileText className="size-5" />
+      )}
+      <span className="min-w-0 flex-1">
+        <b className="block text-text">{TRANSCRIPT_STATUS_LABEL[status]}</b>
+        {status === 'waiting'
+          ? 'The transcript is made once the recording is saved.'
+          : status === 'queued'
+            ? 'In the queue for your speech-to-text server.'
+            : status === 'processing'
+              ? 'Your speech-to-text server is listening to the recording…'
+              : status === 'off'
+                ? 'No transcript was asked for this call.'
+                : err}
+      </span>
+      {(status === 'off' || status === 'failed') && canAsk ? (
+        <Button size="sm" onClick={() => void ask()}>
+          {status === 'failed' ? 'Try again' : 'Make a transcript'}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+// ---------- notes ----------
+
+function NotesPanel({
+  r,
+  me,
+  directory,
+  currentMs,
+  onSeek,
+}: {
+  r: CallRecord;
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+  currentMs: number | null;
+  onSeek: (ms: number) => void;
+}) {
+  const api = useCallRecordsApi();
+  const [notes, setNotes] = React.useState<CallNote[] | null>(null);
+  const [editing, setEditing] = React.useState<CallNote | 'new' | null>(null);
+  const load = React.useCallback(async () => {
+    try {
+      setNotes((await api.notes({ recordId: r.recordId })).items);
+    } catch {
+      setNotes((x) => x ?? []);
+    }
+  }, [api, r.recordId]);
+  React.useEffect(() => void load(), [load]);
+  useCallRecordChange((e) => {
+    if (e.recordId === r.recordId) void load();
+  });
+  return (
+    <section
+      className="self-start rounded-2xl border border-border bg-surface xl:sticky xl:top-4"
+      aria-label="Notes"
+      data-testid="notes-panel"
+    >
+      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <NotebookPen className="size-4 text-[#a855f7]" />
+        <h3 className="flex-1 text-label text-text">Meeting notes</h3>
+        <Button size="sm" onClick={() => setEditing('new')} data-testid="add-note">
+          Add note
+        </Button>
+      </div>
+      {editing ? (
+        <NoteEditor
+          callId={r.callId}
+          note={editing === 'new' ? null : editing}
+          currentMs={currentMs}
+          participants={r.participants}
+          directory={directory}
+          onDone={(n) => {
+            setEditing(null);
+            if (n)
+              setNotes((x) =>
+                [...(x ?? []).filter((y) => y.noteId !== n.noteId), n].sort((a, b) =>
+                  a.createdAt.localeCompare(b.createdAt),
+                ),
+              );
+          }}
+        />
+      ) : null}
+      {notes === null ? (
+        <div className="p-4">
+          <Loader2 className="size-4 animate-spin" />
+        </div>
+      ) : notes.length === 0 && !editing ? (
+        <p className="p-4 text-meta text-text-muted">
+          Keep discussion points, client requirements, commitments, decisions and follow-ups for
+          this call. Notes are private to you unless you share them.
+        </p>
+      ) : (
+        <ul className="space-y-2 p-3">
+          {notes.map((n) => (
+            <li
+              key={n.noteId}
+              className={cn('rounded-xl border border-border p-3', n.done && 'opacity-60')}
+              data-testid="note"
+            >
+              <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                <Chip className={KIND_TONE[n.kind]}>{CALL_NOTE_KIND_LABEL[n.kind]}</Chip>
+                {n.atMs !== null ? (
+                  <button
+                    className="rounded-full bg-accent/10 px-2 py-0.5 font-mono text-[11px] text-accent hover:bg-accent/20"
+                    onClick={() => onSeek(n.atMs!)}
+                  >
+                    ▶ {formatTimestamp(n.atMs)}
+                  </button>
+                ) : null}
+                {n.duringCall ? (
+                  <span className="text-[11px] text-text-subtle">during the call</span>
+                ) : null}
+                {n.shared ? (
+                  <span className="text-[11px] text-text-subtle">· shared</span>
+                ) : (
+                  <span className="text-[11px] text-text-subtle">· private</span>
+                )}
+                {n.authorId !== me ? (
+                  <span className="text-[11px] text-text-subtle">
+                    · {nameOf(n.authorId, directory)}
+                  </span>
+                ) : null}
+                {n.canEdit ? (
+                  <span className="ml-auto flex gap-0.5">
+                    <button
+                      className="rounded p-1 text-text-subtle hover:text-text"
+                      aria-label={n.done ? 'Mark not done' : 'Mark done'}
+                      onClick={async () => {
+                        await api.updateNote(n.noteId, { done: !n.done });
+                        void load();
+                      }}
+                    >
+                      <Check className="size-3.5" />
+                    </button>
+                    <button
+                      className="rounded p-1 text-text-subtle hover:text-text"
+                      aria-label="Edit note"
+                      onClick={() => setEditing(n)}
+                    >
+                      <Pencil className="size-3.5" />
+                    </button>
+                    <button
+                      className="rounded p-1 text-text-subtle hover:text-danger"
+                      aria-label="Delete note"
+                      onClick={async () => {
+                        await api.removeNote(n.noteId);
+                        void load();
+                      }}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </span>
+                ) : null}
+              </div>
+              <p
+                className={cn('whitespace-pre-wrap text-body text-text', n.done && 'line-through')}
+              >
+                {n.text}
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-2 text-[11px]">
+                {n.contact ? (
+                  <span className="flex items-center gap-1 text-text-muted">
+                    <UserRound className="size-3" />
+                    {n.contact.name}
+                  </span>
+                ) : null}
+                {n.followUpAt ? (
+                  <span
+                    className={cn(
+                      'flex items-center gap-1',
+                      !n.done && Date.parse(n.followUpAt) < Date.now()
+                        ? 'text-danger'
+                        : 'text-warning',
+                    )}
+                  >
+                    <CalendarClock className="size-3" />
+                    Follow up {dayFmt.format(new Date(n.followUpAt))}
+                  </span>
+                ) : null}
+                {n.remindAt ? (
+                  <span className="text-text-subtle">
+                    {n.remindedAt ? 'Reminded' : `Reminder ${when.format(new Date(n.remindAt))}`}
+                  </span>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const toLocalInput = (iso: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+function NoteEditor({
+  callId,
+  note,
+  currentMs,
+  participants,
+  directory,
+  onDone,
+}: {
+  callId: string;
+  note: CallNote | null;
+  currentMs: number | null;
+  participants: CallRecord['participants'];
+  directory: Map<string, DirectoryEntry>;
+  onDone: (n: CallNote | null) => void;
+}) {
+  const api = useCallRecordsApi();
+  const [kind, setKind] = React.useState<CallNoteKind>(note?.kind ?? 'note');
+  const [text, setText] = React.useState(note?.text ?? '');
+  const [atNow, setAtNow] = React.useState(
+    note ? note.atMs !== null : currentMs !== null && currentMs > 0,
+  );
+  const [followUp, setFollowUp] = React.useState(note?.followUpAt?.slice(0, 10) ?? '');
+  const [remind, setRemind] = React.useState(toLocalInput(note?.remindAt ?? null));
+  const [shared, setShared] = React.useState(note?.shared ?? false);
+  const [contact, setContact] = React.useState(note?.contact?.name ?? '');
+  const [error, setError] = React.useState<string | null>(null);
+  const people = React.useMemo(() => {
+    const out = new Map<string, string>();
+    for (const p of participants) if (p.userId) out.set(p.name, p.userId);
+    for (const [id, d] of directory) if (out.size < 400) out.set(d.displayName, id);
+    return out;
+  }, [participants, directory]);
+  const save = async () => {
+    const c = contact.trim();
+    const contactValue = c
+      ? people.has(c)
+        ? { type: 'user' as const, id: people.get(c)!, name: c }
+        : {
+            type: 'contact' as const,
+            id: `ext:${c
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .slice(0, 56)}`,
+            name: c,
+          }
+      : null;
+    const body = {
+      kind,
+      text: text.trim(),
+      atMs: atNow ? (note?.atMs ?? currentMs) : null,
+      followUpAt: followUp ? new Date(`${followUp}T09:00:00`).toISOString() : null,
+      remindAt: remind ? new Date(remind).toISOString() : null,
+      contact: contactValue,
+      shared,
+    };
+    try {
+      onDone(
+        note
+          ? await api.updateNote(note.noteId, body)
+          : await api.createNote({ callId, ...body, clientId: crypto.randomUUID() }),
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  return (
+    <div className="space-y-2.5 border-b border-border p-3" data-testid="note-editor">
+      <div className="flex flex-wrap gap-1">
+        {CALL_NOTE_KINDS.map((k) => (
+          <button
+            key={k}
+            onClick={() => setKind(k)}
+            className={cn(
+              'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+              kind === k
+                ? KIND_TONE[k] + ' ring-1 ring-current'
+                : 'text-text-muted hover:bg-surface-raised',
+            )}
+          >
+            {CALL_NOTE_KIND_LABEL[k]}
+          </button>
+        ))}
+      </div>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={4}
+        autoFocus
+        placeholder="What was discussed, required, promised or decided…"
+        className="w-full resize-y rounded-lg border border-border bg-bg p-2 text-body"
+        data-testid="note-text"
+      />
+      <div className="grid gap-2 text-meta text-text-muted sm:grid-cols-2">
+        <label className="flex flex-col gap-1">
+          Follow-up date
+          <input
+            type="date"
+            value={followUp}
+            onChange={(e) => setFollowUp(e.target.value)}
+            className="h-8 rounded-md border border-border bg-bg px-2 text-text"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          Remind me
+          <input
+            type="datetime-local"
+            value={remind}
+            onChange={(e) => setRemind(e.target.value)}
+            className="h-8 rounded-md border border-border bg-bg px-2 text-text"
+          />
+        </label>
+        <label className="flex flex-col gap-1 sm:col-span-2">
+          Contact or client
+          <input
+            list="note-contacts"
+            value={contact}
+            onChange={(e) => setContact(e.target.value)}
+            placeholder="Pick someone or type a client name"
+            className="h-8 rounded-md border border-border bg-bg px-2 text-text"
+          />
+          <datalist id="note-contacts">
+            {[...people.keys()].map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-meta text-text-muted">
+        {currentMs !== null || note?.atMs !== null ? (
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={atNow} onChange={(e) => setAtNow(e.target.checked)} />
+            Link to {formatTimestamp(note?.atMs ?? currentMs ?? 0)} in the recording
+          </label>
+        ) : null}
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+          Share with everyone in the call
+        </label>
+      </div>
+      {error ? <p className="text-meta text-danger">{error}</p> : null}
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={() => onDone(null)}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          disabled={!text.trim()}
+          onClick={() => void save()}
+          data-testid="note-save"
+        >
+          Save note
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function NotesList({
+  query,
+  me,
+  directory,
+  onOpen,
+  openId,
+}: {
+  query: string;
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+  onOpen: (recordId: string) => void;
+  openId: string | null;
+}) {
+  const api = useCallRecordsApi();
+  const [followUps, setFollowUps] = React.useState(false);
+  const [notes, setNotes] = React.useState<CallNote[] | null>(null);
+  const load = React.useCallback(async () => {
+    try {
+      setNotes((await api.notes({ q: query || undefined, followUps })).items);
+    } catch {
+      setNotes((x) => x ?? []);
+    }
+  }, [api, query, followUps]);
+  React.useEffect(() => {
+    const t = setTimeout(() => void load(), query ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [load, query]);
+  useCallRecordChange(() => void load());
+  return (
+    <div>
+      <div className="flex gap-1.5 p-2">
+        <button
+          onClick={() => setFollowUps(false)}
+          className={cn(
+            'rounded-full px-3 py-1 text-meta',
+            !followUps ? 'bg-surface-raised font-semibold text-text' : 'text-text-muted',
+          )}
+        >
+          All notes
+        </button>
+        <button
+          onClick={() => setFollowUps(true)}
+          className={cn(
+            'rounded-full px-3 py-1 text-meta',
+            followUps ? 'bg-surface-raised font-semibold text-text' : 'text-text-muted',
+          )}
+        >
+          Open follow-ups
+        </button>
+      </div>
+      {notes === null ? (
+        <StateView state="loading" />
+      ) : notes.length === 0 ? (
+        <StateView
+          state="empty"
+          title={followUps ? 'No open follow-ups' : 'No notes yet'}
+          description="Notes you write in a call (Notes button) or on a recording show up here."
+        />
+      ) : (
+        <ul className="flex flex-col gap-1 p-2">
+          {notes.map((n) => (
+            <li key={n.noteId}>
+              <button
+                onClick={() => onOpen(n.recordId)}
+                className={cn(
+                  'w-full rounded-xl border px-3 py-2.5 text-left',
+                  openId === n.recordId
+                    ? 'border-accent bg-accent/5'
+                    : 'border-transparent hover:bg-surface-raised',
+                )}
+                data-testid="notes-row"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Chip className={KIND_TONE[n.kind]}>{CALL_NOTE_KIND_LABEL[n.kind]}</Chip>
+                  <span className="truncate text-meta text-text-muted">{n.callTitle}</span>
+                  <span className="ml-auto shrink-0 text-[11px] text-text-subtle">
+                    {dayFmt.format(new Date(n.createdAt))}
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    'mt-1 line-clamp-2 text-body text-text',
+                    n.done && 'line-through opacity-60',
+                  )}
+                >
+                  {n.text}
+                </span>
+                <span className="mt-1 flex flex-wrap gap-2 text-[11px] text-text-muted">
+                  {n.contact ? (
+                    <span className="flex items-center gap-1">
+                      <UserRound className="size-3" />
+                      {n.contact.name}
+                    </span>
+                  ) : null}
+                  {n.followUpAt ? (
+                    <span className="flex items-center gap-1 text-warning">
+                      <CalendarClock className="size-3" />
+                      Follow up {dayFmt.format(new Date(n.followUpAt))}
+                    </span>
+                  ) : null}
+                  {n.authorId !== me ? <span>by {nameOf(n.authorId, directory)}</span> : null}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ActivityPanel({ recordId, onClose }: { recordId: string; onClose: () => void }) {
+  const api = useCallRecordsApi();
+  const [items, setItems] = React.useState<
+    { action: string; actorName: string; at: string }[] | null
+  >(null);
+  const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    void api.activity(recordId).then(
+      (r) => setItems(r.items),
+      (e: Error) => setError(e.message),
+    );
+  }, [api, recordId]);
+  const label = (a: string) =>
+    ({
+      'call_record.request': 'asked to record',
+      'call_record.start': 'recording started',
+      'call_record.stop': 'stopped the recording',
+      'call_record.consent.accept': 'allowed recording',
+      'call_record.consent.decline': 'did not allow recording',
+      'call_record.open': 'opened',
+      'call_record.download': 'downloaded a file',
+      'call_record.export': 'downloaded transcript or notes',
+      'call_record.delete': 'deleted the recording',
+      'call_record.file.delete': 'deleted a file',
+      'call_record.file.stored': 'file saved',
+      'call_record.file.failed': 'file failed',
+      'call_record.transcript.done': 'transcript made',
+      'call_record.transcript.edit': 'corrected the transcript',
+      'call_record.transcript.request': 'asked for a transcript',
+      'call_record.note.create': 'added a note',
+      'call_record.note.update': 'edited a note',
+      'call_record.note.delete': 'deleted a note',
+    })[a] ?? a;
+  return (
+    <div
+      className="mb-4 rounded-2xl border border-border bg-surface p-3"
+      data-testid="record-activity"
+    >
+      <div className="mb-2 flex items-center gap-2">
+        <History className="size-4 text-text-muted" />
+        <h3 className="flex-1 text-label">Access history</h3>
+        <button onClick={onClose} aria-label="Close">
+          <X className="size-4" />
+        </button>
+      </div>
+      {error ? <p className="text-meta text-danger">{error}</p> : null}
+      <ul className="max-h-56 space-y-1 overflow-y-auto text-meta">
+        {(items ?? []).map((x, i) => (
+          <li key={i} className="flex gap-2">
+            <span className="w-40 shrink-0 text-text-subtle">{when.format(new Date(x.at))}</span>
+            <span className="text-text">
+              <b>{x.actorName}</b> {label(x.action)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export type { CallTranscriptSegment };

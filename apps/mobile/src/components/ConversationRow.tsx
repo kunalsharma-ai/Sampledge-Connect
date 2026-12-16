@@ -8,7 +8,8 @@ import type { LocalConversation } from '../db/store';
 import { conversationTitle } from '../state/hooks';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
-import { Avatar, PersonAvatar } from './Avatar';
+import { PersonAvatar } from './Avatar';
+import { GroupIconView } from './GroupIcon';
 import { PersonalSpaceAvatar, Pill } from './ChatSpaces';
 import { useProfilePreview } from './ProfilePreviewSheet';
 import { alpha } from '../theme/themes';
@@ -38,8 +39,11 @@ export function ConversationRow({
   onSwipe,
   origin,
   onOpen,
+  flame,
 }: {
   c: LocalConversation;
+  /** Friend streak with this person (1:1 chats): 🔥 days, ⏳ when today still needs a message. */
+  flame?: { days: number; atRisk: boolean };
   /** Internal (your organization), External (outside it), or a group: shown as a small label. */
   origin?: 'internal' | 'external' | 'group' | null;
   /** Opens the chat somewhere else (a chat of your other account). */
@@ -111,7 +115,7 @@ export function ConversationRow({
           <PersonAvatar userId={c.memberIds.find((m) => m !== selfId) ?? selfId} name={title} />
         </Pressable>
       ) : (
-        <Avatar name={title} channel={isChannel} />
+        <GroupIconView icon={c.group?.icon} name={title} kind={c.kind} />
       )}
       <View style={styles.body}>
         <View style={styles.line}>
@@ -123,6 +127,21 @@ export function ConversationRow({
             >
               {title}
             </Text>
+            {flame && flame.days > 0 ? (
+              <Text
+                variant="meta"
+                testID="chat-flame"
+                accessibilityLabel={
+                  flame.atRisk
+                    ? `${flame.days} day streak, message today to keep it`
+                    : `${flame.days} day streak`
+                }
+                style={{ fontWeight: '700' }}
+              >
+                {flame.atRisk ? '⏳' : '🔥'}
+                {flame.days}
+              </Text>
+            ) : null}
             {c.myPinned ? (
               <Ionicons
                 name="pin"

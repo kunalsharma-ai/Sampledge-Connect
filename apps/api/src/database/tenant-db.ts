@@ -168,6 +168,17 @@ export class TenantDb {
     return this.db.collection('social_instance_apps');
   }
 
+  /** Call Recordings & Transcripts sweeps: sessions, transcript jobs and note reminders due. */
+  get unscopedCallRecords(): Collection<TenantCollections['call_records']> {
+    return this.db.collection<TenantCollections['call_records']>('call_records');
+  }
+  get unscopedCallTranscripts(): Collection<TenantCollections['call_transcripts']> {
+    return this.db.collection<TenantCollections['call_transcripts']>('call_transcripts');
+  }
+  get unscopedCallNotes(): Collection<TenantCollections['call_notes']> {
+    return this.db.collection<TenantCollections['call_notes']>('call_notes');
+  }
+
   /** Games hub sweep: rooms whose timer ran out, across tenants; then use `for(tenantId)`. */
   get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
     return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
@@ -256,6 +267,7 @@ export class TenantDb {
       scan_saved: c('scan_saved'),
       call_log_state: c('call_log_state'),
       message_receipts: c('message_receipts'),
+      receipt_marks: c('receipt_marks'),
       devices: c('devices'),
       sync_checkpoints: c('sync_checkpoints'),
       audit_logs: c('audit_logs'),
@@ -292,6 +304,9 @@ export class TenantDb {
       support_queries: c('support_queries'),
       search_history: c('search_history'),
       user_avatars: c('user_avatars'),
+      profile_endorsements: c('profile_endorsements'),
+      social_spheres: c('social_spheres'),
+      social_highlights: c('social_highlights'),
       call_background_prefs: c('call_background_prefs'),
       call_background_images: c('call_background_images'),
       chat_theme_images: c('chat_theme_images'),
@@ -305,6 +320,10 @@ export class TenantDb {
       ai_transcripts: c('ai_transcripts'),
       meeting_minutes: c('meeting_minutes'),
       call_captions: c('call_captions'),
+      call_records: c('call_records'),
+      call_record_uploads: c('call_record_uploads'),
+      call_transcripts: c('call_transcripts'),
+      call_notes: c('call_notes'),
       ai_suggestion_dismissals: c('ai_suggestion_dismissals'),
       billing_subscriptions: c('billing_subscriptions'),
       billing_invoices: c('billing_invoices'),
@@ -366,6 +385,7 @@ export class TenantDb {
       crm_stages: c('crm_stages'),
       crm_deals: c('crm_deals'),
       crm_activities: c('crm_activities'),
+      avatar_studios: c('avatar_studios'),
     };
   }
 }

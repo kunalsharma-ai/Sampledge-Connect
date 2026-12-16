@@ -377,7 +377,12 @@ export class ScanProfileService {
       email: s.show.email && may(privacy.contact) ? email : null,
       phone: s.show.phone && may(privacy.phone) ? phone : null,
       socials:
-        s.show.socials && may(privacy.socials) ? ((user.socials ?? []) as SocialAccount[]) : [],
+        s.show.socials && may(privacy.socials)
+          ? ((user.socials ?? []) as SocialAccount[]).filter(
+              // A public card shows only handles meant for everyone.
+              (a) => !a.audience || a.audience === 'everyone',
+            )
+          : [],
       mood: user.mood ?? null,
       handle: s.show.connectId ? handle : null,
       networkUserId: net ? net.userId : (linked?.userId ?? null),

@@ -16,6 +16,10 @@ import {
   Search,
   Palette,
   PanelRightClose,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Maximize2,
+  Minimize2,
   PanelRightOpen,
   RefreshCw,
   Plug,
@@ -53,7 +57,7 @@ import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profil
 import { ChatPersonAvatar } from './chat-person-avatar';
 import { ChatSearchBar } from './chat-search';
 import { ScanProfileScreen } from '../scan-profile/scan-profile-screen';
-import { NetworkHome } from '../network/home';
+import { MySpaceScreen, type MySpaceProps } from '../myspace/myspace-screen';
 import { openStatus } from '../network/status';
 import { CelebrationsScreen } from '../celebrations/celebrations-screen';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
@@ -88,6 +92,11 @@ import { editBlockedReason, gameOf } from '@sampledge/contracts';
 import { CommandPalette } from './command-palette';
 import { Composer } from './composer';
 import { ContextPanel } from './context-panel';
+import { GroupIconView } from './groups/group-icon';
+import { ResizeHandle, useStoredWidth } from './resize-handle';
+import { GroupInfoHost, openGroupInfo } from './groups/group-info';
+import { MessageInfoDialog } from './groups/message-info';
+import { JoinGroupHost } from './groups/join-group';
 import { ConversationList } from './conversation-list';
 import { SideSwitcher } from './side-switcher';
 import {
@@ -158,10 +167,14 @@ import { PinsMenu, SavedScreen, ThreadPanel } from './threads';
 import { CreatePollDialog, ScheduledBar } from './polls';
 import { GamesDialog } from './games';
 import { GreetingComposerDialog } from './greetings';
+import { AvatarStickerDialog } from '../avatar/stickers';
+import { AvatarStudio } from '../avatar/avatar-studio';
 import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
 import { MeetingReminderToast, NewMeetingDialog } from './meetings';
 import { CalendarScreen } from './calendar/calendar-screen';
 import { RecordingsScreen } from './recordings-screen';
+import { CallRecordsScreen } from './call-records-screen';
+import { CallRecordingSettings } from './call-recording-settings';
 import { CallsScreen } from './calls-screen';
 import { ContactsScreen } from './contacts-screen';
 import { useMissedCalls } from '@/lib/call-log';
@@ -209,8 +222,7 @@ import { ProjectsScreen } from './projects-screen';
 import { TasksScreen } from './tasks-screen';
 import { openWorkItem } from '@/lib/work';
 import { SearchScreen } from './search-screen';
-import { HomeScreen } from './home-screen';
-import type { PeopleListKind, QuickTarget } from '../home/social-overview';
+import type { PeopleListKind } from '../home/social-overview';
 import { TeamStatusScreen } from '../team-status/team-status-screen';
 import { OnlineAlerts } from '../team-status/online-alerts';
 import { FilesScreen } from './files-screen';
@@ -228,7 +240,11 @@ import { DownloadTray } from './download-tray';
 import { dropQueryKeys, readPlace, showPlace } from '@/lib/section-url';
 
 const LS_RAIL = 'sampledge.rail';
-const LS_PANEL = 'sampledge.panel';
+// v2: the Details panel starts hidden so the chat gets the room (Kunal, 16 Dec 2026).
+const LS_PANEL = 'sampledge.panel.v2';
+const LS_LIST_HIDDEN = 'sampledge.chatlist.hidden';
+const LIST_W = { initial: 320, min: 240, max: 560 };
+const PANEL_W = { initial: 320, min: 280, max: 520 };
 
 const sumUnread = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0);
 
@@ -467,7 +483,23 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const inSettings = navEntryOf(module, sideNav) === 'settings';
   const [activeId, setActiveId] = React.useState<string | null>(startPlace.chat);
   const [railExpanded, setRailExpanded] = useStoredBool(LS_RAIL, true);
-  const [panelOpen, setPanelOpen] = useStoredBool(LS_PANEL, true);
+  const [panelOpen, setPanelOpen] = useStoredBool(LS_PANEL, false);
+  // More room for the chat: resize or hide the chat list, resize the details panel, or go full
+  // screen (menu, list and details hidden). Remembered on this device.
+  const [listHidden, setListHidden] = useStoredBool(LS_LIST_HIDDEN, false);
+  const [listW, setListW] = useStoredWidth(
+    'sampledge.chatlist.w',
+    LIST_W.initial,
+    LIST_W.min,
+    LIST_W.max,
+  );
+  const [panelW, setPanelW] = useStoredWidth(
+    'sampledge.panel.w',
+    PANEL_W.initial,
+    PANEL_W.min,
+    PANEL_W.max,
+  );
+  const [chatFocus, setChatFocus] = React.useState(false);
   const [dialog, setDialog] = React.useState<null | 'new' | 'sync'>(null);
   const [palette, setPalette] = React.useState(false);
   const [searchSeed, setSearchSeed] = React.useState<{ q: string; nonce: number } | null>(null);
@@ -523,6 +555,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
   useTick(1000);
 
   const active = conversations?.find((c) => c.conversationId === activeId) ?? null;
+  const focusOn =
+    chatFocus && !!active && (module === 'messages' || module === 'channels') && view.visible;
+  React.useEffect(() => {
+    if (!focusOn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) setChatFocus(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [focusOn]);
   const rawMessages = useMessages(activeId);
   const pendingMessageActions = usePendingMessageActions(activeId);
   // This device's queued edits, deletes and pins show right away, also offline.
@@ -541,6 +583,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   }, [rawMessages, pendingMessageActions, me]);
   const [editing, setEditing] = React.useState<LocalMessage | null>(null);
   const [historyOf, setHistoryOf] = React.useState<string | null>(null);
+  const [infoOf, setInfoOf] = React.useState<LocalMessage | null>(null);
   const [editingConversation, setEditingConversation] = React.useState<Conversation | null>(null);
   const editRules = useMessageEditing();
   const [deleting, setDeleting] = React.useState<LocalMessage[] | null>(null);
@@ -557,6 +600,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [pollOpen, setPollOpen] = React.useState(false);
   const [gamesOpen, setGamesOpen] = React.useState(false);
   const [greetingOpen, setGreetingOpen] = React.useState(false);
+  const [stickerOpen, setStickerOpen] = React.useState(false);
   // Scheduled messages are an organization feature; not in SampConnect Network.
   const scheduled = useScheduled(network ? null : activeId);
   const [threadRootId, setThreadRootId] = React.useState<string | null>(null);
@@ -708,7 +752,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
   );
   const clearCelebrationFocus = React.useCallback(() => setCelebrationFocus(null), []);
   const [gameRoomId, setGameRoomId] = React.useState<string | null>(null);
+  // A call recording to open in Recordings & transcripts (a note reminder, a link).
+  const [callRecordId, setCallRecordId] = React.useState<string | null>(null);
+  const openCallRecord = (id: string) => {
+    setCallRecordId(id);
+    setModule('call-records');
+  };
   const clearGameRoom = React.useCallback(() => setGameRoomId(null), []);
+  // MySpace's shortcuts into a game (or today's daily challenge) and a trending hashtag.
+  const [gameOpen, setGameOpen] = React.useState<{ gameId: string | null; daily: boolean } | null>(
+    null,
+  );
+  const clearGameOpen = React.useCallback(() => setGameOpen(null), []);
+  const [feedTag, setFeedTag] = React.useState<string | null>(null);
+  const clearFeedTag = React.useCallback(() => setFeedTag(null), []);
   const [socialPostId, setSocialPostId] = React.useState<string | null>(null);
   const clearSocialPost = React.useCallback(() => setSocialPostId(null), []);
   const openBirthday = (userId: string) => {
@@ -791,6 +848,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }
     const notificationId = str('notificationId');
     if (notificationId) void markNotificationsRead({ notificationIds: [notificationId] });
+    const recordId = str('callRecordId');
+    if (recordId) return openCallRecord(recordId);
     const callId = str('callId');
     if (t.type === 'call' && callId) {
       if (t.answer === '1') answerFromNotification(callId);
@@ -801,8 +860,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setSocialPostId(str('postId'));
       return setModule('publishing');
     }
-    if (t.type === 'game' && str('roomId')) {
-      setGameRoomId(str('roomId'));
+    // Games hub (a chat game has its chat instead): the room, or the hub (daily challenges).
+    if (t.type === 'game' && (str('roomId') || !str('conversationId'))) {
+      if (str('roomId')) setGameRoomId(str('roomId'));
       return setModule('games');
     }
     // A People tab of the personal space (work Home's connections/followers/requests cards).
@@ -811,6 +871,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setPeopleTab(tab === 'requests' || tab === 'follows' ? tab : 'connections');
       return setModule('people');
     }
+    // A help question was answered (or a new one for admins).
+    if (t.type === 'support') return setModule('help');
     // "X is online now" push: open your chat with them.
     if (t.type === 'presence.online' && typeof t.userId === 'string')
       return void messagePersonRef.current(t.userId);
@@ -848,12 +910,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }
     const conversationId = str('conversationId');
     const kind = str('kind');
-    if (!conversationId && kind && notificationId) {
+    // Every other kind (follows, birthdays, streaks, games, publishing...): as from the bell.
+    if (!conversationId && kind && (notificationId || str('roomId'))) {
       return openNetworkNotification({
-        notificationId,
+        notificationId: notificationId ?? '',
         kind: kind as Notification['kind'],
         conversationId: null,
-        messageId: str('messageId') ?? notificationId,
+        messageId: str('messageId') ?? str('roomId') ?? notificationId ?? '',
         actorId: str('actorId') ?? me,
         postId: str('postId'),
         statusId: str('statusId'),
@@ -907,8 +970,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
         target.notificationId ||
         target.statusId ||
         target.type === 'call.missed' ||
+        target.kind ||
         target.type === 'game' ||
-        target.type === 'social')
+        target.type === 'social' ||
+        target.type === 'presence.online' ||
+        target.type === 'support')
     ) {
       window.history.replaceState(null, '', window.location.pathname + window.location.hash);
       setTimeout(() => openTargetRef.current(target), 300);
@@ -1174,7 +1240,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
       });
     }
   };
-  const selectModule = (m: ModuleId) => {
+  const selectModule = (to: ModuleId) => {
+    // MySpace belongs to the network identity whenever there is one (docs/home.md → MySpace).
+    const m: ModuleId = to === 'home' && (network || view.dual) ? 'network-home' : to;
     if (m === 'network') return void openNetwork();
     // One menu for both accounts: an entry that belongs to the other one opens there.
     const owner = accountOf(m);
@@ -1188,6 +1256,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
   const selectModuleRef = React.useRef(selectModule);
   selectModuleRef.current = selectModule;
+  // MySpace opens in the network account when both are loaded (old ?s=home links, a remembered
+  // Connect side, Back): the work account hands it over instead of showing a second copy.
+  React.useEffect(() => {
+    if (module === 'home' && view.dual && view.visible) selectModuleRef.current('network-home');
+  }, [module, view.dual, view.visible]);
   // Work | Social: a link, notification, Back or a shortcut that opens a section of the other
   // side switches the menu to it, so the open screen is always in the menu you see.
   React.useEffect(() => {
@@ -1250,10 +1323,42 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setPeopleTab(tab);
     setModule('people');
   };
-  const navigateFromHome = (to: QuickTarget) => {
-    if (to === 'connections' || to === 'followers' || to === 'following') return openPeopleList(to);
-    if (to === 'network') return network ? setModule('communities') : void openNetwork();
-    selectModule(to);
+
+  // MySpace, the Connect side's social dashboard (docs/home.md → MySpace).
+  const mySpaceProps: Omit<MySpaceProps, 'network'> = {
+    me,
+    conversations: conversations ?? [],
+    unread,
+    directory,
+    notifications,
+    onOpenModule: selectModule,
+    onOpenList: openPeopleList,
+    onMessage: (id) => void messagePerson(id),
+    onOpenConversation: openConversation,
+    onNewConversation: () => setDialog('new'),
+    onOpenBirthday: openBirthday,
+    onOpenNotification: (n) => {
+      if (!n.readAt) void notifications.markRead({ notificationIds: [n.notificationId] });
+      if (n.callRecordId) return openCallRecord(n.callRecordId);
+      if (!n.conversationId) return openNetworkNotification(n);
+      setModule('messages');
+      setActiveId(n.conversationId);
+      if (n.messageId) setTimeout(() => setHighlightId(n.messageId), 300);
+    },
+    onOpenGame: (gameId, daily = false) => {
+      setGameOpen(gameId || daily ? { gameId, daily } : null);
+      selectModule('games');
+    },
+    onOpenPost: (postId) => {
+      setOpenPostId(postId);
+      selectModule('feed');
+    },
+    onOpenTag: (tag) => {
+      setFeedTag(tag);
+      selectModule('feed');
+    },
+    onSearch: () => setPalette(true),
+    onJoinNetwork: network ? undefined : () => void openNetwork(),
   };
 
   const mod = navModules.find((m) => m.id === module) ?? MODULES.find((m) => m.id === module)!;
@@ -1334,6 +1439,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
         active?.kind === 'personal' && m.messageId && !m.deletedAt
           ? () => setLabelling(m)
           : undefined,
+      onInfo:
+        own && m.messageId && m.messageType !== 'system' && active?.kind !== 'personal'
+          ? () => setInfoOf(m)
+          : undefined,
     };
   };
   const forwardMessage = async (targets: string[], comment: string) => {
@@ -1391,71 +1500,79 @@ function WorkspaceInner({ network }: { network: boolean }) {
         <AiContext.Provider value={ai}>
           <AiTaskContext.Provider value={aiTasks}>
             <div className="flex h-dvh overflow-hidden">
-              <NavRail
-                active={navEntryOf(module, sideNav)}
-                onSelect={selectModule}
-                expanded={railExpanded}
-                onToggle={() => setRailExpanded(!railExpanded)}
-                tenantName={
-                  view.dual ? (primary?.tenant.name ?? session!.tenant.name) : session!.tenant.name
-                }
-                userName={directory.get(me)?.displayName ?? session!.user.displayName}
-                userAvatar={avatarOf(me, directory)}
-                isAdmin={isAdmin}
-                unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
-                notificationCount={
-                  notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
-                }
-                onSignOut={() => void signOut()}
-                modules={sideMenu}
-                spaceSwitcher={sideSwitcher(railExpanded)}
-                space={view.dual || !network ? 'work' : 'network'}
-                networkBadge={requestCount}
-                missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
-                inCall={callLive}
-              />
+              {focusOn ? null : (
+                <NavRail
+                  active={navEntryOf(module, sideNav)}
+                  onSelect={selectModule}
+                  expanded={railExpanded}
+                  onToggle={() => setRailExpanded(!railExpanded)}
+                  tenantName={
+                    view.dual
+                      ? (primary?.tenant.name ?? session!.tenant.name)
+                      : session!.tenant.name
+                  }
+                  userName={directory.get(me)?.displayName ?? session!.user.displayName}
+                  userAvatar={avatarOf(me, directory)}
+                  isAdmin={isAdmin}
+                  unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
+                  notificationCount={
+                    notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
+                  }
+                  onSignOut={() => void signOut()}
+                  modules={sideMenu}
+                  spaceSwitcher={sideSwitcher(railExpanded)}
+                  space={view.dual || !network ? 'work' : 'network'}
+                  networkBadge={requestCount}
+                  missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
+                  inCall={callLive}
+                />
+              )}
               {network ? <NetworkRequestCount onCount={setRequestCount} /> : null}
               {network ? <InsightsBeacon /> : null}
 
               <SectionFrame section={module} className="flex min-w-0 flex-1 flex-col">
-                <TopBar
-                  section={
-                    sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ??
-                    mod?.label ??
-                    'Home'
-                  }
-                  onSearch={() => setPalette(true)}
-                  notifications={notifications}
-                  conversations={conversations ?? []}
-                  me={me}
-                  directory={directory}
-                  onOpenNotification={(n) => {
-                    if (!n.readAt)
-                      void notifications.markRead({ notificationIds: [n.notificationId] });
-                    if (!n.conversationId) return openNetworkNotification(n);
-                    setModule('messages');
-                    setActiveId(n.conversationId);
-                    setTimeout(() => setHighlightId(n.messageId), 300);
-                  }}
-                  onOpenOtherNotification={(n) =>
-                    openTarget({
-                      space: there,
-                      type: n.conversationId ? 'message' : 'network',
-                      kind: n.kind,
-                      notificationId: n.notificationId,
-                      conversationId: n.conversationId ?? undefined,
-                      messageId: n.messageId,
-                      actorId: n.actorId,
-                      postId: n.postId ?? undefined,
-                      statusId: n.statusId ?? undefined,
-                    })
-                  }
-                  onSeeAllNotifications={() => setModule('notifications')}
-                  sectionId={navEntryOf(module, sideNav)}
-                  sectionIcon={
-                    sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.icon ?? mod?.icon
-                  }
-                />
+                {focusOn ? null : (
+                  <TopBar
+                    section={
+                      sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ??
+                      mod?.label ??
+                      'MySpace'
+                    }
+                    onSearch={() => setPalette(true)}
+                    notifications={notifications}
+                    conversations={conversations ?? []}
+                    me={me}
+                    directory={directory}
+                    onOpenNotification={(n) => {
+                      if (!n.readAt)
+                        void notifications.markRead({ notificationIds: [n.notificationId] });
+                      if (n.callRecordId) return openCallRecord(n.callRecordId);
+                      if (!n.conversationId) return openNetworkNotification(n);
+                      setModule('messages');
+                      setActiveId(n.conversationId);
+                      setTimeout(() => setHighlightId(n.messageId), 300);
+                    }}
+                    onOpenOtherNotification={(n) =>
+                      openTarget({
+                        space: there,
+                        type: n.conversationId ? 'message' : 'network',
+                        kind: n.kind,
+                        notificationId: n.notificationId,
+                        conversationId: n.conversationId ?? undefined,
+                        messageId: n.messageId,
+                        actorId: n.actorId,
+                        postId: n.postId ?? undefined,
+                        statusId: n.statusId ?? undefined,
+                      })
+                    }
+                    onSeeAllNotifications={() => setModule('notifications')}
+                    onOpenNotificationSettings={() => setModule('settings-notifications')}
+                    sectionId={navEntryOf(module, sideNav)}
+                    sectionIcon={
+                      sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.icon ?? mod?.icon
+                    }
+                  />
+                )}
                 {sectionTabs.length && !inSettings ? (
                   <SectionTabs tabs={sectionTabs} active={module} onSelect={setModule} />
                 ) : null}
@@ -1480,24 +1597,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         />
                       </main>
                     ) : module === 'network-home' && network ? (
-                      <NetworkHome
-                        onGo={setModule}
-                        onMessage={(id) => void messagePerson(id)}
-                        unreadTotal={unreadTotal}
-                        notifications={notifications}
-                        onOpenNotification={(n) => {
-                          if (!n.readAt)
-                            void notifications.markRead({ notificationIds: [n.notificationId] });
-                          if (n.conversationId) {
-                            setModule('messages');
-                            setActiveId(n.conversationId);
-                          } else openNetworkNotification(n);
-                        }}
-                        onOpenMessages={() => setModule('messages')}
-                        onOpenBirthday={openBirthday}
-                        onOpenList={openPeopleList}
-                        onNavigate={navigateFromHome}
-                      />
+                      <MySpaceScreen {...mySpaceProps} network />
                     ) : module === 'people' && network ? (
                       <PeopleScreen
                         key={peopleTab}
@@ -1530,6 +1630,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             : undefined
                         }
                       />
+                    ) : module === 'avatar' ? (
+                      <AvatarStudio />
                     ) : module === 'streaks' ? (
                       <StreaksScreen
                         onOpen={(target, id) => {
@@ -1550,6 +1652,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       <GamesHubScreen
                         openRoomId={gameRoomId}
                         onRoomOpened={clearGameRoom}
+                        openGame={gameOpen}
+                        onGameOpened={clearGameOpen}
                         isOwner={isOwner}
                       />
                     ) : module === 'communities' && network ? (
@@ -1560,6 +1664,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           <FeedScreen
                             openPostId={openPostId}
                             onPostOpened={() => setOpenPostId(null)}
+                            openTag={feedTag}
+                            onTagOpened={clearFeedTag}
                           />
                         ) : (
                           <ContentScreen
@@ -1596,38 +1702,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         </NetworkProvider>
                       )
                     ) : module === 'home' ? (
-                      // Network provider: the social overview reads the linked network profile.
+                      // A work account: MySpace reads the linked network profile when there is
+                      // one (in the two-account app it opens in the network account instead).
                       <NetworkProvider>
-                        <HomeScreen
-                          me={me}
-                          myName={session!.user.displayName}
-                          tenantName={session!.tenant.name}
-                          role={session!.user.role}
-                          directory={directory}
-                          conversations={conversations ?? []}
-                          unread={unread}
-                          notifications={notifications}
-                          onOpenConversation={openConversation}
-                          onOpenNotification={(n) => {
-                            if (!n.readAt)
-                              void notifications.markRead({ notificationIds: [n.notificationId] });
-                            if (!n.conversationId) return openNetworkNotification(n);
-                            setModule('messages');
-                            setActiveId(n.conversationId);
-                            setTimeout(() => setHighlightId(n.messageId), 300);
-                          }}
-                          onOpenMeeting={(m) => {
-                            setFocusMeeting(m);
-                            setModule('meetings');
-                          }}
-                          onOpenModule={(m) => setModule(m)}
-                          onOpenBirthday={openBirthday}
-                          onNewConversation={() => setDialog('new')}
-                          onNewMeeting={() => setScheduleIn('')}
-                          onNewTask={() => setWorkDialog({ kind: 'task', source: null })}
-                          onOpenList={openPeopleList}
-                          onNavigate={navigateFromHome}
-                        />
+                        <MySpaceScreen {...mySpaceProps} network={false} />
                       </NetworkProvider>
                     ) : module === 'meetings' ? (
                       <CalendarScreen
@@ -1667,7 +1745,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         onOpenConversation={openConversation}
                         onSeen={missedCalls.markSeen}
                         missedCount={missedCalls.count}
+                        onOpenRecord={openCallRecord}
                       />
+                    ) : module === 'call-records' ? (
+                      <CallRecordsScreen
+                        me={me}
+                        directory={directory}
+                        online={state.connectivity === 'online'}
+                        initialRecordId={callRecordId}
+                        onOpenConversation={openConversation}
+                      />
+                    ) : module === 'settings-recording' ? (
+                      <CallRecordingSettings onOpenModule={(m) => setModule(m)} />
                     ) : module === 'recordings' ? (
                       <RecordingsScreen
                         me={me}
@@ -1847,6 +1936,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         onOpen={(n) => {
                           if (!n.readAt)
                             void notifications.markRead({ notificationIds: [n.notificationId] });
+                          if (n.callRecordId) return openCallRecord(n.callRecordId);
                           if (n.taskId || n.approvalId) {
                             setModule('tasks');
                             return openWorkItem({
@@ -1867,10 +1957,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       >
                         <div
                           className={cn(
-                            'h-full min-w-0 pb-16 md:pb-0 lg:block',
-                            active ? 'hidden' : 'block w-full lg:w-auto',
+                            'relative h-full min-w-0 pb-16 md:pb-0 lg:block lg:w-[var(--sc-list-w)] lg:shrink-0',
+                            active ? 'hidden' : 'block w-full',
+                            active && (listHidden || focusOn) && 'lg:hidden',
                           )}
+                          style={{ ['--sc-list-w' as string]: `${listW}px` }}
                         >
+                          <ResizeHandle
+                            label="Resize chat list"
+                            edge="right"
+                            width={listW}
+                            min={LIST_W.min}
+                            onWidth={setListW}
+                            onReset={() => setListW(LIST_W.initial)}
+                            onCollapse={active ? () => setListHidden(true) : undefined}
+                          />
                           <ConversationList
                             conversations={conversations}
                             activeId={activeId}
@@ -1918,38 +2019,56 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     />
                                   </ProfileButton>
                                 ) : (
-                                  <span className="flex size-8 items-center justify-center rounded-md bg-accent-soft text-accent">
-                                    {active.kind === 'channel_private' ? (
-                                      <Lock className="size-3.5" />
-                                    ) : active.kind === 'group' ? (
-                                      <Users className="size-3.5" />
-                                    ) : (
-                                      <Hash className="size-3.5" />
-                                    )}
-                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => openGroupInfo(active.conversationId)}
+                                    aria-label={`${conversationTitle(active, me, directory)}, group info`}
+                                    data-testid="chat-header-group-icon"
+                                    className="rounded-full transition hover:scale-105 hover:ring-2 hover:ring-accent/60"
+                                  >
+                                    <GroupIconView
+                                      icon={active.icon}
+                                      kind={active.kind}
+                                      size={34}
+                                    />
+                                  </button>
                                 )}
                                 <div
                                   className={cn(
                                     // Room for the name: the icons sit close together instead.
                                     'ml-2 mr-1 min-w-[10rem] flex-1',
-                                    dmOther &&
+                                    active.kind !== 'personal' &&
                                       'cursor-pointer rounded-md transition hover:opacity-85',
                                   )}
-                                  role={dmOther ? 'button' : undefined}
-                                  tabIndex={dmOther ? 0 : undefined}
+                                  role={active.kind !== 'personal' ? 'button' : undefined}
+                                  tabIndex={active.kind !== 'personal' ? 0 : undefined}
+                                  // Groups and channels: the visible name and subtitle are the
+                                  // accessible name (axe label-content-name-mismatch).
                                   aria-label={
                                     dmOther
                                       ? `${nameOf(dmOther, directory)}, open profile`
                                       : undefined
                                   }
+                                  title={
+                                    !dmOther && active.kind !== 'personal'
+                                      ? 'Open group info'
+                                      : undefined
+                                  }
                                   data-testid="chat-header-person"
-                                  onClick={dmOther ? () => previewFromHeader(dmOther) : undefined}
-                                  onKeyDown={
+                                  onClick={
                                     dmOther
+                                      ? () => previewFromHeader(dmOther)
+                                      : active.kind !== 'personal'
+                                        ? () => openGroupInfo(active.conversationId)
+                                        : undefined
+                                  }
+                                  onKeyDown={
+                                    active.kind !== 'personal'
                                       ? (e) => {
                                           if (e.key === 'Enter' || e.key === ' ') {
                                             e.preventDefault();
-                                            previewFromHeader(dmOther);
+                                            if (dmOther) previewFromHeader(dmOther);
+                                            else openGroupInfo(active.conversationId);
                                           }
                                         }
                                       : undefined
@@ -1974,6 +2093,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                             userId={active.memberIds.find((id) => id !== me)}
                                             directory={directory}
                                           />
+                                        ) : active.kind === 'group' ? (
+                                          // WhatsApp-style: who is in it (tap for group info).
+                                          [
+                                            'You',
+                                            ...active.memberIds
+                                              .filter((id) => id !== me)
+                                              .map((id) => nameOf(id, directory)),
+                                          ].join(', ')
                                         ) : (
                                           (active.topic ?? `${active.memberIds.length} members`)
                                         )}
@@ -2092,13 +2219,58 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   offline={offline}
                                 />
                                 <Tooltip
+                                  content={listHidden ? 'Show chat list' : 'Hide chat list'}
+                                  side="bottom"
+                                >
+                                  <button
+                                    onClick={() => setListHidden(!listHidden)}
+                                    aria-label={listHidden ? 'Show chat list' : 'Hide chat list'}
+                                    aria-pressed={!listHidden}
+                                    data-testid="toggle-chat-list"
+                                    className={cn(
+                                      'hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
+                                      !focusOn && 'lg:block',
+                                    )}
+                                  >
+                                    {listHidden ? (
+                                      <PanelLeftOpen className="size-4" />
+                                    ) : (
+                                      <PanelLeftClose className="size-4" />
+                                    )}
+                                  </button>
+                                </Tooltip>
+                                <Tooltip
+                                  content={focusOn ? 'Exit full screen (Esc)' : 'Full screen chat'}
+                                  side="bottom"
+                                >
+                                  <button
+                                    onClick={() => setChatFocus(!focusOn)}
+                                    aria-label={
+                                      focusOn ? 'Exit full screen chat' : 'Full screen chat'
+                                    }
+                                    aria-pressed={focusOn}
+                                    data-testid="chat-focus"
+                                    className="hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text md:block"
+                                  >
+                                    {focusOn ? (
+                                      <Minimize2 className="size-4" />
+                                    ) : (
+                                      <Maximize2 className="size-4" />
+                                    )}
+                                  </button>
+                                </Tooltip>
+                                <Tooltip
                                   content={panelOpen ? 'Hide details' : 'Show details'}
                                   side="bottom"
                                 >
                                   <button
                                     onClick={() => setPanelOpen(!panelOpen)}
                                     aria-label={panelOpen ? 'Hide details' : 'Show details'}
-                                    className="hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text min-[1400px]:block"
+                                    data-testid="toggle-details"
+                                    className={cn(
+                                      'hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
+                                      !focusOn && 'min-[1400px]:block',
+                                    )}
                                   >
                                     {panelOpen ? (
                                       <PanelRightClose className="size-4" />
@@ -2234,11 +2406,24 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   });
                                 }}
                               />
+                              <AvatarStickerDialog
+                                open={stickerOpen}
+                                onOpenChange={setStickerOpen}
+                                onCreateAvatar={() => setModule('avatar')}
+                                onSend={async (text, avatarSticker) => {
+                                  const reply = replyTo?.messageId ?? null;
+                                  setReplyTo(null);
+                                  await engine.compose(active.conversationId, text, {
+                                    replyToMessageId: reply,
+                                    avatarSticker,
+                                  });
+                                }}
+                              />
                               <Composer
                                 placeholder={
                                   active.kind === 'personal'
                                     ? 'Write a note, paste a link or drop a file for yourself'
-                                    : `Message ${active.kind === 'dm' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`
+                                    : `Message ${active.kind === 'dm' || active.kind === 'group' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`
                                 }
                                 disabled={readOnly}
                                 disabledReason={
@@ -2257,6 +2442,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   active.kind === 'personal' ? undefined : () => setGamesOpen(true)
                                 }
                                 onGreeting={() => setGreetingOpen(true)}
+                                onAvatarSticker={() => setStickerOpen(true)}
                                 onSchedule={
                                   network
                                     ? undefined
@@ -2389,9 +2575,23 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         <AnimatePresence>
                           {active &&
                           panelOpen &&
+                          !focusOn &&
                           !threadRoot &&
                           !(active.kind === 'personal' && savedPanel) ? (
-                            <div key="panel" className="hidden min-[1400px]:block">
+                            <div
+                              key="panel"
+                              className="relative hidden min-[1400px]:block min-[1400px]:w-[var(--sc-panel-w)] min-[1400px]:shrink-0"
+                              style={{ ['--sc-panel-w' as string]: `${panelW}px` }}
+                            >
+                              <ResizeHandle
+                                label="Resize details"
+                                edge="left"
+                                width={panelW}
+                                min={PANEL_W.min}
+                                onWidth={setPanelW}
+                                onReset={() => setPanelW(PANEL_W.initial)}
+                                onCollapse={() => setPanelOpen(false)}
+                              />
                               <ContextPanel
                                 conversation={active}
                                 me={me}
@@ -2592,6 +2792,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 conversation={editingConversation}
                 onOpenChange={(o) => !o && setEditingConversation(null)}
               />
+              <MessageInfoDialog
+                message={infoOf}
+                directory={directory}
+                onClose={() => setInfoOf(null)}
+              />
+              <GroupInfoHost
+                conversations={conversations ?? []}
+                me={me}
+                directory={directory}
+                onOpenChat={(u) => void messagePerson(u)}
+                onLeft={(id) => activeId === id && setActiveId(null)}
+              />
+              {view.visible ? <JoinGroupHost onJoined={(id) => openConversation(id)} /> : null}
               <EditHistoryDialog
                 messageId={historyOf}
                 load={editRules.history}

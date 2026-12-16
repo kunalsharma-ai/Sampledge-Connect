@@ -46,6 +46,8 @@ import {
   Handshake,
   Store,
   BriefcaseBusiness,
+  Mic,
+  Smile,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -81,6 +83,7 @@ export type ModuleId =
   | 'communities'
   | 'games'
   | 'streaks'
+  | 'avatar'
   | 'publishing'
   | 'celebrations'
   | 'help'
@@ -99,7 +102,9 @@ export type ModuleId =
   | 'business-inbox'
   | 'crm'
   | 'business-profile'
-  | 'business-access';
+  | 'business-access'
+  | 'call-records'
+  | 'settings-recording';
 
 /** The groups of the one Settings area (docs/settings.md). */
 export type SettingsGroup = 'account' | 'app' | 'workspace' | 'support';
@@ -311,6 +316,15 @@ export const WORKSPACE_SETTINGS: ModuleDef[] = [
     needs: ['business.manage'],
   }),
   tab({
+    id: 'settings-recording',
+    label: 'Call recording',
+    hint: 'Consent, transcripts, who can record',
+    icon: Mic,
+    group: 'workspace',
+    ownerOnly: true,
+    needs: ['recordings.manage', 'tenant.manage'],
+  }),
+  tab({
     id: 'compliance',
     label: 'Security and compliance',
     hint: 'Archive, legal holds, exports',
@@ -327,9 +341,18 @@ export const WORKSPACE_SETTINGS: ModuleDef[] = [
  * related screens are tabs of one entry (`parent`). Admin areas are the workspace owner's.
  */
 export const MODULES: ModuleDef[] = [
-  { id: 'home', label: 'Home', icon: House, built: true },
+  { id: 'home', label: 'MySpace', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
-  { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
+  { id: 'calls', label: 'Calls', tabLabel: 'Call log', icon: Phone, built: true, highlight: true },
+  // Recordings, transcripts and notes of calls (docs/call-records.md): a tab of Calls.
+  {
+    id: 'call-records',
+    label: 'Recordings & transcripts',
+    icon: Clapperboard,
+    built: true,
+    hidden: true,
+    parent: 'calls',
+  },
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
@@ -370,6 +393,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
   // Streaks, XP and rewards (docs/streaks.md): on the Social side.
   { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
+  // Avatar Studio (docs/avatar-studio.md): on the Social side.
+  { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', tabLabel: 'Your insights', icon: TrendingUp, built: true },
   // Tabs of the entries above.
   {
@@ -421,9 +446,18 @@ export const MODULES: ModuleDef[] = [
  * There is no separate "SampConnect Network" entry: the Work ⇄ Network switch does that.
  */
 export const NETWORK_MODULES: ModuleDef[] = [
-  { id: 'network-home', label: 'Home', icon: House, built: true },
+  { id: 'network-home', label: 'MySpace', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
-  { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
+  { id: 'calls', label: 'Calls', tabLabel: 'Call log', icon: Phone, built: true, highlight: true },
+  // Recordings, transcripts and notes of calls (docs/call-records.md): a tab of Calls.
+  {
+    id: 'call-records',
+    label: 'Recordings & transcripts',
+    icon: Clapperboard,
+    built: true,
+    hidden: true,
+    parent: 'calls',
+  },
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
@@ -440,6 +474,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
   { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
+  // Avatar Studio (docs/avatar-studio.md): on the Social side.
+  { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
   {
     id: 'content',
@@ -502,6 +538,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
     [
       'messages',
       'calls',
+      'call-records',
       'contacts',
       'notifications',
       'search',
@@ -520,6 +557,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'scan-profile',
       'games',
       'streaks',
+      'avatar',
       'publishing',
     ].includes(id)
   )
@@ -553,6 +591,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'feed',
   // Streaks, XP and rewards (docs/streaks.md).
   'streaks',
+  // Avatar Studio (docs/avatar-studio.md).
+  'avatar',
   // Social publishing (docs/social-publishing.md).
   'publishing',
   'team-status',

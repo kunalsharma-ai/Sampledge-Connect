@@ -32,6 +32,13 @@ export function PushOpenHandler() {
             router.push({ pathname: '/birthday/[id]', params: { id: data.userId } });
           return;
         }
+        // Call note reminders open the call's recording, transcript and notes.
+        if (typeof data.callRecordId === 'string') {
+          if (typeof data.notificationId === 'string')
+            void engine.markNotificationsRead({ notificationIds: [data.notificationId] });
+          router.push({ pathname: '/call-records/[id]', params: { id: data.callRecordId } });
+          return;
+        }
         // Games hub: invites, turns and results open the game room (docs/games-hub.md).
         if (data.type === 'game' && typeof data.roomId === 'string') {
           router.push({ pathname: '/games/room/[id]', params: { id: data.roomId } });

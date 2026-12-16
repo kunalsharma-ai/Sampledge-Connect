@@ -16,6 +16,10 @@ import { DatabaseModule } from './database/database.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { AuditService } from './audit/audit.service.js';
 import { RecordingsController } from './recordings/recordings.controller.js';
+import { CallRecordsController } from './call-records/call-records.controller.js';
+import { CallRecordsService } from './call-records/call-records.service.js';
+import { CallTranscriptsService } from './call-records/call-transcripts.service.js';
+import { CallNotesService } from './call-records/call-notes.service.js';
 import { RecordingsService } from './recordings/recordings.service.js';
 import { TokenService } from './auth/token.service.js';
 import { SessionService } from './auth/session.service.js';
@@ -56,6 +60,7 @@ import { LanguageController } from './directory/language.controller.js';
 import { ConversationsService } from './conversations/conversations.service.js';
 import {
   ConversationsController,
+  GroupInvitesController,
   MessagesController,
 } from './conversations/conversations.controller.js';
 import { MessagesService } from './messages/messages.service.js';
@@ -107,7 +112,7 @@ import {
   NotificationTonesController,
 } from './notifications/notification-prefs.controller.js';
 import { NotificationsService } from './notifications/notifications.service.js';
-import { PushController } from './push/push.controller.js';
+import { PushController, PushRenewController } from './push/push.controller.js';
 import { PushProviders } from './push/push-provider.js';
 import { IntegrationSettingsModule } from './integration-settings/integration-settings.module.js';
 import {
@@ -128,10 +133,13 @@ import { FilesController, FilesService } from './files/files.controller.js';
 import { AnalyticsController, AnalyticsService } from './analytics/analytics.controller.js';
 import { ChatThemesController, ChatThemesService } from './chat-themes/chat-themes.controller.js';
 import { ChatSettingsService } from './messages/chat-settings.service.js';
+import { GroupsService } from './conversations/groups.service.js';
 import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
+import { SocialSphereController } from './social-sphere/social-sphere.controller.js';
+import { SocialSphereService } from './social-sphere/social-sphere.service.js';
 import { StreaksController } from './streaks/streaks.controller.js';
 import {
   BusinessAccessController,
@@ -145,6 +153,8 @@ import { BusinessProfileService } from './business/business-profile.service.js';
 import { BusinessGuard } from './business/business.guard.js';
 import { CrmService } from './business/crm.service.js';
 import { StreaksService } from './streaks/streaks.service.js';
+import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
+import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
 import {
   SocialPublishingCallbackController,
   SocialPublishingController,
@@ -249,6 +259,7 @@ import { NetworkService } from './network/network.service.js';
 import { InsightsService } from './insights/insights.service.js';
 import { InsightsController } from './insights/insights.controller.js';
 import { HomeSummaryController, HomeSummaryService } from './insights/home.controller.js';
+import { MySpaceController, MySpaceService } from './insights/myspace.controller.js';
 import { PostsService } from './posts/posts.service.js';
 import { PostsController } from './posts/posts.controller.js';
 import { ContentPolicyController } from './posts/content-policy.controller.js';
@@ -298,6 +309,7 @@ export class AppModule {
         BrandingController,
         AdminController,
         RecordingsController,
+        CallRecordsController,
         DirectoryController,
         ProfileController,
         RichProfileController,
@@ -310,6 +322,7 @@ export class AppModule {
         ScanController,
         ScanPublicController,
         ConversationsController,
+        GroupInvitesController,
         MessagesController,
         RecentlyDeletedController,
         MessageEditingController,
@@ -320,6 +333,7 @@ export class AppModule {
         NotificationPrefsController,
         NotificationTonesController,
         PushController,
+        PushRenewController,
         BookmarksController,
         LinkPreviewsController,
         SupportController,
@@ -336,6 +350,8 @@ export class AppModule {
         BusinessProfileController,
         CrmController,
         ConsoleBusinessController,
+        AvatarStudioController,
+        SocialSphereController,
         SocialPublishingController,
         SocialPublishingCallbackController,
         CelebrationsController,
@@ -372,6 +388,7 @@ export class AppModule {
         NetworkModerationController,
         InsightsController,
         HomeSummaryController,
+        MySpaceController,
         PostsController,
         ContentPolicyController,
         MinutesController,
@@ -400,6 +417,9 @@ export class AppModule {
         ScanProfileService,
         ScanInsightsBridge,
         RecordingsService,
+        CallRecordsService,
+        CallTranscriptsService,
+        CallNotesService,
         TokenService,
         SessionService,
         AuthService,
@@ -440,6 +460,7 @@ export class AppModule {
         AnalyticsService,
         ChatThemesService,
         ChatSettingsService,
+        GroupsService,
         GamesService,
         GamesHubService,
         StreaksService,
@@ -447,6 +468,8 @@ export class AppModule {
         BusinessProfileService,
         BusinessGuard,
         CrmService,
+        AvatarStudioService,
+        SocialSphereService,
         SocialPublishingService,
         GreetingsService,
         CelebrationsService,
@@ -507,6 +530,7 @@ export class AppModule {
         ContactsService,
         InsightsService,
         HomeSummaryService,
+        MySpaceService,
         PostsService,
         ContentPolicyService,
         StatusService,

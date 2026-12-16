@@ -26,6 +26,8 @@ import {
   VIBRATION_PATTERNS,
   VIBRATION_PATTERN_MS,
   isMutedNow,
+  MUTE_OPTIONS,
+  muteUntilFor,
   previewModeFor,
   shapePreview,
   soundProfilePatch,
@@ -934,13 +936,6 @@ function QuietTab() {
   const [prefs, save] = useNotificationPrefs();
   const { theme } = useTheme();
   const c = theme.colors;
-  const until = (ms: number) => new Date(Date.now() + ms).toISOString();
-  const tomorrow8 = () => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    d.setHours(8, 0, 0, 0);
-    return d.toISOString();
-  };
   const list = prefs.quietSchedules;
   const update = (q: QuietSchedule) =>
     save({ quietSchedules: list.map((x) => (x.id === q.id ? q : x)) });
@@ -954,18 +949,10 @@ function QuietTab() {
         testID="mute"
       >
         <View style={styles.chips}>
-          {(
-            [
-              ['15 min', () => until(15 * 60_000)],
-              ['1 hour', () => until(3_600_000)],
-              ['8 hours', () => until(8 * 3_600_000)],
-              ['Until 8:00 tomorrow', tomorrow8],
-              ['1 week', () => until(7 * 86_400_000)],
-            ] as const
-          ).map(([label, at]) => (
+          {MUTE_OPTIONS.map(({ id, label }) => (
             <Pressable
-              key={label}
-              onPress={() => save({ mutedUntil: at() })}
+              key={id}
+              onPress={() => save({ mutedUntil: muteUntilFor(id) })}
               style={[styles.chip, { borderColor: c.border }]}
               accessibilityRole="button"
             >

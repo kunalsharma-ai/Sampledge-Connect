@@ -32,7 +32,7 @@ import { NetworkService } from '../network/network.service.js';
 import { DiscoveryIndexer } from '../network/discovery-index.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
-function sniff(b: Buffer): UserAvatarDoc['mimeType'] | null {
+export function sniff(b: Buffer): UserAvatarDoc['mimeType'] | null {
   if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))
     return 'image/png';
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
@@ -139,6 +139,9 @@ export class ProfileController {
     const prev = await t.users.findOne({ _id: ctx.userId }, { projection: { avatarKey: 1 } });
     await t.users.updateOne({ _id: ctx.userId }, { $set: { avatarKey: key } });
     if (prev?.avatarKey) await t.user_avatars.deleteMany({ _id: prev.avatarKey });
+    // A new photo is no longer the Avatar Studio one until the studio says so again, so saving
+    // an avatar never replaces a photo you uploaded later (docs/avatar-studio.md).
+    await t.avatar_studios.updateOne({ userId: ctx.userId }, { $set: { usedAsPhoto: false } });
     this.changed(ctx, ['avatar']);
     this.syncNetwork(ctx);
     return this.summary(ctx, ctx.userId);
@@ -151,6 +154,7 @@ export class ProfileController {
     if (prev?.avatarKey) {
       await t.users.updateOne({ _id: ctx.userId }, { $set: { avatarKey: null } });
       await t.user_avatars.deleteMany({ _id: prev.avatarKey });
+      await t.avatar_studios.updateOne({ userId: ctx.userId }, { $set: { usedAsPhoto: false } });
       this.changed(ctx, ['avatar']);
       this.syncNetwork(ctx);
     }

@@ -42,6 +42,7 @@ import { Switch } from './profile';
 import { CommunityReports } from './moderation';
 import { ReportDialog } from './people';
 import { PersonLine, QueuedBadge, ScreenHeader, Section, Tabs, errorText, plural } from './ui';
+import { CommunityChallengeCard } from '../streaks/community-challenge';
 
 const ROLE_LABEL = {
   owner: 'Owner',
@@ -492,71 +493,74 @@ function CommunityPage({
               description={c.rules || 'Members see the announcements channel and every open group.'}
             />
           ) : tab === 'groups' ? (
-            <Section
-              title="Groups"
-              action={
-                isMod ? (
-                  <Button size="sm" variant="secondary" onClick={() => setNewGroup(true)}>
-                    <Plus /> New group
-                  </Button>
-                ) : null
-              }
-            >
-              {c.groups.map((g) => (
-                <div
-                  key={g.conversationId}
-                  className="flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-surface-raised"
-                >
-                  <span
-                    className={cn(
-                      'grid size-9 place-items-center rounded-md',
-                      g.kind === 'announcements'
-                        ? 'bg-accent-2-soft text-accent-2'
-                        : 'bg-accent-soft text-accent',
-                    )}
+            <>
+              <CommunityChallengeCard communityId={c.communityId} />
+              <Section
+                title="Groups"
+                action={
+                  isMod ? (
+                    <Button size="sm" variant="secondary" onClick={() => setNewGroup(true)}>
+                      <Plus /> New group
+                    </Button>
+                  ) : null
+                }
+              >
+                {c.groups.map((g) => (
+                  <div
+                    key={g.conversationId}
+                    className="flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-surface-raised"
                   >
-                    {g.kind === 'announcements' ? (
-                      <Megaphone className="size-4" />
-                    ) : g.access === 'private' ? (
-                      <Lock className="size-4" />
-                    ) : (
-                      <Hash className="size-4" />
-                    )}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-label text-text">{g.name}</p>
-                    <p className="truncate text-meta text-text-subtle">
-                      {g.kind === 'announcements'
-                        ? 'Only admins and moderators post'
-                        : g.topic ||
-                          (g.access === 'private' ? 'Private group' : 'Open to all members')}{' '}
-                      · {plural(g.memberCount, 'member')}
-                    </p>
-                  </div>
-                  {g.joined ? (
-                    <Button size="sm" onClick={() => onOpenConversation(g.conversationId)}>
-                      Open
-                    </Button>
-                  ) : g.access === 'open' || isAdmin ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() =>
-                        void run(
-                          'Join group',
-                          'POST',
-                          `/v1/network/communities/${c.communityId}/groups/${g.conversationId}/join`,
-                        )
-                      }
+                    <span
+                      className={cn(
+                        'grid size-9 place-items-center rounded-md',
+                        g.kind === 'announcements'
+                          ? 'bg-accent-2-soft text-accent-2'
+                          : 'bg-accent-soft text-accent',
+                      )}
                     >
-                      Join
-                    </Button>
-                  ) : (
-                    <Badge>Private</Badge>
-                  )}
-                </div>
-              ))}
-            </Section>
+                      {g.kind === 'announcements' ? (
+                        <Megaphone className="size-4" />
+                      ) : g.access === 'private' ? (
+                        <Lock className="size-4" />
+                      ) : (
+                        <Hash className="size-4" />
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-label text-text">{g.name}</p>
+                      <p className="truncate text-meta text-text-subtle">
+                        {g.kind === 'announcements'
+                          ? 'Only admins and moderators post'
+                          : g.topic ||
+                            (g.access === 'private' ? 'Private group' : 'Open to all members')}{' '}
+                        · {plural(g.memberCount, 'member')}
+                      </p>
+                    </div>
+                    {g.joined ? (
+                      <Button size="sm" onClick={() => onOpenConversation(g.conversationId)}>
+                        Open
+                      </Button>
+                    ) : g.access === 'open' || isAdmin ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          void run(
+                            'Join group',
+                            'POST',
+                            `/v1/network/communities/${c.communityId}/groups/${g.conversationId}/join`,
+                          )
+                        }
+                      >
+                        Join
+                      </Button>
+                    ) : (
+                      <Badge>Private</Badge>
+                    )}
+                  </div>
+                ))}
+              </Section>
+            </>
           ) : tab === 'members' ? (
             <Members c={c} run={run} />
           ) : tab === 'invite' ? (

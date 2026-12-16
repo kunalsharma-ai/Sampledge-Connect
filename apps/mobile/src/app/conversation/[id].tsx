@@ -28,6 +28,7 @@ import { NOTIFY_ICON, NotifyLevelSheet } from '../../components/NotifyLevelSheet
 import { MessageActions, type MessageAction } from '../../components/MessageActions';
 import { MessageBubble, type ReplyPreview } from '../../components/MessageBubble';
 import { pollIsClosed } from '../../lib/polls';
+import { GroupIconView } from '../../components/GroupIcon';
 import { Screen } from '../../components/Screen';
 import { StatusLine } from '../../components/StatusLine';
 import { Text } from '../../components/Text';
@@ -316,6 +317,8 @@ export default function ConversationScreen() {
         return setMode({ kind: 'edit', message: m });
       case 'history':
         return router.push({ pathname: '/message-history/[id]', params: { id: m.messageId! } });
+      case 'info':
+        return router.push({ pathname: '/message-info/[id]', params: { id: m.messageId! } });
       case 'retry':
         return void engine.retry(m.clientId);
       case 'discard':
@@ -441,6 +444,14 @@ export default function ConversationScreen() {
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
                   {personal ? <PersonalSpaceAvatar size={26} /> : null}
+                  {conv && !personal && conv.kind !== 'dm' ? (
+                    <GroupIconView
+                      icon={conv.group?.icon}
+                      name={title}
+                      kind={conv.kind}
+                      size={28}
+                    />
+                  ) : null}
                   {dmOther ? (
                     <Pressable
                       onPress={() => preview(dmOther)}
@@ -471,6 +482,13 @@ export default function ConversationScreen() {
                     schedule={peer.dndSchedule}
                     center
                   />
+                ) : conv?.kind === 'group' ? (
+                  <Text variant="meta" tone="muted" numberOfLines={1}>
+                    {[
+                      'You',
+                      ...conv.memberIds.filter((m) => m !== selfId).map((m) => nameOf(m)),
+                    ].join(', ')}
+                  </Text>
                 ) : conv?.topic || conv?.memberIds ? (
                   <Text variant="meta" tone="muted" numberOfLines={1}>
                     {conv.topic ?? `${conv.memberIds.length} members`}

@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Bell,
   BellOff,
+  BellRing,
   Check,
   CheckCheck,
   ChevronRight,
@@ -11,9 +12,16 @@ import {
   Moon,
   Palette as PaletteIcon,
   Search,
+  Settings2,
   Sun,
 } from 'lucide-react';
-import type { Conversation, Notification } from '@sampledge/contracts';
+import {
+  MUTE_OPTIONS,
+  activeMute,
+  muteUntilFor,
+  type Conversation,
+  type Notification,
+} from '@sampledge/contracts';
 import { PALETTES, PALETTE_IDS, THEMES, getTheme, paletteTheme } from '@sampledge/design-tokens';
 import { Avatar, Tooltip, cn, useTheme, type AppearanceChoice } from '@sampledge/ui';
 import { useT } from '@sampledge/i18n/react';
@@ -34,6 +42,8 @@ import { SectionAmbientArt } from '../section/section-ambient';
 import { sectionKeyFor } from '@sampledge/design-tokens';
 import type { LucideIcon } from 'lucide-react';
 import { useWebPush } from '@/lib/web-push';
+import { useNotificationPrefs } from '@/lib/notification-prefs';
+import { Switch } from '../network/profile';
 
 /** A small anchored panel: closes on outside click and Escape, and returns focus. */
 function Popover({
@@ -302,6 +312,174 @@ function ThemeSwitcher() {
           </span>
           <ChevronRight className="size-4 text-text-subtle" aria-hidden />
         </button>
+      </Popover>
+    </div>
+  );
+}
+
+/** "Until 18:30", "Until Thu 08:00" or "Until you turn it back on". */
+function mutedLabel(t: ReturnType<typeof useT>, until: Date, forever: boolean): string {
+  if (forever) return t('Muted until you turn it back on');
+  const sameDay = until.toDateString() === new Date().toDateString();
+  const time = until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return sameDay
+    ? t('Muted until {time}', { time })
+    : t('Muted until {time}', {
+        time: `${until.toLocaleDateString([], { weekday: 'short' })} ${time}`,
+      });
+}
+
+/**
+ * One-tap mute in the header (docs/notifications.md → Mute from the header): silences
+ * pop-ups, sounds and pushes on every device for a while, using the same `mutedUntil` and
+ * "Mute calls too" as the Notification studio. Priority people still get through.
+ */
+function MuteButton({ onOpenSettings }: { onOpenSettings?: () => void }) {
+  const t = useT();
+  const { prefs, save } = useNotificationPrefs();
+  const [open, setOpen] = React.useState(false);
+  const [custom, setCustom] = React.useState('');
+  const anchor = React.useRef<HTMLButtonElement>(null);
+  // Re-check every 30 s so the icon flips back by itself when a mute runs out.
+  const [, tick] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    const id = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const mute = activeMute(prefs);
+  const close = React.useCallback(() => setOpen(false), []);
+  const label = mute ? mutedLabel(t, mute.until, mute.forever) : t('Mute notifications');
+  const muteTo = (iso: string) => {
+    save({ mutedUntil: iso });
+    setOpen(false);
+  };
+  const minCustom = (() => {
+    const d = new Date(Date.now() + 60_000);
+    d.setSeconds(0, 0);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  })();
+  return (
+    <div className="relative">
+      <Tooltip content={label} side="bottom">
+        <button
+          ref={anchor}
+          type="button"
+          data-testid="header-mute"
+          data-muted={mute ? 'true' : 'false'}
+          aria-label={label}
+          aria-expanded={open}
+          aria-pressed={!!mute}
+          onClick={() => setOpen((o) => !o)}
+          className={cn(
+            'relative flex size-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            mute
+              ? 'bg-warning/15 text-warning hover:bg-warning/25'
+              : 'text-text-muted hover:bg-surface-raised hover:text-text',
+            open && !mute && 'bg-surface-raised text-text',
+          )}
+        >
+          {mute ? <BellOff className="size-[18px]" /> : <BellRing className="size-[18px]" />}
+        </button>
+      </Tooltip>
+      <Popover
+        open={open}
+        onClose={close}
+        anchor={anchor}
+        label={t('Mute notifications')}
+        className="w-[min(300px,calc(100vw-24px))] p-2"
+      >
+        <div className="px-2 pb-2 pt-1">
+          <p className="font-display text-h4 text-text">
+            {mute ? t('Notifications muted') : t('Mute notifications')}
+          </p>
+          <p className="mt-0.5 text-meta text-text-subtle">
+            {mute
+              ? mutedLabel(t, mute.until, mute.forever)
+              : t(
+                  'No pop-ups, sounds or pushes on any of your devices. Priority people still get through.',
+                )}
+          </p>
+        </div>
+        {mute ? (
+          <button
+            type="button"
+            data-testid="header-unmute"
+            onClick={() => {
+              save({ mutedUntil: null });
+              setOpen(false);
+            }}
+            className="mb-1 flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-meta font-semibold text-accent-fg hover:opacity-90"
+          >
+            <BellRing className="size-4" aria-hidden /> {t('Unmute now')}
+          </button>
+        ) : null}
+        <p className="px-2 pt-1 text-overline uppercase text-text-subtle">
+          {mute ? t('Change to') : t('Mute for')}
+        </p>
+        <div role="menu" aria-label={t('Mute for')} className="mt-1">
+          {MUTE_OPTIONS.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="menuitem"
+              data-testid={`header-mute-${o.id}`}
+              onClick={() => muteTo(muteUntilFor(o.id))}
+              className="block w-full rounded-lg px-3 py-1.5 text-left text-meta text-text hover:bg-surface"
+            >
+              {t(o.label)}
+            </button>
+          ))}
+          <form
+            className="flex items-center gap-1.5 px-3 py-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const at = new Date(custom);
+              if (custom && at.getTime() > Date.now()) muteTo(at.toISOString());
+            }}
+          >
+            <label className="sr-only" htmlFor="header-mute-custom">
+              {t('Until a date and time')}
+            </label>
+            <input
+              id="header-mute-custom"
+              type="datetime-local"
+              min={minCustom}
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+              data-testid="header-mute-custom"
+              className="h-8 min-w-0 flex-1 rounded-md border border-border bg-surface-sunken px-2 text-meta text-text"
+            />
+            <button
+              type="submit"
+              disabled={!custom || new Date(custom).getTime() <= Date.now()}
+              className="h-8 shrink-0 rounded-md border border-border px-2.5 text-meta font-medium text-text hover:bg-surface disabled:opacity-40"
+            >
+              {t('Mute')}
+            </button>
+          </form>
+        </div>
+        <label className="mt-1 flex items-center justify-between gap-2 border-t border-border px-3 pb-1 pt-2.5 text-meta text-text">
+          {t('Mute calls too')}
+          <Switch
+            checked={prefs.muteCalls}
+            onChange={(v) => save({ muteCalls: v })}
+            label={t('Mute calls too')}
+          />
+        </label>
+        {onOpenSettings ? (
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onOpenSettings();
+            }}
+            className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-meta text-text-muted hover:bg-surface hover:text-text"
+          >
+            <Settings2 className="size-4" aria-hidden />
+            <span className="flex-1">{t('Quiet periods and more')}</span>
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+        ) : null}
       </Popover>
     </div>
   );
@@ -595,6 +773,7 @@ export function TopBar({
   onOpenNotification,
   onOpenOtherNotification,
   onSeeAllNotifications,
+  onOpenNotificationSettings,
   sectionId,
   sectionIcon,
 }: {
@@ -610,6 +789,8 @@ export function TopBar({
   onOpenNotification: (n: Notification) => void;
   onOpenOtherNotification?: (n: Notification) => void;
   onSeeAllNotifications: () => void;
+  /** Opens Settings → Notifications and sounds (from the mute menu). */
+  onOpenNotificationSettings?: () => void;
 }) {
   const { displayName } = useOrgBranding();
   const t = useT();
@@ -668,6 +849,7 @@ export function TopBar({
         <ModeToggle />
         <ThemeSwitcher />
         <LanguagePicker />
+        <MuteButton onOpenSettings={onOpenNotificationSettings} />
         <NotificationBell
           api={notifications}
           conversations={conversations}

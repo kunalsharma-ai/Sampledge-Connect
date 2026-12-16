@@ -10,6 +10,9 @@ const RETURN_KEY = 'sampconnect.returnTo';
 const SAFE = /^[a-z0-9-]{1,40}$/;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
+/** Friendly names that open a section under its id (/app?s=myspace opens MySpace). */
+const SECTION_ALIASES: Record<string, string> = { myspace: 'home', connect: 'home' };
+
 export interface SectionPlace {
   section: string | null;
   chat: string | null;
@@ -17,7 +20,9 @@ export interface SectionPlace {
 
 export function readPlace(search = typeof window === 'undefined' ? '' : window.location.search) {
   const q = new URLSearchParams(search);
-  const s = q.get(SECTION_KEY);
+  const raw = q.get(SECTION_KEY);
+  // MySpace (the Connect side's dashboard) keeps the id 'home'; its new names link there too.
+  const s = raw && SECTION_ALIASES[raw] ? SECTION_ALIASES[raw] : raw;
   const c = q.get(CHAT_KEY);
   return {
     section: s && SAFE.test(s) ? s : null,

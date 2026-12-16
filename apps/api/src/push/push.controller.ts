@@ -1,6 +1,19 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Post, UseGuards } from '@nestjs/common';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request } from 'express';
 import { z } from 'zod';
 import {
+  PushRenewRequestSchema,
   RegisterPushTokenRequestSchema,
   type PushStatus,
   type WebPushConfig,
@@ -8,17 +21,66 @@ import {
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { AppError, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { RateLimitService } from '../redis/redis.module.js';
 import { PushProviders } from './push-provider.js';
+
+/**
+ * Renew tickets (docs/notifications.md → "When the browser renews its subscription"): a signed
+ * `<tenantId>.<sessionId>` so the service worker can swap in a renewed browser subscription
+ * while no SampConnect tab is open. A ticket only replaces a subscription whose old endpoint
+ * matches, so on its own it can't redirect anyone's notifications.
+ */
+let devKey: Buffer | undefined;
+export class PushRenewTickets {
+  private readonly key: Buffer;
+  constructor(cfg: Pick<AppConfig, 'FILES_URL_SECRET'>) {
+    // Same secret as signed file links (required in production). Dev without it: tickets
+    // work until the API restarts, then the next page load registers again.
+    this.key = cfg.FILES_URL_SECRET
+      ? createHmac('sha256', cfg.FILES_URL_SECRET).update('push-renew').digest()
+      : (devKey ??= randomBytes(32));
+  }
+  private mac(body: string) {
+    return createHmac('sha256', this.key).update(body).digest('base64url');
+  }
+  issue(tenantId: string, sessionId: string): string {
+    const body = `${tenantId}.${sessionId}`;
+    return `${body}.${this.mac(body)}`;
+  }
+  read(ticket: string): { tenantId: string; sessionId: string } | null {
+    const [tenantId, sessionId, sig] = ticket.split('.');
+    if (!tenantId || !sessionId || !sig) return null;
+    const want = Buffer.from(this.mac(`${tenantId}.${sessionId}`));
+    const got = Buffer.from(sig);
+    return want.length === got.length && timingSafeEqual(want, got)
+      ? { tenantId, sessionId }
+      : null;
+  }
+}
+
+function endpointOf(token: string): string | null {
+  try {
+    const e = (JSON.parse(token) as { endpoint?: unknown }).endpoint;
+    return typeof e === 'string' ? e : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Push tokens belong to one device session; revoke and sign-out clear them. */
 @Controller('v1/push')
 @UseGuards(AuthGuard)
 export class PushController {
+  private readonly tickets: PushRenewTickets;
   constructor(
     private readonly db: TenantDb,
     private readonly pushProviders: PushProviders,
-  ) {}
+    @Inject(APP_CONFIG) cfg: AppConfig,
+  ) {
+    this.tickets = new PushRenewTickets(cfg);
+  }
 
   @Post('token')
   @HttpCode(200)
@@ -54,7 +116,10 @@ export class PushController {
       { _id: ctx.sessionId },
       { $set: { push: { ...req, updatedAt: new Date() } } },
     );
-    return this.status(ctx);
+    const status = await this.status(ctx);
+    return req.provider === 'webpush'
+      ? { ...status, renewTicket: this.tickets.issue(ctx.tenantId, ctx.sessionId) }
+      : status;
   }
 
   @Delete('token')
@@ -103,3 +168,43 @@ const WebSubscriptionSchema = z.object({
   endpoint: z.string().url().startsWith('https://'),
   keys: z.object({ p256dh: z.string().min(20), auth: z.string().min(8) }),
 });
+
+/**
+ * POST /v1/push/renew, called by the service worker (public/sw.js) when the browser renews its
+ * push subscription while SampConnect is closed: no sign-in there, so each signed ticket names
+ * the session, and only a stored subscription with the same old endpoint is replaced.
+ */
+@Controller('v1/push')
+export class PushRenewController {
+  private readonly tickets: PushRenewTickets;
+  constructor(
+    private readonly db: TenantDb,
+    private readonly rateLimit: RateLimitService,
+    @Inject(APP_CONFIG) cfg: AppConfig,
+  ) {
+    this.tickets = new PushRenewTickets(cfg);
+  }
+
+  @Post('renew')
+  @HttpCode(200)
+  async renew(@Body() body: unknown, @Req() http: Request): Promise<{ renewed: number }> {
+    await this.rateLimit.consume('guest_link', `push-renew:${http.ip ?? 'unknown'}`);
+    const req = parse(PushRenewRequestSchema, body);
+    const token = JSON.stringify(req.subscription);
+    let renewed = 0;
+    for (const ticket of req.tickets) {
+      const at = this.tickets.read(ticket);
+      if (!at) continue;
+      const devices = this.db.for(at.tenantId).devices;
+      const d = await devices.findOne({ _id: at.sessionId, revokedAt: null }).catch(() => null);
+      const old = d?.push;
+      if (!old || old.provider !== 'webpush' || endpointOf(old.token) !== req.oldEndpoint) continue;
+      await devices.updateOne(
+        { _id: at.sessionId },
+        { $set: { push: { ...old, token, updatedAt: new Date() } } },
+      );
+      renewed++;
+    }
+    return { renewed };
+  }
+}

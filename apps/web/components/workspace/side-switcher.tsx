@@ -5,7 +5,7 @@ import { useT } from '@sampledge/i18n/react';
 import type { MenuSide } from './modules';
 
 /**
- * Work | Social, in the spot where the old Work ⇄ Network switch was (under the side bar's
+ * Work | Connect (internal id 'social'), in the spot where the old Work ⇄ Network switch was (under the side bar's
  * header; at the top of the More sheet on a phone-size screen). It only changes which entries
  * the menu shows: one inbox, one bell and calls keep running on both sides
  * (docs/navigation.md → "Work and Social").
@@ -36,7 +36,7 @@ export function SideSwitcher({
   const t = useT();
   const items = [
     { id: 'work' as const, label: t('Work'), icon: BriefcaseBusiness, badge: workBadge },
-    { id: 'social' as const, label: t('Social'), icon: PartyPopper, badge: socialBadge },
+    { id: 'social' as const, label: t('Connect'), icon: PartyPopper, badge: socialBadge },
     ...(showBusiness
       ? [{ id: 'business' as const, label: t('Business'), icon: Store, badge: 0 }]
       : []),
@@ -44,7 +44,7 @@ export function SideSwitcher({
   return (
     <div
       role="radiogroup"
-      aria-label={showBusiness ? t('Work, Social or Business') : t('Work or Social')}
+      aria-label={showBusiness ? t('Work, Connect or Business') : t('Work or Connect')}
       data-testid="side-switcher"
       className={cn(
         'sc-side-switch relative flex gap-0.5 rounded-xl border border-border bg-surface p-1 shadow-sm',

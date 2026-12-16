@@ -23,6 +23,7 @@ import {
   type RelationshipStatus,
 } from '@sampledge/contracts';
 import { Button, Field, Input, Textarea, cn } from '@sampledge/ui';
+import { useProfileUpload } from '@/lib/identity';
 
 type Patch = (p: Partial<ProfileSections>) => void;
 
@@ -203,6 +204,74 @@ function SectionTitle({
         <p className="text-label font-semibold text-text">{title}</p>
         <p className="text-meta text-text-subtle">{hint}</p>
       </div>
+    </div>
+  );
+}
+
+/** Company logo: a small picture uploaded to your profile files. */
+function LogoPick({
+  logoId,
+  company,
+  onChange,
+}: {
+  logoId: string | null;
+  company: string;
+  onChange: (id: string | null) => void;
+}) {
+  const upload = useProfileUpload();
+  const [preview, setPreview] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-label text-text">Company logo</span>
+      <div className="flex items-center gap-2">
+        <span className="grid size-10 place-items-center overflow-hidden rounded-lg border border-border bg-white text-meta font-bold text-slate-700">
+          {preview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={preview} alt="" className="size-full object-contain" />
+          ) : logoId ? (
+            '✓'
+          ) : (
+            company.trim().slice(0, 2).toUpperCase() || '?'
+          )}
+        </span>
+        <label className="cursor-pointer rounded-md border border-border px-2 py-1 text-meta text-text hover:border-accent">
+          {busy ? 'Uploading…' : logoId ? 'Change' : 'Upload'}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="sr-only"
+            onChange={(ev) => {
+              const f = ev.target.files?.[0];
+              ev.target.value = '';
+              if (!f) return;
+              setBusy(true);
+              setError(null);
+              void upload(f)
+                .then((r) => {
+                  setPreview(r.url);
+                  onChange(r.attachmentId);
+                })
+                .catch((x: Error) => setError(x.message))
+                .finally(() => setBusy(false));
+            }}
+          />
+        </label>
+        {logoId ? (
+          <button
+            type="button"
+            className="text-meta text-text-muted hover:text-danger"
+            onClick={() => {
+              setPreview(null);
+              onChange(null);
+            }}
+          >
+            Remove
+          </button>
+        ) : null}
+      </div>
+      {error ? <p className="text-meta text-danger">{error}</p> : null}
     </div>
   );
 }
@@ -442,6 +511,44 @@ export function WorkTab({ value, onChange }: { value: ProfileSections; onChange:
                 />
               </Field>
             </div>
+            <div className="sm:col-span-2">
+              <Field
+                label="Key contributions and achievements"
+                htmlFor={`x-${e.id}-a`}
+                hint="One per line. Shown with a trophy on CareerSpace."
+              >
+                <Textarea
+                  id={`x-${e.id}-a`}
+                  rows={2}
+                  maxLength={1500}
+                  value={e.achievements ?? ''}
+                  onChange={(v) => setExp(e.id, { achievements: v.target.value })}
+                />
+              </Field>
+            </div>
+            <TagInput
+              id={`x-${e.id}-sk`}
+              label="Skills used"
+              hint="Up to 10."
+              values={e.skills ?? []}
+              max={10}
+              placeholder="SQL, Leadership…"
+              onChange={(skills) => setExp(e.id, { skills })}
+            />
+            <Field label="Company website" htmlFor={`x-${e.id}-w`} hint="Optional">
+              <Input
+                id={`x-${e.id}-w`}
+                value={e.companyUrl ?? ''}
+                maxLength={300}
+                placeholder="acme.com"
+                onChange={(v) => setExp(e.id, { companyUrl: v.target.value || null })}
+              />
+            </Field>
+            <LogoPick
+              logoId={e.logoId ?? null}
+              company={e.company}
+              onChange={(logoId) => setExp(e.id, { logoId })}
+            />
           </div>
         </Card>
       ))}

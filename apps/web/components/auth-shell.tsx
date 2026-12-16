@@ -8,6 +8,39 @@ import { createBrandTheme, themeToCssVars } from '@sampledge/design-tokens';
 import { AnimatedLogo, Wordmark } from './brand';
 import { SignInThemePicker } from './workspace/appearance/sign-in-theme-picker';
 import { LanguagePicker } from './language-picker';
+import { ModeToggle } from './public/mode-toggle';
+import { Heart, LockKeyhole, MessageCircle, ShieldCheck, Sparkles, Video } from 'lucide-react';
+
+/** Glossy 3D icon tiles that float around the sign-in card (decorative, larger screens). */
+const FLOATERS = {
+  organization: [
+    { icon: ShieldCheck, a: '#F5B83D', b: '#B45309', cls: '-left-7 top-16 size-14', d: '0s' },
+    { icon: Video, a: '#12825C', b: '#34D399', cls: '-right-6 top-1/3 size-12', d: '-2s' },
+    { icon: LockKeyhole, a: '#0EA5E9', b: '#6366F1', cls: '-left-5 bottom-24 size-11', d: '-4s' },
+  ],
+  personal: [
+    { icon: Heart, a: '#F43F5E', b: '#EC4899', cls: '-left-7 top-16 size-14', d: '0s' },
+    { icon: Sparkles, a: '#8B5CF6', b: '#EC4899', cls: '-right-6 top-1/3 size-12', d: '-2s' },
+    { icon: MessageCircle, a: '#F59E0B', b: '#F97316', cls: '-left-5 bottom-24 size-11', d: '-4s' },
+  ],
+} as const;
+
+function CardFloaters({ identity }: { identity: AuthIdentity }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-20 hidden sm:block" aria-hidden>
+      {FLOATERS[identity].map((f, i) => (
+        <span key={i} className={cn('absolute', f.cls)}>
+          <span
+            className="sc-l-tile3d sc-l-float flex size-full items-center justify-center rounded-2xl"
+            style={{ '--tile-a': f.a, '--tile-b': f.b, animationDelay: f.d } as React.CSSProperties}
+          >
+            <f.icon className="size-1/2" />
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
 import { cn, useTheme } from '@sampledge/ui';
 import {
   OrgBackdrop,
@@ -106,7 +139,14 @@ export function AuthShell({
           {mark}
         </Link>
         <div className="flex items-center gap-2">
+          <Link
+            href="/pricing"
+            className="sc-navlink relative hidden rounded-full px-3.5 py-2 text-label text-text-muted hover:text-text md:block"
+          >
+            {t('Pricing')}
+          </Link>
           <LanguagePicker variant="pill" />
+          <ModeToggle />
           <SignInThemePicker />
         </div>
       </header>
@@ -139,6 +179,7 @@ export function AuthShell({
             )}
             data-testid="auth-card"
           >
+            {brand ? null : <CardFloaters identity={identity} />}
             <div
               className={cn(
                 'relative p-6 backdrop-blur-2xl sm:p-8',

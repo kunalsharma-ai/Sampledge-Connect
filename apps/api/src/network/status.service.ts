@@ -507,7 +507,7 @@ export class StatusService {
       })
       .then(() => this.insights.record(insight.statusPublished(doc)));
     // Status streak (docs/streaks.md): counted by the server, never throws.
-    void this.streaks.trackStatus(doc.tenantId, userId, doc);
+    void this.streaks.trackStatus(doc.tenantId, userId, doc).catch(() => undefined);
     const audience = await this.audienceOf(doc);
     await this.network.changed([userId, ...audience], { scope: 'statuses', id: doc._id });
     // Only people allowed to see it hear about it, and the notification never carries media.

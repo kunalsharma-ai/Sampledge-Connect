@@ -581,6 +581,21 @@ export function Composer({
             <Ionicons name="game-controller-outline" size={20} color={c.accent} />
             <Text variant="bodyStrong">Games</Text>
           </Pressable>
+          <Pressable
+            onPress={() => {
+              setAttachOpen(false);
+              router.push({ pathname: '/avatar/stickers', params: { conversationId } });
+            }}
+            accessibilityRole="button"
+            testID="avatar-sticker-button"
+            style={[
+              styles.attachRow,
+              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+            ]}
+          >
+            <Ionicons name="happy-outline" size={20} color={c.accent} />
+            <Text variant="bodyStrong">Avatar sticker</Text>
+          </Pressable>
           {greetingsOn ? (
             <Pressable
               onPress={() => {

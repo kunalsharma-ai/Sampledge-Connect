@@ -9,6 +9,7 @@ import type { LanguageCode } from './language.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
 import type { Call, CallRingingEvent } from './calls.js';
 import type { CallLogChangedEvent } from './call-log.js';
+import type { CallRecordChangedEvent } from './call-records.js';
 import type { ContactsChangedEvent } from './contacts.js';
 import type { Ack } from './errors.js';
 import type { Meeting, MeetingReminderEvent } from './meetings.js';
@@ -127,6 +128,8 @@ export interface ServerToClientEvents {
   'games:changed': (e: { scope: 'me' | 'settings' }) => void;
   /** Streaks, XP or badges changed (docs/streaks.md): refetch. `friends` = a friend streak. */
   'streaks:changed': (e: { scope: 'me' | 'friends' }) => void;
+  /** Your avatar, saved looks, history or avatar privacy changed (docs/avatar-studio.md). */
+  'avatar:changed': (e: { scope: 'me' }) => void;
   /** Social publishing: your connected accounts or a publishing job changed; refetch. */
   'social:changed': (e: import('./social-publishing.js').SocialChangedEvent) => void;
   /** Platform operators: SampConnect Network reports or suspensions changed; refetch. */
@@ -225,6 +228,8 @@ export interface ServerToClientEvents {
     conversationId: string;
     deleted: boolean;
   }) => void;
+  /** Call Recordings & Transcripts: a record, its recording, transcript or a note changed. */
+  'callrecord:changed': (e: CallRecordChangedEvent) => void;
   /** A project was created or changed; refetch it (the list endpoint applies visibility). */
   'project:changed': (e: { projectId: string }) => void;
   /** One of your AI drafts was created, sent or dismissed (your devices only). */

@@ -65,7 +65,9 @@ const PUBLIC = new Set([
   'GET /v1/call-backgrounds/:tenantId/:key', // call background image, 128-bit random key
   'GET /v1/chat-theme-images/:tenantId/:key', // chat theme picture, unguessable random key
   'GET /v1/notification-tones/:tenantId/:key', // uploaded notification tone, unguessable random key
+  'POST /v1/push/renew', // service worker renews a browser push subscription while the app is closed: signed renew ticket + old endpoint must match (docs/notifications.md)
   'GET /v1/recordings/export/:tenantId', // signed, expiring URL
+  'GET /v1/call-records/download/:tenantId/:id', // signed, expiring URL (call recordings)
   'POST /v1/network/public/signup', // free personal account (rate limited)
   'GET /v1/network/public/profiles/:handle', // public profile page, only what the owner made public
   'GET /v1/network/public/communities/:slug', // public community page
@@ -75,6 +77,7 @@ const PUBLIC = new Set([
   'GET /v1/scan/public/:code/vcard', // the same card as a contact file (rate limited)
   'GET /v1/link-preview/images/:id', // a link preview's picture, re-served same-origin (unguessable HMAC id, no user data)
   'GET /v1/book/:slug', // public booking page (rate limited)
+  'POST /v1/push/renew', // service worker renews browser push: signed ticket + old endpoint must match (rate limited)
   'GET /v1/book/:slug/slots',
   'POST /v1/book/:slug',
   'POST /v1/book/:slug/files', // documents for the booking form (rate limited, 10 MB, type list)

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MySpacePrefsSchema } from './myspace.js';
 import type { Mood } from './profile.js';
 
 /**
@@ -385,6 +386,8 @@ export const HomePrefsSchema = z
      * to wish, your own birthday banner). Keys from `homeItemKey`; synced to every device.
      */
     hidden: z.array(z.string().min(1).max(80)).max(HOME_HIDDEN_MAX).optional(),
+    /** Customise MySpace: widget order, hidden, pinned, density, animations, feed tab. */
+    myspace: MySpacePrefsSchema.optional(),
   })
   .strict();
 export type HomePrefs = z.infer<typeof HomePrefsSchema>;

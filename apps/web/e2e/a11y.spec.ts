@@ -84,7 +84,7 @@ async function openSection(page: Page, id: string) {
   await page.waitForTimeout(1000);
 }
 
-/** Work | Social switch and the menus: desktop side bar, phone "More" sheet. */
+/** Work | Connect switch and the menus: desktop side bar, phone "More" sheet. */
 async function auditMenus(page: Page) {
   const more = page
     .getByRole('button', { name: 'More', exact: true })
@@ -94,13 +94,13 @@ async function auditMenus(page: Page) {
     await more.click();
     await page.getByRole('navigation', { name: 'More modules' }).waitFor();
     await audit(page, 'more sheet (work)');
-    await page.getByRole('radio', { name: 'Social' }).click();
+    await page.getByRole('radio', { name: 'Connect' }).click();
     await page.waitForTimeout(800);
     await audit(page, 'more sheet (social)');
     await page.keyboard.press('Escape');
   } else {
     const modules = page.getByRole('navigation', { name: 'Modules' });
-    await modules.getByRole('radio', { name: 'Social' }).click();
+    await modules.getByRole('radio', { name: 'Connect' }).click();
     await page.waitForTimeout(800);
     await audit(page, 'social menu');
     await modules.getByRole('radio', { name: 'Work' }).click();
@@ -158,9 +158,12 @@ for (const theme of THEMES) {
       await auditMenus(page);
       for (const id of [
         'messages',
+        'home',
         'channels',
         'files',
         'recordings',
+        'call-records',
+        'settings-recording',
         'insights',
         'analytics',
         'tasks',
@@ -171,6 +174,7 @@ for (const theme of THEMES) {
         'people',
         'publishing',
         'streaks',
+        'avatar',
         'settings',
         'settings-notifications',
         'admin',

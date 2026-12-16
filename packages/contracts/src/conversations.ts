@@ -12,6 +12,7 @@ export const SetNotifyLevelRequestSchema = z.object({ level: NotifyLevelSchema }
 import { ServerIdSchema } from './ids.js';
 import { ChatBackgroundAdjustSchema, SharedChatThemeSchema } from './chat-themes.js';
 import { ConversationRoleSchema } from './permissions.js';
+import { GroupIconSchema, GroupInviteSchema, GroupSettingsSchema } from './groups.js';
 
 /**
  * One collection backs every kind of conversation. A "channel" is a
@@ -94,6 +95,16 @@ export const ConversationSchema = z.object({
    * own theme for this chat still wins for them. Absent means none.
    */
   sharedTheme: SharedChatThemeSchema.optional(),
+  /** Groups and channels: the picture everyone sees (photo, picture or emoji). Absent = initials. */
+  icon: GroupIconSchema.optional(),
+  /** Groups and channels: members who are admins (the owner and moderators). */
+  adminIds: z.array(ServerIdSchema).optional(),
+  /** Groups and channels: the owner (who created it, or took over when the owner left). */
+  ownerId: ServerIdSchema.nullable().optional(),
+  /** Groups: who may edit info, add people and send (docs/groups.md). */
+  groupSettings: GroupSettingsSchema.optional(),
+  /** Groups: the invite link, shown only to people who may add members. Absent = none. */
+  invite: GroupInviteSchema.optional(),
 });
 export type Conversation = z.infer<typeof ConversationSchema>;
 export type ConversationBackground = NonNullable<Conversation['background']>;
@@ -126,8 +137,11 @@ export const CreateConversationRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('dm'), memberIds: z.array(ServerIdSchema).length(1) }),
   z.object({
     kind: z.literal('group'),
-    memberIds: z.array(ServerIdSchema).min(2).max(GROUP_MAX_MEMBERS),
+    /** Everyone besides you: one person is enough (WhatsApp-style). */
+    memberIds: z.array(ServerIdSchema).min(1).max(GROUP_MAX_MEMBERS),
     name: z.string().trim().max(80).optional(),
+    /** The group description. */
+    topic: z.string().trim().max(250).optional(),
   }),
   z.object({
     kind: z.enum(['channel_public', 'channel_private']),
@@ -140,8 +154,8 @@ export type CreateConversationRequest = z.input<typeof CreateConversationRequest
 
 /**
  * PATCH /v1/conversations/:id with a name or topic: rename a group or channel, or change its
- * description (needs `conversation.rename`: owners and moderators). Direct messages have
- * neither. An empty group name goes back to the members' names.
+ * description (channels: owners and moderators; groups: per the group's "Edit group info"
+ * setting). Direct messages have neither. An empty group name goes back to the members' names.
  */
 export const UpdateConversationRequestSchema = z
   .object({

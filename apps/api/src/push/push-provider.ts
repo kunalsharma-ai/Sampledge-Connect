@@ -229,7 +229,10 @@ export function webPayload(m: PushMessage): WebPushPayload {
         ? d.tag
         : d.type === 'call' && typeof d.callId === 'string'
           ? `call-${d.callId}`
-          : String(d.conversationId ?? d.notificationId ?? d.type ?? 'connect'),
+          : // One notification per chat, item or game room: a new one replaces it, others stay.
+            String(
+              d.conversationId ?? d.notificationId ?? d.roomId ?? d.postId ?? d.type ?? 'connect',
+            ),
     data: d,
     ...(typeof d.category === 'string' ? { category: d.category } : {}),
     ...(typeof d.sound === 'string' || d.sound === null ? { sound: d.sound as string | null } : {}),
@@ -240,23 +243,39 @@ export function webPayload(m: PushMessage): WebPushPayload {
   };
 }
 
+/** Push types the web app opens by type (sw.js click → workspace openTarget). */
+const OPEN_TYPES = new Set(['game', 'social', 'celebration', 'presence.online', 'support']);
+
 /** Where a click on the notification should land. */
 export function webUrl(data: Record<string, unknown>): string {
   const q = new URLSearchParams();
   if (data.space === 'network') q.set('space', 'network');
   if (typeof data.conversationId === 'string' && data.conversationId)
     q.set('c', data.conversationId);
-  if (typeof data.messageId === 'string' && data.type === 'message') q.set('m', data.messageId);
+  if (typeof data.messageId === 'string') q.set('m', data.messageId);
   if (data.type === 'call' && typeof data.callId === 'string') q.set('call', data.callId);
   if (typeof data.postId === 'string') q.set('post', data.postId);
   if (typeof data.statusId === 'string') q.set('status', data.statusId);
   if (typeof data.meetingId === 'string') q.set('meeting', data.meetingId);
   if (typeof data.taskId === 'string') q.set('task', data.taskId);
   if (typeof data.approvalId === 'string') q.set('approval', data.approvalId);
-  if (data.type === 'network' && typeof data.actorId === 'string' && !data.postId && !data.statusId)
+  if (typeof data.callRecordId === 'string') q.set('rec', data.callRecordId);
+  if (
+    (data.type === 'network' || data.type === 'celebration') &&
+    typeof data.actorId === 'string' &&
+    !data.postId &&
+    !data.statusId
+  )
     q.set('person', data.actorId);
   if (data.type === 'call.missed') q.set('open', 'calls');
   if (typeof data.notificationId === 'string') q.set('n', data.notificationId);
+  // What it is about, so a click opens the right place for every kind (birthdays, streaks,
+  // games, publishing, new followers...), not just chats, posts and meetings.
+  if (typeof data.kind === 'string' && data.type !== 'message' && data.type !== 'call')
+    q.set('k', data.kind);
+  if (typeof data.type === 'string' && OPEN_TYPES.has(data.type)) q.set('t', data.type);
+  if (typeof data.roomId === 'string') q.set('room', data.roomId);
+  if (data.type === 'presence.online' && typeof data.userId === 'string') q.set('uid', data.userId);
   const s = q.toString();
   return s ? `/app?${s}` : '/app';
 }

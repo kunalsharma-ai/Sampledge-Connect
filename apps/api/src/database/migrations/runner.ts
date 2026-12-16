@@ -54,10 +54,15 @@ import { gamesHubMigration } from './096-games-hub.js';
 import { socialPublishingMigration } from './102-social-publishing.js';
 import { notificationTonesMigration } from './103-notification-tones.js';
 import { streaksMigration } from './103-streaks.js';
+import { callRecordsMigration } from './104-call-records.js';
+import { avatarStudioMigration } from './104-avatar-studio.js';
 import { workHubMigration } from './096-work-hub.js';
 import { workspaceAdminsMigration } from './100-workspace-admins.js';
 import { storageQuotasMigration } from './101-storage-quotas.js';
+import { groupChatsMigration } from './104-group-chats.js';
 import { peopleSearchMigration } from './103-people-search.js';
+import { profileIdentityMigration } from './105-profile-identity.js';
+import { socialSphereMigration } from './106-social-sphere.js';
 import { businessMigration } from './104-business.js';
 
 export interface Migration {
@@ -128,6 +133,11 @@ export const MIGRATIONS: Migration[] = [
   notificationTonesMigration,
   peopleSearchMigration,
   streaksMigration,
+  groupChatsMigration,
+  callRecordsMigration,
+  avatarStudioMigration,
+  profileIdentityMigration,
+  socialSphereMigration,
   businessMigration,
 ];
 

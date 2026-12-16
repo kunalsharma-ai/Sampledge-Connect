@@ -3,7 +3,9 @@ import { MongoClient } from 'mongodb';
 import {
   addDays,
   uuidv7,
+  type CommunityChallenge,
   type Conversation,
+  type NetworkStatus,
   type NotificationPage,
   type PublicStreaks,
   type RoomView,
@@ -12,12 +14,20 @@ import {
   type StreakPrefs,
   type StreaksOverview,
 } from '@sampledge/contracts';
-import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
+import {
+  api,
+  device,
+  inviteAndLogin,
+  registerTenant,
+  startHarness,
+  type Harness,
+} from './harness.js';
 
 let h: Harness;
 let owner: Session;
 let ravi: Session;
 let dm: Conversation;
+let raviNet: Session;
 
 const call = <T>(s: Session, method: string, path: string, body?: unknown) =>
   api<T>(h, method, path, { token: s.accessToken, body });
@@ -199,6 +209,89 @@ describe('streaks', () => {
       status: 'at_risk',
       current: 5,
     });
+  });
+
+  it('sharing an achievement posts a status with the real numbers, only what you have', async () => {
+    // A work login without a SampConnect profile can't share (statuses live on the Network).
+    const none = await call<{ error: { details?: { reason?: string } } }>(
+      owner,
+      'POST',
+      '/v1/streaks/share',
+      {
+        what: 'level',
+      },
+    );
+    expect(none.status).toBe(409);
+    expect(none.body.error.details?.reason).toBe('no_network_profile');
+
+    const net = (raviNet = (
+      await api<Session>(h, 'POST', '/v1/network/link', {
+        token: ravi.accessToken,
+        body: { device: device() },
+      })
+    ).body);
+    await call(net, 'POST', '/v1/network/statuses', {
+      clientStatusId: uuidv7(),
+      kind: 'text',
+      text: 'Shipping streaks today!',
+    });
+    await settle();
+    expect((await me(net)).streaks.find((s) => s.kind === 'status')?.current).toBe(1);
+
+    const missing = await call<{ error: { details?: { reason?: string } } }>(
+      net,
+      'POST',
+      '/v1/streaks/share',
+      {
+        what: 'badge',
+        badgeId: 'streak-status-365',
+      },
+    );
+    expect(missing.status).toBe(409);
+    expect(missing.body.error.details?.reason).toBe('nothing_to_share');
+
+    const shared = await call<NetworkStatus>(net, 'POST', '/v1/streaks/share', {
+      what: 'streak',
+      kind: 'status',
+    });
+    expect([200, 201]).toContain(shared.status);
+    expect(shared.body.text).toContain('1-day status streak');
+    expect(shared.body.audience).toBe('connections');
+  });
+
+  it('community challenge: members see the week, only real messages count, once a day', async () => {
+    const c = await api<{
+      communityId: string;
+      groups: { conversationId: string; kind: string }[];
+    }>(h, 'POST', '/v1/network/communities', {
+      token: raviNet.accessToken,
+      body: { clientActionId: uuidv7(), name: 'Streak Club', visibility: 'public' },
+    });
+    expect(c.status).toBe(201);
+    const group = c.body.groups.find((g) => g.kind === 'group')!.conversationId;
+    const post = (text: string) =>
+      call(raviNet, 'POST', `/v1/conversations/${group}/messages`, {
+        conversationId: group,
+        clientMessageId: uuidv7(),
+        content: { text, mentions: [] },
+      });
+    await post('hi'); // too short: doesn't count
+    await post('Here is my research update for the week');
+    await post('And another long message the same day'); // same member, same day: once
+    await settle();
+    const r = await call<CommunityChallenge>(
+      raviNet,
+      'GET',
+      `/v1/streaks/communities/${c.body.communityId}`,
+    );
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ progress: 1, goal: 10, members: 1, done: false });
+    expect(r.body.days).toHaveLength(7);
+    // Not a member: hidden.
+    expect((await call(owner, 'GET', `/v1/streaks/communities/${c.body.communityId}`)).status).toBe(
+      404,
+    );
+    expect((await me(raviNet)).streaks.find((s) => s.kind === 'community')?.current).toBe(1);
   });
 
   it('celebrations can be dismissed', async () => {

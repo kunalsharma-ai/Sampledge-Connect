@@ -37,6 +37,8 @@ import { SignInMethodsCard } from './sign-in-methods-card';
 import { MyIntegrationsCard } from './my-integrations-card';
 import { avatarUrl, relativeShort } from './helpers';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
+import { GroupIconPicker, GroupIconView, type IconDraft } from './groups/group-icon';
+import { groupsApi } from '@/lib/groups';
 
 type Kind = 'dm' | 'group' | 'channel_public' | 'channel_private';
 
@@ -70,6 +72,8 @@ export function NewConversationDialog({
   const [picked, setPicked] = React.useState<string[]>([]);
   const [name, setName] = React.useState('');
   const [topic, setTopic] = React.useState('');
+  const [icon, setIcon] = React.useState<IconDraft>(null);
+  const [iconOpen, setIconOpen] = React.useState(false);
   const [q, setQ] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
@@ -86,6 +90,7 @@ export function NewConversationDialog({
       setPicked([]);
       setName('');
       setTopic('');
+      setIcon(null);
       setError(null);
       setQ('');
     }
@@ -99,7 +104,7 @@ export function NewConversationDialog({
     kind === 'dm'
       ? picked.length === 1
       : kind === 'group'
-        ? picked.length >= 2
+        ? picked.length >= 1
         : name.trim().length > 0;
 
   async function create() {
@@ -110,7 +115,12 @@ export function NewConversationDialog({
         kind === 'dm'
           ? { kind, memberIds: picked }
           : kind === 'group'
-            ? { kind, memberIds: picked, ...(name.trim() ? { name: name.trim() } : {}) }
+            ? {
+                kind,
+                memberIds: picked,
+                ...(name.trim() ? { name: name.trim() } : {}),
+                ...(topic.trim() ? { topic: topic.trim() } : {}),
+              }
             : {
                 kind,
                 name: name.trim(),
@@ -121,7 +131,12 @@ export function NewConversationDialog({
         token: await getAccessToken(),
         body,
       });
-      await db.conversations.put(conv);
+      // The icon goes up right after (a photo needs the group to exist first).
+      const withIcon =
+        icon && kind !== 'dm'
+          ? await groupsApi.setIcon(getAccessToken, conv.conversationId, icon).catch(() => null)
+          : null;
+      await db.conversations.put(withIcon ?? conv);
       void engine.syncNow();
       onCreated(conv.conversationId);
       onOpenChange(false);
@@ -165,6 +180,30 @@ export function NewConversationDialog({
         </div>
         {kind !== 'dm' ? (
           <div className="mt-4 grid gap-3">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIconOpen(true)}
+                aria-label="Choose group icon"
+                data-testid="new-group-icon"
+                className="group relative shrink-0 rounded-full ring-accent transition hover:ring-2"
+              >
+                <GroupIconView icon={icon} kind={kind} size={56} />
+                <span className="absolute -bottom-1 -right-1 rounded-full border border-border bg-surface-raised px-1.5 text-[10px] text-text-muted group-hover:text-accent">
+                  {icon ? 'Edit' : 'Add'}
+                </span>
+              </button>
+              <p className="text-meta text-text-subtle">
+                Add a photo, one of our pictures, or an emoji as the{' '}
+                {kind === 'group' ? 'group' : 'channel'} icon.
+              </p>
+            </div>
+            <GroupIconPicker
+              open={iconOpen}
+              onOpenChange={setIconOpen}
+              current={icon}
+              onPick={setIcon}
+            />
             <Field
               label={kind === 'group' ? 'Group name (optional)' : 'Channel name'}
               htmlFor="conv-name"
@@ -176,16 +215,20 @@ export function NewConversationDialog({
                 placeholder={kind === 'group' ? 'Bid review crew' : 'field-operations'}
               />
             </Field>
-            {kind.startsWith('channel') ? (
-              <Field label="Topic (optional)" htmlFor="conv-topic">
-                <Input
-                  id="conv-topic"
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  placeholder="What this channel is for"
-                />
-              </Field>
-            ) : null}
+            <Field
+              label={kind === 'group' ? 'Description (optional)' : 'Topic (optional)'}
+              htmlFor="conv-topic"
+            >
+              <Input
+                id="conv-topic"
+                value={topic}
+                maxLength={250}
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder={
+                  kind === 'group' ? 'What this group is about' : 'What this channel is for'
+                }
+              />
+            </Field>
           </div>
         ) : null}
         <div className="mt-4">

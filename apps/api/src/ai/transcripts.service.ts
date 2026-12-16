@@ -696,6 +696,8 @@ export class TranscriptsService implements OnModuleInit, OnApplicationShutdown {
           recording: { $in: kinds },
           status: 'ready',
           deletedAt: null,
+          // Call Recordings & Transcripts files have their own speaker-labelled transcripts.
+          callRecordId: null,
           messageId: { $ne: null },
           createdAt: { $gte: new Date(Date.now() - AUTO_WINDOW_MS) },
         },

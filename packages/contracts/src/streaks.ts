@@ -554,6 +554,53 @@ export type UpdateStreakPrefs = z.input<typeof UpdateStreakPrefsSchema>;
 
 export const StartBreakSchema = z.object({ days: z.number().int().min(1).max(MAX_BREAK_DAYS) });
 
+// ─── sharing ──────────────────────────────────────────────────────────────────
+
+/**
+ * Share a streak, badge or level as a 24-hour status (an achievement card). The server writes
+ * the words from your real numbers, so nobody can share a streak they don't have.
+ */
+export const ShareStreakSchema = z
+  .object({
+    what: z.enum(['flame', 'streak', 'badge', 'level']),
+    kind: StreakKindSchema.optional(),
+    badgeId: z.string().max(60).optional(),
+    audience: z.enum(['public', 'connections', 'followers']).default('connections'),
+  })
+  .strict();
+export type ShareStreakInput = z.input<typeof ShareStreakSchema>;
+
+/** The words of a shared achievement card. Pure: the API and tests use it. */
+export function shareText(
+  input: { what: 'flame' | 'streak' | 'badge' | 'level'; kind?: StreakKind; badgeId?: string },
+  facts: {
+    flame: number;
+    level: number;
+    streaks: { kind: StreakKind; current: number; longest: number }[];
+    badges: string[];
+  },
+): string | null {
+  const tier = tierFor(facts.level);
+  const tail = `Level ${facts.level} ${tier.emoji} ${tier.title} · #SampConnectStreaks`;
+  switch (input.what) {
+    case 'flame':
+      return facts.flame > 0 ? `🔥 ${facts.flame}-day flame on SampConnect! ${tail}` : null;
+    case 'streak': {
+      const s = facts.streaks.find((x) => x.kind === input.kind);
+      if (!s || s.current <= 0) return null;
+      const info = STREAK_INFO[s.kind];
+      return `${info.emoji} ${s.current}-day ${info.title.toLowerCase()} 🔥 (best ${Math.max(s.longest, s.current)}). ${tail}`;
+    }
+    case 'badge': {
+      if (!input.badgeId || !facts.badges.includes(input.badgeId)) return null;
+      const b = badgeInfo(input.badgeId);
+      return b ? `${b.emoji} I earned the “${b.title}” badge on SampConnect! ${tail}` : null;
+    }
+    case 'level':
+      return `${tier.emoji} I reached level ${facts.level} (${tier.title}) on SampConnect! #SampConnectStreaks`;
+  }
+}
+
 // ─── wire shapes ──────────────────────────────────────────────────────────────
 
 export interface StreakView {
@@ -709,6 +756,65 @@ export function periodKey(period: StreakBoardPeriod, at = new Date()): string {
   const x = new Date(`${d}T00:00:00Z`);
   x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7));
   return `w${x.toISOString().slice(0, 10)}`;
+}
+
+// ─── community challenges ─────────────────────────────────────────────────────
+
+/**
+ * A community's weekly challenge: together, members keep the conversation going. Each member
+ * counts once a day per group (real messages of 15+ characters), so spam can't fill it.
+ */
+export interface CommunityChallenge {
+  communityId: string;
+  /** Monday of this week (UTC). */
+  weekStart: string;
+  goal: number;
+  progress: number;
+  done: boolean;
+  /** Mon..Sun: active members that day. */
+  days: { day: string; active: number }[];
+  /** Days in a row (up to today) with enough active members. */
+  streak: number;
+  /** Active members needed for a day to keep the community streak. */
+  dayNeeds: number;
+  members: number;
+}
+
+export const communityGoal = (members: number) => Math.max(10, Math.min(70, members * 2));
+export const communityDayNeeds = (members: number) => (members < 6 ? 2 : 3);
+
+/** Pure: builds the challenge from per-day active counts (day → count). */
+export function communityChallenge(
+  communityId: string,
+  counts: Record<string, number>,
+  members: number,
+  today: string,
+): CommunityChallenge {
+  const weekStart = periodKey('week', new Date(`${today}T12:00:00Z`)).slice(1);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(weekStart, i);
+    return { day, active: day > today ? 0 : (counts[day] ?? 0) };
+  });
+  const progress = days.reduce((n, d) => n + d.active, 0);
+  const goal = communityGoal(members);
+  const needs = communityDayNeeds(members);
+  let streak = 0;
+  let day = (counts[today] ?? 0) >= needs ? today : addDays(today, -1);
+  while ((counts[day] ?? 0) >= needs && streak < 400) {
+    streak++;
+    day = addDays(day, -1);
+  }
+  return {
+    communityId,
+    weekStart,
+    goal,
+    progress,
+    done: progress >= goal,
+    days,
+    streak,
+    dayNeeds: needs,
+    members,
+  };
 }
 
 /** Next milestone after `current` (null past the last). */

@@ -75,6 +75,7 @@ export function chooseSide(side: MenuSide) {
 const WORK_PATHS = [
   '/messages',
   '/calls',
+  '/call-records',
   '/contacts',
   '/channels',
   '/calendar',

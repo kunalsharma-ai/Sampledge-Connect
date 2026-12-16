@@ -1,8 +1,8 @@
-# Business (third side: Work | Social | Business)
+# Business (third side: Work | Connect | Business)
 
 Kunal (2026-12-16): Business features are for growing a business (talking to customers, leads,
 sales), so they are **not part of Work**. They live on a third side, **Business**, next to the
-Work | Social switch, and only selected people ever see it.
+Work | Connect switch, and only selected people ever see it.
 
 Plan with the full roadmap, WhatsApp Business and competitor comparison:
 https://claude.ai/artifact/Y5ENedF577UB8j7yVbEjPF

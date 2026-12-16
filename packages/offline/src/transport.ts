@@ -130,6 +130,8 @@ export type ChangeEvent =
   | { type: 'meetings'; area: MeetingsArea }
   | { type: 'calendar'; area: 'blocks' | 'prefs' | 'sync' }
   | { type: 'recording'; recordingId: string; conversationId: string; deleted: boolean }
+  /** Call Recordings & Transcripts: a record, its recording, transcript or a note changed. */
+  | { type: 'callRecord'; recordId: string; callId: string; noteId?: string; deleted?: boolean }
   /** Your call history changed (a call you're in, or Calls opened/removed/cleared on a device). */
   | {
       type: 'callLog';
@@ -178,6 +180,7 @@ export type ChangeEvent =
   /** Your games (scores, saved puzzles, prefs) or the workspace's game settings changed. */
   | { type: 'games'; scope: 'me' | 'settings' }
   | { type: 'streaks'; scope: 'me' | 'friends' }
+  | { type: 'avatar'; scope: 'me' }
   /** A notification is no longer active (an invite was accepted, declined or the game ended). */
   | { type: 'notificationDone'; messageId: string; doneLabel: string }
   /** Social publishing: your connected accounts or a publishing job changed (docs/social-publishing.md). */
@@ -402,6 +405,7 @@ export class HttpSocketTransport implements Transport {
     s.on('game-room:draw', (e) => this.handlers?.onChange?.({ type: 'gameDraw', ...e }));
     s.on('games:changed', (e) => this.handlers?.onChange?.({ type: 'games', scope: e.scope }));
     s.on('streaks:changed', (e) => this.handlers?.onChange?.({ type: 'streaks', scope: e.scope }));
+    s.on('avatar:changed', (e) => this.handlers?.onChange?.({ type: 'avatar', scope: e.scope }));
     s.on('social:changed', (e) => this.handlers?.onChange?.({ type: 'social', ...e }));
     s.on('notification:done', (e) => this.handlers?.onChange?.({ type: 'notificationDone', ...e }));
     s.on('business:changed', (e) => this.handlers?.onChange?.({ type: 'business', ...e }));
@@ -443,6 +447,7 @@ export class HttpSocketTransport implements Transport {
     s.on('calendar:changed', (e) => this.handlers?.onChange?.({ type: 'calendar', ...e }));
     s.on('recording:changed', (e) => this.handlers?.onChange?.({ type: 'recording', ...e }));
     s.on('calllog:changed', (e) => this.handlers?.onChange?.({ type: 'callLog', ...e }));
+    s.on('callrecord:changed', (e) => this.handlers?.onChange?.({ type: 'callRecord', ...e }));
     s.on('contacts:changed', (e) => this.handlers?.onChange?.({ type: 'contacts', ...e }));
     s.on('record:changed', (e) => this.handlers?.onChange?.({ type: 'records', ...e }));
     s.on('minutes:changed', (e) => this.handlers?.onChange?.({ type: 'minutes', ...e }));

@@ -21,6 +21,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/devices' },
   { prefix: '/v1/conversations' },
   { prefix: '/v1/messages' },
+  // Group invite links work in both accounts (docs/groups.md).
+  { prefix: '/v1/group-invites' },
   // The edit/delete time limits that apply to messages (read-only; admins set them at work).
   { prefix: '/v1/message-editing', methods: ['GET'] },
   { prefix: '/v1/sync' },
@@ -53,6 +55,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/games' },
   // Streaks, XP and rewards (docs/streaks.md).
   { prefix: '/v1/streaks' },
+  // Avatar Studio: your own avatar, looks and privacy (docs/avatar-studio.md).
+  { prefix: '/v1/avatar-studio' },
   // Social publishing to your own accounts (docs/social-publishing.md). App keys come from the
   // platform settings (the console) for personal accounts.
   { prefix: '/v1/social-publishing' },

@@ -2,7 +2,16 @@ import type { RichProfile } from './profile.js';
 
 /** Edit profile tabs (web and phone use the same eight). */
 export type ProfileEditTab =
-  'basics' | 'photos' | 'contact' | 'social' | 'work' | 'education' | 'more' | 'privacy';
+  | 'basics'
+  | 'photos'
+  | 'modes'
+  | 'contact'
+  | 'social'
+  | 'work'
+  | 'career'
+  | 'education'
+  | 'more'
+  | 'privacy';
 
 const CHECKS: {
   label: string;

@@ -33,6 +33,7 @@ import {
   Volume2,
   WifiOff,
   X,
+  NotebookPen,
 } from 'lucide-react';
 import type { Participant } from 'livekit-client';
 import {
@@ -60,6 +61,13 @@ import type { DirectoryEntry } from '@/lib/engine';
 import { useMemberCallBackground } from '@/lib/call-backgrounds';
 import { avatarOf, nameOf } from './helpers';
 import { MemberCallChat } from './call-chat';
+import {
+  CallNotesPanel,
+  CallRecordingChip,
+  RecordOptions,
+  RecordingConsentBanner,
+  useCallRecordingView,
+} from './call-recording';
 import { CallDeviceSettings } from './call-devices';
 import {
   ControlButton,
@@ -506,14 +514,17 @@ export function RecordPanel({
 }) {
   const calls = useCalls();
   const server = !!calls.config?.recordingEnabled;
+  // The old one-button server recording stays only to stop one started from an older app.
   const rec = cur.call.recording;
   const local = cur.localRec;
   const item =
     'flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-white/10 disabled:opacity-40';
   return (
     <div className="space-y-1" data-testid="record-panel">
-      <p className="px-1 pb-1 text-label">Record</p>
-      {server ? (
+      <p className="px-1 pb-1 text-label">Record this call</p>
+      <RecordOptions video={video} close={close} />
+      <p className="px-1 pb-1 pt-3 text-label text-white/70">Only on this device</p>
+      {server && rec ? (
         <button
           className={item}
           disabled={rec?.status === 'stopping'}
@@ -887,10 +898,11 @@ export function VoiceCallStage({
   const reduce = useReducedMotion();
   const fullscreen = useFullscreen();
   const backgrounds = useMemberCallBackground();
-  const [panel, setPanel] = React.useState<null | 'keypad' | 'add' | 'people' | 'chat' | 'record'>(
-    null,
-  );
+  const [panel, setPanel] = React.useState<
+    null | 'keypad' | 'add' | 'people' | 'chat' | 'record' | 'notes'
+  >(null);
   const [confirmEnd, setConfirmEnd] = React.useState(false);
+  const recOn = !!useCallRecordingView().state?.record?.session;
   const { room, call } = cur;
   const lp = room.localParticipant;
   const remotes = [...room.remoteParticipants.values()];
@@ -955,6 +967,7 @@ export function VoiceCallStage({
         </span>
         <div className="flex-1" />
         <RecordingBadge call={call} me={me} directory={directory} />
+        <CallRecordingChip me={me} />
         <LocalRecordingChips cur={cur} me={me} directory={directory} />
         <QualityBadge quality={lp.connectionQuality} phase={cur.phase} />
         <Tooltip content={fullscreen.on ? 'Exit full screen' : 'Full screen'}>
@@ -976,6 +989,9 @@ export function VoiceCallStage({
           </button>
         </Tooltip>
       </header>
+      <div className="relative z-10">
+        <RecordingConsentBanner me={me} onLeave={() => void calls.leave()} />
+      </div>
 
       {cur.error ? (
         <p className="relative z-10 mx-4 rounded-md border border-warning/40 bg-warning/15 px-3 py-2 text-meta text-warning sm:mx-6">
@@ -1097,6 +1113,16 @@ export function VoiceCallStage({
             />
           </div>
         ) : null}
+        {panel === 'notes' ? (
+          <div className="absolute inset-3 z-30 flex sm:static sm:inset-auto">
+            <CallNotesPanel
+              callId={call.callId}
+              me={me}
+              directory={directory}
+              onClose={() => setPanel(null)}
+            />
+          </div>
+        ) : null}
         {panel === 'chat' ? (
           <div className="absolute inset-3 z-30 flex sm:static sm:inset-auto">
             <MemberCallChat
@@ -1154,9 +1180,9 @@ export function VoiceCallStage({
         <span className="flex w-[76px] flex-col items-center gap-1.5 [&>span>button]:size-14">
           <ControlPopover
             label="Record"
-            on={!!call.recording || !!cur.localRec}
+            on={!!call.recording || !!cur.localRec || recOn}
             icon={
-              call.recording || cur.localRec ? (
+              call.recording || cur.localRec || recOn ? (
                 <CircleStop className="text-[#ff6b6b]" />
               ) : (
                 <Circle className="fill-[#ff6b6b] text-[#ff6b6b]" />
@@ -1167,7 +1193,7 @@ export function VoiceCallStage({
             {(close) => <RecordPanel cur={cur} video={false} close={close} />}
           </ControlPopover>
           <span className="text-[11px] text-white/75">
-            {call.recording || cur.localRec ? 'Recording' : 'Record'}
+            {call.recording || cur.localRec || recOn ? 'Recording' : 'Record'}
           </span>
         </span>
         <PhoneKey
@@ -1188,6 +1214,15 @@ export function VoiceCallStage({
             <MessageSquare />
           </PhoneKey>
         ) : null}
+        <PhoneKey
+          label="Call notes"
+          caption="Notes"
+          on={panel === 'notes'}
+          onClick={() => toggle('notes')}
+          testId="voice-notes"
+        >
+          <NotebookPen />
+        </PhoneKey>
         <PhoneKey
           label="People in the call"
           caption="People"

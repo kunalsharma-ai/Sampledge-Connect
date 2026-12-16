@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_PROFILE_SECTIONS,
   DEFAULT_PROFILE_PRIVACY,
+  DEFAULT_PROFILE_MODES,
   DEFAULT_PROFILE_VISIBILITY,
   type MyRichProfile,
 } from '@sampledge/contracts';
@@ -36,6 +37,7 @@ const base: MyRichProfile = {
   isConnection: true,
   privacy: DEFAULT_PROFILE_PRIVACY,
   visibility: DEFAULT_PROFILE_VISIBILITY,
+  modes: DEFAULT_PROFILE_MODES,
 };
 
 describe('rich profile edits', () => {
@@ -50,8 +52,22 @@ describe('rich profile edits', () => {
       headline: 'Lead designer',
       mood: { emoji: '🚀', text: 'Productive' },
       socials: [
-        { network: 'instagram', value: '@ava' },
-        { network: 'github', value: 'ava' },
+        {
+          network: 'instagram',
+          value: '@ava',
+          side: 'social',
+          audience: 'everyone',
+          label: null,
+          description: null,
+        },
+        {
+          network: 'github',
+          value: 'ava',
+          side: 'career',
+          audience: 'everyone',
+          label: null,
+          description: null,
+        },
       ],
     });
   });
@@ -78,8 +94,22 @@ describe('rich profile edits', () => {
       ),
     ).toEqual({
       socials: [
-        { network: 'x', value: '@ava' },
-        { network: 'github', value: 'ava' },
+        {
+          network: 'x',
+          value: '@ava',
+          side: 'social',
+          audience: 'everyone',
+          label: null,
+          description: null,
+        },
+        {
+          network: 'github',
+          value: 'ava',
+          side: 'career',
+          audience: 'everyone',
+          label: null,
+          description: null,
+        },
       ],
     });
   });

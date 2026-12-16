@@ -177,6 +177,13 @@ export default function ProfileTab() {
       href: '/publishing' as Href,
     },
     {
+      key: 'avatar',
+      title: 'Avatar Studio',
+      icon: 'happy',
+      section: 'statuses',
+      href: '/avatar' as Href,
+    },
+    {
       key: 'streaks',
       title: 'Streaks',
       icon: 'flame',
@@ -456,7 +463,7 @@ export default function ProfileTab() {
       {/* The open side's sections */}
       <View style={styles.section}>
         <Text variant="overline" tone="subtle">
-          {side === 'work' ? 'Work' : 'Social'}
+          {side === 'work' ? 'Work' : 'Connect'}
         </Text>
         <View style={styles.grid}>
           {tiles.map((t) => (

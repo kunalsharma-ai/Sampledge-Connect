@@ -38,6 +38,7 @@ import {
   mediaLookMatrix,
   playedMs,
   tabFormats,
+  DISCUSSION_FORMATS,
   mentionHandlesOf,
   uuidv7,
   type CalendarEntry,
@@ -944,7 +945,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     if (!live) return (await net.posts.findOne({ _id: p._id })) ?? p;
     const withStory = await this.shareToStory(live);
     // Creator streak (docs/streaks.md).
-    void this.streaks.trackContent(live.tenantId, live.authorId, live._id);
+    void this.streaks.trackContent(live.tenantId, live.authorId, live._id).catch(() => undefined);
 
     void this.insights
       .upsertSubject({
@@ -1443,6 +1444,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     reposts: PostRepostDoc[],
     limit: number,
     take: number,
+    /** Keep the given order (trending) instead of newest first. */
+    keepOrder = false,
   ): Promise<FeedPage> {
     const net = me.net;
     const repostPosts = reposts.length
@@ -1457,7 +1460,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
         const p = byId.get(r.postId);
         return p ? [{ sort: r._id, post: p, repost: r }] : [];
       }),
-    ].sort((a, b) => b.sort.localeCompare(a.sort));
+    ];
+    if (!keepOrder) rows.sort((a, b) => b.sort.localeCompare(a.sort));
     const seen = new Set<string>();
     const picked: Row[] = [];
     let last: string | null = null;
@@ -1510,9 +1514,33 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     const v = await this.viewer(me.userId);
     const live = { status: 'published', archivedAt: null };
     const fk = q.before ? { feedKey: { $lt: q.before } } : {};
-    const group = q.format ? [q.format] : tabFormats(q.tab);
+    const group = q.format
+      ? [q.format]
+      : (tabFormats(q.tab) ?? (q.mix === 'discussions' ? DISCUSSION_FORMATS : null));
     const fmt = group ? { format: { $in: [...group] } } : {};
     const take = q.limit * 3;
+    if (scope === 'discover' && q.sort === 'trending') {
+      // Most engaged public posts of the last week, one page (MySpace → Trending).
+      const since = new Date(Date.now() - 7 * 86_400_000);
+      const posts = await me.net.posts
+        .find(
+          {
+            ...live,
+            audience: 'public',
+            authorId: { $nin: [...v.hidden] },
+            publishAt: { $gte: since },
+            ...fmt,
+          } as never,
+          {
+            sort: { 'counts.reactions': -1, 'counts.comments': -1, feedKey: -1 },
+            limit: take,
+            maxTimeMS: 5_000,
+          },
+        )
+        .toArray();
+      const page = await this.page(me, v, posts, [], q.limit, take, true);
+      return { ...page, nextBefore: null };
+    }
     if (scope === 'discover') {
       const posts = await me.net.posts
         .find(
@@ -1528,9 +1556,15 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
         .toArray();
       return this.page(me, v, posts, [], q.limit, take);
     }
+    const people =
+      q.who === 'friends'
+        ? [...v.connected]
+        : q.who === 'following'
+          ? [...v.following]
+          : [...v.connected, ...v.following];
     const authors = [
-      me.userId,
-      ...[...v.connected, ...v.following].filter((id) => !v.hidden.has(id)),
+      ...(q.who && q.who !== 'all' ? [] : [me.userId]),
+      ...people.filter((id) => !v.hidden.has(id)),
     ];
     const [posts, reposts] = await Promise.all([
       me.net.posts

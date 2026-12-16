@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from './insights.js';
 import {
+  shareText,
+  communityChallenge,
   EMPTY_STREAK,
   applyStreakDay,
   friendStatus,
@@ -111,5 +113,43 @@ describe('streaks', () => {
     expect(friendStatus(f, 'b', '2026-12-16')).toBe('waiting_you');
     expect(friendStatus({ ...f, today: null }, 'a', '2026-12-16')).toBe('at_risk');
     expect(friendStatus({ ...f, lastDay: '2026-12-16' }, 'a', '2026-12-16')).toBe('done');
+  });
+});
+
+describe('shareText', () => {
+  const facts = {
+    flame: 23,
+    level: 10,
+    streaks: [{ kind: 'status' as const, current: 23, longest: 41 }],
+    badges: ['streak-status-7'],
+  };
+  it('writes the real numbers', () => {
+    expect(shareText({ what: 'flame' }, facts)).toContain('23-day flame');
+    expect(shareText({ what: 'streak', kind: 'status' }, facts)).toContain('23-day status streak');
+    expect(shareText({ what: 'level' }, facts)).toContain('level 10');
+  });
+  it("refuses streaks and badges you don't have", () => {
+    expect(shareText({ what: 'streak', kind: 'games' }, facts)).toBeNull();
+    expect(shareText({ what: 'badge', badgeId: 'games-wins-10' }, facts)).toBeNull();
+    expect(shareText({ what: 'flame' }, { ...facts, flame: 0 })).toBeNull();
+  });
+});
+
+describe('communityChallenge', () => {
+  it('sums the week, counts the community streak and scales the goal', () => {
+    // 2026-12-16 is a Wednesday: the week starts Monday 2026-12-14.
+    const c = communityChallenge(
+      'c1',
+      { '2026-12-12': 1, '2026-12-13': 3, '2026-12-14': 4, '2026-12-15': 3, '2026-12-16': 1 },
+      10,
+      '2026-12-16',
+    );
+    expect(c.weekStart).toBe('2026-12-14');
+    expect(c.progress).toBe(8);
+    expect(c.goal).toBe(20);
+    expect(c.days).toHaveLength(7);
+    // Today isn't there yet (1 < 3), so the streak counts back from yesterday: 15, 14, 13.
+    expect(c.streak).toBe(3);
+    expect(communityChallenge('c1', {}, 2, '2026-12-16').goal).toBe(10);
   });
 });

@@ -353,8 +353,8 @@ export const LIFECYCLE_LABELS: Record<LifecycleStage, string> = {
   lost: 'Lost',
 };
 
-export const CONSENT_STATES = ['unknown', 'opted_in', 'opted_out'] as const;
-export type ConsentState = (typeof CONSENT_STATES)[number];
+export const MARKETING_CONSENT_STATES = ['unknown', 'opted_in', 'opted_out'] as const;
+export type MarketingConsentState = (typeof MARKETING_CONSENT_STATES)[number];
 export const CONSENT_CHANNELS = ['whatsapp', 'email', 'sms'] as const;
 export type ConsentChannel = (typeof CONSENT_CHANNELS)[number];
 
@@ -389,7 +389,7 @@ const contactFields = {
   ownerId: z.string().max(64).nullable(),
   tags: z.array(tag).max(20),
   customFields,
-  consent: z.partialRecord(z.enum(CONSENT_CHANNELS), z.enum(CONSENT_STATES)),
+  consent: z.partialRecord(z.enum(CONSENT_CHANNELS), z.enum(MARKETING_CONSENT_STATES)),
   notes: text(4000),
   /** Link to a Business Inbox customer (creating a lead from a conversation). */
   inboxClientId: z.string().max(64).nullable(),
@@ -443,7 +443,7 @@ export interface CrmContact {
   owner: CrmPersonRef | null;
   tags: string[];
   customFields: Record<string, string>;
-  consent: Partial<Record<ConsentChannel, ConsentState>>;
+  consent: Partial<Record<ConsentChannel, MarketingConsentState>>;
   inboxClientId: string | null;
   score: LeadScore;
   openDeals: number;

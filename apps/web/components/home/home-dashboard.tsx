@@ -38,7 +38,12 @@ import { SECTION_COLORS, type SectionId } from '@sampledge/design-tokens';
 import { Avatar, Button, Skeleton, cn, useToast } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import { useEngine } from '@/lib/engine';
-import { useCelebrations, useCelebrationState, useMyBirthdayToday } from '@/lib/celebrations';
+import {
+  useCelebrations,
+  useCelebrationState,
+  useMyBirthdayToday,
+  wishedOnThisDevice,
+} from '@/lib/celebrations';
 import type { NotificationsApi } from '@/lib/notifications';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CountUp, SectionIcon } from './dashboard';
@@ -667,7 +672,13 @@ export function useBirthdayItems(opts: {
   }
 
   for (const p of data?.today ?? []) {
-    if (p.userId === opts.me || p.wishedByMe || pending.includes(p.userId)) continue;
+    if (
+      p.userId === opts.me ||
+      p.wishedByMe ||
+      pending.includes(p.userId) ||
+      wishedOnThisDevice(p.userId)
+    )
+      continue;
     const key = homeItemKey('birthday', p.userId, year);
     if (hidden.has(key)) continue;
     const related = (notes?.items ?? [])

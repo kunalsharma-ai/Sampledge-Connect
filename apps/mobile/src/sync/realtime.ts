@@ -13,6 +13,7 @@ import {
 } from '@sampledge/contracts';
 import type {
   CallLogChangedEvent,
+  CallRecordChangedEvent,
   InboxChangedEvent,
   MinutesChangedEvent,
   TranscriptChangedEvent,
@@ -74,6 +75,7 @@ type RealtimeEvents = {
   callUpdated: Call;
   /** Your call history changed (a call you're in, or Calls opened/removed/cleared on a device). */
   callLog: CallLogChangedEvent;
+  callRecord: CallRecordChangedEvent;
   /** A meeting you attend starts soon. */
   meetingReminder: MeetingReminderEvent;
   /** One of your scheduled messages changed (sent, failed, edited on another device). */
@@ -146,6 +148,7 @@ type RealtimeEvents = {
   gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
   games: { scope: 'me' | 'settings' };
   streaks: { scope: 'me' | 'friends' };
+  avatar: { scope: 'me' };
   /** Social publishing: your accounts or posts changed (docs/social-publishing.md). */
   social: { scope: 'accounts' | 'posts'; postId?: string };
 };
@@ -220,6 +223,7 @@ export class RealtimeClient {
     socket.on('call:updated', (c) => this.events.emit('callUpdated', c));
     socket.on('call:ended', (c) => this.events.emit('callUpdated', c));
     socket.on('calllog:changed', (e) => this.events.emit('callLog', e));
+    socket.on('callrecord:changed', (e) => this.events.emit('callRecord', e));
     socket.on('meeting:upsert', (m) => {
       void this.store.upsertMeetings([m]);
       this.events.emit('meetingUpsert', { meetingId: m.meetingId });
@@ -269,6 +273,7 @@ export class RealtimeClient {
     socket.on('game-room:draw', (e) => this.events.emit('gameDraw', e));
     socket.on('games:changed', (e) => this.events.emit('games', e));
     socket.on('streaks:changed', (e) => this.events.emit('streaks', e));
+    socket.on('avatar:changed', (e) => this.events.emit('avatar', e));
     socket.on('social:changed', (e) => this.events.emit('social', e));
     socket.on('compliance:changed', (e) => this.events.emit('compliance', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));

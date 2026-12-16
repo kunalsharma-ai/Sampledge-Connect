@@ -29,7 +29,7 @@ export function SideSwitch() {
   const business = useBusinessMe();
   const items: { id: MenuSide; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
     { id: 'work', label: t('Work'), icon: 'briefcase' },
-    { id: 'social', label: t('Social'), icon: 'sparkles' },
+    { id: 'social', label: t('Connect'), icon: 'sparkles' },
     ...(business.seat && business.modules.length
       ? [{ id: 'business' as const, label: t('Business'), icon: 'storefront' as const }]
       : []),
@@ -37,7 +37,7 @@ export function SideSwitch() {
   return (
     <View
       accessibilityRole="radiogroup"
-      accessibilityLabel={items.length > 2 ? t('Work, Social or Business') : t('Work or Social')}
+      accessibilityLabel={items.length > 2 ? t('Work, Connect or Business') : t('Work or Connect')}
       testID="side-switch"
       style={[styles.wrap, { backgroundColor: c.surface, borderColor: c.border }]}
     >

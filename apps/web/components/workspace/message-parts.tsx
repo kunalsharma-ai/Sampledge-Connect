@@ -19,6 +19,7 @@ import {
   Stamp,
   Tag,
   Trash2,
+  Info,
 } from 'lucide-react';
 import { findLinks, parseFormatting, splitLinks, type Reaction } from '@sampledge/contracts';
 import { Tooltip, cn } from '@sampledge/ui';
@@ -229,6 +230,8 @@ export interface ExtraActions {
   reminderSet?: boolean;
   /** My Personal Space: organise the message with labels. */
   onLabels?: () => void;
+  /** Your own messages: who has seen it and when (docs/groups.md → Seen by). */
+  onInfo?: () => void;
 }
 
 const ACTION_BTN =
@@ -250,6 +253,7 @@ export function MessageActions({
   onRemind,
   reminderSet,
   onLabels,
+  onInfo,
   onCreateTask,
   onRequestApproval,
   onTranslate,
@@ -349,6 +353,18 @@ export function MessageActions({
               className={cn(ACTION_BTN, reminderSet && 'text-accent')}
             >
               <AlarmClock className="size-4" />
+            </button>
+          </Tooltip>
+        ) : null}
+        {onInfo ? (
+          <Tooltip content="Message info: seen by" side="top">
+            <button
+              onClick={onInfo}
+              aria-label="Message info"
+              data-testid="message-info-button"
+              className={ACTION_BTN}
+            >
+              <Info className="size-4" />
             </button>
           </Tooltip>
         ) : null}

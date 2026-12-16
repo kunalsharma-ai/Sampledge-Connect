@@ -68,6 +68,13 @@ export class AiController {
     return this.ai.ask(ctx, body);
   }
 
+  /** CareerSpace "Help me write": polish an About or headline. */
+  @Post('profile-writer')
+  @HttpCode(200)
+  profileWriter(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.ai.profileWriter(ctx, body);
+  }
+
   @Post('translate')
   @HttpCode(200)
   translate(@Ctx() ctx: TenantContext, @Body() body: unknown) {

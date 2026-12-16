@@ -60,10 +60,15 @@ type Tab = 'play' | 'rooms' | 'leaderboard' | 'me' | 'admin';
 export function GamesHubScreen({
   openRoomId,
   onRoomOpened,
+  openGame,
+  onGameOpened,
   isOwner,
 }: {
   openRoomId?: string | null;
   onRoomOpened?: () => void;
+  /** From MySpace: open a game's card, or play it (or today's first) as the daily challenge. */
+  openGame?: { gameId: string | null; daily: boolean } | null;
+  onGameOpened?: () => void;
   isOwner: boolean;
 }) {
   const [view, setView] = React.useState<View>({ kind: 'hub' });
@@ -77,6 +82,17 @@ export function GamesHubScreen({
     setView({ kind: 'room', roomId: openRoomId });
     onRoomOpened?.();
   }, [openRoomId, onRoomOpened]);
+  React.useEffect(() => {
+    if (!openGame || !hub) return;
+    const id =
+      openGame.gameId ??
+      (openGame.daily ? (hub.daily.games.find((d) => !d.done) ?? hub.daily.games[0])?.game : null);
+    const game = id ? hub.games.find((g) => g.id === id) : undefined;
+    if (game && openGame.daily && hub.daily.games.some((d) => d.game === game.id && !d.done))
+      setView({ kind: 'solo', game, mode: 'solo', difficulty: 'medium', daily: true });
+    else if (game) setDetail(game);
+    onGameOpened?.();
+  }, [openGame, hub, onGameOpened]);
 
   const back = () => {
     setView({ kind: 'hub' });

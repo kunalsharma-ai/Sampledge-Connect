@@ -18,6 +18,7 @@ import {
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
+import { HeaderMuteButton } from '../../ui/HeaderMute';
 import { withSection } from '../../ui/section';
 import { OriginPill } from '../../components/ConversationRow';
 import { openInAccount } from '../../lib/accountSwitch';
@@ -264,6 +265,7 @@ function Activity() {
             {unread > 0 ? `${unread} unread` : 'Mentions and replies, newest first.'}
           </Text>
         </View>
+        <HeaderMuteButton />
         {unread > 0 ? (
           <Pressable
             onPress={() => {
