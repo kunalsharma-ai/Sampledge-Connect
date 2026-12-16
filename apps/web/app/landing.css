@@ -1,0 +1,305 @@
+/* ---------- Public site (landing, pricing, sign-in header) ----------
+   Transform/opacity only so it stays on the compositor; every loop stops under
+   prefers-reduced-motion or Settings → Appearance → Motion: reduced. */
+
+/* Glossy "3D" icon tile: top light, inner shade and a coloured drop shadow. */
+.sc-l-tile3d {
+  --tile-a: var(--sc-color-accent);
+  --tile-b: var(--sc-color-accent-2);
+  background:
+    radial-gradient(circle at 30% 18%, rgba(255, 255, 255, 0.55), transparent 42%),
+    linear-gradient(145deg, var(--tile-a), var(--tile-b));
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -8px 14px rgba(0, 0, 0, 0.22),
+    0 18px 34px -12px color-mix(in srgb, var(--tile-a) 70%, transparent);
+  color: #fff;
+}
+
+.sc-l-float {
+  animation: sc-l-float 7s ease-in-out infinite;
+}
+@keyframes sc-l-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -14px, 0) rotate(-3deg);
+  }
+}
+
+.sc-l-spin {
+  animation: sc-l-spin 40s linear infinite;
+}
+.sc-l-spin-rev {
+  animation: sc-l-spin 28s linear infinite reverse;
+}
+/* Keeps a child upright inside .sc-l-spin (same speed, other way). */
+.sc-l-counter {
+  animation: sc-l-spin 40s linear infinite reverse;
+}
+@keyframes sc-l-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Aurora behind the hero: three blurred colour fields that drift. */
+.sc-l-aurora {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.5;
+  animation: sc-l-aurora 22s ease-in-out infinite alternate;
+}
+@keyframes sc-l-aurora {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(6%, -8%, 0) scale(1.15);
+  }
+  100% {
+    transform: translate3d(-8%, 6%, 0) scale(0.9);
+  }
+}
+
+/* Gradient headline word that keeps shifting. */
+.sc-l-gradient-text {
+  background: linear-gradient(
+    100deg,
+    var(--sc-color-accent),
+    #16a34a 35%,
+    #d97706 65%,
+    var(--sc-color-accent-2)
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sc-l-shift 7s ease-in-out infinite alternate;
+}
+@keyframes sc-l-shift {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+/* Primary button glow that breathes. */
+.sc-cta-glow {
+  position: relative;
+  box-shadow: 0 10px 30px -10px color-mix(in srgb, var(--sc-color-accent) 80%, transparent);
+}
+.sc-cta-glow::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  background: linear-gradient(100deg, var(--sc-color-accent), #f5b83d, var(--sc-color-accent-2));
+  filter: blur(12px);
+  opacity: 0.45;
+  z-index: -1;
+  animation: sc-l-breathe 3.2s ease-in-out infinite;
+}
+@keyframes sc-l-breathe {
+  50% {
+    opacity: 0.85;
+  }
+}
+
+/* Nav underline that grows in. */
+.sc-navlink::after {
+  content: '';
+  position: absolute;
+  inset-inline: 14px;
+  bottom: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--sc-color-accent), #f5b83d);
+  transform: scaleX(0);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sc-navlink:hover::after,
+.sc-navlink[aria-current='page']::after {
+  transform: scaleX(1);
+}
+
+/* Endless feature ribbon. The track holds the list twice and slides by half. */
+.sc-marquee {
+  mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
+}
+.sc-marquee__track {
+  display: flex;
+  width: max-content;
+  animation: sc-l-marquee 48s linear infinite;
+}
+.sc-marquee--rev .sc-marquee__track {
+  animation-direction: reverse;
+  animation-duration: 56s;
+}
+.sc-marquee:hover .sc-marquee__track {
+  animation-play-state: paused;
+}
+@keyframes sc-l-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+[dir='rtl'] .sc-marquee__track {
+  animation-name: sc-l-marquee-rtl;
+}
+@keyframes sc-l-marquee-rtl {
+  to {
+    transform: translateX(50%);
+  }
+}
+
+/* Animated gradient border (pricing highlight, CTA band). */
+.sc-l-border {
+  background: linear-gradient(
+    120deg,
+    var(--sc-color-accent),
+    #f5b83d,
+    var(--sc-color-accent-2),
+    var(--sc-color-accent)
+  );
+  background-size: 300% 300%;
+  animation: sc-l-border 6s ease infinite;
+}
+@keyframes sc-l-border {
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+/* Speaking ring and sound bars in the call illustrations. */
+.sc-l-pulse {
+  animation: sc-l-pulse 1.8s ease-out infinite;
+}
+@keyframes sc-l-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+.sc-l-bar {
+  transform-origin: 50% 100%;
+  animation: sc-l-bar 1s ease-in-out infinite;
+}
+@keyframes sc-l-bar {
+  50% {
+    transform: scaleY(0.35);
+  }
+}
+.sc-l-typing span {
+  display: inline-block;
+  animation: sc-l-typing 1.2s ease-in-out infinite;
+}
+.sc-l-typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.sc-l-typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes sc-l-typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+/* Light sweep across glass cards. */
+.sc-l-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.sc-l-sheen::before {
+  content: '';
+  position: absolute;
+  inset: -50% auto -50% -60%;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  transform: rotate(18deg) translateX(-120%);
+  animation: sc-l-sheen 7s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes sc-l-sheen {
+  0%,
+  70% {
+    transform: rotate(18deg) translateX(-120%);
+  }
+  100% {
+    transform: rotate(18deg) translateX(520%);
+  }
+}
+
+/* Spotlight that follows the pointer on feature cards (--x/--y set in JS). */
+.sc-l-spot {
+  background: radial-gradient(
+    420px circle at var(--x, 50%) var(--y, 50%),
+    color-mix(in srgb, var(--sc-color-accent) 16%, transparent),
+    transparent 60%
+  );
+}
+
+/* Twinkling dots in the hero sky. */
+.sc-l-twinkle {
+  animation: sc-l-twinkle 3.4s ease-in-out infinite;
+}
+@keyframes sc-l-twinkle {
+  50% {
+    opacity: 0.15;
+    transform: scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-l-float,
+  .sc-l-spin,
+  .sc-l-spin-rev,
+  .sc-l-counter,
+  .sc-l-aurora,
+  .sc-l-gradient-text,
+  .sc-cta-glow::after,
+  .sc-marquee__track,
+  .sc-l-border,
+  .sc-l-pulse,
+  .sc-l-bar,
+  .sc-l-typing span,
+  .sc-l-sheen::before,
+  .sc-l-twinkle {
+    animation: none !important;
+  }
+  .sc-marquee__track {
+    flex-wrap: wrap;
+    width: auto;
+    justify-content: center;
+  }
+}
+:root[data-motion='reduced']
+  :is(
+    .sc-l-float,
+    .sc-l-spin,
+    .sc-l-spin-rev,
+    .sc-l-counter,
+    .sc-l-aurora,
+    .sc-l-gradient-text,
+    .sc-marquee__track,
+    .sc-l-border,
+    .sc-l-pulse,
+    .sc-l-bar,
+    .sc-l-twinkle
+  ) {
+  animation: none !important;
+}
