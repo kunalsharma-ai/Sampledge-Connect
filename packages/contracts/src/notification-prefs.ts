@@ -191,7 +191,8 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
   {
     id: 'publishing',
     name: 'Social publishing',
-    description: 'Your posts to Instagram, YouTube, X and other accounts went live, failed or need you.',
+    description:
+      'Your posts to Instagram, YouTube, X and other accounts went live, failed or need you.',
     tone: 'tone-bell',
   },
 ];

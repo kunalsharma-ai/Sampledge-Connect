@@ -53,7 +53,9 @@ export const ROUTE_RULES: RouteRule[] = [
   P('POST', '/v1/conversations/:id/games', 'messaging.games'),
   P('POST', '/v1/games/solo', 'games.hub'),
   P('POST', '/v1/games/rooms', 'games.rooms'),
-  P('POST', '/v1/social-publishing/posts', (req) => (req.body?.draft === true ? null : 'social.publishing')),
+  P('POST', '/v1/social-publishing/posts', (req) =>
+    req.body?.draft === true ? null : 'social.publishing',
+  ),
   P('POST', '/v1/social-publishing/connect', 'social.accounts'),
   P('POST', '/v1/social-publishing/connect-direct', 'social.accounts'),
   P('POST', '/v1/conversations/:id/scheduled-messages', 'messaging.scheduled'),

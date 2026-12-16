@@ -1611,7 +1611,6 @@ export interface StorageUsageDoc extends TenantOwned {
   updatedAt: Date;
 }
 
-
 // ─── Social publishing (docs/social-publishing.md) ─────────────────────────
 
 export interface SocialAccountDoc extends TenantOwned {

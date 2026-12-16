@@ -1066,7 +1066,10 @@ export class NotificationsService {
     if (!r.modifiedCount) return;
     const unreadCount = await this.unreadCount({ tenantId, userId } as TenantContext);
     this.realtime.toUser(tenantId, userId, 'notification:read', { unreadCount });
-    this.realtime.toUser(tenantId, userId, 'notification:done', { messageId: postId, doneLabel: label });
+    this.realtime.toUser(tenantId, userId, 'notification:done', {
+      messageId: postId,
+      doneLabel: label,
+    });
   }
 
   /**

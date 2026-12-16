@@ -150,7 +150,13 @@ export class TenantDb {
   }
 
   /** Mastodon: SampConnect's app registration on each server (shared by every workspace). */
-  get socialInstanceApps(): Collection<{ _id: string; clientId: string; clientSecret: string; redirectUri: string; createdAt: Date }> {
+  get socialInstanceApps(): Collection<{
+    _id: string;
+    clientId: string;
+    clientSecret: string;
+    redirectUri: string;
+    createdAt: Date;
+  }> {
     return this.db.collection('social_instance_apps');
   }
 
