@@ -11,6 +11,7 @@ import type {
   CallRecordState,
   CallRecordingRulesView,
   CallTranscript,
+  CallLogPage,
   Conversation,
   Notification,
   Session,
@@ -341,6 +342,22 @@ describe('call recordings, transcripts and notes', () => {
     // Mia is in the chat but wasn't in the call: participants only (default rule).
     expect((await req<CallRecordList>(mia, 'GET', '/v1/call-records')).body.items).toHaveLength(0);
     expect((await req(mia, 'GET', `/v1/call-records/${recordId}`)).status).toBe(404);
+  });
+
+  it('shows what was kept in the call history, like a phone dialer', async () => {
+    const log = await req<CallLogPage>(ravi, 'GET', '/v1/calls/history');
+    const entry = log.body.items.find((e) => e.record?.recordId === recordId)!;
+    expect(entry).toBeTruthy();
+    expect(entry).toMatchObject({ direction: 'incoming', media: 'video' });
+    expect(entry.record).toMatchObject({
+      status: 'ready',
+      audio: true,
+      video: true,
+      transcript: 'ready',
+      segmentCount: 3,
+    });
+    // The record's own files don't show as loose Recordings-library items.
+    expect(entry.recordings).toEqual([]);
   });
 
   it('keeps notes with follow-ups and reminders; private unless shared', async () => {

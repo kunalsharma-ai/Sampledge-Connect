@@ -306,12 +306,17 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
    * Starts the server recorder for a call (Call Recordings & Transcripts uses it once everyone
    * agreed, and for phones, which can't record in the app). The caller checked the rules.
    */
-  async beginEgress(tenantId: string, call: CallDoc, userId: string): Promise<CallDoc> {
+  async beginEgress(
+    tenantId: string,
+    call: CallDoc,
+    userId: string,
+    opts: { audioOnly?: boolean } = {},
+  ): Promise<CallDoc> {
     const lk = await this.requireSfu(tenantId);
     const ctx = { tenantId, userId };
     if (call.recording) return call;
     const now = new Date();
-    const audioOnly = call.media === 'audio';
+    const audioOnly = call.media === 'audio' || !!opts.audioOnly;
     const rec: CallRecordingDoc = {
       egressId: null,
       status: 'starting',

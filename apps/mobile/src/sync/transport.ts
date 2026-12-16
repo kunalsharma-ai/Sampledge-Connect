@@ -622,6 +622,12 @@ export interface ApiTransport {
     path: string,
     body?: unknown,
   ): Promise<T>;
+  /** Call recordings, transcripts and notes (docs/call-records.md). */
+  callRecordsRequest<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T>;
 }
 
 /** A signed-in device session, from GET /v1/devices. */
@@ -2063,6 +2069,20 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body);
   }
 
+  /** Call recordings, transcripts and notes (docs/call-records.md): only their own routes. */
+  callRecordsRequest<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    if (!isCallRecordsRoute(path)) throw new Error('Not a call recordings route');
+    return this.request<T>(method, path, body).then((r) => {
+      // Signed file and download links come back relative to the API: make them playable.
+      const o = r as { url?: unknown } | null;
+      return o && typeof o.url === 'string' ? ({ ...o, url: apiUrl(this.base, o.url) } as T) : r;
+    });
+  }
+
   networkSuspensions(): Promise<NetworkSuspensions> {
     return this.request('GET', '/v1/platform/network/suspensions', undefined);
   }
@@ -2419,6 +2439,7 @@ export class NoServerTransport implements ApiTransport {
   networkSuspensions = async (): Promise<NetworkSuspensions> => this.fail();
   platformRequest = async <T>(): Promise<T> => this.fail();
   complianceRequest = async <T>(): Promise<T> => this.fail();
+  callRecordsRequest = async <T>(): Promise<T> => this.fail();
   restoreSuspension = async (): Promise<void> => this.fail();
 }
 
@@ -2484,4 +2505,14 @@ export function withAbsoluteMedia<T>(value: T, baseUrl: string): T {
     return out;
   };
   return walk(value) as T;
+}
+
+/** The routes `callRecordsRequest` may reach (docs/call-records.md). */
+export function isCallRecordsRoute(path: string): boolean {
+  return (
+    path.startsWith('/v1/call-records') ||
+    path.startsWith('/v1/call-notes') ||
+    path === '/v1/admin/call-recording-rules' ||
+    /^\/v1\/calls\/[A-Za-z0-9_-]+\/record$/.test(path)
+  );
 }

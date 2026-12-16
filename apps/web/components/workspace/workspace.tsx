@@ -774,6 +774,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }
     const notificationId = str('notificationId');
     if (notificationId) void markNotificationsRead({ notificationIds: [notificationId] });
+    const recordId = str('callRecordId');
+    if (recordId) return openCallRecord(recordId);
     const callId = str('callId');
     if (t.type === 'call' && callId) {
       if (t.answer === '1') answerFromNotification(callId);
@@ -814,8 +816,6 @@ function WorkspaceInner({ network }: { network: boolean }) {
       else void callsApi.start(cid, media);
       return;
     }
-    const recordId = str('callRecordId');
-    if (recordId) return openCallRecord(recordId);
     const taskId = str('taskId');
     const approvalId = str('approvalId');
     if (taskId || approvalId) {
@@ -1645,6 +1645,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         onOpenConversation={openConversation}
                         onSeen={missedCalls.markSeen}
                         missedCount={missedCalls.count}
+                        onOpenRecord={openCallRecord}
                       />
                     ) : module === 'call-records' ? (
                       <CallRecordsScreen

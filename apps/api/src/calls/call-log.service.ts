@@ -31,6 +31,12 @@ export class CallLogService {
     private readonly realtime: RealtimePublisher,
   ) {}
 
+  /** Set by CallRecordsService: each call's recording, transcript and notes (docs/call-records.md). */
+  recordSummaries?: (
+    ctx: TenantContext,
+    callIds: string[],
+  ) => Promise<Map<string, NonNullable<CallLogEntry['record']>>>;
+
   async list(ctx: TenantContext, input: unknown): Promise<CallLogPage> {
     const q = parse(CallLogQuerySchema, input ?? {});
     const t = this.db.for(ctx.tenantId);
@@ -163,7 +169,7 @@ export class CallLogService {
     if (!calls.length) return [];
     const t = this.db.for(ctx.tenantId);
     const userIds = [...new Set(calls.flatMap((c) => c.participants.map((p) => p.userId)))];
-    const [conversations, users, recordings] = await Promise.all([
+    const [conversations, users, recordings, records] = await Promise.all([
       t.conversations
         .find(
           { _id: { $in: [...new Set(calls.map((c) => c.conversationId))] } },
@@ -178,12 +184,20 @@ export class CallLogService {
           {
             callId: { $in: calls.map((c) => c._id) },
             recording: { $ne: null },
+            // Files of Recordings & transcripts show through `record` instead.
+            callRecordId: null,
             deletedAt: null,
             status: 'ready',
           },
           { projection: { callId: 1, recording: 1, durationMs: 1 }, sort: { createdAt: 1 } },
         )
         .toArray(),
+      this.recordSummaries
+        ? this.recordSummaries(
+            ctx,
+            calls.map((c) => c._id),
+          ).catch(() => new Map<string, NonNullable<CallLogEntry['record']>>())
+        : Promise.resolve(new Map<string, NonNullable<CallLogEntry['record']>>()),
     ]);
     const conv = new Map(conversations.map((c) => [c._id, c]));
     const people = new Map(users.map((u) => [u._id, u]));
@@ -237,6 +251,7 @@ export class CallLogService {
         peopleCount: others.length,
         guestCount: guestsJoined,
         recordings: recs.get(c._id) ?? [],
+        record: records.get(c._id) ?? null,
       } satisfies CallLogEntry;
     });
   }

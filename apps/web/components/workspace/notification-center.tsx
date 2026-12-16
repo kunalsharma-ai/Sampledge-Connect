@@ -650,6 +650,7 @@ export function targetFromQuery(q: URLSearchParams): PushTarget | null {
     ['meeting', 'meetingId'],
     ['task', 'taskId'],
     ['approval', 'approvalId'],
+    ['rec', 'callRecordId'],
     ['person', 'actorId'],
     ['n', 'notificationId'],
     ['k', 'kind'],

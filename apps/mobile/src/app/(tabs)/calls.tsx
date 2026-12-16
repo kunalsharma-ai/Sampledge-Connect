@@ -132,6 +132,19 @@ function Calls() {
             <FeatureHelp id="call-history" />
           </View>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Recordings and transcripts"
+          hitSlop={8}
+          onPress={() => router.push('/call-records')}
+          style={[styles.recBtn, { borderColor: c.border }]}
+          testID="open-call-records"
+        >
+          <Ionicons name="recording-outline" size={16} color={c.accent} />
+          <Text variant="label" tone="accent">
+            Recordings
+          </Text>
+        </Pressable>
         {log.items?.length ? (
           <Pressable
             accessibilityRole="button"
@@ -308,7 +321,9 @@ function Calls() {
                       {callLogLabel(e)} · {when(e.startedAt)}
                       {e.durationSec != null ? ` · ${formatCallDuration(e.durationSec)}` : ''}
                     </Text>
-                    {e.recordings.length ? (
+                    {e.record ? (
+                      <RecordIcons r={e.record} />
+                    ) : e.recordings.length ? (
                       <Ionicons name="recording-outline" size={14} color={c.accent} />
                     ) : null}
                   </View>
@@ -494,6 +509,10 @@ function CallInfo({
                   minute: '2-digit',
                 })}
               </Text>
+              <Text variant="meta" tone="subtle" testID="call-timings">
+                {e.direction === 'outgoing' ? 'Dialled' : 'Rang'} at {clock(e.startedAt)}
+                {e.endedAt ? ` · ended ${clock(e.endedAt)}` : ''}
+              </Text>
             </View>
           </View>
           <View style={styles.actions}>
@@ -539,6 +558,24 @@ function CallInfo({
               </View>
             ))}
           </ScrollView>
+          {e.record ? (
+            <Pressable
+              onPress={() => {
+                const id = e.record!.recordId;
+                onClose();
+                router.push({ pathname: '/call-records/[id]', params: { id } });
+              }}
+              accessibilityRole="button"
+              style={[styles.recordBox, { borderColor: c.border }]}
+              testID="call-record-open"
+            >
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text variant="label">Recording, transcript and notes</Text>
+                <RecordIcons r={e.record} labels />
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+            </Pressable>
+          ) : null}
           {e.recordings.length && onRecordings ? (
             <Pressable onPress={onRecordings} accessibilityRole="button" style={styles.linkRow}>
               <Ionicons name="recording-outline" size={18} color={c.accent} />
@@ -559,7 +596,72 @@ function CallInfo({
   );
 }
 
+const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+
+/** What a call kept: video, audio, transcript, notes (docs/call-records.md). */
+function RecordIcons({ r, labels }: { r: NonNullable<CallLogEntry['record']>; labels?: boolean }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const live = r.status === 'recording' || r.status === 'consent';
+  const items: [keyof typeof Ionicons.glyphMap, string, boolean][] = [
+    ['radio-button-on', 'REC', live],
+    ['videocam-outline', 'Video', r.video],
+    ['mic-outline', 'Audio', r.audio],
+    [
+      'document-text-outline',
+      r.transcript === 'ready' ? `Transcript · ${r.segmentCount} lines` : 'Transcript',
+      r.transcript !== 'off',
+    ],
+    ['create-outline', `${r.notesCount} notes`, r.notesCount > 0],
+  ];
+  return (
+    <View
+      style={{ flexDirection: 'row', alignItems: 'center', gap: labels ? 8 : 3, flexWrap: 'wrap' }}
+      accessibilityLabel={items
+        .filter((i) => i[2])
+        .map((i) => i[1])
+        .join(', ')}
+    >
+      {items
+        .filter((i) => i[2])
+        .map(([icon, label]) => (
+          <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+            <Ionicons
+              name={icon}
+              size={13}
+              color={icon === 'radio-button-on' ? c.danger : c.accent}
+            />
+            {labels ? (
+              <Text variant="meta" tone="muted">
+                {label}
+              </Text>
+            ) : null}
+          </View>
+        ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  recordBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginTop: space.sm,
+  },
+  recBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   header: {
     paddingHorizontal: space.lg,
     paddingTop: space.md,

@@ -253,6 +253,7 @@ export function webUrl(data: Record<string, unknown>): string {
   if (typeof data.meetingId === 'string') q.set('meeting', data.meetingId);
   if (typeof data.taskId === 'string') q.set('task', data.taskId);
   if (typeof data.approvalId === 'string') q.set('approval', data.approvalId);
+  if (typeof data.callRecordId === 'string') q.set('rec', data.callRecordId);
   if (data.type === 'network' && typeof data.actorId === 'string' && !data.postId && !data.statusId)
     q.set('person', data.actorId);
   if (data.type === 'call.missed') q.set('open', 'calls');

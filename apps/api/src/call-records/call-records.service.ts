@@ -14,6 +14,7 @@ import type { Request } from 'express';
 import type { Redis } from 'ioredis';
 import {
   CONSENT_WAIT_MS,
+  type CallLogRecord,
   CallRecordExportRequestSchema,
   CallRecordingRulesSchema,
   CompleteRecordFileSchema,
@@ -56,6 +57,7 @@ import { filesDir } from '../attachments/disk-storage.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { CallsService } from '../calls/calls.service.js';
+import { CallLogService } from '../calls/call-log.service.js';
 import { LegalHoldsService } from '../compliance/holds.service.js';
 import { RecordingsService } from '../recordings/recordings.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -97,11 +99,13 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     private readonly realtime: RealtimePublisher,
     private readonly quota: StorageQuotaService,
     private readonly transcripts: TranscriptsService,
+    private readonly callLog: CallLogService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
   onModuleInit() {
+    this.callLog.recordSummaries = (ctx, callIds) => this.summariesForCalls(ctx, callIds);
     this.recordings.recordHandler = {
       claim: (call) => this.claimServerRecording(call),
       done: (call, a, ms) => this.serverRecordingDone(call, a, ms),
@@ -598,7 +602,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         )) ?? live;
       try {
         if (!call || call.status !== 'live') throw new Error('call ended');
-        await this.calls.beginEgress(tenantId, call, s.startedBy);
+        await this.calls.beginEgress(tenantId, call, s.startedBy, { audioOnly: kind === 'audio' });
       } catch (e) {
         this.log.warn(`server recording for ${r.callId} did not start: ${String(e)}`);
         await this.setFile(tenantId, r._id, file.fileId, {
@@ -1254,6 +1258,53 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Notes I can see per record: mine, and shared ones. */
+  /**
+   * The call log's view of each call's record (docs/call-records.md → Call history): what was
+   * kept, for the calls you were in. Calls without a record you can open are left out.
+   */
+  async summariesForCalls(ctx: TenantContext, callIds: string[]): Promise<Map<string, CallLogRecord>> {
+    const out = new Map<string, CallLogRecord>();
+    if (!callIds.length) return out;
+    const t = this.db.for(ctx.tenantId);
+    const recs = await t.call_records
+      .find({ callId: { $in: callIds }, deletedAt: null, viewerIds: ctx.userId })
+      .toArray();
+    if (!recs.length) return out;
+    const ids = recs.map((r) => r._id);
+    const [trs, notes, deleted] = await Promise.all([
+      t.call_transcripts
+        .find({ recordId: { $in: ids } }, { projection: { segments: 0, text: 0 } })
+        .toArray(),
+      this.noteSummary(ctx, ids),
+      this.deletedAttachments(
+        ctx.tenantId,
+        recs.flatMap((r) => r.files.map((f) => f.attachmentId)),
+      ),
+    ]);
+    const trOf = new Map(trs.map((x) => [x.recordId, x as CallTranscriptDoc]));
+    for (const r of recs) {
+      const files = r.files.map((f) =>
+        f.attachmentId && deleted.has(f.attachmentId) ? { ...f, status: 'deleted' as const } : f,
+      );
+      const kept = files.filter(
+        (f) => !f.hidden && f.status !== 'deleted' && f.status !== 'failed',
+      );
+      const tr = trOf.get(r._id) ?? null;
+      const n = notes.get(r._id)?.count ?? 0;
+      out.set(r.callId, {
+        recordId: r._id,
+        status: this.overallStatus({ ...r, files }, tr, n),
+        audio: kept.some((f) => f.kind === 'audio'),
+        video: kept.some((f) => f.kind === 'video'),
+        transcript: !tr ? (r.wantsTranscript ? 'waiting' : 'off') : tr.status,
+        segmentCount: tr?.segmentCount ?? 0,
+        notesCount: n,
+        recordedBy: r.recordedBy,
+      });
+    }
+    return out;
+  }
+
   async noteSummary(ctx: TenantContext, recordIds: string[]) {
     const out = new Map<string, { count: number; next: Date | null }>();
     if (!recordIds.length) return out;
