@@ -153,6 +153,18 @@ export const SOCIAL_NETWORKS = [
   'dribbble',
   'medium',
   'website',
+  'threads',
+  'pinterest',
+  'reddit',
+  'discord',
+  'twitch',
+  'bereal',
+  'tumblr',
+  'researchgate',
+  'orcid',
+  'portfolio',
+  'company',
+  'custom',
 ] as const;
 export const SocialNetworkSchema = z.enum(SOCIAL_NETWORKS);
 export type SocialNetwork = z.infer<typeof SocialNetworkSchema>;
@@ -172,7 +184,61 @@ export const SOCIAL_LABELS: Record<SocialNetwork, { label: string; placeholder: 
   dribbble: { label: 'Dribbble', placeholder: 'username' },
   medium: { label: 'Medium', placeholder: '@username' },
   website: { label: 'Website', placeholder: 'https://your-site.com' },
+  threads: { label: 'Threads', placeholder: '@username' },
+  pinterest: { label: 'Pinterest', placeholder: 'username' },
+  reddit: { label: 'Reddit', placeholder: 'u/username' },
+  discord: { label: 'Discord', placeholder: 'username or invite link' },
+  twitch: { label: 'Twitch', placeholder: 'channel' },
+  bereal: { label: 'BeReal', placeholder: 'username' },
+  tumblr: { label: 'Tumblr', placeholder: 'blog name' },
+  researchgate: { label: 'ResearchGate', placeholder: 'Your_Name' },
+  orcid: { label: 'ORCID', placeholder: '0000-0002-1825-0097' },
+  portfolio: { label: 'Portfolio website', placeholder: 'https://your-portfolio.com' },
+  company: { label: 'Company website', placeholder: 'https://company.com' },
+  custom: { label: 'Other link', placeholder: 'https://…' },
 };
+
+/**
+ * Which side an account shows on (docs/identity.md → External accounts): career platforms on
+ * CareerSpace, social ones on SocialSphere. 'either' platforms (X, a website, a custom link) ask
+ * the person; an account can always be moved to the other side.
+ */
+export const SOCIAL_NETWORK_SIDE: Record<SocialNetwork, 'career' | 'social' | 'either'> = {
+  linkedin: 'career',
+  github: 'career',
+  behance: 'career',
+  dribbble: 'career',
+  medium: 'career',
+  researchgate: 'career',
+  orcid: 'career',
+  portfolio: 'career',
+  company: 'career',
+  instagram: 'social',
+  snapchat: 'social',
+  whatsapp: 'social',
+  facebook: 'social',
+  tiktok: 'social',
+  youtube: 'social',
+  threads: 'social',
+  pinterest: 'social',
+  reddit: 'social',
+  discord: 'social',
+  telegram: 'social',
+  twitch: 'social',
+  bereal: 'social',
+  tumblr: 'social',
+  x: 'either',
+  website: 'either',
+  custom: 'either',
+};
+/** The side an account is on: its own choice, else the platform's usual side (either → social). */
+export function socialSide(a: { network: SocialNetwork; side?: 'career' | 'social' | null }) {
+  if (a.side) return a.side;
+  const d = SOCIAL_NETWORK_SIDE[a.network];
+  return d === 'career' ? 'career' : 'social';
+}
+/** Platforms that need a full link (no handle → link rule). */
+const LINK_ONLY: SocialNetwork[] = ['website', 'portfolio', 'company', 'custom', 'discord'];
 
 const stripAt = (v: string) => v.replace(/^@+/, '');
 const BASES: Partial<Record<SocialNetwork, string>> = {
@@ -188,6 +254,14 @@ const BASES: Partial<Record<SocialNetwork, string>> = {
   behance: 'https://www.behance.net/',
   dribbble: 'https://dribbble.com/',
   medium: 'https://medium.com/@',
+  threads: 'https://www.threads.net/@',
+  pinterest: 'https://www.pinterest.com/',
+  reddit: 'https://www.reddit.com/user/',
+  twitch: 'https://www.twitch.tv/',
+  bereal: 'https://bere.al/',
+  tumblr: 'https://www.tumblr.com/',
+  researchgate: 'https://www.researchgate.net/profile/',
+  orcid: 'https://orcid.org/',
 };
 
 /**
@@ -198,22 +272,31 @@ export function socialLink(network: SocialNetwork, value: string): string | null
   const v = value.trim();
   if (!v) return null;
   if (/^https:\/\/[^\s]+$/i.test(v)) return v;
-  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\/?\S*$/i.test(v) && network === 'website')
+  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\/?\S*$/i.test(v) && LINK_ONLY.includes(network))
     return `https://${v.replace(/^\/+/, '')}`;
   if (network === 'whatsapp') {
     const digits = v.replace(/[^\d]/g, '');
     return digits.length >= 7 ? `https://wa.me/${digits}` : null;
   }
-  if (network === 'website') return null;
+  if (LINK_ONLY.includes(network)) return null;
   // A pasted link without https: "instagram.com/you" → keep the path, add https.
   if (/^(www\.)?[a-z0-9-]+\.[a-z]{2,}\//i.test(v)) return `https://${v}`;
-  const handle = encodeURIComponent(stripAt(v).replace(/\/+$/, ''));
-  return handle ? `${BASES[network]}${handle}` : null;
+  const handle = encodeURIComponent(stripAt(v).replace(/^u\//i, '').replace(/\/+$/, ''));
+  return handle && BASES[network] ? `${BASES[network]}${handle}` : null;
 }
 
+export const SOCIAL_ACCOUNT_AUDIENCES = ['everyone', 'connections', 'only_me'] as const;
 export const SocialAccountSchema = z.object({
   network: SocialNetworkSchema,
   value: z.string().trim().min(1).max(200),
+  /** CareerSpace or SocialSphere (absent on older accounts: the platform's usual side). */
+  side: z.enum(['career', 'social']).nullable().optional(),
+  /** Who sees this handle (absent: everyone who may see social accounts). */
+  audience: z.enum(SOCIAL_ACCOUNT_AUDIENCES).nullable().optional(),
+  /** Name for a custom platform. */
+  label: z.string().trim().max(40).nullable().optional(),
+  /** Optional short note, e.g. "Travel photos". */
+  description: z.string().trim().max(120).nullable().optional(),
 });
 export type SocialAccount = z.infer<typeof SocialAccountSchema>;
 
@@ -1139,8 +1222,14 @@ export const UpdateRichProfileSchema = z
       .optional(),
     socials: z
       .array(SocialAccountSchema)
-      .max(SOCIAL_NETWORKS.length)
-      .refine((a) => new Set(a.map((s) => s.network)).size === a.length, 'One account per network')
+      .max(40)
+      .refine(
+        (a) =>
+          new Set(
+            a.map((s) => `${s.network}:${socialSide(s)}:${s.network === 'custom' ? s.value : ''}`),
+          ).size === a.length,
+        'Add each platform once per side',
+      )
       .optional(),
     category: opt(60).optional(),
     websites: z.array(WebsiteSchema).max(5).optional(),

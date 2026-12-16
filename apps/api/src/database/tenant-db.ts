@@ -293,6 +293,8 @@ export class TenantDb {
       search_history: c('search_history'),
       user_avatars: c('user_avatars'),
       profile_endorsements: c('profile_endorsements'),
+      social_spheres: c('social_spheres'),
+      social_highlights: c('social_highlights'),
       call_background_prefs: c('call_background_prefs'),
       call_background_images: c('call_background_images'),
       chat_theme_images: c('chat_theme_images'),

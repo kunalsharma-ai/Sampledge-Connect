@@ -242,7 +242,16 @@ export class RichProfileController {
       location: can('location') ? (user.location ?? null) : null,
       email: can('contact') ? email : null,
       phone: can('phone') ? phone : null,
-      socials: can('socials') ? ((user.socials ?? []) as SocialAccount[]) : [],
+      // Each handle has its own audience too (docs/identity.md → External accounts).
+      socials: can('socials')
+        ? ((user.socials ?? []) as SocialAccount[]).filter(
+            (a) =>
+              rel.self ||
+              !a.audience ||
+              a.audience === 'everyone' ||
+              (a.audience === 'connections' && rel.connection),
+          )
+        : [],
       sections: this.sections(user, can),
       title: net || limited ? null : user.title,
       department: net || limited ? null : (user.department ?? null),
