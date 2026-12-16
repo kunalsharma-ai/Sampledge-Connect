@@ -358,7 +358,7 @@ function facialHair(s: AvatarSpec, g: FaceGeom, p: string, layer: 'beard' | 'mou
   const mouthHole = `M${CX - 26} ${y + 2}a26 13 0 1 0 52 0a26 13 0 1 0 -52 0Z`;
   switch (s.facialHair) {
     case 'stubble':
-      return `<g clip-path="url(#${p}face)"><path d="M${CX - g.w} ${CY + 40}Q${CX} ${CY + 70} ${CX + g.w} ${CY + 40}V${g.chinY + 30}H${CX - g.w}Z" fill="${c}" opacity="0.22"/></g>`;
+      return `<g clip-path="url(#${p}face)"><path d="M${CX - g.w} ${CY + 58}Q${CX} ${CY + 76} ${CX + g.w} ${CY + 58}V${g.chinY + 30}H${CX - g.w}Z" fill="${c}" opacity="0.12"/></g>`;
     case 'goatee':
       return `<path d="M${CX - 18} ${y + 14}Q${CX} ${y + 8} ${CX + 18} ${y + 14}Q${CX + 16} ${g.chinY + 10} ${CX} ${g.chinY + 14}Q${CX - 16} ${g.chinY + 10} ${CX - 18} ${y + 14}Z" fill="${c}"/>`;
     case 'short-beard':

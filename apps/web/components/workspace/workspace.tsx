@@ -151,6 +151,8 @@ import { PinsMenu, SavedScreen, ThreadPanel } from './threads';
 import { CreatePollDialog, ScheduledBar } from './polls';
 import { GamesDialog } from './games';
 import { GreetingComposerDialog } from './greetings';
+import { AvatarStickerDialog } from '../avatar/stickers';
+import { AvatarStudio } from '../avatar/avatar-studio';
 import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
 import { MeetingReminderToast, NewMeetingDialog } from './meetings';
 import { CalendarScreen } from './calendar/calendar-screen';
@@ -532,6 +534,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [pollOpen, setPollOpen] = React.useState(false);
   const [gamesOpen, setGamesOpen] = React.useState(false);
   const [greetingOpen, setGreetingOpen] = React.useState(false);
+  const [stickerOpen, setStickerOpen] = React.useState(false);
   // Scheduled messages are an organization feature; not in SampConnect Network.
   const scheduled = useScheduled(network ? null : activeId);
   const [threadRootId, setThreadRootId] = React.useState<string | null>(null);
@@ -1495,6 +1498,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             : undefined
                         }
                       />
+                    ) : module === 'avatar' ? (
+                      <AvatarStudio />
                     ) : module === 'streaks' ? (
                       <StreaksScreen
                         onOpen={(target, id) => {
@@ -2177,6 +2182,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   });
                                 }}
                               />
+                              <AvatarStickerDialog
+                                open={stickerOpen}
+                                onOpenChange={setStickerOpen}
+                                onCreateAvatar={() => setModule('avatar')}
+                                onSend={async (text, avatarSticker) => {
+                                  const reply = replyTo?.messageId ?? null;
+                                  setReplyTo(null);
+                                  await engine.compose(active.conversationId, text, {
+                                    replyToMessageId: reply,
+                                    avatarSticker,
+                                  });
+                                }}
+                              />
                               <Composer
                                 placeholder={
                                   active.kind === 'personal'
@@ -2200,6 +2218,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   active.kind === 'personal' ? undefined : () => setGamesOpen(true)
                                 }
                                 onGreeting={() => setGreetingOpen(true)}
+                                onAvatarSticker={() => setStickerOpen(true)}
                                 onSchedule={
                                   network
                                     ? undefined

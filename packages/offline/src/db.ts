@@ -8,6 +8,7 @@ import type {
   Receipt,
   ForwardedSnapshot,
   GreetingCard,
+  AvatarStickerMessage,
 } from '@sampledge/contracts';
 
 /** A message as stored locally: either server-confirmed or still pending on this device. */
@@ -47,6 +48,8 @@ export interface OutboxItem {
     forwarded?: ForwardedSnapshot;
     /** Sent as a festival or occasion card (`metadata.greeting`). */
     greeting?: GreetingCard;
+    /** Sent as an avatar sticker (`metadata.avatarSticker`). */
+    avatarSticker?: AvatarStickerMessage;
   };
   state: OutboxState;
   attempts: number;
