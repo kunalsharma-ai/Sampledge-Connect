@@ -39,6 +39,17 @@ completely. Members of an organization are found outside it only once they have 
 Network identity (they linked one, or their organization lists members; see Listing work
 members).
 
+### Colleagues
+
+Members of your own organization are always found by name and details (they're in your directory
+already), even if they never opened the Social side. When a search's words match a colleague's
+name and they have no Network identity yet, the search makes a **colleagues-only** one
+(`colleaguesOnly`, at most 10 per search): it is hidden from everyone outside the organization (no
+name search, people search or suggestions) until the person opens SampConnect Network themselves,
+which gives it the usual privacy. Guests, deactivated members, members who turned off **Show me in
+SampConnect Network**, and organizations with SampConnect Network off are left out. Messages and
+calls with a colleague open in your work account.
+
 ## People search
 
 People → Find people. A name or Connect ID, plus any of these filters: country, state or region,

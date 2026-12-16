@@ -289,6 +289,32 @@ describe('search bar (one box, LinkedIn/Instagram style)', () => {
   });
 });
 
+describe('colleagues in People search', () => {
+  it('finds members of your own organization who never opened the Social side, hidden from outsiders', async () => {
+    const t = await registerTenant(h, 'Kilo Co');
+    const owner = await link(t.session);
+    // Sam never opened SampConnect Network; Gus is a guest; Ola turned off listing.
+    const samWork = await inviteAndLogin(h, t.session, t.slug, 'Samir Joshi');
+    await inviteAndLogin(h, t.session, t.slug, 'Samira Guest', 'guest');
+    const ola = await inviteAndLogin(h, t.session, t.slug, 'Samuel Ola');
+    await api(h, 'PUT', '/v1/network/link/listing', {
+      token: ola.accessToken,
+      body: { listed: false },
+    });
+    const found = await api<PeopleTypeahead>(h, 'GET', '/v1/network/discover/typeahead?q=sam', {
+      token: owner.accessToken,
+    });
+    expect(found.body.items.map((i) => i.person.displayName)).toEqual(['Samir Joshi']);
+    expect(found.body.items[0]!.relationship.colleague).toBe(true);
+    // Outsiders can't find him by name.
+    expect(names((await discover(ava, 'q=samir')).body)).toEqual([]);
+    // Once Sam opens the Social side himself, the usual privacy applies and outsiders find him.
+    const samNet = await link(samWork);
+    expect(samNet.user.userId).toBe(found.body.items[0]!.person.userId);
+    expect(names((await discover(ava, 'q=samir')).body)).toEqual(['Samir Joshi']);
+  });
+});
+
 describe('people you may know', () => {
   it('gives a reason for each person and can be dismissed', async () => {
     const s = await api<SuggestedPerson[]>(h, 'GET', '/v1/network/suggestions', {

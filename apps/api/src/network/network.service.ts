@@ -315,6 +315,22 @@ export class NetworkService {
     const profile = await this.ensureIdentity(ctx.tenantId, ctx.userId, req.handle);
     const { tenantId: netId, workspaceId } = await this.network.get();
     const net = await this.net();
+    // Made earlier only so colleagues could find them: opening it themselves gives the usual
+    // privacy (unless their organization lists members and they opted out, kept as it was).
+    if (profile.colleaguesOnly) {
+      const optedOut = (await this.listing(ctx.tenantId, ctx.userId)).optedOut;
+      profile.privacy = optedOut
+        ? profile.privacy
+        : { ...profile.privacy, ...DEFAULT_NETWORK_PRIVACY };
+      await net.network_profiles.updateOne(
+        { _id: profile._id },
+        {
+          $set: { privacy: profile.privacy, updatedAt: new Date() },
+          $unset: { colleaguesOnly: '' },
+        },
+      );
+      await this.indexer.reindex(profile.userId);
+    }
     if (profile.suspendedAt) throw forbidden('Your SampConnect Network account is suspended');
     // Pick up the organization profile photo (first link, or changed since).
     profile.avatarUrl = (await this.syncAvatar(ctx.tenantId, ctx.userId)) ?? profile.avatarUrl;
@@ -357,7 +373,7 @@ export class NetworkService {
     homeTenantId: string,
     homeUserId: string,
     handleWish?: string,
-    opts: { autoListed?: boolean } = {},
+    opts: { autoListed?: boolean; colleaguesOnly?: boolean } = {},
   ): Promise<NetworkProfileDoc> {
     const ctx = { tenantId: homeTenantId, userId: homeUserId };
     const req = { handle: handleWish };
@@ -407,11 +423,21 @@ export class NetworkService {
           email,
           emailDomain: email.split('@')[1] ?? null,
           phone: null,
-          privacy: { ...DEFAULT_NETWORK_PRIVACY },
+          // Colleagues-only: nobody outside the organization finds them by name, details or
+          // suggestions until they open SampConnect Network themselves.
+          privacy: opts.colleaguesOnly
+            ? {
+                ...DEFAULT_NETWORK_PRIVACY,
+                discoverableByName: false,
+                discoverableInSearch: false,
+                showInSuggestions: false,
+              }
+            : { ...DEFAULT_NETWORK_PRIVACY },
           avatarColor: colorFor(netUser._id),
           createdAt: now,
           updatedAt: now,
           ...(opts.autoListed ? { autoListed: true } : {}),
+          ...(opts.colleaguesOnly ? { colleaguesOnly: true } : {}),
         });
       } catch (e) {
         await Promise.allSettled([
@@ -1889,6 +1915,56 @@ export class NetworkService {
         made += 1;
       } catch {
         // A member who can't be listed (deleted meanwhile) doesn't stop the rest.
+      }
+    }
+    return made;
+  }
+
+  /**
+   * People search from inside an organization (docs/discovery.md → Colleagues): members of your
+   * own organization whose names match the search words get a colleagues-only Network identity,
+   * so you find them in People even if they never opened the Social side. They stay hidden from
+   * everyone outside the organization. Guests, deactivated members and members who turned off
+   * "Show me in SampConnect Network" are left out. At most `limit` are made per search.
+   */
+  async ensureColleagues(homeTenantId: string, words: string[], limit = 10): Promise<number> {
+    if (!words.length) return 0;
+    const policy = await this.policy.get(homeTenantId);
+    if (!policy.enabled) return 0;
+    const t = this.db.for(homeTenantId);
+    const users = await t.users
+      .find(
+        {
+          status: 'active',
+          networkUnlisted: { $ne: true },
+          $and: words.map((w) => ({
+            displayName: new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(w)}`, 'iu'),
+          })),
+        } as never,
+        { projection: { _id: 1 }, limit: 50 },
+      )
+      .toArray();
+    if (!users.length) return 0;
+    const ids = users.map((u) => u._id);
+    const net = await this.net();
+    const [have, guests] = await Promise.all([
+      net.network_profiles
+        .find({ homeTenantId, homeUserId: { $in: ids } }, { projection: { homeUserId: 1 } })
+        .toArray(),
+      t.memberships
+        .find({ userId: { $in: ids }, role: 'guest' }, { projection: { userId: 1 } })
+        .toArray(),
+    ]);
+    const skip = new Set([...have.map((p) => p.homeUserId), ...guests.map((g) => g.userId)]);
+    let made = 0;
+    for (const id of ids) {
+      if (made >= limit) break;
+      if (skip.has(id)) continue;
+      try {
+        await this.ensureIdentity(homeTenantId, id, undefined, { colleaguesOnly: true });
+        made += 1;
+      } catch {
+        // Deleted meanwhile, or a handle race: the next search tries again.
       }
     }
     return made;
