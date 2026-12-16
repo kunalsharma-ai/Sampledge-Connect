@@ -298,7 +298,7 @@ export function CalendarScreen({
             data-testid="cal-stats"
           >
             <div
-              className="flex gap-2 overflow-x-auto pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex gap-2 overflow-x-auto pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent scroll-fade-x"
               tabIndex={0}
               role="group"
               aria-label="Statistics"

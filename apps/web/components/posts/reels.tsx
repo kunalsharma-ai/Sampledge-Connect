@@ -38,7 +38,7 @@ export function ReelsPlayer({
       />
     );
   return (
-    <div className="mx-auto h-[min(720px,calc(100dvh-300px))] w-full max-w-[440px] snap-y snap-mandatory overflow-y-auto rounded-2xl bg-black [scrollbar-width:none]">
+    <div className="mx-auto h-[min(720px,calc(100dvh-300px))] w-full max-w-[440px] snap-y snap-mandatory overflow-y-auto rounded-2xl bg-black scrollbar-none">
       {reels.map((it, i) => (
         <Reel
           key={it.key}

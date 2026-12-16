@@ -1171,3 +1171,53 @@ select option:checked {
 select option:disabled {
   color: var(--sc-color-text-subtle);
 }
+
+/* Rows of buttons or chips that may not fit: scroll sideways instead of cutting the last ones
+   off (UI audit, docs/navigation.md → "Layout rules"). */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Sideways-scrolling rows fade at the edge that has more to show, so nothing looks cut off.
+   Browsers without scroll-driven animations just scroll. */
+@property --sc-fade-l {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --sc-fade-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes sc-fade-x {
+  0% {
+    --sc-fade-l: 0px;
+    --sc-fade-r: 28px;
+  }
+  8%,
+  92% {
+    --sc-fade-l: 28px;
+    --sc-fade-r: 28px;
+  }
+  100% {
+    --sc-fade-l: 28px;
+    --sc-fade-r: 0px;
+  }
+}
+@utility scroll-fade-x {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--sc-fade-l),
+    #000 calc(100% - var(--sc-fade-r)),
+    transparent 100%
+  );
+  @supports (animation-timeline: scroll()) {
+    animation: sc-fade-x linear both;
+    animation-timeline: scroll(self inline);
+  }
+}

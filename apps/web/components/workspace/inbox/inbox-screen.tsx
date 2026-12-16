@@ -152,7 +152,7 @@ export function ClientInboxScreen({
         </div>
         {anyTest ? <TestModeBadge className="hidden sm:inline-flex" /> : null}
         <nav
-          className="ml-2 flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
+          className="ml-2 flex min-w-0 items-center gap-1 overflow-x-auto scrollbar-none scroll-fade-x"
           role="tablist"
           aria-label="Client Inbox sections"
         >

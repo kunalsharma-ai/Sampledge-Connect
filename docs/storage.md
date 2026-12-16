@@ -46,6 +46,26 @@ saved credentials even after the integration is turned off.
 File names are attachment ids. The original names, types, sizes, checksums and access rules stay
 in Connect, and downloads always go through Connect's signed links.
 
+## Downloads
+
+- File links are stable for 5 minutes at a time (`stableExpiry`), so the browser and phone caches
+  keep photos across chat switches and refreshes instead of downloading them again.
+- A chat asks for all its file links in one request: `POST /v1/attachments/urls`
+  `{ attachmentIds }` → `{ items }` (files you can't read are left out). The web client batches
+  requests made within ~12 ms (`attachmentUrl` in `lib/uploads.ts`).
+- Download all: `POST /v1/attachments/bundle` `{ attachmentIds }` (up to 200) returns one signed
+  link, `GET /v1/file-bundles/<tenant>?ids=…&exp&sig[&name]`, that streams a ZIP. Files are
+  stored, not recompressed, so it starts at once; duplicate names become "name (2).ext".
+  Shown under a message with several files and as "Download N as ZIP" on the Files screen.
+- Web: file cards download in the app with a progress bar and the Downloads tray (percentage,
+  speed, Cancel). Files over 300 MB go to the browser's downloader, which can pause and resume
+  (the server supports byte ranges). Code: `apps/web/lib/downloads.ts`, `download-tray.tsx`.
+- Phone: tapping a file downloads it with progress into the app cache, tap again to pause and
+  again to resume; a saved file opens instantly, also offline, through the system sheet.
+  Code: `apps/mobile/src/lib/fileDownloads.ts`.
+- Photos in chat keep their shape with a shimmer while loading and fade in, so the chat doesn't
+  jump.
+
 ## Planned
 
 - Moving files that are already in GridFS into Nextcloud (today only new files move).

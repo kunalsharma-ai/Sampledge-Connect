@@ -138,7 +138,7 @@ function CardsStrip({ data }: { data: BirthdayCelebration }) {
   return (
     <section aria-label="Greeting cards">
       <h2 className="mb-2 font-display text-h3 text-text">🎴 Greeting cards</h2>
-      <div className="flex snap-x gap-4 overflow-x-auto pb-2">
+      <div className="flex snap-x gap-4 overflow-x-auto pb-2 scroll-fade-x">
         {cards.map((w) => (
           <div key={w.wishId} className="w-[220px] shrink-0 snap-start">
             <AnimatedCard

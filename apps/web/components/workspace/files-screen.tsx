@@ -22,7 +22,8 @@ import { Avatar, Badge, Button, Skeleton, StateView, cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import type { DirectoryEntry } from '@/lib/engine';
 import { ALL_FILES, useFiles, type FileFilters } from '@/lib/files';
-import { attachmentUrl, formatBytes, useAttachmentUrl } from '@/lib/uploads';
+import { downloadAll, downloadAttachment } from '@/lib/downloads';
+import { formatBytes, useAttachmentUrl } from '@/lib/uploads';
 import { conversationTitle, formatDay, nameOf } from './helpers';
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
@@ -87,14 +88,20 @@ export function FilesScreen({
         ? `#${conversationTitle(c, me, directory)}`
         : conversationTitle(c, me, directory);
   };
-  const download = async (f: FileItem) => {
+  // In-app download with progress (Downloads tray); huge files go to the browser's downloader.
+  const download = (f: FileItem) => downloadAttachment(f, getAccessToken);
+  const [zipping, setZipping] = React.useState(false);
+  const downloadShown = async () => {
+    if (!files.items?.length) return;
+    setZipping(true);
     try {
-      const url = await attachmentUrl(f.attachmentId, getAccessToken);
-      const u = new URL(url);
-      u.searchParams.set('download', '1');
-      window.open(u.toString(), '_blank', 'noopener');
-    } catch {
-      /* offline: button is disabled */
+      await downloadAll(
+        files.items.map((f) => f.attachmentId),
+        filtered ? 'SampConnect files (filtered)' : 'SampConnect files',
+        getAccessToken,
+      );
+    } finally {
+      setTimeout(() => setZipping(false), 1500);
     }
   };
   const people = [...directory.values()]
@@ -121,6 +128,18 @@ export function FilesScreen({
                   : ''}
               </p>
             </div>
+            {files.items && files.items.length > 1 && files.online ? (
+              <button
+                type="button"
+                onClick={() => void downloadShown()}
+                disabled={zipping}
+                data-testid="files-download-all"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-label text-text-muted hover:bg-surface-raised hover:text-text disabled:opacity-60"
+              >
+                <Download className="size-4" aria-hidden />
+                {zipping ? 'Preparing…' : `Download ${Math.min(files.items.length, 200)} as ZIP`}
+              </button>
+            ) : null}
             {!files.online ? (
               <Badge tone="warning" className="gap-1">
                 <CloudOff className="size-3.5" aria-hidden /> Offline: last synced list
@@ -197,7 +216,10 @@ export function FilesScreen({
             />
           </div>
 
-          <nav aria-label="File types" className="-mb-px mt-3 flex gap-1 overflow-x-auto">
+          <nav
+            aria-label="File types"
+            className="-mb-px mt-3 flex gap-1 overflow-x-auto scroll-fade-x"
+          >
             {KINDS.map((k) => {
               const active = filters.kind === k.id;
               return (

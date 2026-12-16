@@ -124,7 +124,7 @@ export function TasksScreen({
         </Button>
       </header>
 
-      <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border px-4 py-3 sm:px-6">
+      <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border px-4 py-3 sm:px-6 scroll-fade-x">
         <div role="tablist" aria-label="Work lists" className="flex shrink-0 items-center gap-1.5">
           {TABS.map((t) => (
             <button

@@ -193,6 +193,8 @@ import { ConversationWorkProvider } from './work-cards';
 import { CreateTaskDialog, RequestApprovalDialog, type WorkSource } from './work-dialogs';
 import { FeatureGuideHost, openFeatureGuide } from '../feature-help';
 import { HelpCenter } from './help-center';
+import { DownloadTray } from './download-tray';
+import { dropQueryKeys, readPlace, showPlace } from '@/lib/section-url';
 
 const LS_RAIL = 'sampledge.rail';
 /** Something to open after switching accounts (a notification from the other account). */
@@ -278,7 +280,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
   useMoveDevicePicturesToAccount();
   const conversations = useConversations();
   const unread = useUnreadCounts(me);
-  const [module, setModule] = React.useState<ModuleId>(network ? 'network-home' : 'home');
+  // The section and conversation come from the address bar, so a refresh stays where you were.
+  const [startPlace] = React.useState(() => readPlace());
+  const [module, setModule] = React.useState<ModuleId>(() => {
+    const s = startPlace.section;
+    if (s && MODULES.some((m) => m.id === s)) return s as ModuleId;
+    if (startPlace.chat) return 'messages';
+    return network ? 'network-home' : 'home';
+  });
   const sectionBodyRef = React.useRef<HTMLDivElement>(null);
   useSectionEnter(sectionBodyRef, module);
   const [requestCount, setRequestCount] = React.useState(0);
@@ -300,12 +309,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
   );
   const navModules = network ? NETWORK_MODULES : orgModules;
   // A link or event can still ask for an owner-only screen: send everyone else Home.
+  const replaceNextPlace = React.useRef(false);
+  const mountedAt = React.useRef(Date.now());
+  // After a refresh, wait for the answers about console and compliance access first.
   React.useEffect(() => {
-    if (!navModules.some((m) => m.id === module)) setModule(network ? 'network-home' : 'home');
-  }, [module, navModules, network]);
+    if (navModules.some((m) => m.id === module)) return;
+    const def = MODULES.find((m) => m.id === module);
+    if (!network && def?.platformOnly && platformRole === undefined) return;
+    if (!network && def?.complianceOnly && complianceMe === undefined) return;
+    replaceNextPlace.current = true;
+    setModule(network ? 'network-home' : 'home');
+  }, [module, navModules, network, platformRole, complianceMe]);
   const allowedTab = React.useCallback((m: ModuleDef) => navModules.includes(m), [navModules]);
   const sectionTabs = tabsOf(module, navModules, allowedTab);
-  const [activeId, setActiveId] = React.useState<string | null>(null);
+  const [activeId, setActiveId] = React.useState<string | null>(startPlace.chat);
   const [railExpanded, setRailExpanded] = useStoredBool(LS_RAIL, true);
   const [panelOpen, setPanelOpen] = useStoredBool(LS_PANEL, true);
   const [dialog, setDialog] = React.useState<null | 'new' | 'sync' | 'settings'>(null);
@@ -632,18 +649,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
       target &&
       (target.space || target.notificationId || target.statusId || target.type === 'call.missed')
     ) {
-      window.history.replaceState(null, '', window.location.pathname);
+      window.history.replaceState(null, '', window.location.pathname + window.location.hash);
       setTimeout(() => openTargetRef.current(target), 300);
       return;
     }
     // Answer pressed on a call notification while no tab was open.
     const callId = q.get('call');
-    if (callId && q.get('answer') === '1') answerFromNotification(callId);
+    if (callId && q.get('answer') === '1') {
+      dropQueryKeys('call', 'answer');
+      answerFromNotification(callId);
+    }
     // /app?meeting=<id>: a meeting's room link opened by someone with an account.
     const meetingId = q.get('meeting');
     if (meetingId) {
       setModule('meetings');
-      window.history.replaceState(null, '', window.location.pathname);
+      dropQueryKeys('meeting');
       void getAccessToken()
         .then((token) => apiRequest<Meeting>('GET', `/v1/meetings/${meetingId}`, { token }))
         .then((m) => setFocusMeeting({ meetingId: m.meetingId, startsAt: m.startsAt }))
@@ -654,16 +674,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (post && /^[a-f0-9]{24}$/.test(post)) {
       setOpenPostId(post);
       setModule('feed');
-      window.history.replaceState(null, '', window.location.pathname);
+      dropQueryKeys('post');
       return;
     }
+    // /app?c=<id> is also where a refresh in a chat lands: the first render already opened it.
     const c = q.get('c');
     if (!c) return;
-    setModule('messages');
+    if (!q.get('s')) setModule('messages');
     setActiveId(c);
     const m = q.get('m');
-    if (m) setTimeout(() => setHighlightId(m), 600);
-    window.history.replaceState(null, '', window.location.pathname);
+    if (m) {
+      setTimeout(() => setHighlightId(m), 600);
+      dropQueryKeys('m');
+    }
   }, []);
 
   // Back from Settings → Sign-in methods → Connect (or a password sign-in that links a pending
@@ -680,7 +703,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
       /* storage blocked */
     }
     if (linked || failed || fromSettings) {
-      window.history.replaceState(null, '', window.location.pathname);
+      dropQueryKeys('settings');
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
       setDialog('settings');
     }
     if (pendingClaim())
@@ -689,6 +713,38 @@ function WorkspaceInner({ network }: { network: boolean }) {
         .then((l) => l && setDialog('settings'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Keep the address bar on the open section and chat (refresh, copy link), and let Back and
+  // Forward move between sections (docs/navigation.md → "Refresh keeps your place").
+  const lastSection = React.useRef<string>(module);
+  React.useEffect(() => {
+    const chat = module === 'messages' || module === 'channels' ? activeId : null;
+    // Links that open a section while the page loads, and redirects, add no Back step.
+    const push =
+      lastSection.current !== module &&
+      !replaceNextPlace.current &&
+      Date.now() - mountedAt.current > 1500;
+    replaceNextPlace.current = false;
+    lastSection.current = module;
+    showPlace({ section: module, chat }, push);
+  }, [module, activeId]);
+  React.useEffect(() => {
+    const onPop = () => {
+      const p = readPlace();
+      const next = (
+        p.section && MODULES.some((m) => m.id === p.section)
+          ? p.section
+          : network
+            ? 'network-home'
+            : 'home'
+      ) as ModuleId;
+      lastSection.current = next;
+      setModule(next);
+      if (p.chat) setActiveId(p.chat);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [network]);
 
   // "Test calls" from a failed call: open Settings at the call test.
   const [callTest, setCallTest] = React.useState(false);
@@ -727,11 +783,27 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Open the most recent conversation on wide screens.
   React.useEffect(() => {
     if (activeId || !conversations?.length || window.innerWidth < 1024) return;
+    if (module === 'channels') return; // Channels picks its own (below).
     const first = [...conversations].sort((a, b) =>
       (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt),
     )[0];
     if (first) setActiveId(first.conversationId);
-  }, [conversations, activeId]);
+  }, [conversations, activeId, module]);
+
+  // Teams & Channels shows channels only: don't keep a direct or personal chat open there.
+  React.useEffect(() => {
+    if (module !== 'channels' || !conversations) return;
+    const isChannel = (k: Conversation['kind']) => k.startsWith('channel');
+    const open = conversations.find((c) => c.conversationId === activeId);
+    if (open && isChannel(open.kind)) return;
+    const first = conversations
+      .filter((c) => isChannel(c.kind))
+      .sort((a, b) =>
+        (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt),
+      )[0];
+    const next = first && window.innerWidth >= 1024 ? first.conversationId : null;
+    if (next !== activeId) setActiveId(next);
+  }, [module, conversations, activeId]);
 
   // Mark read when viewing.
   const maxSeq =
@@ -1337,7 +1409,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     >
                       {active ? (
                         <>
-                          <header className="relative z-20 flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+                          <header className="@container relative z-20 flex h-[60px] shrink-0 items-center gap-1 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
                             <button
                               onClick={() => setActiveId(null)}
                               aria-label="Back to conversations"
@@ -1371,7 +1443,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             )}
                             <div
                               className={cn(
-                                'min-w-[7.5rem] flex-1',
+                                // Room for the name: the icons sit close together instead.
+                                'ml-2 mr-1 min-w-[10rem] flex-1',
                                 dmOther && 'cursor-pointer rounded-md transition hover:opacity-85',
                               )}
                               role={dmOther ? 'button' : undefined}
@@ -1434,7 +1507,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 <Search className="size-4" />
                               </button>
                             </Tooltip>
-                            <button onClick={() => setDialog('sync')} aria-label="Open Sync Center">
+                            {/* A narrow chat (details panel open) keeps the name readable: the
+                                less-used buttons step aside (theme is in the details panel,
+                                scheduling in Calendar, Sync Center in Search or jump to). */}
+                            <button
+                              onClick={() => setDialog('sync')}
+                              aria-label="Open Sync Center"
+                              className="@max-[38rem]:hidden"
+                            >
                               <ConnectivityIndicator
                                 state={state.connectivity}
                                 queued={state.queued + state.pendingActions}
@@ -1450,7 +1530,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 }
                                 side="bottom"
                               >
-                                <span>
+                                <span className="@max-[38rem]:hidden">
                                   <button
                                     className="rounded-sm p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:pointer-events-none disabled:opacity-40"
                                     aria-label="Schedule a meeting here"
@@ -1502,7 +1582,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     conversationId: active.conversationId,
                                   })
                                 }
-                                className="rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text"
+                                className="rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text @max-[38rem]:hidden"
                               >
                                 <Paintbrush className="size-4" />
                               </button>
@@ -1903,6 +1983,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
             </SectionFrame>
 
             <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
+            <DownloadTray />
             <UpgradePrompt />
             <IncomingCall conversations={conversations ?? []} me={me} directory={directory} />
             <NotificationCenter

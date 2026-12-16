@@ -152,9 +152,12 @@ export function useComplianceChange(areas: ComplianceChangedEvent['area'][], fn:
 }
 
 /** Your compliance access in this workspace, or null when you have none (the menu entry hides). */
-export function useComplianceMe(enabled: boolean): ComplianceMe | null {
+export function useComplianceMe(enabled: boolean): ComplianceMe | null | undefined {
   const api = useComplianceApi();
-  const [me, setMe] = React.useState<ComplianceMe | null>(null);
+  const [me, setMe] = React.useState<ComplianceMe | null | undefined>(
+    // undefined = still asking, so a refresh on this screen waits instead of leaving it.
+    undefined,
+  );
   const load = React.useCallback(() => {
     if (!enabled) return setMe(null);
     api

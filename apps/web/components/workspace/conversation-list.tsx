@@ -282,11 +282,7 @@ export function ConversationList({
         </div>
       </div>
       {view === 'main' && filter === 'all' ? (
-        <div
-          role="tablist"
-          aria-label="Filter chats"
-          className="flex gap-1.5 overflow-x-auto px-4 pb-3 [scrollbar-width:none]"
-        >
+        <div role="tablist" aria-label="Filter chats" className="flex flex-wrap gap-1.5 px-4 pb-3">
           {(['all', 'unread', 'favourites', 'groups', 'archived'] as const).map((f) => {
             const n =
               f === 'unread'

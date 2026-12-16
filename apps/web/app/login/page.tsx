@@ -25,6 +25,7 @@ import {
 import { ApiFailure } from '@/lib/api';
 import { apiRequest } from '@/lib/api';
 import { ssoStartUrl, useAuth } from '@/lib/auth';
+import { returnToApp } from '@/lib/section-url';
 import { SocialSignIn } from '@/components/auth/social-sign-in';
 import { signInErrorText, workspaceChoices } from '@/lib/login-errors';
 import {
@@ -94,11 +95,11 @@ export default function LoginPage() {
     setRememberChoice(remember, email.trim());
     requestGreeting('login');
     setDone(true);
-    router.replace('/app');
+    router.replace(returnToApp());
   };
 
   React.useEffect(() => {
-    if (auth.status === 'signed-in' && !auth.expired) router.replace('/app');
+    if (auth.status === 'signed-in' && !auth.expired) router.replace(returnToApp());
   }, [auth.status, auth.expired, router]);
 
   // Back from the identity provider: `#sso=<one-time code>` or `#sso_error=<message>`.
@@ -122,7 +123,7 @@ export default function LoginPage() {
       .completeSso(code!)
       .then(() => {
         requestGreeting('login');
-        router.replace('/app');
+        router.replace(returnToApp());
       })
       .catch((err: unknown) => {
         setError(signInErrorText(err));
@@ -374,7 +375,7 @@ export default function LoginPage() {
           await auth.adoptSession(s);
           requestGreeting('login');
           setDone(true);
-          router.replace('/app');
+          router.replace(returnToApp());
         }}
       />
       {socialStep ? null : (
