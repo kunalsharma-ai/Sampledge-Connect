@@ -21,6 +21,49 @@ when the app or browser tab is closed. This covers both accounts (work and perso
    Firebase Cloud Messaging. Network errors, 429 and 5xx are retried 3 times; dead tokens
    (410/404, FCM `UNREGISTERED`) are removed.
 
+## Every kind reaches you outside the app
+
+| Kind                                                                                                 | Category                           | How                                                                   |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------------------- |
+| Direct, group and channel messages (mentions/replies)                                                | messages, groups, mentions         | `onMessageCreated`                                                    |
+| Incoming calls, missed calls                                                                         | calls, missed_calls                | `pushCallRinging`, `notifyMissed`                                     |
+| Added to a group                                                                                     | groups                             | `notifyGroupAdded`                                                    |
+| Reactions to your chat message                                                                       | reactions                          | `onMessageReaction` (one per message, tag `reaction-<id>`)            |
+| Connections, follows, invites                                                                        | connections                        | `notifyNetwork`                                                       |
+| Post and status likes, comments, reposts, new posts                                                  | reactions, comments, shares, posts | `notifyNetwork`, `notifyStatus`                                       |
+| Tasks, approvals, comments on them, module alerts, support, SampForce                                | work                               | `notifyWork`, `notifyAbout`, `pushToUsers`                            |
+| Meeting invites, changes, reminders, accept/decline (to the organizer), a guest waiting in the lobby | meetings                           | `MeetingsService.push`, `pushResponse`, `GuestsService.tellOrganizer` |
+| Games: game on, your move (at most once a minute per game), result                                   | games                              | `GamesService.afterAction`                                            |
+| Birthdays, wishes, achievements                                                                      | celebrations                       | celebrations service                                                  |
+| "Remind me"                                                                                          | reminders                          | `notifyReminder`                                                      |
+| Colleague online now (off by default)                                                                | online                             | team status                                                           |
+
+Everything except posts and "online now" is sent **high priority** (Expo `priority: high`, FCM
+`HIGH` / APNs 10, Web Push `Urgency: high`), so a phone in battery saving or a sleeping laptop
+gets it at once.
+
+Phones: a phone whose app reports `presence:activity` = `background` no longer counts as "open",
+so pushes go to it even before its socket closes. The app asks for notification permission once
+after sign-in (before, only from Settings), which Android 13+ and iOS need.
+
+## Health check and tests (Settings → Notifications)
+
+- `GET /v1/me/notification-health`: whether the server can send to browsers / phones, every
+  subscribed device with **last delivered** and **last error** (recorded on each push from the
+  provider's answer; the next success clears the error), do not disturb, kinds switched off,
+  sounds off.
+- `POST /v1/me/notification-prefs/test` `{ category | 'all', allDevices, delaySeconds (0-120) }`.
+  A delay is kept by the server, so you can close SampConnect or lock the phone and still get
+  it. `all` sends one of each kind 1.5 s apart. Tests always show the system notification.
+- Web: "Notifications outside SampConnect" card with the health check (secure address,
+  background helper, permission, each signed-in account subscribed, server, last delivery,
+  do not disturb, kinds off, sounds), Send now / Send in 10 s, your other devices, and a step by
+  step guide for the computer's OS (Windows, Mac, Android, iPhone, Linux). The bell shows an
+  amber dot and a "Turn on" row while notifications outside the app are off.
+- Phone: the same rows, test chips (or every kind), Send now / Send in 10 s, Android battery and
+  iOS Focus steps with a button to the app's system settings.
+- No banner pops up in the app for the chat you are looking at (your move, a reaction).
+
 ## Browsers
 
 - Web push is **on by default**. The VAPID key pair is generated once and stored in the

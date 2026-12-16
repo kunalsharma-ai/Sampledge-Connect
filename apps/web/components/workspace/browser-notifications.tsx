@@ -250,6 +250,7 @@ export function BrowserNotificationsCard() {
       else if (r.scheduled) {
         const n = Math.max(0, Math.round((Date.parse(r.scheduled) - Date.now()) / 1000));
         if (when === 'later') {
+          setSending(null);
           setResult({
             ok: true,
             text: `On its way in ${n} s. Close this tab or switch to another app now: it arrives with sound anyway.`,
