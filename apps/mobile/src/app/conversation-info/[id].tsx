@@ -1,4 +1,13 @@
-import { PERSONAL_SPACE_SUBTITLE } from '@sampledge/contracts';
+import {
+  PERSONAL_SPACE_SUBTITLE,
+  groupAllows,
+  isGroupAdmin,
+  type GroupSettings,
+  type SetGroupIconRequest,
+} from '@sampledge/contracts';
+import * as Clipboard from 'expo-clipboard';
+import { GroupIconView } from '../../components/GroupIcon';
+import { GroupIconSheet } from '../../components/GroupIconSheet';
 import { PersonalSpaceAvatar } from '../../components/ChatSpaces';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -8,6 +17,7 @@ import {
   Alert,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   TextInput,
@@ -43,7 +53,7 @@ export default function ConversationInfo() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
-  useApp();
+  const serverUrl = useApp().session?.serverUrl ?? '';
   const role = useTenantRole();
   const conv = useConversation(id);
   const nameOf = usePeople();
@@ -51,6 +61,7 @@ export default function ConversationInfo() {
   const [error, setError] = useState<string | null>(null);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [edit, setEdit] = useState<{ name: string; topic: string } | null>(null);
+  const [iconOpen, setIconOpen] = useState(false);
   const blocked = engine.serverActionBlocker();
 
   if (!conv) {
@@ -69,20 +80,28 @@ export default function ConversationInfo() {
   const isDm = conv.kind === 'dm' || conv.kind === 'personal';
   const member = conv.myRole !== null;
   const can = (p: Parameters<typeof canInConversation>[2]) => canInConversation(conv, role, p);
-  const canAdd = !isDm && can('members.add');
+  const isGroup = conv.kind === 'group';
+  const settings = conv.group?.groupSettings;
+  const iAmAdmin = isGroupAdmin(conv.myRole) && !conv.archivedAt;
+  const admins = new Set(conv.group?.adminIds ?? []);
+  const ownerId = conv.group?.ownerId ?? null;
+  // Groups follow their own permissions (docs/groups.md); channels the role rules.
+  const canAdd = isGroup
+    ? !conv.archivedAt && groupAllows(settings, conv.myRole, 'addMembers')
+    : !isDm && can('members.add');
   const canRemove = !isDm && can('members.remove');
   const canArchive = canInConversation({ ...conv, archivedAt: null }, role, 'conversation.archive');
   const isChannel = conv.kind === 'channel_public' || conv.kind === 'channel_private';
   // Owners and moderators of a group or channel (the server checks the same).
-  const canRename =
-    !isDm && !conv.archivedAt && (conv.myRole === 'owner' || conv.myRole === 'moderator');
+  const canRename = isGroup
+    ? !conv.archivedAt && groupAllows(settings, conv.myRole, 'editInfo')
+    : !isDm && !conv.archivedAt && (conv.myRole === 'owner' || conv.myRole === 'moderator');
   const saveEdit = async () => {
     if (!edit) return;
     if (isChannel && !edit.name.trim()) return setError('A channel needs a name.');
     const patch: { name?: string; topic?: string | null } = {};
     if (edit.name.trim() !== (conv.name ?? '')) patch.name = edit.name.trim();
-    if (isChannel && edit.topic.trim() !== (conv.topic ?? ''))
-      patch.topic = edit.topic.trim() || null;
+    if (!isDm && edit.topic.trim() !== (conv.topic ?? '')) patch.topic = edit.topic.trim() || null;
     setError(null);
     try {
       if (Object.keys(patch).length) await engine.updateConversation(id, patch);
@@ -157,9 +176,40 @@ export default function ConversationInfo() {
         <View style={styles.hero}>
           {conv.kind === 'personal' ? (
             <PersonalSpaceAvatar size={72} />
+          ) : isDm ? (
+            <Avatar name={title} size={72} />
           ) : (
-            <Avatar name={title} size={72} channel={conv.kind.startsWith('channel')} />
+            <Pressable
+              onPress={canRename ? () => setIconOpen(true) : undefined}
+              disabled={!canRename || !!blocked}
+              accessibilityRole={canRename ? 'button' : undefined}
+              accessibilityLabel={canRename ? 'Change group icon' : undefined}
+              testID="group-icon-button"
+            >
+              <GroupIconView icon={conv.group?.icon} name={title} kind={conv.kind} size={96} />
+              {canRename ? (
+                <View
+                  style={[
+                    styles.iconEdit,
+                    { backgroundColor: c.surfaceRaised, borderColor: c.border },
+                  ]}
+                >
+                  <Ionicons name="camera-outline" size={16} color={c.accent} />
+                </View>
+              ) : null}
+            </Pressable>
           )}
+          <GroupIconSheet
+            visible={iconOpen}
+            current={conv.group?.icon}
+            name={title}
+            onClose={() => setIconOpen(false)}
+            onPick={(icon) =>
+              void run('icon', () =>
+                engine.setGroupIcon(id, icon as SetGroupIconRequest | null).then(() => undefined),
+              )
+            }
+          />
           <Text variant="title" style={{ textAlign: 'center' }}>
             {title}
           </Text>
@@ -181,9 +231,16 @@ export default function ConversationInfo() {
               {conv.topic}
             </Text>
           ) : null}
+          {isGroup && !conv.topic && canRename && !edit ? (
+            <Pressable onPress={() => setEdit({ name: conv.name ?? '', topic: '' })}>
+              <Text variant="label" style={{ color: c.accent }}>
+                Add group description
+              </Text>
+            </Pressable>
+          ) : null}
           {canRename && !edit ? (
             <Button
-              title={isChannel ? 'Edit name and description' : 'Rename group'}
+              title={isChannel ? 'Edit name and description' : 'Edit name and description'}
               icon="create-outline"
               kind="quiet"
               onPress={() => setEdit({ name: conv.name ?? '', topic: conv.topic ?? '' })}
@@ -204,7 +261,7 @@ export default function ConversationInfo() {
               accessibilityLabel="Name"
               style={input}
             />
-            {isChannel ? (
+            {!isDm ? (
               <TextInput
                 value={edit.topic}
                 onChangeText={(topic) => setEdit({ ...edit, topic })}
@@ -499,6 +556,32 @@ export default function ConversationInfo() {
           </Glass>
         ) : null}
 
+        {isGroup && member ? (
+          <GroupSettingsCard
+            settings={settings}
+            canChange={iAmAdmin && !blocked}
+            busy={busy === 'settings'}
+            onChange={(s) =>
+              void run('settings', () => engine.setGroupSettings(id, s).then(() => undefined))
+            }
+          />
+        ) : null}
+        {isGroup && member ? (
+          <InviteLinkCard
+            code={conv.group?.invite?.code ?? null}
+            canShare={canAdd && !blocked}
+            busy={busy === 'invite'}
+            serverUrl={serverUrl}
+            title={title}
+            onCreate={(reset) =>
+              void run('invite', () => engine.createGroupInvite(id, reset).then(() => undefined))
+            }
+            onRevoke={() =>
+              void run('invite', () => engine.revokeGroupInvite(id).then(() => undefined))
+            }
+          />
+        ) : null}
+
         <View style={{ gap: space.sm }}>
           <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
             {members.length} member{members.length === 1 ? '' : 's'}
@@ -547,8 +630,55 @@ export default function ConversationInfo() {
                       ? `${nameOf(userId, { asWritten: true })} (you)`
                       : nameOf(userId)}
                   </Text>
+                  {userId === ownerId ? (
+                    <View style={[styles.badge, { backgroundColor: alpha(c.accent, 0.14) }]}>
+                      <Text variant="meta" style={{ color: c.accent }}>
+                        Owner
+                      </Text>
+                    </View>
+                  ) : admins.has(userId) ? (
+                    <View style={[styles.badge, { backgroundColor: alpha(c.accent, 0.14) }]}>
+                      <Text variant="meta" style={{ color: c.accent }}>
+                        Group admin
+                      </Text>
+                    </View>
+                  ) : null}
                 </Pressable>
-                {canRemove && userId !== selfId ? (
+                {!isDm && iAmAdmin && userId !== selfId && userId !== ownerId ? (
+                  <Pressable
+                    onPress={() =>
+                      Alert.alert(nameOf(userId), undefined, [
+                        {
+                          text: admins.has(userId) ? 'Dismiss as admin' : 'Make group admin',
+                          onPress: () =>
+                            void run(`role:${userId}`, () =>
+                              engine
+                                .setGroupAdmin(id, userId, !admins.has(userId))
+                                .then(() => undefined),
+                            ),
+                        },
+                        {
+                          text: 'Remove from group',
+                          style: 'destructive',
+                          onPress: () => remove(userId),
+                        },
+                        { text: 'Cancel', style: 'cancel' },
+                      ])
+                    }
+                    disabled={!!blocked}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Manage ${nameOf(userId)}`}
+                    testID={`manage-${userId}`}
+                  >
+                    <Ionicons
+                      name="ellipsis-horizontal-circle-outline"
+                      size={22}
+                      color={c.textMuted}
+                    />
+                  </Pressable>
+                ) : null}
+                {canRemove && !isGroup && userId !== selfId ? (
                   <Pressable
                     onPress={() => remove(userId)}
                     disabled={!!blocked || busy === `rm:${userId}`}
@@ -608,7 +738,7 @@ export default function ConversationInfo() {
             ) : null}
             {member ? (
               <Button
-                title={conv.kind.startsWith('channel') ? 'Leave channel' : 'Leave group'}
+                title={conv.kind.startsWith('channel') ? 'Leave channel' : 'Exit group'}
                 kind="danger"
                 icon="exit-outline"
                 onPress={leave}
@@ -641,4 +771,182 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   note: { padding: space.md, borderRadius: radius.md },
+  badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
+  iconEdit: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
 });
+
+const PERMISSION_ROWS: { key: keyof GroupSettings; title: string; hint: string }[] = [
+  { key: 'editInfo', title: 'Edit group info', hint: 'Name, icon, description, picture' },
+  { key: 'sendMessages', title: 'Send messages', hint: 'Only admins: an announcement group' },
+  { key: 'addMembers', title: 'Add people', hint: 'And share the invite link' },
+];
+
+/** Group permissions (WhatsApp style): all members or only admins, for each. */
+function GroupSettingsCard({
+  settings,
+  canChange,
+  busy,
+  onChange,
+}: {
+  settings: GroupSettings | undefined;
+  canChange: boolean;
+  busy: boolean;
+  onChange: (s: Partial<GroupSettings>) => void;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const s = settings ?? { editInfo: 'admins', addMembers: 'admins', sendMessages: 'everyone' };
+  return (
+    <View style={{ gap: space.sm }} testID="group-permissions">
+      <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
+        Group permissions{canChange ? '' : ' · set by admins'}
+      </Text>
+      <Glass>
+        {PERMISSION_ROWS.map((r, i) => (
+          <View
+            key={r.key}
+            style={[
+              styles.row,
+              { flexWrap: 'wrap' },
+              i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+            ]}
+          >
+            <View style={{ flex: 1, minWidth: 140 }}>
+              <Text variant="bodyStrong">{r.title}</Text>
+              <Text variant="meta" tone="muted">
+                {r.hint}
+              </Text>
+            </View>
+            <View
+              style={{
+                flexDirection: 'row',
+                backgroundColor: c.surfaceSunken,
+                borderRadius: 10,
+                padding: 2,
+              }}
+            >
+              {(['everyone', 'admins'] as const).map((v) => (
+                <Pressable
+                  key={v}
+                  disabled={!canChange || busy}
+                  onPress={() => s[r.key] !== v && onChange({ [r.key]: v })}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: s[r.key] === v, disabled: !canChange }}
+                  accessibilityLabel={`${r.title}: ${v === 'everyone' ? 'All members' : 'Only admins'}`}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 8,
+                    backgroundColor: s[r.key] === v ? c.surfaceRaised : 'transparent',
+                  }}
+                >
+                  <Text variant="meta" style={{ color: s[r.key] === v ? c.text : c.textMuted }}>
+                    {v === 'everyone' ? 'All' : 'Admins'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ))}
+      </Glass>
+    </View>
+  );
+}
+
+/** The group's invite link: create, share, copy, reset or turn off. */
+function InviteLinkCard({
+  code,
+  canShare,
+  busy,
+  serverUrl,
+  title,
+  onCreate,
+  onRevoke,
+}: {
+  code: string | null;
+  canShare: boolean;
+  busy: boolean;
+  serverUrl: string;
+  title: string;
+  onCreate: (reset: boolean) => void;
+  onRevoke: () => void;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  // The web app lives on the same address as the API (one origin, docs/deploy.md).
+  let origin = serverUrl;
+  try {
+    origin = new URL(serverUrl).origin;
+  } catch {
+    /* keep as typed */
+  }
+  const link = code ? `${origin}/app?join=${encodeURIComponent(code)}` : null;
+  return (
+    <View style={{ gap: space.sm }} testID="group-invite">
+      <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
+        Invite link
+      </Text>
+      <Glass style={{ padding: space.md, gap: space.sm }}>
+        {!canShare ? (
+          <Text variant="meta" tone="muted">
+            Only group admins can share the invite link.
+          </Text>
+        ) : link ? (
+          <>
+            <Text variant="meta" style={{ color: c.accent }} numberOfLines={2} selectable>
+              {link}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+              <Button
+                title="Share"
+                icon="share-outline"
+                onPress={() =>
+                  void Share.share({ message: `Join “${title}” on SampConnect: ${link}` })
+                }
+              />
+              <Button
+                title="Copy"
+                icon="copy-outline"
+                kind="quiet"
+                onPress={() => void Clipboard.setStringAsync(link)}
+              />
+              <Button
+                title="Reset"
+                icon="refresh"
+                kind="quiet"
+                busy={busy}
+                onPress={() => onCreate(true)}
+              />
+              <Button
+                title="Turn off"
+                icon="close-circle-outline"
+                kind="quiet"
+                onPress={onRevoke}
+              />
+            </View>
+          </>
+        ) : (
+          <Button
+            title="Create invite link"
+            icon="link-outline"
+            busy={busy}
+            onPress={() => onCreate(false)}
+          />
+        )}
+        <Text variant="meta" tone="muted">
+          Anyone in your workspace with the link can see the group and join it.
+        </Text>
+      </Glass>
+    </View>
+  );
+}

@@ -21,6 +21,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/devices' },
   { prefix: '/v1/conversations' },
   { prefix: '/v1/messages' },
+  // Group invite links work in both accounts (docs/groups.md).
+  { prefix: '/v1/group-invites' },
   // The edit/delete time limits that apply to messages (read-only; admins set them at work).
   { prefix: '/v1/message-editing', methods: ['GET'] },
   { prefix: '/v1/sync' },

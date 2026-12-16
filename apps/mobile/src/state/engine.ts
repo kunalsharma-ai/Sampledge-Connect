@@ -10,6 +10,11 @@ import type {
   GameStanding,
   RoomView,
   Stroke,
+  GroupInvitePreview,
+  GroupSettings,
+  MessageSeenBy,
+  SetGroupIconRequest,
+  Conversation,
 } from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
@@ -3483,6 +3488,76 @@ export class ConnectEngine {
         await this.api.setConversationBackground(conversationId, body),
       ]);
     });
+  }
+
+  // ---------------------------------------------------------------- group chats (docs/groups.md)
+
+  private groupCall(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) {
+    return this.serverAction(async () => {
+      const c = await this.api.groups<Conversation>(method, path, body);
+      if (c && typeof c === 'object' && 'conversationId' in c)
+        await this.store.upsertConversations([c]);
+      return c;
+    });
+  }
+
+  /** A photo/picture (data URL) or an emoji on a colour as the group icon; null removes it. */
+  setGroupIcon(conversationId: string, icon: SetGroupIconRequest | null): Promise<Conversation> {
+    const path = `/v1/conversations/${encodeURIComponent(conversationId)}/icon`;
+    return icon ? this.groupCall('PUT', path, icon) : this.groupCall('DELETE', path);
+  }
+
+  /** Who may edit info, add people and send messages (group admins). */
+  setGroupSettings(conversationId: string, settings: Partial<GroupSettings>) {
+    return this.groupCall(
+      'PUT',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/group-settings`,
+      settings,
+    );
+  }
+
+  /** Make someone a group admin, or dismiss them. */
+  setGroupAdmin(conversationId: string, userId: string, admin: boolean) {
+    return this.groupCall(
+      'PUT',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/members/${encodeURIComponent(userId)}/role`,
+      { role: admin ? 'moderator' : 'member' },
+    );
+  }
+
+  /** Create (or with `reset`, replace) the invite link. */
+  createGroupInvite(conversationId: string, reset = false) {
+    return this.groupCall(
+      'POST',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/invite`,
+      {
+        reset,
+      },
+    );
+  }
+
+  revokeGroupInvite(conversationId: string) {
+    return this.groupCall(
+      'DELETE',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/invite`,
+    );
+  }
+
+  previewGroupInvite(code: string): Promise<GroupInvitePreview> {
+    return this.serverAction(() =>
+      this.api.groups<GroupInvitePreview>('GET', `/v1/group-invites/${encodeURIComponent(code)}`),
+    );
+  }
+
+  joinGroupInvite(code: string) {
+    return this.groupCall('POST', `/v1/group-invites/${encodeURIComponent(code)}/join`);
+  }
+
+  /** Message info: who has seen your message and when. */
+  messageSeenBy(messageId: string): Promise<MessageSeenBy> {
+    return this.serverAction(() =>
+      this.api.groups<MessageSeenBy>('GET', `/v1/messages/${encodeURIComponent(messageId)}/seen`),
+    );
   }
 
   /** Announcement channel on or off (channel owners and moderators). */

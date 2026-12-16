@@ -15,7 +15,6 @@ import {
   Hash,
   MessageCircle,
   MessagesSquare,
-  Lock,
   MoreHorizontal,
   Pin,
   PinOff,
@@ -23,7 +22,6 @@ import {
   Search,
   Settings2,
   Star,
-  Users,
   X,
   RotateCcw,
   Trash2,
@@ -56,6 +54,7 @@ import { openLifecycle } from '@/lib/message-lifecycle';
 import { avatarOf, conversationTitle, relativeShort } from './helpers';
 import { FeatureHelp } from '../feature-help';
 import { ArchiveSettingsDialog, PersonalSpaceIcon } from './chat-spaces';
+import { GroupIconView } from './groups/group-icon';
 
 type View = 'main' | 'archived';
 
@@ -215,25 +214,21 @@ export function ConversationList({
   // Pinned chats on top under their own heading, then every chat by its latest message.
   const pinnedItems = view === 'main' ? list.filter((i) => !!i.c.myPinnedAt) : [];
   const restItems = view === 'main' ? list.filter((i) => !i.c.myPinnedAt) : list;
-  // Groups first (Kunal, Dec 2026): in the All view the groups people create sit right under the
-  // pinned chats, newest first; everything else follows by its latest message.
-  const groupsFirst = view === 'main' && chipOn === 'all' && !q;
-  const groupItems = groupsFirst ? restItems.filter((i) => i.c.kind === 'group') : [];
-  const otherItems = groupsFirst ? restItems.filter((i) => i.c.kind !== 'group') : restItems;
+  // Groups sort with every other chat by their latest message, like WhatsApp (Kunal, 16 Dec
+  // 2026: a group with new activity must never sit below older chats). Pinned stay on top.
+  const otherItems = restItems;
   const sections: { key: string; title: string | null; items: Item[] }[] =
     view === 'archived'
       ? [{ key: 'archived', title: 'Archived chats', items: list }]
       : [
           { key: 'pinned', title: 'Pinned', items: pinnedItems },
-          { key: 'groups', title: 'Groups', items: groupItems },
           {
             key: 'rest',
-            title:
-              pinnedItems.length || groupItems.length
-                ? 'All chats'
-                : chipOn === 'unread'
-                  ? `${counts.unread} unread chats · ${counts.unreadMessages} messages`
-                  : null,
+            title: pinnedItems.length
+              ? 'All chats'
+              : chipOn === 'unread'
+                ? `${counts.unread} unread chats · ${counts.unreadMessages} messages`
+                : null,
             items: otherItems,
           },
         ];
@@ -301,7 +296,7 @@ export function ConversationList({
     <aside
       aria-label="Conversations"
       data-app-sidebar
-      className="flex h-full w-full flex-col border-r border-border bg-surface/60 backdrop-blur-xl lg:w-[320px] lg:shrink-0"
+      className="flex h-full w-full flex-col border-r border-border bg-surface/60 backdrop-blur-xl"
     >
       <div className="flex h-[60px] items-center justify-between gap-2 px-4">
         {view === 'archived' ? (
@@ -786,12 +781,7 @@ function Row({
               <Avatar name={title} src={avatarOf(other, directory)} size="sm" userId={other} />
             </span>
           ) : (
-            <SectionIcon
-              section={c.kind === 'group' ? 'communities' : 'channels'}
-              icon={c.kind === 'channel_private' ? Lock : c.kind === 'group' ? Users : Hash}
-              size={32}
-              muted={!active}
-            />
+            <GroupIconView icon={c.icon} kind={c.kind} size={32} muted={!active} />
           )}
         </span>
         <span className="relative min-w-0 flex-1">

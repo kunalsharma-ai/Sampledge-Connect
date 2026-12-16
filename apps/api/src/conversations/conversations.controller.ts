@@ -19,6 +19,7 @@ import { MessagesService } from '../messages/messages.service.js';
 import { MessageLifecycleService } from '../messages/message-lifecycle.service.js';
 import { ChatSettingsService } from '../messages/chat-settings.service.js';
 import { ConversationsService } from './conversations.service.js';
+import { GroupsService } from './groups.service.js';
 
 @Controller('v1/conversations')
 @UseGuards(AuthGuard)
@@ -28,6 +29,7 @@ export class ConversationsController {
     private readonly messages: MessagesService,
     private readonly lifecycle: MessageLifecycleService,
     private readonly chatSettings: ChatSettingsService,
+    private readonly groups: GroupsService,
   ) {}
 
   /** Delete chat: clears its history and hides it, for the caller only. */
@@ -50,7 +52,47 @@ export class ConversationsController {
 
   @Post()
   create(@Ctx() ctx: TenantContext, @Body() body: unknown) {
-    return this.conversations.create(ctx, body);
+    return this.groups.create(ctx, body);
+  }
+
+  /** Group icon: a photo, picture or emoji (docs/groups.md). */
+  @Put(':id/icon')
+  setIcon(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.groups.setIcon(ctx, id, body ?? {});
+  }
+
+  @Delete(':id/icon')
+  clearIcon(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.groups.setIcon(ctx, id, null);
+  }
+
+  /** Who may edit info, add people and send messages (group admins). */
+  @Put(':id/group-settings')
+  setGroupSettings(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.groups.setSettings(ctx, id, body);
+  }
+
+  /** Make someone a group admin ({ role: 'moderator' }) or dismiss them ({ role: 'member' }). */
+  @Put(':id/members/:userId/role')
+  setRole(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+  ) {
+    return this.groups.setRole(ctx, id, userId, body);
+  }
+
+  /** Create the invite link ({ reset: true } makes a new one and stops the old one). */
+  @Post(':id/invite')
+  @HttpCode(200)
+  createInvite(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.groups.createInvite(ctx, id, body);
+  }
+
+  @Delete(':id/invite')
+  revokeInvite(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.groups.revokeInvite(ctx, id);
   }
 
   @Get(':id')
@@ -67,7 +109,7 @@ export class ConversationsController {
   @Post(':id/members')
   @HttpCode(200)
   addMembers(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
-    return this.conversations.addMembers(ctx, id, body);
+    return this.groups.addMembers(ctx, id, body);
   }
 
   @Delete(':id/members/:userId')
@@ -77,7 +119,7 @@ export class ConversationsController {
     @Param('id') id: string,
     @Param('userId') userId: string,
   ) {
-    return this.conversations.removeMember(ctx, id, userId);
+    return this.groups.removeMember(ctx, id, userId);
   }
 
   /** `{ archived }` archives or restores; `{ name, topic }` renames or changes the description. */
@@ -87,7 +129,7 @@ export class ConversationsController {
       const { archived } = parse(z.object({ archived: z.boolean() }), body);
       return this.conversations.archive(ctx, id, archived);
     }
-    return this.conversations.rename(ctx, id, body);
+    return this.groups.rename(ctx, id, body);
   }
 
   /** Announcement channels: only moderators post. */
@@ -153,13 +195,38 @@ export class ConversationsController {
   }
 }
 
+/** Group invite links: see the group, then join it (docs/groups.md). */
+@Controller('v1/group-invites')
+@UseGuards(AuthGuard)
+export class GroupInvitesController {
+  constructor(private readonly groups: GroupsService) {}
+
+  @Get(':code')
+  preview(@Ctx() ctx: TenantContext, @Param('code') code: string) {
+    return this.groups.previewInvite(ctx, code);
+  }
+
+  @Post(':code/join')
+  @HttpCode(200)
+  join(@Ctx() ctx: TenantContext, @Param('code') code: string) {
+    return this.groups.joinByInvite(ctx, code);
+  }
+}
+
 @Controller('v1/messages')
 @UseGuards(AuthGuard)
 export class MessagesController {
   constructor(
     private readonly messages: MessagesService,
     private readonly lifecycle: MessageLifecycleService,
+    private readonly groups: GroupsService,
   ) {}
+
+  /** Message info: who has seen your message, and when. */
+  @Get(':id/seen')
+  seen(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.groups.seenBy(ctx, id);
+  }
 
   /** Delete several (Select → Delete), for me or for everyone. */
   @Post('delete')

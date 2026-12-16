@@ -282,6 +282,33 @@ export interface LocalConversation {
   sharedTheme?: SharedChatTheme | null;
   /** Who created it ("groups you created" count). */
   createdBy?: string | null;
+  /** Groups and channels: icon, admins, owner, permissions, invite link (docs/groups.md). */
+  group?: LocalGroupInfo | null;
+}
+
+export type LocalGroupInfo = Pick<
+  Conversation,
+  'icon' | 'adminIds' | 'ownerId' | 'groupSettings' | 'invite'
+>;
+
+const groupInfoOf = (c: Conversation): string | null =>
+  c.kind === 'dm' || c.kind === 'personal'
+    ? null
+    : JSON.stringify({
+        icon: c.icon,
+        adminIds: c.adminIds,
+        ownerId: c.ownerId,
+        groupSettings: c.groupSettings,
+        invite: c.invite,
+      });
+
+function parseGroupInfo(raw: string | null | undefined): LocalGroupInfo | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as LocalGroupInfo;
+  } catch {
+    return null;
+  }
 }
 
 export interface OutboxItem {
@@ -1351,8 +1378,8 @@ export class LocalStore {
           ]);
         }
         await tx.run(
-          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only, my_archived_at, my_favourite_at, created_by, my_cleared_through, my_deleted_at, disappearing_seconds, shared_theme, my_pinned_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only, my_archived_at, my_favourite_at, created_by, my_cleared_through, my_deleted_at, disappearing_seconds, shared_theme, my_pinned_at, group_info)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(conversation_id) DO UPDATE SET
              kind = excluded.kind, name = excluded.name, topic = excluded.topic, member_ids = excluded.member_ids,
              archived_at = excluded.archived_at, my_role = excluded.my_role, notify_level = excluded.notify_level,
@@ -1362,6 +1389,7 @@ export class LocalStore {
              created_by = excluded.created_by, my_cleared_through = excluded.my_cleared_through,
              my_deleted_at = excluded.my_deleted_at, disappearing_seconds = excluded.disappearing_seconds,
              shared_theme = excluded.shared_theme, my_pinned_at = excluded.my_pinned_at,
+             group_info = excluded.group_info,
              last_change_seq = MAX(conversations.last_change_seq, excluded.last_change_seq),
              last_message_at = COALESCE(MAX(conversations.last_message_at, excluded.last_message_at), excluded.last_message_at, conversations.last_message_at)`,
           [
@@ -1387,6 +1415,7 @@ export class LocalStore {
             c.disappearingSeconds ?? null,
             c.sharedTheme ? JSON.stringify(c.sharedTheme) : null,
             c.myPinnedAt ?? null,
+            groupInfoOf(c),
           ],
         );
       }
@@ -1583,6 +1612,7 @@ export class LocalStore {
       my_deleted_at: string | null;
       disappearing_seconds: number | null;
       shared_theme: string | null;
+      group_info: string | null;
     }>(
       `SELECT c.*,
          CASE WHEN c.kind = 'channel_public' AND c.my_role IS NULL THEN 0 ELSE
@@ -1626,6 +1656,7 @@ export class LocalStore {
       myDeleted: !!r.my_deleted_at,
       disappearingSeconds: r.disappearing_seconds ?? null,
       sharedTheme: parseSharedTheme(r.shared_theme),
+      group: parseGroupInfo(r.group_info),
     }));
   }
 

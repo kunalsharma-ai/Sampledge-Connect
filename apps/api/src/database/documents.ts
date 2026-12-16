@@ -373,6 +373,12 @@ export interface ConversationDoc extends TenantOwned {
   } | null;
   /** Disappearing messages: new messages vanish this many seconds after sending (absent/null = off). */
   disappearingSeconds?: number | null;
+  /** Group icon (docs/groups.md). An image lives in user_avatars under `key`. */
+  icon?: { kind: 'emoji'; emoji: string; color: string } | { kind: 'image'; key: string } | null;
+  /** Groups: who may edit info and add people (sending lives in postingPolicy). */
+  groupSettings?: { editInfo?: 'everyone' | 'admins'; addMembers?: 'everyone' | 'admins' } | null;
+  /** Groups: the invite link's code (unique per tenant). */
+  invite?: { code: string; createdBy: string; createdAt: Date } | null;
 }
 
 export interface ConversationMemberDoc extends TenantOwned {
@@ -493,6 +499,18 @@ export interface ReceiptDoc extends TenantOwned {
   deliveredUpTo: number;
   readUpTo: number;
   updatedAt: Date;
+}
+
+/**
+ * When someone's receipt watermark moved forward (docs/groups.md → Seen by). The watermark alone
+ * says *whether* a message was read; these marks say *when*, for "Message info".
+ */
+export interface ReceiptMarkDoc extends TenantOwned {
+  conversationId: string;
+  userId: string;
+  kind: 'delivered' | 'read';
+  upTo: number;
+  at: Date;
 }
 
 export interface DeviceDoc extends TenantOwned {
@@ -1193,6 +1211,8 @@ export interface SearchHistoryDoc extends TenantOwned {
 /** A profile photo. `_id` is a random key, so its public URL can't be guessed. */
 export interface UserAvatarDoc extends TenantOwned {
   userId: string;
+  /** Set when this picture is a group's icon (userId is who uploaded it). */
+  conversationId?: string;
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
   data: Buffer;
   size: number;
@@ -1773,6 +1793,7 @@ export interface TenantCollections {
   conversation_members: ConversationMemberDoc;
   messages: MessageDoc;
   message_receipts: ReceiptDoc;
+  receipt_marks: ReceiptMarkDoc;
   devices: DeviceDoc;
   sync_checkpoints: SyncCheckpointDoc;
   audit_logs: AuditLogDoc;

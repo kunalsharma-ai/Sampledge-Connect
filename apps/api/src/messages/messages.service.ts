@@ -974,20 +974,44 @@ export class MessagesService {
     const upTo = Math.min(req.upToSequence, conversation.lastChangeSequence);
     const $max: Record<string, number> = { deliveredUpTo: upTo };
     if (req.kind === 'read') $max.readUpTo = upTo;
-    const doc = await t.message_receipts.findOneAndUpdate(
+    const now = new Date();
+    const before = await t.message_receipts.findOneAndUpdate(
       { conversationId: req.conversationId, userId: ctx.userId },
       {
         $max,
-        $set: { updatedAt: new Date() },
+        $set: { updatedAt: now },
         $setOnInsert: {
           conversationId: req.conversationId,
           userId: ctx.userId,
           ...(req.kind === 'read' ? {} : { readUpTo: 0 }),
         },
       } as never,
-      { upsert: true, returnDocument: 'after' },
+      { upsert: true, returnDocument: 'before' },
     );
-    const receipt = toReceipt(doc!);
+    const receipt = toReceipt({
+      conversationId: req.conversationId,
+      userId: ctx.userId,
+      deliveredUpTo: Math.max(before?.deliveredUpTo ?? 0, upTo),
+      readUpTo:
+        req.kind === 'read' ? Math.max(before?.readUpTo ?? 0, upTo) : (before?.readUpTo ?? 0),
+      updatedAt: now,
+    } as never);
+    // When each watermark moved, for "Seen by" times (docs/groups.md). Best effort.
+    const marks: { kind: 'delivered' | 'read'; upTo: number }[] = [];
+    if (upTo > (before?.deliveredUpTo ?? 0)) marks.push({ kind: 'delivered', upTo });
+    if (req.kind === 'read' && upTo > (before?.readUpTo ?? 0)) marks.push({ kind: 'read', upTo });
+    if (marks.length && conversation.kind !== 'personal')
+      await t.receipt_marks
+        .insertMany(
+          marks.map((k) => ({
+            conversationId: req.conversationId,
+            userId: ctx.userId,
+            kind: k.kind,
+            upTo: k.upTo,
+            at: now,
+          })),
+        )
+        .catch(() => undefined);
     const memberCount = await t.conversation_members.countDocuments({
       conversationId: req.conversationId,
     });

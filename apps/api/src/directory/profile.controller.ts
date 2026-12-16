@@ -32,7 +32,7 @@ import { NetworkService } from '../network/network.service.js';
 import { DiscoveryIndexer } from '../network/discovery-index.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
-function sniff(b: Buffer): UserAvatarDoc['mimeType'] | null {
+export function sniff(b: Buffer): UserAvatarDoc['mimeType'] | null {
   if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))
     return 'image/png';
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';

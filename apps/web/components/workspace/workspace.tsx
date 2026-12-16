@@ -16,6 +16,10 @@ import {
   Search,
   Palette,
   PanelRightClose,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Maximize2,
+  Minimize2,
   PanelRightOpen,
   RefreshCw,
   Plug,
@@ -88,6 +92,11 @@ import { editBlockedReason, gameOf } from '@sampledge/contracts';
 import { CommandPalette } from './command-palette';
 import { Composer } from './composer';
 import { ContextPanel } from './context-panel';
+import { GroupIconView } from './groups/group-icon';
+import { ResizeHandle, useStoredWidth } from './resize-handle';
+import { GroupInfoHost, openGroupInfo } from './groups/group-info';
+import { MessageInfoDialog } from './groups/message-info';
+import { JoinGroupHost } from './groups/join-group';
 import { ConversationList } from './conversation-list';
 import { SideSwitcher } from './side-switcher';
 import { getMenuSide, initMenuSide, setMenuSide, useMenuSide } from '@/lib/menu-side';
@@ -218,7 +227,11 @@ import { DownloadTray } from './download-tray';
 import { dropQueryKeys, readPlace, showPlace } from '@/lib/section-url';
 
 const LS_RAIL = 'sampledge.rail';
-const LS_PANEL = 'sampledge.panel';
+// v2: the Details panel starts hidden so the chat gets the room (Kunal, 16 Dec 2026).
+const LS_PANEL = 'sampledge.panel.v2';
+const LS_LIST_HIDDEN = 'sampledge.chatlist.hidden';
+const LIST_W = { initial: 320, min: 240, max: 560 };
+const PANEL_W = { initial: 320, min: 280, max: 520 };
 
 const sumUnread = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0);
 
@@ -442,7 +455,23 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const inSettings = navEntryOf(module, sideNav) === 'settings';
   const [activeId, setActiveId] = React.useState<string | null>(startPlace.chat);
   const [railExpanded, setRailExpanded] = useStoredBool(LS_RAIL, true);
-  const [panelOpen, setPanelOpen] = useStoredBool(LS_PANEL, true);
+  const [panelOpen, setPanelOpen] = useStoredBool(LS_PANEL, false);
+  // More room for the chat: resize or hide the chat list, resize the details panel, or go full
+  // screen (menu, list and details hidden). Remembered on this device.
+  const [listHidden, setListHidden] = useStoredBool(LS_LIST_HIDDEN, false);
+  const [listW, setListW] = useStoredWidth(
+    'sampledge.chatlist.w',
+    LIST_W.initial,
+    LIST_W.min,
+    LIST_W.max,
+  );
+  const [panelW, setPanelW] = useStoredWidth(
+    'sampledge.panel.w',
+    PANEL_W.initial,
+    PANEL_W.min,
+    PANEL_W.max,
+  );
+  const [chatFocus, setChatFocus] = React.useState(false);
   const [dialog, setDialog] = React.useState<null | 'new' | 'sync'>(null);
   const [palette, setPalette] = React.useState(false);
   const [searchSeed, setSearchSeed] = React.useState<{ q: string; nonce: number } | null>(null);
@@ -498,6 +527,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
   useTick(1000);
 
   const active = conversations?.find((c) => c.conversationId === activeId) ?? null;
+  const focusOn =
+    chatFocus && !!active && (module === 'messages' || module === 'channels') && view.visible;
+  React.useEffect(() => {
+    if (!focusOn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) setChatFocus(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [focusOn]);
   const rawMessages = useMessages(activeId);
   const pendingMessageActions = usePendingMessageActions(activeId);
   // This device's queued edits, deletes and pins show right away, also offline.
@@ -516,6 +555,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   }, [rawMessages, pendingMessageActions, me]);
   const [editing, setEditing] = React.useState<LocalMessage | null>(null);
   const [historyOf, setHistoryOf] = React.useState<string | null>(null);
+  const [infoOf, setInfoOf] = React.useState<LocalMessage | null>(null);
   const [editingConversation, setEditingConversation] = React.useState<Conversation | null>(null);
   const editRules = useMessageEditing();
   const [deleting, setDeleting] = React.useState<LocalMessage[] | null>(null);
@@ -1299,6 +1339,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
         active?.kind === 'personal' && m.messageId && !m.deletedAt
           ? () => setLabelling(m)
           : undefined,
+      onInfo:
+        own && m.messageId && m.messageType !== 'system' && active?.kind !== 'personal'
+          ? () => setInfoOf(m)
+          : undefined,
     };
   };
   const forwardMessage = async (targets: string[], comment: string) => {
@@ -1356,71 +1400,77 @@ function WorkspaceInner({ network }: { network: boolean }) {
         <AiContext.Provider value={ai}>
           <AiTaskContext.Provider value={aiTasks}>
             <div className="flex h-dvh overflow-hidden">
-              <NavRail
-                active={navEntryOf(module, sideNav)}
-                onSelect={selectModule}
-                expanded={railExpanded}
-                onToggle={() => setRailExpanded(!railExpanded)}
-                tenantName={
-                  view.dual ? (primary?.tenant.name ?? session!.tenant.name) : session!.tenant.name
-                }
-                userName={directory.get(me)?.displayName ?? session!.user.displayName}
-                userAvatar={avatarOf(me, directory)}
-                isAdmin={isAdmin}
-                unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
-                notificationCount={
-                  notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
-                }
-                onSignOut={() => void signOut()}
-                modules={sideMenu}
-                spaceSwitcher={sideSwitcher(railExpanded)}
-                space={view.dual || !network ? 'work' : 'network'}
-                networkBadge={requestCount}
-                missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
-                inCall={callLive}
-              />
+              {focusOn ? null : (
+                <NavRail
+                  active={navEntryOf(module, sideNav)}
+                  onSelect={selectModule}
+                  expanded={railExpanded}
+                  onToggle={() => setRailExpanded(!railExpanded)}
+                  tenantName={
+                    view.dual
+                      ? (primary?.tenant.name ?? session!.tenant.name)
+                      : session!.tenant.name
+                  }
+                  userName={directory.get(me)?.displayName ?? session!.user.displayName}
+                  userAvatar={avatarOf(me, directory)}
+                  isAdmin={isAdmin}
+                  unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
+                  notificationCount={
+                    notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
+                  }
+                  onSignOut={() => void signOut()}
+                  modules={sideMenu}
+                  spaceSwitcher={sideSwitcher(railExpanded)}
+                  space={view.dual || !network ? 'work' : 'network'}
+                  networkBadge={requestCount}
+                  missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
+                  inCall={callLive}
+                />
+              )}
               {network ? <NetworkRequestCount onCount={setRequestCount} /> : null}
               {network ? <InsightsBeacon /> : null}
 
               <SectionFrame section={module} className="flex min-w-0 flex-1 flex-col">
-                <TopBar
-                  section={
-                    sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ??
-                    mod?.label ??
-                    'Home'
-                  }
-                  onSearch={() => setPalette(true)}
-                  notifications={notifications}
-                  conversations={conversations ?? []}
-                  me={me}
-                  directory={directory}
-                  onOpenNotification={(n) => {
-                    if (!n.readAt)
-                      void notifications.markRead({ notificationIds: [n.notificationId] });
-                    if (!n.conversationId) return openNetworkNotification(n);
-                    setModule('messages');
-                    setActiveId(n.conversationId);
-                    setTimeout(() => setHighlightId(n.messageId), 300);
-                  }}
-                  onOpenOtherNotification={(n) =>
-                    openTarget({
-                      space: there,
-                      type: n.conversationId ? 'message' : 'network',
-                      kind: n.kind,
-                      notificationId: n.notificationId,
-                      conversationId: n.conversationId ?? undefined,
-                      messageId: n.messageId,
-                      actorId: n.actorId,
-                      postId: n.postId ?? undefined,
-                      statusId: n.statusId ?? undefined,
-                    })
-                  }
-                  onSeeAllNotifications={() => setModule('notifications')}
-                  sectionId={navEntryOf(module, sideNav)}
-                  sectionIcon={
-                    sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.icon ?? mod?.icon
-                  }
-                />
+                {focusOn ? null : (
+                  <TopBar
+                    section={
+                      sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ??
+                      mod?.label ??
+                      'Home'
+                    }
+                    onSearch={() => setPalette(true)}
+                    notifications={notifications}
+                    conversations={conversations ?? []}
+                    me={me}
+                    directory={directory}
+                    onOpenNotification={(n) => {
+                      if (!n.readAt)
+                        void notifications.markRead({ notificationIds: [n.notificationId] });
+                      if (!n.conversationId) return openNetworkNotification(n);
+                      setModule('messages');
+                      setActiveId(n.conversationId);
+                      setTimeout(() => setHighlightId(n.messageId), 300);
+                    }}
+                    onOpenOtherNotification={(n) =>
+                      openTarget({
+                        space: there,
+                        type: n.conversationId ? 'message' : 'network',
+                        kind: n.kind,
+                        notificationId: n.notificationId,
+                        conversationId: n.conversationId ?? undefined,
+                        messageId: n.messageId,
+                        actorId: n.actorId,
+                        postId: n.postId ?? undefined,
+                        statusId: n.statusId ?? undefined,
+                      })
+                    }
+                    onSeeAllNotifications={() => setModule('notifications')}
+                    sectionId={navEntryOf(module, sideNav)}
+                    sectionIcon={
+                      sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.icon ?? mod?.icon
+                    }
+                  />
+                )}
                 {sectionTabs.length && !inSettings ? (
                   <SectionTabs tabs={sectionTabs} active={module} onSelect={setModule} />
                 ) : null}
@@ -1810,10 +1860,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       >
                         <div
                           className={cn(
-                            'h-full min-w-0 pb-16 md:pb-0 lg:block',
-                            active ? 'hidden' : 'block w-full lg:w-auto',
+                            'relative h-full min-w-0 pb-16 md:pb-0 lg:block lg:w-[var(--sc-list-w)] lg:shrink-0',
+                            active ? 'hidden' : 'block w-full',
+                            active && (listHidden || focusOn) && 'lg:hidden',
                           )}
+                          style={{ ['--sc-list-w' as string]: `${listW}px` }}
                         >
+                          <ResizeHandle
+                            label="Resize chat list"
+                            edge="right"
+                            width={listW}
+                            min={LIST_W.min}
+                            onWidth={setListW}
+                            onReset={() => setListW(LIST_W.initial)}
+                            onCollapse={active ? () => setListHidden(true) : undefined}
+                          />
                           <ConversationList
                             conversations={conversations}
                             activeId={activeId}
@@ -1861,38 +1922,51 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     />
                                   </ProfileButton>
                                 ) : (
-                                  <span className="flex size-8 items-center justify-center rounded-md bg-accent-soft text-accent">
-                                    {active.kind === 'channel_private' ? (
-                                      <Lock className="size-3.5" />
-                                    ) : active.kind === 'group' ? (
-                                      <Users className="size-3.5" />
-                                    ) : (
-                                      <Hash className="size-3.5" />
-                                    )}
-                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => openGroupInfo(active.conversationId)}
+                                    aria-label={`${conversationTitle(active, me, directory)}, group info`}
+                                    data-testid="chat-header-group-icon"
+                                    className="rounded-full transition hover:scale-105 hover:ring-2 hover:ring-accent/60"
+                                  >
+                                    <GroupIconView
+                                      icon={active.icon}
+                                      kind={active.kind}
+                                      size={34}
+                                    />
+                                  </button>
                                 )}
                                 <div
                                   className={cn(
                                     // Room for the name: the icons sit close together instead.
                                     'ml-2 mr-1 min-w-[10rem] flex-1',
-                                    dmOther &&
+                                    active.kind !== 'personal' &&
                                       'cursor-pointer rounded-md transition hover:opacity-85',
                                   )}
-                                  role={dmOther ? 'button' : undefined}
-                                  tabIndex={dmOther ? 0 : undefined}
+                                  role={active.kind !== 'personal' ? 'button' : undefined}
+                                  tabIndex={active.kind !== 'personal' ? 0 : undefined}
                                   aria-label={
                                     dmOther
                                       ? `${nameOf(dmOther, directory)}, open profile`
-                                      : undefined
+                                      : active.kind !== 'personal'
+                                        ? `${conversationTitle(active, me, directory)}, open group info`
+                                        : undefined
                                   }
                                   data-testid="chat-header-person"
-                                  onClick={dmOther ? () => previewFromHeader(dmOther) : undefined}
-                                  onKeyDown={
+                                  onClick={
                                     dmOther
+                                      ? () => previewFromHeader(dmOther)
+                                      : active.kind !== 'personal'
+                                        ? () => openGroupInfo(active.conversationId)
+                                        : undefined
+                                  }
+                                  onKeyDown={
+                                    active.kind !== 'personal'
                                       ? (e) => {
                                           if (e.key === 'Enter' || e.key === ' ') {
                                             e.preventDefault();
-                                            previewFromHeader(dmOther);
+                                            if (dmOther) previewFromHeader(dmOther);
+                                            else openGroupInfo(active.conversationId);
                                           }
                                         }
                                       : undefined
@@ -1917,6 +1991,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                             userId={active.memberIds.find((id) => id !== me)}
                                             directory={directory}
                                           />
+                                        ) : active.kind === 'group' ? (
+                                          // WhatsApp-style: who is in it (tap for group info).
+                                          [
+                                            'You',
+                                            ...active.memberIds
+                                              .filter((id) => id !== me)
+                                              .map((id) => nameOf(id, directory)),
+                                          ].join(', ')
                                         ) : (
                                           (active.topic ?? `${active.memberIds.length} members`)
                                         )}
@@ -2035,13 +2117,58 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   offline={offline}
                                 />
                                 <Tooltip
+                                  content={listHidden ? 'Show chat list' : 'Hide chat list'}
+                                  side="bottom"
+                                >
+                                  <button
+                                    onClick={() => setListHidden(!listHidden)}
+                                    aria-label={listHidden ? 'Show chat list' : 'Hide chat list'}
+                                    aria-pressed={!listHidden}
+                                    data-testid="toggle-chat-list"
+                                    className={cn(
+                                      'hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
+                                      !focusOn && 'lg:block',
+                                    )}
+                                  >
+                                    {listHidden ? (
+                                      <PanelLeftOpen className="size-4" />
+                                    ) : (
+                                      <PanelLeftClose className="size-4" />
+                                    )}
+                                  </button>
+                                </Tooltip>
+                                <Tooltip
+                                  content={focusOn ? 'Exit full screen (Esc)' : 'Full screen chat'}
+                                  side="bottom"
+                                >
+                                  <button
+                                    onClick={() => setChatFocus(!focusOn)}
+                                    aria-label={
+                                      focusOn ? 'Exit full screen chat' : 'Full screen chat'
+                                    }
+                                    aria-pressed={focusOn}
+                                    data-testid="chat-focus"
+                                    className="hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text md:block"
+                                  >
+                                    {focusOn ? (
+                                      <Minimize2 className="size-4" />
+                                    ) : (
+                                      <Maximize2 className="size-4" />
+                                    )}
+                                  </button>
+                                </Tooltip>
+                                <Tooltip
                                   content={panelOpen ? 'Hide details' : 'Show details'}
                                   side="bottom"
                                 >
                                   <button
                                     onClick={() => setPanelOpen(!panelOpen)}
                                     aria-label={panelOpen ? 'Hide details' : 'Show details'}
-                                    className="hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text min-[1400px]:block"
+                                    data-testid="toggle-details"
+                                    className={cn(
+                                      'hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
+                                      !focusOn && 'min-[1400px]:block',
+                                    )}
                                   >
                                     {panelOpen ? (
                                       <PanelRightClose className="size-4" />
@@ -2181,7 +2308,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 placeholder={
                                   active.kind === 'personal'
                                     ? 'Write a note, paste a link or drop a file for yourself'
-                                    : `Message ${active.kind === 'dm' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`
+                                    : `Message ${active.kind === 'dm' || active.kind === 'group' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`
                                 }
                                 disabled={readOnly}
                                 disabledReason={
@@ -2332,9 +2459,23 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         <AnimatePresence>
                           {active &&
                           panelOpen &&
+                          !focusOn &&
                           !threadRoot &&
                           !(active.kind === 'personal' && savedPanel) ? (
-                            <div key="panel" className="hidden min-[1400px]:block">
+                            <div
+                              key="panel"
+                              className="relative hidden min-[1400px]:block min-[1400px]:w-[var(--sc-panel-w)] min-[1400px]:shrink-0"
+                              style={{ ['--sc-panel-w' as string]: `${panelW}px` }}
+                            >
+                              <ResizeHandle
+                                label="Resize details"
+                                edge="left"
+                                width={panelW}
+                                min={PANEL_W.min}
+                                onWidth={setPanelW}
+                                onReset={() => setPanelW(PANEL_W.initial)}
+                                onCollapse={() => setPanelOpen(false)}
+                              />
                               <ContextPanel
                                 conversation={active}
                                 me={me}
@@ -2535,6 +2676,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 conversation={editingConversation}
                 onOpenChange={(o) => !o && setEditingConversation(null)}
               />
+              <MessageInfoDialog
+                message={infoOf}
+                directory={directory}
+                onClose={() => setInfoOf(null)}
+              />
+              <GroupInfoHost
+                conversations={conversations ?? []}
+                me={me}
+                directory={directory}
+                onOpenChat={(u) => void messagePerson(u)}
+                onLeft={(id) => activeId === id && setActiveId(null)}
+              />
+              {view.visible ? <JoinGroupHost onJoined={(id) => openConversation(id)} /> : null}
               <EditHistoryDialog
                 messageId={historyOf}
                 load={editRules.history}

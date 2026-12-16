@@ -21,6 +21,7 @@ import { Avatar, MessageStatusIcon, Skeleton, StateView, cn } from '@sampledge/u
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
 import { DisappearingNotice, ExpiresMark } from './message-lifecycle';
+import { GroupNotice } from './groups/group-notice';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { LinkPreviewCard } from './link-preview';
 import { GreetingCardView } from './greetings';
@@ -278,6 +279,8 @@ export function Timeline({
                     directory={directory}
                     dm={conversation.kind === 'dm'}
                   />
+                ) : m.messageType === 'system' && m.metadata?.group && !m.deletedAt ? (
+                  <GroupNotice message={m} me={me} directory={directory} />
                 ) : m.messageType === 'system' && m.metadata?.call && !m.deletedAt ? (
                   <CallCard message={m} me={me} directory={directory} offline={offline} />
                 ) : (
