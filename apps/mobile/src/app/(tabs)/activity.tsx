@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useMemo } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
@@ -19,6 +19,50 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
 import { withSection } from '../../ui/section';
+import { OriginPill } from '../../components/ConversationRow';
+import { openInAccount } from '../../lib/accountSwitch';
+import { markOtherRead, originOf, useOtherAccount } from '../../state/useOtherAccount';
+
+/** Where a notification opens (same rules in both accounts). */
+function hrefOf(n: LocalNotification, selfId: string): Href {
+  if (n.postId)
+    return n.kind === 'post_failed'
+      ? '/content'
+      : { pathname: '/posts/[id]', params: { id: n.postId } };
+  if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
+    return {
+      pathname: '/network/status/[userId]',
+      params: { userId: n.kind === 'status' ? n.actorId : 'me' },
+    };
+  if (n.kind === 'achievement') return { pathname: '/celebrations', params: { tab: 'achievements' } };
+  if (n.kind.startsWith('birthday'))
+    return {
+      pathname: '/birthday/[id]',
+      params: { id: n.kind === 'birthday_wish' ? selfId : n.actorId },
+    };
+  if (n.kind === 'prospect_reminder') return '/network/to-invite';
+  if (n.kind === 'invite_joined') return '/network/invite';
+  if (!n.conversationId)
+    return {
+      pathname: '/(tabs)/people',
+      params: {
+        tab:
+          n.kind === 'request' || n.kind === 'follow_request'
+            ? 'requests'
+            : n.kind === 'follow' || n.kind === 'follow_accepted'
+              ? 'followers'
+              : 'connections',
+      },
+    };
+  return { pathname: '/conversation/[id]', params: { id: n.conversationId } };
+}
+
+/** One notification list for both accounts (docs/unified-app.md). */
+interface NoteRow {
+  n: LocalNotification;
+  own: boolean;
+  origin: 'internal' | 'external';
+}
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -92,9 +136,25 @@ function Activity() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
-  const { engineState, sessionState } = useApp();
+  const { engineState, sessionState, sessions, space: appSpace } = useApp();
   const nameOf = usePeople();
-  const { items, unread, loading } = useNotifications();
+  const { items: ownItems, unread: ownUnread, loading } = useNotifications();
+  const { other, colleagues } = useOtherAccount(sessions, appSpace);
+  const items = useMemo<NoteRow[]>(() => {
+    const own = ownItems.map((n) => ({
+      n,
+      own: true,
+      origin: originOf(appSpace, [n.actorId], selfId, colleagues),
+    }));
+    const theirs = (other?.notifications ?? []).map((n) => ({
+      n,
+      own: false,
+      origin: originOf(other!.space, [n.actorId], other!.me, colleagues),
+    }));
+    return [...own, ...theirs].sort((a, b) => b.n.createdAt.localeCompare(a.n.createdAt));
+  }, [ownItems, other, appSpace, selfId, colleagues]);
+  const unread = ownUnread + (other?.notifications.filter((n) => !n.readAt).length ?? 0);
+  const dual = !!other;
   const { conversations } = useConversations();
   const titles = useMemo(
     () =>
@@ -104,7 +164,12 @@ function Activity() {
   const offline = engineState?.connectivity === 'offline';
   const feedError = sessionState === 'active' && !offline ? engineState?.notificationsError : null;
 
-  const open = (n: LocalNotification) => {
+  const open = (row: NoteRow) => {
+    const n = row.n;
+    if (!row.own && other) {
+      if (!n.readAt) void markOtherRead(sessions, [n.notificationId]);
+      return void openInAccount(sessions, other.space, hrefOf(n, other.me));
+    }
     if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
     // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
     if (n.postId)
@@ -152,7 +217,10 @@ function Activity() {
         </View>
         {unread > 0 ? (
           <Pressable
-            onPress={() => void engine.markNotificationsRead({ all: true })}
+            onPress={() => {
+              void engine.markNotificationsRead({ all: true });
+              if (other) void markOtherRead(sessions, 'all');
+            }}
             accessibilityRole="button"
             hitSlop={8}
             style={({ pressed }) => [
@@ -183,13 +251,14 @@ function Activity() {
       ) : null}
       <FlatList
         data={items}
-        keyExtractor={(n) => n.notificationId}
+        keyExtractor={(r) => `${r.own ? 'own' : 'other'}:${r.n.notificationId}`}
         contentContainerStyle={{ padding: space.lg, gap: space.sm, flexGrow: 1, paddingBottom: 96 }}
-        renderItem={({ item }) => {
+        renderItem={({ item: row }) => {
+          const item = row.n;
           const isUnread = !item.readAt;
           return (
             <Pressable
-              onPress={() => open(item)}
+              onPress={() => open(row)}
               accessibilityRole="button"
               accessibilityLabel={`${actorName(item)} ${VERB[item.kind] ?? 'notified you'}${isUnread ? ', unread' : ''}`}
             >
@@ -227,11 +296,12 @@ function Activity() {
                     <Text variant="meta" tone="subtle">
                       {when(item.createdAt)}
                     </Text>
+                    {dual ? <OriginPill origin={row.origin} /> : null}
                     {isUnread ? <View style={[styles.dot, { backgroundColor: c.accent }]} /> : null}
                   </View>
                   {item.conversationId ? (
                     <Text variant="meta" tone="subtle" numberOfLines={1}>
-                      in {titles.get(item.conversationId) ?? 'a conversation'}
+                      in {(row.own && titles.get(item.conversationId)) || 'a conversation'}
                     </Text>
                   ) : null}
                   {item.preview ? (

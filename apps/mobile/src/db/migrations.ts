@@ -290,6 +290,13 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
   async (tx) => {
     await tx.exec(`ALTER TABLE conversations ADD COLUMN shared_theme TEXT;`);
   },
+  // v21: pinned chats on top of your list, private to you (docs/unified-app.md).
+  async (tx) => {
+    await tx.exec(`
+      ALTER TABLE conversations ADD COLUMN my_pinned_at TEXT;
+      ALTER TABLE conversations ADD COLUMN pending_pin INTEGER;
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

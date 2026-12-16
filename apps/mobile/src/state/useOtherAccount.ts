@@ -1,0 +1,178 @@
+import Constants from 'expo-constants';
+import { useEffect, useState } from 'react';
+import { AppState, Platform } from 'react-native';
+import type { Conversation, Notification, NotificationPage } from '@sampledge/contracts';
+import type { SessionManager, Space } from '../auth/session';
+import { devicePlatform } from './AppProvider';
+
+/**
+ * One app, both accounts on the phone (docs/unified-app.md). The phone shows one account's
+ * local database at a time; the other one (your organization, or SampConnect Network) is read
+ * here from the server with its own session, so Connect, Notifications and Calls list both.
+ * Opening one of its chats brings that account on screen (no Work/Network switch to press).
+ */
+export interface OtherAccount {
+  space: Space;
+  /** Your user id in that account. */
+  me: string;
+  conversations: Conversation[];
+  people: Map<string, { name: string; avatarUrl: string | null }>;
+  notifications: Notification[];
+  unreadNotifications: number;
+}
+
+interface Snapshot {
+  other: OtherAccount | null;
+  /** Network people from your own organization: network user id → work user id. */
+  colleagues: Map<string, string>;
+}
+
+let snapshot: Snapshot = { other: null, colleagues: new Map() };
+const listeners = new Set<(s: Snapshot) => void>();
+let timer: ReturnType<typeof setInterval> | null = null;
+let running: Promise<void> | null = null;
+let linkChecked = false;
+let users = 0;
+
+function publish(next: Snapshot) {
+  snapshot = next;
+  for (const l of listeners) l(snapshot);
+}
+
+async function get<T>(base: string, path: string, token: string): Promise<T> {
+  const r = await fetch(`${base.replace(/\/+$/, '')}${path}`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) throw new Error(`${path} ${r.status}`);
+  return (await r.json()) as T;
+}
+
+/** Re-reads the other account (and quietly loads a network identity you already have). */
+export function refreshOtherAccount(sessions: SessionManager): Promise<void> {
+  if (running) return running;
+  running = (async () => {
+    const base = sessions.serverUrl;
+    if (!base) return publish({ other: null, colleagues: new Map() });
+    // Already in SampConnect Network (joined on any device): load it here too.
+    if (!sessions.otherSpace && !sessions.isPersonal && !linkChecked) {
+      linkChecked = true;
+      try {
+        const t = await sessions.primaryToken();
+        const st = t ? await get<{ linked: boolean }>(base, '/v1/network/link', t) : null;
+        if (st?.linked)
+          await sessions.loadLinkedNetwork(
+            { name: Constants.deviceName ?? `${Platform.OS} device`, platform: devicePlatform },
+            true,
+          );
+      } catch {
+        linkChecked = false; // offline: try again next time
+      }
+    }
+    const space = sessions.otherSpace;
+    const token = space ? await sessions.otherToken() : undefined;
+    if (!space || !token) return publish({ other: null, colleagues: snapshot.colleagues });
+    try {
+      const [me, conversations, dir, page] = await Promise.all([
+        get<{ user: { userId: string } }>(base, '/v1/me', token),
+        get<Conversation[]>(base, '/v1/conversations', token),
+        get<{ userId: string; displayName?: string; avatarUrl?: string | null }[]>(
+          base,
+          '/v1/users',
+          token,
+        ).catch(() => []),
+        get<NotificationPage>(base, '/v1/notifications?limit=30', token).catch(() => null),
+      ]);
+      let colleagues = snapshot.colleagues;
+      const net = await sessions.networkToken();
+      if (net)
+        colleagues = await get<{ colleagues: { userId: string; workUserId: string }[] }>(
+          base,
+          '/v1/network/colleagues',
+          net,
+        )
+          .then((r) => new Map(r.colleagues.map((c) => [c.userId, c.workUserId])))
+          .catch(() => colleagues);
+      publish({
+        colleagues,
+        other: {
+          space,
+          me: me.user.userId,
+          conversations: conversations.filter((c) => !c.myDeletedAt),
+          people: new Map(
+            dir.map((u) => [
+              u.userId,
+              { name: u.displayName ?? 'Someone', avatarUrl: u.avatarUrl ?? null },
+            ]),
+          ),
+          notifications: page?.items ?? [],
+          unreadNotifications: page?.unreadCount ?? 0,
+        },
+      });
+    } catch {
+      /* offline: keep the last copy */
+    }
+  })().finally(() => {
+    running = null;
+  });
+  return running;
+}
+
+/** The other account's chats and notifications, refreshed every 30 s and on return to the app. */
+export function useOtherAccount(sessions: SessionManager, space: Space): Snapshot {
+  const [s, setS] = useState(snapshot);
+  useEffect(() => {
+    listeners.add(setS);
+    users++;
+    void refreshOtherAccount(sessions);
+    if (!timer) timer = setInterval(() => void refreshOtherAccount(sessions), 30_000);
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') void refreshOtherAccount(sessions);
+    });
+    const off = sessions.events.on('space', () => void refreshOtherAccount(sessions));
+    return () => {
+      listeners.delete(setS);
+      sub.remove();
+      off();
+      if (--users === 0 && timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+  }, [sessions, space]);
+  return s;
+}
+
+/** Internal (your organization) or External (outside it), for labels and filters. */
+export function originOf(
+  space: Space,
+  memberIds: readonly string[],
+  me: string,
+  colleagues: Map<string, string>,
+): 'internal' | 'external' {
+  if (space === 'work') return 'internal';
+  const others = memberIds.filter((id) => id !== me);
+  return others.length > 0 && others.every((id) => colleagues.has(id)) ? 'internal' : 'external';
+}
+
+/** Marks notifications of your other account read on the server (they show in one list). */
+export async function markOtherRead(sessions: SessionManager, ids: string[] | 'all') {
+  const token = await sessions.otherToken();
+  const base = sessions.serverUrl;
+  if (!token || !base || !snapshot.other) return;
+  const now = new Date().toISOString();
+  publish({
+    ...snapshot,
+    other: {
+      ...snapshot.other,
+      notifications: snapshot.other.notifications.map((n) =>
+        ids === 'all' || ids.includes(n.notificationId) ? { ...n, readAt: n.readAt ?? now } : n,
+      ),
+      unreadNotifications: ids === 'all' ? 0 : snapshot.other.unreadNotifications,
+    },
+  });
+  await fetch(`${base.replace(/\/+$/, '')}/v1/notifications/read`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(ids === 'all' ? { all: true } : { notificationIds: ids }),
+  }).catch(() => undefined);
+}

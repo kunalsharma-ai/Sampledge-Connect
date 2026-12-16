@@ -1,11 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
-  CHAT_FILTER_LABEL,
-  CHAT_FILTERS,
-  chatFilterCounts,
-  inChatFilter,
+  compareInbox,
+  INBOX_FILTER_LABEL,
+  INBOX_FILTERS,
+  inInboxFilter,
+  MAX_PINNED_CHATS,
   searchTerms,
-  type ChatFilter,
+  type Conversation,
+  type InboxFilter,
+  type InboxOrigin,
 } from '@sampledge/contracts';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -42,17 +45,67 @@ import { FeatureHelp } from '../../components/FeatureHelp';
 import { confirmThen } from '../../lib/confirm';
 import { AppHeader, HeaderButton } from '../../ui/AppHeader';
 import { ConnectShortcuts } from '../../ui/ConnectShortcuts';
+import { originOf, useOtherAccount } from '../../state/useOtherAccount';
+import { openInAccount } from '../../lib/accountSwitch';
 
 /** The shared filter rules read server-style dates; the phone keeps flags. */
 const asShared = (c: LocalConversation) => ({
   ...c,
   myArchivedAt: c.myArchived ? 'yes' : null,
   myFavouriteAt: c.myFavourite ? 'yes' : null,
+  myPinnedAt: c.myPinned ? (c.myPinnedAt ?? 'yes') : null,
+  myNotifyLevel: c.notifyLevel,
+  createdAt: c.lastMessageAt ?? '',
   createdBy: c.createdBy ?? '',
 });
 
+/** A chat of your other account (read from the server), drawn with the same row. */
+function fromOther(x: Conversation, label: string): LocalConversation {
+  return {
+    conversationId: x.conversationId,
+    kind: x.kind,
+    name: x.name,
+    topic: x.topic,
+    memberIds: x.memberIds,
+    archivedAt: x.archivedAt,
+    myRole: x.myRole,
+    lastChangeSeq: x.lastChangeSequence,
+    cursor: 0,
+    lastMessageAt: x.lastMessageAt ?? x.createdAt,
+    lastPreview: label,
+    unread: 0,
+    pending: 0,
+    notifyLevel: x.myNotifyLevel ?? 'all',
+    notifyLevelPending: false,
+    postingPolicy: x.postingPolicy ?? 'everyone',
+    allowForwarding: x.allowForwarding !== false,
+    background: null,
+    myReadOnly: !!x.myReadOnly,
+    myArchived: !!x.myArchivedAt,
+    myFavourite: !!x.myFavouriteAt,
+    myPinned: !!x.myPinnedAt,
+    myPinnedAt: x.myPinnedAt ?? null,
+    createdBy: x.createdBy,
+  };
+}
+
+/** One row of the one inbox: a chat from this account or from your other one. */
+interface Row {
+  c: LocalConversation;
+  own: boolean;
+  origin: InboxOrigin;
+}
+
 type MenuKey =
-  'archive' | 'unarchive' | 'favourite' | 'unfavourite' | 'select' | 'open' | 'deleteChat';
+  | 'archive'
+  | 'unarchive'
+  | 'favourite'
+  | 'unfavourite'
+  | 'pin'
+  | 'unpin'
+  | 'select'
+  | 'open'
+  | 'deleteChat';
 
 function PersonAvatar({
   userId,
@@ -86,27 +139,28 @@ interface ArchivedHit {
 export default function Messages() {
   const { theme } = useTheme();
   const c = theme.colors;
-  const params = useLocalSearchParams<{ filter?: ChatFilter }>();
-  const [filter, setFilter] = useState<ChatFilter>(
-    params.filter && CHAT_FILTERS.includes(params.filter) ? params.filter : 'all',
+  const params = useLocalSearchParams<{ filter?: InboxFilter }>();
+  const [filter, setFilter] = useState<InboxFilter>(
+    params.filter && INBOX_FILTERS.includes(params.filter) ? params.filter : 'all',
   );
   const { conversations, loading } = useConversations();
   const { workspace, engineState } = useApp();
   const { selfId, engine, store } = useWorkspace();
   const nameOf = usePeople();
   const prefs = useChatPrefs();
-  const [menuFor, setMenuFor] = useState<LocalConversation | null>(null);
+  const [menuFor, setMenuFor] = useState<Row | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<ArchivedHit[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const { space: appSpace } = useApp();
+  const { space: appSpace, sessions } = useApp();
+  const { other, colleagues } = useOtherAccount(sessions, appSpace);
   const directory = useDirectory();
   const [followPeople, setFollowPeople] = useState<PersonHit[]>([]);
 
   useEffect(() => {
-    if (params.filter && CHAT_FILTERS.includes(params.filter)) setFilter(params.filter);
+    if (params.filter && INBOX_FILTERS.includes(params.filter)) setFilter(params.filter);
   }, [params.filter]);
 
   // Public channels you have not joined live in Browse channels, not your list.
@@ -115,22 +169,78 @@ export default function Messages() {
     () => conversations.filter((x) => !isUnjoinedChannel(x) && !x.myDeleted),
     [conversations],
   );
-  const counts = useMemo(
-    () => chatFilterCounts(mine.map(asShared), selfId, (x) => x.unread),
-    [mine, selfId],
-  );
+  // One inbox (docs/unified-app.md): your organization's chats and your outside (SampConnect
+  // Network) chats together, newest first, pinned on top. Internal = your organization
+  // (colleagues in Network count too), External = everyone else.
+  const rows = useMemo<Row[]>(() => {
+    const own: Row[] = mine.map((x) => ({
+      c: x,
+      own: true,
+      origin: originOf(appSpace, x.memberIds, selfId, colleagues),
+    }));
+    if (!other) return own;
+    const label = other.space === 'network' ? 'Outside chat' : 'Work chat';
+    const theirs: Row[] = other.conversations
+      .filter((x) => x.kind !== 'personal' && x.myRole && !x.myDeletedAt)
+      .map((x) => ({
+        c: fromOther(x, label),
+        own: false,
+        origin: originOf(other.space, x.memberIds, other.me, colleagues),
+      }));
+    return [...own, ...theirs];
+  }, [mine, other, appSpace, selfId, colleagues]);
+  const nameFor = (r: Row) =>
+    r.own ? nameOf : (id: string) => other?.people.get(id)?.name ?? nameOf(id);
+  const meFor = (r: Row) => (r.own ? selfId : (other?.me ?? selfId));
+  const counts = useMemo(() => {
+    const n = (f: InboxFilter) =>
+      rows.filter((r) => inInboxFilter(asShared(r.c), r.origin, f, r.c.unread)).length;
+    return {
+      unread: n('unread'),
+      internal: n('internal'),
+      external: n('external'),
+      groups: n('groups'),
+      pinned: n('pinned'),
+      favourites: n('favourites'),
+      muted: n('muted'),
+      archived: n('archived'),
+      groupsCreated: rows.filter(
+        (r) =>
+          (r.c.kind === 'group' || r.c.kind.startsWith('channel')) &&
+          r.c.createdBy === meFor(r) &&
+          !r.c.myArchived,
+      ).length,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
   const browsable = conversations.filter(isUnjoinedChannel).length;
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = mine
-      .filter((x) => inChatFilter(asShared(x), filter, x.unread))
-      .filter((x) => !q || conversationTitle(x, nameOf, selfId).toLowerCase().includes(q));
+    const list = rows
+      .filter((r) => inInboxFilter(asShared(r.c), r.origin, filter, r.c.unread))
+      .filter(
+        (r) => !q || conversationTitle(r.c, nameFor(r), meFor(r)).toLowerCase().includes(q),
+      )
+      .sort((a, b) => compareInbox(asShared(a.c), asShared(b.c)));
     // My Personal Space stays at the top, like a pinned chat.
     return [
-      ...list.filter((x) => x.kind === 'personal'),
-      ...list.filter((x) => x.kind !== 'personal'),
+      ...list.filter((r) => r.c.kind === 'personal'),
+      ...list.filter((r) => r.c.kind !== 'personal'),
     ];
-  }, [mine, filter, query, nameOf, selfId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, filter, query, nameOf, selfId, other]);
+  const showOrigin = !!other || counts.external > 0;
+  const chips = INBOX_FILTERS.filter(
+    (f) => (f !== 'internal' && f !== 'external') || showOrigin,
+  );
+  const openRow = (r: Row) =>
+    r.own
+      ? router.push({ pathname: '/conversation/[id]', params: { id: r.c.conversationId } })
+      : other &&
+        void openInAccount(sessions, other.space, {
+          pathname: '/conversation/[id]',
+          params: { id: r.c.conversationId },
+        });
 
   // Network: your followers and the people you follow (they aren't all in the directory), for
   // People in the search (issue #199). Loaded once when you start searching.
@@ -271,6 +381,12 @@ export default function Messages() {
     void engine.setMyFavourite(ids, on);
     flash(on ? 'Added to Favourites' : 'Removed from Favourites');
   };
+  const pin = (ids: string[], on: boolean) => {
+    if (on && counts.pinned + ids.length > MAX_PINNED_CHATS)
+      return flash(`You can pin up to ${MAX_PINNED_CHATS} chats. Unpin one first.`);
+    void engine.setMyPinned(ids, on);
+    flash(on ? 'Pinned to the top' : 'Unpinned');
+  };
   const toggleSelect = (id: string) =>
     setSelected((s) => {
       const next = new Set(s ?? []);
@@ -284,18 +400,9 @@ export default function Messages() {
   const allArchived = picked.length > 0 && picked.every((x) => x.myArchived);
   const allFav = picked.length > 0 && picked.every((x) => x.myFavourite);
 
-  const chipLabel = (f: ChatFilter) => {
-    const n =
-      f === 'unread'
-        ? counts.unread
-        : f === 'favourites'
-          ? counts.favourites
-          : f === 'groups'
-            ? counts.groups
-            : f === 'archived'
-              ? counts.archived
-              : 0;
-    return n > 0 && f !== 'all' ? `${CHAT_FILTER_LABEL[f]} ${n}` : CHAT_FILTER_LABEL[f];
+  const chipLabel = (f: InboxFilter) => {
+    const n = f === 'all' ? 0 : counts[f];
+    return n > 0 ? `${INBOX_FILTER_LABEL[f]} ${n}` : INBOX_FILTER_LABEL[f];
   };
 
   const header = (
@@ -586,7 +693,7 @@ export default function Messages() {
         accessibilityRole="tablist"
         accessibilityLabel="Filter chats"
       >
-        {CHAT_FILTERS.map((f) => {
+        {chips.map((f) => {
           const active = f === filter;
           return (
             <Pressable
@@ -599,6 +706,7 @@ export default function Messages() {
               accessibilityState={{ selected: active }}
               aria-selected={active}
               accessibilityLabel={chipLabel(f)}
+              testID={`inbox-chip-${f}`}
               style={[
                 styles.chip,
                 {
@@ -626,20 +734,35 @@ export default function Messages() {
       ) : (
         <FlatList
           data={shown}
-          keyExtractor={(x) => x.conversationId}
-          renderItem={({ item }) => (
+          keyExtractor={(x) => `${x.own ? 'own' : 'other'}:${x.c.conversationId}`}
+          renderItem={({ item: r }) => (
             <ConversationRow
-              c={item}
-              nameOf={nameOf}
-              selfId={selfId}
-              selecting={selecting}
-              selected={!!selected?.has(item.conversationId)}
-              onToggleSelect={() => toggleSelect(item.conversationId)}
-              onLongPress={() => setMenuFor(item)}
-              onSwipe={(a) =>
-                a === 'archive'
-                  ? archive([item.conversationId], !item.myArchived)
-                  : favourite([item.conversationId], !item.myFavourite)
+              c={r.c}
+              nameOf={nameFor(r)}
+              selfId={meFor(r)}
+              origin={
+                r.c.kind === 'personal'
+                  ? null
+                  : r.c.kind === 'group' || r.c.kind.startsWith('channel')
+                    ? r.origin === 'external' && showOrigin
+                      ? 'external'
+                      : 'group'
+                    : showOrigin
+                      ? r.origin
+                      : null
+              }
+              onOpen={r.own ? undefined : () => openRow(r)}
+              selecting={selecting && r.own}
+              selected={!!selected?.has(r.c.conversationId)}
+              onToggleSelect={() => toggleSelect(r.c.conversationId)}
+              onLongPress={() => setMenuFor(r)}
+              onSwipe={
+                r.own
+                  ? (a) =>
+                      a === 'archive'
+                        ? archive([r.c.conversationId], !r.c.myArchived)
+                        : favourite([r.c.conversationId], !r.c.myFavourite)
+                  : undefined
               }
             />
           )}
@@ -670,7 +793,15 @@ export default function Messages() {
                           ? 'No favourites yet. Hold a chat and choose Add to Favourites.'
                           : filter === 'unread'
                             ? 'You are all caught up.'
-                            : 'No groups yet.'}
+                            : filter === 'pinned'
+                              ? `No pinned chats. Hold a chat and choose Pin to top (up to ${MAX_PINNED_CHATS}).`
+                              : filter === 'muted'
+                                ? 'No muted chats.'
+                                : filter === 'internal'
+                                  ? 'No chats with your organization here yet.'
+                                  : filter === 'external'
+                                    ? 'No chats with people outside your organization yet.'
+                                    : 'No groups yet.'}
               </Text>
             )
           }
@@ -678,19 +809,28 @@ export default function Messages() {
       )}
       <OptionsSheet<MenuKey>
         visible={!!menuFor}
-        title={menuFor ? conversationTitle(menuFor, nameOf, selfId) : ''}
-        subtitle="Only you see where your chats are filed."
+        title={menuFor ? conversationTitle(menuFor.c, nameFor(menuFor), meFor(menuFor)) : ''}
+        subtitle={
+          menuFor && !menuFor.own
+            ? 'Open the chat to pin, archive or favourite it.'
+            : 'Only you see where your chats are filed.'
+        }
         options={
-          menuFor
+          menuFor && !menuFor.own
+            ? [{ key: 'open', label: 'Open chat', icon: 'chatbubble-outline' }]
+            : menuFor
             ? [
                 { key: 'open', label: 'Open chat', icon: 'chatbubble-outline' },
-                menuFor.myFavourite
+                menuFor.c.myPinned
+                  ? { key: 'unpin', label: 'Unpin chat', icon: 'pin' }
+                  : { key: 'pin', label: 'Pin to top', icon: 'pin-outline' },
+                menuFor.c.myFavourite
                   ? { key: 'unfavourite', label: 'Remove from Favourites', icon: 'star' }
                   : { key: 'favourite', label: 'Add to Favourites', icon: 'star-outline' },
-                ...(menuFor.kind === 'personal'
+                ...(menuFor.c.kind === 'personal'
                   ? []
                   : [
-                      menuFor.myArchived
+                      menuFor.c.myArchived
                         ? {
                             key: 'unarchive' as const,
                             label: 'Unarchive chat',
@@ -703,7 +843,7 @@ export default function Messages() {
                           },
                     ]),
                 { key: 'select', label: 'Select chats', icon: 'checkmark-circle-outline' },
-                ...(menuFor.kind === 'personal'
+                ...(menuFor.c.kind === 'personal'
                   ? []
                   : [
                       {
@@ -716,9 +856,10 @@ export default function Messages() {
             : []
         }
         onPick={(k) => {
-          const x = menuFor!;
-          if (k === 'open')
-            router.push({ pathname: '/conversation/[id]', params: { id: x.conversationId } });
+          const r = menuFor!;
+          const x = r.c;
+          if (k === 'open') return openRow(r);
+          if (k === 'pin' || k === 'unpin') pin([x.conversationId], k === 'pin');
           if (k === 'archive' || k === 'unarchive') archive([x.conversationId], k === 'archive');
           if (k === 'favourite' || k === 'unfavourite')
             favourite([x.conversationId], k === 'favourite');

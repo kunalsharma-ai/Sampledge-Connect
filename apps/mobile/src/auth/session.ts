@@ -151,6 +151,42 @@ export class SessionManager {
     await this.setSpace('network');
   }
 
+  /**
+   * One app, both accounts (docs/unified-app.md): loads your SampConnect Network identity on
+   * this phone without bringing it on screen, so its chats, calls and notifications join the
+   * work ones. Only when you already joined the network (on any device); never creates one.
+   */
+  async loadLinkedNetwork(device: DeviceLabel, alreadyLinked: boolean): Promise<boolean> {
+    const work = this.slots.work;
+    if (!work || this._state !== 'active' || this.isPersonal) return false;
+    if (this.slots.network) return true;
+    if (!alreadyLinked) return false;
+    const s = await this.apiFor(work.serverUrl).linkNetwork({
+      device: { ...device, deviceId: await this.deviceId() },
+    });
+    await this.persist('network', work.serverUrl, s);
+    this.events.emit('space', this.space);
+    return true;
+  }
+
+  /** The account that is loaded but not on screen (null with a single account). */
+  get otherSpace(): Space | null {
+    if (this.isPersonal || !this.slots.network || this._state !== 'active') return null;
+    return this.space === 'network' ? 'work' : 'network';
+  }
+
+  /** Token of the account not on screen (one inbox, one bell; docs/unified-app.md). */
+  otherToken(): Promise<string | undefined> {
+    const o = this.otherSpace;
+    if (!o) return Promise.resolve(undefined);
+    return this.tokenFor(o === 'network' ? 'network' : 'work');
+  }
+
+  /** The server this phone talks to. */
+  get serverUrl(): string | null {
+    return this.slots.work?.serverUrl ?? null;
+  }
+
   /** Back to your organization (a personal account has only the network). */
   async openWork(): Promise<void> {
     await this.setSpace('work');

@@ -19,6 +19,7 @@ async function setup() {
   const server = {
     archived: new Set<string>(),
     favourite: new Set<string>(),
+    pinned: new Set<string>(),
     prefs: { keepArchived: true },
     reminders: [] as Reminder[],
   };
@@ -27,6 +28,7 @@ async function setup() {
     ...conversation(id),
     myArchivedAt: server.archived.has(id) ? '2026-12-10T00:00:00.000Z' : null,
     myFavouriteAt: server.favourite.has(id) ? '2026-12-10T00:00:00.000Z' : null,
+    myPinnedAt: server.pinned.has(id) ? '2026-12-16T00:00:00.000Z' : null,
   });
   const api = {
     sync: async () => ({ changes: [], cursor: 0, hasMore: false }),
@@ -43,6 +45,11 @@ async function setup() {
       if (path === '/v1/conversations/my-favourites') {
         for (const id of b.conversationIds as string[])
           b.favourite ? server.favourite.add(id) : server.favourite.delete(id);
+        return { conversations: (b.conversationIds as string[]).map(dto) };
+      }
+      if (path === '/v1/conversations/my-pins') {
+        for (const id of b.conversationIds as string[])
+          b.pinned ? server.pinned.add(id) : server.pinned.delete(id);
         return { conversations: (b.conversationIds as string[]).map(dto) };
       }
       if (path === '/v1/me/chat-prefs')
@@ -132,6 +139,29 @@ describe('Archived Chats and Favourites on the phone', () => {
     expect((await conv(t.store, 'c1')).myArchived).toBe(true);
     await t.store.upsertConversations([{ ...conversation('c1'), myArchivedAt: null }]);
     expect((await conv(t.store, 'c1')).myArchived).toBe(false);
+  });
+});
+
+describe('Pinned chats on the phone (docs/unified-app.md)', () => {
+  it('pins offline at once, sends on reconnect, and keeps the pin time from the server', async () => {
+    const t = await setup();
+    await t.engine.setMyPinned(['c2'], true);
+    expect((await conv(t.store, 'c2')).myPinned).toBe(true);
+    t.online();
+    await t.engine.resume();
+    expect(t.calls.filter((c) => c.path === '/v1/conversations/my-pins')).toEqual([
+      {
+        method: 'POST',
+        path: '/v1/conversations/my-pins',
+        body: { conversationIds: ['c2'], pinned: true },
+      },
+    ]);
+    expect([...t.server.pinned]).toEqual(['c2']);
+    const c2 = await conv(t.store, 'c2');
+    expect(c2.myPinned).toBe(true);
+    expect(c2.myPinnedAt).toBe('2026-12-16T00:00:00.000Z');
+    await t.engine.setMyPinned(['c2'], false);
+    expect((await conv(t.store, 'c2')).myPinned).toBe(false);
   });
 });
 
