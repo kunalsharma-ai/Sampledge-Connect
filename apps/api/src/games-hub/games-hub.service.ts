@@ -827,7 +827,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       throw e;
     }
     // Games, brain and win streaks (docs/streaks.md). Never throws.
-    void this.streaks.trackGame(tenantId, row);
+    void this.streaks.trackGame(tenantId, row).catch(() => undefined);
   }
 
   private async recordRoom(tenantId: string, doc: GameRoomDoc) {
