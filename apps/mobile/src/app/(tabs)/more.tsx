@@ -107,11 +107,7 @@ export default function More() {
           },
           {
             title: 'Discover',
-            keys: [
-              'search',
-              ...(side === 'work' && can(['ai.manage']) ? ['ai'] : []),
-              ...(side === 'social' && !showNetwork ? ['insights'] : []),
-            ],
+            keys: ['search', ...(side === 'social' && !showNetwork ? ['insights'] : [])],
           },
           // Workspace admin, Integrations, Branding, Compliance and your connected apps are
           // in Settings now (docs/settings.md). The SampConnect console is a separate app.

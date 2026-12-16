@@ -44,9 +44,8 @@ on the phone.
 | Approvals                               | People                           |
 |                                         | Files                            |
 
-- The owner and people given AI powers also see AI Assistant at the end of Work. Workspace
-  admin, Integrations, Billing, Branding and Security & Compliance are not menu entries: they
-  are tabs of the one **Settings** area ([settings.md](settings.md)).
+- AI Assistant, Workspace admin, Integrations, Billing, Branding and Security & Compliance are
+  not menu entries: they are tabs of the one **Settings** area ([settings.md](settings.md)).
 - **Files** is its own entry in Social and a tab of Teams & Channels in Work, so company and
   project documents are one tap away without a second Work menu item. It is the same screen.
 - **Team status** is in Social; availability dots stay on every avatar in Work (Messages,

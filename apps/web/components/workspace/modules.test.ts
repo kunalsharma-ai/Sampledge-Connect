@@ -28,8 +28,8 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'tasks',
       'approvals',
     ]);
-    // Only the AI assistant (owner and those given it) may follow; admin areas live in Settings.
-    for (const id of entries('work').slice(8)) expect(['ai', 'platform']).toContain(id);
+    // AI Assistant and the admin areas live in Settings; nothing else follows.
+    for (const id of entries('work').slice(8)) expect(['platform']).toContain(id);
   });
 
   it('Social opens on Home and holds the engagement entries', () => {
@@ -78,7 +78,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
 });
 
 describe('One Settings area (docs/settings.md)', () => {
-  const admin = ['admin', 'integrations', 'billing', 'branding', 'compliance'] as const;
+  const admin = ['ai', 'admin', 'integrations', 'billing', 'branding', 'compliance'] as const;
 
   it('admin, billing, integrations, branding and compliance are Settings tabs, not menu entries', () => {
     for (const side of ['work', 'social'] as const)
@@ -93,12 +93,7 @@ describe('One Settings area (docs/settings.md)', () => {
     const groups = settingsTabs(MODULES);
     expect(groups.map((g) => g.group.id)).toEqual(['account', 'app', 'workspace', 'support']);
     const ws = groups.find((g) => g.group.id === 'workspace')!.tabs;
-    expect(ws.map((m) => m.id)).toEqual([
-      ...admin.slice(0, 2),
-      'billing',
-      'branding',
-      'compliance',
-    ]);
+    expect(ws.map((m) => m.id)).toEqual([...admin]);
     for (const m of ws) expect(!!m.ownerOnly || !!m.complianceOnly, m.id).toBe(true);
     expect(ws.find((m) => m.id === 'integrations')!.needs).toEqual(['integrations.manage']);
   });

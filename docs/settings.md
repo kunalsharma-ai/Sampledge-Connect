@@ -17,8 +17,9 @@ Settings.
 
 Who sees a workspace tab did **not** change: the tabs keep `ownerOnly` + `needs`
 (docs/workspace-admins.md, PR #217, #189) and `complianceOnly`, and the API still refuses
-everyone else. A member sees only their own groups. AI Assistant stays in the Work menu because
-it is a daily tool; AI model settings are in Settings → Integrations.
+everyone else. A member sees only their own groups. AI Assistant moved into Settings → Workspace
+too (Kunal 2026-12-16), with the same access (owner, or `ai.use`/`ai.manage` given); AI model
+settings are in Settings → Integrations.
 
 ## Links, notifications, refresh
 

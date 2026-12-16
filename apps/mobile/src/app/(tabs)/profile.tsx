@@ -81,7 +81,6 @@ export default function ProfileTab() {
   // Super admins the owner delegated powers to (docs/workspace-admins.md).
   const access = useWorkspaceAccess();
   const superAdmin = !!work && canAdmin(access, work.user.role);
-  const aiAdmin = !!work && canAdmin(access, work.user.role, ['ai.manage']);
 
   // Work | Social (docs/navigation.md → "Work and Social"): the tiles are the open side's
   // sections. Work = communication and productivity; Social = engagement and community.
@@ -120,7 +119,6 @@ export default function ProfileTab() {
       ? []
       : list.flatMap(([key, title, icon, section]): Tile[] => {
           // AI and admin: the owner, or a super admin given those powers (server enforces).
-          if (key === 'ai' && !(owner || aiAdmin)) return [];
           const href = moduleHref(key) ?? (`/planned/${key}` as Href);
           return [{ key, title, icon, section, href, account: 'work' }];
         });
@@ -153,7 +151,6 @@ export default function ProfileTab() {
     ...workTool([
       ['files', 'Files', 'folder', 'files'],
       ['recordings', 'Recordings', 'recording', 'calls'],
-      ['ai', 'Assistant', 'sparkles', 'ai'],
     ] as const),
   ];
   const socialTiles: Tile[] = [

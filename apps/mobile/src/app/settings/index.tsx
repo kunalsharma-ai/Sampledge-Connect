@@ -224,6 +224,18 @@ export default function SettingsHome() {
       id: 'workspace',
       title: 'Workspace',
       items: [
+        // AI Assistant lives in Settings too (Kunal 2026-12-16): owner, or AI powers given.
+        ...(can(['ai.use', 'ai.manage'])
+          ? [
+              {
+                icon: 'sparkles-outline' as IconName,
+                title: 'AI Assistant',
+                hint: 'Ask, catch up, needs you',
+                href: '/assistant' as Href,
+                account: 'work' as const,
+              },
+            ]
+          : []),
         ...(can()
           ? [
               {
