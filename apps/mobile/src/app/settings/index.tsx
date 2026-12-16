@@ -196,6 +196,12 @@ export default function SettingsHome() {
               },
             ]),
         {
+          icon: 'recording-outline',
+          title: 'Recordings & transcripts',
+          hint: 'Call recordings, transcripts, notes',
+          href: '/call-records',
+        },
+        {
           icon: 'options-outline',
           title: 'Chats',
           hint: 'Archive, backups, chat tools',

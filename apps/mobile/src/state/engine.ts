@@ -407,6 +407,11 @@ export class ConnectEngine {
      */
     callLog: { missedUnseen: number };
     /**
+     * A call recording, its transcript or notes changed (docs/call-records.md); null after a
+     * reconnect (re-read everything open).
+     */
+    callRecord: { recordId: string; callId: string; noteId?: string; deleted?: boolean } | null;
+    /**
      * The calendar changed (blocks, preferences, sync, or any meeting): here, on another device,
      * from SampForce or after a reconnect. Calendar screens re-read.
      */
@@ -631,6 +636,11 @@ export class ConnectEngine {
           (s) => s === 'connected' && this.events.emit('compliance', { area: null }),
         ),
         this.realtime.events.on('support', (e) => void this.refreshSupport(e.queryId)),
+        this.realtime.events.on('callRecord', (e) => this.events.emit('callRecord', e)),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('callRecord', null),
+        ),
         this.realtime.events.on('callLog', (e) => {
           if (typeof e.missedUnseen === 'number') void this.setMissedCalls(e.missedUnseen);
           else void this.refreshMissedCalls();
@@ -3601,6 +3611,15 @@ export class ConnectEngine {
     body?: unknown,
   ): Promise<T> {
     return this.serverAction(() => this.api.complianceRequest<T>(method, path, body));
+  }
+
+  /** Call recordings, transcripts and notes: need the server (files stream from it). */
+  callRecords<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    return this.serverAction(() => this.api.callRecordsRequest<T>(method, path, body));
   }
 
   networkSuspensions(): Promise<NetworkSuspensions> {

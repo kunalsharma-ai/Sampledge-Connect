@@ -54,6 +54,7 @@ import { gamesHubMigration } from './096-games-hub.js';
 import { socialPublishingMigration } from './102-social-publishing.js';
 import { notificationTonesMigration } from './103-notification-tones.js';
 import { streaksMigration } from './103-streaks.js';
+import { callRecordsMigration } from './104-call-records.js';
 import { workHubMigration } from './096-work-hub.js';
 import { workspaceAdminsMigration } from './100-workspace-admins.js';
 import { storageQuotasMigration } from './101-storage-quotas.js';
@@ -129,6 +130,7 @@ export const MIGRATIONS: Migration[] = [
   peopleSearchMigration,
   streaksMigration,
   groupChatsMigration,
+  callRecordsMigration,
 ];
 
 /**

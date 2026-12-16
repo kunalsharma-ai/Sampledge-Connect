@@ -129,6 +129,8 @@ export type ChangeEvent =
   | { type: 'meetings'; area: MeetingsArea }
   | { type: 'calendar'; area: 'blocks' | 'prefs' | 'sync' }
   | { type: 'recording'; recordingId: string; conversationId: string; deleted: boolean }
+  /** Call Recordings & Transcripts: a record, its recording, transcript or a note changed. */
+  | { type: 'callRecord'; recordId: string; callId: string; noteId?: string; deleted?: boolean }
   /** Your call history changed (a call you're in, or Calls opened/removed/cleared on a device). */
   | {
       type: 'callLog';
@@ -439,6 +441,7 @@ export class HttpSocketTransport implements Transport {
     s.on('calendar:changed', (e) => this.handlers?.onChange?.({ type: 'calendar', ...e }));
     s.on('recording:changed', (e) => this.handlers?.onChange?.({ type: 'recording', ...e }));
     s.on('calllog:changed', (e) => this.handlers?.onChange?.({ type: 'callLog', ...e }));
+    s.on('callrecord:changed', (e) => this.handlers?.onChange?.({ type: 'callRecord', ...e }));
     s.on('contacts:changed', (e) => this.handlers?.onChange?.({ type: 'contacts', ...e }));
     s.on('record:changed', (e) => this.handlers?.onChange?.({ type: 'records', ...e }));
     s.on('minutes:changed', (e) => this.handlers?.onChange?.({ type: 'minutes', ...e }));

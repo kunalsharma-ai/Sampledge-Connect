@@ -43,6 +43,7 @@ import {
   Gamepad2,
   Send,
   Flame,
+  Mic,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -92,7 +93,9 @@ export type ModuleId =
   | 'settings-calls'
   | 'settings-privacy'
   | 'settings-security'
-  | 'settings-apps';
+  | 'settings-apps'
+  | 'call-records'
+  | 'settings-recording';
 
 /** The groups of the one Settings area (docs/settings.md). */
 export type SettingsGroup = 'account' | 'app' | 'workspace' | 'support';
@@ -292,6 +295,15 @@ export const WORKSPACE_SETTINGS: ModuleDef[] = [
     needs: ['tenant.manage'],
   }),
   tab({
+    id: 'settings-recording',
+    label: 'Call recording',
+    hint: 'Consent, transcripts, who can record',
+    icon: Mic,
+    group: 'workspace',
+    ownerOnly: true,
+    needs: ['recordings.manage', 'tenant.manage'],
+  }),
+  tab({
     id: 'compliance',
     label: 'Security and compliance',
     hint: 'Archive, legal holds, exports',
@@ -310,7 +322,16 @@ export const WORKSPACE_SETTINGS: ModuleDef[] = [
 export const MODULES: ModuleDef[] = [
   { id: 'home', label: 'Home', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
-  { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
+  { id: 'calls', label: 'Calls', tabLabel: 'Call log', icon: Phone, built: true, highlight: true },
+  // Recordings, transcripts and notes of calls (docs/call-records.md): a tab of Calls.
+  {
+    id: 'call-records',
+    label: 'Recordings & transcripts',
+    icon: Clapperboard,
+    built: true,
+    hidden: true,
+    parent: 'calls',
+  },
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
@@ -388,7 +409,16 @@ export const MODULES: ModuleDef[] = [
 export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'network-home', label: 'Home', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
-  { id: 'calls', label: 'Calls', icon: Phone, built: true, highlight: true },
+  { id: 'calls', label: 'Calls', tabLabel: 'Call log', icon: Phone, built: true, highlight: true },
+  // Recordings, transcripts and notes of calls (docs/call-records.md): a tab of Calls.
+  {
+    id: 'call-records',
+    label: 'Recordings & transcripts',
+    icon: Clapperboard,
+    built: true,
+    hidden: true,
+    parent: 'calls',
+  },
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
@@ -467,6 +497,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
     [
       'messages',
       'calls',
+      'call-records',
       'contacts',
       'notifications',
       'search',

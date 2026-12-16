@@ -121,6 +121,8 @@ export const NotificationSchema = z.object({
   /** Task and approval notifications from the Tasks & Approvals hub: the item to open. */
   taskId: ServerIdSchema.nullable().optional(),
   approvalId: ServerIdSchema.nullable().optional(),
+  /** Call note follow-up reminders: the call record to open (Calls → Recordings & transcripts). */
+  callRecordId: ServerIdSchema.nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
   /** Why it is done, shown as a chip (a game invite: Accepted, Declined, Game over). */

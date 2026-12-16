@@ -21,6 +21,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CallVideo } from '../../calls/CallVideo';
 import { AddPeoplePanel, BurstsRow, KeypadPanel, ReactionsPanel } from '../../calls/CallPanels';
+import {
+  CallNotesPanel,
+  RecordPanel,
+  RecordingConsentBar,
+  recordingChipLabel,
+  useCallRecord,
+} from '../../calls/CallRecording';
 import { CameraEffects } from '../../calls/CameraEffects';
 import { JitsiCallView } from '../../calls/JitsiCallView';
 import { useCallMedia, type CallTile } from '../../calls/useCallMedia';
@@ -53,7 +60,7 @@ export default function CallScreen() {
   const [recBusy, setRecBusy] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [audioOpen, setAudioOpen] = useState(false);
-  const [sheet, setSheet] = useState<null | 'keypad' | 'add' | 'react'>(null);
+  const [sheet, setSheet] = useState<null | 'keypad' | 'add' | 'react' | 'record' | 'notes'>(null);
   const [notice, setNotice] = useState<'audio' | 'video' | null>(null);
   const { conversations } = useConversations();
   const lobbySeen = useRef(new Set<string>());
@@ -78,6 +85,9 @@ export default function CallScreen() {
     myName: nameOf(selfId, { asWritten: true }),
     transcribe: (clip) => engine.calls.transcribeCaption(clip),
   });
+
+  // Recordings, transcripts and notes (docs/call-records.md).
+  const recCtl = useCallRecord(call ? id : null);
 
   useEffect(() => {
     if (call) void store.getConversation(call.call.conversationId).then(setConv);
@@ -223,6 +233,8 @@ export default function CallScreen() {
       : rec.status === 'stopping'
         ? 'Saving recording…'
         : `Recording · ${formatDuration((now - new Date(rec.startedAt).getTime()) / 1000)}`;
+  const recordChip = recordingChipLabel(recCtl.state?.record, now);
+  const recSession = recCtl.state?.record?.session ?? null;
   const toggleRecording = async () => {
     if (recBusy) return;
     setRecBusy(true);
@@ -299,12 +311,21 @@ export default function CallScreen() {
         </View>
         {lobbyView}
         <JitsiCallView url={call.join.url} onLeft={() => void leave()} />
+        {sheet === 'notes' ? (
+          <CallNotesPanel callId={call.call.callId} liveAt={null} onClose={() => setSheet(null)} />
+        ) : null}
         <View style={[styles.controls, { paddingBottom: insets.bottom + space.md }]}>
           <Control
             icon="chatbubble-ellipses"
             label={chatUnread ? `Chat · ${chatUnread}` : 'Chat'}
             active={chatUnread > 0}
             onPress={openChat}
+          />
+          <Control
+            icon="create-outline"
+            label="Notes"
+            active={sheet === 'notes'}
+            onPress={() => setSheet((cur) => (cur === 'notes' ? null : 'notes'))}
           />
           <Control icon="call" label="Leave" danger onPress={() => void leave()} />
           {canEnd ? (
@@ -440,7 +461,20 @@ export default function CallScreen() {
             </Text>
           </View>
         ) : null}
-        {rec ? (
+        {recordChip ? (
+          <View
+            style={[styles.recPill, { backgroundColor: alpha('#EF4444', 0.18) }]}
+            accessibilityRole="text"
+            accessibilityLabel={`${recordChip}. Everyone in the call can see this.`}
+            accessibilityLiveRegion="polite"
+            testID="call-rec-chip"
+          >
+            <View style={styles.recDot} />
+            <Text variant="meta" style={{ color: '#FECACA' }}>
+              {recordChip}
+            </Text>
+          </View>
+        ) : rec ? (
           <View
             style={[styles.recPill, { backgroundColor: alpha('#EF4444', 0.18) }]}
             accessibilityRole="text"
@@ -601,6 +635,17 @@ export default function CallScreen() {
       )}
       <BurstsRow bursts={media.bursts} nameOf={(id) => (id === selfId ? 'You' : who(id))} />
       {lobbyView}
+      <RecordingConsentBar ctl={recCtl} selfId={selfId} onLeave={() => void leave()} />
+      {sheet === 'record' ? (
+        <RecordPanel ctl={recCtl} voice={voice} selfId={selfId} onClose={() => setSheet(null)} />
+      ) : null}
+      {sheet === 'notes' ? (
+        <CallNotesPanel
+          callId={call.call.callId}
+          liveAt={recSession?.liveAt ?? null}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
       {sheet === 'keypad' ? <KeypadPanel onKey={media.sendDtmf} /> : null}
       {sheet === 'react' ? (
         <ReactionsPanel
@@ -773,15 +818,29 @@ export default function CallScreen() {
             onPress={() => captions.setOn(!captions.on)}
           />
         ) : null}
-        {config?.recordingEnabled ? (
+        {rec && !recSession ? (
+          // A recording started the old way (server button): stop it here.
           <Control
-            icon={rec ? 'stop' : 'radio-button-on'}
-            label={rec ? 'Stop rec' : 'Record'}
-            active={!!rec}
-            disabled={recBusy || rec?.status === 'stopping'}
+            icon="stop"
+            label="Stop rec"
+            active
+            disabled={recBusy || rec.status === 'stopping'}
             onPress={() => void toggleRecording()}
           />
-        ) : null}
+        ) : (
+          <Control
+            icon={recSession ? 'stop' : 'radio-button-on'}
+            label={recSession ? 'Recording' : 'Record'}
+            active={sheet === 'record' || !!recSession}
+            onPress={() => toggleSheet('record')}
+          />
+        )}
+        <Control
+          icon="create-outline"
+          label="Notes"
+          active={sheet === 'notes'}
+          onPress={() => toggleSheet('notes')}
+        />
         <Control
           icon={voice ? 'videocam' : 'call'}
           label={voice ? 'Video' : 'Voice only'}

@@ -66,6 +66,7 @@ const PUBLIC = new Set([
   'GET /v1/chat-theme-images/:tenantId/:key', // chat theme picture, unguessable random key
   'GET /v1/notification-tones/:tenantId/:key', // uploaded notification tone, unguessable random key
   'GET /v1/recordings/export/:tenantId', // signed, expiring URL
+  'GET /v1/call-records/download/:tenantId/:id', // signed, expiring URL (call recordings)
   'POST /v1/network/public/signup', // free personal account (rate limited)
   'GET /v1/network/public/profiles/:handle', // public profile page, only what the owner made public
   'GET /v1/network/public/communities/:slug', // public community page

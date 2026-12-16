@@ -444,3 +444,7 @@ then press Share screen in the call and choose that tab with "Also share tab aud
 toolbar is set per call (`JITSI_VIDEO_TOOLBAR` in `apps/api/src/calls/jitsi.ts`) and in
 `deploy/jitsi/custom-config.js`. Shared-video links from other sites are accepted only for the
 hosts in `config.sharedVideoAllowedURLDomains`; add your own file server's host there.
+
+## Call recordings, transcripts and notes
+
+Recording calls as audio, video and text with consent, notes, the Recordings & transcripts tab of Calls and Settings → Call recording: see [call-records.md](call-records.md).

@@ -9,6 +9,7 @@ import type { LanguageCode } from './language.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
 import type { Call, CallRingingEvent } from './calls.js';
 import type { CallLogChangedEvent } from './call-log.js';
+import type { CallRecordChangedEvent } from './call-records.js';
 import type { ContactsChangedEvent } from './contacts.js';
 import type { Ack } from './errors.js';
 import type { Meeting, MeetingReminderEvent } from './meetings.js';
@@ -223,6 +224,8 @@ export interface ServerToClientEvents {
     conversationId: string;
     deleted: boolean;
   }) => void;
+  /** Call Recordings & Transcripts: a record, its recording, transcript or a note changed. */
+  'callrecord:changed': (e: CallRecordChangedEvent) => void;
   /** A project was created or changed; refetch it (the list endpoint applies visibility). */
   'project:changed': (e: { projectId: string }) => void;
   /** One of your AI drafts was created, sent or dismissed (your devices only). */

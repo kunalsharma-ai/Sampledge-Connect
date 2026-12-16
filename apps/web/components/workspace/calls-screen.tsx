@@ -3,7 +3,11 @@ import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Clapperboard,
+  Download,
+  FileText,
   Info,
+  Mic,
+  NotebookPen,
   MessageSquare,
   Phone,
   PhoneCall,
@@ -22,7 +26,9 @@ import {
   formatCallDuration,
   type CallLogEntry,
   type CallLogFilter,
+  type CallRecord,
 } from '@sampledge/contracts';
+import { absoluteApiUrl, downloadExport, useCallRecordsApi } from '@/lib/call-records';
 import { Avatar, Button, Dialog, DialogContent, StateView, Tooltip, cn } from '@sampledge/ui';
 import { useCallLog, useOtherCallLog } from '@/lib/call-log';
 import { useAccountView } from '@/lib/auth';
@@ -41,6 +47,11 @@ const FILTERS: { id: CallLogFilter; label: string }[] = [
   { id: 'voice', label: 'Voice' },
 ];
 
+const clock = new Intl.DateTimeFormat(undefined, {
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+});
 const dateTime = new Intl.DateTimeFormat(undefined, {
   weekday: 'long',
   day: 'numeric',
@@ -117,8 +128,11 @@ export function CallsScreen({
   onSeen,
   missedCount,
   onOther,
+  onOpenRecord,
 }: {
   onOpenConversation: (conversationId: string) => void;
+  /** Opens a call's recording, transcript and notes (Recordings & transcripts). */
+  onOpenRecord?: (recordId: string) => void;
   /**
    * A call of your other account (one call log for both, docs/unified-app.md): call back or
    * open the chat there.
@@ -356,6 +370,14 @@ export function CallsScreen({
           if (detail && !isOther(detail)) void log.remove([detail.callId]);
           setDetail(null);
         }}
+        onOpenRecord={
+          detail && !isOther(detail) && onOpenRecord
+            ? (id) => {
+                setDetail(null);
+                onOpenRecord(id);
+              }
+            : undefined
+        }
       />
 
       <Dialog open={confirmClear} onOpenChange={setConfirmClear}>
@@ -439,7 +461,9 @@ function CallRow({
                 <span>{formatCallDuration(e.durationSec)}</span>
               </>
             ) : null}
-            {e.recordings.length ? (
+            {e.record ? (
+              <RecordBadges r={e.record} />
+            ) : e.recordings.length ? (
               <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-accent-soft px-1.5 text-[11px] text-text">
                 <Clapperboard className="size-3" aria-hidden />
                 Recorded
@@ -512,6 +536,7 @@ function CallDetailDialog({
   onCall,
   onMessage,
   onRemove,
+  onOpenRecord,
 }: {
   entry: CallLogEntry | null;
   canCall: boolean;
@@ -519,6 +544,7 @@ function CallDetailDialog({
   onCall: (media: 'audio' | 'video') => void;
   onMessage: () => void;
   onRemove: () => void;
+  onOpenRecord?: (recordId: string) => void;
 }) {
   const { getAccessToken } = useAuth();
   const play = async (recordingId: string) => {
@@ -538,6 +564,11 @@ function CallDetailDialog({
                   <DirectionIcon e={e} />
                   {callLogLabel(e)} {e.media === 'video' ? 'video' : 'voice'} call
                   {e.durationSec != null ? ` · ${formatCallDuration(e.durationSec)}` : ''}
+                </p>
+                <p className="text-meta text-text-subtle" data-testid="call-timings">
+                  {e.direction === 'outgoing' ? 'Dialled' : 'Rang'} at{' '}
+                  {clock.format(new Date(e.startedAt))}
+                  {e.endedAt ? ` · ended ${clock.format(new Date(e.endedAt))}` : ''}
                 </p>
               </div>
             </div>
@@ -582,6 +613,7 @@ function CallDetailDialog({
                 ))}
               </ul>
             </section>
+            {e.record ? <RecordSection entry={e} onOpenRecord={onOpenRecord} /> : null}
             {e.recordings.length ? (
               <section>
                 <h3 className="pb-1.5 text-overline uppercase text-text-subtle">Recordings</h3>
@@ -614,5 +646,135 @@ function CallDetailDialog({
         </DialogContent>
       ) : null}
     </Dialog>
+  );
+}
+
+const TRANSCRIPT_WORD: Record<string, string> = {
+  waiting: 'Transcript after the call',
+  queued: 'Transcribing soon',
+  processing: 'Transcribing…',
+  ready: 'Transcript',
+  failed: 'Transcript failed',
+  not_configured: 'Transcript waiting',
+};
+
+/** What a call kept, in the call log row: audio, video, transcript, notes. */
+function RecordBadges({ r }: { r: NonNullable<CallLogEntry['record']> }) {
+  const chip =
+    'ml-1 inline-flex items-center gap-1 rounded-full bg-accent-soft px-1.5 text-[11px] text-text';
+  const live = r.status === 'recording' || r.status === 'consent';
+  return (
+    <span className="inline-flex flex-wrap items-center" data-testid="call-record-badges">
+      {live ? (
+        <span className={cn(chip, 'bg-danger/15 text-danger')}>
+          <span className="size-1.5 animate-pulse rounded-full bg-danger" aria-hidden /> REC
+        </span>
+      ) : null}
+      {r.video ? (
+        <span className={chip} title="Video recording">
+          <Video className="size-3" aria-hidden /> Video
+        </span>
+      ) : null}
+      {r.audio ? (
+        <span className={chip} title="Audio recording">
+          <Mic className="size-3" aria-hidden /> Audio
+        </span>
+      ) : null}
+      {r.transcript !== 'off' ? (
+        <span className={chip} title={TRANSCRIPT_WORD[r.transcript] ?? 'Transcript'}>
+          <FileText className="size-3" aria-hidden />
+          {r.transcript === 'ready'
+            ? 'Transcript'
+            : (TRANSCRIPT_WORD[r.transcript] ?? 'Transcript')}
+        </span>
+      ) : null}
+      {r.notesCount ? (
+        <span className={chip} title="Notes">
+          <NotebookPen className="size-3" aria-hidden /> {r.notesCount}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Call info: this call's recording, transcript and notes, with downloads. */
+function RecordSection({
+  entry: e,
+  onOpenRecord,
+}: {
+  entry: CallLogEntry;
+  onOpenRecord?: (recordId: string) => void;
+}) {
+  const api = useCallRecordsApi();
+  const r0 = e.record!;
+  const [rec, setRec] = React.useState<CallRecord | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!onOpenRecord) return;
+    api
+      .get(r0.recordId)
+      .then(setRec)
+      .catch((x: Error) => setError(x.message));
+  }, [api, r0.recordId, onOpenRecord]);
+  const files = (rec?.files ?? []).filter(
+    (f) => !f.hidden && (f.status === 'ready' || f.status === 'partial') && f.attachmentId,
+  );
+  const fail = (x: Error) => setError(x.message);
+  return (
+    <section data-testid="call-record-section">
+      <h3 className="pb-1.5 text-overline uppercase text-text-subtle">
+        Recording, transcript and notes
+      </h3>
+      <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3">
+        <RecordBadges r={r0} />
+        {r0.transcript === 'ready' ? (
+          <p className="text-meta text-text-muted">{r0.segmentCount} transcript lines</p>
+        ) : null}
+        {onOpenRecord ? (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => onOpenRecord(r0.recordId)}>
+              <Clapperboard /> Open
+            </Button>
+            {files.map((f) => (
+              <Button
+                key={f.fileId}
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  void api
+                    .fileUrl(r0.recordId, f.fileId, true)
+                    .then((u) => window.location.assign(absoluteApiUrl(u.url)))
+                    .catch(fail)
+                }
+              >
+                <Download /> {f.kind === 'video' ? 'Video' : 'Audio'}
+                {f.part > 1 ? ` part ${f.part}` : ''}
+              </Button>
+            ))}
+            {r0.transcript === 'ready' ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void downloadExport(api, r0.recordId, 'transcript.txt').catch(fail)}
+              >
+                <Download /> Transcript
+              </Button>
+            ) : null}
+            {r0.notesCount ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void downloadExport(api, r0.recordId, 'notes.md').catch(fail)}
+              >
+                <Download /> Notes
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <p className="text-meta text-text-muted">Open it from your other account.</p>
+        )}
+        {error ? <p className="text-meta text-danger">{error}</p> : null}
+      </div>
+    </section>
   );
 }

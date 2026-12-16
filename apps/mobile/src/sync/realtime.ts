@@ -13,6 +13,7 @@ import {
 } from '@sampledge/contracts';
 import type {
   CallLogChangedEvent,
+  CallRecordChangedEvent,
   InboxChangedEvent,
   MinutesChangedEvent,
   TranscriptChangedEvent,
@@ -73,6 +74,7 @@ type RealtimeEvents = {
   callUpdated: Call;
   /** Your call history changed (a call you're in, or Calls opened/removed/cleared on a device). */
   callLog: CallLogChangedEvent;
+  callRecord: CallRecordChangedEvent;
   /** A meeting you attend starts soon. */
   meetingReminder: MeetingReminderEvent;
   /** One of your scheduled messages changed (sent, failed, edited on another device). */
@@ -217,6 +219,7 @@ export class RealtimeClient {
     socket.on('call:updated', (c) => this.events.emit('callUpdated', c));
     socket.on('call:ended', (c) => this.events.emit('callUpdated', c));
     socket.on('calllog:changed', (e) => this.events.emit('callLog', e));
+    socket.on('callrecord:changed', (e) => this.events.emit('callRecord', e));
     socket.on('meeting:upsert', (m) => {
       void this.store.upsertMeetings([m]);
       this.events.emit('meetingUpsert', { meetingId: m.meetingId });

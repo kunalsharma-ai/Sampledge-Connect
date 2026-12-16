@@ -16,6 +16,10 @@ import { DatabaseModule } from './database/database.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { AuditService } from './audit/audit.service.js';
 import { RecordingsController } from './recordings/recordings.controller.js';
+import { CallRecordsController } from './call-records/call-records.controller.js';
+import { CallRecordsService } from './call-records/call-records.service.js';
+import { CallTranscriptsService } from './call-records/call-transcripts.service.js';
+import { CallNotesService } from './call-records/call-notes.service.js';
 import { RecordingsService } from './recordings/recordings.service.js';
 import { TokenService } from './auth/token.service.js';
 import { SessionService } from './auth/session.service.js';
@@ -289,6 +293,7 @@ export class AppModule {
         BrandingController,
         AdminController,
         RecordingsController,
+        CallRecordsController,
         DirectoryController,
         ProfileController,
         RichProfileController,
@@ -387,6 +392,9 @@ export class AppModule {
         ScanProfileService,
         ScanInsightsBridge,
         RecordingsService,
+        CallRecordsService,
+        CallTranscriptsService,
+        CallNotesService,
         TokenService,
         SessionService,
         AuthService,

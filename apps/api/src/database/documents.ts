@@ -586,6 +586,8 @@ export interface AttachmentDoc extends TenantOwned {
   durationMs?: number | null;
   /** Call recordings: the call they came from. */
   callId?: string | null;
+  /** Call Recordings & Transcripts: the record this file belongs to (docs/call-records.md). */
+  callRecordId?: string | null;
   /** Set when deleted by a person or the retention policy (bytes removed, row kept for history). */
   deletedAt?: Date | null;
   deletedBy?: string | null;
@@ -617,6 +619,8 @@ export interface NotificationDoc extends TenantOwned {
   /** Tasks & Approvals hub notifications: the item to open. */
   taskId?: string | null;
   approvalId?: string | null;
+  /** Call note follow-up reminders: the call record to open. */
+  callRecordId?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
@@ -791,6 +795,8 @@ export interface CallRecordingDoc {
 export interface TenantSettingsDoc extends TenantOwned {
   recordingRetentionDays: number | null;
   callRecordingEnabled: boolean;
+  /** Call Recordings & Transcripts rules (Settings → Recording & transcripts). Absent: defaults. */
+  callRecordingRules?: import('@sampledge/contracts').CallRecordingRules;
   /** Private AI assistant on/off for the organization. Absent means on. */
   aiEnabled?: boolean;
   /** How long devices stay signed in (Administration › Devices). Absent: defaults. */
@@ -1855,6 +1861,10 @@ export interface TenantCollections {
   ai_transcripts: AiTranscriptDoc;
   meeting_minutes: MeetingMinutesDoc;
   call_captions: CallCaptionDoc;
+  call_records: CallRecordDoc;
+  call_record_uploads: CallRecordUploadDoc;
+  call_transcripts: CallTranscriptDoc;
+  call_notes: CallNoteDoc;
   ai_suggestion_dismissals: AiSuggestionDismissalDoc;
   billing_subscriptions: BillingSubscriptionDoc;
   billing_invoices: BillingInvoiceDoc;
@@ -2503,4 +2513,151 @@ export interface PersonalPlanDoc extends TenantOwned {
   addOns: { addOnId: string; quantity: number }[];
   updatedAt: Date;
   updatedBy: string | null;
+}
+
+// ---------- Call Recordings & Transcripts (docs/call-records.md) ----------
+
+export interface CallRecordConsentDoc {
+  userId: string | null;
+  guestId: string | null;
+  name: string;
+  state: 'pending' | 'accepted' | 'declined' | 'notified';
+  at: Date | null;
+}
+
+export interface CallRecordSessionDoc {
+  sessionId: string;
+  state: 'consent' | 'live' | 'stopping';
+  source: 'app' | 'server';
+  startedBy: string;
+  recorderId: string | null;
+  options: { audio: boolean; video: boolean; transcript: boolean };
+  requestedAt: Date;
+  liveAt: Date | null;
+  consentUntil: Date | null;
+  consent: CallRecordConsentDoc[];
+  part: number;
+  /** Last piece or ping from the recorder's app. */
+  lastSeenAt: Date;
+}
+
+export interface CallRecordFileDoc {
+  fileId: string;
+  sessionId: string;
+  kind: 'audio' | 'video';
+  part: number;
+  source: 'app' | 'server';
+  status: 'recording' | 'processing' | 'ready' | 'partial' | 'failed' | 'deleted';
+  mimeType: string;
+  sizeBytes: number;
+  durationMs: number | null;
+  offsetMs: number;
+  startedAt: Date;
+  attachmentId: string | null;
+  error: string | null;
+  /** Audio kept only for the transcript (Audio not chosen): erased once the transcript is done. */
+  hidden: boolean;
+  /** Who recorded it (whose storage it counts against). */
+  recordedBy: string;
+}
+
+export interface CallSpeakerTurnDoc {
+  identity: string;
+  name: string;
+  /** On the record's timeline (file offset already added). */
+  startMs: number;
+  endMs: number;
+}
+
+export interface CallRecordDoc extends TenantOwned {
+  callId: string;
+  conversationId: string;
+  title: string;
+  media: 'audio' | 'video';
+  engine: 'livekit' | 'jitsi';
+  callStartedAt: Date;
+  callEndedAt: Date | null;
+  /** Everyone who was in the call (members and guests) by the time it ended. */
+  participants: { userId: string | null; guestId?: string | null; name: string }[];
+  /** People who may open the record (call participants and the people who recorded). */
+  viewerIds: string[];
+  session: CallRecordSessionDoc | null;
+  files: CallRecordFileDoc[];
+  speakerTurns: CallSpeakerTurnDoc[];
+  /** Asked for a transcript in any session. */
+  wantsTranscript: boolean;
+  /** The last session ended because someone declined. */
+  declined?: boolean;
+  recordedBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+/** Recorder uploads in progress: pieces appended to a spool file, then stored. */
+export interface CallRecordUploadDoc extends TenantOwned {
+  recordId: string;
+  fileId: string;
+  userId: string;
+  spoolPath: string;
+  nextSeq: number;
+  bytes: number;
+  lastChunkAt: Date;
+  createdAt: Date;
+}
+
+export interface CallTranscriptSegmentDoc {
+  i: number;
+  startMs: number;
+  endMs: number;
+  part: number;
+  speakerId: string | null;
+  speakerName: string;
+  text: string;
+  edited: boolean;
+}
+
+export interface CallTranscriptDoc extends TenantOwned {
+  recordId: string;
+  callId: string;
+  status: 'waiting' | 'queued' | 'processing' | 'ready' | 'failed' | 'not_configured';
+  language: string | null;
+  segments: CallTranscriptSegmentDoc[];
+  segmentCount: number;
+  /** Files (by fileId) still to transcribe, oldest first. */
+  pending: string[];
+  /** All segment text in one string, for search. */
+  text: string;
+  error: string | null;
+  attempts: number;
+  /** Not before this time (retry backoff). */
+  runAfter: Date;
+  revision: number;
+  editedBy: string | null;
+  editedAt: Date | null;
+  model: string | null;
+  callEndedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CallNoteDoc extends TenantOwned {
+  recordId: string;
+  callId: string;
+  conversationId: string;
+  authorId: string;
+  kind: import('@sampledge/contracts').CallNoteKind;
+  text: string;
+  atMs: number | null;
+  followUpAt: Date | null;
+  remindAt: Date | null;
+  remindedAt: Date | null;
+  contact: import('@sampledge/contracts').CallNoteContact | null;
+  shared: boolean;
+  done: boolean;
+  duringCall: boolean;
+  clientId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
 }

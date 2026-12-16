@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MODULES,
   NETWORK_MODULES,
+  accountOf,
   menuForSide,
   navEntryOf,
   settingsTabs,
@@ -81,7 +82,15 @@ describe('Work | Social menu (docs/navigation.md)', () => {
 });
 
 describe('One Settings area (docs/settings.md)', () => {
-  const admin = ['ai', 'admin', 'integrations', 'billing', 'branding', 'compliance'] as const;
+  const admin = [
+    'ai',
+    'admin',
+    'integrations',
+    'billing',
+    'branding',
+    'settings-recording',
+    'compliance',
+  ] as const;
 
   it('admin, billing, integrations, branding and compliance are Settings tabs, not menu entries', () => {
     for (const side of ['work', 'social'] as const)
@@ -120,5 +129,18 @@ describe('One Settings area (docs/settings.md)', () => {
         NETWORK_MODULES.some((m) => m.id === id),
         id,
       ).toBe(true);
+  });
+});
+
+describe('Recordings & transcripts (docs/call-records.md)', () => {
+  it('is a tab of Calls on the Work side, in both accounts', () => {
+    expect(navEntryOf('call-records')).toBe('calls');
+    expect(sideOf('call-records')).toBe('work');
+    expect(tabsOf('calls', MODULES, () => true).map((m) => m.id)).toEqual([
+      'calls',
+      'call-records',
+    ]);
+    expect(NETWORK_MODULES.some((m) => m.id === 'call-records')).toBe(true);
+    expect(accountOf('call-records')).toBe('current');
   });
 });
