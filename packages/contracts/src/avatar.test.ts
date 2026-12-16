@@ -28,8 +28,9 @@ import {
 import { renderAvatarSvg } from './avatar-art.js';
 
 const renders = (svg: string) => {
-  const png = new Resvg(svg).render().asPng();
-  expect(png.length).toBeGreaterThan(1000);
+  // Small output keeps the many renders quick; parsing and drawing every shape still runs.
+  const png = new Resvg(svg, { fitTo: { mode: 'width', value: 128 } }).render().asPng();
+  expect(png.length).toBeGreaterThan(500);
 };
 
 describe('avatar recipe', () => {
