@@ -102,7 +102,10 @@ import { RoutingStorage } from './attachments/routing-storage.js';
 import { IntegrationSettingsService } from './integration-settings/integration-settings.service.js';
 import { MONGO_DB } from './database/database.module.js';
 import { NotificationsController } from './notifications/notifications.controller.js';
-import { NotificationPrefsController } from './notifications/notification-prefs.controller.js';
+import {
+  NotificationPrefsController,
+  NotificationTonesController,
+} from './notifications/notification-prefs.controller.js';
 import { NotificationsService } from './notifications/notifications.service.js';
 import { PushController } from './push/push.controller.js';
 import { PushProviders } from './push/push-provider.js';
@@ -301,6 +304,7 @@ export class AppModule {
         AttachmentsController,
         NotificationsController,
         NotificationPrefsController,
+        NotificationTonesController,
         PushController,
         BookmarksController,
         LinkPreviewsController,

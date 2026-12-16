@@ -1233,6 +1233,16 @@ export interface ChatThemeImageDoc extends TenantOwned {
   createdAt: Date;
 }
 
+/** A notification tone someone uploaded (Notification studio → Sounds). */
+export interface NotificationToneDoc extends TenantOwned {
+  userId: string;
+  name: string;
+  mimeType: string;
+  data: Buffer;
+  size: number;
+  createdAt: Date;
+}
+
 export interface BookmarkDoc extends TenantOwned {
   userId: string;
   messageId: string;
@@ -1746,6 +1756,7 @@ export interface TenantCollections {
   call_background_prefs: CallBackgroundPrefDoc;
   call_background_images: CallBackgroundImageDoc;
   chat_theme_images: ChatThemeImageDoc;
+  notification_tones: NotificationToneDoc;
   scheduled_messages: ScheduledMessageDoc;
   reminders: ReminderDoc;
   ai_embeddings: AiEmbeddingDoc;
