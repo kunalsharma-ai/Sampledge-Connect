@@ -8,6 +8,8 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { PersonAvatar } from '../../components/Avatar';
+import { SideSwitch } from '../../components/SideSwitch';
+import { useMenuSide } from '../../state/menuSide';
 import { netErrorText } from '../../components/NetworkBits';
 import { StatusLine } from '../../components/StatusLine';
 import { Text } from '../../components/Text';
@@ -81,11 +83,12 @@ export default function ProfileTab() {
   const superAdmin = !!work && canAdmin(access, work.user.role);
   const aiAdmin = !!work && canAdmin(access, work.user.role, ['ai.manage']);
 
-  const tiles: Tile[] = [
-    { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
-    // One app (docs/unified-app.md): People and your work tools side by side, no switch.
-    ...(network || dual
-      ? ([
+  // Work | Social (docs/navigation.md → "Work and Social"): the tiles are the open side's
+  // sections. Work = communication and productivity; Social = engagement and community.
+  const side = useMenuSide();
+  const people: Tile[] =
+    network || dual
+      ? [
           {
             key: 'people',
             title: 'People',
@@ -110,27 +113,19 @@ export default function ProfileTab() {
             href: '/network/invite',
             account: 'network',
           },
-        ] as Tile[])
-      : []),
-    ...(!dual && network
+        ]
+      : [];
+  const workTool = (list: readonly (readonly [string, string, IconName, SectionId])[]): Tile[] =>
+    !dual && network
       ? []
-      : (
-          [
-            ['meetings', 'Meetings', 'videocam', 'meetings'],
-            ['tasks', 'Tasks', 'checkbox', 'tasks'],
-            ['channels', 'Channels', 'grid', 'messages'],
-            ['files', 'Files', 'folder', 'files'],
-            ['recordings', 'Recordings', 'recording', 'calls'],
-            ['ai', 'Assistant', 'sparkles', 'ai'],
-            ['admin', 'Admin', 'shield-checkmark', 'settings'],
-          ] as const
-        ).flatMap(([key, title, icon, section]): Tile[] => {
+      : list.flatMap(([key, title, icon, section]): Tile[] => {
           // AI and admin: the owner, or a super admin given those powers (server enforces).
           if (key === 'ai' && !(owner || aiAdmin)) return [];
           if (key === 'admin' && !(owner || superAdmin)) return [];
-          const href = moduleHref(key);
-          return href ? [{ key, title, icon, section, href, account: 'work' }] : [];
-        })),
+          const href = moduleHref(key) ?? (`/planned/${key}` as Href);
+          return [{ key, title, icon, section, href, account: 'work' }];
+        });
+  const workTiles: Tile[] = [
     {
       key: 'contacts',
       title: 'Contacts',
@@ -138,6 +133,61 @@ export default function ProfileTab() {
       section: 'calls',
       href: '/contacts' as Href,
     },
+    ...workTool([
+      ['channels', 'Channels', 'grid', 'messages'],
+      ['meetings', 'Calendar', 'videocam', 'meetings'],
+      ['projects', 'Projects', 'briefcase', 'tasks'],
+      ['tasks', 'Tasks', 'checkbox', 'tasks'],
+    ] as const),
+    ...(!dual && network
+      ? []
+      : [
+          {
+            key: 'approvals',
+            title: 'Approvals',
+            icon: 'shield-checkmark',
+            section: 'tasks',
+            href: '/approvals',
+            account: 'work',
+          } as Tile,
+        ]),
+    ...workTool([
+      ['files', 'Files', 'folder', 'files'],
+      ['recordings', 'Recordings', 'recording', 'calls'],
+      ['ai', 'Assistant', 'sparkles', 'ai'],
+      ['admin', 'Admin', 'shield-checkmark', 'settings'],
+    ] as const),
+  ];
+  const socialTiles: Tile[] = [
+    { key: 'feed', title: 'Feed', icon: 'newspaper', section: 'home', href: '/posts' },
+    {
+      key: 'team',
+      title: 'Team status',
+      icon: 'radio',
+      section: 'home',
+      href: '/team-status' as Href,
+    },
+    {
+      key: 'celebrations',
+      title: 'Celebrations',
+      icon: 'balloon',
+      section: 'home',
+      href: '/celebrations' as Href,
+    },
+    {
+      key: 'insights',
+      title: 'Insights',
+      icon: 'trending-up',
+      section: 'home',
+      href: '/insights',
+      account: 'network',
+    },
+    ...people,
+    ...workTool([['files', 'Files', 'folder', 'files']] as const),
+    { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
+  ];
+  const tiles: Tile[] = [
+    ...(side === 'work' ? workTiles : socialTiles),
     { key: 'saved', title: 'Saved', icon: 'bookmark', section: 'files', href: '/saved' },
     { key: 'help', title: 'Help', icon: 'help-buoy', section: 'settings', href: '/help' },
   ];
@@ -380,10 +430,15 @@ export default function ProfileTab() {
         </View>
       ) : null}
 
-      {/* Tools grid */}
+      {/* Work | Social, where the Work ⇄ Network switch was */}
+      <View style={styles.section}>
+        <SideSwitch />
+      </View>
+
+      {/* The open side's sections */}
       <View style={styles.section}>
         <Text variant="overline" tone="subtle">
-          Your space
+          {side === 'work' ? 'Work' : 'Social'}
         </Text>
         <View style={styles.grid}>
           {tiles.map((t) => (
@@ -497,6 +552,11 @@ const HUB_SECTION: Record<string, string> = {
   comm: 'communities',
   invite: 'people',
   contacts: 'contacts',
+  approvals: 'approvals',
+  projects: 'projects',
+  feed: 'feed',
+  celebrations: 'celebrations',
+  insights: 'insights',
   saved: 'saved',
   help: 'help',
 };

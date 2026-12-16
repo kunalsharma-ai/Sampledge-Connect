@@ -11,6 +11,8 @@ import { netErrorText } from '../../components/NetworkBits';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { openInAccount } from '../../lib/accountSwitch';
 import { useInNetwork } from '../../state/useNetwork';
+import { SideSwitch } from '../../components/SideSwitch';
+import { useMenuSide } from '../../state/menuSide';
 import { useProfile } from '../../state/hooks';
 import { MODULES } from '../../state/modules';
 import { useComplianceMe } from '../../components/ComplianceBits';
@@ -59,7 +61,10 @@ export default function More() {
       setOpening(false);
     }
   };
-  const showNetwork = network || !!work;
+  // Work | Social (docs/navigation.md → "Work and Social"): this list shows the open side's
+  // sections; Settings, Search and your account are on both.
+  const side = useMenuSide();
+  const showNetwork = (network || !!work) && side === 'social';
   const name =
     sessionState === 'demo'
       ? 'Demo user'
@@ -91,25 +96,35 @@ export default function More() {
       ? [{ title: 'Collaborate', keys: ['saved'] }]
       : [
           {
-            title: 'Collaborate',
-            keys: [
-              'channels',
-              'projects',
-              'meetings',
-              'saved',
-              'scheduled',
-              'recordings',
-              'files',
-              'tasks',
-            ],
+            title: side === 'work' ? 'Work' : 'Shared',
+            keys:
+              side === 'work'
+                ? [
+                    'channels',
+                    'meetings',
+                    'projects',
+                    'tasks',
+                    'approvals',
+                    'files',
+                    'recordings',
+                    'scheduled',
+                    'saved',
+                  ]
+                : ['files', 'saved'],
           },
           {
             title: 'Discover',
-            keys: ['search', ...(can(['ai.manage']) ? ['ai'] : []), 'insights'],
+            keys: [
+              'search',
+              ...(side === 'work' && can(['ai.manage']) ? ['ai'] : []),
+              ...(side === 'social' && !showNetwork ? ['insights'] : []),
+            ],
           },
           // Admin areas: the owner, and super admins for the powers they were given (the server
           // refuses everyone else too). The SampConnect console is a separate app.
-          ...(adminKeys.length ? [{ title: 'Workspace admin', keys: adminKeys }] : []),
+          ...(adminKeys.length && side === 'work'
+            ? [{ title: 'Workspace admin', keys: adminKeys }]
+            : []),
           ...(work ? [{ title: 'Your apps', keys: ['my-integrations'] }] : []),
           ...(compliance ? [{ title: 'Compliance', keys: ['compliance'] }] : []),
         ];
@@ -142,34 +157,47 @@ export default function More() {
         ) : null}
         {opening ? <ActivityIndicator color={theme.colors.accent} /> : null}
 
-        <Glass>
-          <Row
-            icon="radio-outline"
-            title="Team status: who's available, busy, in a call or offline"
-            onPress={() => router.push('/team-status')}
-          />
-        </Glass>
+        {/* Work | Social, where the Work ⇄ Network switch was */}
+        <SideSwitch />
 
-        <View style={{ gap: space.sm }}>
-          <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
-            Posts
-          </Text>
+        {side === 'social' ? (
           <Glass>
-            <Row icon="newspaper-outline" title="Feed" onPress={() => router.push('/posts')} />
             <Row
-              icon="grid-outline"
-              title="My content"
-              onPress={() => router.push('/content')}
-              divider
+              icon="radio-outline"
+              title="Team status: who's available, busy, in a call or offline"
+              onPress={() => router.push('/team-status')}
             />
             <Row
-              icon="add-circle-outline"
-              title="Create a post"
-              onPress={() => router.push('/posts/new')}
+              icon="balloon-outline"
+              title="Celebrations: birthdays, wishes and achievements"
+              onPress={() => router.push('/celebrations')}
               divider
             />
           </Glass>
-        </View>
+        ) : null}
+
+        {side === 'social' ? (
+          <View style={{ gap: space.sm }}>
+            <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
+              Posts
+            </Text>
+            <Glass>
+              <Row icon="newspaper-outline" title="Feed" onPress={() => router.push('/posts')} />
+              <Row
+                icon="grid-outline"
+                title="My content"
+                onPress={() => router.push('/content')}
+                divider
+              />
+              <Row
+                icon="add-circle-outline"
+                title="Create a post"
+                onPress={() => router.push('/posts/new')}
+                divider
+              />
+            </Glass>
+          </View>
+        ) : null}
 
         {showNetwork ? (
           <View style={{ gap: space.sm }}>

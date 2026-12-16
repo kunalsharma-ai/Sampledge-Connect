@@ -1,0 +1,31 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('expo-router', () => ({ router: { navigate: vi.fn() }, usePathname: () => '/' }));
+vi.mock('../db/secureStorage', () => ({
+  secureStorage: { get: async () => null, set: async () => undefined },
+}));
+
+const { sideOfPath } = await import('./menuSide');
+
+describe('Work | Social on the phone (docs/navigation.md)', () => {
+  it('maps screens to their side', () => {
+    expect(sideOfPath('/messages')).toBe('work');
+    expect(sideOfPath('/conversation/abc')).toBe('work');
+    expect(sideOfPath('/calls')).toBe('work');
+    expect(sideOfPath('/approvals')).toBe('work');
+    expect(sideOfPath('/approval/1')).toBe('work');
+    expect(sideOfPath('/calendar')).toBe('work');
+    expect(sideOfPath('/')).toBe('social');
+    expect(sideOfPath('/posts/123')).toBe('social');
+    expect(sideOfPath('/celebrations')).toBe('social');
+    expect(sideOfPath('/network/communities')).toBe('social');
+    expect(sideOfPath('/games')).toBe('social');
+  });
+  it('leaves shared screens on the open side', () => {
+    expect(sideOfPath('/files')).toBeNull();
+    expect(sideOfPath('/settings/appearance')).toBeNull();
+    expect(sideOfPath('/profile')).toBeNull();
+    expect(sideOfPath('/activity')).toBeNull();
+    expect(sideOfPath('/games/new')).toBeNull();
+  });
+});
