@@ -28,6 +28,7 @@ import {
   UserRoundPlus,
   Gamepad2,
   Trophy,
+  Send as SendIcon,
 } from 'lucide-react';
 import {
   isActiveNotification,
@@ -104,6 +105,9 @@ export const NOTIFICATION_KIND: Record<
   game_result: { icon: Trophy, verb: 'finished a game with you' },
   game_daily: { icon: Gamepad2, verb: 'has new daily challenges for you' },
   game_achievement: { icon: Trophy, verb: 'gave you a new badge' },
+  social_published: { icon: SendIcon, verb: '· your post is live everywhere' },
+  social_failed: { icon: SendIcon, verb: '· some of your posts didn’t publish' },
+  social_action: { icon: SendIcon, verb: '· finish your post in the app' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */

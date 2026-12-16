@@ -79,6 +79,8 @@ const MAX_AUTO_ATTEMPTS = 3;
 const BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000];
 const METRICS_EVERY_MS = 30 * 60_000;
 const MEDIA_LINK_TTL_S = 24 * 3600;
+/** Long videos for YouTube/Facebook; storage quotas still apply. */
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024;
 const MANUAL: SocialPlatformId[] = ['whatsapp_channel', 'snapchat'];
 
 interface PendingConnect {
@@ -648,18 +650,16 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     const app = await this.appValues(a.tenantId, a.platform);
     const tokens = { ...ref.tokens, ...(await adapter.refresh(this.env(app), ref)) };
     tokens.extra = { ...ref.tokens.extra, ...tokens.extra };
-    await this.db
-      .for(a.tenantId)
-      .social_accounts.updateOne(
-        { _id: a._id },
-        {
-          $set: {
-            tokens: encryptSecret(JSON.stringify(tokens)),
-            tokenExpiresAt: tokens.expiresAt ? new Date(tokens.expiresAt) : null,
-            updatedAt: new Date(),
-          },
+    await this.db.for(a.tenantId).social_accounts.updateOne(
+      { _id: a._id },
+      {
+        $set: {
+          tokens: encryptSecret(JSON.stringify(tokens)),
+          tokenExpiresAt: tokens.expiresAt ? new Date(tokens.expiresAt) : null,
+          updatedAt: new Date(),
         },
-      );
+      },
+    );
     return { ...ref, tokens };
   }
 
@@ -684,6 +684,8 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       throw new AppError('VALIDATION_FAILED', 'Only photos and videos can be published');
     if (!Number.isFinite(sizeBytes) || sizeBytes <= 0)
       throw new AppError('VALIDATION_FAILED', 'File size missing');
+    if (sizeBytes > MAX_UPLOAD_BYTES)
+      throw new AppError('VALIDATION_FAILED', 'Files for publishing can be up to 4 GB');
     const num = (v: unknown) => (typeof v === 'number' && v > 0 ? Math.round(v) : undefined);
     return this.attachments.createScopedUpload(ctx, `social:${ctx.userId}`, {
       fileName,
@@ -950,12 +952,10 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     const statuses = byTab[tab] ?? null;
     if (statuses) filter.status = { $in: statuses };
     if (q.platform) {
-      const ids = await this.db
-        .for(ctx.tenantId)
-        .social_deliveries.distinct('postId', {
-          userId: ctx.userId,
-          platform: q.platform as SocialPlatformId,
-        });
+      const ids = await this.db.for(ctx.tenantId).social_deliveries.distinct('postId', {
+        userId: ctx.userId,
+        platform: q.platform as SocialPlatformId,
+      });
       filter._id = { $in: ids };
     }
     if (q.cursor) filter.updatedAt = { $lt: new Date(q.cursor) };
