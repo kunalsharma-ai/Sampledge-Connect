@@ -159,6 +159,7 @@ for (const theme of THEMES) {
         'meetings',
         'games',
         'people',
+        'publishing',
         'settings',
         'admin',
         'integrations',
