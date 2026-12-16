@@ -17,10 +17,49 @@ body {
   background-attachment: fixed;
 }
 
-/* Thin, theme-aware scrollbars */
+/* Custom scrollbars on every scrolling area (issue #202). They take the current theme's accent
+   colour (palette, light/dark and section colours), so they change with the theme. Chromium,
+   Edge and Safari use the ::-webkit-scrollbar rules (a rounded pill that brightens on hover);
+   Firefox only supports the standard properties, so it gets them alone (in Chromium the standard
+   ones would switch the pill styling off). Declared on every element so a section's own accent
+   is picked up inside that section. */
 * {
-  scrollbar-width: thin;
-  scrollbar-color: var(--sc-color-border-strong) transparent;
+  --sc-scrollbar-thumb: color-mix(in srgb, var(--sc-color-accent) 38%, transparent);
+  --sc-scrollbar-thumb-hover: color-mix(in srgb, var(--sc-color-accent) 70%, transparent);
+  --sc-scrollbar-track: color-mix(in srgb, var(--sc-color-accent) 6%, transparent);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sc-scrollbar-thumb) transparent;
+  }
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+*:hover::-webkit-scrollbar-track {
+  background: var(--sc-scrollbar-track);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb {
+  background-color: var(--sc-scrollbar-thumb);
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+  min-height: 32px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--sc-scrollbar-thumb-hover);
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--sc-color-accent);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .sc-noise::before {

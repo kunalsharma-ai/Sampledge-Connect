@@ -31,6 +31,7 @@ Webhook verification (provider signature, token or JWT), inbound parsing, identi
 - **Templates**: type `/` and the shortcut in the composer. Variables: `{{client.firstName}}`, `{{client.name}}`, `{{client.company}}`, `{{agent.name}}`.
 - **Dashboard** (owners and admins): open, unassigned, breached, median first reply, SLA met, volume by day and channel, and agent workload.
 - **Settings** (owners and admins): SLA minutes per priority, due-soon warning, auto-assign, auto-escalate on breach, escalation contacts and inbox teams.
+- **Channels**: only the workspace owner can add, test, pause, go live with, change credentials of or remove a channel (`connectors.manage` is owner-only). Admins open the tab to see each channel's status, with a note that the owner manages them; they never get the Add channel button, so no one starts a flow the server would refuse at the last step (issue #210). The phone app hides Add channel the same way and its Add channel screen refuses to open for anyone else.
 
 Every change syncs live to all of an agent's devices and to the other agents who can see the conversation. Replies, notes, ownership changes and read marks are saved on the device first and sent when it is online (see docs/sync-coverage.md). Read marks are personal to each agent.
 
