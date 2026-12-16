@@ -227,6 +227,17 @@ export const PERSONAL_SETTINGS: ModuleDef[] = [
   }),
 ];
 export const WORKSPACE_SETTINGS: ModuleDef[] = [
+  // AI Assistant moved into Settings too (Kunal 2026-12-16). Same access: the owner, or a super
+  // admin given AI powers (ai.use is the owner's by default and can be granted).
+  tab({
+    id: 'ai',
+    label: 'AI Assistant',
+    hint: 'Ask, catch up, needs you',
+    icon: Bot,
+    group: 'workspace',
+    ownerOnly: true,
+    needs: ['ai.use', 'ai.manage'],
+  }),
   tab({
     id: 'admin',
     label: 'Workspace admin',
@@ -311,14 +322,6 @@ export const MODULES: ModuleDef[] = [
   // Games hub (docs/games-hub.md): on the Social side of the menu.
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
   { id: 'insights', label: 'Insights', tabLabel: 'Your insights', icon: TrendingUp, built: true },
-  {
-    id: 'ai',
-    label: 'AI Assistant',
-    icon: Bot,
-    built: true,
-    ownerOnly: true,
-    needs: ['ai.use', 'ai.manage'],
-  },
   // Tabs of the entries above.
   {
     id: 'content',
@@ -482,7 +485,7 @@ export const WORK_ENTRIES: ModuleId[] = [
   'approvals',
 ];
 /** Workspace tools for the owner and delegated admins: listed after Work's eight. */
-const WORK_ADMIN: ModuleId[] = ['ai', 'platform'];
+const WORK_ADMIN: ModuleId[] = ['platform'];
 /** Social: engagement, recognition and community. Home is where Social opens. */
 export const SOCIAL_ENTRIES: ModuleId[] = [
   'home',
