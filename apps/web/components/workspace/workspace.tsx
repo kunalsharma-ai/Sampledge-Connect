@@ -776,8 +776,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setSocialPostId(str('postId'));
       return setModule('publishing');
     }
-    if (t.type === 'game' && str('roomId')) {
-      setGameRoomId(str('roomId'));
+    // Games hub (a chat game has its chat instead): the room, or the hub (daily challenges).
+    if (t.type === 'game' && (str('roomId') || !str('conversationId'))) {
+      if (str('roomId')) setGameRoomId(str('roomId'));
       return setModule('games');
     }
     // A People tab of the personal space (work Home's connections/followers/requests cards).
@@ -786,6 +787,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setPeopleTab(tab === 'requests' || tab === 'follows' ? tab : 'connections');
       return setModule('people');
     }
+    // A help question was answered (or a new one for admins).
+    if (t.type === 'support') return setModule('help');
     // "X is online now" push: open your chat with them.
     if (t.type === 'presence.online' && typeof t.userId === 'string')
       return void messagePersonRef.current(t.userId);
@@ -823,12 +826,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }
     const conversationId = str('conversationId');
     const kind = str('kind');
-    if (!conversationId && kind && notificationId) {
+    // Every other kind (follows, birthdays, streaks, games, publishing...): as from the bell.
+    if (!conversationId && kind && (notificationId || str('roomId'))) {
       return openNetworkNotification({
-        notificationId,
+        notificationId: notificationId ?? '',
         kind: kind as Notification['kind'],
         conversationId: null,
-        messageId: str('messageId') ?? notificationId,
+        messageId: str('messageId') ?? str('roomId') ?? notificationId ?? '',
         actorId: str('actorId') ?? me,
         postId: str('postId'),
         statusId: str('statusId'),
@@ -882,8 +886,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
         target.notificationId ||
         target.statusId ||
         target.type === 'call.missed' ||
+        target.kind ||
         target.type === 'game' ||
-        target.type === 'social')
+        target.type === 'social' ||
+        target.type === 'presence.online' ||
+        target.type === 'support')
     ) {
       window.history.replaceState(null, '', window.location.pathname + window.location.hash);
       setTimeout(() => openTargetRef.current(target), 300);

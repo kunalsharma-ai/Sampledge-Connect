@@ -320,7 +320,7 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     name: 'Announcements',
     description: 'News from SampConnect and your organization.',
     tone: 'tone-chime',
-    pushOffByDefault: true,
+    // On outside the app by default too (Kunal 2026-12-16: every kind reaches the browser).
   },
 ];
 

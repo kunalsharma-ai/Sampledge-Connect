@@ -30,7 +30,7 @@ describe('notification studio settings', () => {
     expect(P.content.previewMode).toBe('full');
     expect(P.timing.durationSeconds).toBe(6);
     expect(P.categories.streaks.push).toBe(true);
-    expect(P.categories.announcements.push).toBe(false);
+    expect(P.categories.announcements.push).toBe(true);
   });
 
   it('merges nested look/content/timing patches', () => {

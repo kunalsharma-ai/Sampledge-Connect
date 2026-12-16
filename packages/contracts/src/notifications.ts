@@ -232,7 +232,22 @@ export const PushStatusSchema = z.object({
   enabled: z.boolean(),
   provider: z.enum(['expo', 'webpush', 'fcm']).nullable(),
   tokenRegistered: z.boolean(),
+  /**
+   * Browser push only: a signed note the service worker keeps, so that when the browser renews
+   * its subscription while SampConnect is closed it can hand the new one over
+   * (POST /v1/push/renew) and notifications keep arriving.
+   */
+  renewTicket: z.string().optional(),
 });
+export const PushRenewRequestSchema = z.object({
+  tickets: z.array(z.string().max(600)).min(1).max(8),
+  oldEndpoint: z.string().url().max(2000),
+  subscription: z.object({
+    endpoint: z.string().url().startsWith('https://').max(2000),
+    keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
+  }),
+});
+export type PushRenewRequest = z.infer<typeof PushRenewRequestSchema>;
 export type PushStatus = z.infer<typeof PushStatusSchema>;
 
 /** GET /v1/push/web: what a browser needs to subscribe. `publicKey` is the VAPID key (base64url). */
