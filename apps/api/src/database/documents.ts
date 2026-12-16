@@ -17,6 +17,8 @@ import type {
   CalendarPrefs,
   Recurrence,
   TenantRole,
+  TenantPermission,
+  WorkspaceLimits,
 } from '@sampledge/contracts';
 
 /**
@@ -69,6 +71,8 @@ export interface TenantDoc {
   kind?: 'organization' | 'network' | 'console';
   /** Set by a super admin (docs/super-admin.md); nobody in it can sign in meanwhile. */
   suspension?: { at: Date; reason: string; byName: string } | null;
+  /** Limits SampConnect's console set (docs/workspace-admins.md). Missing = no limits. */
+  limits?: Partial<WorkspaceLimits> | null;
   /** Deletion requested by a super admin: erased at `scheduledFor` unless cancelled. */
   deletion?: {
     scheduledFor: Date;
@@ -288,6 +292,37 @@ export interface MembershipDoc extends TenantOwned {
   workspaceId: string;
   role: TenantRole;
   createdAt: Date;
+  /**
+   * Extra super admin (docs/workspace-admins.md): admin powers the primary super admin gave this
+   * person. Absent for everyone else. `full` follows whatever the owner role may do.
+   */
+  adminAccess?: {
+    level: 'full' | 'custom';
+    permissions: TenantPermission[];
+    grantedBy: string;
+    grantedAt: Date;
+  } | null;
+}
+
+export interface MemberGroupDoc extends TenantOwned {
+  name: string;
+  description: string;
+  color: string;
+  memberIds: string[];
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface IntegrationAccessDoc extends TenantOwned {
+  integrationId: string;
+  enabled: boolean;
+  mode: 'everyone' | 'selected' | 'admins';
+  userIds: string[];
+  groupIds: string[];
+  disabledFeatures: string[];
+  updatedBy: string;
+  updatedAt: Date;
 }
 
 export interface WorkspaceDoc extends TenantOwned {
@@ -753,6 +788,8 @@ export interface CalendarBlockDoc extends TenantOwned {
 }
 
 export interface CalendarKeyDoc extends TenantOwned {
+  /** A personal key from My integrations: it only reaches this person's calendar. */
+  userId?: string | null;
   name: string;
   prefix: string;
   hash: string;
@@ -1477,6 +1514,8 @@ export interface TenantCollections {
   calendar_feeds: CalendarFeedDoc;
   calendar_blocks: CalendarBlockDoc;
   calendar_keys: CalendarKeyDoc;
+  member_groups: MemberGroupDoc;
+  integration_access: IntegrationAccessDoc;
   calendar_webhooks: CalendarWebhookDoc;
   calendar_sync_log: CalendarSyncLogDoc;
   user_settings: UserSettingsDoc;

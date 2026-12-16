@@ -235,6 +235,9 @@ export interface PostMediaMeta extends StatusMediaMeta {
   width?: number;
   height?: number;
 }
+const WORKSPACE_ADMIN_PATH =
+  /^\/v1\/(workspace\/access|admin\/super-admins|admin\/integration-hub|admin\/groups|admin\/calendar\/keys|me\/integrations)(\/|$|\?)/;
+
 export type NetworkMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface DeviceRegistration {
   deviceId: string;
@@ -278,6 +281,7 @@ export interface ApiTransport {
   chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
   uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string>;
   /** Uploads a post's photo, video, audio or document (works from a work session too). */
@@ -752,13 +756,20 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body).then((r) => abs(r) as T);
   }
 
-  /** Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md). */
+  /** Super admins, integration hub, groups and My integrations (docs/workspace-admins.md). */
+  workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!WORKSPACE_ADMIN_PATH.test(path)) throw new Error(`Not a workspace admin path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!/^\/v1\/(conversations\/[^/]+\/games|messages\/[^/]+\/game)$/.test(path))
       throw new Error(`Not a games path: ${path}`);
     return this.request<T>(method, path, body);
   }
 
+  /** Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md). */
   chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!CHAT_SPACES_PATH.test(path)) throw new Error(`Not a chat spaces path: ${path}`);
     return this.request<T>(method, path, body);
@@ -2100,6 +2111,7 @@ export class NoServerTransport implements ApiTransport {
   contacts = async <T>(): Promise<T> => this.fail();
   chatSpaces = async <T>(): Promise<T> => this.fail();
   games = async <T>(): Promise<T> => this.fail();
+  workspaceAdmin = async <T>(): Promise<T> => this.fail();
   uploadStatusMedia = async (): Promise<string> => this.fail();
   uploadPostMedia = async (): Promise<string> => this.fail();
   sendMessage = async (): Promise<SendMessageAck> => this.fail();

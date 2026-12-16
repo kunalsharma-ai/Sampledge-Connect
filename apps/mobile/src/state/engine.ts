@@ -2586,6 +2586,29 @@ export class ConnectEngine {
     return r;
   }
 
+  // ------------------------------------------------------------ Super admins + integrations hub
+
+  /** Reads a workspace admin path (access, super admins, hub, groups, My integrations) and
+   * caches it; offline it shows the cached copy. */
+  async adminLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      const value = await this.api.workspaceAdmin<T>('GET', path);
+      await this.store.setSetting(`wsadmin:${path}`, JSON.stringify(value));
+      return value;
+    }
+    const raw = await this.store.getSetting(`wsadmin:${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** A super admin / integration access change. Needs a connection; every device follows live
+   * through `tenant:updated` (area `access` or `integrations`). */
+  async adminAct<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
+    if (!this.online) throw new Error('You’re offline. Admin changes need a connection.');
+    const r = await this.api.workspaceAdmin<T>(method, path, body);
+    this.events.emit('tenant', { area: 'access' });
+    return r;
+  }
+
   // ------------------------------------------------------------ Personal booking link
 
   /** Your personal booking link: the cached copy at once, refreshed from the server online. */

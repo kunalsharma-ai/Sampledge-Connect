@@ -174,6 +174,7 @@ export class PlatformService {
             createdByName: me?.displayName ?? null,
             createdAt: new Date(),
           },
+          ...(req.limits ? { limits: req.limits } : {}),
         },
       },
     );

@@ -88,3 +88,5 @@ export * from './compliance.js';
 export * from './games.js';
 export * from './games-chess.js';
 export * from './games-content.js';
+export * from './workspace-admins.js';
+export * from './integration-hub.js';

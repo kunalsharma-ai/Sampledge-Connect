@@ -5,6 +5,11 @@ Two-way sync between SampConnect meetings and SampForce appointments, following 
 
 ## Connect (admin, all in the database)
 
+Since the integrations hub (docs/integration-hub.md) this is a guided flow: Workspace admin →
+Integrations → SampForce → Connect, then People access to choose who uses SampForce. People given
+access can also create a **personal key** in My integrations that only reaches their own calendar.
+The steps below are the same details.
+
 1. Admin → Integrations → **SampForce calendar**: under "Give SampForce these details" copy the
    **API base URL** (`https://<your SampConnect address>/api`) and create an **API key**
    (`sck_…`, shown once, stored as a SHA-256 hash; several keys per organization, revocable).

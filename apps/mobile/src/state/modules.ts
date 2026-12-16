@@ -164,6 +164,14 @@ export const MODULES: ModuleEntry[] = [
       'Connection settings for email (SMTP), the call server and push, stored encrypted in the database and tested from here. Admins only. The seven Sampledge modules are planned.',
   },
   {
+    key: 'my-integrations',
+    title: 'My integrations',
+    icon: 'link-outline',
+    status: 'available',
+    href: '/my-integrations',
+    summary: 'Apps your admin gave you (like SampForce) and your own connection to each.',
+  },
+  {
     key: 'branding',
     title: 'Branding',
     icon: 'color-palette-outline',

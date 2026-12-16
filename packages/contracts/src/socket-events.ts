@@ -237,6 +237,11 @@ export const TENANT_AREAS = [
   'greetings',
   /** Birthday and achievement rules (Administration → Celebrations). */
   'celebrations',
+  /**
+   * Who administers the workspace changed: super admins, their powers, console limits, member
+   * groups or who may use an integration. Refetch /v1/workspace/access and open admin screens.
+   */
+  'access',
 ] as const;
 export type TenantArea = (typeof TENANT_AREAS)[number];
 

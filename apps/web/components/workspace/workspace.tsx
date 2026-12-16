@@ -99,10 +99,11 @@ import {
   useSectionEnter,
   useSectionStyles,
 } from '../section/section-identity';
-import { isWorkspaceOwner } from '@sampledge/contracts';
+import { isWorkspaceOwner, type TenantPermission } from '@sampledge/contracts';
+import { WorkspaceAccessProvider, canAny, useLoadWorkspaceAccess } from '@/lib/workspace-access';
 import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
-import { IntegrationsScreen } from './integrations-screen';
+import { IntegrationHubScreen } from './integration-hub';
 import { BillingScreen } from './billing-screen';
 import { ConsoleMoved, usePlatformRole } from '../platform/console';
 import { UpgradePrompt } from '../plans/usage';
@@ -276,7 +277,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Admin areas (AI, Integrations, Billing, Branding, Administration, org rules) are the
   // workspace owner's only; the API refuses everyone else too (docs/navigation.md).
   const isOwner = !network && isWorkspaceOwner(session!.user.role);
-  const isAdmin = isOwner;
+  // Extra super admins see the admin areas the primary super admin delegated to them.
+  const access = useLoadWorkspaceAccess(!network);
+  const canSee = React.useCallback(
+    (m: { ownerOnly?: boolean; needs?: TenantPermission[] }) =>
+      !m.ownerOnly || (!network && canAny(access, session!.user.role, m.needs)),
+    [access, network, session],
+  );
+  const isAdmin = isOwner || (!!access?.superAdmin && !network);
   useAppIconFavicon();
   useMoveDevicePicturesToAccount();
   const conversations = useConversations();
@@ -303,10 +311,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
       MODULES.filter(
         (m) =>
           (!m.platformOnly || !!platformRole) &&
-          (!m.ownerOnly || isOwner) &&
+          canSee(m) &&
           (!m.complianceOnly || !!complianceMe),
       ),
-    [platformRole, isOwner, complianceMe],
+    [platformRole, canSee, complianceMe],
   );
   const navModules = network ? NETWORK_MODULES : orgModules;
   // A link or event can still ask for an owner-only screen: send everyone else Home.
@@ -1027,6 +1035,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }));
 
   return (
+    <WorkspaceAccessProvider value={access}>
     <ProfileViewerProvider
       onMessage={(id) => void messagePerson(id)}
       onCall={(id, media) => void callPerson(id, media)}
@@ -1268,7 +1277,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     directory={directory}
                     onOpenConversation={openConversation}
                   />
-                ) : module === 'ai' && isOwner ? (
+                ) : module === 'ai' && navModules.some((m) => m.id === 'ai') ? (
                   <AiScreen
                     ai={ai}
                     conversations={conversations ?? []}
@@ -1277,13 +1286,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     directory={directory}
                     onOpenConversation={openConversation}
                   />
-                ) : module === 'integrations' && isOwner ? (
-                  <IntegrationsScreen online={state.connectivity === 'online'} />
-                ) : module === 'billing' && isOwner ? (
+                ) : module === 'integrations' && navModules.some((m) => m.id === 'integrations') ? (
+                  <IntegrationHubScreen online={state.connectivity === 'online'} />
+                ) : module === 'billing' && navModules.some((m) => m.id === 'billing') ? (
                   <BillingScreen />
-                ) : module === 'branding' && isOwner ? (
+                ) : module === 'branding' && navModules.some((m) => m.id === 'branding') ? (
                   <BrandingScreen />
-                ) : module === 'admin' && isOwner ? (
+                ) : module === 'admin' && navModules.some((m) => m.id === 'admin') ? (
                   <AdminScreen onOpenModule={selectModule} />
                 ) : module === 'compliance' && complianceMe ? (
                   <ComplianceScreen
@@ -2074,6 +2083,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
               notificationCount={notifications.unreadCount}
               missedCalls={missedCalls.count}
               isAdmin={isAdmin}
+              canSee={canSee}
               platform={!!platformRole}
               compliance={!!complianceMe}
             />
@@ -2267,6 +2277,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         </AiTaskContext.Provider>
       </AiContext.Provider>
     </ProfileViewerProvider>
+    </WorkspaceAccessProvider>
   );
 }
 
@@ -2282,6 +2293,7 @@ function MobileNav({
   notificationCount,
   missedCalls,
   isAdmin,
+  canSee,
   platform,
   userName,
   userAvatar,
@@ -2296,6 +2308,8 @@ function MobileNav({
   notificationCount: number;
   missedCalls: number;
   isAdmin: boolean;
+  /** Owner-only entries this person may open (extra super admins: what was delegated). */
+  canSee?: (m: { ownerOnly?: boolean; needs?: TenantPermission[] }) => boolean;
   platform: boolean;
   compliance?: boolean;
 }) {
@@ -2308,7 +2322,7 @@ function MobileNav({
       !ids.includes(m.id) &&
       m.built &&
       !m.hidden &&
-      (!m.ownerOnly || isAdmin) &&
+      (canSee ? canSee(m) : !m.ownerOnly || isAdmin) &&
       (!m.platformOnly || platform) &&
       (!m.complianceOnly || compliance),
   );

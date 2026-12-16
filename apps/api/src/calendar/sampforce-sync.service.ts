@@ -24,6 +24,7 @@ import {
   type CalendarAdminOverview,
   type CalendarApiKey,
   type CalendarApiKeyIssued,
+  type CalendarAddressCheck,
   type CalendarPrefs,
   type CalendarSyncSummary,
   type MySampforceSync,
@@ -55,6 +56,58 @@ import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { signPayload } from '../integrations/signing.js';
 import { CalendarBus, type MeetingChange } from './calendar-bus.js';
 import { holidayInstants } from './availability.js';
+import { IntegrationAccessService } from '../integration-hub/integration-access.service.js';
+
+/** Who called the SampForce API: the organization, and the person for a personal key. */
+export interface CalendarCaller {
+  tenantId: string;
+  keyId: string;
+  /** Personal key (My integrations): every call is limited to this person's calendar. */
+  userId: string | null;
+}
+
+/** A webhook failure in words an admin can act on. */
+export function explainWebhookFailure(r: {
+  status: number | null;
+  code?: string | null;
+  text?: string;
+  timeout?: boolean;
+  url?: string;
+}): string {
+  let host = '';
+  try {
+    host = r.url ? new URL(r.url).host : '';
+  } catch {
+    /* shown without host */
+  }
+  if (r.timeout)
+    return `SampForce didn’t answer within 8 seconds${host ? ` (${host})` : ''}. Check that SampForce is running and reachable from the SampConnect server.`;
+  switch (r.code) {
+    case 'ENOTFOUND':
+    case 'EAI_AGAIN':
+      return `SampConnect can’t find ${host || 'that address'}. Copy the webhook address again from SampForce, exactly as shown.`;
+    case 'ECONNREFUSED':
+      return `${host || 'SampForce'} refused the connection. SampForce may be down, or the address points to the wrong port.`;
+    case 'ECONNRESET':
+    case 'UND_ERR_SOCKET':
+      return `${host || 'SampForce'} closed the connection. Check the address uses https:// and that a firewall isn’t blocking SampConnect.`;
+    case 'CERT_HAS_EXPIRED':
+    case 'DEPTH_ZERO_SELF_SIGNED_CERT':
+    case 'SELF_SIGNED_CERT_IN_CHAIN':
+    case 'UNABLE_TO_VERIFY_LEAF_SIGNATURE':
+    case 'ERR_TLS_CERT_ALTNAME_INVALID':
+      return `SampForce’s HTTPS certificate isn’t trusted (${r.code}). SampForce needs a valid certificate for ${host || 'its address'}.`;
+  }
+  if (r.status === 401 || r.status === 403)
+    return 'SampForce refused the signature. The signing secret saved here must be exactly the one SampForce shows: copy it again.';
+  if (r.status === 404)
+    return 'SampForce answered “not found”. The webhook address is incomplete or old: copy it again from SampForce.';
+  if (r.status === 400) return `SampForce rejected the message${r.text ? `: ${r.text}` : ''}.`;
+  if (r.status !== null && r.status >= 500)
+    return `SampForce had an internal error (${r.status}). Try again in a minute; if it keeps failing, ask the SampForce team.`;
+  if (r.status !== null) return `SampForce answered ${r.status}${r.text ? `: ${r.text}` : ''}.`;
+  return `Could not reach SampForce${r.code ? ` (${r.code})` : ''}.`;
+}
 
 const WORKER_MS = 5_000;
 const SEND_TIMEOUT_MS = 8_000;
@@ -130,6 +183,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     private readonly realtime: RealtimePublisher,
     private readonly notifications: NotificationsService,
     private readonly rateLimit: RateLimitService,
+    private readonly access: IntegrationAccessService,
   ) {}
 
   onModuleInit() {
@@ -148,7 +202,10 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
         });
         const r = await this.post(url, secret, body);
         return r.ok
-          ? { ok: true, message: `SampForce answered ${r.status} to a signed ping` }
+          ? {
+              ok: true,
+              message: `SampForce answered a signed test message (${r.status}). Both directions work once SampForce has your key.`,
+            }
           : { ok: false, message: r.error ?? `SampForce answered ${r.status}` };
       },
     });
@@ -222,6 +279,78 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     return (this.cfg.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
   }
 
+  /** The address SampForce calls: PUBLIC_API_URL, else the web address + /api. */
+  apiBase() {
+    const explicit = this.cfg.PUBLIC_API_URL?.replace(/\/+$/, '');
+    if (explicit) return /\/api$/.test(explicit) ? explicit : `${explicit}/api`;
+    return `${this.webBase()}/api`;
+  }
+
+  /** What would stop SampForce from reaching that address, in plain words (null: looks right). */
+  addressProblem(): string | null {
+    if (!this.cfg.PUBLIC_WEB_URL && !this.cfg.PUBLIC_API_URL)
+      return 'Your SampConnect address isn’t set on the server (PUBLIC_WEB_URL in environment/api.env), so the address below is a placeholder. Set it to the address people open, for example https://connect.yourcompany.com, and restart the API.';
+    let u: URL;
+    try {
+      u = new URL(this.apiBase());
+    } catch {
+      return 'The SampConnect address on the server isn’t a valid web address. Fix PUBLIC_WEB_URL in environment/api.env.';
+    }
+    if (['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(u.hostname))
+      return `The address points to ${u.hostname}, which SampForce can’t reach. Set PUBLIC_WEB_URL in environment/api.env to your public SampConnect address.`;
+    if (u.protocol !== 'https:' && this.cfg.NODE_ENV === 'production')
+      return 'The address uses http://. SampForce should call SampConnect over https:// so keys aren’t sent in the clear: put HTTPS in front of the gateway and set PUBLIC_WEB_URL to the https:// address.';
+    return null;
+  }
+
+  /**
+   * Calls our own public address with the key, exactly as SampForce will, so the admin knows at
+   * once whether the address works from outside (gateway, DNS, HTTPS).
+   */
+  async checkAddress(key: string): Promise<CalendarAddressCheck> {
+    const checkedAt = new Date().toISOString();
+    if (this.cfg.NODE_ENV === 'test' && !this.cfg.PUBLIC_WEB_URL && !this.cfg.PUBLIC_API_URL)
+      return { ok: false, message: 'Address check skipped (no public address set).', checkedAt };
+    const url = `${this.apiBase()}/v1/calendar/health`;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 5_000);
+    try {
+      const res = await fetch(url, {
+        headers: { authorization: `Bearer ${key}` },
+        signal: ctl.signal,
+      });
+      if (res.ok)
+        return {
+          ok: true,
+          message: `SampConnect answered at ${this.apiBase()} with this key, the same way SampForce will call it.`,
+          checkedAt,
+        };
+      if (res.status === 404)
+        return {
+          ok: false,
+          message: `${url} answered “not found”. The gateway must send /api/ to the SampConnect API (see docs/deploy). SampForce would fail the same way.`,
+          checkedAt,
+        };
+      return {
+        ok: false,
+        message: `SampConnect answered ${res.status} at ${url}. If you use a proxy in front of the gateway, make sure it passes the Authorization header.`,
+        checkedAt,
+      };
+    } catch (e) {
+      const err = e as Error & { cause?: { code?: string } };
+      return {
+        ok: false,
+        message:
+          err.name === 'AbortError'
+            ? `No answer from ${this.apiBase()} within 5 seconds. Check the address and that the server can reach its own public address.`
+            : `SampConnect couldn’t reach ${this.apiBase()} (${err.cause?.code ?? err.message}). If the server can’t call its own public address this check fails even when SampForce can connect: press “Check again” after SampForce saves the key.`,
+        checkedAt,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** The room link: the client's personal join link, else the in-app meeting link. */
   joinUrl(tenantId: string, m: MeetingDoc): string {
     const g = m.guests?.[0];
@@ -231,7 +360,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
 
   // ---------- API keys ----------
 
-  private keyDto(k: CalendarKeyDoc): CalendarApiKey {
+  private keyDto(k: CalendarKeyDoc, names?: Map<string, string>): CalendarApiKey {
     return {
       keyId: k._id,
       name: k.name,
@@ -240,15 +369,25 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       createdBy: k.createdBy,
       lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
       revokedAt: k.revokedAt?.toISOString() ?? null,
+      personal: k.userId ? { userId: k.userId, name: names?.get(k.userId) ?? '' } : null,
     };
   }
 
-  async issueKey(ctx: TenantContext, input: unknown): Promise<CalendarApiKeyIssued> {
+  /**
+   * A key SampForce calls with. `personalFor`: a person's own key (My integrations), which only
+   * ever reaches that person's calendar and stops working when their access is removed.
+   */
+  async issueKey(
+    ctx: TenantContext,
+    input: unknown,
+    opts: { personalFor?: string; check?: boolean } = {},
+  ): Promise<CalendarApiKeyIssued> {
     const { name } = parse(CreateCalendarApiKeySchema, input ?? {});
     const id = newId();
     const key = `sck_${id}_${randomBytes(32).toString('base64url')}`;
     const doc = await this.db.for(ctx.tenantId).calendar_keys.insertOne({
       _id: id,
+      userId: opts.personalFor ?? null,
       name,
       prefix: key.slice(0, 14),
       hash: sha(key),
@@ -263,24 +402,34 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       'API key created',
       true,
       null,
-      `Key ${doc.prefix}… (${name})`,
+      `Key ${doc.prefix}… (${name})${opts.personalFor ? ' · personal' : ''}`,
     );
-    return { ...this.keyDto(doc), key };
+    return {
+      ...this.keyDto(doc),
+      key,
+      apiBaseUrl: this.apiBase(),
+      check: opts.check === false ? null : await this.checkAddress(key),
+    };
   }
 
-  async listKeys(tenantId: string): Promise<CalendarApiKey[]> {
-    const docs = await this.db
-      .for(tenantId)
-      .calendar_keys.find({}, { sort: { createdAt: -1 }, limit: 50 })
+  async listKeys(tenantId: string, filter: { userId?: string } = {}): Promise<CalendarApiKey[]> {
+    const t = this.db.for(tenantId);
+    const docs = await t.calendar_keys
+      .find(filter.userId ? { userId: filter.userId } : {}, { sort: { createdAt: -1 }, limit: 200 })
       .toArray();
-    return docs.map((k) => this.keyDto(k));
+    const ids = [...new Set(docs.map((d) => d.userId).filter((x): x is string => !!x))];
+    const users = ids.length
+      ? await t.users.find({ _id: { $in: ids } }, { projection: { displayName: 1 } }).toArray()
+      : [];
+    const names = new Map(users.map((u) => [u._id, u.displayName]));
+    return docs.map((k) => this.keyDto(k, names));
   }
 
-  async revokeKey(ctx: TenantContext, keyId: string) {
+  async revokeKey(ctx: TenantContext, keyId: string, opts: { ownBy?: string } = {}) {
     const r = await this.db
       .for(ctx.tenantId)
       .calendar_keys.updateOne(
-        { _id: keyId, revokedAt: null },
+        { _id: keyId, revokedAt: null, ...(opts.ownBy ? { userId: opts.ownBy } : {}) },
         { $set: { revokedAt: new Date() } },
       );
     if (!r.matchedCount) throw notFound('API key');
@@ -288,8 +437,45 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     return { revoked: true };
   }
 
+  /** Access removed or member deactivated: their personal keys stop at once. */
+  async revokePersonalKeys(tenantId: string, userIds: string[]): Promise<number> {
+    if (!userIds.length) return 0;
+    const r = await this.db
+      .for(tenantId)
+      .calendar_keys.updateMany(
+        { userId: { $in: userIds }, revokedAt: null },
+        { $set: { revokedAt: new Date() } },
+      );
+    if (r.modifiedCount)
+      await this.writeLog(
+        tenantId,
+        'in',
+        'Personal keys revoked',
+        true,
+        null,
+        `${r.modifiedCount} personal key${r.modifiedCount === 1 ? '' : 's'} (access removed)`,
+      );
+    return r.modifiedCount;
+  }
+
+  /** Is this person allowed this SampForce feature? Throws a plain-language 403 when not. */
+  private async assertPersonAllowed(
+    tenantId: string,
+    person: Pick<UserDoc, '_id' | 'displayName'>,
+    feature: 'meetings' | 'availability',
+  ) {
+    if (await this.access.canUse(tenantId, person._id, SAMPFORCE_PROVIDER_ID, feature)) return;
+    throw new AppError(
+      'FORBIDDEN',
+      feature === 'meetings'
+        ? `${person.displayName} isn’t set up to use SampForce in SampConnect. A SampConnect admin can give access in Integrations → SampForce → People.`
+        : `${person.displayName} doesn’t share free and busy times with SampForce. A SampConnect admin can turn it on in Integrations → SampForce.`,
+      { reason: 'integration_access', feature },
+    );
+  }
+
   /** `Authorization: Bearer sck_<id>_<secret>` → the organization. */
-  async authenticate(header: string | undefined): Promise<{ tenantId: string; keyId: string }> {
+  async authenticate(header: string | undefined): Promise<CalendarCaller> {
     const m = /^Bearer\s+(\S+)$/i.exec(header ?? '');
     const parts = m ? KEY_RE.exec(m[1]!) : null;
     if (!m || !parts) throw new AppError('UNAUTHENTICATED', 'Missing or malformed API key');
@@ -302,20 +488,35 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     if (!doc || !timingSafeEqual(want, got))
       throw new AppError('UNAUTHENTICATED', 'Unknown API key');
     if (doc.revokedAt) throw new AppError('FORBIDDEN', 'This API key was revoked');
+    if (doc.userId && !(await this.access.canUse(doc.tenantId, doc.userId, SAMPFORCE_PROVIDER_ID)))
+      throw new AppError(
+        'FORBIDDEN',
+        'This personal key is paused: your SampConnect admin hasn’t given you SampForce.',
+      );
     await this.rateLimit.consume('calendar_api', doc._id);
     if (!doc.lastUsedAt || Date.now() - doc.lastUsedAt.getTime() > 60_000)
       void this.rawDb
         .collection<CalendarKeyDoc>('calendar_keys')
         .updateOne({ _id: doc._id }, { $set: { lastUsedAt: new Date() } })
         .catch(() => undefined);
-    return { tenantId: doc.tenantId, keyId: doc._id };
+    return { tenantId: doc.tenantId, keyId: doc._id, userId: doc.userId ?? null };
+  }
+
+  /** The person a personal key belongs to (null for a workspace key). */
+  private async keyPerson(c: CalendarCaller): Promise<UserDoc | null> {
+    if (!c.userId) return null;
+    const u = await this.db.for(c.tenantId).users.findOne({ _id: c.userId, status: 'active' });
+    if (!u) throw new AppError('FORBIDDEN', 'The person this key belongs to is no longer active');
+    return u;
   }
 
   // ---------- SampForce calls us ----------
 
-  async health(tenantId: string) {
+  async health(caller: CalendarCaller | string) {
+    const c = typeof caller === 'string' ? { tenantId: caller, keyId: '', userId: null } : caller;
+    const tenantId = c.tenantId;
     const cfg = await this.config(tenantId);
-    const owner = await this.owner(tenantId, cfg);
+    const owner = (await this.keyPerson(c)) ?? (await this.owner(tenantId, cfg));
     const tenant = await this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1 } });
     const { hours } = await this.hoursOf(tenantId, owner._id);
     await this.writeLog(tenantId, 'in', 'GET health', true, 200, 'Connection check');
@@ -334,7 +535,12 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
    * so SampForce's calendar views offer exactly what SampConnect offers. Busy times carry no
    * details at all.
    */
-  async availability(tenantId: string, query: unknown): Promise<SampforceAvailability> {
+  async availability(
+    caller: CalendarCaller | string,
+    query: unknown,
+  ): Promise<SampforceAvailability> {
+    const c = typeof caller === 'string' ? { tenantId: caller, keyId: '', userId: null } : caller;
+    const tenantId = c.tenantId;
     const q = parse(SampforceAvailabilityQuerySchema, query);
     const from = new Date(q.from);
     const to = new Date(q.to);
@@ -344,10 +550,12 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     const t = this.db.for(tenantId);
     const wanted = (q.calendar ?? '').trim().toLowerCase();
     const person =
-      !wanted || wanted === 'company'
+      (await this.keyPerson(c)) ??
+      (!wanted || wanted === 'company'
         ? await this.owner(tenantId, cfg)
-        : await t.users.findOne({ email: wanted, status: 'active' });
+        : await t.users.findOne({ email: wanted, status: 'active' }));
     if (!person) throw notFound('Calendar');
+    await this.assertPersonAllowed(tenantId, person, 'availability');
     const settings = await t.user_settings.findOne({ userId: person._id });
     const prefs = (settings?.calendar as CalendarPrefs | undefined) ?? null;
     const duration = q.duration ?? prefs?.defaultDurationMinutes ?? 30;
@@ -392,7 +600,12 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     };
   }
 
-  async busy(tenantId: string, query: unknown): Promise<{ busy: SampforceBusyItem[] }> {
+  async busy(
+    caller: CalendarCaller | string,
+    query: unknown,
+  ): Promise<{ busy: SampforceBusyItem[] }> {
+    const c = typeof caller === 'string' ? { tenantId: caller, keyId: '', userId: null } : caller;
+    const tenantId = c.tenantId;
     const q = parse(SampforceBusyQuerySchema, query);
     const from = new Date(q.from);
     const to = new Date(q.to);
@@ -404,10 +617,20 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       .split(',')
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean);
-    const company = wanted.length === 0 || wanted.every((w) => w === 'company');
-    const people: UserDoc[] = company
-      ? [await this.owner(tenantId, cfg)]
-      : await t.users.find({ email: { $in: wanted }, status: 'active' }).toArray();
+    const own = await this.keyPerson(c);
+    const company = !own && (wanted.length === 0 || wanted.every((w) => w === 'company'));
+    const asked: UserDoc[] = own
+      ? [own]
+      : company
+        ? [await this.owner(tenantId, cfg)]
+        : await t.users.find({ email: { $in: wanted }, status: 'active' }).toArray();
+    // Only people who may share free and busy times with SampForce.
+    const allowed = await Promise.all(
+      asked.map((p) => this.access.canUse(tenantId, p._id, SAMPFORCE_PROVIDER_ID, 'availability')),
+    );
+    const people = asked.filter((_, i) => allowed[i]);
+    if (asked.length === 1 && !people.length)
+      await this.assertPersonAllowed(tenantId, asked[0]!, 'availability');
     const ids = people.map((p) => p._id);
     const emailOf = new Map(people.map((p) => [p._id, p.email]));
     const [meetings, blocks] = await Promise.all([
@@ -487,11 +710,14 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
   }
 
   /** PUT /v1/calendar/events/{sampforceId}: create, or update when it exists (safe to repeat). */
-  async putEvent(tenantId: string, sampforceId: string, input: unknown) {
+  async putEvent(caller: CalendarCaller | string, sampforceId: string, input: unknown) {
+    const c = typeof caller === 'string' ? { tenantId: caller, keyId: '', userId: null } : caller;
+    const tenantId = c.tenantId;
     const sfId = String(sampforceId ?? '').slice(0, 120);
     try {
+      const own = await this.keyPerson(c);
       const r = await this.withLock(`lock:sf:event:${tenantId}:${sfId}`, () =>
-        this.applyEvent(tenantId, sfId, input),
+        this.applyEvent(tenantId, sfId, input, own),
       );
       await this.writeLog(tenantId, 'in', 'PUT event', true, 200, r.message, r.id, sfId);
       return { id: r.id, joinUrl: r.joinUrl };
@@ -510,8 +736,15 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     }
   }
 
-  private async applyEvent(tenantId: string, sfId: string, input: unknown) {
-    const req = parse(SampforceEventPutSchema, input);
+  private async applyEvent(
+    tenantId: string,
+    sfId: string,
+    input: unknown,
+    own: UserDoc | null = null,
+  ) {
+    const parsed = parse(SampforceEventPutSchema, input);
+    // A personal key always books into its own person's calendar.
+    const req = own ? { ...parsed, calendar: own.email } : parsed;
     const start = new Date(req.start);
     const end = new Date(req.end);
     if (end <= start || end.getTime() - start.getTime() > 12 * 3_600_000)
@@ -523,6 +756,8 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     let existing: MeetingDoc | null = null;
     if (req.eventId) existing = await col.findOne({ _id: req.eventId });
     if (!existing) existing = await col.findOne({ 'cal.sampforce.id': sfId });
+    if (existing && own && existing.organizerId !== own._id)
+      throw new AppError('FORBIDDEN', 'A personal key can only change its own person’s meetings');
 
     // A PUT with status "cancelled" (or "declined") cancels, the same as DELETE.
     if (req.status === 'cancelled' || req.status === 'declined') {
@@ -553,6 +788,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       calendarPerson ??
       (organizerAttendee ? byEmail.get(organizerAttendee.email.trim().toLowerCase())! : null) ??
       (await this.owner(tenantId, cfg));
+    await this.assertPersonAllowed(tenantId, organizer, 'meetings');
     const team = users.map((u) => u._id).filter((id) => id !== organizer._id);
     const clients = (req.attendees ?? [])
       .filter((a) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email.trim()))
@@ -680,7 +916,9 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
   }
 
   /** DELETE /v1/calendar/events/{sampforceId}?eventId= : cancelled or declined in SampForce. */
-  async deleteEvent(tenantId: string, sampforceId: string, eventId?: string) {
+  async deleteEvent(caller: CalendarCaller | string, sampforceId: string, eventId?: string) {
+    const c = typeof caller === 'string' ? { tenantId: caller, keyId: '', userId: null } : caller;
+    const tenantId = c.tenantId;
     const sfId = String(sampforceId ?? '').slice(0, 120);
     const col = this.db.for(tenantId).meetings;
     let m: MeetingDoc | null = null;
@@ -699,6 +937,8 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       );
       throw notFound('Event');
     }
+    if (c.userId && m.organizerId !== c.userId)
+      throw new AppError('FORBIDDEN', 'A personal key can only cancel its own person’s meetings');
     const cfg = await this.config(tenantId);
     await this.meetings.cancelExternal(tenantId, m, cfg?.invitations === 'sampconnect');
     await this.writeLog(
@@ -714,10 +954,14 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
   }
 
   /** PUT /v1/calendar/blocks/{sampforceBlockId}: busy time blocked in SampForce. */
-  async putBlock(tenantId: string, blockId: string, input: unknown) {
+  async putBlock(caller: CalendarCaller | string, blockId: string, input: unknown) {
+    const c = typeof caller === 'string' ? { tenantId: caller, keyId: '', userId: null } : caller;
+    const tenantId = c.tenantId;
     const sfBlock = String(blockId ?? '').slice(0, 120);
     try {
-      const req = parse(SampforceBlockPutSchema, input);
+      const own = await this.keyPerson(c);
+      const parsed = parse(SampforceBlockPutSchema, input);
+      const req = own ? { ...parsed, person: own.email } : parsed;
       const start = new Date(req.start);
       const end = new Date(req.end);
       if (end <= start || end.getTime() - start.getTime() > 62 * 86_400_000)
@@ -783,10 +1027,15 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     }
   }
 
-  async deleteBlock(tenantId: string, blockId: string) {
+  async deleteBlock(caller: CalendarCaller | string, blockId: string) {
+    const c = typeof caller === 'string' ? { tenantId: caller, keyId: '', userId: null } : caller;
+    const tenantId = c.tenantId;
     const sfBlock = String(blockId ?? '').slice(0, 120);
     const t = this.db.for(tenantId);
-    const b = await t.calendar_blocks.findOne({ sampforceBlockId: sfBlock });
+    const b = await t.calendar_blocks.findOne({
+      sampforceBlockId: sfBlock,
+      ...(c.userId ? { userId: c.userId } : {}),
+    });
     if (!b) {
       await this.writeLog(
         tenantId,
@@ -855,7 +1104,8 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     const m = c.meeting;
     await this.busyChanged(c.tenantId, m.startsAt, m.endsAt);
     if (!this.relevant(m, cfg)) return;
-    if (!(await this.personOn(c.tenantId, m.organizerId))) return;
+    // Only meetings of people who may use SampForce (Integrations hub) and kept their sync on.
+    if (!(await this.mayPush(c.tenantId, m.organizerId))) return;
     const sent =
       !!m.cal?.sampforce?.id ||
       (m.cal?.sync?.state ?? 'off') !== 'off' ||
@@ -895,6 +1145,16 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       full,
       m,
     );
+  }
+
+  /**
+   * Meetings and busy blocks of this person may go to SampForce: their admin gave them SampForce
+   * "Meeting sync" in the Integrations hub (docs/integration-hub.md) and they kept their own sync on.
+   */
+  private async mayPush(tenantId: string, userId: string | null) {
+    if (userId && !(await this.access.canUse(tenantId, userId, SAMPFORCE_PROVIDER_ID, 'meetings')))
+      return false;
+    return this.personOn(tenantId, userId);
   }
 
   /** The person sends their meetings to SampForce (on unless they turned it off). */
@@ -938,7 +1198,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     const cfg = await this.config(tenantId);
     if (!cfg?.enabled || cfg.syncScope !== 'all') return;
     const ownerId = b.userId ?? null;
-    if (!(await this.personOn(tenantId, ownerId ?? b.createdBy))) return;
+    if (!(await this.mayPush(tenantId, ownerId ?? b.createdBy))) return;
     const sent = await this.wasSent(tenantId, { blockId: b._id });
     const base = { eventId: b._id, type: 'block', changedBy: 'sampconnect' };
     if (kind === 'deleted') {
@@ -1062,6 +1322,8 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
         'VALIDATION_FAILED',
         'SampForce isn’t connected yet. Ask an admin to connect it in Integrations.',
       );
+    if (!(await this.access.canUse(ctx.tenantId, ctx.userId, SAMPFORCE_PROVIDER_ID, 'meetings')))
+      throw new AppError('FORBIDDEN', 'Your admin hasn’t given you SampForce meeting sync');
     if (!(await this.personOn(ctx.tenantId, ctx.userId)))
       throw new AppError('VALIDATION_FAILED', 'Turn on “Send my meetings to SampForce” first');
     await this.rateLimit.consume('calendar_sync_now', `${ctx.tenantId}:${ctx.userId}`);
@@ -1235,7 +1497,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
         status: res.status,
         error: res.ok
           ? null
-          : `SampForce answered ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}`,
+          : explainWebhookFailure({ status: res.status, text: text.slice(0, 200), url }),
       };
     } catch (e) {
       const err = e as Error & { cause?: { code?: string } };
@@ -1244,8 +1506,10 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
         status: null,
         error:
           err.name === 'AbortError'
-            ? `No answer within ${SEND_TIMEOUT_MS / 1000} seconds`
-            : `Could not reach SampForce (${err.cause?.code ?? err.message})`,
+            ? explainWebhookFailure({ status: null, timeout: true, url })
+            : err.message?.includes('redirect')
+              ? 'SampForce redirected the request. Use the final https:// webhook address SampForce shows.'
+              : explainWebhookFailure({ status: null, code: err.cause?.code ?? null, url }),
       };
     } finally {
       clearTimeout(timer);
@@ -1429,8 +1693,16 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       t.calendar_sync_log.find({}, { sort: { at: -1 }, limit: 100 }).toArray(),
       this.config(tenantId),
     ]);
+    const calledIn = await t.calendar_sync_log.findOne({
+      direction: 'in',
+      ok: true,
+      action: { $regex: '^(GET|PUT|DELETE) ' },
+    });
     return {
-      apiBaseUrl: `${this.webBase()}/api`,
+      apiBaseUrl: this.apiBase(),
+      addressProblem: this.addressProblem(),
+      sampforceCalledIn: !!calledIn,
+      webhookSaved: !!cfg?.webhookUrl && !!cfg?.secret,
       connected: !!cfg?.enabled,
       keys,
       sync,

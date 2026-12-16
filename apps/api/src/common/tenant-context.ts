@@ -16,4 +16,9 @@ export interface TenantContext {
    * admins (docs/super-admin.md). Absent only for internal contexts, which use the built-in rules.
    */
   grants?: readonly TenantPermission[];
+  /**
+   * Admin powers the primary super admin delegated to this person (docs/workspace-admins.md),
+   * already narrowed to what the owner role may do. Empty for everyone else.
+   */
+  delegated?: readonly TenantPermission[];
 }

@@ -27,6 +27,7 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useT } from '@sampledge/i18n/react';
 import { isWorkspaceOwner } from '@sampledge/contracts';
+import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
 
 /** Context drawer for everything that does not fit in the bottom bar. */
 export default function More() {
@@ -37,6 +38,15 @@ export default function More() {
   const me = useProfile(selfId);
   const network = useInNetwork();
   const owner = !network && sessionState !== 'demo' && isWorkspaceOwner(session?.user.role);
+  // Super admins the owner delegated powers to see the admin areas those powers cover.
+  const access = useWorkspaceAccess();
+  const role = session?.user.role;
+  const can = (needs: Parameters<typeof canAdmin>[2]) => owner || canAdmin(access, role, needs);
+  const adminKeys = [
+    ...(can(undefined) ? ['admin'] : []),
+    ...(can(['integrations.manage', 'connectors.manage']) ? ['integrations'] : []),
+    ...(can(['tenant.manage']) ? ['branding'] : []),
+  ];
   const compliance = useComplianceMe(!network && sessionState !== 'demo');
   const [opening, setOpening] = useState(false);
   const [spaceError, setSpaceError] = useState<string | null>(null);
@@ -99,11 +109,12 @@ export default function More() {
             'tasks',
           ],
         },
-        { title: 'Discover', keys: ['search', ...(owner ? ['ai'] : []), 'insights'] },
-        // Admin areas are the workspace owner's only (the server refuses everyone else too).
-        // The SampConnect console (Super admin) is a separate app, not part of a workspace.
-        ...(owner
-          ? [{ title: 'Workspace admin', keys: ['admin', 'integrations', 'branding'] }]
+        { title: 'Discover', keys: ['search', ...(can(['ai.manage']) ? ['ai'] : []), 'insights'] },
+        // Admin areas: the owner, and super admins for the powers they were given (the server
+        // refuses everyone else too). The SampConnect console is a separate app.
+        ...(adminKeys.length ? [{ title: 'Workspace admin', keys: adminKeys }] : []),
+        ...(!network && sessionState !== 'demo'
+          ? [{ title: 'Your apps', keys: ['my-integrations'] }]
           : []),
         ...(compliance ? [{ title: 'Compliance', keys: ['compliance'] }] : []),
       ];

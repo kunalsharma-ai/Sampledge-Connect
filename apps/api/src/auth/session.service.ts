@@ -7,7 +7,14 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 import type { Redis } from 'ioredis';
-import { DEFAULT_SESSION_POLICY, type SessionPolicy, type TenantRole } from '@sampledge/contracts';
+import {
+  DEFAULT_SESSION_POLICY,
+  DELEGABLE_PERMISSIONS,
+  type SessionPolicy,
+  type TenantPermission,
+  type TenantRole,
+} from '@sampledge/contracts';
+import { loadLimits } from '../workspace-admins/workspace-limits.service.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -95,6 +102,8 @@ interface MemberCache {
   role: TenantRole;
   status: 'active' | 'deactivated';
   workspaceId: string;
+  /** Extra super admin powers (docs/workspace-admins.md). */
+  adminAccess?: { level: 'full' | 'custom'; permissions: TenantPermission[] } | null;
 }
 
 /**
@@ -339,7 +348,27 @@ export class SessionService {
       role: member.role,
       workspaceId: member.workspaceId,
       grants: await this.policy.grants(claims.tid, member.role),
+      delegated: await this.delegated(claims.tid, member),
     };
+  }
+
+  /**
+   * What an extra super admin may do (docs/workspace-admins.md): never more than the owner role
+   * itself may do in this workspace, and nothing while the console has delegation switched off.
+   * `full` follows the owner role, so a later console change applies at once.
+   */
+  async delegated(
+    tenantId: string,
+    member: Pick<MemberCache, 'role' | 'adminAccess'>,
+  ): Promise<TenantPermission[]> {
+    if (member.role === 'owner' || !member.adminAccess) return [];
+    const limits = await loadLimits(this.db, this.redis, tenantId);
+    if (!limits.allowDelegation) return [];
+    const owner = await this.policy.grants(tenantId, 'owner');
+    if (member.adminAccess.level === 'full') return [...owner];
+    return member.adminAccess.permissions.filter(
+      (p) => owner.includes(p) && DELEGABLE_PERMISSIONS.includes(p),
+    );
   }
 
   async loadMember(tenantId: string, userId: string): Promise<MemberCache> {
@@ -357,6 +386,9 @@ export class SessionService {
       role: membership.role,
       status: user.status,
       workspaceId: membership.workspaceId,
+      adminAccess: membership.adminAccess
+        ? { level: membership.adminAccess.level, permissions: membership.adminAccess.permissions }
+        : null,
     };
     await this.redis.set(key, JSON.stringify(value), 'EX', 60);
     return value;

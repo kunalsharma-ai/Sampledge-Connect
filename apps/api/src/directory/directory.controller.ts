@@ -17,7 +17,12 @@ import argon2 from 'argon2';
 import { MongoServerError } from 'mongodb';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
-import { InviteMemberRequestSchema, TenantRoleSchema, tenantCan } from '@sampledge/contracts';
+import {
+  DELEGABLE_PERMISSIONS,
+  InviteMemberRequestSchema,
+  TenantRoleSchema,
+  tenantCan,
+} from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
@@ -33,6 +38,9 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { PresenceService } from '../presence/presence.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NetworkService } from '../network/network.service.js';
+import { WorkspaceLimitsService } from '../workspace-admins/workspace-limits.service.js';
+import { IntegrationHubService } from '../integration-hub/integration-hub.service.js';
+import { effectivePermissions } from '../workspace-admins/workspace-admins.service.js';
 
 const UpdateMemberSchema = z.object({
   role: TenantRoleSchema.exclude(['owner']).optional(),
@@ -54,6 +62,8 @@ export class DirectoryController {
     private readonly network: NetworkService,
     private readonly auth: AuthService,
     private readonly presence: PresenceService,
+    private readonly limits: WorkspaceLimitsService,
+    private readonly integrationHub: IntegrationHubService,
   ) {}
 
   @Get('me')
@@ -114,6 +124,7 @@ export class DirectoryController {
       t.memberships.find({}).toArray(),
     ]);
     const roles = new Map(memberships.map((m) => [m.userId, m.role]));
+    const superAdmins = new Set(memberships.filter((m) => m.adminAccess).map((m) => m.userId));
     const views = await this.presence.viewsFor(
       ctx,
       users.map((u) => u._id),
@@ -125,6 +136,7 @@ export class DirectoryController {
           self: u._id === ctx.userId,
           showAvailability: !!presence?.status,
         }),
+        ...(superAdmins.has(u._id) ? { superAdmin: true } : {}),
         presence,
       };
     });
@@ -134,7 +146,11 @@ export class DirectoryController {
   async invite(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     if (!tenantCan(ctx, 'members.invite')) throw forbidden();
     const req = parse(InviteMemberRequestSchema, body);
-    if (req.role !== 'guest') await this.billing.assertSeatAvailable(ctx.tenantId);
+    if (req.role !== 'guest') {
+      await this.limits.assertMemberSlot(ctx.tenantId);
+      await this.billing.assertSeatAvailable(ctx.tenantId);
+    }
+    if (req.role === 'admin') await this.limits.assertAdminSlot(ctx.tenantId);
     const t = this.db.for(ctx.tenantId);
     const now = new Date();
     let user;
@@ -194,21 +210,45 @@ export class DirectoryController {
     const membership = await t.memberships.findOne({ userId: id });
     if (!membership) throw notFound('User');
     if (membership.role === 'owner')
-      throw forbidden('The organization owner cannot be changed here');
+      throw forbidden('The primary super admin can’t be changed here');
+    // A super admin can only be changed by someone holding at least the same powers.
+    if (membership.adminAccess && ctx.role !== 'owner') {
+      const mine = effectivePermissions(ctx);
+      const theirs =
+        membership.adminAccess.level === 'full'
+          ? DELEGABLE_PERMISSIONS
+          : membership.adminAccess.permissions;
+      if (!theirs.every((p) => mine.includes(p)))
+        throw forbidden('This super admin has powers you don’t have, so you can’t change them.');
+    }
     const current = await t.users.findOne({ _id: id }, { projection: { status: 1 } });
     const takesSeatNow =
       (req.role ?? membership.role) !== 'guest' && (req.status ?? current?.status) === 'active';
     const tookSeat = membership.role !== 'guest' && current?.status === 'active';
-    if (takesSeatNow && !tookSeat) await this.billing.assertSeatAvailable(ctx.tenantId);
-    if (req.role) await t.memberships.updateOne({ userId: id }, { $set: { role: req.role } });
+    if (takesSeatNow && !tookSeat) {
+      await this.limits.assertMemberSlot(ctx.tenantId);
+      await this.billing.assertSeatAvailable(ctx.tenantId);
+    }
+    if (req.role === 'admin' && membership.role !== 'admin')
+      await this.limits.assertAdminSlot(ctx.tenantId);
+    if (req.role)
+      await t.memberships.updateOne(
+        { userId: id },
+        // Changing a super admin's role ends their admin powers (Super admins gives them back).
+        { $set: { role: req.role, ...(req.role !== 'admin' ? { adminAccess: null } : {}) } },
+      );
     if (req.status) {
       await t.users.updateOne({ _id: id }, { $set: { status: req.status } });
       if (req.status === 'deactivated') {
         const sessions = await t.devices.find({ userId: id, revokedAt: null }).toArray();
         await this.sessions.revokeAllForUser(ctx.tenantId, id, 'deactivated');
         for (const s of sessions) this.realtime.disconnectSession(ctx.tenantId, id, s._id);
+        // Their personal integration connections end with them.
+        await this.integrationHub.memberRemoved(ctx.tenantId, id);
       }
     }
+    if (req.role || membership.adminAccess)
+      this.realtime.toTenant(ctx.tenantId, 'tenant:updated', { area: 'access' });
     await this.sessions.invalidateMember(ctx.tenantId, id);
     await this.audit.record({
       tenantId: ctx.tenantId,

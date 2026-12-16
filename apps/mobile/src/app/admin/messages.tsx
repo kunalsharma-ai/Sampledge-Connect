@@ -141,7 +141,7 @@ function MessageRulesScreen() {
 /** Owner only: members and admins can't open it by a link either. */
 function MessageRules() {
   return (
-    <OwnerOnly>
+    <OwnerOnly needs={['messages.manage']}>
       <MessageRulesScreen />
     </OwnerOnly>
   );

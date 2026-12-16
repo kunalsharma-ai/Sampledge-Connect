@@ -178,6 +178,19 @@ const LABELS: Record<string, string> = {
   'integration.key_revoked': 'Revoked a module key',
   'webhook.created': 'Added a webhook',
   'webhook.deleted': 'Removed a webhook',
+  'admin.promoted': 'Made someone a super admin',
+  'admin.access_changed': 'Changed a super admin’s powers',
+  'admin.demoted': 'Removed a super admin',
+  'admin.primary_transferred': 'Handed over the primary super admin role',
+  'integration.access_changed': 'Changed who can use an integration',
+  'integration.personal_connected': 'Connected their own account to an integration',
+  'integration.personal_disconnected': 'Disconnected their own account from an integration',
+  'integration.access_revoked': 'Integration access ended',
+  'integration.key_created': 'Created an integration connection key',
+  'group.created': 'Created a group',
+  'group.updated': 'Changed a group',
+  'group.deleted': 'Deleted a group',
+  'tenant.limits_changed_by_platform': 'Workspace limits changed by SampConnect',
 };
 
 export function auditLabel(action: string): string {
