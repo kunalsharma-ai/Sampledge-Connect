@@ -1,4 +1,10 @@
-import type { AvatarExpression, AvatarPose, AvatarSpec, AvatarStickerInfo } from './avatar.js';
+import type {
+  AvatarAnimation,
+  AvatarExpression,
+  AvatarPose,
+  AvatarSpec,
+  AvatarStickerInfo,
+} from './avatar.js';
 
 /**
  * Original SampConnect avatar artwork: layered vector drawing on a 512×512 canvas.
@@ -993,6 +999,206 @@ function effect(kind: AvatarStickerInfo['effect']) {
   }
 }
 
+// --------------------------------------------------------------------------- festivals
+
+function diya(x: number, y: number) {
+  return `<ellipse cx="${x}" cy="${y - 30}" rx="30" ry="34" fill="#FFB020" opacity="0.18"/><path d="M${x} ${y - 52}C${x + 10} ${y - 38} ${x + 9} ${y - 26} ${x} ${y - 22}C${x - 9} ${y - 26} ${x - 10} ${y - 38} ${x} ${y - 52}Z" fill="#FFC93C"/><path d="M${x} ${y - 42}C${x + 5} ${y - 34} ${x + 4} ${y - 27} ${x} ${y - 25}C${x - 4} ${y - 27} ${x - 5} ${y - 34} ${x} ${y - 42}Z" fill="#FF6B1A"/><path d="M${x - 34} ${y - 20}H${x + 34}Q${x + 28} ${y + 8} ${x} ${y + 8}Q${x - 28} ${y + 8} ${x - 34} ${y - 20}Z" fill="#B4532A"/><path d="M${x - 30} ${y - 14}H${x + 30}" stroke="#F2C14E" stroke-width="4"/><circle cx="${x - 14}" cy="${y - 4}" r="3" fill="#F2C14E"/><circle cx="${x}" cy="${y - 2}" r="3" fill="#F2C14E"/><circle cx="${x + 14}" cy="${y - 4}" r="3" fill="#F2C14E"/>`;
+}
+function marigolds(y: number) {
+  return Array.from({ length: 12 }, (_, i) => {
+    const x = 22 + i * 43;
+    const yy = n(y + Math.sin((i / 11) * Math.PI) * 26);
+    return `<circle cx="${x}" cy="${yy}" r="12" fill="${i % 2 ? '#F59E0B' : '#F97316'}"/><circle cx="${x}" cy="${yy}" r="5" fill="#B45309"/>`;
+  }).join('');
+}
+function cloud(x: number, y: number, r: number, c: string) {
+  return `<g fill="${c}" opacity="0.55"><circle cx="${x}" cy="${y}" r="${r}"/><circle cx="${x + r * 0.8}" cy="${y + r * 0.3}" r="${r * 0.7}"/><circle cx="${x - r * 0.7}" cy="${y + r * 0.4}" r="${r * 0.6}"/></g>`;
+}
+function snowflake(x: number, y: number, r: number) {
+  return `<g stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.85">${[0, 60, 120]
+    .map((a) => {
+      const dx = n(Math.cos((a * Math.PI) / 180) * r);
+      const dy = n(Math.sin((a * Math.PI) / 180) * r);
+      return `<path d="M${n(x - dx)} ${n(y - dy)}L${n(x + dx)} ${n(y + dy)}"/>`;
+    })
+    .join('')}</g>`;
+}
+function burst(x: number, y: number, r: number, c: string) {
+  return Array.from({ length: 12 }, (_, i) => {
+    const a = (i / 12) * Math.PI * 2;
+    return `<path d="M${n(x + Math.cos(a) * r * 0.35)} ${n(y + Math.sin(a) * r * 0.35)}L${n(x + Math.cos(a) * r)} ${n(y + Math.sin(a) * r)}" stroke="${c}" stroke-width="4" stroke-linecap="round"/><circle cx="${n(x + Math.cos(a) * r * 1.12)}" cy="${n(y + Math.sin(a) * r * 1.12)}" r="3.5" fill="${c}"/>`;
+  }).join('');
+}
+function lantern(x: number, y: number, c: string, gold: string) {
+  return `<path d="M${x} 0V${y - 30}" stroke="${gold}" stroke-width="3"/><rect x="${x - 14}" y="${y - 34}" width="28" height="8" rx="2" fill="${gold}"/><ellipse cx="${x}" cy="${y}" rx="30" ry="28" fill="${c}"/><path d="M${x - 14} ${y - 26}Q${x - 22} ${y} ${x - 14} ${y + 26}M${x + 14} ${y - 26}Q${x + 22} ${y} ${x + 14} ${y + 26}" stroke="${shade(c, -0.3)}" stroke-width="3" fill="none"/><rect x="${x - 14}" y="${y + 26}" width="28" height="8" rx="2" fill="${gold}"/><path d="M${x} ${y + 34}V${y + 62}M${x - 5} ${y + 36}V${y + 56}M${x + 5} ${y + 36}V${y + 56}" stroke="${gold}" stroke-width="3" stroke-linecap="round"/>`;
+}
+function fanoos(x: number, y: number) {
+  return `<path d="M${x} 0V${y - 34}" stroke="#E8C66A" stroke-width="3"/><path d="M${x - 10} ${y - 34}H${x + 10}L${x + 22} ${y - 14}H${x - 22}Z" fill="#E8C66A"/><path d="M${x - 22} ${y - 14}H${x + 22}L${x + 16} ${y + 28}H${x - 16}Z" fill="#FFE29A" opacity="0.85"/><path d="M${x - 22} ${y - 14}H${x + 22}L${x + 16} ${y + 28}H${x - 16}Z M${x} ${y - 14}V${y + 28}" stroke="#B88A2E" stroke-width="3" fill="none"/><path d="M${x - 16} ${y + 28}H${x + 16}L${x + 8} ${y + 40}H${x - 8}Z" fill="#E8C66A"/>`;
+}
+function kite(x: number, y: number, c1: string, c2: string, rot: number) {
+  return `<g transform="rotate(${rot} ${x} ${y})"><path d="M${x} ${y - 34}L${x + 26} ${y}L${x} ${y + 40}L${x - 26} ${y}Z" fill="${c1}"/><path d="M${x} ${y - 34}L${x + 26} ${y}L${x} ${y}Z M${x} ${y + 40}L${x - 26} ${y}L${x} ${y}Z" fill="${c2}"/><path d="M${x} ${y - 34}V${y + 40}M${x - 26} ${y}H${x + 26}" stroke="#3B2A1A" stroke-width="2"/><path d="M${x} ${y + 40}q12 16 0 30q-12 14 0 28" stroke="${c2}" stroke-width="3" fill="none"/></g>`;
+}
+function flag(x: number, y: number, w: number) {
+  const h = w * 0.66;
+  const st = h / 3;
+  return `<path d="M${x} ${y - 6}V${n(y + h + 70)}" stroke="#6B4F2A" stroke-width="5" stroke-linecap="round"/><rect x="${x}" y="${y}" width="${w}" height="${n(st)}" fill="#FF9933"/><rect x="${x}" y="${n(y + st)}" width="${w}" height="${n(st)}" fill="#FFFFFF"/><rect x="${x}" y="${n(y + st * 2)}" width="${w}" height="${n(st)}" fill="#138808"/><circle cx="${n(x + w / 2)}" cy="${n(y + h / 2)}" r="${n(st * 0.4)}" fill="none" stroke="#000080" stroke-width="2"/><circle cx="${n(x + w / 2)}" cy="${n(y + h / 2)}" r="2" fill="#000080"/>`;
+}
+function pumpkin(x: number, y: number) {
+  return `<path d="M${x} ${y - 34}q4 -14 14 -16" stroke="#3F6212" stroke-width="6" fill="none" stroke-linecap="round"/><ellipse cx="${x - 16}" cy="${y}" rx="24" ry="32" fill="#EA580C"/><ellipse cx="${x + 16}" cy="${y}" rx="24" ry="32" fill="#EA580C"/><ellipse cx="${x}" cy="${y}" rx="22" ry="34" fill="#F97316"/><path d="M${x - 22} ${y - 8}l8 -10l8 10z M${x + 6} ${y - 8}l8 -10l8 10z" fill="#3B1D0A"/><path d="M${x - 20} ${y + 10}q20 16 40 0l-6 6l-6 -4l-8 6l-8 -6l-6 4z" fill="#3B1D0A"/>`;
+}
+function bat(x: number, y: number, r: number) {
+  return `<path d="M${x} ${y}q${-r * 0.5} ${-r * 0.6} ${-r * 1.4} ${-r * 0.2}q${r * 0.3} ${r * 0.2} ${r * 0.2} ${r * 0.6}q${r * 0.4} ${-r * 0.3} ${r * 0.6} ${r * 0.1}q${r * 0.2} ${r * 0.2} ${r * 0.6} ${-r * 0.1}q${r * 0.2} ${r * 0.2} ${r * 0.6} ${-r * 0.1}q${r * 0.2} ${-r * 0.4} ${r * 0.2} ${-r * 0.6}q${r * 0.3} ${-r * 0.2} ${r * 0.2} ${r * 0.2}" fill="#1F1235"/>`;
+}
+function flower(x: number, y: number, r: number, petal: string, mid: string) {
+  return `${Array.from({ length: 6 }, (_, i) => {
+    const a = (i / 6) * Math.PI * 2;
+    return `<circle cx="${n(x + Math.cos(a) * r * 0.6)}" cy="${n(y + Math.sin(a) * r * 0.6)}" r="${n(r * 0.5)}" fill="${petal}"/>`;
+  }).join('')}<circle cx="${x}" cy="${y}" r="${n(r * 0.42)}" fill="${mid}"/>`;
+}
+const RAINBOW = ['#E40303', '#FF8C00', '#FFED00', '#008026', '#004DFF', '#750787'];
+
+/** Decorations behind the person. */
+function festivalBack(s: AvatarSpec, p: string) {
+  switch (s.festival) {
+    case 'diwali':
+      return marigolds(18);
+    case 'holi':
+      return (
+        cloud(70, 90, 46, '#FF4FA3') +
+        cloud(450, 80, 40, '#22C55E') +
+        cloud(470, 230, 34, '#FACC15') +
+        cloud(40, 250, 32, '#3B82F6')
+      );
+    case 'eid':
+      return `<defs><mask id="${p}moon"><rect width="512" height="512" fill="#FFFFFF"/><circle cx="442" cy="78" r="40" fill="#000000"/></mask></defs><circle cx="420" cy="92" r="46" fill="#FDE68A" mask="url(#${p}moon)"/>${sparkle(372, 140, 14, '#FDE68A')}${fanoos(76, 120)}${sparkle(140, 60, 8, '#FFFFFF', 0.8)}`;
+    case 'christmas':
+      return [
+        [60, 70, 16],
+        [140, 40, 10],
+        [450, 60, 18],
+        [380, 140, 10],
+        [470, 200, 12],
+        [40, 190, 12],
+      ]
+        .map(([x, y, r]) => snowflake(x!, y!, r!))
+        .join('');
+    case 'new-year':
+      return (
+        burst(86, 96, 54, '#FFD23F') +
+        burst(430, 80, 44, '#FF4D6D') +
+        burst(452, 220, 30, '#3FB6A8') +
+        burst(56, 236, 26, '#A78BFA')
+      );
+    case 'navratri':
+      return `<path d="M0 30H512" stroke="#B45309" stroke-width="3"/>${Array.from({ length: 11 }, (_, i) => `<path d="M${10 + i * 48} 30l18 34l18 -34z" fill="${['#DC2626', '#16A34A', '#F59E0B'][i % 3]}"/>`).join('')}`;
+    case 'onam':
+      return [0, 512]
+        .map(
+          (cx) =>
+            [0, 1, 2, 3]
+              .map(
+                (i) =>
+                  `<circle cx="${cx}" cy="0" r="${120 - i * 26}" fill="${['#F59E0B', '#FDE047', '#EA580C', '#FFFFFF'][i]}" opacity="0.9"/>`,
+              )
+              .join('') + flower(cx, 0, 30, '#DC2626', '#FDE047'),
+        )
+        .join('');
+    case 'kites':
+      return `<path d="M76 92L10 512M432 70L512 300M150 40L0 200" stroke="#FFFFFF" stroke-width="1.5" opacity="0.6"/>${kite(76, 92, '#F43F5E', '#FDE047', -12)}${kite(432, 70, '#2563EB', '#F97316', 14)}${kite(150, 40, '#16A34A', '#FFFFFF', 6)}`;
+    case 'tricolour':
+      return flag(32, 40, 96) + sparkle(440, 90, 14, '#FF9933') + sparkle(470, 150, 10, '#138808');
+    case 'lunar-new-year':
+      return (
+        lantern(70, 110, '#DC2626', '#FBBF24') +
+        lantern(442, 90, '#DC2626', '#FBBF24') +
+        lantern(140, 60, '#B91C1C', '#FBBF24')
+      );
+    case 'halloween':
+      return `<circle cx="420" cy="92" r="48" fill="#FEF3C7" opacity="0.9"/>${bat(90, 90, 40)}${bat(420, 170, 26)}${bat(150, 160, 20)}`;
+    case 'pride':
+      return RAINBOW.map(
+        (c, i) =>
+          `<path d="M${16 + i * 14} 330A${240 - i * 14} ${240 - i * 14} 0 0 1 ${496 - i * 14} 330" stroke="${c}" stroke-width="14" fill="none" opacity="0.8"/>`,
+      ).join('');
+    default:
+      return '';
+  }
+}
+
+/** Decorations in front of the person. */
+function festivalFront(s: AvatarSpec) {
+  switch (s.festival) {
+    case 'diwali':
+      return (
+        diya(54, 486) +
+        diya(458, 486) +
+        sparkle(110, 420, 9, '#FFD23F') +
+        sparkle(404, 410, 9, '#FFD23F')
+      );
+    case 'holi':
+      return (
+        [-1, 1]
+          .map(
+            (side) =>
+              `<ellipse cx="${CX + side * 62}" cy="${CY + 44}" rx="20" ry="13" fill="${side < 0 ? '#FF4FA3' : '#22C55E'}" opacity="0.45"/>`,
+          )
+          .join('') +
+        `<circle cx="170" cy="460" r="22" fill="#FACC15" opacity="0.5"/><circle cx="340" cy="440" r="26" fill="#3B82F6" opacity="0.45"/><circle cx="300" cy="490" r="18" fill="#FF4FA3" opacity="0.5"/>`
+      );
+    case 'christmas':
+      return `<path d="M58 500L58 470M18 476L58 380L98 476Z" fill="#166534" stroke="#6B3F1D" stroke-width="0"/><path d="M58 380l-30 60h60z" fill="#15803D"/><rect x="50" y="476" width="16" height="24" fill="#6B3F1D"/>${sparkle(58, 372, 12, '#FACC15')}<circle cx="44" cy="440" r="5" fill="#EF4444"/><circle cx="72" cy="456" r="5" fill="#FACC15"/><circle cx="60" cy="420" r="5" fill="#3B82F6"/><rect x="420" y="444" width="64" height="56" rx="4" fill="#DC2626"/><path d="M452 444V500M420 470H484" stroke="#FACC15" stroke-width="8"/><path d="M452 444q-16 -22 -26 -6q10 10 26 6q16 -22 26 -6q-10 10 -26 6" fill="#FACC15"/>`;
+    case 'new-year':
+      return Array.from({ length: 14 }, (_, i) => {
+        const x = ((i * 71) % 460) + 26;
+        const y = 380 + ((i * 29) % 110);
+        if (x > 120 && x < 392) return '';
+        return `<rect x="${x}" y="${y}" width="12" height="6" rx="2" fill="${['#FF4D6D', '#FFD23F', '#3FB6A8', '#A78BFA'][i % 4]}" transform="rotate(${(i * 47) % 180} ${x} ${y})"/>`;
+      }).join('');
+    case 'navratri':
+      return `<g transform="rotate(-30 450 440)"><rect x="444" y="360" width="12" height="150" rx="6" fill="#DC2626"/><path d="M444 390h12M444 420h12M444 450h12" stroke="#FACC15" stroke-width="6"/></g><g transform="rotate(30 470 440)"><rect x="464" y="360" width="12" height="150" rx="6" fill="#16A34A"/><path d="M464 390h12M464 420h12M464 450h12" stroke="#FACC15" stroke-width="6"/></g>`;
+    case 'onam':
+      return (
+        flower(52, 470, 30, '#F59E0B', '#DC2626') +
+        flower(460, 470, 30, '#FDE047', '#EA580C') +
+        flower(100, 500, 18, '#FFFFFF', '#F59E0B') +
+        flower(412, 500, 18, '#DC2626', '#FDE047')
+      );
+    case 'tricolour':
+      return `<circle cx="330" cy="452" r="20" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="2"/><path d="M312 444h36" stroke="#FF9933" stroke-width="9"/><path d="M312 460h36" stroke="#138808" stroke-width="9"/><circle cx="330" cy="452" r="4" fill="#000080"/>`;
+    case 'lunar-new-year':
+      return `<rect x="426" y="448" width="52" height="40" rx="4" fill="#DC2626" stroke="#FBBF24" stroke-width="3"/><circle cx="452" cy="468" r="10" fill="none" stroke="#FBBF24" stroke-width="3"/>`;
+    case 'halloween':
+      return pumpkin(64, 476) + pumpkin(452, 486);
+    case 'pride':
+      return `<path d="M318 436V488" stroke="#6B7280" stroke-width="3"/>${RAINBOW.map((c, i) => `<rect x="320" y="${436 + i * 5}" width="36" height="5" fill="${c}"/>`).join('')}`;
+    default:
+      return '';
+  }
+}
+
+// ------------------------------------------------------------------------------ motion
+
+/**
+ * CSS animation for an SVG shown as an image (web). Phones animate the view instead.
+ * Always stops under prefers-reduced-motion.
+ */
+function motion(kind: AvatarAnimation, p: string) {
+  if (kind === 'none') return '';
+  const fig = `.${p}fig`;
+  const k = (name: string, frames: string) => `@keyframes ${p}${name}{${frames}}`;
+  const blink = `${k('blink', '0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(0.1)}')}.${p}eyes{transform-origin:256px 228px;animation:${p}blink 4.2s infinite}`;
+  const rules: Record<Exclude<AvatarAnimation, 'none'>, string> = {
+    idle: `${k('breathe', '0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}')}${fig}{animation:${p}breathe 3.2s ease-in-out infinite}`,
+    wave: `${k('wave', '0%,100%{transform:rotate(-4deg)}50%{transform:rotate(7deg)}')}.${p}pose{transform-origin:430px 540px;animation:${p}wave 0.9s ease-in-out infinite}`,
+    bounce: `${k('bounce', '0%,100%{transform:translateY(0)}40%{transform:translateY(-18px)}60%{transform:translateY(-14px)}')}${fig}{animation:${p}bounce 1s ease-in-out infinite}`,
+    nod: `${k('nod', '0%,40%,100%{transform:translateY(0)}10%,30%{transform:translateY(7px)}20%{transform:translateY(-2px)}')}${fig}{animation:${p}nod 1.6s ease-in-out infinite}`,
+    shake: `${k('shake', '0%,50%,100%{transform:translateX(0)}10%,30%{transform:translateX(-9px)}20%,40%{transform:translateX(9px)}')}${fig}{animation:${p}shake 1.6s ease-in-out infinite}`,
+    jump: `${k('jump', '0%,100%{transform:translateY(0) scaleY(1)}10%{transform:translateY(0) scaleY(0.96)}45%{transform:translateY(-34px) scaleY(1.02)}80%{transform:translateY(0) scaleY(1)}')}${fig}{transform-origin:256px 512px;animation:${p}jump 1.1s ease-in-out infinite}`,
+    sway: `${k('sway', '0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}')}${fig}{transform-origin:256px 560px;animation:${p}sway 1.4s ease-in-out infinite}`,
+  };
+  return `<style>${rules[kind]}${blink}@media (prefers-reduced-motion: reduce){*{animation:none!important}}</style>`;
+}
+
 // ------------------------------------------------------------------------------ public
 
 export interface RenderAvatarOptions {
@@ -1008,6 +1214,8 @@ export interface RenderAvatarOptions {
   idPrefix?: string;
   /** Text for <title> (screen readers). */
   title?: string;
+  /** Animate (web images). Callers pass 'none' when the person or device turns motion off. */
+  animate?: AvatarAnimation;
 }
 
 /** The avatar as a complete 512×512 SVG document. */
@@ -1020,6 +1228,8 @@ export function renderAvatarSvg(spec: AvatarSpec, o: RenderAvatarOptions = {}): 
   const fp = facePath(g);
   const parts = [
     o.sticker ? '' : background(spec, p),
+    o.sticker ? '' : festivalBack(spec, p),
+    `<g class="${p}fig">`,
     `<defs><clipPath id="${p}face"><path d="${fp}"/></clipPath><pattern id="${p}hairTex" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r="6" fill="#000000" opacity="0.12"/></pattern></defs>`,
     hijab ? '' : fit(g, hairBack(spec, p)),
     fit(g, headwearBack(spec)),
@@ -1034,7 +1244,7 @@ export function renderAvatarSvg(spec: AvatarSpec, o: RenderAvatarOptions = {}): 
     `<path d="M${CX + g.w - 18} ${CY - 50}Q${CX + g.w + 2} ${CY + 30} ${CX + g.chinHalf + 6} ${g.chinY - 6}" stroke="${shade(spec.skin, -0.1)}" stroke-width="14" fill="none" opacity="0.35" clip-path="url(#${p}face)"/>`,
     faceDetails(spec, expr),
     facialHair(spec, g, p, 'beard'),
-    eyes(spec, expr, p),
+    `<g class="${p}eyes">${eyes(spec, expr, p)}</g>`,
     brows(spec, expr),
     nose(spec),
     mouth(spec, expr),
@@ -1044,7 +1254,9 @@ export function renderAvatarSvg(spec: AvatarSpec, o: RenderAvatarOptions = {}): 
     fit(g, headwearFront(spec)),
     headphones(spec, g, 'band'),
     glasses(spec),
-    pose(spec, ps),
+    `<g class="${p}pose">${pose(spec, ps)}</g>`,
+    '</g>',
+    o.sticker ? '' : festivalFront(spec),
     o.sticker ? '' : lighting(spec, p),
     o.sticker ? effect(o.sticker.effect) : '',
     o.sticker ? '' : frame(spec, p),
@@ -1066,7 +1278,8 @@ export function renderAvatarSvg(spec: AvatarSpec, o: RenderAvatarOptions = {}): 
     );
   }
   const title = o.title ? `<title>${esc(o.title)}</title>` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">${title}<defs><clipPath id="${p}all"><rect width="512" height="512"/></clipPath></defs><g clip-path="url(#${p}all)">${parts.join('')}</g></svg>`;
+  const style = o.animate ? motion(o.animate, p) : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">${title}${style}<defs><clipPath id="${p}all"><rect width="512" height="512"/></clipPath></defs><g clip-path="url(#${p}all)">${parts.join('')}</g></svg>`;
 }
 
 /** As a data: URL for <img src>. */

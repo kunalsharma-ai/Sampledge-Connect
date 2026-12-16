@@ -5,11 +5,12 @@ import {
   AVATAR_STICKERS,
   avatarSticker,
   avatarStickerText,
+  stickerAnimation,
   type AvatarSpec,
   type AvatarStickerMessage,
 } from '@sampledge/contracts';
 import { Dialog, DialogContent, cn } from '@sampledge/ui';
-import { AvatarImage, useAvatarStudio } from '@/lib/avatar';
+import { AvatarImage, useAvatarMotion, useAvatarStudio } from '@/lib/avatar';
 
 /** Composer button: your avatar stickers (docs/avatar-studio.md). */
 export function AvatarStickerButton({ onClick }: { onClick: () => void }) {
@@ -41,6 +42,7 @@ export function AvatarStickerDialog({
 }) {
   const { data } = useAvatarStudio();
   const look = data?.avatar ?? null;
+  const motion = useAvatarMotion();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title="Avatar stickers" description="Your avatar, in the mood of the moment.">
@@ -80,6 +82,8 @@ export function AvatarStickerDialog({
                   <AvatarImage
                     spec={look}
                     sticker={s}
+                    animate={motion ? stickerAnimation(s.id) : 'none'}
+                    idPrefix={`pick-${s.id}`}
                     size={112}
                     alt=""
                     className="h-auto w-full"
@@ -105,12 +109,14 @@ export function AvatarStickerView({
   className?: string;
 }) {
   const info = avatarSticker(sticker.sticker);
+  const motion = useAvatarMotion();
   if (!info) return null;
   return (
     <div className={cn('w-40', pending && 'opacity-70', className)} data-testid="avatar-sticker">
       <AvatarImage
         spec={sticker.look as AvatarSpec}
         sticker={info}
+        animate={motion ? stickerAnimation(info.id) : 'none'}
         size={160}
         alt={`Avatar sticker: ${info.caption}`}
         className="h-auto w-full drop-shadow-md"

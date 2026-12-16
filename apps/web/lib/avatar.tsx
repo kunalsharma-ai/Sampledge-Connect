@@ -38,6 +38,7 @@ export function useAvatarApi() {
       deleteVersion: (id: string) => call<AvatarStudioState>('DELETE', `/versions/${id}`),
       clearVersions: () => call<AvatarStudioState>('DELETE', '/versions'),
       user: (id: string) => call<PublicAvatar>('GET', `/users/${id}`),
+      lookup: (userIds: string[]) => call<PublicAvatar[]>('POST', '/users/lookup', { userIds }),
       /** Draws the avatar and makes it this account's profile picture. */
       useAsPhoto: async (spec: AvatarSpec) => {
         const image = await avatarPng(spec, 384);
@@ -67,7 +68,80 @@ export function useAvatarStudio() {
   }, [api]);
   React.useEffect(() => void load(), [load]);
   useEngineChange(['avatar'], () => void load());
+  React.useEffect(() => {
+    if (data) setMotionPref(data.privacy.animate !== false);
+  }, [data]);
   return { data, error, reload: load, setData };
+}
+
+// Your "Play avatar animations" choice, shared by every avatar on the page. The CSS inside each
+// animated avatar also stops for the device's reduced-motion setting.
+let motionPref: boolean | null = null;
+let motionLoad: Promise<void> | null = null;
+const motionSubs = new Set<() => void>();
+function setMotionPref(on: boolean) {
+  if (motionPref === on) return;
+  motionPref = on;
+  motionSubs.forEach((f) => f());
+}
+
+/** Whether avatars and stickers should move for you. */
+export function useAvatarMotion() {
+  const api = useAvatarApi();
+  const on = React.useSyncExternalStore(
+    (f) => {
+      motionSubs.add(f);
+      return () => motionSubs.delete(f);
+    },
+    () => motionPref,
+    () => null,
+  );
+  React.useEffect(() => {
+    if (motionPref !== null || motionLoad) return;
+    motionLoad = api
+      .me()
+      .then((s) => setMotionPref(s.privacy.animate !== false))
+      .catch(() => setMotionPref(true));
+  }, [api]);
+  return on ?? false;
+}
+
+// Avatars of many people (leaderboards, lists), fetched in one request and shared on the page.
+const lookupCache = new Map<string, PublicAvatar>();
+const lookupSubs = new Set<() => void>();
+let lookupVersion = 0;
+
+/** Avatars for these people as each one's privacy allows (missing = hidden or none). */
+export function useAvatarLookup(userIds: string[]) {
+  const api = useAvatarApi();
+  const key = [...new Set(userIds)].sort().join(',');
+  React.useSyncExternalStore(
+    (f) => {
+      lookupSubs.add(f);
+      return () => lookupSubs.delete(f);
+    },
+    () => lookupVersion,
+    () => 0,
+  );
+  const fetchMissing = React.useCallback(
+    (force: boolean) => {
+      const ids = key ? key.split(',') : [];
+      const want = force ? ids : ids.filter((id) => !lookupCache.has(id));
+      if (!want.length) return;
+      void (async () => {
+        for (let i = 0; i < want.length; i += 100) {
+          const rows = await api.lookup(want.slice(i, i + 100)).catch(() => []);
+          for (const r of rows) lookupCache.set(r.userId, r);
+        }
+        lookupVersion++;
+        lookupSubs.forEach((f) => f());
+      })();
+    },
+    [api, key],
+  );
+  React.useEffect(() => fetchMissing(false), [fetchMissing]);
+  useEngineChange(['avatar'], () => fetchMissing(true));
+  return React.useCallback((id: string) => lookupCache.get(id)?.avatar ?? null, []);
 }
 
 /** Someone's avatar card as you may see it (null while loading or when hidden). */
@@ -97,7 +171,7 @@ export function AvatarImage({
   const src = React.useMemo(
     () => avatarDataUrl(spec, o),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [spec, o.expression, o.pose, o.sticker?.id, o.nameplate],
+    [spec, o.expression, o.pose, o.sticker?.id, o.nameplate, o.animate, o.idPrefix],
   );
   // eslint-disable-next-line @next/next/no-img-element
   return (

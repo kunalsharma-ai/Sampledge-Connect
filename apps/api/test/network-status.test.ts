@@ -9,6 +9,7 @@ import {
   type StatusList,
   type StatusViewerEntry,
   type UploadTicket,
+  AVATAR_STARTERS,
 } from '@sampledge/contracts';
 import { api, device, registerTenant, startHarness, type Harness } from './harness.js';
 
@@ -401,5 +402,33 @@ describe('engagement', () => {
       body: { ...act(), userIds: [ana.user.userId] },
     });
     expect(off.status).toBe(403);
+  });
+});
+
+describe('avatar sticker replies', () => {
+  it('replies to a status with an avatar sticker', async () => {
+    const s = (await post(ana, { kind: 'text', text: 'Sticker reply test' })).body;
+    const c = await api<StatusComment>(h, 'POST', `/v1/network/statuses/${s.statusId}/comments`, {
+      token: ben.accessToken,
+      body: {
+        clientCommentId: uuidv7(),
+        text: 'x',
+        avatarSticker: { sticker: 'love', look: AVATAR_STARTERS[0]!.spec },
+      },
+    });
+    expect(c.status).toBe(201);
+    expect(c.body.avatarSticker?.sticker).toBe('love');
+    expect(c.body.text).toContain('Love it');
+    const list = await api<StatusComment[]>(
+      h,
+      'GET',
+      `/v1/network/statuses/${s.statusId}/comments`,
+      {
+        token: ana.accessToken,
+      },
+    );
+    expect(list.body.find((x) => x.commentId === c.body.commentId)?.avatarSticker?.sticker).toBe(
+      'love',
+    );
   });
 });

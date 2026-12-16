@@ -1,5 +1,6 @@
 import {
   uuidv7,
+  type AvatarStickerMessage,
   type FeedItem,
   type Post,
   type PostFormat,
@@ -139,11 +140,17 @@ export function postActions(act: Act) {
     shared: (id: string, to: string) => go('POST', `/${id}/share`, 'Share post', { to }),
     pinComment: (id: string, commentId: string | null) =>
       go('PUT', `/${id}/pinned-comment`, 'Pin comment', { commentId }),
-    comment: (id: string, text: string, parentId: string | null = null) =>
+    comment: (
+      id: string,
+      text: string,
+      parentId: string | null = null,
+      avatarSticker?: AvatarStickerMessage,
+    ) =>
       go('POST', `/${id}/comments`, parentId ? 'Reply' : 'Comment', {
         clientCommentId: uuidv7(),
         text,
         parentId,
+        ...(avatarSticker ? { avatarSticker } : {}),
       }),
     deleteComment: (commentId: string) => go('DELETE', `/comments/${commentId}`, 'Delete comment'),
     likeComment: (commentId: string, on: boolean) =>

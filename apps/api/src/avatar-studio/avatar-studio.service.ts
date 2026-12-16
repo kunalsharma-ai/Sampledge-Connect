@@ -15,6 +15,7 @@ import {
   type AvatarSpec,
   type AvatarStudioState,
   type PublicAvatar,
+  AvatarLookupSchema,
 } from '@sampledge/contracts';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -236,29 +237,62 @@ export class AvatarStudioService {
     return { exportedAt: new Date().toISOString(), format: 'sampconnect-avatar/1', ...s };
   }
 
-  /** Viewer → owner: connection in the Network, full member in a workspace; blocks either way. */
-  private async relation(ctx: TenantContext, ownerId: string) {
+  /**
+   * Viewer → owners: connection in the Network, full member in a workspace; blocks either way.
+   * One query per kind however many people are asked about.
+   */
+  private async relations(ctx: TenantContext, ownerIds: string[]) {
     const t = this.db.for(ctx.tenantId);
+    const out = new Map<string, { connection: boolean; blocked: boolean }>();
     if (await this.networkTenant.isNetwork(ctx.tenantId)) {
-      const [conn, block] = await Promise.all([
-        t.network_connections.findOne(
-          { userId: ownerId, otherUserId: ctx.userId },
-          { projection: { _id: 1 } },
-        ),
-        t.network_blocks.findOne(
-          {
-            $or: [
-              { userId: ownerId, blockedUserId: ctx.userId },
-              { userId: ctx.userId, blockedUserId: ownerId },
-            ],
-          },
-          { projection: { _id: 1 } },
-        ),
+      const [conns, blocks] = await Promise.all([
+        t.network_connections
+          .find(
+            { userId: { $in: ownerIds }, otherUserId: ctx.userId },
+            { projection: { userId: 1 } },
+          )
+          .toArray(),
+        t.network_blocks
+          .find(
+            {
+              $or: [
+                { userId: { $in: ownerIds }, blockedUserId: ctx.userId },
+                { userId: ctx.userId, blockedUserId: { $in: ownerIds } },
+              ],
+            },
+            { projection: { userId: 1, blockedUserId: 1 } },
+          )
+          .toArray(),
       ]);
-      return { connection: !!conn, blocked: !!block };
+      const connected = new Set(conns.map((c) => c.userId));
+      const blocked = new Set(blocks.flatMap((b) => [b.userId, b.blockedUserId]));
+      for (const id of ownerIds)
+        out.set(id, { connection: connected.has(id), blocked: blocked.has(id) });
+      return out;
     }
     const m = await t.memberships.findOne({ userId: ctx.userId }, { projection: { role: 1 } });
-    return { connection: !!m && m.role !== 'guest', blocked: false };
+    for (const id of ownerIds)
+      out.set(id, { connection: !!m && m.role !== 'guest', blocked: false });
+    return out;
+  }
+
+  private publicView(
+    ctx: TenantContext,
+    userId: string,
+    doc: AvatarStudioDoc | null,
+    mood: { emoji: string; text: string | null } | null,
+    rel: { connection: boolean; blocked: boolean },
+  ): PublicAvatar {
+    const empty = { userId, avatar: null, moodExpression: null };
+    if (!doc?.avatar) return empty;
+    const privacy = { ...DEFAULT_AVATAR_PRIVACY, ...doc.privacy };
+    const self = userId === ctx.userId;
+    const allows = (a: AvatarAudience) =>
+      self || (!rel.blocked && (a === 'everyone' || (a === 'connections' && rel.connection)));
+    if (!allows(privacy.visibility)) return empty;
+    const moodExpression =
+      privacy.moodAvatar && allows(privacy.moodAudience) ? expressionForMood(mood) : null;
+    return { userId, avatar: AvatarSpecSchema.parse(doc.avatar), moodExpression };
   }
 
   /** Someone's avatar card, with their privacy applied. */
@@ -270,18 +304,34 @@ export class AvatarStudioService {
       t.users.findOne({ _id: userId }, { projection: { mood: 1 } }),
     ]);
     if (!user) throw notFound('Person');
-    const empty = { userId, avatar: null, moodExpression: null };
-    if (!doc?.avatar) return empty;
-    const privacy = { ...DEFAULT_AVATAR_PRIVACY, ...doc.privacy };
     const self = userId === ctx.userId;
-    const rel = self ? { connection: true, blocked: false } : await this.relation(ctx, userId);
-    const allows = (a: AvatarAudience) =>
-      self || (!rel.blocked && (a === 'everyone' || (a === 'connections' && rel.connection)));
-    if (!allows(privacy.visibility)) return empty;
-    const mood =
-      privacy.moodAvatar && allows(privacy.moodAudience)
-        ? expressionForMood(user.mood ?? null)
-        : null;
-    return { userId, avatar: AvatarSpecSchema.parse(doc.avatar), moodExpression: mood };
+    const rel = self
+      ? { connection: true, blocked: false }
+      : (await this.relations(ctx, [userId])).get(userId)!;
+    return this.publicView(ctx, userId, doc, user.mood ?? null, rel);
+  }
+
+  /** Several people's avatars at once (leaderboards, lists); unknown ids are left out. */
+  async lookup(ctx: TenantContext, body: unknown): Promise<PublicAvatar[]> {
+    const ids = [...new Set(parse(AvatarLookupSchema, body).userIds.filter((id) => ID.test(id)))];
+    if (!ids.length) return [];
+    const t = this.db.for(ctx.tenantId);
+    const [docs, users, rels] = await Promise.all([
+      this.col(ctx)
+        .find({ userId: { $in: ids }, avatar: { $ne: null } })
+        .toArray(),
+      t.users.find({ _id: { $in: ids } }, { projection: { mood: 1 } }).toArray(),
+      this.relations(ctx, ids),
+    ]);
+    const byUser = new Map(docs.map((d) => [d.userId, d]));
+    return users.map((u) =>
+      this.publicView(
+        ctx,
+        u._id,
+        byUser.get(u._id) ?? null,
+        u.mood ?? null,
+        u._id === ctx.userId ? { connection: true, blocked: false } : rels.get(u._id)!,
+      ),
+    );
   }
 }

@@ -53,6 +53,7 @@ import { ReportDialog } from '../network/people';
 import { Clamp, MenuItem, PopMenu, RichText } from './bits';
 import { PostBody } from './media';
 import { EmojiButton } from '../workspace/emoji-picker';
+import { AvatarStickerButton, AvatarStickerDialog, AvatarStickerView } from '../avatar/stickers';
 
 export interface PostCardHandlers {
   onTag?: (tag: string) => void;
@@ -901,6 +902,7 @@ function CommentBox({
   const { toast } = useToast();
   const [text, setText] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [stickers, setStickers] = React.useState(false);
   const ref = React.useRef<HTMLTextAreaElement>(null);
   React.useEffect(() => {
     if (parent) {
@@ -949,6 +951,7 @@ function CommentBox({
           maxLength={1250}
         />
         <EmojiButton inputRef={ref} value={text} onChange={setText} maxLength={1250} />
+        <AvatarStickerButton onClick={() => setStickers(true)} />
         <Button
           size="icon"
           onClick={send}
@@ -958,6 +961,27 @@ function CommentBox({
           <Send className="size-4" />
         </Button>
       </div>
+      <AvatarStickerDialog
+        open={stickers}
+        onOpenChange={setStickers}
+        onSend={async (t, sticker) => {
+          try {
+            await actions.comment(
+              postId,
+              t,
+              parent ? (parent.parentId ?? parent.commentId) : null,
+              sticker,
+            );
+            onDone();
+          } catch (e) {
+            toast({
+              title: 'Couldn’t send the sticker',
+              description: errorText(e),
+              tone: 'danger',
+            });
+          }
+        }}
+      />
     </div>
   );
 }
@@ -1057,6 +1081,8 @@ function CommentRow({
                 </Button>
               </div>
             </div>
+          ) : c.avatarSticker ? (
+            <AvatarStickerView sticker={c.avatarSticker} className="mt-1 w-28" />
           ) : (
             <RichText
               text={c.text}
@@ -1095,7 +1121,7 @@ function CommentRow({
               {c.pinned ? 'Unpin' : 'Pin'}
             </button>
           ) : null}
-          {c.mine ? (
+          {c.mine && !c.avatarSticker ? (
             <button onClick={() => setEditing(true)} className="font-medium hover:underline">
               Edit
             </button>

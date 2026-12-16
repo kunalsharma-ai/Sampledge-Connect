@@ -1,7 +1,10 @@
 import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
 import {
+  AVATAR_ANIMATIONS,
   AVATAR_BACKGROUNDS,
+  AVATAR_FESTIVAL_PACKS,
+  AVATAR_FESTIVALS,
   AVATAR_EXPRESSIONS,
   AVATAR_FRAMES,
   AVATAR_HAIR,
@@ -17,12 +20,16 @@ import {
   expressionForMood,
   randomAvatar,
   sameAvatar,
+  festivalLook,
+  stickerAnimation,
+  upcomingFestivalPacks,
 } from './avatar.js';
 import { renderAvatarSvg } from './avatar-art.js';
 
 const renders = (svg: string) => {
-  const png = new Resvg(svg).render().asPng();
-  expect(png.length).toBeGreaterThan(1000);
+  // Small output keeps the many renders quick; parsing and drawing every shape still runs.
+  const png = new Resvg(svg, { fitTo: { mode: 'width', value: 128 } }).render().asPng();
+  expect(png.length).toBeGreaterThan(500);
 };
 
 describe('avatar recipe', () => {
@@ -73,6 +80,8 @@ describe('avatar art', () => {
     for (const f of AVATAR_FRAMES) renders(renderAvatarSvg({ ...base, frame: f.id }));
     for (const e of AVATAR_EXPRESSIONS) renders(renderAvatarSvg(base, { expression: e.id }));
     for (const p of AVATAR_POSES) renders(renderAvatarSvg(base, { pose: p.id }));
+    for (const f of AVATAR_FESTIVALS) renders(renderAvatarSvg({ ...base, festival: f.id }));
+    for (const a of AVATAR_ANIMATIONS) renders(renderAvatarSvg(base, { animate: a.id }));
     // Draws a few hundred full avatars: ~7s on CI runners, well over the 5s default.
   }, 30_000);
 
@@ -114,5 +123,41 @@ describe('mood avatar', () => {
     expect(expressionForMood({ emoji: '🎨', text: 'Creative' })).toBe('curious');
     expect(expressionForMood({ emoji: '🌿', text: 'Relaxed' })).toBe('relaxed');
     expect(expressionForMood({ emoji: '🤩', text: 'Excited' })).toBe('excited');
+  });
+});
+
+describe('festival mode and motion', () => {
+  const base = AVATAR_STARTERS[1]!.spec;
+  it('dresses the avatar for a festival without changing the person', () => {
+    const d = festivalLook(base, 'diwali');
+    expect(d.festival).toBe('diwali');
+    expect(d.hair).toBe(base.hair);
+    expect(d.skin).toBe(base.skin);
+    expect(AvatarSpecSchema.parse(d)).toEqual(d);
+    expect(festivalLook(d, 'none').festival).toBe('none');
+    for (const f of AVATAR_FESTIVAL_PACKS)
+      expect(AVATAR_FESTIVALS.some((x) => x.id === f.id)).toBe(true);
+  });
+
+  it('suggests festivals that usually fall this month or next', () => {
+    const nov = upcomingFestivalPacks(new Date(2026, 10, 2)).map((f) => f.id);
+    expect(nov[0]).toBe('diwali');
+    expect(nov).toContain('christmas');
+    expect(nov).not.toContain('holi');
+  });
+
+  it('animates only when asked, and always stops for reduced motion', () => {
+    expect(renderAvatarSvg(base)).not.toContain('<style>');
+    const svg = renderAvatarSvg(base, { animate: 'wave', idPrefix: 'x' });
+    expect(svg).toContain('@keyframes x-wave');
+    expect(svg).toContain('prefers-reduced-motion');
+    expect(renderAvatarSvg(base, { animate: 'none' })).not.toContain('<style>');
+  });
+
+  it('gives every sticker a motion', () => {
+    expect(stickerAnimation('hi')).toBe('wave');
+    expect(stickerAnimation('party')).toBe('jump');
+    for (const s of AVATAR_STICKERS) expect(stickerAnimation(s.id)).not.toBe('none');
+    expect(stickerAnimation('nope')).toBe('none');
   });
 });

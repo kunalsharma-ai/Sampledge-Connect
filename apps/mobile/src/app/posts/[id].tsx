@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { CommentPage, PostComment } from '@sampledge/contracts';
+import type { AvatarStickerMessage, CommentPage, PostComment } from '@sampledge/contracts';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { Avatar } from '../../components/Avatar';
+import { AvatarStickerComment, AvatarStickerStrip } from '../../components/AvatarStickerStrip';
 import { PostCard, RichText } from '../../components/posts/PostCard';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -33,6 +34,7 @@ function PostScreen() {
   const pending = useNetPending();
   const actions = usePostActions();
   const [text, setText] = useState('');
+  const [stickers, setStickers] = useState(false);
   const [replyTo, setReplyTo] = useState<PostComment | null>(null);
   const waiting = pendingComments(id, pending);
   const deleting = new Set(
@@ -63,12 +65,18 @@ function PostScreen() {
     ...(comments.data?.items ?? []).filter((x) => x.commentId !== comments.data?.pinned?.commentId),
   ].filter((x) => !deleting.has(x.commentId));
 
-  const send = () => {
-    const t = text.trim();
+  const send = (sticker?: AvatarStickerMessage, stickerText?: string) => {
+    const t = stickerText ?? text.trim();
     if (!t) return;
-    void actions.comment(post.postId, t, replyTo ? (replyTo.parentId ?? replyTo.commentId) : null);
-    setText('');
+    void actions.comment(
+      post.postId,
+      t,
+      replyTo ? (replyTo.parentId ?? replyTo.commentId) : null,
+      sticker,
+    );
+    if (!sticker) setText('');
     setReplyTo(null);
+    setStickers(false);
   };
 
   return (
@@ -123,7 +131,21 @@ function PostScreen() {
                 </Text>
               </Pressable>
             ) : null}
+            {stickers ? <AvatarStickerStrip onPick={(t, s) => send(s, t)} /> : null}
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
+              <Pressable
+                onPress={() => setStickers(!stickers)}
+                accessibilityRole="button"
+                accessibilityLabel="Avatar stickers"
+                testID="avatar-sticker-button"
+                style={styles.send}
+              >
+                <Ionicons
+                  name="happy-outline"
+                  size={22}
+                  color={stickers ? c.accent : c.textMuted}
+                />
+              </Pressable>
               <TextInput
                 value={text}
                 onChangeText={setText}
@@ -134,7 +156,7 @@ function PostScreen() {
                 style={[styles.input, { color: c.text, backgroundColor: c.surfaceSunken }]}
               />
               <Pressable
-                onPress={send}
+                onPress={() => send()}
                 disabled={!text.trim()}
                 accessibilityRole="button"
                 accessibilityLabel="Send comment"
@@ -189,7 +211,11 @@ function Comment({
               · {shortAgo(x.createdAt)}
             </Text>
           </Text>
-          <RichText text={x.text} />
+          {x.avatarSticker ? (
+            <AvatarStickerComment sticker={x.avatarSticker} />
+          ) : (
+            <RichText text={x.text} />
+          )}
         </View>
         <View style={{ flexDirection: 'row', gap: space.lg, paddingLeft: space.sm }}>
           <Pressable
