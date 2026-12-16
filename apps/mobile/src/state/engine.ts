@@ -1679,7 +1679,10 @@ export class ConnectEngine {
   /** Whether "Polish with AI" can work here (a workspace model you may use). */
   async canPolishProfile(): Promise<boolean> {
     try {
-      const s = await this.api.identity<{ enabled: boolean; engine: string }>('GET', '/v1/ai/status');
+      const s = await this.api.identity<{ enabled: boolean; engine: string }>(
+        'GET',
+        '/v1/ai/status',
+      );
       return s.enabled && s.engine === 'model';
     } catch {
       return false;

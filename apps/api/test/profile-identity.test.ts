@@ -118,7 +118,12 @@ describe('CareerSpace and SocialSphere', () => {
       skills: ['Python', 'Leadership', 'SQL'],
       topSkills: ['sql', 'Python'],
       skillCategories: { Python: 'technical', Leadership: 'leadership' },
-      projects: [project('p1', { media: [{ attachmentId: img, kind: 'image', name: null }], featured: true })],
+      projects: [
+        project('p1', {
+          media: [{ attachmentId: img, kind: 'image', name: null }],
+          featured: true,
+        }),
+      ],
       awards: [
         {
           id: 'a1',

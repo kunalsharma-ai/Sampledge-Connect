@@ -1091,7 +1091,11 @@ export class HttpTransport implements ApiTransport {
    * with photo links made absolute.
    */
   identity<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/(me\/endorsements\/|me\/profile\/uploads$|uploads\/[a-f0-9]{24}\/complete$|ai\/profile-writer$|ai\/status$|me\/mode-photo\/)/.test(path))
+    if (
+      !/^\/v1\/(me\/endorsements\/|me\/profile\/uploads$|uploads\/[a-f0-9]{24}\/complete$|ai\/profile-writer$|ai\/status$|me\/mode-photo\/)/.test(
+        path,
+      )
+    )
       throw new Error(`Not a profile identity path: ${path}`);
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }

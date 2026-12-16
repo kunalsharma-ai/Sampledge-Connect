@@ -681,13 +681,11 @@ export class RichProfileController {
     @Param('skill') skill: string,
   ): Promise<SkillEndorsement[]> {
     const { skill: s } = parse(EndorseSkillSchema, { skill });
-    await this.db
-      .for(ctx.tenantId)
-      .profile_endorsements.deleteMany({
-        ownerId: userId,
-        skill: s.toLowerCase(),
-        endorserId: ctx.userId,
-      });
+    await this.db.for(ctx.tenantId).profile_endorsements.deleteMany({
+      ownerId: userId,
+      skill: s.toLowerCase(),
+      endorserId: ctx.userId,
+    });
     return this.endorsedNow(ctx, userId);
   }
 
