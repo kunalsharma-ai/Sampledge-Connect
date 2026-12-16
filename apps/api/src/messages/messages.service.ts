@@ -40,6 +40,7 @@ import { WebhooksService } from '../integrations/webhooks.service.js';
 import { MessageEditingService } from './message-editing.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { GreetingsService } from '../greetings/greetings.controller.js';
+import { CelebrationsService } from '../celebrations/celebrations.service.js';
 
 @Injectable()
 export class MessagesService {
@@ -57,6 +58,7 @@ export class MessagesService {
     private readonly audit: AuditService,
     private readonly greetings: GreetingsService,
     private readonly streaks: StreaksService,
+    private readonly celebrations: CelebrationsService,
   ) {}
 
   lockKey(tenantId: string, conversationId: string) {
@@ -217,6 +219,12 @@ export class MessagesService {
       .catch((e) => this.log.warn(`webhook fan-out failed for ${doc._id}: ${String(e)}`));
     // Friend and community streaks (docs/streaks.md). Never blocks or fails the send.
     void this.streaks.onMessage(ctx.tenantId, doc);
+    // A birthday card in a DM counts as wishing them (Home and bell clear everywhere).
+    const other = conversation.dmKey?.split(':').find((id) => id !== ctx.userId);
+    if (req.greeting?.occasionId === 'birthday' && conversation.kind === 'dm' && other)
+      void this.celebrations
+        .greetedInChat(ctx.tenantId, ctx.userId, other)
+        .catch((e) => this.log.warn(`birthday greeting wish failed for ${doc._id}: ${String(e)}`));
     return { clientMessageId: req.clientMessageId, message, duplicate: false };
   }
 

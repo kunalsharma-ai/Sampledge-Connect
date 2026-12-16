@@ -16,6 +16,7 @@ import {
   useCelebrationActions,
   useCelebrationState,
   useCelebrations,
+  wishedOnThisDevice,
   whenText,
 } from '@/lib/celebrations';
 import { Switch } from '../network/profile';
@@ -611,7 +612,9 @@ export function BirthdaysTodayCard({
     'prefs',
   ]);
   if (!policy.birthdaysEnabled || !data) return null;
-  const people = [...data.today, ...data.tomorrow].slice(0, 4);
+  // Once you've wished someone their card leaves (the full list stays in Celebrations).
+  const today = data.today.filter((p) => !p.wishedByMe && !wishedOnThisDevice(p.userId));
+  const people = [...today, ...data.tomorrow].slice(0, 4);
   if (people.length === 0) return null;
   return (
     <section
@@ -630,7 +633,7 @@ export function BirthdaysTodayCard({
           🎂
         </span>
         <h2 className="text-label text-text">
-          {data.today.length > 0 ? 'Birthdays today' : 'Birthdays tomorrow'}
+          {today.length > 0 ? 'Birthdays today' : 'Birthdays tomorrow'}
         </h2>
         <FeatureHelp id="celebrations" size="sm" />
       </div>
