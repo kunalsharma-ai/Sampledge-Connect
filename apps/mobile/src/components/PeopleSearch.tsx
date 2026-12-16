@@ -7,8 +7,9 @@ import {
   type PeopleTypeahead,
   type RecentPeopleSearch,
 } from '@sampledge/contracts';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useWorkspace } from '../state/AppProvider';
 import { useNet } from '../state/useNetwork';
 import { alpha, fonts, radius, space } from '../theme/themes';
@@ -16,7 +17,6 @@ import { useTheme } from '../theme/ThemeProvider';
 import { PersonAvatar } from './Avatar';
 import { Glass } from './Glass';
 import { Tag, netErrorText } from './NetworkBits';
-import { useProfilePreview } from './ProfilePreviewSheet';
 import { Text } from './Text';
 
 /** One line under a person: designation · company · city, from what they share with you. */
@@ -30,7 +30,7 @@ export function cardSummary(p: DiscoverPerson): string {
  * The People search bar on the phone (docs/discovery.md → Search bar), Instagram/LinkedIn
  * style: one box for anyone on SampConnect, in any organization, by name, @Connect ID,
  * designation, company, skill, school or city. Recent searches when empty, suggestions as you
- * type, a profile card on tap, and "See all results" for the full search with filters.
+ * type, their profile on tap, and "See all results" for the full search with filters.
  */
 export function PeopleSearchBar({
   value,
@@ -47,7 +47,6 @@ export function PeopleSearchBar({
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
-  const { preview } = useProfilePreview();
   const recent = useNet<RecentPeopleSearch[]>('/v1/network/recent-searches');
   const [focused, setFocused] = useState(false);
   const [found, setFound] = useState<PeopleTypeahead | null>(null);
@@ -97,47 +96,50 @@ export function PeopleSearchBar({
     close();
     onSubmit(t);
   };
+  // Their SampConnect profile (Connect, Follow, Message, counts and lists), from either account.
   const openPerson = (userId: string) => {
     record({ userId });
     close();
-    preview(userId);
+    router.push({ pathname: '/network/person/[id]', params: { id: userId } });
   };
 
   return (
     <View style={{ gap: space.sm }} testID="people-search">
-      <View
-        style={[
-          styles.bar,
-          {
-            backgroundColor: c.surface,
-            borderColor: focused ? c.accent : c.border,
-            shadowColor: c.accent,
-          },
-          focused && { shadowOpacity: 0.25 },
-        ]}
-      >
-        <Ionicons name="search" size={20} color={c.accent} />
-        <TextInput
-          ref={input}
-          value={value}
-          onChangeText={onChange}
-          onFocus={() => setFocused(true)}
-          onSubmitEditing={() => submit(value)}
-          returnKeyType="search"
-          placeholder="Search name, @Connect ID, company…"
-          placeholderTextColor={c.textSubtle}
-          autoCapitalize="none"
-          autoCorrect={false}
-          maxLength={120}
-          accessibilityLabel="Search people on SampConnect"
-          style={[styles.input, { color: c.text }]}
-        />
-        {busy ? <ActivityIndicator size="small" color={c.accent} /> : null}
-        {value ? (
-          <Pressable onPress={() => onChange('')} accessibilityLabel="Clear search" hitSlop={10}>
-            <Ionicons name="close-circle" size={20} color={c.textSubtle} />
-          </Pressable>
-        ) : null}
+      <View style={styles.barRow}>
+        <View
+          style={[
+            styles.bar,
+            {
+              backgroundColor: c.surface,
+              borderColor: focused ? c.accent : c.border,
+              shadowColor: c.accent,
+            },
+            focused && { shadowOpacity: 0.25 },
+          ]}
+        >
+          <Ionicons name="search" size={20} color={c.accent} />
+          <TextInput
+            ref={input}
+            value={value}
+            onChangeText={onChange}
+            onFocus={() => setFocused(true)}
+            onSubmitEditing={() => submit(value)}
+            returnKeyType="search"
+            placeholder="Search name, @Connect ID, company…"
+            placeholderTextColor={c.textSubtle}
+            autoCapitalize="none"
+            autoCorrect={false}
+            maxLength={120}
+            accessibilityLabel="Search people on SampConnect"
+            style={[styles.input, { color: c.text }]}
+          />
+          {busy ? <ActivityIndicator size="small" color={c.accent} /> : null}
+          {value ? (
+            <Pressable onPress={() => onChange('')} accessibilityLabel="Clear search" hitSlop={10}>
+              <Ionicons name="close-circle" size={20} color={c.textSubtle} />
+            </Pressable>
+          ) : null}
+        </View>
         {focused ? (
           <Pressable onPress={close} accessibilityLabel="Close search" hitSlop={8}>
             <Text variant="label" style={{ color: c.accent }}>
@@ -326,7 +328,7 @@ function Suggestion({
             <Tag text="Follows you" />
           ) : null}
           {p.matchedOn && p.matchedOn !== 'name' ? (
-            <Tag text={PEOPLE_MATCH_LABELS[p.matchedOn]} />
+            <Tag text={`Matches ${PEOPLE_MATCH_LABELS[p.matchedOn].toLowerCase()}`} />
           ) : null}
         </View>
       </View>
@@ -336,7 +338,9 @@ function Suggestion({
 }
 
 const styles = StyleSheet.create({
+  barRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   bar: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
@@ -348,7 +352,15 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 3,
   },
-  input: { flex: 1, fontFamily: fonts.regular, fontSize: 17, paddingVertical: 14 },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: fonts.regular,
+    fontSize: 17,
+    paddingVertical: 14,
+    // No browser focus box on the phone web build: the bar's border shows focus.
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
+  },
   pad: { padding: space.md },
   all: {
     flexDirection: 'row',

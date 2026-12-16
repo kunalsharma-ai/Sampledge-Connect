@@ -73,7 +73,8 @@ export function PeopleSearchBar({
   const [found, setFound] = React.useState<PeopleTypeahead | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [active, setActive] = React.useState(0);
+  // Nothing highlighted until the arrow keys move: Enter then searches everyone (LinkedIn style).
+  const [active, setActive] = React.useState(-1);
   const boxRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const typed = searchWords(value).length > 0;
@@ -126,7 +127,7 @@ export function PeopleSearchBar({
         { kind: 'all' as const, q: value.trim() },
       ]
     : (recent.data ?? []).map((r) => ({ kind: 'recent' as const, recent: r }));
-  React.useEffect(() => setActive(0), [value, open]);
+  React.useEffect(() => setActive(-1), [value, open]);
 
   const submit = (q: string) => {
     const t = q.trim();
@@ -179,11 +180,11 @@ export function PeopleSearchBar({
       setActive((a) => Math.min(a + 1, options.length - 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setActive((a) => Math.max(a - 1, 0));
+      setActive((a) => Math.max(a - 1, -1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const o = open ? options[active] : undefined;
-      if (o && (o.kind !== 'all' || typed)) pick(o);
+      const o = open && active >= 0 ? options[active] : undefined;
+      if (o) pick(o);
       else submit(value);
     } else if (e.key === 'Escape') {
       setOpen(false);
@@ -433,7 +434,7 @@ function SuggestionRow({
           <Badge>Follows you</Badge>
         ) : null}
         {p.matchedOn && p.matchedOn !== 'name' ? (
-          <Badge tone="neutral">{PEOPLE_MATCH_LABELS[p.matchedOn]}</Badge>
+          <Badge tone="neutral">Matches {PEOPLE_MATCH_LABELS[p.matchedOn].toLowerCase()}</Badge>
         ) : null}
       </span>
     </button>
