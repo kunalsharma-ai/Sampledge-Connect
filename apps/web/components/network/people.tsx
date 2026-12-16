@@ -21,6 +21,7 @@ import type {
   ConnectionRequest,
   NetworkInvite,
   NetworkPerson,
+  NetworkProfile,
   PersonWithRelationship,
   Relationship,
 } from '@sampledge/contracts';
@@ -49,12 +50,24 @@ import {
 } from './ui';
 import { ProfileCard } from './profile';
 import { DiscoverPeople, InviteHub, ToInviteList } from './discover';
+import { PeopleSearchBar } from './people-search';
 
 export type PeopleTab =
-  'find' | 'requests' | 'connections' | 'follows' | 'invite' | 'toinvite' | 'profile' | 'blocked';
+  | 'find'
+  | 'requests'
+  | 'connections'
+  | 'follows'
+  | 'following'
+  | 'invite'
+  | 'toinvite'
+  | 'profile'
+  | 'blocked';
 type Tab = PeopleTab;
 
-/** People: find by Connect ID, requests, connections (Business / Friends), follows, invites, blocks. */
+/**
+ * People (Social side): a big LinkedIn/Instagram-style search bar for anyone on SampConnect, in
+ * any organization, your counts, requests, connections, followers, following, invites and blocks.
+ */
 export function PeopleScreen({
   onMessage,
   initialTab = 'find',
@@ -63,10 +76,31 @@ export function PeopleScreen({
   initialTab?: Tab;
 }) {
   const [tab, setTab] = React.useState<Tab>(initialTab);
+  const [typed, setTyped] = React.useState('');
+  const [query, setQuery] = React.useState('');
   const requests = useNet<{ incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] }>(
     '/v1/network/requests',
     ['requests'],
   );
+  const me = useNet<NetworkProfile>('/v1/network/me', ['profile', 'connections', 'follows']);
+  const counts = me.data?.counts;
+  const stats: { tab: Tab; label: string; value: number | undefined; testId: string }[] = [
+    {
+      tab: 'connections',
+      label: 'Connections',
+      value: counts?.connections,
+      testId: 'stat-connections',
+    },
+    { tab: 'follows', label: 'Followers', value: counts?.followers, testId: 'stat-followers' },
+    { tab: 'following', label: 'Following', value: counts?.following, testId: 'stat-following' },
+    {
+      tab: 'requests',
+      label: 'Requests',
+      value: requests.data?.incoming.length,
+      testId: 'stat-requests',
+    },
+    { tab: 'requests', label: 'Sent', value: requests.data?.outgoing.length, testId: 'stat-sent' },
+  ];
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
       <ScreenHeader
@@ -74,43 +108,86 @@ export function PeopleScreen({
         icon={UserRoundPlus}
         title="People"
         help="network-people"
-        subtitle="Connect with anyone on SampConnect, in any organization"
-      >
-        <Tabs
-          value={tab}
-          onChange={setTab}
-          items={[
-            { id: 'find', label: 'Find people' },
-            { id: 'requests', label: 'Requests', count: requests.data?.incoming.length },
-            { id: 'connections', label: 'Connections' },
-            { id: 'follows', label: 'Followers' },
-            { id: 'invite', label: 'Invite' },
-            { id: 'toinvite', label: 'To invite' },
-            { id: 'profile', label: 'Connect ID & discovery' },
-            { id: 'blocked', label: 'Blocked' },
-          ]}
-        />
-      </ScreenHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <div
-          className={cn(
-            'mx-auto flex flex-col gap-4',
-            tab === 'find' || tab === 'invite' || tab === 'toinvite' ? 'max-w-5xl' : 'max-w-3xl',
-          )}
-        >
-          {tab === 'find' ? <DiscoverPeople onMessage={onMessage} /> : null}
-          {tab === 'requests' ? <Requests data={requests.data} /> : null}
-          {tab === 'connections' ? <Connections onMessage={onMessage} /> : null}
-          {tab === 'follows' ? <Follows onMessage={onMessage} /> : null}
-          {tab === 'invite' ? (
-            <>
-              <InviteHub />
-              <Invite />
-            </>
-          ) : null}
-          {tab === 'toinvite' ? <ToInviteList onMessage={onMessage} /> : null}
-          {tab === 'profile' ? <ProfileCard /> : null}
-          {tab === 'blocked' ? <Blocked /> : null}
+        subtitle="Find and connect with anyone on SampConnect, inside or outside your organization"
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="sc-people-hero border-b border-border bg-gradient-to-b from-accent-soft/60 to-transparent px-4 pb-4 pt-5 sm:px-6">
+          <div className="mx-auto flex max-w-5xl flex-col gap-4">
+            <PeopleSearchBar
+              value={typed}
+              onChange={setTyped}
+              onSubmit={(q) => {
+                setQuery(q);
+                setTab('find');
+              }}
+            />
+            <div className="flex flex-wrap gap-2" data-testid="people-stats">
+              {stats.map((st) => (
+                <button
+                  key={st.testId}
+                  type="button"
+                  data-testid={st.testId}
+                  onClick={() => setTab(st.tab)}
+                  className={cn(
+                    'flex items-baseline gap-1.5 rounded-full border px-4 py-1.5 text-meta transition-colors',
+                    tab === st.tab && st.testId !== 'stat-sent'
+                      ? 'border-accent bg-accent-soft text-text'
+                      : 'border-border bg-surface text-text-muted hover:text-text',
+                  )}
+                >
+                  <span className="text-label font-semibold text-text">{st.value ?? '–'}</span>
+                  {st.label}
+                </button>
+              ))}
+            </div>
+            <Tabs
+              value={tab}
+              onChange={setTab}
+              items={[
+                { id: 'find', label: 'Find people' },
+                { id: 'requests', label: 'Requests', count: requests.data?.incoming.length },
+                { id: 'connections', label: 'Connections' },
+                { id: 'follows', label: 'Followers' },
+                { id: 'following', label: 'Following' },
+                { id: 'invite', label: 'Invite' },
+                { id: 'toinvite', label: 'To invite' },
+                { id: 'profile', label: 'Connect ID & discovery' },
+                { id: 'blocked', label: 'Blocked' },
+              ]}
+            />
+          </div>
+        </div>
+        <div className="p-4 sm:p-6">
+          <div
+            className={cn(
+              'mx-auto flex flex-col gap-4',
+              tab === 'find' || tab === 'invite' || tab === 'toinvite' ? 'max-w-5xl' : 'max-w-3xl',
+            )}
+          >
+            {tab === 'find' ? (
+              <DiscoverPeople
+                onMessage={onMessage}
+                q={query}
+                onClearQuery={() => {
+                  setQuery('');
+                  setTyped('');
+                }}
+              />
+            ) : null}
+            {tab === 'requests' ? <Requests data={requests.data} /> : null}
+            {tab === 'connections' ? <Connections onMessage={onMessage} /> : null}
+            {tab === 'follows' ? <Follows onMessage={onMessage} show="followers" /> : null}
+            {tab === 'following' ? <Follows onMessage={onMessage} show="following" /> : null}
+            {tab === 'invite' ? (
+              <>
+                <InviteHub />
+                <Invite />
+              </>
+            ) : null}
+            {tab === 'toinvite' ? <ToInviteList onMessage={onMessage} /> : null}
+            {tab === 'profile' ? <ProfileCard /> : null}
+            {tab === 'blocked' ? <Blocked /> : null}
+          </div>
         </div>
       </div>
     </main>
@@ -753,7 +830,13 @@ function Connections({ onMessage }: { onMessage: (id: string) => void }) {
   );
 }
 
-function Follows({ onMessage }: { onMessage: (id: string) => void }) {
+function Follows({
+  onMessage,
+  show,
+}: {
+  onMessage: (id: string) => void;
+  show: 'followers' | 'following';
+}) {
   const { data } = useNet<{
     followers: PersonWithRelationship[];
     following: PersonWithRelationship[];
@@ -761,28 +844,31 @@ function Follows({ onMessage }: { onMessage: (id: string) => void }) {
   if (!data) return <StateView state="loading" title="Loading" />;
   return (
     <>
-      <Section title={`Followers · ${data.followers.length}`}>
-        {data.followers.length ? (
-          data.followers.map((r) => (
-            <PersonRow key={r.person.userId} {...r} onMessage={onMessage} />
-          ))
-        ) : (
-          <p className="px-2 py-6 text-center text-label font-normal text-text-subtle">
-            No followers yet. Make your profile public to share it.
-          </p>
-        )}
-      </Section>
-      <Section title={`Following · ${data.following.length}`}>
-        {data.following.length ? (
-          data.following.map((r) => (
-            <PersonRow key={r.person.userId} {...r} onMessage={onMessage} />
-          ))
-        ) : (
-          <p className="px-2 py-6 text-center text-label font-normal text-text-subtle">
-            You’re not following anyone.
-          </p>
-        )}
-      </Section>
+      {show === 'followers' ? (
+        <Section title={`Followers · ${data.followers.length}`}>
+          {data.followers.length ? (
+            data.followers.map((r) => (
+              <PersonRow key={r.person.userId} {...r} onMessage={onMessage} />
+            ))
+          ) : (
+            <p className="px-2 py-6 text-center text-label font-normal text-text-subtle">
+              No followers yet. Make your profile public to share it.
+            </p>
+          )}
+        </Section>
+      ) : (
+        <Section title={`Following · ${data.following.length}`}>
+          {data.following.length ? (
+            data.following.map((r) => (
+              <PersonRow key={r.person.userId} {...r} onMessage={onMessage} />
+            ))
+          ) : (
+            <p className="px-2 py-6 text-center text-label font-normal text-text-subtle">
+              You’re not following anyone. Search above to find people to follow.
+            </p>
+          )}
+        </Section>
+      )}
     </>
   );
 }

@@ -52,10 +52,12 @@ import { liveCalendarMigration } from './095-live-calendar.js';
 import { complianceMigration } from './095-compliance.js';
 import { gamesHubMigration } from './096-games-hub.js';
 import { socialPublishingMigration } from './102-social-publishing.js';
+import { notificationTonesMigration } from './103-notification-tones.js';
 import { streaksMigration } from './103-streaks.js';
 import { workHubMigration } from './096-work-hub.js';
 import { workspaceAdminsMigration } from './100-workspace-admins.js';
 import { storageQuotasMigration } from './101-storage-quotas.js';
+import { peopleSearchMigration } from './103-people-search.js';
 
 export interface Migration {
   id: string;
@@ -122,6 +124,8 @@ export const MIGRATIONS: Migration[] = [
   workspaceAdminsMigration,
   storageQuotasMigration,
   socialPublishingMigration,
+  notificationTonesMigration,
+  peopleSearchMigration,
   streaksMigration,
 ];
 

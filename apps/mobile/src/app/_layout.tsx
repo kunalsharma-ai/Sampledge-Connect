@@ -202,6 +202,10 @@ function RootStack() {
                 options={{ title: 'Ringtones and calls' }}
               />
               <Stack.Screen name="settings/call-test" options={{ title: 'Test calls' }} />
+              <Stack.Screen
+                name="settings/notification-studio"
+                options={{ title: 'Notification studio' }}
+              />
               <Stack.Screen name="minutes/index" options={{ title: 'Minutes of meetings' }} />
               <Stack.Screen name="minutes/[callId]" options={{ title: 'Minutes' }} />
               <Stack.Screen name="export-chat" options={{ title: 'Export chat' }} />

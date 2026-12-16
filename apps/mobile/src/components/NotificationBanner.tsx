@@ -1,157 +1,326 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
+import { Platform, StyleSheet, Vibration, View } from 'react-native';
+import Animated, {
+  BounceInDown,
+  BounceInUp,
+  FadeIn,
+  FadeOut,
+  FlipInXUp,
+  SlideInDown,
+  SlideInRight,
+  SlideInUp,
+  SlideOutDown,
+  SlideOutRight,
+  SlideOutUp,
+  ZoomIn,
+  ZoomOut,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LocalNotification } from '../db/store';
-import { notificationCategoryOf, toneFor } from '@sampledge/contracts';
+import {
+  NOTIFICATION_SPEED_FACTOR,
+  notificationCategoryOf,
+  planInAppNotification,
+  type NotificationCategory,
+  type NotificationLook,
+} from '@sampledge/contracts';
 import { playOnce } from '../lib/ringtone';
+import { studioEvents } from '../lib/notificationStudio';
 import { useWorkspace } from '../state/AppProvider';
 import { useNotificationPrefs } from '../state/useNotificationPrefs';
 import { openCelebrationNotification } from '../lib/celebrations';
 import { conversationTitle, usePeople } from '../state/hooks';
-import { radius, space } from '../theme/themes';
+import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
-import { PersonAvatar } from './Avatar';
-import { Text } from './Text';
+import { PopupCard } from './notifications/PopupCard';
 
-const SHOW_MS = 5_000;
+interface Shown {
+  id: string;
+  n: LocalNotification | null;
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  actorId: string | null;
+  groupKey: string;
+  count: number;
+  durationMs: number | null;
+}
+
+const VERB: Record<string, string> = {
+  mention: 'mentioned you',
+  request: 'wants to connect with you',
+  connected: 'accepted your connection request',
+  follow: 'started following you',
+  message: 'sent you a message',
+  status: 'posted a new status',
+  status_like: 'reacted to your status',
+  status_comment: 'commented on a status',
+  birthday_today: 'has a birthday today 🎉',
+  birthday_tomorrow: 'has a birthday tomorrow 🎂',
+  birthday_wish: 'sent you birthday wishes 🎈',
+  achievement: 'unlocked an achievement 🏆',
+};
+
+/** Entry and exit animations for the look (reduced motion: none). */
+function animations(look: NotificationLook, base: number) {
+  if (!base) return { entering: undefined, exiting: undefined };
+  const d = Math.round(320 * NOTIFICATION_SPEED_FACTOR[look.speed]);
+  const top = look.position !== 'bottom';
+  const mid = look.position === 'middle';
+  const entering =
+    look.enter === 'none'
+      ? undefined
+      : look.enter === 'fade'
+        ? FadeIn.duration(d)
+        : look.enter === 'pop'
+          ? ZoomIn.duration(d)
+          : look.enter === 'bounce'
+            ? (top ? BounceInUp : BounceInDown).duration(d * 2)
+            : look.enter === 'flip'
+              ? FlipInXUp.duration(d * 1.4)
+              : look.enter === 'drop'
+                ? (top ? SlideInUp : SlideInDown).springify().damping(12)
+                : mid
+                  ? SlideInRight.duration(d)
+                  : (top ? SlideInUp : SlideInDown).duration(d);
+  const exiting =
+    look.exit === 'none'
+      ? undefined
+      : look.exit === 'fade'
+        ? FadeOut.duration(d * 0.7)
+        : look.exit === 'shrink'
+          ? ZoomOut.duration(d * 0.7)
+          : mid
+            ? SlideOutRight.duration(d * 0.7)
+            : (top ? SlideOutUp : SlideOutDown).duration(d * 0.7);
+  return { entering, exiting };
+}
 
 /**
- * In-app alert for a mention or reply that arrives live while you are elsewhere in the app.
- * It is not shown for the conversation you are already reading.
+ * In-app pop-ups (docs/notifications.md → Notification studio): mentions, replies, follows,
+ * likes, streaks and the rest that arrive live while you're elsewhere in the app. Drawn and
+ * timed as set in the studio (position, size, style, colours, animation, duration, stacking,
+ * grouping, previews, hidden people, mute, quiet periods, priority, tone, vibration).
+ * Not shown for the conversation you are already reading.
  */
 export function NotificationBanner() {
-  const { theme, motion } = useTheme();
-  const c = theme.colors;
+  const { motion } = useTheme();
   const insets = useSafeAreaInsets();
   const { engine, store, selfId } = useWorkspace();
   const nameOf = usePeople();
   const pathname = usePathname();
   const path = useRef(pathname);
   path.current = pathname;
-  const [shown, setShown] = useState<{ n: LocalNotification; where: string } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [prefs] = useNotificationPrefs();
+  const [items, setItems] = useState<Shown[]>([]);
+  const [prefs, save] = useNotificationPrefs();
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
+  const lastShown = useRef(new Map<string, number>());
+
+  const show = (
+    input: Omit<Shown, 'id' | 'count' | 'durationMs' | 'groupKey'> & { groupKey?: string | null },
+    test = false,
+  ) => {
+    const p = prefsRef.current;
+    const plan = planInAppNotification(
+      p,
+      {
+        category: input.category,
+        title: input.title,
+        body: input.body,
+        actorId: input.actorId,
+        groupKey: input.groupKey ?? null,
+        isGroup: input.category === 'groups',
+      },
+      { test },
+    );
+    const now = Date.now();
+    if (plan.throttleMs && now - (lastShown.current.get(plan.groupKey) ?? 0) < plan.throttleMs)
+      return;
+    if (plan.sound)
+      playOnce('url' in plan.sound ? engine.serverUrl(plan.sound.url) : plan.sound.tone, p.volume);
+    if (plan.vibrate?.length && Platform.OS !== 'web') Vibration.vibrate(plan.vibrate);
+    if (!plan.banner) return;
+    lastShown.current.set(plan.groupKey, now);
+    const add = () =>
+      setItems((list) => {
+        const look = prefsRef.current.look;
+        let rest = list;
+        let count = 1;
+        if (look.grouping !== 'off') {
+          const same = list.find((x) => x.groupKey === plan.groupKey);
+          if (same) {
+            count = same.count + 1;
+            rest = list.filter((x) => x.groupKey !== plan.groupKey);
+          }
+        }
+        const next: Shown = {
+          ...input,
+          title: plan.title,
+          body: plan.body,
+          id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+          groupKey: plan.groupKey,
+          count,
+          durationMs: plan.durationMs,
+        };
+        return [next, ...rest].slice(0, look.stacking === 'replace' ? 1 : look.maxVisible);
+      });
+    if (plan.delayMs) setTimeout(add, plan.delayMs);
+    else add();
+  };
+  const showRef = useRef(show);
+  showRef.current = show;
 
   useEffect(
     () =>
       engine.events.on('notification', (n) => {
         if (n.conversationId && path.current === `/conversation/${n.conversationId}`) return;
-        // Notification settings: this kind's in-app switch, banners, and its tone.
-        const p = prefsRef.current;
         const category = notificationCategoryOf({ kind: n.kind });
-        if (!p.categories[category].inApp) return;
-        const tone = toneFor(p, category);
-        if (tone) playOnce(tone, p.volume);
-        if (!p.popups) return;
         void (
           n.conversationId ? store.getConversation(n.conversationId) : Promise.resolve(null)
         ).then((conv) => {
-          setShown({ n, where: conv ? conversationTitle(conv, nameOf, selfId) : '' });
-          if (timer.current) clearTimeout(timer.current);
-          timer.current = setTimeout(() => setShown(null), SHOW_MS);
+          const where = conv ? conversationTitle(conv, nameOf, selfId) : '';
+          const who = n.actorName ?? nameOf(n.actorId);
+          const verb = VERB[n.kind as string] ?? 'replied to you';
+          showRef.current({
+            n,
+            category,
+            title: who,
+            body: `${verb}${where ? ` in ${where}` : ''}${n.preview ? `: ${n.preview}` : ''}`,
+            actorId: n.actorId,
+            groupKey: n.conversationId ?? n.actorId,
+          });
         });
       }),
     [engine, store, nameOf, selfId],
   );
-  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
-  // Opening the conversation by other means hides the banner for it.
+  useEffect(
+    () =>
+      studioEvents.on('test', (t) =>
+        showRef.current(
+          {
+            n: null,
+            category: t.category,
+            title: t.title,
+            body: t.body,
+            actorId: null,
+            groupKey: `test-${t.category}`,
+          },
+          true,
+        ),
+      ),
+    [],
+  );
+  // Opening the conversation by other means hides its pop-ups.
   useEffect(() => {
-    if (shown && pathname === `/conversation/${shown.n.conversationId}`) setShown(null);
-  }, [pathname, shown]);
+    setItems((list) =>
+      list.filter(
+        (x) => !x.n?.conversationId || pathname !== `/conversation/${x.n.conversationId}`,
+      ),
+    );
+  }, [pathname]);
 
-  if (!shown) return null;
-  const { n, where } = shown;
-  const verb =
-    {
-      mention: 'mentioned you',
-      request: 'wants to connect with you',
-      connected: 'accepted your connection request',
-      follow: 'started following you',
-      message: 'sent you a message',
-      status: 'posted a new status',
-      status_like: 'reacted to your status',
-      status_comment: 'commented on a status',
-      birthday_today: 'has a birthday today 🎉',
-      birthday_tomorrow: 'has a birthday tomorrow 🎂',
-      birthday_wish: 'sent you birthday wishes 🎈',
-      achievement: 'unlocked an achievement 🏆',
-    }[n.kind as string] ?? 'replied to you';
-  const who = n.actorName ?? nameOf(n.actorId);
+  const dismiss = (id: string) => setItems((list) => list.filter((x) => x.id !== id));
+  const open = (x: Shown) => {
+    dismiss(x.id);
+    const n = x.n;
+    if (!n) return;
+    void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
+    if (n.conversationId)
+      router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
+    else if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
+      router.push({
+        pathname: '/network/status/[userId]',
+        params: { userId: n.kind === 'status' ? n.actorId : 'me' },
+      });
+    else if (!openCelebrationNotification(n, selfId)) router.push('/activity');
+  };
+
+  const look = prefs.look;
+  const anim = animations(look, motion.base);
+  if (!items.length) return null;
+  const posStyle =
+    look.position === 'top'
+      ? { top: insets.top + space.sm }
+      : look.position === 'bottom'
+        ? { bottom: insets.bottom + 72 }
+        : { top: '38%' as const };
   return (
-    <Animated.View
-      entering={motion.base ? FadeInUp.duration(motion.base) : undefined}
-      exiting={motion.base ? FadeOutUp.duration(motion.fast || motion.base) : undefined}
-      style={[styles.wrap, { top: insets.top + space.sm }]}
+    <View
+      style={[
+        styles.wrap,
+        posStyle,
+        look.position === 'bottom' && { flexDirection: 'column-reverse' },
+      ]}
       pointerEvents="box-none"
+      testID="notification-banners"
     >
-      <Pressable
-        onPress={() => {
-          setShown(null);
-          void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
-          if (n.conversationId)
-            router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
-          else if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
-            router.push({
-              pathname: '/network/status/[userId]',
-              params: { userId: n.kind === 'status' ? n.actorId : 'me' },
-            });
-          else if (!openCelebrationNotification(n, selfId)) router.push('/activity');
-        }}
-        accessibilityRole="button"
-        accessibilityLiveRegion="polite"
-        accessibilityLabel={`${who} ${verb}${where ? ` in ${where}` : ''}${n.preview ? `: ${n.preview}` : ''}`}
-        style={[
-          styles.card,
-          { backgroundColor: c.surfaceRaised, borderColor: c.border, shadowColor: '#000' },
-        ]}
-      >
-        <PersonAvatar userId={n.actorId} name={who} size={36} />
-        <View style={{ flex: 1, gap: 1 }}>
-          <Text variant="label" numberOfLines={1}>
-            {who}
-            <Text variant="label" tone="muted">
-              {' '}
-              {verb}
-              {where ? ` in ${where}` : ''}
-            </Text>
-          </Text>
-          <Text variant="meta" tone="muted" numberOfLines={2}>
-            {n.preview}
-          </Text>
-        </View>
-        <Pressable
-          onPress={() => setShown(null)}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss"
-        >
-          <Ionicons name="close" size={18} color={c.textSubtle} />
-        </Pressable>
-      </Pressable>
-    </Animated.View>
+      {items.map((x) => (
+        <Animated.View key={x.id} entering={anim.entering} exiting={anim.exiting}>
+          <TimedPopup
+            item={x}
+            look={look}
+            onOpen={() => open(x)}
+            onClose={() => dismiss(x.id)}
+            onMute={() => {
+              dismiss(x.id);
+              save({ mutedUntil: new Date(Date.now() + 3_600_000).toISOString() });
+            }}
+          />
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
+/** A pop-up that closes itself after its time, with the time bar running down. */
+function TimedPopup({
+  item,
+  look,
+  onOpen,
+  onClose,
+  onMute,
+}: {
+  item: Shown;
+  look: NotificationLook;
+  onOpen: () => void;
+  onClose: () => void;
+  onMute: () => void;
+}) {
+  const [left, setLeft] = useState(1);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (item.durationMs == null) return;
+    const total = item.durationMs;
+    const started = Date.now();
+    const t = setInterval(() => {
+      const f = 1 - (Date.now() - started) / total;
+      if (f <= 0) {
+        clearInterval(t);
+        closeRef.current();
+      } else setLeft(f);
+    }, 200);
+    return () => clearInterval(t);
+  }, [item.durationMs]);
+  const chat =
+    item.category === 'messages' || item.category === 'groups' || item.category === 'mentions';
+  return (
+    <PopupCard
+      data={item}
+      look={look}
+      progress={item.durationMs == null ? null : left}
+      onPress={onOpen}
+      onClose={onClose}
+      actions={[
+        { label: chat ? 'Reply' : 'Open', icon: 'open-outline', onPress: onOpen },
+        { label: 'Mute 1 h', icon: 'notifications-off-outline', onPress: onMute },
+      ]}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: 'absolute', left: space.md, right: space.md, zIndex: 50 },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    padding: space.md,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    shadowOpacity: 0.18,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-    maxWidth: 560,
-    alignSelf: 'center',
-    width: '100%',
-  },
+  wrap: { position: 'absolute', left: space.md, right: space.md, zIndex: 50, gap: space.sm },
 });

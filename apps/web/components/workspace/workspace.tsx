@@ -283,6 +283,11 @@ function NetworkRequestCount({ onCount }: { onCount: (n: number) => void }) {
 }
 
 /** When Back/Forward last moved between places: the account it brings on screen adds no step. */
+/** A section id from a link or Back: work sections and SampConnect Network ones (People,
+ * Communities...) both count, so /app?s=people opens People instead of Home. */
+const SECTION_IDS = new Set<string>([...MODULES, ...NETWORK_MODULES].map((m) => m.id));
+const isSectionId = (id: string | null | undefined): id is ModuleId => !!id && SECTION_IDS.has(id);
+
 let lastPopAt = 0;
 
 function WorkspaceInner({ network }: { network: boolean }) {
@@ -331,7 +336,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [module, setModule] = React.useState<ModuleId>(() => {
     const s = startPlace.section;
     // A section of the other account opens there (see the start effect below), not here.
-    const theirs = s && MODULES.some((m) => m.id === s) ? accountOf(s as ModuleId) : null;
+    const theirs = s && isSectionId(s) ? accountOf(s as ModuleId) : null;
     if (s && theirs && (theirs === 'current' || theirs === (network ? 'network' : 'work')))
       return s as ModuleId;
     if (startPlace.chat && !s) return 'messages';
@@ -978,17 +983,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
       lastPopAt = Date.now();
       const p = readPlace();
       // A section of the other account (Back from People to Integrations): show that account.
-      if (p.section && MODULES.some((m) => m.id === p.section)) {
+      if (p.section && isSectionId(p.section)) {
         const owner = accountOf(p.section as ModuleId);
         if (owner !== 'current' && owner !== here)
           return void selectModuleRef.current(p.section as ModuleId);
       }
       const next = (
-        p.section && MODULES.some((m) => m.id === p.section)
-          ? p.section
-          : network
-            ? 'network-home'
-            : 'home'
+        p.section && isSectionId(p.section) ? p.section : network ? 'network-home' : 'home'
       ) as ModuleId;
       lastSection.current = next;
       setModule(next);
@@ -1200,7 +1201,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     // Only for the page load itself, not when this account comes on screen later.
     if (Date.now() - mountedAt.current > 3000) return;
     const s = startPlace.section;
-    if (!s || !MODULES.some((m) => m.id === s)) return;
+    if (!s || !isSectionId(s)) return;
     const owner = accountOf(s as ModuleId);
     if (owner !== 'current' && owner !== here) selectModuleRef.current(s as ModuleId);
   }, [view.visible, here, startPlace.section]);

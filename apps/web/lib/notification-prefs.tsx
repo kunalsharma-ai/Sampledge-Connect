@@ -9,6 +9,7 @@ import {
   type NotificationPrefsState,
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
+import { API_URL } from './config';
 import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
 
@@ -23,6 +24,9 @@ const ACTION_KEY = 'notification-prefs';
 interface Value {
   prefs: NotificationPrefs;
   save(patch: NotificationPrefsPatch): void;
+  /** Uploads a tone of your own (needs a connection). */
+  uploadTone(file: Blob, name: string, fallback: string): Promise<void>;
+  deleteTone(id: string): Promise<void>;
 }
 
 const Ctx = React.createContext<Value | null>(null);
@@ -89,7 +93,48 @@ export function NotificationPrefsProvider({ children }: { children: React.ReactN
     [db, engine],
   );
 
-  const value = React.useMemo(() => ({ prefs, save }), [prefs, save]);
+  const uploadTone = React.useCallback(
+    async (file: Blob, name: string, fallback: string) => {
+      const q = new URLSearchParams({ name: name.slice(0, 40) || 'My tone', fallback });
+      let res: Response;
+      try {
+        res = await fetch(`${API_URL}/v1/me/notification-tones?${q}`, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${await getAccessToken()}`,
+            'content-type': file.type || 'application/octet-stream',
+          },
+          body: file,
+        });
+      } catch {
+        throw new Error('Adding a tone needs a connection. Try again when you’re online.');
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        prefs?: NotificationPrefs;
+      };
+      if (!res.ok) throw new Error(json.message ?? 'Couldn’t add the tone');
+      if (json.prefs) apply(json.prefs);
+    },
+    [apply, getAccessToken],
+  );
+
+  const deleteTone = React.useCallback(
+    async (id: string) => {
+      const r = await apiRequest<NotificationPrefsState>(
+        'DELETE',
+        `/v1/me/notification-tones/${encodeURIComponent(id)}`,
+        { token: await getAccessToken() },
+      );
+      apply(r.prefs);
+    },
+    [apply, getAccessToken],
+  );
+
+  const value = React.useMemo(
+    () => ({ prefs, save, uploadTone, deleteTone }),
+    [prefs, save, uploadTone, deleteTone],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

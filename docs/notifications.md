@@ -120,7 +120,7 @@ notifications from the other one still reach them:
 every device through the `notification-prefs:changed` socket event and are queued offline.
 
 - Sounds on/off, volume, in-app banners, message previews, vibrate.
-- 14 categories, each with push on/off, in-app on/off and a tone (12 SampConnect tones made by
+- 20 categories (see Notification studio below), each with push on/off, in-app on/off and a tone (12 SampConnect tones made by
   `scripts/make-ringtones.mjs --only=tones`). Calls use the ringtones in Call sounds.
 - Priority people (up to 50) ring through Do not disturb; calls can too.
 - Per-chat levels (all / mentions / off) stay on each chat.
@@ -131,3 +131,47 @@ every device through the `notification-prefs:changed` socket event and are queue
 Same settings screen under Settings → Notifications. Android creates one channel per tone
 (Android fixes a channel's sound when it is created, so changing a tone switches channel).
 iOS plays the tone file named in the push. Not yet verified on a real device build.
+
+## Notification studio (Settings → Notifications and sounds)
+
+One studio on web and phone (phone: Settings → Notification studio, also linked from
+Notifications). Everything is stored in `users.notificationPrefs` and synced live like the
+rest of the settings. Shared rules live in `packages/contracts/src/notification-style.ts`
+and `planInAppNotification()` in `notification-prefs.ts`, so web and phone decide the same way.
+
+### Where each setting works
+
+| Badge                   | Meaning                                          | Settings                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In the app              | Pop-ups SampConnect draws while it is open       | Position (top/middle/bottom, plus left/center/right on computers), size (small/medium/large/custom 70-160 %), style (classic/modern/minimal/floating/compact/expanded), background, transparency, colour, corners, enter/exit animation and speed, how long it stays, auto-dismiss, pause on hover, stacking (stack/replace/pile, max visible), grouping, avatar/time bar/actions, uploaded tones |
+| Outside the app         | What the server sends when the app is closed     | Push on/off per kind, preview mode for pushes, hidden people, mute, quiet schedules, frequency, repeat reminders, priority, tone on phones                                                                                                                                                                                                                                                        |
+| Needs device permission | Decided by the phone or browser, not SampConnect | Allowing notifications at all, system banner position and duration, lock-screen previews, Focus / Do not disturb, closed-app vibration. Change in the device Settings → Notifications → SampConnect (or the browser's site settings).                                                                                                                                                             |
+
+### Features
+
+- 7 quick looks (SampConnect, Frosted glass, Slim strip, Big and bold, Calm, Midnight, Bottom toast)
+  plus every option fine-tuned; live preview and "Real test pop-up".
+- Text and privacy: preview modes whole message / name and short line / only who sent it /
+  only the kind / hide everything, separately for pushes; media, group and sensitive previews
+  (sensitive = one-time codes, passwords, card numbers: hidden by default); hide notifications
+  from up to 200 people (they are still delivered to the inbox, just without pop-up or push).
+- Timing: appear delay, display time 2-60 s, frequency (instant, at most one per 1/5/15/60 min
+  per chat or kind, Redis key `nfreq:*`), repeat reminders for unread direct messages, mentions
+  and replies (every N minutes, up to N times; stops when read). Repeat timers live in the API
+  process, so an API restart drops pending reminders.
+- Priority per kind: high (always sounds, urgent push), normal, deliver quietly (no tone, no
+  pop-up interruption, low-urgency push).
+- Sounds: tone per kind, sound profiles (Standard, Gentle, Lively, Office, Silent + up to 10 of
+  your own), vibration on/off and pattern, up to 8 uploaded tones (wav/mp3/ogg/m4a/webm, max
+  400 KB): `POST /v1/me/notification-tones?name=&fallback=` (raw body),
+  `DELETE /v1/me/notification-tones/:id`, served from `GET /v1/notification-tones/:tenantId/:key`
+  (unguessable key, collection `notification_tones`, migration 103). Uploaded tones play in the
+  app; pushes on a closed phone use the chosen built-in fallback tone (phones only play tones
+  bundled in the app build).
+- Mute: 15 min, 1 h, 8 h, until tomorrow 8:00, 1 week or until turned on, optionally calls too;
+  priority people still reach you. Quiet schedules (up to 6, per day of week and time zone)
+  with Sleep / Focus time / Weekend templates.
+- New categories: New followers, Stories and status, Streak reminders, Achievements and
+  rewards, Events and communities, Platform announcements (push off by default). Old settings
+  are copied into the split kinds the first time they are read. Kinds starting `streak_`,
+  `reward_`, `level_`, `badge_`, `community_`, `event_`, `announcement`, `story_` route automatically.

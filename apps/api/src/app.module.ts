@@ -102,7 +102,10 @@ import { RoutingStorage } from './attachments/routing-storage.js';
 import { IntegrationSettingsService } from './integration-settings/integration-settings.service.js';
 import { MONGO_DB } from './database/database.module.js';
 import { NotificationsController } from './notifications/notifications.controller.js';
-import { NotificationPrefsController } from './notifications/notification-prefs.controller.js';
+import {
+  NotificationPrefsController,
+  NotificationTonesController,
+} from './notifications/notification-prefs.controller.js';
 import { NotificationsService } from './notifications/notifications.service.js';
 import { PushController } from './push/push.controller.js';
 import { PushProviders } from './push/push-provider.js';
@@ -243,6 +246,7 @@ import { ModerationService } from './network/moderation.service.js';
 import { DiscoveryIndexer } from './network/discovery-index.js';
 import { DiscoveryService } from './network/discovery.service.js';
 import { ProspectsService } from './network/prospects.service.js';
+import { RecentSearchesService } from './network/recent-searches.service.js';
 import { StatusService } from './network/status.service.js';
 import { CommunitiesService } from './network/communities.service.js';
 import {
@@ -303,6 +307,7 @@ export class AppModule {
         AttachmentsController,
         NotificationsController,
         NotificationPrefsController,
+        NotificationTonesController,
         PushController,
         BookmarksController,
         LinkPreviewsController,
@@ -490,6 +495,7 @@ export class AppModule {
         DiscoveryIndexer,
         DiscoveryService,
         ProspectsService,
+        RecentSearchesService,
         MinutesService,
         { provide: AI_SETTINGS_SOURCE, useValue: new SwappableSettingsSource() },
         PushProviders,

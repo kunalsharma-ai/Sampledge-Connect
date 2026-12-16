@@ -278,7 +278,7 @@ describe('Settings → Notifications', () => {
     });
     expect(r.body.devices[0]!.lastSentAt).not.toBeNull();
     expect(r.body).toMatchObject({ dnd: false, soundsOff: false });
-    expect(r.body.pushOff).toEqual(['online']);
+    expect(r.body.pushOff).toEqual(['online', 'announcements']);
   });
 
   it('records why a device failed, and the test says so', async () => {

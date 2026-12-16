@@ -162,6 +162,7 @@ for (const theme of THEMES) {
         'publishing',
         'streaks',
         'settings',
+        'settings-notifications',
         'admin',
         'integrations',
         'billing',

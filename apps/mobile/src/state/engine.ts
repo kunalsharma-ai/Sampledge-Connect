@@ -2949,6 +2949,16 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.network<T>('GET', `/v1/network/discover?${query}`));
   }
 
+  /** The People search bar's suggestions as you type (docs/discovery.md → Search bar). */
+  netTypeahead<T>(q: string): Promise<T> {
+    return this.serverAction(() =>
+      this.api.network<T>(
+        'GET',
+        `/v1/network/discover/typeahead?q=${encodeURIComponent(q.trim())}`,
+      ),
+    );
+  }
+
   /**
    * A network change whose answer the screen needs right away (an invite link to share, a new
    * personal link). Online only; everything else goes through netAct.
@@ -4432,6 +4442,26 @@ export class ConnectEngine {
   /** Server side of Settings → Notifications health (needs a connection). */
   notificationHealth() {
     return this.api.notificationHealth();
+  }
+
+  /** Notification studio: upload a tone of your own (needs a connection). */
+  async uploadNotificationTone(localUri: string, mimeType: string, name: string, fallback: string) {
+    const r = await this.serverAction(() =>
+      this.api.uploadNotificationTone(localUri, mimeType, name, fallback),
+    );
+    await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(r.prefs));
+    this.events.emit('notificationPrefs', await this.getNotificationPrefs());
+  }
+
+  async deleteNotificationTone(id: string) {
+    const r = await this.serverAction(() => this.api.deleteNotificationTone(id));
+    await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(r.prefs));
+    this.events.emit('notificationPrefs', await this.getNotificationPrefs());
+  }
+
+  /** Full address of a path on the server (an uploaded tone). */
+  serverUrl(path: string): string {
+    return this.api.mediaUrl(path);
   }
 
   private async refreshNotificationPrefs(): Promise<void> {

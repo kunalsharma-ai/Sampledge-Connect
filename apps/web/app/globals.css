@@ -1256,6 +1256,16 @@ select option:disabled {
   }
 }
 
+/* Notification pop-up countdown bar (components/notifications/popup.tsx). */
+@keyframes sc-popup-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 /* Streaks & Rewards (docs/streaks.md): flame flicker, card pop-in, badge shine. */
 @keyframes sc-flame-flicker {
   0%,

@@ -1234,6 +1234,16 @@ export interface ChatThemeImageDoc extends TenantOwned {
   createdAt: Date;
 }
 
+/** A notification tone someone uploaded (Notification studio → Sounds). */
+export interface NotificationToneDoc extends TenantOwned {
+  userId: string;
+  name: string;
+  mimeType: string;
+  data: Buffer;
+  size: number;
+  createdAt: Date;
+}
+
 export interface BookmarkDoc extends TenantOwned {
   userId: string;
   messageId: string;
@@ -1814,6 +1824,7 @@ export interface TenantCollections {
   call_background_prefs: CallBackgroundPrefDoc;
   call_background_images: CallBackgroundImageDoc;
   chat_theme_images: ChatThemeImageDoc;
+  notification_tones: NotificationToneDoc;
   scheduled_messages: ScheduledMessageDoc;
   reminders: ReminderDoc;
   ai_embeddings: AiEmbeddingDoc;
@@ -1836,6 +1847,7 @@ export interface TenantCollections {
   network_invites: NetworkInviteDoc;
   network_prospects: NetworkProspectDoc;
   network_suggestion_dismissals: NetworkSuggestionDismissalDoc;
+  network_recent_searches: NetworkRecentSearchDoc;
   network_statuses: NetworkStatusDoc;
   network_status_views: NetworkStatusViewDoc;
   network_status_comments: NetworkStatusCommentDoc;
@@ -1892,6 +1904,12 @@ export interface NetworkProfileDoc extends TenantOwned {
   discovery?: import('../network/discovery-index.js').DiscoveryDoc;
   /** Made by the organization's "List members in SampConnect Network" switch. */
   autoListed?: boolean;
+  /**
+   * Made so colleagues can find this member in People search before they ever opened the Social
+   * side (docs/discovery.md → Colleagues). Hidden from everyone outside their organization until
+   * they open it themselves, which gives it the usual privacy.
+   */
+  colleaguesOnly?: boolean;
 }
 
 export interface NetworkRequestDoc extends TenantOwned {
@@ -1997,6 +2015,17 @@ export interface NetworkProspectDoc extends TenantOwned {
   joinedUserId: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** One "Recent" line under the People search bar (docs/discovery.md → Search bar). */
+export interface NetworkRecentSearchDoc extends TenantOwned {
+  userId: string;
+  /** `q:<words>` or `p:<userId>` (recentSearchKey), unique per person. */
+  key: string;
+  query: string | null;
+  personId: string | null;
+  clientActionId: string | null;
+  at: Date;
 }
 
 /** "Not interested" on a People you may know card. */
