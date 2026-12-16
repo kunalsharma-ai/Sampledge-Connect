@@ -78,6 +78,13 @@ export const NOTIFICATION_KINDS = [
   'game_result',
   'game_daily',
   'game_achievement',
+  // Social publishing (docs/social-publishing.md). `messageId` is the publishing job: one
+  // notification per job, replaced as it moves on. social_published: every target is live;
+  // social_failed: some targets failed (retry from Publishing); social_action: a target needs
+  // you to finish it in the platform's app (WhatsApp Channels, Snapchat) or reconnect.
+  'social_published',
+  'social_failed',
+  'social_action',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -133,6 +140,8 @@ const ACTION_KINDS: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   'birthday_today',
   // Stays active until you accept or decline (or the room closes).
   'game_invite',
+  // Stays active until you finish the post in the app (or reconnect the account).
+  'social_action',
 ]);
 export function notificationLifecycle(kind: NotificationKind | string): NotificationLifecycle {
   return ACTION_KINDS.has(kind as NotificationKind) ? 'action' : 'info';

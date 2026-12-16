@@ -176,7 +176,7 @@ export function useLoopingSound(
       setBlocked(false);
       return;
     }
-    const audio = new Audio(soundUrl(id));
+    const audio = new Audio(id.includes('/') ? id : soundUrl(id));
     audio.loop = true;
     audio.volume = Math.max(0, Math.min(1, volume / 100));
     let stopped = false;

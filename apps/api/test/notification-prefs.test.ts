@@ -163,6 +163,9 @@ describe('notification settings', () => {
       push: true,
       inApp: true,
       sound: 'tone-pop',
+      preview: 'default',
+      priority: 'normal',
+      vibrate: true,
     });
 
     const sock = await connect(h, ravi.accessToken);
@@ -173,7 +176,7 @@ describe('notification settings', () => {
     });
     expect(put.status).toBe(200);
     expect(put.body.prefs.volume).toBe(55);
-    expect(put.body.prefs.categories.reactions).toEqual({
+    expect(put.body.prefs.categories.reactions).toMatchObject({
       push: true,
       inApp: true,
       sound: 'tone-tap',
@@ -278,6 +281,112 @@ describe('notification settings', () => {
       token: ravi.accessToken,
       body: { availability: 'auto' },
     });
+  });
+
+  it('Notification studio: hidden people, mute, previews, quiet delivery and frequency', async () => {
+    // Hide a person: their messages never reach the phone.
+    await prefs(ravi, { content: { hiddenSenderIds: [owner.user.userId] } });
+    expoPushed = [];
+    await send(owner, dm, 'Hidden one');
+    await settle();
+    expect(expoPushed).toHaveLength(0);
+    await prefs(ravi, { content: { hiddenSenderIds: [] } });
+
+    // Temporary mute.
+    await prefs(ravi, { mutedUntil: new Date(Date.now() + 3_600_000).toISOString() });
+    expoPushed = [];
+    await send(owner, dm, 'Muted one');
+    await settle();
+    expect(expoPushed).toHaveLength(0);
+    await prefs(ravi, { mutedUntil: null });
+
+    // How much a push says outside the app.
+    await prefs(ravi, { content: { pushPreviewMode: 'short' } });
+    expoPushed = [];
+    await send(owner, dm, 'This is a long message that will be cut short on the lock screen ok');
+    await settle();
+    expect(expoPushed[0]!.body.length).toBeLessThanOrEqual(48);
+    expect(expoPushed[0]!.body.endsWith('…')).toBe(true);
+    await prefs(ravi, { content: { pushPreviewMode: 'hidden' } });
+    expoPushed = [];
+    await send(owner, dm, 'Secret plan');
+    await settle();
+    expect(expoPushed[0]).toMatchObject({ title: 'SampConnect', body: 'New notification' });
+    const r = await prefs(ravi, { content: { pushPreviewMode: 'same' } });
+    expect(r.body.prefs.showPreviews).toBe(true);
+    // Codes stay off the lock screen.
+    expoPushed = [];
+    await send(owner, dm, 'Your login code is 482913');
+    await settle();
+    expect(expoPushed[0]!.body).toBe('Sensitive content hidden');
+
+    // Deliver quietly: a silent, non-urgent push.
+    await prefs(ravi, { categories: { messages: { priority: 'low' } } });
+    expoPushed = [];
+    await send(owner, dm, 'Low key');
+    await settle();
+    expect(expoPushed[0]!.sound).toBeNull();
+    expect(expoPushed[0]!.data.quiet).toBe(true);
+    await prefs(ravi, { categories: { messages: { priority: 'normal' } } });
+
+    // At most one push per chat in the window.
+    await prefs(ravi, { timing: { frequency: '5m' } });
+    expoPushed = [];
+    await send(owner, dm, 'One');
+    await send(owner, dm, 'Two');
+    await settle();
+    expect(expoPushed).toHaveLength(1);
+    await prefs(ravi, { timing: { frequency: 'instant' } });
+  });
+
+  it('uploads, serves and deletes your own tones', async () => {
+    const wav = Buffer.concat([
+      Buffer.from('RIFF'),
+      Buffer.alloc(4),
+      Buffer.from('WAVEfmt '),
+      Buffer.alloc(64),
+    ]);
+    const up = await fetch(
+      `${h.url}/v1/me/notification-tones?name=Office%20bell&fallback=tone-ding`,
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${ravi.accessToken}`, 'content-type': 'audio/wav' },
+        body: wav,
+      },
+    );
+    expect(up.status).toBe(201);
+    const { tone, prefs: p } = (await up.json()) as {
+      tone: { id: string; url: string; name: string };
+      prefs: NotificationPrefsState['prefs'];
+    };
+    expect(tone.name).toBe('Office bell');
+    expect(p.customTones).toHaveLength(1);
+    const got = await fetch(`${h.url}${tone.url}`);
+    expect(got.status).toBe(200);
+    expect(got.headers.get('content-type')).toBe('audio/wav');
+    // Phones play the built-in fallback outside the app.
+    await prefs(ravi, { categories: { messages: { sound: tone.id } } });
+    expoPushed = [];
+    await send(owner, dm, 'With my tone');
+    await settle();
+    expect(expoPushed[0]!.channelId).toBe('notify-ding');
+    const bad = await fetch(`${h.url}/v1/me/notification-tones`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${ravi.accessToken}` },
+      body: Buffer.from('not audio at all'),
+    });
+    expect(bad.status).toBe(400);
+    const del = await api<NotificationPrefsState>(
+      h,
+      'DELETE',
+      `/v1/me/notification-tones/${tone.id}`,
+      {
+        token: ravi.accessToken,
+      },
+    );
+    expect(del.body.prefs.customTones).toHaveLength(0);
+    expect(del.body.prefs.categories.messages.sound).toBe('tone-pop');
+    expect((await fetch(`${h.url}${tone.url}`)).status).toBe(404);
   });
 
   it('sends a test notification to this device, even in do not disturb', async () => {

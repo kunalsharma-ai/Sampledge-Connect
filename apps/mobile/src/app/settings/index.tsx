@@ -162,6 +162,12 @@ export default function SettingsHome() {
           href: '/settings/notifications',
         },
         {
+          icon: 'color-wand-outline',
+          title: 'Notification studio',
+          hint: 'Pop-up position, size, style, timing, mute',
+          href: '/settings/notification-studio',
+        },
+        {
           icon: 'musical-notes-outline',
           title: 'Ringtones and calls',
           hint: 'Ringtones, call sounds',

@@ -1,0 +1,862 @@
+import { Ionicons } from '@expo/vector-icons';
+import {
+  SOCIAL_DELIVERY_LABELS,
+  SOCIAL_FORMAT_INFO,
+  SOCIAL_PLATFORMS,
+  SOCIAL_PLATFORM_BY_ID,
+  SOCIAL_SUPPORT_INFO,
+  type ConnectedSocialAccount,
+  type SocialAnalytics,
+  type SocialDeliveryStatus,
+  type SocialListTab,
+  type SocialPlatformDef,
+  type SocialPlatformId,
+  type SocialPostStatus,
+  type SocialPostView,
+} from '@sampledge/contracts';
+import * as Clipboard from 'expo-clipboard';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import {
+  Alert,
+  Image,
+  Linking,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
+import { Button } from '../../components/Button';
+import { Chips } from '../../components/Chips';
+import { Screen } from '../../components/Screen';
+import { PlatformMark } from '../../components/SocialMark';
+import { Text } from '../../components/Text';
+import { confirmThen } from '../../lib/confirm';
+import {
+  compact,
+  runPublishingConnect,
+  useSocialApi,
+  useSocialOverview,
+  useSocialPosts,
+} from '../../lib/socialPublishing';
+import { alpha, radius, space } from '../../theme/themes';
+import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
+
+type Tab = 'posts' | 'accounts' | 'analytics';
+
+const POST_STATUS: Record<SocialPostStatus, { label: string; tone: string }> = {
+  draft: { label: 'Draft', tone: '#64748B' },
+  scheduled: { label: 'Scheduled', tone: '#7C3AED' },
+  publishing: { label: 'Publishing', tone: '#2563EB' },
+  published: { label: 'Published', tone: '#16A34A' },
+  partial: { label: 'Some failed', tone: '#D97706' },
+  failed: { label: 'Failed', tone: '#DC2626' },
+  needs_action: { label: 'Finish in app', tone: '#D97706' },
+  canceled: { label: 'Cancelled', tone: '#64748B' },
+};
+const DELIVERY_TONE: Record<SocialDeliveryStatus, string> = {
+  draft: '#64748B',
+  scheduled: '#7C3AED',
+  queued: '#2563EB',
+  publishing: '#2563EB',
+  processing: '#2563EB',
+  published: '#16A34A',
+  failed: '#DC2626',
+  needs_action: '#D97706',
+  canceled: '#64748B',
+};
+
+/** Publishing (docs/social-publishing.md): publish one post to many social accounts. */
+function PublishingHome() {
+  const params = useLocalSearchParams<{ tab?: Tab }>();
+  const [tab, setTab] = useState<Tab>(params.tab ?? 'posts');
+  const { data: ov, error, reload } = useSocialOverview();
+  const [refreshing, setRefreshing] = useState(false);
+  const needs = ov ? ov.counts.failed + ov.counts.needsAction : 0;
+  useEffect(() => {
+    if (params.tab) setTab(params.tab);
+  }, [params.tab]);
+
+  return (
+    <Screen edges={[]}>
+      <Stack.Screen options={{ title: 'Publishing' }} />
+      <ScrollView
+        contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 120 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void reload().finally(() => setRefreshing(false));
+            }}
+          />
+        }
+        testID="publishing-home"
+      >
+        <LinearGradient
+          colors={['#F43F5E', '#C026D3', '#6366F1']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <Text variant="overline" style={{ color: '#fff', opacity: 0.9 }}>
+            PUBLISHING
+          </Text>
+          <Text variant="display" style={{ color: '#fff' }}>
+            Create once, publish everywhere
+          </Text>
+          <View style={styles.heroStats}>
+            <HeroStat label="Accounts" value={ov ? String(ov.accounts.length) : '–'} />
+            <HeroStat label="Scheduled" value={ov ? String(ov.counts.scheduled) : '–'} />
+            <HeroStat label="Need you" value={ov ? String(needs) : '–'} />
+          </View>
+          <Pressable
+            onPress={() => router.push('/publishing/compose')}
+            style={styles.createBtn}
+            accessibilityRole="button"
+            testID="publishing-create"
+          >
+            <Ionicons name="create-outline" size={18} color="#C026D3" />
+            <Text variant="bodyStrong" style={{ color: '#C026D3' }}>
+              Create a post
+            </Text>
+          </Pressable>
+          <View style={styles.tabs}>
+            {(
+              [
+                ['posts', 'Posts'],
+                ['accounts', `Accounts${ov ? ` (${ov.accounts.length})` : ''}`],
+                ['analytics', 'Analytics'],
+              ] as [Tab, string][]
+            ).map(([id, label]) => (
+              <Pressable
+                key={id}
+                onPress={() => setTab(id)}
+                style={[
+                  styles.tab,
+                  { backgroundColor: tab === id ? '#fff' : 'rgba(255,255,255,0.18)' },
+                ]}
+              >
+                <Text variant="label" style={{ color: tab === id ? '#C026D3' : '#fff' }}>
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </LinearGradient>
+        {error && !ov ? <Text tone="danger">{error}</Text> : null}
+        {tab === 'posts' ? <Posts /> : null}
+        {tab === 'accounts' && ov ? (
+          <Accounts accounts={ov.accounts} overview={ov} reload={reload} />
+        ) : null}
+        {tab === 'analytics' ? <Analytics /> : null}
+      </ScrollView>
+    </Screen>
+  );
+}
+export default withSection('publishing', PublishingHome);
+
+function HeroStat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.heroStat}>
+      <Text variant="meta" style={{ color: '#fff', opacity: 0.85 }}>
+        {label}
+      </Text>
+      <Text variant="title" style={{ color: '#fff' }}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+function Pill({ label, color }: { label: string; color: string }) {
+  return (
+    <View style={[styles.pill, { backgroundColor: alpha(color, 0.15) }]}>
+      <Text variant="meta" style={{ color, fontWeight: '700' }}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function Card({ children, testID }: { children: React.ReactNode; testID?: string }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <View
+      testID={testID}
+      style={[styles.card, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
+    >
+      {children}
+    </View>
+  );
+}
+
+// ─── posts ──────────────────────────────────────────────────────────────────
+
+const LIST_TABS: { key: SocialListTab; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'scheduled', label: 'Scheduled' },
+  { key: 'published', label: 'Published' },
+  { key: 'failed', label: 'Failed' },
+  { key: 'drafts', label: 'Drafts' },
+  { key: 'needs_action', label: 'Finish in app' },
+];
+
+function Posts() {
+  const [tab, setTab] = useState<SocialListTab>('all');
+  const { data, error } = useSocialPosts(tab);
+  return (
+    <View style={{ gap: space.md }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <Chips options={LIST_TABS} selected={[tab]} onToggle={setTab} label="Show" />
+      </ScrollView>
+      {error && !data ? <Text tone="danger">{error}</Text> : null}
+      {data && !data.items.length ? (
+        <Text tone="muted">Nothing here yet. Tap “Create a post” to publish to your accounts.</Text>
+      ) : null}
+      {data?.items.map((p) => (
+        <PostCard key={p.id} post={p} />
+      ))}
+    </View>
+  );
+}
+
+function when(iso: string | null) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+function PostCard({ post }: { post: SocialPostView }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const api = useSocialApi();
+  const st = POST_STATUS[post.status];
+  const m0 = post.media[0];
+  const t = post.totals;
+  const stats = [
+    t.views != null ? `${compact(t.views)} views` : null,
+    t.likes != null ? `${compact(t.likes)} likes` : null,
+    t.comments != null ? `${compact(t.comments)} comments` : null,
+  ].filter(Boolean);
+  const failed = post.deliveries.filter((d) => d.status === 'failed' && d.error?.retryable).length;
+  const act = (p: Promise<unknown>) =>
+    p.catch((e: Error) => Alert.alert('Couldn’t do that', e.message));
+  return (
+    <Card testID="social-post">
+      <View style={{ flexDirection: 'row', gap: space.md }}>
+        {m0?.url && m0.mimeType.startsWith('image/') ? (
+          <Image source={{ uri: m0.url }} style={styles.thumb} />
+        ) : (
+          <View
+            style={[styles.thumb, styles.thumbEmpty, { backgroundColor: alpha('#C026D3', 0.12) }]}
+          >
+            <Ionicons
+              name={m0 ? 'videocam-outline' : 'document-text-outline'}
+              size={26}
+              color="#C026D3"
+            />
+          </View>
+        )}
+        <View style={{ flex: 1, gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <Pill label={st.label} color={st.tone} />
+            <Text variant="meta" tone="muted">
+              {SOCIAL_FORMAT_INFO[post.format].label}
+              {post.status === 'scheduled' && post.scheduledAt
+                ? ` · ${when(post.scheduledAt)}`
+                : ''}
+            </Text>
+          </View>
+          {post.title ? <Text variant="bodyStrong">{post.title}</Text> : null}
+          <Text numberOfLines={3}>{post.caption || 'No caption'}</Text>
+          {stats.length ? (
+            <Text variant="meta" tone="muted">
+              {stats.join(' · ')}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+      <View style={{ gap: 8, marginTop: space.sm }}>
+        {post.deliveries.map((d) => (
+          <View key={d.id} style={[styles.delivery, { borderTopColor: c.border }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <PlatformMark id={d.platform} size={24} />
+              <Text variant="label" style={{ flex: 1 }} numberOfLines={1}>
+                {d.accountName}
+              </Text>
+              <Pill label={SOCIAL_DELIVERY_LABELS[d.status]} color={DELIVERY_TONE[d.status]} />
+              {d.remoteUrl ? (
+                <Pressable onPress={() => void Linking.openURL(d.remoteUrl!)} hitSlop={8}>
+                  <Ionicons name="open-outline" size={18} color={c.accent} />
+                </Pressable>
+              ) : null}
+            </View>
+            {d.error ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text variant="meta" tone="danger" style={{ flex: 1 }}>
+                  {d.error.message}
+                </Text>
+                {d.error.retryable ? (
+                  <Pressable onPress={() => void act(api.retry(post.id, d.id))}>
+                    <Text tone="accent" variant="label">
+                      Retry
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+            {d.status === 'needs_action' && d.manualSteps ? (
+              <View style={[styles.steps, { backgroundColor: c.surfaceSunken }]}>
+                {d.manualSteps.map((s, i) => (
+                  <Text key={i} variant="meta">
+                    {i + 1}. {s}
+                  </Text>
+                ))}
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                  <Button
+                    kind="quiet"
+                    icon="copy-outline"
+                    title="Copy caption"
+                    onPress={() => void Clipboard.setStringAsync(d.caption)}
+                  />
+                  {post.media[0]?.url ? (
+                    <Button
+                      kind="quiet"
+                      icon="download-outline"
+                      title="Media"
+                      onPress={() => void Linking.openURL(post.media[0]!.url!)}
+                    />
+                  ) : null}
+                  <Button
+                    icon="checkmark-circle-outline"
+                    title="Mark as posted"
+                    onPress={() => void act(api.posted(post.id, d.id))}
+                  />
+                </View>
+              </View>
+            ) : null}
+          </View>
+        ))}
+      </View>
+      <View style={styles.actions}>
+        {post.status === 'draft' || post.status === 'scheduled' ? (
+          <Button
+            kind="quiet"
+            icon="create-outline"
+            title="Edit"
+            onPress={() =>
+              router.push({ pathname: '/publishing/compose', params: { id: post.id } })
+            }
+          />
+        ) : null}
+        {post.status === 'scheduled' ? (
+          <Button
+            kind="quiet"
+            icon="close-circle-outline"
+            title="Cancel"
+            onPress={() => void act(api.cancel(post.id))}
+          />
+        ) : null}
+        {failed ? (
+          <Button
+            icon="refresh"
+            title={`Retry ${failed}`}
+            onPress={() => void act(api.retry(post.id))}
+          />
+        ) : null}
+        {post.deliveries.some((d) => d.status === 'published') ? (
+          <Button
+            kind="quiet"
+            icon="stats-chart-outline"
+            title="Stats"
+            onPress={() => void act(api.metrics(post.id))}
+          />
+        ) : null}
+        <Button
+          kind="danger"
+          icon="trash-outline"
+          title="Delete"
+          onPress={() =>
+            confirmThen(
+              'Delete this post here?',
+              'It is removed from SampConnect. Posts already on a platform stay there.',
+              'Delete',
+              () => void act(api.remove(post.id)),
+            )
+          }
+        />
+      </View>
+    </Card>
+  );
+}
+
+// ─── accounts ───────────────────────────────────────────────────────────────
+
+function Accounts({
+  accounts,
+  overview,
+  reload,
+}: {
+  accounts: ConnectedSocialAccount[];
+  overview: NonNullable<ReturnType<typeof useSocialOverview>['data']>;
+  reload: () => Promise<void>;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const api = useSocialApi();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [direct, setDirect] = useState<SocialPlatformDef | null>(null);
+  const status = new Map(overview.platforms.map((p) => [p.platform, p]));
+
+  const connect = async (p: SocialPlatformDef, server?: string) => {
+    if (p.auth !== 'oauth' && !(p.auth === 'instance_oauth' && server)) return setDirect(p);
+    setBusy(p.id);
+    try {
+      const { authorizeUrl } = await api.connect({ platform: p.id, server });
+      const r = await runPublishingConnect(authorizeUrl);
+      if (r && 'error' in r) Alert.alert(`${p.name} wasn’t connected`, r.error);
+      else if (r) Alert.alert('Connected', `${r.count} ${p.name} account(s) added.`);
+      await reload();
+    } catch (e) {
+      Alert.alert(`${p.name} wasn’t connected`, (e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <View style={{ gap: space.md }}>
+      <View
+        style={[
+          styles.safety,
+          { borderColor: alpha(c.success, 0.4), backgroundColor: alpha(c.success, 0.1) },
+        ]}
+      >
+        <Ionicons name="shield-checkmark-outline" size={20} color={c.success} />
+        <Text variant="meta" style={{ flex: 1 }}>
+          <Text variant="meta" style={{ fontWeight: '800' }}>
+            SampConnect never asks for your social media passwords.{' '}
+          </Text>
+          You sign in on each platform’s own page and approve what SampConnect may do. The token it
+          gives back is stored encrypted, and you can disconnect any time.
+        </Text>
+      </View>
+      {!overview.publicMediaOk ? (
+        <Text variant="meta" tone="muted">
+          Instagram, Threads and TikTok photo posts download media from your SampConnect server,
+          which needs a public https address. Other platforms work without it.
+        </Text>
+      ) : null}
+      {SOCIAL_PLATFORMS.map((p) => {
+        const mine = accounts.filter((a) => a.platform === p.id);
+        const s = status.get(p.id);
+        const sup = SOCIAL_SUPPORT_INFO[p.support];
+        const supColor =
+          sup.tone === 'success'
+            ? '#16A34A'
+            : sup.tone === 'info'
+              ? '#2563EB'
+              : sup.tone === 'warning'
+                ? '#D97706'
+                : '#64748B';
+        return (
+          <Card key={p.id} testID={`platform-${p.id}`}>
+            <View style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
+              <PlatformMark id={p.id} size={40} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <View
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
+                >
+                  <Text variant="bodyStrong">{p.name}</Text>
+                  <Pill label={sup.short} color={supColor} />
+                </View>
+                <Text variant="meta" tone="muted">
+                  {p.accountKinds}
+                </Text>
+              </View>
+            </View>
+            <Text variant="meta" tone="muted" style={{ marginTop: 6 }}>
+              {p.notes[0]}
+            </Text>
+            {mine.map((a) => (
+              <View key={a.id} style={[styles.accountRow, { backgroundColor: c.surfaceSunken }]}>
+                <View style={{ flex: 1 }}>
+                  <Text variant="label">{a.name}</Text>
+                  <Text variant="meta" tone="muted" numberOfLines={1}>
+                    {[a.handle, a.brand].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+                {a.status === 'connected' ? (
+                  <Ionicons name="checkmark-circle-outline" size={20} color={c.success} />
+                ) : (
+                  <Button
+                    kind="quiet"
+                    title="Reconnect"
+                    onPress={() => void connect(p, a.server ?? undefined)}
+                  />
+                )}
+                <Pressable
+                  accessibilityLabel={`Disconnect ${a.name}`}
+                  hitSlop={8}
+                  onPress={() =>
+                    confirmThen(
+                      `Disconnect ${a.name}?`,
+                      'SampConnect stops publishing there and asks the platform to cancel its access.',
+                      'Disconnect',
+                      () => void api.disconnect(a.id).then(reload),
+                    )
+                  }
+                >
+                  <Ionicons name="unlink-outline" size={20} color={c.textMuted} />
+                </Pressable>
+              </View>
+            ))}
+            {s && !s.ready ? (
+              <Text variant="meta" tone="muted" style={{ marginTop: 6 }}>
+                {s.reason}
+              </Text>
+            ) : (
+              <Button
+                style={{ marginTop: space.sm }}
+                title={mine.length ? `Add another ${p.name} account` : `Connect ${p.name}`}
+                busy={busy === p.id}
+                disabled={!!s && !s.allowed}
+                onPress={() => void connect(p)}
+              />
+            )}
+          </Card>
+        );
+      })}
+      <DirectConnect
+        platform={direct}
+        onClose={() => setDirect(null)}
+        onOauth={(p, server) => {
+          setDirect(null);
+          void connect(p, server);
+        }}
+        onDone={() => void reload()}
+      />
+    </View>
+  );
+}
+
+/** Telegram bot, Bluesky app password, Mastodon server, webhook, WhatsApp/Snapchat finish-in-app. */
+function DirectConnect({
+  platform: p,
+  onClose,
+  onOauth,
+  onDone,
+}: {
+  platform: SocialPlatformDef | null;
+  onClose: () => void;
+  onOauth: (p: SocialPlatformDef, server: string) => void;
+  onDone: () => void;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const api = useSocialApi();
+  const [target, setTarget] = useState('');
+  const [secret, setSecret] = useState('');
+  const [brand, setBrand] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setTarget('');
+    setSecret('');
+    setBrand('');
+  }, [p]);
+  if (!p) return null;
+  const copy: Record<string, { target?: string; secret?: string; intro: string }> = {
+    telegram: {
+      intro:
+        'Create a bot with @BotFather, add it to your channel as an admin, then paste its token here.',
+      target: '@channel or chat id',
+      secret: 'Bot token',
+    },
+    bluesky: {
+      intro:
+        'Make an app password in Bluesky → Settings → App passwords. It is not your Bluesky password.',
+      target: 'Handle, e.g. you.bsky.social',
+      secret: 'App password (xxxx-xxxx-xxxx-xxxx)',
+    },
+    mastodon: {
+      intro: 'Type your Mastodon server; you then sign in on its own page.',
+      target: 'Server, e.g. mastodon.social',
+    },
+    webhook: {
+      intro: 'SampConnect sends each post to this address, signed with a secret.',
+      target: 'https://…',
+    },
+    whatsapp_channel: {
+      intro:
+        'WhatsApp has no publishing API for Channels. SampConnect prepares each post and you finish it in WhatsApp.',
+      target: 'Channel name',
+    },
+    snapchat: {
+      intro:
+        'Snapchat only lets approved partners publish. SampConnect prepares each post and you finish it in Snapchat.',
+      target: 'Public profile name',
+    },
+  };
+  const f = copy[p.id] ?? { intro: '', target: 'Name' };
+  const submit = async () => {
+    if (p.auth === 'instance_oauth') return onOauth(p, target.trim());
+    setBusy(true);
+    try {
+      const r = await api.connectDirect({
+        platform: p.id,
+        target: target.trim() || undefined,
+        secret: secret.trim() || undefined,
+        brand: brand.trim() || undefined,
+      });
+      onClose();
+      onDone();
+      if (r.signingSecret)
+        Alert.alert('Signing secret (shown once)', r.signingSecret, [
+          { text: 'Copy', onPress: () => void Clipboard.setStringAsync(r.signingSecret!) },
+          { text: 'Done' },
+        ]);
+    } catch (e) {
+      Alert.alert(`${p.name} wasn’t connected`, (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const input = [
+    styles.input,
+    { borderColor: c.border, color: c.text, backgroundColor: c.surface },
+  ];
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose} />
+      <View style={[styles.sheet, { backgroundColor: c.surfaceRaised }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <PlatformMark id={p.id} />
+          <Text variant="title">Connect {p.name}</Text>
+        </View>
+        <Text tone="muted">{f.intro}</Text>
+        {f.target ? (
+          <TextInput
+            placeholder={f.target}
+            placeholderTextColor={c.textSubtle}
+            value={target}
+            onChangeText={setTarget}
+            autoCapitalize="none"
+            style={input}
+          />
+        ) : null}
+        {f.secret ? (
+          <TextInput
+            placeholder={f.secret}
+            placeholderTextColor={c.textSubtle}
+            value={secret}
+            onChangeText={setSecret}
+            autoCapitalize="none"
+            secureTextEntry
+            style={input}
+          />
+        ) : null}
+        {p.auth !== 'instance_oauth' ? (
+          <TextInput
+            placeholder="Brand or client (optional)"
+            placeholderTextColor={c.textSubtle}
+            value={brand}
+            onChangeText={setBrand}
+            style={input}
+          />
+        ) : null}
+        <Button
+          title={p.auth === 'instance_oauth' ? 'Continue to sign in' : 'Connect'}
+          busy={busy}
+          onPress={() => void submit()}
+        />
+      </View>
+    </Modal>
+  );
+}
+
+// ─── analytics ──────────────────────────────────────────────────────────────
+
+function Analytics() {
+  const api = useSocialApi();
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const [days, setDays] = useState<'7' | '30' | '90'>('30');
+  const [a, setA] = useState<SocialAnalytics | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api.analytics(Number(days)).then(setA, (e: Error) => setError(e.message));
+  }, [api, days]);
+  const max = Math.max(1, ...(a?.byPlatform.map((p) => p.posts) ?? [1]));
+  return (
+    <View style={{ gap: space.md }}>
+      <Chips
+        options={[
+          { key: '7', label: 'Last 7 days' },
+          { key: '30', label: 'Last 30 days' },
+          { key: '90', label: 'Last 90 days' },
+        ]}
+        selected={[days]}
+        onToggle={setDays}
+        label="Period"
+      />
+      {error && !a ? <Text tone="danger">{error}</Text> : null}
+      {a ? (
+        <>
+          <View style={styles.statGrid}>
+            {(
+              [
+                ['Posts', a.totals.posts],
+                ['Published', a.totals.published],
+                ['Views', a.totals.views],
+                ['Likes', a.totals.likes],
+                ['Comments', a.totals.comments],
+                ['Shares', a.totals.shares],
+              ] as [string, number | null][]
+            ).map(([l, v]) => (
+              <View
+                key={l}
+                style={[
+                  styles.statTile,
+                  { backgroundColor: c.surfaceRaised, borderColor: c.border },
+                ]}
+              >
+                <Text variant="meta" tone="muted">
+                  {l}
+                </Text>
+                <Text variant="title">{compact(v)}</Text>
+              </View>
+            ))}
+          </View>
+          <Card>
+            <Text variant="bodyStrong" style={{ marginBottom: 8 }}>
+              By platform
+            </Text>
+            {a.byPlatform.map((p) => (
+              <View
+                key={p.platform}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4 }}
+              >
+                <PlatformMark id={p.platform} size={22} />
+                <Text variant="label" style={{ width: 90 }} numberOfLines={1}>
+                  {SOCIAL_PLATFORM_BY_ID[p.platform].name}
+                </Text>
+                <View style={[styles.bar, { backgroundColor: c.surfaceSunken }]}>
+                  <LinearGradient
+                    colors={['#F43F5E', '#A855F7']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={{ width: `${(p.posts / max) * 100}%`, height: '100%', borderRadius: 4 }}
+                  />
+                </View>
+                <Text variant="meta" tone="muted">
+                  {p.posts} {p.posts === 1 ? 'post' : 'posts'}
+                  {p.likes != null ? ` · ${compact(p.likes)} likes` : ''}
+                </Text>
+              </View>
+            ))}
+            <Text variant="meta" tone="muted" style={{ marginTop: 8 }}>
+              Numbers come from each platform’s API. LinkedIn, Telegram and Discord don’t share them
+              with apps.
+            </Text>
+          </Card>
+          <Card>
+            <Text variant="bodyStrong" style={{ marginBottom: 8 }}>
+              Top posts
+            </Text>
+            {a.top.map((t, i) => (
+              <Pressable
+                key={i}
+                onPress={() => t.remoteUrl && void Linking.openURL(t.remoteUrl)}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4 }}
+              >
+                <PlatformMark id={t.platform} size={22} />
+                <Text variant="label" style={{ flex: 1 }} numberOfLines={1}>
+                  {t.caption}
+                </Text>
+                <Text variant="meta" tone="muted">
+                  {compact(t.metrics.views)} views
+                </Text>
+              </Pressable>
+            ))}
+          </Card>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: { borderRadius: radius.xl, padding: space.lg, gap: space.sm },
+  heroStats: { flexDirection: 'row', gap: space.sm, marginTop: 4 },
+  heroStat: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderRadius: radius.lg,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  createBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#fff',
+    borderRadius: 999,
+    paddingVertical: 12,
+    marginTop: 4,
+  },
+  tabs: { flexDirection: 'row', gap: 6, marginTop: 4 },
+  tab: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  card: { borderRadius: radius.xl, borderWidth: StyleSheet.hairlineWidth, padding: space.md },
+  pill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  thumb: { width: 72, height: 72, borderRadius: radius.lg },
+  thumbEmpty: { alignItems: 'center', justifyContent: 'center' },
+  delivery: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, gap: 6 },
+  steps: { borderRadius: radius.lg, padding: space.sm, gap: 2 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.sm },
+  safety: {
+    flexDirection: 'row',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: radius.xl,
+    padding: space.md,
+    alignItems: 'flex-start',
+  },
+  accountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: radius.lg,
+    padding: 10,
+    marginTop: 8,
+  },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
+  sheet: {
+    padding: space.lg,
+    gap: space.md,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    paddingBottom: 40,
+  },
+  input: { borderWidth: 1, borderRadius: radius.lg, paddingHorizontal: 12, paddingVertical: 10 },
+  statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  statTile: {
+    width: '31%',
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 10,
+  },
+  bar: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
+});

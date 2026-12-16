@@ -1233,6 +1233,16 @@ export interface ChatThemeImageDoc extends TenantOwned {
   createdAt: Date;
 }
 
+/** A notification tone someone uploaded (Notification studio → Sounds). */
+export interface NotificationToneDoc extends TenantOwned {
+  userId: string;
+  name: string;
+  mimeType: string;
+  data: Buffer;
+  size: number;
+  createdAt: Date;
+}
+
 export interface BookmarkDoc extends TenantOwned {
   userId: string;
   messageId: string;
@@ -1611,6 +1621,76 @@ export interface StorageUsageDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+// ─── Social publishing (docs/social-publishing.md) ─────────────────────────
+
+export interface SocialAccountDoc extends TenantOwned {
+  userId: string;
+  platform: import('@sampledge/contracts').SocialPlatformId;
+  kind: string;
+  remoteId: string;
+  name: string;
+  handle: string | null;
+  avatarUrl: string | null;
+  profileUrl: string | null;
+  server: string | null;
+  brand: string | null;
+  /** AES-256-GCM sealed JSON of the tokens (never returned to apps). */
+  tokens: string;
+  tokenExpiresAt: Date | null;
+  scopes: string[];
+  status: import('@sampledge/contracts').SocialAccountStatus;
+  statusReason: string | null;
+  connectedAt: Date;
+  updatedAt: Date;
+  lastPublishedAt: Date | null;
+}
+
+export interface SocialPostDoc extends TenantOwned {
+  userId: string;
+  clientId: string;
+  status: import('@sampledge/contracts').SocialPostStatus;
+  format: import('@sampledge/contracts').SocialFormat;
+  caption: string;
+  hashtags: string[];
+  title: string;
+  link: string | null;
+  media: import('@sampledge/contracts').SocialMediaMeta[];
+  thumbnailId: string | null;
+  targets: import('@sampledge/contracts').SocialTarget[];
+  scheduledAt: Date | null;
+  fromPostId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  /** Set once the finished notification went out (so it goes once). */
+  notifiedStatus: string | null;
+}
+
+export interface SocialDeliveryDoc extends TenantOwned {
+  userId: string;
+  postId: string;
+  accountId: string;
+  platform: import('@sampledge/contracts').SocialPlatformId;
+  /** draft | queued | publishing | published | failed | needs_action | canceled */
+  status: 'draft' | 'queued' | 'publishing' | 'published' | 'failed' | 'needs_action' | 'canceled';
+  /** When the queue may pick it up (schedule, retry back-off, processing check). */
+  dueAt: Date | null;
+  /** A worker owns it until then (a crashed worker's job is picked up again after). */
+  leaseUntil: Date | null;
+  attempts: number;
+  /** The platform is still processing (Instagram container, TikTok, X video). */
+  processing: boolean;
+  resume: Record<string, unknown> | null;
+  error: { code: string; message: string; retryable: boolean } | null;
+  remoteId: string | null;
+  remoteUrl: string | null;
+  publishedAt: Date | null;
+  metrics: import('@sampledge/contracts').SocialMetrics | null;
+  metricsAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface TenantCollections {
   storage_policies: StoragePolicyDoc;
   storage_allocations: StorageAllocationDoc;
@@ -1641,6 +1721,9 @@ export interface TenantCollections {
   game_achievements: GameAchievementDoc;
   game_prefs: GamePrefsDoc;
   game_reports: GameReportDoc;
+  social_accounts: SocialAccountDoc;
+  social_posts: SocialPostDoc;
+  social_deliveries: SocialDeliveryDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;
   meetings: MeetingDoc;
@@ -1673,6 +1756,7 @@ export interface TenantCollections {
   call_background_prefs: CallBackgroundPrefDoc;
   call_background_images: CallBackgroundImageDoc;
   chat_theme_images: ChatThemeImageDoc;
+  notification_tones: NotificationToneDoc;
   scheduled_messages: ScheduledMessageDoc;
   reminders: ReminderDoc;
   ai_embeddings: AiEmbeddingDoc;

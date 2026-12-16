@@ -102,7 +102,10 @@ import { RoutingStorage } from './attachments/routing-storage.js';
 import { IntegrationSettingsService } from './integration-settings/integration-settings.service.js';
 import { MONGO_DB } from './database/database.module.js';
 import { NotificationsController } from './notifications/notifications.controller.js';
-import { NotificationPrefsController } from './notifications/notification-prefs.controller.js';
+import {
+  NotificationPrefsController,
+  NotificationTonesController,
+} from './notifications/notification-prefs.controller.js';
 import { NotificationsService } from './notifications/notifications.service.js';
 import { PushController } from './push/push.controller.js';
 import { PushProviders } from './push/push-provider.js';
@@ -129,6 +132,11 @@ import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
+import {
+  SocialPublishingCallbackController,
+  SocialPublishingController,
+} from './social-publishing/social-publishing.controller.js';
+import { SocialPublishingService } from './social-publishing/social-publishing.service.js';
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
 import { CelebrationsController } from './celebrations/celebrations.controller.js';
 import { CelebrationsService } from './celebrations/celebrations.service.js';
@@ -297,6 +305,7 @@ export class AppModule {
         AttachmentsController,
         NotificationsController,
         NotificationPrefsController,
+        NotificationTonesController,
         PushController,
         BookmarksController,
         LinkPreviewsController,
@@ -308,6 +317,8 @@ export class AppModule {
         GreetingsController,
         GamesController,
         GamesHubController,
+        SocialPublishingController,
+        SocialPublishingCallbackController,
         CelebrationsController,
         StatusController,
         PresenceController,
@@ -412,6 +423,7 @@ export class AppModule {
         ChatSettingsService,
         GamesService,
         GamesHubService,
+        SocialPublishingService,
         GreetingsService,
         CelebrationsService,
         AchievementsService,

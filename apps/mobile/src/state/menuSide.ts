@@ -98,6 +98,7 @@ const SOCIAL_PATHS = [
   '/network/communities',
   '/network/status',
   '/games',
+  '/publishing',
   '/social',
   '/your-day',
 ];

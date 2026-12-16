@@ -1,28 +1,10 @@
 'use client';
 import * as React from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import {
-  AlarmClock,
-  AtSign,
-  Bell,
-  Cake,
-  CalendarDays,
-  CheckSquare,
-  Gamepad2,
-  Heart,
-  MessageCircle,
-  MessageSquare,
-  Newspaper,
-  Phone,
-  PhoneMissed,
-  Repeat2,
-  UserPlus,
-  Users,
-  X,
-  Radar,
-} from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { BellOff, ExternalLink } from 'lucide-react';
 import {
   notificationCategoryOf,
+  planInAppNotification,
   ringtoneFor,
   stripFormatting,
   toneFor,
@@ -30,9 +12,17 @@ import {
   type Message,
   type Notification,
   type NotificationCategory,
+  type NotificationPrefs,
   type WebPushPayload,
 } from '@sampledge/contracts';
-import { Avatar, cn } from '@sampledge/ui';
+import { toApiUrl } from '@/lib/config';
+import {
+  NotificationPopup,
+  lookScale,
+  popupContainerClass,
+  type PopupData,
+} from '../notifications/popup';
+import { cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useCallSounds } from '@/lib/call-sounds';
 import { useEngine } from '@/lib/engine';
@@ -46,38 +36,16 @@ import { NOTIFICATION_KIND, actorOf } from './notifications-screen';
 /** Where a banner or a system notification leads (same fields as a push's data). */
 export type PushTarget = Record<string, unknown>;
 
-const META: Record<NotificationCategory, { icon: typeof Bell; tint: string }> = {
-  messages: { icon: MessageCircle, tint: 'from-emerald-500 to-teal-500' },
-  groups: { icon: Users, tint: 'from-teal-500 to-cyan-500' },
-  mentions: { icon: AtSign, tint: 'from-amber-500 to-orange-500' },
-  calls: { icon: Phone, tint: 'from-green-500 to-emerald-600' },
-  missed_calls: { icon: PhoneMissed, tint: 'from-rose-500 to-red-500' },
-  connections: { icon: UserPlus, tint: 'from-sky-500 to-blue-600' },
-  reactions: { icon: Heart, tint: 'from-pink-500 to-rose-500' },
-  comments: { icon: MessageSquare, tint: 'from-violet-500 to-purple-500' },
-  shares: { icon: Repeat2, tint: 'from-indigo-500 to-blue-500' },
-  posts: { icon: Newspaper, tint: 'from-slate-500 to-slate-700' },
-  meetings: { icon: CalendarDays, tint: 'from-blue-500 to-indigo-500' },
-  work: { icon: CheckSquare, tint: 'from-lime-500 to-green-600' },
-  celebrations: { icon: Cake, tint: 'from-yellow-400 to-amber-500' },
-  reminders: { icon: AlarmClock, tint: 'from-orange-400 to-amber-500' },
-  games: { icon: Gamepad2, tint: 'from-fuchsia-500 to-violet-600' },
-  online: { icon: Radar, tint: 'from-emerald-400 to-sky-500' },
-};
-
-interface Banner {
-  id: string;
-  category: NotificationCategory;
-  title: string;
-  body: string;
-  avatar: string | null;
+interface Banner extends PopupData {
   target: PushTarget;
-  /** From the other account signed in on this browser. */
-  otherSpace?: string;
+  /** Same chat / person / kind (grouping). */
+  groupKey?: string;
+  /** Close after this long; null = stays until closed. */
+  durationMs?: number | null;
 }
 
-const MAX_BANNERS = 3;
-const BANNER_MS = 6500;
+/** Fired by the Notification studio's "Show a test pop-up" (detail: { category }). */
+export const TEST_POPUP_EVENT = 'sc-notification-test';
 
 function messagePreview(m: Message): string {
   const text = stripFormatting(m.content.text ?? '')
@@ -115,7 +83,9 @@ export function NotificationCenter({
 }) {
   const { engine, directory } = useEngine();
   const { space } = useAuth();
-  const { prefs } = useNotificationPrefs();
+  const { prefs, save } = useNotificationPrefs();
+  const saveRef = React.useRef(save);
+  saveRef.current = save;
   const { prefs: callPrefs } = useCallSounds();
   const { dnd } = useMyStatus();
   const [banners, setBanners] = React.useState<Banner[]>([]);
@@ -149,14 +119,38 @@ export function NotificationCenter({
     [],
   );
 
-  /** The tone for a category (missed calls use the missed-call sound from Call sounds). */
-  const toneOf = React.useCallback((category: NotificationCategory, priority: boolean) => {
+  /** Missed calls use the missed-call sound from Call sounds. */
+  const missedTone = React.useCallback((priority: boolean) => {
     const { prefs: p, callPrefs: cp, dnd: quiet } = live.current;
     if (quiet && !priority) return null;
-    if (category === 'missed_calls')
-      return p.sounds && cp.missed !== 'none' && p.categories.missed_calls.inApp ? cp.missed : null;
-    return toneFor(p, category);
+    return p.sounds && cp.missed !== 'none' && p.categories.missed_calls.inApp ? cp.missed : null;
   }, []);
+
+  /** Last pop-up per group key (Notification studio → Timing → Frequency). */
+  const lastShown = React.useRef(new Map<string, number>());
+
+  /** Adds a pop-up the way the person stacks and groups them. */
+  const pushBanner = React.useCallback((b: Banner) => {
+    const look = live.current.prefs.look;
+    setBanners((bs) => {
+      let rest = bs.filter((x) => x.id !== b.id);
+      let next = b;
+      if (look.grouping !== 'off' && b.groupKey) {
+        const same = rest.find((x) => x.groupKey === b.groupKey);
+        if (same) {
+          rest = rest.filter((x) => x.groupKey !== b.groupKey);
+          next = { ...b, count: (same.count ?? 1) + 1 };
+        }
+      }
+      const max = look.stacking === 'replace' ? 1 : look.maxVisible;
+      return [next, ...rest].slice(0, max);
+    });
+  }, []);
+
+  const playSound = (id: string, sound: { tone: string } | { url: string } | null, vol: number) =>
+    sound
+      ? playTone(id, 'url' in sound ? toApiUrl(sound.url) : sound.tone, vol)
+      : Promise.resolve(false);
 
   const visible = () =>
     typeof document !== 'undefined' &&
@@ -164,56 +158,135 @@ export function NotificationCenter({
     document.hasFocus();
 
   /**
-   * One notification, from whichever source got here first. Shows a banner when the tab is in
-   * front, plays the tone, and returns what it did for the service worker.
+   * One notification, from whichever source got here first. Shows a pop-up when the tab is in
+   * front (as set in the Notification studio: previews, hidden people, mute, quiet periods,
+   * delay, frequency, grouping, priority), plays the tone, and returns what it did for the
+   * service worker.
    */
   const handle = React.useCallback(
     async (
       keys: string[],
       b: Omit<Banner, 'id'>,
-      opts: { priority?: boolean; fromPush?: boolean } = {},
+      opts: {
+        priority?: boolean;
+        fromPush?: boolean;
+        actorId?: string | null;
+        mediaLabel?: string | null;
+      } = {},
     ): Promise<'shown' | 'sound' | 'none'> => {
-      const ids = keys.filter(Boolean);
+      const repeat = typeof b.target.repeat === 'number' ? `:r${b.target.repeat}` : '';
+      const ids = keys.filter(Boolean).map((k) => k + repeat);
       const id = ids[0] ?? `${b.title}|${b.body}`;
-      const { prefs: p } = live.current;
-      const cat = p.categories[b.category];
+      const L0 = live.current;
+      const p = L0.prefs;
+      const test = b.target.type === 'test';
       const front = visible();
       // About the chat you're looking at (your move, a reaction): you can already see it.
-      const L0 = live.current;
       if (
         front &&
         L0.messagesOpen &&
         typeof b.target.conversationId === 'string' &&
         b.target.conversationId === L0.activeConversationId &&
-        b.target.type !== 'test' &&
+        !test &&
         !b.otherSpace
       ) {
         ids.forEach((k) => firstTime(k, 'seen'));
         return 'shown';
       }
+      const plan = planInAppNotification(
+        p,
+        {
+          category: b.category,
+          title: b.title,
+          body: b.body,
+          actorId: opts.actorId ?? null,
+          groupKey: b.groupKey ?? null,
+          isGroup: b.category === 'groups',
+          mediaLabel: opts.mediaLabel ?? null,
+        },
+        { dnd: L0.dnd, test },
+      );
+      if (opts.priority && plan.priority !== 'high') plan.priority = 'high';
+      const sound =
+        b.category === 'missed_calls'
+          ? (() => {
+              const t = missedTone(!!opts.priority);
+              return t && plan.reason !== 'muted' && plan.reason !== 'quiet' ? { tone: t } : null;
+            })()
+          : plan.sound;
+      const blocked =
+        plan.reason === 'hidden-person' || plan.reason === 'muted' || plan.reason === 'quiet';
       const fresh = ids.every((k) => firstTime(k, 'seen'));
       ids.forEach((k) => firstTime(k, 'seen'));
       if (opts.fromPush) ids.forEach((k) => firstTime(k, 'os'));
-      if (front && fresh && cat.inApp && p.popups)
-        setBanners((bs) => [{ ...b, id }, ...bs.filter((x) => x.id !== id)].slice(0, MAX_BANNERS));
-      const tone = cat.inApp ? toneOf(b.category, !!opts.priority) : null;
-      if (front) {
-        // In front: the banner (or at least the tone) is the notification. Answer at once.
-        if (tone) void playTone(id, tone, p.volume);
-        return cat.inApp ? 'shown' : 'none';
+      const now = Date.now();
+      const throttled =
+        plan.throttleMs > 0 && now - (lastShown.current.get(plan.groupKey) ?? 0) < plan.throttleMs;
+      const shaped = { ...b, title: plan.title, body: plan.body };
+      if (front && fresh && plan.banner && !throttled) {
+        lastShown.current.set(plan.groupKey, now);
+        const show = () =>
+          pushBanner({
+            ...shaped,
+            id,
+            groupKey: plan.groupKey,
+            durationMs: b.category === 'calls' ? 30_000 : plan.durationMs,
+            priority: plan.priority,
+          });
+        if (plan.delayMs) setTimeout(show, plan.delayMs);
+        else show();
       }
-      const played = tone ? await playTone(id, tone, p.volume) : false;
+      if (front) {
+        // In front: the pop-up (or at least the tone) is the notification. Answer at once.
+        if (!throttled) {
+          void playSound(id, sound, p.volume);
+          if (plan.vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator)
+            try {
+              navigator.vibrate(plan.vibrate);
+            } catch {
+              /* not allowed */
+            }
+        }
+        return plan.reason === 'kind-off' ? 'none' : 'shown';
+      }
+      if (blocked) return 'sound';
+      const played = !throttled ? await playSound(id, sound, p.volume) : false;
+      const cat = p.categories[b.category];
       if (!opts.fromPush && fresh && (cat.push || cat.inApp)) {
         // Hidden tab: if no push arrives for it (push not turned on), show it ourselves.
         setTimeout(() => {
           if (!ids.every((k) => firstTime(k, 'os'))) return;
-          void showSystemNotification(b, id, played);
+          void showSystemNotification(shaped, id, played);
         }, 1500);
       }
-      return played || !tone ? 'sound' : 'none';
+      return played || !sound ? 'sound' : 'none';
     },
-    [toneOf],
+    [missedTone, pushBanner],
   );
+
+  // The Notification studio's "Show a test pop-up".
+  React.useEffect(() => {
+    const onTest = (e: Event) => {
+      const d = (
+        e as CustomEvent<{ category?: NotificationCategory; title?: string; body?: string }>
+      ).detail;
+      const category = d?.category ?? 'messages';
+      void handle(
+        [`studio-test-${Date.now()}`],
+        {
+          category,
+          title: d?.title ?? 'Priya Sharma',
+          body: d?.body ?? 'Can you send me the slides before 4? I want to go through them once.',
+          avatar: null,
+          groupKey: `test-${category}`,
+          target: { type: 'test' },
+        },
+        {},
+      );
+    };
+    window.addEventListener(TEST_POPUP_EVENT, onTest);
+    return () => window.removeEventListener(TEST_POPUP_EVENT, onTest);
+  }, [handle]);
 
   // In-app notifications (mentions, replies, requests, follows, likes, comments, reposts…).
   React.useEffect(
@@ -247,8 +320,12 @@ export function NotificationCenter({
               postId: n.postId ?? undefined,
               statusId: n.statusId ?? undefined,
             },
+            groupKey: n.conversationId ?? n.actorId,
           },
-          { priority: live.current.prefs.priorityUserIds.includes(n.actorId) },
+          {
+            priority: live.current.prefs.priorityUserIds.includes(n.actorId),
+            actorId: n.actorId,
+          },
         );
       }),
     [engine, handle],
@@ -275,15 +352,20 @@ export function NotificationCenter({
           {
             category: kind === 'dm' ? 'messages' : 'groups',
             title: kind === 'dm' ? sender : `${sender} in ${conv.name ?? 'a group'}`,
-            body: L.prefs.showPreviews ? messagePreview(m) : 'New message',
+            body: messagePreview(m),
             avatar: avatarOf(m.senderId, L.directory),
             target: {
               type: 'message',
               conversationId: m.conversationId,
               messageId: m.messageId,
             },
+            groupKey: m.conversationId,
           },
-          { priority: L.prefs.priorityUserIds.includes(m.senderId) },
+          {
+            priority: L.prefs.priorityUserIds.includes(m.senderId),
+            actorId: m.senderId,
+            mediaLabel: m.attachments?.length ? '📎 Media' : null,
+          },
         );
       }),
     [engine, handle, me],
@@ -304,20 +386,16 @@ export function NotificationCenter({
             if (ring) void playTone(id, ring, L.callPrefs.volume);
           }
           if (visible())
-            setBanners((bs) =>
-              [
-                {
-                  id,
-                  category: 'calls' as const,
-                  title: a.title,
-                  body: `${a.body} · tap to answer`,
-                  avatar: a.avatar,
-                  target: a.target,
-                  otherSpace,
-                },
-                ...bs.filter((x) => x.id !== id),
-              ].slice(0, MAX_BANNERS),
-            );
+            pushBanner({
+              id,
+              category: 'calls' as const,
+              title: a.title,
+              body: `${a.body} · tap to answer`,
+              avatar: a.avatar,
+              target: a.target,
+              otherSpace,
+              durationMs: 30_000,
+            });
           else
             void handle(a.keys, {
               category: 'calls',
@@ -343,11 +421,16 @@ export function NotificationCenter({
             avatar: a.avatar,
             target: a.target,
             otherSpace,
+            groupKey:
+              typeof a.target.conversationId === 'string' ? a.target.conversationId : a.actorId,
           },
-          { priority: !!a.actorId && L.prefs.priorityUserIds.includes(a.actorId) },
+          {
+            priority: !!a.actorId && L.prefs.priorityUserIds.includes(a.actorId),
+            actorId: a.actorId ?? null,
+          },
         );
       }),
-    [handle],
+    [handle, pushBanner],
   );
 
   // The service worker asks what to do with a push (public/sw.js).
@@ -377,20 +460,16 @@ export function NotificationCenter({
           kind: d.kind === 'business' ? 'business' : 'personal',
         });
         if (ring) void playTone(String(d.callId), ring, L.callPrefs.volume);
-        setBanners((bs) =>
-          [
-            {
-              id: String(d.callId),
-              category: 'calls' as const,
-              title: p.title,
-              body: `${p.body} · tap to answer`,
-              avatar: null,
-              target: { ...d, answer: '1' },
-              otherSpace: p.space === 'network' ? 'Personal account' : 'Work account',
-            },
-            ...bs,
-          ].slice(0, MAX_BANNERS),
-        );
+        pushBanner({
+          id: String(d.callId),
+          category: 'calls' as const,
+          title: p.title,
+          body: `${p.body} · tap to answer`,
+          avatar: null,
+          target: { ...d, answer: '1' },
+          otherSpace: p.space === 'network' ? 'Personal account' : 'Work account',
+          durationMs: 30_000,
+        });
         return reply('shown');
       }
       void handle(
@@ -406,33 +485,69 @@ export function NotificationCenter({
           body: p.body,
           avatar: null,
           target: d,
+          groupKey:
+            typeof d.conversationId === 'string'
+              ? d.conversationId
+              : typeof d.actorId === 'string'
+                ? d.actorId
+                : undefined,
           ...(sameSpace
             ? {}
             : { otherSpace: p.space === 'network' ? 'Personal account' : 'Work account' }),
         },
-        { fromPush: true, priority: !!p.priority },
+        {
+          fromPush: true,
+          priority: !!p.priority,
+          actorId: typeof d.actorId === 'string' ? d.actorId : null,
+        },
       ).then(reply, () => reply('none'));
     };
     navigator.serviceWorker.addEventListener('message', onMsg);
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
-  }, [handle]);
+  }, [handle, pushBanner]);
 
+  const look = prefs.look;
+  const [hoverPile, setHoverPile] = React.useState(false);
+  const pile = look.stacking === 'pile' && !hoverPile;
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed right-4 top-16 z-[80] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2"
+      className={cn(
+        'pointer-events-none fixed z-[80] flex flex-col gap-2',
+        popupContainerClass(look),
+      )}
+      style={{ width: `min(${Math.round(3.8 * lookScale(look))}px, calc(100vw - 2rem))` }}
+      onMouseEnter={() => setHoverPile(true)}
+      onMouseLeave={() => setHoverPile(false)}
       data-testid="notification-banners"
+      data-position={look.position}
+      data-align={look.align}
       data-account-overlay=""
     >
       <AnimatePresence initial={false}>
-        {banners.map((b) => (
-          <BannerCard
+        {banners.map((b, i) => (
+          <LivePopup
             key={b.id}
             banner={b}
+            look={look}
+            extraStyle={
+              pile && i > 0
+                ? {
+                    marginTop: look.position === 'bottom' ? 0 : -58,
+                    marginBottom: look.position === 'bottom' ? -58 : 0,
+                    zIndex: banners.length - i,
+                    filter: `brightness(${1 - i * 0.06})`,
+                  }
+                : { zIndex: banners.length - i }
+            }
             onClose={() => dismiss(b.id)}
             onOpen={() => {
               dismiss(b.id);
               live.current.onOpen(b.target);
+            }}
+            onMute={() => {
+              dismiss(b.id);
+              saveRef.current({ mutedUntil: new Date(Date.now() + 3_600_000).toISOString() });
             }}
           />
         ))}
@@ -441,99 +556,63 @@ export function NotificationCenter({
   );
 }
 
-function BannerCard({
+/** A pop-up on screen: closes itself after its time (hover pauses), unless set to stay. */
+function LivePopup({
   banner,
+  look,
   onClose,
   onOpen,
+  onMute,
+  extraStyle,
 }: {
   banner: Banner;
+  look: NotificationPrefs['look'];
+  extraStyle?: React.CSSProperties & { scale?: number };
   onClose: () => void;
   onOpen: () => void;
+  onMute: () => void;
 }) {
-  const meta = META[banner.category];
-  const Icon = meta.icon;
+  const { prefs } = useNotificationPrefs();
   const [paused, setPaused] = React.useState(false);
-  // Closes by itself after a few seconds. The parent hands a new onClose on every render (and it
-  // re-renders on every live update), so the timer must not restart with it: that kept pop-ups
-  // up until the X was pressed. Hovering pauses the countdown; leaving resumes what was left.
+  // The parent hands a new onClose on every render (and it re-renders on every live update), so
+  // the timer must not restart with it: that kept pop-ups up until the X was pressed. Hovering
+  // pauses the countdown; leaving resumes what was left.
   const closeRef = React.useRef(onClose);
   closeRef.current = onClose;
-  const left = React.useRef(banner.category === 'calls' ? 30_000 : BANNER_MS);
+  const duration = banner.durationMs === undefined ? 6500 : banner.durationMs;
+  const left = React.useRef(duration ?? 0);
   React.useEffect(() => {
-    if (paused) return;
+    if (paused || duration === null) return;
     const started = Date.now();
     const t = setTimeout(() => closeRef.current(), left.current);
     return () => {
       clearTimeout(t);
       left.current = Math.max(1500, left.current - (Date.now() - started));
     };
-  }, [paused]);
+  }, [paused, duration]);
+  const isChat =
+    banner.category === 'messages' ||
+    banner.category === 'groups' ||
+    banner.category === 'mentions';
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, x: 60, scale: 0.96 }}
-      animate={{ opacity: 1, x: 0, scale: 1 }}
-      exit={{ opacity: 0, x: 60, scale: 0.96, transition: { duration: 0.18 } }}
-      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      className="pointer-events-auto relative overflow-hidden rounded-2xl border border-border bg-surface/95 shadow-xl ring-1 ring-black/5 backdrop-blur"
-      data-testid="notification-banner"
-      data-category={banner.category}
-    >
-      <span
-        aria-hidden
-        className={cn('absolute inset-y-0 left-0 w-1 bg-gradient-to-b', meta.tint)}
-      />
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex w-full items-start gap-3 p-3 pl-4 text-left hover:bg-surface-raised/60"
-      >
-        <span className="relative shrink-0">
-          {banner.avatar ? (
-            <Avatar src={banner.avatar} name={banner.title} size="md" />
-          ) : (
-            <span
-              className={cn(
-                'flex size-10 items-center justify-center rounded-full bg-gradient-to-br text-white',
-                meta.tint,
-              )}
-            >
-              <Icon className="size-5" aria-hidden />
-            </span>
-          )}
-          {banner.avatar ? (
-            <span
-              className={cn(
-                'absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-gradient-to-br text-white ring-2 ring-surface',
-                meta.tint,
-              )}
-            >
-              <Icon className="size-3" aria-hidden />
-            </span>
-          ) : null}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className="truncate text-label text-text">{banner.title}</span>
-            <span className="shrink-0 text-meta text-text-subtle">now</span>
-          </span>
-          {banner.otherSpace ? (
-            <span className="block text-meta font-medium text-accent">{banner.otherSpace}</span>
-          ) : null}
-          <span className="line-clamp-2 text-meta text-text-muted">{banner.body}</span>
-        </span>
-      </button>
-      <button
-        type="button"
-        aria-label="Dismiss"
-        onClick={onClose}
-        className="absolute right-2 top-2 rounded-full p-1 text-text-subtle hover:bg-surface-raised hover:text-text"
-      >
-        <X className="size-3.5" />
-      </button>
-    </motion.div>
+    <NotificationPopup
+      data={banner}
+      look={look}
+      extraStyle={extraStyle}
+      durationMs={duration}
+      paused={paused}
+      onPause={(v) => prefs.timing.pauseOnHover && setPaused(v)}
+      onOpen={onOpen}
+      onClose={onClose}
+      actions={
+        banner.category === 'calls'
+          ? []
+          : [
+              { label: isChat ? 'Reply' : 'Open', onClick: onOpen, icon: ExternalLink },
+              { label: 'Mute 1 h', onClick: onMute, icon: BellOff },
+            ]
+      }
+    />
   );
 }
 

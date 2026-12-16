@@ -170,6 +170,13 @@ export default function ProfileTab() {
       href: '/celebrations' as Href,
     },
     {
+      key: 'publishing',
+      title: 'Publishing',
+      icon: 'megaphone',
+      section: 'network',
+      href: '/publishing' as Href,
+    },
+    {
       key: 'games',
       title: 'Games',
       icon: 'game-controller',

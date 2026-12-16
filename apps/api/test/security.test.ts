@@ -47,6 +47,8 @@ const PUBLIC = new Set([
   'POST /v1/auth/social/email-code',
   'POST /v1/auth/social/register',
   'GET /v1/auth/social/logout-url',
+  // Platforms redirect the browser here; the one-time OAuth state proves who started it.
+  'GET /v1/social-publishing/oauth/callback',
   'GET /v1/billing/plans', // marketing page pricing
   'GET /v1/evidence/public-key', // anyone holding an evidence pack can check its signature
   'POST /v1/evidence/verify',
@@ -62,6 +64,7 @@ const PUBLIC = new Set([
   'GET /v1/avatars/:tenantId/:key', // profile photo, 128-bit random key per photo
   'GET /v1/call-backgrounds/:tenantId/:key', // call background image, 128-bit random key
   'GET /v1/chat-theme-images/:tenantId/:key', // chat theme picture, unguessable random key
+  'GET /v1/notification-tones/:tenantId/:key', // uploaded notification tone, unguessable random key
   'GET /v1/recordings/export/:tenantId', // signed, expiring URL
   'POST /v1/network/public/signup', // free personal account (rate limited)
   'GET /v1/network/public/profiles/:handle', // public profile page, only what the owner made public

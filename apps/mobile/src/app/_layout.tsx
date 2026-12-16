@@ -202,6 +202,10 @@ function RootStack() {
                 options={{ title: 'Ringtones and calls' }}
               />
               <Stack.Screen name="settings/call-test" options={{ title: 'Test calls' }} />
+              <Stack.Screen
+                name="settings/notification-studio"
+                options={{ title: 'Notification studio' }}
+              />
               <Stack.Screen name="minutes/index" options={{ title: 'Minutes of meetings' }} />
               <Stack.Screen name="minutes/[callId]" options={{ title: 'Minutes' }} />
               <Stack.Screen name="export-chat" options={{ title: 'Export chat' }} />
@@ -253,6 +257,9 @@ function RootStack() {
                 options={{ title: 'New poll', presentation: 'modal' }}
               />
               <Stack.Screen name="games/new" options={{ title: 'Games', presentation: 'modal' }} />
+              {/* Social publishing (docs/social-publishing.md). */}
+              <Stack.Screen name="publishing/index" options={{ title: 'Publishing' }} />
+              <Stack.Screen name="publishing/compose" options={{ title: 'Create a post' }} />
               {/* Games hub (docs/games-hub.md). */}
               <Stack.Screen name="games/index" options={{ title: 'Games' }} />
               <Stack.Screen name="games/game/[id]" options={{ title: 'Game' }} />

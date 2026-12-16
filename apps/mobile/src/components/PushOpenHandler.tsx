@@ -37,6 +37,11 @@ export function PushOpenHandler() {
           router.push({ pathname: '/games/room/[id]', params: { id: data.roomId } });
           return;
         }
+        // Social publishing: published, failed or "finish in the app" (docs/social-publishing.md).
+        if (data.type === 'social') {
+          router.push({ pathname: '/publishing', params: { tab: 'posts' } });
+          return;
+        }
         const conversationId = typeof data.conversationId === 'string' ? data.conversationId : null;
         if (!conversationId) return;
         // A ringing call: show the incoming call sheet if it is still ringing for you.

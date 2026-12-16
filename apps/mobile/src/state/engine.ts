@@ -338,6 +338,7 @@ export class ConnectEngine {
     gameRoom: RoomView;
     gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
     games: { scope: 'me' | 'settings' | null };
+    social: { scope: 'accounts' | 'posts' | null; postId?: string };
     compliance: { area: ComplianceChangedEvent['area'] | null };
     branding: BrandingView;
     /** An admin added or changed a member on this device (other devices see it on sync). */
@@ -604,6 +605,11 @@ export class ConnectEngine {
         this.realtime.events.on('gameRoom', (r) => this.events.emit('gameRoom', r)),
         this.realtime.events.on('gameDraw', (e) => this.events.emit('gameDraw', e)),
         this.realtime.events.on('games', (e) => this.events.emit('games', e)),
+        this.realtime.events.on('social', (e) => this.events.emit('social', e)),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('social', { scope: null }),
+        ),
         this.realtime.events.on(
           'state',
           (s) => s === 'connected' && this.events.emit('games', { scope: null }),
@@ -3985,6 +3991,34 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.games<T>(method, path, body));
   }
 
+  /** Social publishing REST call (docs/social-publishing.md); online only. */
+  social<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    const api = this.api;
+    if (!api.social) return Promise.reject(new Error('Publishing is not available'));
+    return this.serverAction(() => api.social!<T>(method, path, body));
+  }
+
+  /** Upload a photo or video for social publishing (streamed from the file, never read whole). */
+  uploadSocialMedia(
+    meta: {
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      width?: number | null;
+      height?: number | null;
+      durationMs?: number | null;
+    },
+    localUri: string,
+  ): Promise<string> {
+    const api = this.api;
+    if (!api.uploadSocialMedia) return Promise.reject(new Error('Publishing is not available'));
+    return this.serverAction(() => api.uploadSocialMedia!(meta, localUri));
+  }
+
   /** The chat's games and leaderboard. */
   listGames(conversationId: string): Promise<{ games: Message[]; standings: GameStanding[] }> {
     return this.serverAction(() =>
@@ -4399,6 +4433,26 @@ export class ConnectEngine {
   /** Server side of Settings → Notifications health (needs a connection). */
   notificationHealth() {
     return this.api.notificationHealth();
+  }
+
+  /** Notification studio: upload a tone of your own (needs a connection). */
+  async uploadNotificationTone(localUri: string, mimeType: string, name: string, fallback: string) {
+    const r = await this.serverAction(() =>
+      this.api.uploadNotificationTone(localUri, mimeType, name, fallback),
+    );
+    await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(r.prefs));
+    this.events.emit('notificationPrefs', await this.getNotificationPrefs());
+  }
+
+  async deleteNotificationTone(id: string) {
+    const r = await this.serverAction(() => this.api.deleteNotificationTone(id));
+    await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(r.prefs));
+    this.events.emit('notificationPrefs', await this.getNotificationPrefs());
+  }
+
+  /** Full address of a path on the server (an uploaded tone). */
+  serverUrl(path: string): string {
+    return this.api.mediaUrl(path);
   }
 
   private async refreshNotificationPrefs(): Promise<void> {

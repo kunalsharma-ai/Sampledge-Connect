@@ -1,0 +1,595 @@
+import { Ionicons } from '@expo/vector-icons';
+import {
+  SOCIAL_FORMATS,
+  SOCIAL_FORMAT_INFO,
+  SOCIAL_PLATFORM_BY_ID,
+  checkSocialTarget,
+  mergeSocialVariant,
+  socialFullText,
+  socialLength,
+  type ConnectedSocialAccount,
+  type SocialAccountOptions,
+  type SocialFormat,
+  type SocialMediaMeta,
+  type SocialVariant,
+} from '@sampledge/contracts';
+import * as ImagePicker from 'expo-image-picker';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  TextInput,
+  View,
+} from 'react-native';
+import { Button } from '../../components/Button';
+import { Chips } from '../../components/Chips';
+import { Screen } from '../../components/Screen';
+import { PlatformMark } from '../../components/SocialMark';
+import { Text } from '../../components/Text';
+import { useSocialApi, useSocialOverview } from '../../lib/socialPublishing';
+import { alpha, radius, space } from '../../theme/themes';
+import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
+
+type Media = SocialMediaMeta & { localUri?: string; url?: string | null };
+type When = 'now' | 'hour' | 'tomorrow' | 'monday';
+
+function at(w: When): string | null {
+  if (w === 'now') return null;
+  const d = new Date();
+  if (w === 'hour') return new Date(d.getTime() + 3600e3).toISOString();
+  if (w === 'tomorrow') d.setDate(d.getDate() + 1);
+  if (w === 'monday') d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7));
+  d.setHours(9, 0, 0, 0);
+  return d.toISOString();
+}
+
+/** Create or edit a post for many accounts (docs/social-publishing.md). */
+function Compose() {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const api = useSocialApi();
+  const { data: ov } = useSocialOverview();
+  const [format, setFormat] = useState<SocialFormat>('image');
+  const [caption, setCaption] = useState('');
+  const [tags, setTags] = useState('');
+  const [title, setTitle] = useState('');
+  const [link, setLink] = useState('');
+  const [media, setMedia] = useState<Media[]>([]);
+  const [picked, setPicked] = useState<Record<string, SocialVariant>>({});
+  const [open, setOpen] = useState<string | null>(null);
+  const [opts, setOpts] = useState<Record<string, SocialAccountOptions>>({});
+  const [when, setWhen] = useState<When>('now');
+  const [scheduledAt, setScheduledAt] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(0);
+  const [busy, setBusy] = useState<'draft' | 'publish' | null>(null);
+
+  // Editing a draft or a scheduled post.
+  useEffect(() => {
+    if (!id) return;
+    api.get(id).then(
+      (p) => {
+        setFormat(p.format);
+        setCaption(p.caption);
+        setTags(p.hashtags.map((t) => `#${t}`).join(' '));
+        setTitle(p.title);
+        setLink(p.link ?? '');
+        setMedia(p.media);
+        setPicked(Object.fromEntries(p.targets.map((t) => [t.accountId, t.variant ?? {}])));
+        if (p.scheduledAt) {
+          setScheduledAt(p.scheduledAt);
+          setWhen('tomorrow');
+        }
+      },
+      (e: Error) => Alert.alert('Couldn’t open the post', e.message),
+    );
+  }, [api, id]);
+
+  const hashtags = useMemo(
+    () =>
+      tags
+        .split(/[\s,]+/)
+        .map((t) => t.replace(/^#+/, ''))
+        .filter(Boolean),
+    [tags],
+  );
+  const accounts = ov?.accounts.filter((a) => a.status === 'connected') ?? [];
+  const brands = [...new Set(accounts.map((a) => a.brand ?? 'My accounts'))];
+  const base = { format, caption, hashtags, title, link: link.trim() || null, media };
+
+  const pick = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images', 'videos'],
+      allowsMultipleSelection: true,
+      quality: 1,
+      selectionLimit: 10,
+    });
+    if (r.canceled) return;
+    for (const a of r.assets) {
+      setUploading((n) => n + 1);
+      try {
+        const mimeType = a.mimeType ?? (a.type === 'video' ? 'video/mp4' : 'image/jpeg');
+        const m = await api.upload(
+          {
+            fileName: a.fileName ?? `media.${mimeType.split('/')[1]}`,
+            mimeType,
+            sizeBytes: a.fileSize ?? 0,
+            width: a.width || null,
+            height: a.height || null,
+            durationMs: a.duration ? Math.round(a.duration) : null,
+          },
+          a.uri,
+        );
+        setMedia((cur) => [...cur, { ...m, localUri: a.uri }]);
+      } catch (e) {
+        Alert.alert('Upload failed', (e as Error).message);
+      } finally {
+        setUploading((n) => n - 1);
+      }
+    }
+  };
+
+  const toggle = (a: ConnectedSocialAccount) =>
+    setPicked((cur) => {
+      const next = { ...cur };
+      if (next[a.id]) delete next[a.id];
+      else next[a.id] = {};
+      return next;
+    });
+  const setVariant = (accountId: string, v: Partial<SocialVariant>) =>
+    setPicked((cur) => ({ ...cur, [accountId]: { ...cur[accountId], ...v } }));
+  const setOption = (accountId: string, key: string, value: unknown) =>
+    setPicked((cur) => ({
+      ...cur,
+      [accountId]: {
+        ...cur[accountId],
+        options: { ...(cur[accountId]?.options ?? {}), [key]: value as never },
+      },
+    }));
+
+  const issuesFor = (a: ConnectedSocialAccount) => {
+    const v = picked[a.id] ?? {};
+    const merged = mergeSocialVariant(base, v);
+    return checkSocialTarget(a.platform, { ...merged, options: v.options });
+  };
+  const chosen = accounts.filter((a) => picked[a.id]);
+  const blocked = chosen.filter((a) => issuesFor(a).some((i) => i.level === 'error'));
+
+  const save = async (draft: boolean) => {
+    if (!draft && !chosen.length)
+      return Alert.alert('Choose where to publish', 'Pick at least one account.');
+    if (!draft && blocked.length)
+      return Alert.alert(
+        'Fix these first',
+        blocked
+          .map((a) => `${a.name}: ${issuesFor(a).find((i) => i.level === 'error')?.message}`)
+          .join('\n'),
+      );
+    setBusy(draft ? 'draft' : 'publish');
+    const body = {
+      format,
+      caption,
+      hashtags,
+      title,
+      link: link.trim() || null,
+      media: media.map(({ localUri: _l, url: _u, ...m }) => m),
+      targets: chosen.map((a) => ({ accountId: a.id, variant: picked[a.id] })),
+      scheduledAt: when === 'now' ? null : (scheduledAt ?? at(when)),
+      draft,
+    };
+    try {
+      if (id) await api.update(id, body);
+      else await api.compose(body);
+      router.replace({ pathname: '/publishing', params: { tab: 'posts' } });
+    } catch (e) {
+      Alert.alert('Not sent', (e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const input = [
+    styles.input,
+    { borderColor: c.border, color: c.text, backgroundColor: c.surface },
+  ];
+  const needsTitle =
+    chosen.some((a) => SOCIAL_PLATFORM_BY_ID[a.platform].fields.some((f) => f.key === 'title')) ||
+    ['long_video', 'live'].includes(format);
+
+  return (
+    <Screen edges={[]}>
+      <Stack.Screen options={{ title: id ? 'Edit post' : 'Create a post' }} />
+      <ScrollView
+        contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 140 }}
+        testID="publishing-compose"
+      >
+        <Block title="1. What are you posting?">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <Chips
+              options={SOCIAL_FORMATS.map((f) => ({ key: f, label: SOCIAL_FORMAT_INFO[f].label }))}
+              selected={[format]}
+              onToggle={setFormat}
+              label="Format"
+            />
+          </ScrollView>
+          <Text variant="meta" tone="muted">
+            {SOCIAL_FORMAT_INFO[format].hint}
+          </Text>
+        </Block>
+
+        {SOCIAL_FORMAT_INFO[format].media !== 'none' ? (
+          <Block title="2. Photos and videos">
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8 }}
+            >
+              {media.map((m, i) => (
+                <View key={m.attachmentId}>
+                  {m.mimeType.startsWith('image/') && (m.localUri || m.url) ? (
+                    <Image source={{ uri: (m.localUri ?? m.url)! }} style={styles.media} />
+                  ) : (
+                    <View
+                      style={[styles.media, styles.center, { backgroundColor: c.surfaceSunken }]}
+                    >
+                      <Ionicons name="videocam" size={28} color={c.textMuted} />
+                    </View>
+                  )}
+                  <Pressable
+                    style={styles.remove}
+                    accessibilityLabel="Remove"
+                    onPress={() => setMedia((cur) => cur.filter((_, j) => j !== i))}
+                  >
+                    <Ionicons name="close" size={14} color="#fff" />
+                  </Pressable>
+                </View>
+              ))}
+              <Pressable
+                onPress={() => void pick()}
+                style={[styles.media, styles.center, styles.add, { borderColor: c.border }]}
+              >
+                <Ionicons
+                  name={uploading ? 'cloud-upload-outline' : 'add'}
+                  size={26}
+                  color={c.accent}
+                />
+                <Text variant="meta" tone="accent">
+                  {uploading ? 'Uploading…' : 'Add'}
+                </Text>
+              </Pressable>
+            </ScrollView>
+            <Text variant="meta" tone="muted">
+              Videos are sent as they are; the server doesn’t re-encode them.
+            </Text>
+          </Block>
+        ) : null}
+
+        <Block title="3. Caption">
+          {needsTitle ? (
+            <TextInput
+              placeholder="Title (YouTube, Reddit, Pinterest, Twitch…)"
+              placeholderTextColor={c.textSubtle}
+              value={title}
+              onChangeText={setTitle}
+              style={input}
+              maxLength={300}
+            />
+          ) : null}
+          <TextInput
+            placeholder="Write your caption once. You can change it for any account below."
+            placeholderTextColor={c.textSubtle}
+            value={caption}
+            onChangeText={setCaption}
+            multiline
+            style={[input, { minHeight: 120, textAlignVertical: 'top' }]}
+          />
+          <TextInput
+            placeholder="#hashtags separated by spaces"
+            placeholderTextColor={c.textSubtle}
+            value={tags}
+            onChangeText={setTags}
+            autoCapitalize="none"
+            style={input}
+          />
+          <TextInput
+            placeholder="Link (optional)"
+            placeholderTextColor={c.textSubtle}
+            value={link}
+            onChangeText={setLink}
+            autoCapitalize="none"
+            keyboardType="url"
+            style={input}
+          />
+        </Block>
+
+        <Block title="4. Where to publish">
+          {!accounts.length ? (
+            <Button
+              kind="quiet"
+              icon="link-outline"
+              title="Connect your accounts first"
+              onPress={() =>
+                router.replace({ pathname: '/publishing', params: { tab: 'accounts' } })
+              }
+            />
+          ) : null}
+          {brands.map((b) => (
+            <View key={b} style={{ gap: 8 }}>
+              <Text variant="overline" tone="subtle">
+                {b}
+              </Text>
+              {accounts
+                .filter((a) => (a.brand ?? 'My accounts') === b)
+                .map((a) => {
+                  const p = SOCIAL_PLATFORM_BY_ID[a.platform];
+                  const on = !!picked[a.id];
+                  const v = picked[a.id] ?? {};
+                  const issues = on ? issuesFor(a) : [];
+                  const err = issues.find((i) => i.level === 'error');
+                  const merged = mergeSocialVariant(base, v);
+                  const len = socialLength(socialFullText(merged, a.platform), a.platform);
+                  const fields = p.fields.filter((f) => !f.formats || f.formats.includes(format));
+                  return (
+                    <View
+                      key={a.id}
+                      style={[
+                        styles.target,
+                        {
+                          borderColor: on ? alpha('#C026D3', 0.6) : c.border,
+                          backgroundColor: c.surfaceRaised,
+                        },
+                      ]}
+                    >
+                      <Pressable
+                        onPress={() => toggle(a)}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: on }}
+                        accessibilityLabel={`Publish to ${a.name}`}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                      >
+                        <Ionicons
+                          name={on ? 'checkbox' : 'square-outline'}
+                          size={22}
+                          color={on ? '#C026D3' : c.textMuted}
+                        />
+                        <PlatformMark id={a.platform} size={30} />
+                        <View style={{ flex: 1 }}>
+                          <Text variant="label">{a.name}</Text>
+                          <Text variant="meta" tone="muted" numberOfLines={1}>
+                            {p.name}
+                            {p.formats[format] ? ` · as ${p.formats[format]}` : ''}
+                          </Text>
+                        </View>
+                        {on ? (
+                          <Text
+                            variant="meta"
+                            style={{
+                              color: err ? c.danger : len > p.limits.textMax ? c.danger : c.success,
+                            }}
+                          >
+                            {err ? 'Fix' : `${len}/${p.limits.textMax}`}
+                          </Text>
+                        ) : null}
+                      </Pressable>
+                      {issues.map((i, k) => (
+                        <Text
+                          key={k}
+                          variant="meta"
+                          style={{
+                            color:
+                              i.level === 'error'
+                                ? c.danger
+                                : i.level === 'warning'
+                                  ? c.warning
+                                  : c.textMuted,
+                          }}
+                        >
+                          {i.level === 'error' ? '⛔ ' : i.level === 'warning' ? '⚠️ ' : 'ℹ️ '}
+                          {i.message}
+                        </Text>
+                      ))}
+                      {on ? (
+                        <Pressable
+                          onPress={() => {
+                            setOpen(open === a.id ? null : a.id);
+                            if (!opts[a.id] && fields.some((f) => f.dynamic))
+                              api.options(a.id).then(
+                                (o) => setOpts((cur) => ({ ...cur, [a.id]: o })),
+                                () => undefined,
+                              );
+                          }}
+                        >
+                          <Text variant="label" tone="accent">
+                            Customise for {p.name} {open === a.id ? '▴' : '▾'}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                      {on && open === a.id ? (
+                        <View style={{ gap: 8 }}>
+                          <TextInput
+                            placeholder={`Caption for ${p.name} (empty = main caption)`}
+                            placeholderTextColor={c.textSubtle}
+                            value={v.caption ?? ''}
+                            onChangeText={(t) => setVariant(a.id, { caption: t || undefined })}
+                            multiline
+                            style={[input, { minHeight: 80, textAlignVertical: 'top' }]}
+                          />
+                          {fields.map((f) => {
+                            const val = f.key === 'title' ? v.title : v.options?.[f.key];
+                            const choices = f.dynamic
+                              ? (opts[a.id]?.fields[f.key] ?? [])
+                              : (f.options ?? []);
+                            if (f.type === 'boolean')
+                              return (
+                                <View
+                                  key={f.key}
+                                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                                >
+                                  <Switch
+                                    value={val === true}
+                                    onValueChange={(x) => setOption(a.id, f.key, x)}
+                                  />
+                                  <Text variant="meta" style={{ flex: 1 }}>
+                                    {f.label}
+                                  </Text>
+                                </View>
+                              );
+                            if (f.type === 'select')
+                              return (
+                                <View key={f.key} style={{ gap: 4 }}>
+                                  <Text variant="meta" tone="muted">
+                                    {f.label}
+                                    {f.required ? ' (required)' : ''}
+                                  </Text>
+                                  {choices.length ? (
+                                    <Chips
+                                      options={choices.map((o) => ({
+                                        key: o.value,
+                                        label: o.label,
+                                      }))}
+                                      selected={typeof val === 'string' ? [val] : []}
+                                      onToggle={(k) => setOption(a.id, f.key, k)}
+                                      label={f.label}
+                                    />
+                                  ) : (
+                                    <Text variant="meta" tone="subtle">
+                                      Loading choices…
+                                    </Text>
+                                  )}
+                                </View>
+                              );
+                            return (
+                              <TextInput
+                                key={f.key}
+                                placeholder={`${f.label}${f.required ? ' (required)' : ''}`}
+                                placeholderTextColor={c.textSubtle}
+                                value={
+                                  Array.isArray(val)
+                                    ? val.join(', ')
+                                    : typeof val === 'string'
+                                      ? val
+                                      : ''
+                                }
+                                onChangeText={(t) =>
+                                  f.key === 'title'
+                                    ? setVariant(a.id, { title: t || undefined })
+                                    : setOption(
+                                        a.id,
+                                        f.key,
+                                        f.type === 'tags'
+                                          ? t
+                                              .split(',')
+                                              .map((x) => x.trim())
+                                              .filter(Boolean)
+                                          : t,
+                                      )
+                                }
+                                style={input}
+                              />
+                            );
+                          })}
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
+            </View>
+          ))}
+        </Block>
+
+        <Block title="5. When">
+          <Chips
+            options={[
+              { key: 'now', label: 'Now' },
+              { key: 'hour', label: 'In 1 hour' },
+              { key: 'tomorrow', label: 'Tomorrow 9:00' },
+              { key: 'monday', label: 'Monday 9:00' },
+            ]}
+            selected={[when]}
+            onToggle={(w: When) => {
+              setWhen(w);
+              setScheduledAt(null);
+            }}
+            label="When"
+          />
+          {when !== 'now' ? (
+            <Text variant="meta" tone="muted">
+              Publishes {new Date(scheduledAt ?? at(when)!).toLocaleString()} even if your phone is
+              off.
+            </Text>
+          ) : null}
+        </Block>
+
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button
+            kind="quiet"
+            icon="save-outline"
+            title="Save draft"
+            busy={busy === 'draft'}
+            onPress={() => void save(true)}
+            style={{ flex: 1 }}
+          />
+          <Button
+            icon="paper-plane-outline"
+            title={
+              when === 'now' ? `Publish${chosen.length ? ` to ${chosen.length}` : ''}` : 'Schedule'
+            }
+            busy={busy === 'publish'}
+            disabled={!!uploading}
+            onPress={() => void save(false)}
+            style={{ flex: 1 }}
+          />
+        </View>
+      </ScrollView>
+    </Screen>
+  );
+}
+export default withSection('publishing', Compose);
+
+function Block({ title, children }: { title: string; children: React.ReactNode }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <View style={[styles.block, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}>
+      <Text variant="bodyStrong">{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  block: {
+    borderRadius: radius.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space.md,
+    gap: space.sm,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+  },
+  media: { width: 84, height: 84, borderRadius: radius.lg },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  add: { borderWidth: 1.5, borderStyle: 'dashed' },
+  remove: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 10,
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  target: { borderWidth: 1, borderRadius: radius.lg, padding: 10, gap: 6 },
+});
