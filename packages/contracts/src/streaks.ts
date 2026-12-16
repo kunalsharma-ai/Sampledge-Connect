@@ -116,7 +116,6 @@ export const FRIEND_MILESTONES = [3, 7, 30, 100, 365] as const;
 
 // ─── days ────────────────────────────────────────────────────────────────────
 
-
 /** Local date and hour of an instant in a time zone. */
 export function localDayHour(at: Date, tz: string): { day: string; hour: number } {
   let parts: Intl.DateTimeFormatPart[];
@@ -271,8 +270,7 @@ export function lookAt(
 ): StreakLook {
   const restoreFor = (length: number, lostDay: string): StreakLook['restore'] => {
     if (length < 2 || dayDiff(lostDay, today) > RESTORE_WINDOW_DAYS) return null;
-    const cooling =
-      !!s.restoreUsedDay && dayDiff(s.restoreUsedDay, today) < RESTORE_COOLDOWN_DAYS;
+    const cooling = !!s.restoreUsedDay && dayDiff(s.restoreUsedDay, today) < RESTORE_COOLDOWN_DAYS;
     return {
       length,
       needed: RESTORE_NEEDS,
@@ -282,17 +280,25 @@ export function lookAt(
         : null,
     };
   };
-  if (!s.lastDay || s.current === 0) return { current: 0, status: 'none', freezesPending: 0, restore: null };
+  if (!s.lastDay || s.current === 0)
+    return { current: 0, status: 'none', freezesPending: 0, restore: null };
   const paused = !!brk && today >= brk.from && today <= brk.until;
   const gap = dayDiff(s.lastDay, today);
   if (gap <= 0) {
     // Done today. A streak restarted today after a loss may still be restorable.
-    const restore = s.lost && s.current <= RESTORE_NEEDS ? restoreFor(s.lost.length, s.lost.day) : null;
-    return { current: s.current, status: 'done', freezesPending: 0, restore: todayCount > 0 ? restore : null };
+    const restore =
+      s.lost && s.current <= RESTORE_NEEDS ? restoreFor(s.lost.length, s.lost.day) : null;
+    return {
+      current: s.current,
+      status: 'done',
+      freezesPending: 0,
+      restore: todayCount > 0 ? restore : null,
+    };
   }
   if (paused) return { current: s.current, status: 'paused', freezesPending: 0, restore: null };
   const missed = gap - 1 - breakDaysBetween(s.lastDay, today, brk);
-  if (missed <= 0) return { current: s.current, status: 'at_risk', freezesPending: 0, restore: null };
+  if (missed <= 0)
+    return { current: s.current, status: 'at_risk', freezesPending: 0, restore: null };
   if (missed <= s.freezes)
     return { current: s.current, status: 'frozen', freezesPending: missed, restore: null };
   return {
@@ -506,7 +512,8 @@ function buildBadges(): BadgeInfo[] {
         title: `${t.title} tier`,
         description: `Reached level ${t.from}.`,
         emoji: t.emoji,
-        rarity: t.from >= 35 ? 'legendary' : t.from >= 20 ? 'epic' : t.from >= 10 ? 'rare' : 'common',
+        rarity:
+          t.from >= 35 ? 'legendary' : t.from >= 20 ? 'epic' : t.from >= 10 ? 'rare' : 'common',
         color: t.color,
       });
   return out;
@@ -635,7 +642,14 @@ export interface PublicStreaks {
   level: number | null;
   tier: LevelTier | null;
   flame: number;
-  streaks: { kind: StreakKind; title: string; emoji: string; color: string; current: number; longest: number }[];
+  streaks: {
+    kind: StreakKind;
+    title: string;
+    emoji: string;
+    color: string;
+    current: number;
+    longest: number;
+  }[];
   badges: EarnedBadge[];
   totalCompleted: number;
   /** Your friend streak with them, if any. */

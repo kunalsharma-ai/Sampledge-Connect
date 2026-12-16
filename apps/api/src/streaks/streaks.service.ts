@@ -173,7 +173,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         { userId: o.userId },
         { projection: { homeTenantId: 1, homeUserId: 1 } },
       );
-      if (p?.homeTenantId && p.homeUserId) out.push({ tenantId: p.homeTenantId, userId: p.homeUserId });
+      if (p?.homeTenantId && p.homeUserId)
+        out.push({ tenantId: p.homeTenantId, userId: p.homeUserId });
     }
     return out;
   }
@@ -243,7 +244,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
    */
   private async updateProfile(
     o: Owner,
-    fn: (p: RewardProfileDoc) => { set: Partial<RewardProfileDoc>; after?: () => Promise<void> } | null,
+    fn: (
+      p: RewardProfileDoc,
+    ) => { set: Partial<RewardProfileDoc>; after?: () => Promise<void> } | null,
   ) {
     const t = this.db.for(o.tenantId);
     for (let i = 0; i < 5; i++) {
@@ -310,7 +313,14 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       color: tier.color,
       value: level,
     });
-    await this.notify(o, 'level_up', `lvl:${o.userId}`, `Level ${level} ${tier.emoji}`, `You reached level ${level} on SampConnect.`, 'achievements');
+    await this.notify(
+      o,
+      'level_up',
+      `lvl:${o.userId}`,
+      `Level ${level} ${tier.emoji}`,
+      `You reached level ${level} on SampConnect.`,
+      'achievements',
+    );
     const reached = LEVEL_TIERS.find((t) => t.from === level && t.from > 1);
     if (reached) await this.award(o, `level-${reached.id}`);
   }
@@ -334,7 +344,14 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       color: info.color,
       value: 0,
     });
-    await this.notify(o, 'reward_unlocked', `badge:${badgeId}`, `New badge: ${info.title} ${info.emoji}`, info.description, 'achievements');
+    await this.notify(
+      o,
+      'reward_unlocked',
+      `badge:${badgeId}`,
+      `New badge: ${info.title} ${info.emoji}`,
+      info.description,
+      'achievements',
+    );
     return true;
   }
 
@@ -426,7 +443,12 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const o = await this.ownerOf(tenantId, userId);
     const t = this.db.for(o.tenantId);
     try {
-      await t.streak_marks.insertOne({ userId: o.userId, kind: a.kind, key: a.key, at: new Date() });
+      await t.streak_marks.insertOne({
+        userId: o.userId,
+        kind: a.kind,
+        key: a.key,
+        at: new Date(),
+      });
     } catch (e) {
       if (e instanceof MongoServerError && e.code === 11000) return false; // already counted
       throw e;
@@ -482,7 +504,14 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         color: info.color,
         value: m,
       });
-      await this.notify(o, 'streak_milestone', `streak:${a.kind}`, `${m}-day streak! 🔥`, `You kept your ${info.title.toLowerCase()} for ${m} days in a row.`, 'streaks');
+      await this.notify(
+        o,
+        'streak_milestone',
+        `streak:${a.kind}`,
+        `${m}-day streak! 🔥`,
+        `You kept your ${info.title.toLowerCase()} for ${m} days in a row.`,
+        'streaks',
+      );
       await this.award(o, `streak-${a.kind}-${m}`);
       await this.giveXp(o, milestoneBonus(m), day, true);
     }
@@ -580,10 +609,15 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** A game score was recorded by the Games hub (finished, server-checked). */
-  async trackGame(tenantId: string, row: Pick<GameScoreDoc, 'userId' | 'game' | 'won' | 'draw' | 'daily' | 'sourceId' | 'points' | 'mode'>) {
+  async trackGame(
+    tenantId: string,
+    row: Pick<
+      GameScoreDoc,
+      'userId' | 'game' | 'won' | 'draw' | 'daily' | 'sourceId' | 'points' | 'mode'
+    >,
+  ) {
     const hub = HUB_GAME_BY_ID[row.game as keyof typeof HUB_GAME_BY_ID] as
-      | { category?: string }
-      | undefined;
+      { category?: string } | undefined;
     const key = `game:${row.sourceId}:${row.game}`;
     await this.track(tenantId, row.userId, {
       kind: 'games',
@@ -615,7 +649,10 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
    * A message was sent. 1:1 chats feed friend streaks; community groups feed the community
    * streak (and Community spirit). Cheap: one Redis check per sender, chat and day first.
    */
-  async onMessage(tenantId: string, msg: Pick<MessageDoc, '_id' | 'conversationId' | 'senderId' | 'content' | 'messageType'>) {
+  async onMessage(
+    tenantId: string,
+    msg: Pick<MessageDoc, '_id' | 'conversationId' | 'senderId' | 'content' | 'messageType'>,
+  ) {
     try {
       if (msg.messageType === 'system') return;
       const tz = await this.tzFor(tenantId, msg.senderId);
@@ -727,7 +764,11 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     if (both && lastDay === day && doc.lastDay !== day) {
       for (const m of doc.members) {
         const o = await this.ownerOf(tenantId, m);
-        await this.giveXp(o, XP_RULES.friend, localDayHour(new Date(), (await this.profile(o)).tz).day);
+        await this.giveXp(
+          o,
+          XP_RULES.friend,
+          localDayHour(new Date(), (await this.profile(o)).tz).day,
+        );
         if (milestone) {
           await this.award(o, `friend-${milestone}`);
           await this.celebrate(o, {
@@ -791,13 +832,17 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   async friendsOf(ctx: TenantContext, today?: string, limit = 50): Promise<FriendStreakView[]> {
     const t = this.db.for(ctx.tenantId);
     const rows = await t.friend_streaks
-      .find({ members: ctx.userId, current: { $gt: 0 } }, { sort: { current: -1 }, limit: limit * 2 })
+      .find(
+        { members: ctx.userId, current: { $gt: 0 } },
+        { sort: { current: -1 }, limit: limit * 2 },
+      )
       .toArray();
     const out: FriendStreakView[] = [];
     const others = rows.map((r) => r.members.find((m) => m !== ctx.userId)!).filter(Boolean);
     const people = await this.people(ctx.tenantId, others);
     for (const r of rows) {
-      const day = today && r.tz ? localDayHour(new Date(), r.tz).day : localDayHour(new Date(), r.tz).day;
+      const day =
+        today && r.tz ? localDayHour(new Date(), r.tz).day : localDayHour(new Date(), r.tz).day;
       // Lost (more than a day missed): not shown.
       if (!r.lastDay || dayDiff(r.lastDay, day) > 1) continue;
       const other = r.members.find((m) => m !== ctx.userId)!;
@@ -822,9 +867,13 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     if (await this.network.isNetwork(tenantId)) {
       const net = await this.network.scoped();
       const rows = await net.network_profiles
-        .find({ userId: { $in: [...new Set(ids)] } }, { projection: { userId: 1, displayName: 1, avatarUrl: 1 } })
+        .find(
+          { userId: { $in: [...new Set(ids)] } },
+          { projection: { userId: 1, displayName: 1, avatarUrl: 1 } },
+        )
         .toArray();
-      for (const r of rows) out.set(r.userId, { name: r.displayName, avatarUrl: r.avatarUrl ?? null });
+      for (const r of rows)
+        out.set(r.userId, { name: r.displayName, avatarUrl: r.avatarUrl ?? null });
     }
     const missing = ids.filter((i) => !out.has(i));
     if (missing.length) {
@@ -838,20 +887,27 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       for (const u of rows)
         out.set(u._id, {
           name: u.displayName,
-          avatarUrl: u.avatarKey ? `/v1/avatars/${tenantId}/${u.avatarKey}` : (u.linkedAvatarUrl ?? null),
+          avatarUrl: u.avatarKey
+            ? `/v1/avatars/${tenantId}/${u.avatarKey}`
+            : (u.linkedAvatarUrl ?? null),
         });
     }
     return out;
   }
 
   /** Map of conversationId → friend streak days for chat lists (only live streaks). */
-  async friendFlames(ctx: TenantContext): Promise<Record<string, { days: number; atRisk: boolean }>> {
+  async friendFlames(
+    ctx: TenantContext,
+  ): Promise<Record<string, { days: number; atRisk: boolean }>> {
     const o = await this.ownerOf(ctx.tenantId, ctx.userId);
     const p = await this.profile(o);
     if (!this.prefsOf(p).friendStreaks) return {};
     const list = await this.friendsOf(ctx, undefined, 200);
     return Object.fromEntries(
-      list.map((f) => [f.conversationId, { days: f.current, atRisk: f.status === 'at_risk' || f.status === 'waiting_you' }]),
+      list.map((f) => [
+        f.conversationId,
+        { days: f.current, atRisk: f.status === 'at_risk' || f.status === 'waiting_you' },
+      ]),
     );
   }
 
@@ -888,9 +944,11 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const fs = await this.db
       .for(ctx.tenantId)
       .friend_streaks.findOne({ members: { $all: [ctx.userId, userId] } });
-    const withYou = fs?.lastDay && dayDiff(fs.lastDay, localDayHour(new Date(), fs.tz).day) <= 1 ? fs.current : 0;
+    const withYou =
+      fs?.lastDay && dayDiff(fs.lastDay, localDayHour(new Date(), fs.tz).day) <= 1 ? fs.current : 0;
     if (!p) return { ...hidden, visible: ownerKey(me) === ownerKey(them), withYou };
-    if (!(await this.canSee(ctx, me, them, this.prefsOf(p).visibility))) return { ...hidden, withYou };
+    if (!(await this.canSee(ctx, me, them, this.prefsOf(p).visibility)))
+      return { ...hidden, withYou };
     const prefs = this.prefsOf(p);
     const today = localDayHour(new Date(), p.tz).day;
     const docs = await this.db.for(them.tenantId).streaks.find({ userId: them.userId }).toArray();
@@ -899,7 +957,14 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       .map((d) => {
         const look = lookAt(d, today, this.breakOf(p));
         const info = STREAK_INFO[d.kind];
-        return { kind: d.kind, title: info.title, emoji: info.emoji, color: info.color, current: look.current, longest: d.longest };
+        return {
+          kind: d.kind,
+          title: info.title,
+          emoji: info.emoji,
+          color: info.color,
+          current: look.current,
+          longest: d.longest,
+        };
       })
       .filter((s) => s.longest > 0)
       .sort((a, b) => b.current - a.current || b.longest - a.longest);
@@ -943,7 +1008,10 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     if (aud === 'everyone') return true;
     // Colleagues in the workspace you are looking from count as connections.
     if (!(await this.network.isNetwork(ctx.tenantId))) return true;
-    return !!(await net.network_connections.findOne({ userId: me.userId, otherUserId: them.userId }));
+    return !!(await net.network_connections.findOne({
+      userId: me.userId,
+      otherUserId: them.userId,
+    }));
   }
 
   // ─── changes ─────────────────────────────────────────────────────────────────
@@ -951,10 +1019,14 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   async setPrefs(ctx: TenantContext, body: unknown): Promise<StreakPrefs> {
     const patch = parse(UpdateStreakPrefsSchema, body);
     const o = await this.ownerOf(ctx.tenantId, ctx.userId);
-    const p = await this.updateProfile(o, (cur) => ({ set: { prefs: { ...cur.prefs, ...patch } } }));
+    const p = await this.updateProfile(o, (cur) => ({
+      set: { prefs: { ...cur.prefs, ...patch } },
+    }));
     const prefs = this.prefsOf(p ?? (await this.profile(o)));
     if (!prefs.reminders)
-      await this.db.for(o.tenantId).reward_profiles.updateOne({ userId: o.userId }, { $set: { nextReminderAt: null } });
+      await this.db
+        .for(o.tenantId)
+        .reward_profiles.updateOne({ userId: o.userId }, { $set: { nextReminderAt: null } });
     await this.ping(o);
     return prefs;
   }
@@ -973,7 +1045,10 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       });
     const res = await this.db
       .for(o.tenantId)
-      .streaks.updateOne({ _id: cur._id, v: cur.v }, { $set: { ...stateOf(next), v: cur.v + 1, updatedAt: new Date() } });
+      .streaks.updateOne(
+        { _id: cur._id, v: cur.v },
+        { $set: { ...stateOf(next), v: cur.v + 1, updatedAt: new Date() } },
+      );
     if (res.modifiedCount !== 1) throw new AppError('CONFLICT', 'Try again', { reason: 'busy' });
     const info = STREAK_INFO[kind];
     await this.celebrate(o, {
@@ -984,7 +1059,14 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       color: info.color,
       value: next.current,
     });
-    await this.notify(o, 'streak_recovered', `streak:${kind}`, 'Streak restored 🔥', `Your ${info.title.toLowerCase()} is back at ${next.current} days.`, 'streaks');
+    await this.notify(
+      o,
+      'streak_recovered',
+      `streak:${kind}`,
+      'Streak restored 🔥',
+      `Your ${info.title.toLowerCase()} is back at ${next.current} days.`,
+      'streaks',
+    );
     await this.award(o, 'restored');
     await this.ping(o);
     return viewOf(kind, { ...cur, ...next }, today, this.breakOf(p), false);
@@ -1045,10 +1127,12 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       ? ((body as { ids: unknown[] }).ids.filter((x) => typeof x === 'string') as string[])
       : null;
     const o = await this.ownerOf(ctx.tenantId, ctx.userId);
-    await this.db.for(o.tenantId).reward_profiles.updateOne(
-      { userId: o.userId },
-      ids ? { $pull: { celebrations: { id: { $in: ids } } } } : { $set: { celebrations: [] } },
-    );
+    await this.db
+      .for(o.tenantId)
+      .reward_profiles.updateOne(
+        { userId: o.userId },
+        ids ? { $pull: { celebrations: { id: { $in: ids } } } } : { $set: { celebrations: [] } },
+      );
     await this.ping(o);
     return { ok: true };
   }
@@ -1066,9 +1150,14 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     // Who is in the circle (as owner keys).
     let members: string[] | null = null;
     if (q.circle === 'connections') {
-      const ids = me.tenantId === netId
-        ? (await net.network_connections.find({ userId: me.userId }, { projection: { otherUserId: 1 } }).toArray()).map((c) => c.otherUserId)
-        : [];
+      const ids =
+        me.tenantId === netId
+          ? (
+              await net.network_connections
+                .find({ userId: me.userId }, { projection: { otherUserId: 1 } })
+                .toArray()
+            ).map((c) => c.otherUserId)
+          : [];
       members = [ownerKey(me), ...ids.map((id) => `${netId}:${id}`)];
     } else if (q.circle === 'workspace') {
       if (await this.network.isNetwork(ctx.tenantId)) members = [ownerKey(me)];
@@ -1091,7 +1180,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     } else {
       const flat = await this.redis.zrevrange(key, 0, 199, 'WITHSCORES');
       scored = [];
-      for (let i = 0; i < flat.length; i += 2) scored.push({ k: flat[i]!, score: Number(flat[i + 1]) });
+      for (let i = 0; i < flat.length; i += 2)
+        scored.push({ k: flat[i]!, score: Number(flat[i + 1]) });
     }
     // Respect each person's leaderboard setting.
     const byTenant = new Map<string, string[]>();
@@ -1104,13 +1194,20 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     for (const [tid, ids] of byTenant) {
       const rows = await this.db
         .for(tid)
-        .reward_profiles.find({ userId: { $in: ids } }, { projection: { userId: 1, prefs: 1, level: 1 } })
+        .reward_profiles.find(
+          { userId: { $in: ids } },
+          { projection: { userId: 1, prefs: 1, level: 1 } },
+        )
         .toArray();
       for (const r of rows) {
         const lb = this.prefsOf(r).leaderboard;
         const k = `${tid}:${r.userId}`;
         levels.set(k, r.level);
-        if (k === ownerKey(me) || lb === 'everyone' || (lb === 'connections' && q.circle !== 'everyone'))
+        if (
+          k === ownerKey(me) ||
+          lb === 'everyone' ||
+          (lb === 'connections' && q.circle !== 'everyone')
+        )
           allowed.add(k);
       }
     }
@@ -1342,7 +1439,15 @@ const OPEN: Record<StreakKind, DailyMission['open']> = {
 /** Three missions for today: what keeps a live streak first, then the rest. */
 function missionsFor(streaks: StreakView[], friends: FriendStreakView[]): DailyMission[] {
   const rank = (s: StreakView) =>
-    s.off ? 99 : s.status === 'at_risk' || s.status === 'frozen' ? 0 : s.status === 'done' ? 3 : s.current > 0 ? 1 : 2;
+    s.off
+      ? 99
+      : s.status === 'at_risk' || s.status === 'frozen'
+        ? 0
+        : s.status === 'done'
+          ? 3
+          : s.current > 0
+            ? 1
+            : 2;
   const list: DailyMission[] = [...streaks]
     .filter((s) => !s.off)
     .sort((a, b) => rank(a) - rank(b) || b.current - a.current)

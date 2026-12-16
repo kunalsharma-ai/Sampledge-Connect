@@ -36,6 +36,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
     expect(entries('social')).toEqual([
       'home',
       'feed',
+      'streaks',
       'publishing',
       'team-status',
       'celebrations',

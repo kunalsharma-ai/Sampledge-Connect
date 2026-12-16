@@ -42,6 +42,7 @@ import {
   type LucideIcon,
   Gamepad2,
   Send,
+  Flame,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -76,6 +77,7 @@ export type ModuleId =
   | 'people'
   | 'communities'
   | 'games'
+  | 'streaks'
   | 'publishing'
   | 'celebrations'
   | 'help'
@@ -331,6 +333,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   // Games hub (docs/games-hub.md): on the Social side of the menu.
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
+  // Streaks, XP and rewards (docs/streaks.md): on the Social side.
+  { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
   { id: 'insights', label: 'Insights', tabLabel: 'Your insights', icon: TrendingUp, built: true },
   // Tabs of the entries above.
   {
@@ -400,6 +404,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
+  { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
   {
     id: 'content',
@@ -479,6 +484,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'profile',
       'scan-profile',
       'games',
+      'streaks',
       'publishing',
     ].includes(id)
   )
@@ -510,6 +516,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'home',
   'network-home',
   'feed',
+  // Streaks, XP and rewards (docs/streaks.md).
+  'streaks',
   // Social publishing (docs/social-publishing.md).
   'publishing',
   'team-status',

@@ -34,7 +34,12 @@ beforeAll(async () => {
   const t = await registerTenant(h);
   owner = t.session;
   ravi = await inviteAndLogin(h, owner, t.slug, 'Ravi Kumar');
-  dm = (await call<Conversation>(owner, 'POST', '/v1/conversations', { kind: 'dm', memberIds: [ravi.user.userId] })).body;
+  dm = (
+    await call<Conversation>(owner, 'POST', '/v1/conversations', {
+      kind: 'dm',
+      memberIds: [ravi.user.userId],
+    })
+  ).body;
 });
 afterAll(() => h.close());
 
@@ -74,7 +79,8 @@ describe('streaks', () => {
     await send(ravi, 'and again');
     await settle();
     expect((await me(ravi)).friends[0]!.current).toBe(1);
-    const flames = (await call<Record<string, { days: number }>>(ravi, 'GET', '/v1/streaks/flames')).body;
+    const flames = (await call<Record<string, { days: number }>>(ravi, 'GET', '/v1/streaks/flames'))
+      .body;
     expect(flames[dm.conversationId]?.days).toBe(1);
     expect((await me(owner)).xp.total).toBeGreaterThan(0);
   });
@@ -108,18 +114,27 @@ describe('streaks', () => {
     expect(o.winRun).toBe(1);
     expect((await me(b)).winRun).toBe(0);
     const board = (
-      await call<StreakLeaderboard>(a, 'GET', '/v1/streaks/leaderboard?board=games&period=week&circle=workspace')
+      await call<StreakLeaderboard>(
+        a,
+        'GET',
+        '/v1/streaks/leaderboard?board=games&period=week&circle=workspace',
+      )
     ).body;
     expect(board.rows.map((x) => x.userId)).toContain(a.user.userId);
     expect(board.rows.find((x) => x.me)?.score).toBeGreaterThan(0);
     const xp = (
-      await call<StreakLeaderboard>(a, 'GET', '/v1/streaks/leaderboard?board=xp&period=day&circle=workspace')
+      await call<StreakLeaderboard>(
+        a,
+        'GET',
+        '/v1/streaks/leaderboard?board=xp&period=day&circle=workspace',
+      )
     ).body;
     expect(xp.rows.length).toBe(2);
   });
 
   it('settings persist; privacy hides streaks from others; colleagues see them by default', async () => {
-    const seen = (await call<PublicStreaks>(ravi, 'GET', `/v1/streaks/users/${owner.user.userId}`)).body;
+    const seen = (await call<PublicStreaks>(ravi, 'GET', `/v1/streaks/users/${owner.user.userId}`))
+      .body;
     expect(seen.visible).toBe(true);
     expect(seen.streaks.find((s) => s.kind === 'games')?.longest).toBe(1);
     expect(seen.withYou).toBe(1);
@@ -130,9 +145,13 @@ describe('streaks', () => {
     });
     expect(put.body).toMatchObject({ visibility: 'only_me', reminderHour: 21, off: ['community'] });
     expect((await me(owner)).prefs.reminderHour).toBe(21);
-    const hidden = (await call<PublicStreaks>(ravi, 'GET', `/v1/streaks/users/${owner.user.userId}`)).body;
+    const hidden = (
+      await call<PublicStreaks>(ravi, 'GET', `/v1/streaks/users/${owner.user.userId}`)
+    ).body;
     expect(hidden).toMatchObject({ visible: false, streaks: [], badges: [] });
-    expect((await call(owner, 'PUT', '/v1/streaks/prefs', { visibility: 'nobody' })).status).toBe(400);
+    expect((await call(owner, 'PUT', '/v1/streaks/prefs', { visibility: 'nobody' })).status).toBe(
+      400,
+    );
   });
 
   it('break mode pauses streaks and has a cooldown; restore follows the rules', async () => {
@@ -153,7 +172,10 @@ describe('streaks', () => {
     const db = (await MongoClient.connect(h.mongoUrl)).db(h.dbName);
     await db
       .collection('reward_profiles')
-      .updateOne({ userId: owner.user.userId }, { $set: { nextReminderAt: new Date(Date.now() - 1000) } });
+      .updateOne(
+        { userId: owner.user.userId },
+        { $set: { nextReminderAt: new Date(Date.now() - 1000) } },
+      );
     expect((await svc.sweep()).sent).toBe(0);
     // A 5-day games streak last kept yesterday is at risk today: one reminder, once.
     const today = (await me(owner)).today;
@@ -165,7 +187,10 @@ describe('streaks', () => {
       );
     await db
       .collection('reward_profiles')
-      .updateOne({ userId: owner.user.userId }, { $set: { nextReminderAt: new Date(Date.now() - 1000) } });
+      .updateOne(
+        { userId: owner.user.userId },
+        { $set: { nextReminderAt: new Date(Date.now() - 1000) } },
+      );
     expect((await svc.sweep()).sent).toBe(1);
     expect((await svc.sweep()).sent).toBe(0);
     const notes = (await call<NotificationPage>(owner, 'GET', '/v1/notifications')).body.items;

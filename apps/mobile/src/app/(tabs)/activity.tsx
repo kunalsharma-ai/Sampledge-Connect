@@ -119,6 +119,13 @@ const VERB: Record<LocalNotification['kind'], string> = {
   social_published: '· your post is live everywhere',
   social_failed: '· some of your posts didn’t publish',
   social_action: '· finish your post in the app',
+  // Streaks and rewards (docs/streaks.md)
+  streak_reminder: '· your streak is waiting for you',
+  streak_at_risk: '· a friend streak ends tonight',
+  streak_milestone: '· you reached a streak milestone',
+  streak_recovered: '· your streak is restored',
+  reward_unlocked: '· you unlocked a new badge',
+  level_up: '· you reached a new level',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
@@ -135,6 +142,12 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   social_published: 'megaphone',
   social_failed: 'alert-circle',
   social_action: 'hand-left',
+  streak_reminder: 'flame',
+  streak_at_risk: 'hourglass',
+  streak_milestone: 'flame',
+  streak_recovered: 'flame',
+  reward_unlocked: 'ribbon',
+  level_up: 'trophy',
   request: 'person-add',
   connected: 'people',
   follow: 'heart',
