@@ -1893,6 +1893,8 @@ export interface CrmContactDoc extends TenantOwned {
   website: string | null;
   city: string | null;
   country: string | null;
+  /** IANA zone for local-time broadcasts (missing on contacts made before Broadcasts). */
+  timezone?: string | null;
   source: string;
   sourceDetail: string | null;
   lifecycle: string;
@@ -1949,6 +1951,123 @@ export interface CrmActivityDoc extends TenantOwned {
   at: Date;
 }
 
+// ─── Business → Broadcasts (docs/broadcasts.md) ─────────────────────────────
+
+export interface MarketingAudienceDoc extends TenantOwned {
+  name: string;
+  description: string | null;
+  kind: 'list' | 'segment';
+  rules: import('@sampledge/contracts').AudienceRules;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MarketingAudienceMemberDoc extends TenantOwned {
+  audienceId: string;
+  contactId: string;
+  addedAt: Date;
+}
+
+export interface MarketingTemplateDoc extends TenantOwned {
+  name: string;
+  channel: 'whatsapp' | 'email' | 'sms';
+  language: string;
+  category: 'marketing' | 'utility';
+  subject: string;
+  body: string;
+  footer: string;
+  imageUrl: string;
+  buttons: { kind: 'url' | 'quick_reply' | 'phone'; label: string; value: string }[];
+  whatsapp: {
+    status: import('@sampledge/contracts').WaTemplateStatus;
+    metaName: string;
+    metaId: string | null;
+    /** Variable order behind {{1}}, {{2}}… at Meta. */
+    order: string[];
+    reason: string | null;
+    checkedAt: Date | null;
+  } | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface BroadcastDoc extends TenantOwned {
+  name: string;
+  audienceIds: string[];
+  excludeAudienceIds: string[];
+  content: { channel: 'whatsapp' | 'email' | 'sms'; templateId: string }[];
+  schedule: import('@sampledge/contracts').BroadcastSchedule;
+  fallback: string;
+  utmCampaign: string;
+  status: import('@sampledge/contracts').BroadcastStatus;
+  run: number;
+  nextRunAt: Date | null;
+  /** The run's recipients are written (crash-safe: a stale lease is picked up again). */
+  materialized: boolean;
+  leaseUntil: Date | null;
+  /** Templates as they were when the run started, so edits never change a send in flight. */
+  snapshot: Partial<Record<'whatsapp' | 'email' | 'sms', MarketingTemplateDoc>>;
+  stats: import('@sampledge/contracts').BroadcastStats;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  createdBy: string;
+  approvedBy: string | null;
+  approvedAt: Date | null;
+  rejectedNote: string | null;
+  /** Why a run could not start (a channel was disconnected...): paused until fixed. */
+  problem?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MarketingSendDoc extends TenantOwned {
+  broadcastId: string;
+  run: number;
+  contactId: string;
+  contactName: string;
+  channel: 'whatsapp' | 'email' | 'sms';
+  to: string;
+  status: import('@sampledge/contracts').SendStatus;
+  skipReason: import('@sampledge/contracts').SkipReason | null;
+  error: string | null;
+  attempts: number;
+  dueAt: Date;
+  leaseUntil: Date | null;
+  providerMessageId: string | null;
+  /** Links in the message, in order: tracked links point here by index. */
+  links: string[];
+  clicks: number;
+  sentAt: Date | null;
+  deliveredAt: Date | null;
+  readAt: Date | null;
+  clickedAt: Date | null;
+  repliedAt: Date | null;
+  unsubscribedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MarketingSuppressionDoc extends TenantOwned {
+  channel: 'whatsapp' | 'email' | 'sms';
+  /** Lowercase email or E.164 phone. */
+  address: string;
+  reason: import('@sampledge/contracts').SuppressionReason;
+  note: string | null;
+  contactId: string | null;
+  by: string | null;
+  at: Date;
+}
+
+export interface MarketingSettingsDoc extends TenantOwned {
+  settings: import('@sampledge/contracts').MarketingSettings;
+  /** Random key in the WhatsApp webhook address (finds the workspace without exposing its id). */
+  webhookKey: string;
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
 export interface TenantCollections {
   storage_policies: StoragePolicyDoc;
   storage_allocations: StorageAllocationDoc;
@@ -1994,6 +2113,13 @@ export interface TenantCollections {
   crm_stages: CrmStageDoc;
   crm_deals: CrmDealDoc;
   crm_activities: CrmActivityDoc;
+  marketing_audiences: MarketingAudienceDoc;
+  marketing_audience_members: MarketingAudienceMemberDoc;
+  marketing_templates: MarketingTemplateDoc;
+  broadcasts: BroadcastDoc;
+  marketing_sends: MarketingSendDoc;
+  marketing_suppressions: MarketingSuppressionDoc;
+  marketing_settings: MarketingSettingsDoc;
   avatar_studios: AvatarStudioDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;
