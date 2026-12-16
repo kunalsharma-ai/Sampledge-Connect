@@ -161,6 +161,7 @@ for (const theme of THEMES) {
         'people',
         'publishing',
         'settings',
+        'settings-notifications',
         'admin',
         'integrations',
         'billing',

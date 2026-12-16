@@ -91,17 +91,17 @@ export function Scope({ kind }: { kind: 'app' | 'push' | 'device' }) {
   const m = {
     app: {
       label: 'In the app',
-      cls: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+      cls: 'bg-emerald-500/12 text-text',
       Icon: Sparkles,
     },
     push: {
       label: 'Outside the app',
-      cls: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
+      cls: 'bg-sky-500/12 text-text',
       Icon: Smartphone,
     },
     device: {
       label: 'Needs device permission',
-      cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+      cls: 'bg-amber-500/15 text-text',
       Icon: Laptop,
     },
   }[kind];

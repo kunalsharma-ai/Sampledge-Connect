@@ -368,8 +368,9 @@ export function NotificationPopup({
                 <span className="truncate text-[14px] font-semibold">{data.title}</span>
                 {data.count && data.count > 1 ? (
                   <span
-                    className="shrink-0 rounded-full px-1.5 text-[11px] font-semibold text-white"
-                    style={{ background: from }}
+                    // Dark pill with a ring in the kind colour: white text stays readable on any colour.
+                    className="shrink-0 rounded-full bg-black/70 px-1.5 text-[11px] font-semibold text-white"
+                    style={{ boxShadow: `inset 0 0 0 1.5px ${from}` }}
                     data-testid="banner-count"
                   >
                     {data.count} new
@@ -424,7 +425,7 @@ export function NotificationPopup({
           type="button"
           aria-label="Dismiss"
           onClick={onClose}
-          className="absolute right-2 top-2 rounded-full p-1 opacity-60 hover:opacity-100"
+          className="absolute right-2 top-2 rounded-full p-1.5 opacity-60 hover:opacity-100"
         >
           <X className="size-3.5" />
         </button>
