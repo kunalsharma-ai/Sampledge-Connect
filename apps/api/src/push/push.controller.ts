@@ -1,5 +1,16 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { Body, Controller, Delete, Get, HttpCode, Inject, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request } from 'express';
 import { z } from 'zod';
 import {
   PushRenewRequestSchema,
@@ -12,6 +23,7 @@ import { AppError, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { RateLimitService } from '../redis/redis.module.js';
 import { PushProviders } from './push-provider.js';
 
 /**
@@ -167,6 +179,7 @@ export class PushRenewController {
   private readonly tickets: PushRenewTickets;
   constructor(
     private readonly db: TenantDb,
+    private readonly rateLimit: RateLimitService,
     @Inject(APP_CONFIG) cfg: AppConfig,
   ) {
     this.tickets = new PushRenewTickets(cfg);
@@ -174,7 +187,8 @@ export class PushRenewController {
 
   @Post('renew')
   @HttpCode(200)
-  async renew(@Body() body: unknown): Promise<{ renewed: number }> {
+  async renew(@Body() body: unknown, @Req() http: Request): Promise<{ renewed: number }> {
+    await this.rateLimit.consume('guest_link', `push-renew:${http.ip ?? 'unknown'}`);
     const req = parse(PushRenewRequestSchema, body);
     const token = JSON.stringify(req.subscription);
     let renewed = 0;

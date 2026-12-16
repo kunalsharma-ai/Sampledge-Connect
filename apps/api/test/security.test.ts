@@ -77,6 +77,7 @@ const PUBLIC = new Set([
   'GET /v1/scan/public/:code/vcard', // the same card as a contact file (rate limited)
   'GET /v1/link-preview/images/:id', // a link preview's picture, re-served same-origin (unguessable HMAC id, no user data)
   'GET /v1/book/:slug', // public booking page (rate limited)
+  'POST /v1/push/renew', // service worker renews browser push: signed ticket + old endpoint must match (rate limited)
   'GET /v1/book/:slug/slots',
   'POST /v1/book/:slug',
   'POST /v1/book/:slug/files', // documents for the booking form (rate limited, 10 MB, type list)

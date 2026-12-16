@@ -138,6 +138,8 @@ import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
+import { SocialSphereController } from './social-sphere/social-sphere.controller.js';
+import { SocialSphereService } from './social-sphere/social-sphere.service.js';
 import { StreaksController } from './streaks/streaks.controller.js';
 import { StreaksService } from './streaks/streaks.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
@@ -246,6 +248,7 @@ import { NetworkService } from './network/network.service.js';
 import { InsightsService } from './insights/insights.service.js';
 import { InsightsController } from './insights/insights.controller.js';
 import { HomeSummaryController, HomeSummaryService } from './insights/home.controller.js';
+import { MySpaceController, MySpaceService } from './insights/myspace.controller.js';
 import { PostsService } from './posts/posts.service.js';
 import { PostsController } from './posts/posts.controller.js';
 import { ContentPolicyController } from './posts/content-policy.controller.js';
@@ -332,6 +335,7 @@ export class AppModule {
         GamesHubController,
         StreaksController,
         AvatarStudioController,
+        SocialSphereController,
         SocialPublishingController,
         SocialPublishingCallbackController,
         CelebrationsController,
@@ -368,6 +372,7 @@ export class AppModule {
         NetworkModerationController,
         InsightsController,
         HomeSummaryController,
+        MySpaceController,
         PostsController,
         ContentPolicyController,
         MinutesController,
@@ -444,6 +449,7 @@ export class AppModule {
         GamesHubService,
         StreaksService,
         AvatarStudioService,
+        SocialSphereService,
         SocialPublishingService,
         GreetingsService,
         CelebrationsService,
@@ -504,6 +510,7 @@ export class AppModule {
         ContactsService,
         InsightsService,
         HomeSummaryService,
+        MySpaceService,
         PostsService,
         ContentPolicyService,
         StatusService,

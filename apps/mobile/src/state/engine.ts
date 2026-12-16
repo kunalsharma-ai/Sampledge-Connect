@@ -110,6 +110,12 @@ import {
   type UploadTicket,
   type ProfileMode,
   type SkillEndorsement,
+  type SocialSphere,
+  type SocialActivityKind,
+  type SocialActivityPage,
+  type UpdateSocialSphere,
+  type Highlight,
+  type HighlightInput,
   type ProfilePeopleKind,
   type ProfilePeopleList,
   type RichProfile,
@@ -1707,6 +1713,59 @@ export class ConnectEngine {
     });
     await this.api.identityPutFile(t.uploadUrl, f.uri, f.mimeType);
     await this.api.identity('POST', `/v1/uploads/${t.uploadId}/complete`);
+    return t.uploadId;
+  }
+
+  /** SocialSphere (docs/identity.md → SocialSphere); `preview` = you as a visitor sees you. */
+  async socialSphere(userId: string | 'me', preview = false): Promise<SocialSphere> {
+    return this.api.identity<SocialSphere>(
+      'GET',
+      `/v1/profiles/${userId}/social${preview ? '?preview=1' : ''}`,
+    );
+  }
+
+  async socialActivity(
+    userId: string | 'me',
+    q: { kind?: SocialActivityKind | null; before?: string | null; preview?: boolean },
+  ): Promise<SocialActivityPage> {
+    const sp = new URLSearchParams();
+    if (q.kind) sp.set('kind', q.kind);
+    if (q.before) sp.set('before', q.before);
+    if (q.preview) sp.set('preview', '1');
+    const qs = sp.toString();
+    return this.api.identity<SocialActivityPage>(
+      'GET',
+      `/v1/profiles/${userId}/social/activity${qs ? `?${qs}` : ''}`,
+    );
+  }
+
+  async updateSocialSphere(body: UpdateSocialSphere): Promise<SocialSphere> {
+    return this.api.identity<SocialSphere>('PATCH', '/v1/me/social', body);
+  }
+
+  async saveHighlight(id: string | null, body: HighlightInput): Promise<Highlight> {
+    return id
+      ? this.api.identity<Highlight>('PATCH', `/v1/me/social/highlights/${id}`, body)
+      : this.api.identity<Highlight>('POST', '/v1/me/social/highlights', body);
+  }
+
+  async deleteHighlight(id: string): Promise<void> {
+    await this.api.identity('DELETE', `/v1/me/social/highlights/${id}`);
+  }
+
+  async orderHighlights(ids: string[]): Promise<SocialSphere> {
+    return this.api.identity<SocialSphere>('PUT', '/v1/me/social/highlights/order', { ids });
+  }
+
+  /** A highlight photo or video, uploaded like a post file; answers its attachment id. */
+  async uploadHighlightFile(f: { uri: string; mimeType: string; size: number }): Promise<string> {
+    const t = await this.api.identity<UploadTicket>('POST', '/v1/network/posts/uploads', {
+      fileName: f.mimeType.startsWith('video/') ? 'video.mp4' : 'photo.jpg',
+      mimeType: f.mimeType,
+      sizeBytes: f.size,
+    });
+    await this.api.identityPutFile(t.uploadUrl, f.uri, f.mimeType);
+    await this.api.identity('POST', `/v1/network/posts/uploads/${t.uploadId}/complete`);
     return t.uploadId;
   }
 

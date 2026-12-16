@@ -57,7 +57,7 @@ import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profil
 import { ChatPersonAvatar } from './chat-person-avatar';
 import { ChatSearchBar } from './chat-search';
 import { ScanProfileScreen } from '../scan-profile/scan-profile-screen';
-import { NetworkHome } from '../network/home';
+import { MySpaceScreen, type MySpaceProps } from '../myspace/myspace-screen';
 import { openStatus } from '../network/status';
 import { CelebrationsScreen } from '../celebrations/celebrations-screen';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
@@ -212,8 +212,7 @@ import { ProjectsScreen } from './projects-screen';
 import { TasksScreen } from './tasks-screen';
 import { openWorkItem } from '@/lib/work';
 import { SearchScreen } from './search-screen';
-import { HomeScreen } from './home-screen';
-import type { PeopleListKind, QuickTarget } from '../home/social-overview';
+import type { PeopleListKind } from '../home/social-overview';
 import { TeamStatusScreen } from '../team-status/team-status-screen';
 import { OnlineAlerts } from '../team-status/online-alerts';
 import { FilesScreen } from './files-screen';
@@ -735,6 +734,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule('call-records');
   };
   const clearGameRoom = React.useCallback(() => setGameRoomId(null), []);
+  // MySpace's shortcuts into a game (or today's daily challenge) and a trending hashtag.
+  const [gameOpen, setGameOpen] = React.useState<{ gameId: string | null; daily: boolean } | null>(
+    null,
+  );
+  const clearGameOpen = React.useCallback(() => setGameOpen(null), []);
+  const [feedTag, setFeedTag] = React.useState<string | null>(null);
+  const clearFeedTag = React.useCallback(() => setFeedTag(null), []);
   const [socialPostId, setSocialPostId] = React.useState<string | null>(null);
   const clearSocialPost = React.useCallback(() => setSocialPostId(null), []);
   const openBirthday = (userId: string) => {
@@ -1209,7 +1215,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
       });
     }
   };
-  const selectModule = (m: ModuleId) => {
+  const selectModule = (to: ModuleId) => {
+    // MySpace belongs to the network identity whenever there is one (docs/home.md → MySpace).
+    const m: ModuleId = to === 'home' && (network || view.dual) ? 'network-home' : to;
     if (m === 'network') return void openNetwork();
     // One menu for both accounts: an entry that belongs to the other one opens there.
     const owner = accountOf(m);
@@ -1223,6 +1231,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
   const selectModuleRef = React.useRef(selectModule);
   selectModuleRef.current = selectModule;
+  // MySpace opens in the network account when both are loaded (old ?s=home links, a remembered
+  // Connect side, Back): the work account hands it over instead of showing a second copy.
+  React.useEffect(() => {
+    if (module === 'home' && view.dual && view.visible) selectModuleRef.current('network-home');
+  }, [module, view.dual, view.visible]);
   // Work | Social: a link, notification, Back or a shortcut that opens a section of the other
   // side switches the menu to it, so the open screen is always in the menu you see.
   React.useEffect(() => {
@@ -1275,10 +1288,42 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setPeopleTab(tab);
     setModule('people');
   };
-  const navigateFromHome = (to: QuickTarget) => {
-    if (to === 'connections' || to === 'followers' || to === 'following') return openPeopleList(to);
-    if (to === 'network') return network ? setModule('communities') : void openNetwork();
-    selectModule(to);
+
+  // MySpace, the Connect side's social dashboard (docs/home.md → MySpace).
+  const mySpaceProps: Omit<MySpaceProps, 'network'> = {
+    me,
+    conversations: conversations ?? [],
+    unread,
+    directory,
+    notifications,
+    onOpenModule: selectModule,
+    onOpenList: openPeopleList,
+    onMessage: (id) => void messagePerson(id),
+    onOpenConversation: openConversation,
+    onNewConversation: () => setDialog('new'),
+    onOpenBirthday: openBirthday,
+    onOpenNotification: (n) => {
+      if (!n.readAt) void notifications.markRead({ notificationIds: [n.notificationId] });
+      if (n.callRecordId) return openCallRecord(n.callRecordId);
+      if (!n.conversationId) return openNetworkNotification(n);
+      setModule('messages');
+      setActiveId(n.conversationId);
+      if (n.messageId) setTimeout(() => setHighlightId(n.messageId), 300);
+    },
+    onOpenGame: (gameId, daily = false) => {
+      setGameOpen(gameId || daily ? { gameId, daily } : null);
+      selectModule('games');
+    },
+    onOpenPost: (postId) => {
+      setOpenPostId(postId);
+      selectModule('feed');
+    },
+    onOpenTag: (tag) => {
+      setFeedTag(tag);
+      selectModule('feed');
+    },
+    onSearch: () => setPalette(true),
+    onJoinNetwork: network ? undefined : () => void openNetwork(),
   };
 
   const mod = navModules.find((m) => m.id === module) ?? MODULES.find((m) => m.id === module)!;
@@ -1456,7 +1501,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     section={
                       sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ??
                       mod?.label ??
-                      'Home'
+                      'MySpace'
                     }
                     onSearch={() => setPalette(true)}
                     notifications={notifications}
@@ -1517,25 +1562,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         />
                       </main>
                     ) : module === 'network-home' && network ? (
-                      <NetworkHome
-                        onGo={setModule}
-                        onMessage={(id) => void messagePerson(id)}
-                        unreadTotal={unreadTotal}
-                        notifications={notifications}
-                        onOpenNotification={(n) => {
-                          if (!n.readAt)
-                            void notifications.markRead({ notificationIds: [n.notificationId] });
-                          if (n.callRecordId) return openCallRecord(n.callRecordId);
-                          if (n.conversationId) {
-                            setModule('messages');
-                            setActiveId(n.conversationId);
-                          } else openNetworkNotification(n);
-                        }}
-                        onOpenMessages={() => setModule('messages')}
-                        onOpenBirthday={openBirthday}
-                        onOpenList={openPeopleList}
-                        onNavigate={navigateFromHome}
-                      />
+                      <MySpaceScreen {...mySpaceProps} network />
                     ) : module === 'people' && network ? (
                       <PeopleScreen
                         key={peopleTab}
@@ -1590,6 +1617,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       <GamesHubScreen
                         openRoomId={gameRoomId}
                         onRoomOpened={clearGameRoom}
+                        openGame={gameOpen}
+                        onGameOpened={clearGameOpen}
                         isOwner={isOwner}
                       />
                     ) : module === 'communities' && network ? (
@@ -1600,6 +1629,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           <FeedScreen
                             openPostId={openPostId}
                             onPostOpened={() => setOpenPostId(null)}
+                            openTag={feedTag}
+                            onTagOpened={clearFeedTag}
                           />
                         ) : (
                           <ContentScreen
@@ -1636,39 +1667,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         </NetworkProvider>
                       )
                     ) : module === 'home' ? (
-                      // Network provider: the social overview reads the linked network profile.
+                      // A work account: MySpace reads the linked network profile when there is
+                      // one (in the two-account app it opens in the network account instead).
                       <NetworkProvider>
-                        <HomeScreen
-                          me={me}
-                          myName={session!.user.displayName}
-                          tenantName={session!.tenant.name}
-                          role={session!.user.role}
-                          directory={directory}
-                          conversations={conversations ?? []}
-                          unread={unread}
-                          notifications={notifications}
-                          onOpenConversation={openConversation}
-                          onOpenNotification={(n) => {
-                            if (!n.readAt)
-                              void notifications.markRead({ notificationIds: [n.notificationId] });
-                            if (n.callRecordId) return openCallRecord(n.callRecordId);
-                            if (!n.conversationId) return openNetworkNotification(n);
-                            setModule('messages');
-                            setActiveId(n.conversationId);
-                            setTimeout(() => setHighlightId(n.messageId), 300);
-                          }}
-                          onOpenMeeting={(m) => {
-                            setFocusMeeting(m);
-                            setModule('meetings');
-                          }}
-                          onOpenModule={(m) => setModule(m)}
-                          onOpenBirthday={openBirthday}
-                          onNewConversation={() => setDialog('new')}
-                          onNewMeeting={() => setScheduleIn('')}
-                          onNewTask={() => setWorkDialog({ kind: 'task', source: null })}
-                          onOpenList={openPeopleList}
-                          onNavigate={navigateFromHome}
-                        />
+                        <MySpaceScreen {...mySpaceProps} network={false} />
                       </NetworkProvider>
                     ) : module === 'meetings' ? (
                       <CalendarScreen

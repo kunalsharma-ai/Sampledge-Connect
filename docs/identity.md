@@ -73,6 +73,50 @@ usual `PUT /v1/uploads/:id/content` and `POST /v1/uploads/:id/complete`. Saving 
 every new file is your own finished upload; files you remove are erased (storage quota is freed).
 Viewers get signed links in `media`.
 
+## SocialSphere
+
+SocialSphere is the social side only. It never shows a job title, company, headline, education,
+skills or professional stats: those live in CareerSpace. The social header shows the photo,
+cover, name, @handle, bio, mood, birthday, followers, following, friends and mutual friends (your
+own profile shows live stories instead of mutual), and only the social handles.
+
+Tabs: Overview, Posts, Highlights, My activity, Friends, Streaks & badges, Social handles and
+(your own) Scan Profile.
+
+- **Friends** are connections plus people who follow each other. Visitors also see mutual friends.
+- **Highlights** are saved moments (travel, occasions, friends, family, ...): a title, emoji, ring
+  colour, cover, 1 to 30 photos or videos with captions, and their own audience. Create, edit,
+  reorder and delete; files are uploaded like post files and erased with the highlight unless a
+  post still uses them. At most 50.
+- **My activity** lists posts, photos, videos, stories (yours only), comments, reactions, reposts,
+  poll votes, community joins and games, newest first, filtered by type and date. Visitors only
+  see activity on public posts.
+- **Interests & hobbies** (interests, hobbies, topics), **Communities** (public ones for visitors),
+  **Social achievements** (from real counts: posts, friends, communities, games; never
+  professional), **Streaks** (from the streaks engine, with its own privacy), and **Social
+  insights** (your own, counted from what you did).
+- **Who sees what**: each part has Everyone / Friends & connections / Only me. Activity and
+  social stats start as Only me. Colleagues count as connections.
+- **Preview as visitor** (your own SocialSphere) reloads it as someone with no tie to you, with
+  handles limited to Everyone.
+
+Data lives with your Network identity (`social_spheres`, `social_highlights`, migration
+106-social-sphere). Writes need a Network profile.
+
+## External accounts
+
+Professional and social accounts are kept apart. CareerSpace shows **Professional Networks &
+External Profiles** (LinkedIn, GitHub, Behance, Dribbble, Medium, ResearchGate, ORCID, portfolio,
+company site); SocialSphere shows **Social Media & Social Handles** (Instagram, Snapchat, WhatsApp,
+Facebook, TikTok, YouTube, Threads, Pinterest, Reddit, Discord, Telegram, Twitch, BeReal, Tumblr).
+X, a website and a custom link ask which side they belong to and can be moved; the same platform
+can be on both sides as separate accounts. Nothing is copied between sides.
+
+Each account has a handle or https link, an optional note, a custom name (custom links) and its
+own audience (Everyone / Friends / Only me). The server only sends a handle to people its audience
+allows, and the public Scan Profile card only shows Everyone handles. Links are manual (no
+sign-in with the platform, no verification claim) and open with `noopener noreferrer nofollow`.
+
 ## API
 
 | Call                                        | What it does                                                                                                         |
@@ -83,12 +127,17 @@ Viewers get signed links in `media`.
 | `PUT /v1/me/endorsements/:userId`           | Endorse one of their skills                                                                                          |
 | `DELETE /v1/me/endorsements/:userId/:skill` | Take an endorsement back                                                                                             |
 | `POST /v1/ai/profile-writer`                | Polish a summary or headline (`{text: null}` without a model)                                                        |
+| `GET /v1/profiles/:id/social`               | SocialSphere summary (`?preview=1`: your own, as a visitor)                                                          |
+| `GET /v1/profiles/:id/social/activity`      | Activity page (`kind`, `since`, `before`, `limit`, `preview`)                                                        |
+| `PATCH /v1/me/social`                       | Section audiences, interests, hobbies, topics                                                                        |
+| `POST /v1/me/social/highlights`             | New highlight; `PATCH`/`DELETE .../:id` edit or delete, `PUT .../order` reorder                                      |
 
 `GET /v1/profiles/:id` and `GET /v1/me/profile/full` add `identity`, `endorsements` and `media`.
 
 ## Stages
 
-1. Modes, CareerSpace, portfolio, awards, endorsements, writer (this). 2. SocialSphere. 3.
+1. Modes, CareerSpace, portfolio, awards, endorsements, writer. 2. SocialSphere and external
+   accounts per side (done). 3.
    Recommendations, post labels, privacy dashboard, preview as visitor. 4. Insights per side,
    share cards and QR, cross-posting with approval. 5. Profile Complete tick and Identity Verified
    badge. Plan: https://claude.ai/artifact/4ADazVq7dDr1p4zmKFcaiC
