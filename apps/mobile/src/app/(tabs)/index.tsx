@@ -1,7 +1,6 @@
-import { TeamPulseCard } from '../../components/team/TeamPulseCard';
 import { Ionicons } from '@expo/vector-icons';
-import type { ConnectionRequest, MyNetworkProfile } from '@sampledge/contracts';
-import { SECTION_COLORS, type SectionId } from '@sampledge/design-tokens';
+import type { MyNetworkProfile } from '@sampledge/contracts';
+import { SECTION_COLORS } from '@sampledge/design-tokens';
 import { router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -13,28 +12,35 @@ import { PostCard } from '../../components/posts/PostCard';
 import { POSTS } from '../../lib/posts';
 import { usePostFeed } from '../../state/usePosts';
 import type { FeedItem as PostFeedItem } from '@sampledge/contracts';
-import { BirthdaysTodayCard, BirthdayTakeover } from '../../components/Celebrations';
 import { Text } from '../../components/Text';
 import { isUnjoinedChannel } from '../../lib/access';
 import { createActionsFor, openCreateSheet } from '../../lib/createActions';
-import { withPendingRequests } from '../../lib/network';
 import { useApp, useWorkspace } from '../../state/AppProvider';
-import { useConversations, useMeetings, useNotifications, useNow } from '../../state/hooks';
-import { useInNetwork, useNet, useNetPending } from '../../state/useNetwork';
+import {
+  useConversations,
+  useMeetings,
+  useNotifications,
+  usePeople,
+  useWorkList,
+} from '../../state/hooks';
+import type { LocalApproval, LocalTask } from '../../db/work';
+import type { LocalNotification } from '../../db/store';
+import {
+  ComingUpCard,
+  NeedsYouCard,
+  ProgressStrip,
+  usePhoneAttention,
+} from '../../components/home/HomeDashboard';
+import { useInNetwork, useNet } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { AppHeader, HeaderButton } from '../../ui/AppHeader';
 import { EmptyState } from '../../ui/EmptyState';
-import { GradientIcon } from '../../ui/GradientIcon';
 import { PressableScale } from '../../ui/PressableScale';
 import { Rise } from '../../components/home/Dashboard';
 import {
-  ExploreFeedCard,
-  GrowthCard,
   JoinNetworkCard,
   MoodHero,
-  SocialStats,
-  WhatsNewCard,
   useHomeLook,
   useHomeSummary,
 } from '../../components/home/MoodHome';
@@ -56,17 +62,11 @@ export default function HomeFeed() {
   const demo = sessionState === 'demo';
   const { conversations } = useConversations();
   const notes = useNotifications();
-  const now = useNow();
-  const pending = useNetPending();
   const me = useNet<MyNetworkProfile>(demo ? null : '/v1/network/me');
-  const req = useNet<{ incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] }>(
-    network ? '/v1/network/requests' : null,
-  );
-  const incoming = req.data ? withPendingRequests(req.data, pending).incoming : [];
   const win = useMemo(
     () => ({
       from: new Date(Date.now() - 60 * 60_000).toISOString(),
-      to: new Date(Date.now() + 86_400_000).toISOString(),
+      to: new Date(Date.now() + 7 * 86_400_000).toISOString(),
     }),
     [],
   );
@@ -76,15 +76,6 @@ export default function HomeFeed() {
   const joined = conversations.filter((x) => !isUnjoinedChannel(x));
   const unreadConvs = joined.filter((x) => x.unread > 0);
   const unread = unreadConvs.reduce((n, x) => n + x.unread, 0);
-  const forYou = notes.items.filter((n) => !n.readAt).length;
-  const meetingsToday = network
-    ? 0
-    : meetings.filter(
-        (m) =>
-          m.status === 'scheduled' &&
-          Date.parse(m.endsAt) > now &&
-          new Date(m.startsAt).toDateString() === new Date(now).toDateString(),
-      ).length;
 
   // Posts from people you follow (and your own), newest first. The offline demo has none.
   const posts = usePostFeed(demo ? null : `${POSTS}/feed`);
@@ -101,77 +92,48 @@ export default function HomeFeed() {
   const look = useHomeLook();
   const summary = useHomeSummary(!demo);
   const linked = summary.data?.linked ?? false;
-  const fresh = feed.filter(
-    (x) =>
-      x.kind === 'post' &&
-      x.post.post.author.userId !== summary.data?.profile?.userId &&
-      Date.parse(x.at) > now - 86_400_000,
-  ).length;
+  const nameOf = usePeople();
+  const tasks = useWorkList<LocalTask>(
+    (fresh) =>
+      network ? Promise.resolve([]) : engine.listTasks({ scope: 'mine', status: 'any' }, { fresh }),
+    [network],
+  );
+  const approvals = useWorkList<LocalApproval>(
+    (fresh) =>
+      network
+        ? Promise.resolve([])
+        : engine.listApprovals({ scope: 'to_decide', status: 'pending' }, { fresh }),
+    [network],
+  );
+  const openNotification = (n: LocalNotification) => {
+    if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
+    if (n.conversationId)
+      return router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
+    router.push('/activity');
+  };
+  const attention = usePhoneAttention({
+    look,
+    notifications: notes.items,
+    tasks: network ? null : tasks.items,
+    approvals: network ? null : approvals.items,
+    summary: summary.data,
+    nameOf: (id) => nameOf(id),
+    onOpenNotification: openNotification,
+    onOpenRequests: () => router.push({ pathname: '/people', params: { tab: 'requests' } }),
+  });
 
   const name = demo ? 'Demo user' : (me.data?.displayName ?? session?.user.displayName ?? 'You');
   const quick = createActionsFor(where, demo).filter((a) => a.quick);
   const refresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([
-        engine.refreshNotifications(),
-        req.reload(),
-        me.reload(),
-        summary.reload(),
-      ]);
+      await Promise.all([engine.refreshNotifications(), me.reload(), summary.reload()]);
     } catch {
       // Offline: the cached feed stays.
     } finally {
       setRefreshing(false);
     }
   };
-
-  const day: {
-    key: string;
-    section: SectionId;
-    icon: keyof typeof Ionicons.glyphMap;
-    n: number;
-    label: string;
-    href: Href;
-  }[] = [
-    {
-      key: 'unread',
-      section: 'messages',
-      icon: 'chatbubbles',
-      n: unread,
-      label: 'Unread',
-      href: '/messages',
-    },
-    {
-      key: 'you',
-      section: 'notifications',
-      icon: 'at',
-      n: forYou,
-      label: 'For you',
-      href: '/activity',
-    },
-    ...(network
-      ? [
-          {
-            key: 'req',
-            section: 'network' as const,
-            icon: 'person-add' as const,
-            n: incoming.length,
-            label: 'Requests',
-            href: '/people' as Href,
-          },
-        ]
-      : [
-          {
-            key: 'meet',
-            section: 'meetings' as const,
-            icon: 'videocam' as const,
-            n: meetingsToday,
-            label: 'Meetings today',
-            href: '/calendar' as Href,
-          },
-        ]),
-  ];
 
   const header = (
     <View style={{ gap: space.md }}>
@@ -183,38 +145,32 @@ export default function HomeFeed() {
           </View>
         </Rise>
       ) : null}
-      <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
-        <BirthdayTakeover />
-        <BirthdaysTodayCard />
-      </View>
-
       <Rise index={1} style={{ paddingHorizontal: space.lg }}>
         <MoodHero
           look={look}
           name={look.profile?.displayName ?? name}
           context={me.data ? `@${me.data.handle}` : (session?.tenant.name ?? 'SampConnect')}
           chips={[
+            attention.items.length
+              ? {
+                  label: `🎯 ${attention.items.length} need${attention.items.length === 1 ? 's' : ''} you`,
+                  href: '/activity' as Href,
+                }
+              : { label: '✅ All caught up', href: '/activity' as Href },
             ...(unread ? [{ label: `💬 ${unread} unread`, href: '/messages' as Href }] : []),
-            ...(forYou ? [{ label: `🔔 ${forYou} for you`, href: '/activity' as Href }] : []),
-            ...(meetingsToday
-              ? [{ label: `📅 ${meetingsToday} today`, href: '/calendar' as Href }]
-              : []),
           ]}
         />
       </Rise>
 
       <Rise index={2} style={{ paddingHorizontal: space.lg, gap: space.md }}>
-        {demo ? null : <TeamPulseCard />}
-        {demo ? null : linked ? (
-          <>
-            <SocialStats summary={summary.data} />
-            <WhatsNewCard summary={summary.data} look={look} />
-            <ExploreFeedCard theme={look.theme} fresh={fresh} />
-            <GrowthCard summary={summary.data} accent={look.theme.accent} />
-          </>
-        ) : summary.data ? (
-          <JoinNetworkCard theme={look.theme} />
-        ) : null}
+        <NeedsYouCard items={attention.items} />
+        <ComingUpCard
+          meetings={network ? [] : meetings}
+          birthdays={attention.soonBirthdays}
+          tasks={network ? null : tasks.items}
+        />
+        {network ? null : <ProgressStrip tasks={tasks.items} />}
+        {!demo && !linked && summary.data ? <JoinNetworkCard theme={look.theme} /> : null}
       </Rise>
 
       <Rise index={3} style={{ paddingHorizontal: space.lg }}>
@@ -267,49 +223,6 @@ export default function HomeFeed() {
             </PressableScale>
           </ScrollView>
         </View>
-      </Rise>
-
-      <Rise index={4}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.dayRow}
-        >
-          {day.map((d) => (
-            <PressableScale
-              key={d.key}
-              onPress={() => router.push(d.href)}
-              accessibilityRole="button"
-              accessibilityLabel={`${d.label}: ${d.n}`}
-              style={[styles.dayChip, { backgroundColor: c.surface, borderColor: c.border }]}
-            >
-              <GradientIcon section={d.section} icon={d.icon} size={30} />
-              <View>
-                <Text variant="heading" style={{ fontVariant: ['tabular-nums'] }}>
-                  {d.n}
-                </Text>
-                <Text variant="meta" tone="muted" numberOfLines={1}>
-                  {d.label}
-                </Text>
-              </View>
-            </PressableScale>
-          ))}
-          <PressableScale
-            onPress={() => router.push('/your-day')}
-            accessibilityRole="button"
-            accessibilityLabel="Open your day"
-            style={[
-              styles.dayChip,
-              { backgroundColor: alpha(c.accent, 0.1), borderColor: alpha(c.accent, 0.3) },
-            ]}
-          >
-            <Ionicons name="sunny-outline" size={22} color={c.accent} />
-            <Text variant="label" tone="accent">
-              Your day
-            </Text>
-            <Ionicons name="chevron-forward" size={14} color={c.accent} />
-          </PressableScale>
-        </ScrollView>
       </Rise>
 
       {feed.length ? (
@@ -411,16 +324,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 32,
     borderRadius: 16,
-  },
-  dayRow: { gap: space.sm, paddingHorizontal: space.lg },
-  dayChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   cta: {
     flexDirection: 'row',

@@ -322,6 +322,10 @@ export interface ApiTransport {
   changeEmail(email: string, currentPassword: string): Promise<MyRichProfile>;
   listNotifications(q?: ListNotificationsQuery): Promise<ListNotificationsResponse>;
   markNotificationsRead(req: MarkNotificationsReadRequest): Promise<MarkNotificationsReadResponse>;
+  /** POST /v1/notifications/done: dealt with (or cleared); leaves Home, stays in history. */
+  markNotificationsDone?(req: {
+    notificationIds: string[];
+  }): Promise<MarkNotificationsReadResponse>;
   setNotifyLevel(conversationId: string, level: NotifyLevel): Promise<Conversation>;
   pushStatus(): Promise<PushStatus>;
   registerPushToken(req: RegisterPushTokenRequest): Promise<PushStatus>;
@@ -1022,6 +1026,12 @@ export class HttpTransport implements ApiTransport {
   }
 
   /** Idempotent; returns your unread count after the change. */
+  markNotificationsDone(req: {
+    notificationIds: string[];
+  }): Promise<MarkNotificationsReadResponse> {
+    return this.request('POST', '/v1/notifications/done', req);
+  }
+
   markNotificationsRead(req: MarkNotificationsReadRequest): Promise<MarkNotificationsReadResponse> {
     return this.request('POST', '/v1/notifications/read', req);
   }

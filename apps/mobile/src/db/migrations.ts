@@ -290,6 +290,11 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
   async (tx) => {
     await tx.exec(`ALTER TABLE conversations ADD COLUMN shared_theme TEXT;`);
   },
+  // v21: when a notification was dealt with (wished, done, decided, cleared): it leaves Home
+  // and the "Needs you" list but stays in history (docs/home.md → Notification lifecycle).
+  async (tx) => {
+    await tx.exec(`ALTER TABLE notifications ADD COLUMN done_at TEXT;`);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
