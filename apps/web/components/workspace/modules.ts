@@ -32,6 +32,7 @@ import {
   CircleUserRound,
   QrCode,
   SlidersHorizontal,
+  Stamp,
   Radar,
   ShieldEllipsis,
   type LucideIcon,
@@ -50,6 +51,7 @@ export type ModuleId =
   | 'recordings'
   | 'files'
   | 'tasks'
+  | 'approvals'
   | 'notifications'
   | 'saved'
   | 'chat-management'
@@ -66,6 +68,7 @@ export type ModuleId =
   | 'network-home'
   | 'people'
   | 'communities'
+  | 'games'
   | 'celebrations'
   | 'help'
   | 'profile'
@@ -125,7 +128,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'channels', label: 'Teams & Channels', icon: Hash, built: true },
   { id: 'meetings', label: 'Calendar & Meetings', icon: CalendarClock, built: true },
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
-  { id: 'tasks', label: 'Tasks & Approvals', icon: CheckSquare, built: true },
+  { id: 'tasks', label: 'Tasks', icon: CheckSquare, built: true },
+  { id: 'approvals', label: 'Approvals', icon: Stamp, built: true },
   // Client Inbox left the menu (Kunal 2026-12-16). Its data stays; old links go Home.
   { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true, hidden: true },
   { id: 'files', label: 'Files', icon: FolderOpen, built: true },
@@ -348,4 +352,73 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
   )
     return 'current';
   return 'work';
+}
+
+// ── Work | Social (docs/navigation.md → "Work and Social") ──
+// Two groupings of the one menu. Navigation only: one inbox, one notification centre and one
+// People model keep running whichever side is open.
+
+export type MenuSide = 'work' | 'social';
+
+/** Work: communication and productivity, like Teams. Messages is where Work opens. */
+export const WORK_ENTRIES: ModuleId[] = [
+  'messages',
+  'calls',
+  'contacts',
+  'channels',
+  'meetings',
+  'projects',
+  'tasks',
+  'approvals',
+];
+/** Workspace tools for the owner and delegated admins: listed after Work's eight. */
+const WORK_ADMIN: ModuleId[] = ['ai', 'admin', 'compliance', 'platform'];
+/** Social: engagement, recognition and community. Home is where Social opens. */
+export const SOCIAL_ENTRIES: ModuleId[] = [
+  'home',
+  'network-home',
+  'feed',
+  'team-status',
+  'celebrations',
+  'insights',
+  'communities',
+  // The Games hub (its own thread) shows here once its menu entry exists.
+  'games',
+  'people',
+  'files',
+];
+
+export const SIDE_HOME: Record<MenuSide, ModuleId> = { work: 'messages', social: 'home' };
+
+/**
+ * The menu for one side. Same module definitions, only grouped: Files is a Social entry, and in
+ * Work it (with call Recordings) is a tab of Teams & Channels, like a channel's Files tab in
+ * Teams, so company documents are one tap away without a second Files entry in the Work menu.
+ */
+export function menuForSide(list: ModuleDef[], side: MenuSide): ModuleDef[] {
+  const order = side === 'work' ? [...WORK_ENTRIES, ...WORK_ADMIN] : SOCIAL_ENTRIES;
+  const entries = order
+    .map((id) => list.find((m) => m.id === id && !m.hidden))
+    .filter((m): m is ModuleDef => !!m);
+  const tabs = list.filter(
+    (m) => m.hidden || (!order.includes(m.id) && m.parent) || (side === 'work' && m.id === 'files'),
+  );
+  const out = [...entries, ...tabs.filter((m) => !entries.includes(m))];
+  if (side !== 'work' || !entries.some((m) => m.id === 'channels')) return out;
+  return out.map((m) =>
+    m.id === 'channels'
+      ? { ...m, tabLabel: 'Channels' }
+      : m.id === 'files' || m.id === 'recordings'
+        ? { ...m, hidden: true, parent: 'channels' as ModuleId }
+        : m,
+  );
+}
+
+/** Where a screen lives: one side, or both (Files; your own pages, Settings, Search...). */
+export function sideOf(id: ModuleId, list: ModuleDef[] = MODULES): MenuSide | 'both' {
+  if (id === 'files' || id === 'recordings') return 'both';
+  const entry = navEntryOf(id, list);
+  if (WORK_ENTRIES.includes(entry) || WORK_ADMIN.includes(entry)) return 'work';
+  if (SOCIAL_ENTRIES.includes(entry)) return 'social';
+  return 'both';
 }

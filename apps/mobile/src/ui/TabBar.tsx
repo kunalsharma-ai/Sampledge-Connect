@@ -25,16 +25,35 @@ import { useSectionLook } from './section';
 import { PersonAvatar } from '../components/Avatar';
 import { useApp, useWorkspace } from '../state/AppProvider';
 import { useProfile } from '../state/hooks';
+import { useMenuSide } from '../state/menuSide';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
-/** The five destinations, in order. Other tab routes exist for links but are not shown. */
-export const TAB_ORDER = ['index', 'messages', 'create', 'activity', 'profile'] as const;
+/**
+ * The five destinations of each side (docs/navigation.md → "Work and Social"). Work is about
+ * talking and getting work done (Messages first, Calls next to it); Social opens on Home with
+ * People next to it. Create, Notifications (one list for everything) and Me are on both. Other
+ * tab routes exist for links but are not shown.
+ */
+export const WORK_TABS = ['messages', 'calls', 'create', 'activity', 'profile'] as const;
+export const SOCIAL_TABS = ['index', 'people', 'create', 'activity', 'profile'] as const;
+/** Every tab that can be on the bar. */
+export const TAB_ORDER = [
+  'index',
+  'messages',
+  'calls',
+  'people',
+  'create',
+  'activity',
+  'profile',
+] as const;
 export type TabName = (typeof TAB_ORDER)[number];
 
 const ICONS: Record<Exclude<TabName, 'create'>, [IconName, IconName]> = {
   index: ['home', 'home-outline'],
   messages: ['chatbubbles', 'chatbubbles-outline'],
+  calls: ['call', 'call-outline'],
+  people: ['people', 'people-outline'],
   activity: ['notifications', 'notifications-outline'],
   profile: ['person-circle', 'person-circle-outline'],
 };
@@ -45,6 +64,8 @@ export const TAB_BAR_HEIGHT = 58;
 const TAB_SECTION: Record<TabName, string> = {
   index: 'home',
   messages: 'messages',
+  calls: 'calls',
+  people: 'people',
   create: 'feed',
   activity: 'notifications',
   profile: 'profile',
@@ -107,9 +128,10 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
   const c = theme.colors;
   const insets = useSafeAreaInsets();
   const [width, setWidth] = useState(0);
-  const routes = TAB_ORDER.map((n) => state.routes.find((r) => r.name === n)).filter(
-    (r): r is (typeof state.routes)[number] => !!r,
-  );
+  const side = useMenuSide();
+  const routes = (side === 'work' ? WORK_TABS : SOCIAL_TABS)
+    .map((n) => state.routes.find((r) => r.name === n))
+    .filter((r): r is (typeof state.routes)[number] => !!r);
   const focusedName = state.routes[state.index]?.name;
   const activeSlot = Math.max(
     0,

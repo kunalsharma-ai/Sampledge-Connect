@@ -615,3 +615,9 @@ html[data-section-colors='off'] [data-section] .sc-active-pill {
     animation: none;
   }
 }
+
+/* Work | Social switch (components/workspace/side-switcher.tsx): Social gets a warm,
+   celebratory gradient; Work uses the plain accent. White text on both ends is >= 4.5:1. */
+.sc-side-social-on {
+  background: linear-gradient(135deg, #c2410c 0%, #be185d 100%);
+}

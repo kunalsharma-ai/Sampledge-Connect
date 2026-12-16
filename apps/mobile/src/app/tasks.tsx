@@ -52,7 +52,7 @@ const startOfToday = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
  * the ones you gave out, approvals step by step, boards and reports. Tasks and approvals come
  * from the copy on this phone and work offline; boards and reports need a connection once.
  */
-function Tasks() {
+export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
@@ -60,7 +60,16 @@ function Tasks() {
   const offline = engineState?.connectivity === 'offline';
   const nameOf = usePeople();
   const { conversations } = useConversations();
-  const [section, setSection] = useState<Section>('overview');
+  // Work menu (docs/navigation.md → "Work and Social"): Tasks and Approvals are two entries.
+  // Tasks opens the Approvals screen instead of showing it inside.
+  const [section, setSectionRaw] = useState<Section>(
+    mode === 'approvals' ? 'approvals' : 'overview',
+  );
+  const setSection = (s: Section) => {
+    if (mode === 'approvals') return;
+    if (s === 'approvals') return router.push('/approvals');
+    setSectionRaw(s);
+  };
   const [approvalTab, setApprovalTab] = useState<ApprovalTab>('waiting');
   const [quick, setQuick] = useState<Quick>('all');
   const [showDone, setShowDone] = useState(false);
@@ -221,7 +230,7 @@ function Tasks() {
     <Screen edges={['bottom']}>
       <Stack.Screen
         options={{
-          title: 'Tasks & Approvals',
+          title: mode === 'approvals' ? 'Approvals' : 'Tasks',
           headerRight: () => (
             <View style={{ flexDirection: 'row' }}>
               <Pressable
@@ -253,7 +262,7 @@ function Tasks() {
           contentContainerStyle={styles.tabs}
           accessibilityRole="tablist"
         >
-          {SECTIONS.map((s) => {
+          {(mode === 'approvals' ? [] : SECTIONS.filter((s) => s.key !== 'approvals')).map((s) => {
             const on = s.key === section;
             const count =
               s.key === 'mine' ? myActive.length : s.key === 'approvals' ? waiting.length : 0;
