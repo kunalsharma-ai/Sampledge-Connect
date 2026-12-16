@@ -7,6 +7,7 @@ import {
   Check,
   Crown,
   Flame,
+  Gift,
   Hourglass,
   Info,
   Medal,
@@ -51,10 +52,11 @@ import {
 } from '@sampledge/contracts';
 import { Avatar, Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
 import { useAccountView } from '@/lib/auth';
+import { LockerTab, effectColors } from './locker';
 import { useStreaks, useStreaksApi } from '@/lib/streaks';
 import { Confetti } from '../celebrations/effects';
 
-type Tab = 'today' | 'boards' | 'badges' | 'year' | 'settings';
+type Tab = 'today' | 'boards' | 'badges' | 'locker' | 'year' | 'settings';
 export type StreakTarget = DailyMission['open'];
 
 /**
@@ -101,11 +103,16 @@ export function StreaksScreen({ onOpen }: { onOpen?: (t: StreakTarget, id?: stri
         {data && tab === 'today' ? <TodayTab data={data} onOpen={onOpen} reload={reload} /> : null}
         {data && tab === 'boards' ? <BoardsTab /> : null}
         {data && tab === 'badges' ? <BadgesTab earned={data.badges} /> : null}
+        {data && tab === 'locker' ? <LockerTab /> : null}
         {data && tab === 'year' ? <YearTab /> : null}
         {data && tab === 'settings' ? <SettingsTab data={data} setData={setData} /> : null}
       </div>
       {visible && data?.celebrations.length ? (
-        <CelebrationOverlay item={data.celebrations[0]!} onDone={reload} />
+        <CelebrationOverlay
+          item={data.celebrations[0]!}
+          onDone={reload}
+          colors={effectColors(data.equipped?.effect) ?? undefined}
+        />
       ) : null}
     </main>
   );
@@ -247,6 +254,7 @@ function Hero({
     { id: 'today', label: 'Today', icon: <Flame /> },
     { id: 'boards', label: 'Leaderboards', icon: <Trophy /> },
     { id: 'badges', label: `Badges${data ? ` (${data.badges.length})` : ''}`, icon: <Award /> },
+    { id: 'locker', label: 'Locker', icon: <Gift /> },
     { id: 'year', label: 'Your year', icon: <CalendarDays /> },
     { id: 'settings', label: 'Settings', icon: <Settings2 /> },
   ];
@@ -1347,9 +1355,12 @@ const CONFETTI = ['#f97316', '#ec4899', '#a855f7', '#fbbf24', '#10b981', '#38bdf
 export function CelebrationOverlay({
   item,
   onDone,
+  colors = CONFETTI,
 }: {
   item: StreakCelebration;
   onDone: () => void;
+  /** Your celebration effect from the rewards locker. */
+  colors?: readonly string[];
 }) {
   const api = useStreaksApi();
   const [open, setOpen] = React.useState(true);
@@ -1372,7 +1383,7 @@ export function CelebrationOverlay({
           style={{ background: `linear-gradient(160deg, ${item.color}, #7c3aed)` }}
           data-testid="streak-celebration"
         >
-          <Confetti colors={CONFETTI} className="pointer-events-none absolute inset-0 size-full" />
+          <Confetti colors={colors} className="pointer-events-none absolute inset-0 size-full" />
           {item.kind === 'milestone' || item.kind === 'friend' ? (
             <FlameBadge days={item.value} size={120} />
           ) : (

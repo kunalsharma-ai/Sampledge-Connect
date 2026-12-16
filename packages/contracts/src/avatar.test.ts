@@ -73,7 +73,7 @@ describe('avatar art', () => {
     for (const f of AVATAR_FRAMES) renders(renderAvatarSvg({ ...base, frame: f.id }));
     for (const e of AVATAR_EXPRESSIONS) renders(renderAvatarSvg(base, { expression: e.id }));
     for (const p of AVATAR_POSES) renders(renderAvatarSvg(base, { pose: p.id }));
-    // Renders every option once: ~a second locally, but CI runners under load hit vitest's 5 s default.
+    // Draws a few hundred full avatars: ~7s on CI runners, well over the 5s default.
   }, 30_000);
 
   it('keeps ids unique per prefix so several avatars can share a page', () => {

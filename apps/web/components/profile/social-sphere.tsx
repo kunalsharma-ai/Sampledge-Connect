@@ -53,6 +53,7 @@ import {
 } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import { useSocialActivity, useSocialSphereApi, type useSocialSphere } from '@/lib/social-sphere';
+import type { PublicStreaks } from '@sampledge/contracts';
 import { ProfileStreaks } from '../streaks/profile-streaks';
 import { useProfileViewer } from './profile-viewer';
 
@@ -133,6 +134,7 @@ export function SocialSphereView({
   onOpenList,
   preview,
   sphere,
+  streaks,
 }: {
   p: RichProfile;
   tab: SocialTab;
@@ -142,6 +144,8 @@ export function SocialSphereView({
   preview?: boolean;
   /** From useSocialSphere (the header uses the same data for its counts). */
   sphere: ReturnType<typeof useSocialSphere>;
+  /** Public streaks the profile header already loaded (frame + flair); saves a second fetch. */
+  streaks?: PublicStreaks | null;
 }) {
   const { data, error, reload, setData } = sphere;
   const first = p.displayName.split(' ')[0] ?? p.displayName;
@@ -190,7 +194,7 @@ export function SocialSphereView({
               audience={aud('connections')}
               onAll={() => onTab('friends')}
             />
-            <ProfileStreaks userId={p.userId} isSelf={own} />
+            <ProfileStreaks userId={p.userId} isSelf={own} data={streaks} />
             <AchievementsCard s={data} />
             {own ? <PrivacyCard s={data} onSaved={setData} /> : null}
           </div>
@@ -209,7 +213,7 @@ export function SocialSphereView({
         <FriendsTab s={data} first={first} onOpenList={onOpenList} />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          <ProfileStreaks userId={p.userId} isSelf={own} />
+          <ProfileStreaks userId={p.userId} isSelf={own} data={streaks} />
           <AchievementsCard s={data} all />
         </div>
       )}

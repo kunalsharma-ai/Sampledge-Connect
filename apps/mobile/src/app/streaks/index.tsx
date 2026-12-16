@@ -35,13 +35,14 @@ import {
 } from 'react-native';
 import { PersonAvatar } from '../../components/Avatar';
 import { Screen } from '../../components/Screen';
+import { LockerTab } from '../../components/streaks/Locker';
 import { Text } from '../../components/Text';
 import { useShareAchievement, useStreaks, useStreaksApi } from '../../lib/streaks';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 
-type Tab = 'today' | 'boards' | 'badges' | 'settings';
+type Tab = 'today' | 'boards' | 'badges' | 'locker' | 'settings';
 
 /** Streaks & Rewards on the phone (docs/streaks.md): same data and rules as the web screen. */
 function StreaksHome() {
@@ -70,6 +71,7 @@ function StreaksHome() {
         {data && tab === 'today' ? <Today data={data} reload={reload} /> : null}
         {data && tab === 'boards' ? <Boards /> : null}
         {data && tab === 'badges' ? <Badges data={data} /> : null}
+        {data && tab === 'locker' ? <LockerTab /> : null}
         {data && tab === 'settings' ? <Settings data={data} setData={setData} /> : null}
       </ScrollView>
       {data?.celebrations.length ? (
@@ -211,6 +213,7 @@ function Hero({
             ['today', 'Today'],
             ['boards', 'Leaderboards'],
             ['badges', `Badges${data ? ` (${data.badges.length})` : ''}`],
+            ['locker', 'Locker'],
             ['settings', 'Settings'],
           ] as [Tab, string][]
         ).map(([id, label]) => (

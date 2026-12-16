@@ -1,13 +1,24 @@
 'use client';
 import { Flame } from 'lucide-react';
+import type { PublicStreaks } from '@sampledge/contracts';
 import { usePublicStreaks } from '@/lib/streaks';
 
 /**
  * Streaks and badges on a profile (docs/streaks.md), as the viewer may see them. Hidden
  * entirely when the person keeps them private and you share no friend streak.
  */
-export function ProfileStreaks({ userId, isSelf }: { userId: string; isSelf: boolean }) {
-  const s = usePublicStreaks(userId);
+export function ProfileStreaks({
+  userId,
+  isSelf,
+  data,
+}: {
+  userId: string;
+  isSelf: boolean;
+  /** Already loaded by the profile page (frame and flair), so it isn't fetched twice. */
+  data?: PublicStreaks | null;
+}) {
+  const fetched = usePublicStreaks(data === undefined ? userId : null);
+  const s = data === undefined ? fetched : data;
   if (!s || (!s.visible && !s.withYou)) return null;
   if (s.visible && !s.streaks.length && !s.badges.length && !s.withYou && !isSelf) return null;
   return (
