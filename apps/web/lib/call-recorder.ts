@@ -143,6 +143,9 @@ export class CallRecorder {
   private videos = new Map<string, HTMLVideoElement>();
   private turns: { identity: string; name: string; startMs: number; endMs: number }[] = [];
   private open = new Map<string, number>();
+  /** Voice level per person, measured here (works even when the media server sends no speakers). */
+  private meters = new Map<string, { node: AnalyserNode; buf: Float32Array<ArrayBuffer> }>();
+  private levelTimer: ReturnType<typeof setInterval> | null = null;
   private turnTimer: ReturnType<typeof setInterval> | null = null;
   private startedAt = 0;
   private stopping: Promise<void> | null = null;
@@ -185,7 +188,34 @@ export class CallRecorder {
     const src = this.ctx.createMediaStreamSource(new MediaStream([track]));
     src.connect(this.mix);
     this.sources.set(id, src);
+    const who =
+      id === 'me' || id === 'me:screen'
+        ? this.room.localParticipant.identity
+        : id.slice(0, id.lastIndexOf(':'));
+    if (!this.meters.has(id)) {
+      const node = this.ctx.createAnalyser();
+      node.fftSize = 1024;
+      src.connect(node);
+      this.meters.set(id, {
+        node,
+        buf: new Float32Array(node.fftSize) as Float32Array<ArrayBuffer>,
+      });
+      this.meterOwner.set(id, who);
+    }
   }
+  private meterOwner = new Map<string, string>();
+
+  /** Who is talking now: loud enough here, or named by the media server. */
+  private sampleLevels = () => {
+    const talking = new Set(this.room.activeSpeakers.map((p) => p.identity));
+    for (const [id, m] of this.meters) {
+      m.node.getFloatTimeDomainData(m.buf);
+      let sum = 0;
+      for (const v of m.buf) sum += v * v;
+      if (Math.sqrt(sum / m.buf.length) > 0.015) talking.add(this.meterOwner.get(id)!);
+    }
+    this.setTalking(talking);
+  };
 
   private addAllAudio = () => {
     const lp = this.room.localParticipant;
@@ -204,15 +234,18 @@ export class CallRecorder {
   };
 
   private onSpeakers = (speakers: Participant[]) => {
+    this.setTalking(new Set(speakers.map((p) => p.identity)));
+  };
+
+  private setTalking(ids: Set<string>) {
     const now = Date.now() - this.startedAt;
-    const ids = new Set(speakers.map((p) => p.identity));
     for (const [id, since] of this.open)
       if (!ids.has(id)) {
         this.turns.push({ identity: id, name: this.nameOf(id), startMs: since, endMs: now });
         this.open.delete(id);
       }
-    for (const p of speakers) if (!this.open.has(p.identity)) this.open.set(p.identity, now);
-  };
+    for (const id of ids) if (!this.open.has(id)) this.open.set(id, now);
+  }
 
   private onDisconnected = () => {
     void this.stop();
@@ -225,6 +258,7 @@ export class CallRecorder {
     this.room.on(RoomEvent.LocalTrackPublished, this.addAllAudio);
     this.room.on(RoomEvent.ActiveSpeakersChanged, this.onSpeakers);
     this.room.on(RoomEvent.Disconnected, this.onDisconnected);
+    this.levelTimer = setInterval(this.sampleLevels, 250);
     const audio = this.mix.stream.getAudioTracks()[0]!;
     const plans: { kind: 'audio' | 'video'; stream: MediaStream; mime: string; bits: number }[] =
       [];
@@ -436,6 +470,7 @@ export class CallRecorder {
   stop(): Promise<void> {
     if (this.stopping) return this.stopping;
     this.stopping = (async () => {
+      if (this.levelTimer) clearInterval(this.levelTimer);
       this.room.off(RoomEvent.TrackSubscribed, this.onTrack);
       this.room.off(RoomEvent.LocalTrackPublished, this.addAllAudio);
       this.room.off(RoomEvent.ActiveSpeakersChanged, this.onSpeakers);

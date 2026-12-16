@@ -1262,7 +1262,10 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
    * The call log's view of each call's record (docs/call-records.md → Call history): what was
    * kept, for the calls you were in. Calls without a record you can open are left out.
    */
-  async summariesForCalls(ctx: TenantContext, callIds: string[]): Promise<Map<string, CallLogRecord>> {
+  async summariesForCalls(
+    ctx: TenantContext,
+    callIds: string[],
+  ): Promise<Map<string, CallLogRecord>> {
     const out = new Map<string, CallLogRecord>();
     if (!callIds.length) return out;
     const t = this.db.for(ctx.tenantId);
