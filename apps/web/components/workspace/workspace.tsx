@@ -271,6 +271,9 @@ function NetworkRequestCount({ onCount }: { onCount: (n: number) => void }) {
   return null;
 }
 
+/** When Back/Forward last moved between places: the account it brings on screen adds no step. */
+let lastPopAt = 0;
+
 function WorkspaceInner({ network }: { network: boolean }) {
   const { session, primary, getAccessToken, enterNetwork, enterWork, linkNetwork } = useAuth();
   const { engine, db, state, directory, signOut } = useEngine();
@@ -873,15 +876,25 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Keep the address bar on the open section and chat (refresh, copy link), and let Back and
   // Forward move between sections (docs/navigation.md → "Refresh keeps your place").
   const lastSection = React.useRef<string>(module);
+  const shownAt = React.useRef(0);
   React.useEffect(() => {
     // Both accounts are loaded (docs/unified-app.md); only the one on screen owns the address.
-    if (!view.visible) return;
+    if (!view.visible) {
+      shownAt.current = 0;
+      return;
+    }
     const chat = module === 'messages' || module === 'channels' ? activeId : null;
-    // Links that open a section while the page loads, and redirects, add no Back step.
+    const now = Date.now();
+    // This account just came on screen (People from a work section): a new Back step, so Back
+    // returns to the other account. What it opens right after joins that same step.
+    const justShown = shownAt.current === 0;
+    if (justShown) shownAt.current = now;
+    // Links that open a section while the page loads, redirects and Back/Forward add no step.
     const push =
-      lastSection.current !== module &&
+      now - mountedAt.current > 1500 &&
+      now - lastPopAt > 1000 &&
       !replaceNextPlace.current &&
-      Date.now() - mountedAt.current > 1500;
+      (justShown || (lastSection.current !== module && now - shownAt.current > 400));
     replaceNextPlace.current = false;
     lastSection.current = module;
     showPlace({ section: module, chat }, push);
@@ -889,6 +902,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   React.useEffect(() => {
     const onPop = () => {
       if (!visibleRef.current) return;
+      lastPopAt = Date.now();
       const p = readPlace();
       // A section of the other account (Back from People to Integrations): show that account.
       if (p.section && MODULES.some((m) => m.id === p.section)) {
@@ -1079,6 +1093,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   React.useEffect(() => {
     if (startHandled.current || !view.visible) return;
     startHandled.current = true;
+    // Only for the page load itself, not when this account comes on screen later.
+    if (Date.now() - mountedAt.current > 3000) return;
     const s = startPlace.section;
     if (!s || !MODULES.some((m) => m.id === s)) return;
     const owner = accountOf(s as ModuleId);
