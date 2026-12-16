@@ -758,6 +758,65 @@ export function periodKey(period: StreakBoardPeriod, at = new Date()): string {
   return `w${x.toISOString().slice(0, 10)}`;
 }
 
+// ─── community challenges ─────────────────────────────────────────────────────
+
+/**
+ * A community's weekly challenge: together, members keep the conversation going. Each member
+ * counts once a day per group (real messages of 15+ characters), so spam can't fill it.
+ */
+export interface CommunityChallenge {
+  communityId: string;
+  /** Monday of this week (UTC). */
+  weekStart: string;
+  goal: number;
+  progress: number;
+  done: boolean;
+  /** Mon..Sun: active members that day. */
+  days: { day: string; active: number }[];
+  /** Days in a row (up to today) with enough active members. */
+  streak: number;
+  /** Active members needed for a day to keep the community streak. */
+  dayNeeds: number;
+  members: number;
+}
+
+export const communityGoal = (members: number) => Math.max(10, Math.min(70, members * 2));
+export const communityDayNeeds = (members: number) => (members < 6 ? 2 : 3);
+
+/** Pure: builds the challenge from per-day active counts (day → count). */
+export function communityChallenge(
+  communityId: string,
+  counts: Record<string, number>,
+  members: number,
+  today: string,
+): CommunityChallenge {
+  const weekStart = periodKey('week', new Date(`${today}T12:00:00Z`)).slice(1);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(weekStart, i);
+    return { day, active: day > today ? 0 : (counts[day] ?? 0) };
+  });
+  const progress = days.reduce((n, d) => n + d.active, 0);
+  const goal = communityGoal(members);
+  const needs = communityDayNeeds(members);
+  let streak = 0;
+  let day = (counts[today] ?? 0) >= needs ? today : addDays(today, -1);
+  while ((counts[day] ?? 0) >= needs && streak < 400) {
+    streak++;
+    day = addDays(day, -1);
+  }
+  return {
+    communityId,
+    weekStart,
+    goal,
+    progress,
+    done: progress >= goal,
+    days,
+    streak,
+    dayNeeds: needs,
+    members,
+  };
+}
+
 /** Next milestone after `current` (null past the last). */
 export function nextMilestone(current: number): number | null {
   return STREAK_MILESTONES.find((m) => m > current) ?? null;

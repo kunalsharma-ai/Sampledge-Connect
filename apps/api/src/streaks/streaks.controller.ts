@@ -57,6 +57,12 @@ export class StreaksController {
     return this.streaks.friendsOf(ctx);
   }
 
+  /** A community's weekly challenge and community streak (members only). */
+  @Get('communities/:communityId')
+  community(@Ctx() ctx: TenantContext, @Param('communityId') communityId: string) {
+    return this.streaks.community(ctx, communityId);
+  }
+
   /** conversationId → friend streak days, for chat lists. */
   @Get('flames')
   flames(@Ctx() ctx: TenantContext) {

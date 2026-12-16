@@ -46,6 +46,13 @@ Settings → visibility (everyone / connections / only me), show badges, appear 
 - One sweep (Redis lock `streaks:sweep`) reads only due rows (`nextReminderAt`, `riskAt` indexes). Migration `103-streaks`.
 - Live update: socket `streaks:changed`.
 
+## Stage 2
+
+- **Flames in chat lists**: 1:1 chats show 🔥 days of your friend streak (⏳ when today still needs a message). `GET /v1/streaks/flames`, refreshed on `streaks:changed`. Off with Settings → friend streaks.
+- **Share an achievement**: `POST /v1/streaks/share` `{ what: flame | streak | badge | level }` posts a 24-hour text status. The server writes the words from your real numbers (`shareText`), so nobody can share what they don't have. Needs a SampConnect (Network) profile, since statuses live there.
+- **Community challenge**: `GET /v1/streaks/communities/:id` (members only). Weekly goal `clamp(members × 2, 10, 70)` member-days; a day keeps the community streak with 2+ (small) or 3+ active members. Counts come from the `scomm:<communityId>` Redis hash (one per member per group per day, real messages of 15+ characters). Shown above Groups on web and phone.
+- Only the account on screen shows celebrations (both accounts stay mounted).
+
 ## Apps
 
 - Web: Social → Streaks & Rewards (`components/streaks/*`), profile card "Streaks & badges".

@@ -50,6 +50,7 @@ import {
   type StreaksOverview,
 } from '@sampledge/contracts';
 import { Avatar, Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
+import { useAccountView } from '@/lib/auth';
 import { useStreaks, useStreaksApi } from '@/lib/streaks';
 import { Confetti } from '../celebrations/effects';
 
@@ -87,6 +88,8 @@ function useShareAchievement() {
 export function StreaksScreen({ onOpen }: { onOpen?: (t: StreakTarget, id?: string) => void }) {
   const { data, error, reload, setData } = useStreaks();
   const [tab, setTab] = React.useState<Tab>('today');
+  // Both accounts stay mounted (one app): only the one on screen celebrates.
+  const { visible } = useAccountView();
   return (
     <main className="min-h-0 flex-1 overflow-y-auto" data-testid="streaks-screen">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
@@ -101,7 +104,7 @@ export function StreaksScreen({ onOpen }: { onOpen?: (t: StreakTarget, id?: stri
         {data && tab === 'year' ? <YearTab /> : null}
         {data && tab === 'settings' ? <SettingsTab data={data} setData={setData} /> : null}
       </div>
-      {data?.celebrations.length ? (
+      {visible && data?.celebrations.length ? (
         <CelebrationOverlay item={data.celebrations[0]!} onDone={reload} />
       ) : null}
     </main>

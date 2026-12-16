@@ -1,4 +1,5 @@
 import type {
+  CommunityChallenge,
   NetworkStatus,
   ShareStreakInput,
   PublicStreaks,
@@ -38,6 +39,8 @@ export function useStreaksApi() {
       startBreak: (days: number) =>
         engine.streaks<StreaksOverview>('POST', '/v1/streaks/break', { days }),
       endBreak: () => engine.streaks<StreaksOverview>('DELETE', '/v1/streaks/break'),
+      community: (id: string) =>
+        engine.streaks<CommunityChallenge>('GET', `/v1/streaks/communities/${id}`),
       share: (input: ShareStreakInput) =>
         engine.streaks<NetworkStatus>('POST', '/v1/streaks/share', input),
       seen: (ids: string[]) =>

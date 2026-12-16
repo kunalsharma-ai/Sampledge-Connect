@@ -2,6 +2,7 @@
 import * as React from 'react';
 import type {
   ActivityDay,
+  CommunityChallenge,
   FriendStreakView,
   PublicStreaks,
   StreakBoard,
@@ -41,6 +42,7 @@ export function useStreaksApi() {
       restore: (kind: string) => call<StreakView>('POST', `/v1/streaks/${kind}/restore`),
       startBreak: (days: number) => call<StreaksOverview>('POST', '/v1/streaks/break', { days }),
       endBreak: () => call<StreaksOverview>('DELETE', '/v1/streaks/break'),
+      community: (id: string) => call<CommunityChallenge>('GET', `/v1/streaks/communities/${id}`),
       share: (input: ShareStreakInput) => call<NetworkStatus>('POST', '/v1/streaks/share', input),
       seen: (ids?: string[]) =>
         call<{ ok: true }>('POST', '/v1/streaks/celebrations/seen', ids ? { ids } : {}),

@@ -19,6 +19,8 @@ import {
   STREAK_KINDS,
   STREAK_MILESTONES,
   ShareStreakSchema,
+  communityChallenge,
+  type CommunityChallenge,
   shareText,
   StartBreakSchema,
   StreakKindSchema,
@@ -939,6 +941,25 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         reason: 'nothing_to_share',
       });
     return { owner: o, text, audience: req.audience };
+  }
+
+  /** A community's weekly challenge and community streak (members only). */
+  async community(ctx: TenantContext, communityId: string): Promise<CommunityChallenge> {
+    if (!/^[a-f0-9]{24}$/.test(communityId)) throw notFound('Community');
+    const o = await this.ownerOf(ctx.tenantId, ctx.userId);
+    const db = this.db.for(o.tenantId);
+    const mine = await db.community_members.findOne(
+      { communityId, userId: o.userId, status: 'active' },
+      { projection: { _id: 1 } },
+    );
+    if (!mine) throw notFound('Community');
+    const [members, raw, p] = await Promise.all([
+      db.community_members.countDocuments({ communityId, status: 'active' }),
+      this.redis.hgetall(`scomm:${communityId}`).catch(() => ({}) as Record<string, string>),
+      this.profile(o),
+    ]);
+    const counts = Object.fromEntries(Object.entries(raw).map(([d, n]) => [d, Number(n) || 0]));
+    return communityChallenge(communityId, counts, members, localDayHour(new Date(), p.tz).day);
   }
 
   async activity(ctx: TenantContext, days = 371): Promise<ActivityDay[]> {
