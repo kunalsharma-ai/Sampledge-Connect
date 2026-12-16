@@ -19,6 +19,12 @@ import {
   type Harness,
 } from './harness.js';
 
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+const dataUrl = (b: Buffer, type = 'png') => `data:image/${type};base64,${b.toString('base64')}`;
+
 let h: Harness;
 let owner: Session;
 let ravi: Session;
@@ -112,6 +118,19 @@ describe('avatar studio', () => {
     expect(seen.body.moodExpression).toBeNull();
     const mine = await call<PublicAvatar>(owner, 'GET', `/users/${owner.user.userId}`);
     expect(mine.body.avatar).not.toBeNull();
+  });
+
+  it('stops counting as the profile picture once another photo is uploaded', async () => {
+    await call(owner, 'PUT', '/me', { spec: look });
+    let r = await call<AvatarStudioState>(owner, 'PUT', '/me/photo', { used: true });
+    expect(r.body.usedAsPhoto).toBe(true);
+    const up = await api(h, 'PUT', '/v1/me/avatar', {
+      token: owner.accessToken,
+      body: { image: dataUrl(PNG) },
+    });
+    expect(up.status).toBe(200);
+    r = await call<AvatarStudioState>(owner, 'GET', '/me');
+    expect(r.body.usedAsPhoto).toBe(false);
   });
 
   it('exports and resets', async () => {

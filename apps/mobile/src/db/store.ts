@@ -9,6 +9,7 @@ import {
   type Attachment,
   type ForwardedSnapshot,
   type GreetingCard,
+  type AvatarStickerMessage,
   type Meeting,
   type Message,
   type MessageStatus,
@@ -577,6 +578,8 @@ export class LocalStore {
     forward?: { of: string; snapshot: ForwardedSnapshot };
     /** Send as a greeting card (`metadata.greeting`); the text is the card's message. */
     greeting?: GreetingCard;
+    /** Send as an avatar sticker (`metadata.avatarSticker`); the text is its caption. */
+    avatarSticker?: AvatarStickerMessage;
   }): Promise<LocalMessage> {
     const text = input.text.trim();
     const files = input.files ?? [];
@@ -599,6 +602,7 @@ export class LocalStore {
           JSON.stringify({
             ...(forward ? { forwarded: forward.snapshot, forwardOf: forward.of } : {}),
             ...(input.greeting ? { greeting: input.greeting } : {}),
+            ...(input.avatarSticker ? { avatarSticker: input.avatarSticker } : {}),
           }),
         ],
       );

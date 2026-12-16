@@ -432,7 +432,9 @@ export function Timeline({
                             <AvatarStickerView
                               sticker={avatarStickerOf(m)!}
                               pending={m.status === 'queued' || m.status === 'sending'}
-                              className={cn(m.status === 'failed' && 'rounded-lg ring-2 ring-danger')}
+                              className={cn(
+                                m.status === 'failed' && 'rounded-lg ring-2 ring-danger',
+                              )}
                             />
                           </div>
                         ) : greetingOf(m) && !m.deletedAt ? (

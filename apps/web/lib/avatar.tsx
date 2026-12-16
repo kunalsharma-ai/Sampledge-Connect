@@ -41,7 +41,10 @@ export function useAvatarApi() {
       /** Draws the avatar and makes it this account's profile picture. */
       useAsPhoto: async (spec: AvatarSpec) => {
         const image = await avatarPng(spec, 384);
-        await apiRequest('PUT', '/v1/me/avatar', { token: await getAccessToken(), body: { image } });
+        await apiRequest('PUT', '/v1/me/avatar', {
+          token: await getAccessToken(),
+          body: { image },
+        });
         return call<AvatarStudioState>('PUT', '/me/photo', { used: true });
       },
     };
@@ -97,7 +100,9 @@ export function AvatarImage({
     [spec, o.expression, o.pose, o.sticker?.id, o.nameplate],
   );
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} width={size} height={size} alt={alt} className={className} draggable={false} />;
+  return (
+    <img src={src} width={size} height={size} alt={alt} className={className} draggable={false} />
+  );
 }
 
 /** Rasterises the avatar to a PNG data URL (profile pictures, downloads). */

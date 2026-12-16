@@ -143,6 +143,7 @@ type RealtimeEvents = {
   gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
   games: { scope: 'me' | 'settings' };
   streaks: { scope: 'me' | 'friends' };
+  avatar: { scope: 'me' };
   /** Social publishing: your accounts or posts changed (docs/social-publishing.md). */
   social: { scope: 'accounts' | 'posts'; postId?: string };
 };
@@ -265,6 +266,7 @@ export class RealtimeClient {
     socket.on('game-room:draw', (e) => this.events.emit('gameDraw', e));
     socket.on('games:changed', (e) => this.events.emit('games', e));
     socket.on('streaks:changed', (e) => this.events.emit('streaks', e));
+    socket.on('avatar:changed', (e) => this.events.emit('avatar', e));
     socket.on('social:changed', (e) => this.events.emit('social', e));
     socket.on('compliance:changed', (e) => this.events.emit('compliance', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));

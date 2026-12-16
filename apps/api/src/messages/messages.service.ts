@@ -137,7 +137,10 @@ export class MessagesService {
       await this.greetings.assertAllowed(ctx.tenantId, req.greeting);
     }
     if (req.avatarSticker && (req.forwardOf || req.greeting))
-      throw new AppError('VALIDATION_FAILED', 'An avatar sticker can’t also be a forward or a card');
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'An avatar sticker can’t also be a forward or a card',
+      );
     const forward = req.forwardOf
       ? await this.prepareForward(ctx, req.forwardOf, req.conversationId, ordered.length)
       : null;

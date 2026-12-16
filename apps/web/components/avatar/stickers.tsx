@@ -68,17 +68,23 @@ export function AvatarStickerDialog({
           <ul className="grid max-h-[60vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4">
             {AVATAR_STICKERS.map((s) => (
               <li key={s.id}>
-              <button
-                type="button"
-                aria-label={`Send sticker: ${s.caption}`}
-                onClick={async () => {
-                  onOpenChange(false);
-                  await onSend(avatarStickerText(s.id), { sticker: s.id, look });
-                }}
-                className="w-full rounded-lg border border-border bg-surface-raised p-1 transition hover:-translate-y-0.5 hover:border-accent motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-              >
-                <AvatarImage spec={look} sticker={s} size={112} alt="" className="h-auto w-full" />
-              </button>
+                <button
+                  type="button"
+                  aria-label={`Send sticker: ${s.caption}`}
+                  onClick={async () => {
+                    onOpenChange(false);
+                    await onSend(avatarStickerText(s.id), { sticker: s.id, look });
+                  }}
+                  className="w-full rounded-lg border border-border bg-surface-raised p-1 transition hover:-translate-y-0.5 hover:border-accent motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                >
+                  <AvatarImage
+                    spec={look}
+                    sticker={s}
+                    size={112}
+                    alt=""
+                    className="h-auto w-full"
+                  />
+                </button>
               </li>
             ))}
           </ul>
