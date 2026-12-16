@@ -270,6 +270,10 @@ export interface UserDoc extends TenantOwned {
   /** The cover picture's size in pixels (older covers: none, they are 1500×500). */
   bannerSize?: { width: number; height: number } | null;
   profilePrivacy?: import('@sampledge/contracts').ProfilePrivacy;
+  /** CareerSpace / SocialSphere: default mode and which photo each mode uses (docs/identity.md). */
+  profileModes?: import('@sampledge/contracts').ProfileModes;
+  /** Each mode's own photo (user_avatars keys), when it has one. */
+  modePhotoKeys?: { career?: string | null; social?: string | null };
   profileVisibility?: import('@sampledge/contracts').ProfileVisibility;
   /** Birthday and reminder settings (docs/celebrations.md); absent = defaults. */
   celebrationPrefs?: Partial<import('@sampledge/contracts').CelebrationPrefs>;
@@ -1191,6 +1195,15 @@ export interface SearchHistoryDoc extends TenantOwned {
 }
 
 /** A profile photo. `_id` is a random key, so its public URL can't be guessed. */
+/** One person's endorsement of one skill on someone's CareerSpace (docs/identity.md). */
+export interface ProfileEndorsementDoc extends TenantOwned {
+  ownerId: string;
+  /** Lower-case skill name (the key). */
+  skill: string;
+  endorserId: string;
+  createdAt: Date;
+}
+
 export interface UserAvatarDoc extends TenantOwned {
   userId: string;
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
@@ -1821,6 +1834,7 @@ export interface TenantCollections {
   support_queries: SupportQueryDoc;
   search_history: SearchHistoryDoc;
   user_avatars: UserAvatarDoc;
+  profile_endorsements: ProfileEndorsementDoc;
   call_background_prefs: CallBackgroundPrefDoc;
   call_background_images: CallBackgroundImageDoc;
   chat_theme_images: ChatThemeImageDoc;
