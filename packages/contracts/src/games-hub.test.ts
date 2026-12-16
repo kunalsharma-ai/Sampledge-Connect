@@ -165,7 +165,9 @@ describe('against the computer', () => {
       }
       expect(rules.status(s).done).toBe(true);
       expect(replaySolo(`vs:${g.id}`, 5, 'medium', log).status.done).toBe(true);
-    });
+      // A whole game (up to 600 moves, chess searching every reply) takes ~3 s locally and
+      // twice that on CI runners: give it room instead of vitest's 5 s default.
+    }, 30_000);
 
   it('hard chess answers quickly', () => {
     const rules = versusRules('chess', 2);
