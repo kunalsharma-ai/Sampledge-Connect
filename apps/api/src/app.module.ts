@@ -81,6 +81,20 @@ import { AttachmentsController } from './attachments/attachments.controller.js';
 import { AttachmentsService } from './attachments/attachments.service.js';
 import { FILE_STORAGE, GridFsStorage } from './attachments/file-storage.js';
 import { COMPLIANCE_CONTROLLERS, COMPLIANCE_PROVIDERS } from './compliance/index.js';
+import {
+  PlatformLimitsController,
+  SuperAdminsController,
+  WorkspaceAccessController,
+} from './workspace-admins/workspace-admins.controller.js';
+import { WorkspaceAdminsService } from './workspace-admins/workspace-admins.service.js';
+import { WorkspaceLimitsService } from './workspace-admins/workspace-limits.service.js';
+import {
+  IntegrationHubController,
+  MemberGroupsController,
+  MyIntegrationsController,
+} from './integration-hub/integration-hub.controller.js';
+import { IntegrationHubService } from './integration-hub/integration-hub.service.js';
+import { IntegrationAccessService } from './integration-hub/integration-access.service.js';
 import { NextcloudIntegration } from './attachments/nextcloud-integration.js';
 import { RoutingStorage } from './attachments/routing-storage.js';
 import { IntegrationSettingsService } from './integration-settings/integration-settings.service.js';
@@ -324,6 +338,12 @@ export class AppModule {
         PlatformEntitlementsController,
         PlatformDirectoryController,
         ...COMPLIANCE_CONTROLLERS,
+        WorkspaceAccessController,
+        SuperAdminsController,
+        PlatformLimitsController,
+        IntegrationHubController,
+        MemberGroupsController,
+        MyIntegrationsController,
       ],
       providers: [
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
@@ -355,6 +375,10 @@ export class AppModule {
         PlatformAdminsService,
         OrgPurgeWorker,
         ...COMPLIANCE_PROVIDERS,
+        WorkspaceLimitsService,
+        WorkspaceAdminsService,
+        IntegrationAccessService,
+        IntegrationHubService,
         ConversationsService,
         MessagesService,
         MessageEditingService,

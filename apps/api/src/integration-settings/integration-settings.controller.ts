@@ -16,12 +16,19 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { PlatformAdmins } from '../common/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { IntegrationSettingsService } from './integration-settings.service.js';
+import { WorkspaceLimitsService } from '../workspace-admins/workspace-limits.service.js';
 
-/** Tenant-level integrations: owners and admins (`integrations.manage`). */
+/**
+ * Tenant-level integrations: the primary super admin and anyone they gave `integrations.manage`
+ * (docs/workspace-admins.md), within the integrations SampConnect's console allows.
+ */
 @Controller('v1/admin/integrations')
 @UseGuards(AuthGuard)
 export class TenantIntegrationsController {
-  constructor(private readonly settings: IntegrationSettingsService) {}
+  constructor(
+    private readonly settings: IntegrationSettingsService,
+    private readonly limits: WorkspaceLimitsService,
+  ) {}
 
   private guard(ctx: TenantContext) {
     if (!tenantCan(ctx, 'integrations.manage')) throw forbidden();
@@ -34,15 +41,20 @@ export class TenantIntegrationsController {
   }
 
   @Put(':providerId')
-  save(@Ctx() ctx: TenantContext, @Param('providerId') id: string, @Body() body: unknown) {
-    return this.settings.save(this.guard(ctx), id, body, ctx.userId);
+  async save(@Ctx() ctx: TenantContext, @Param('providerId') id: string, @Body() body: unknown) {
+    const scope = this.guard(ctx);
+    const enabling = !!(body as { enabled?: unknown } | null)?.enabled;
+    await this.limits.assertIntegration(ctx.tenantId, id, enabling);
+    return this.settings.save(scope, id, body, ctx.userId);
   }
 
   @Post(':providerId/test')
   @HttpCode(200)
-  test(@Ctx() ctx: TenantContext, @Param('providerId') id: string, @Body() body: unknown) {
+  async test(@Ctx() ctx: TenantContext, @Param('providerId') id: string, @Body() body: unknown) {
+    const scope = this.guard(ctx);
+    await this.limits.assertIntegration(ctx.tenantId, id, false);
     const { values } = parse(TestIntegrationRequestSchema, body ?? {});
-    return this.settings.test(this.guard(ctx), id, values, ctx.userId);
+    return this.settings.test(scope, id, values, ctx.userId);
   }
 
   @Delete(':providerId')

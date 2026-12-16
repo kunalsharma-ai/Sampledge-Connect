@@ -15,6 +15,7 @@ import {
   CALENDAR_FEED_REFRESH_MINUTES,
   ConnectCalendarSchema,
   MAX_CALENDAR_FEEDS,
+  feedIntegrationId,
   type ConnectedCalendar,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -27,6 +28,7 @@ import { decryptSecret, encryptSecret } from '../integration-settings/cipher.js'
 import { REDIS } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { CalendarBus } from './calendar-bus.js';
+import { IntegrationAccessService } from '../integration-hub/integration-access.service.js';
 
 const DAY = 86_400_000;
 /** Busy times are read from a day back to this far ahead. */
@@ -117,7 +119,13 @@ export class CalendarFeedsService implements OnModuleInit, OnModuleDestroy {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly realtime: RealtimePublisher,
     private readonly bus: CalendarBus,
+    private readonly access: IntegrationAccessService,
   ) {}
+
+  /** Outside calendars are integrations too: only people the admin allowed may use them. */
+  private async allowed(tenantId: string, userId: string, provider: CalendarFeedDoc['provider']) {
+    return this.access.canUse(tenantId, userId, feedIntegrationId(provider), 'busy');
+  }
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return;
@@ -153,6 +161,12 @@ export class CalendarFeedsService implements OnModuleInit, OnModuleDestroy {
 
   async add(ctx: TenantContext, input: unknown): Promise<ConnectedCalendar> {
     const req = parse(ConnectCalendarSchema, input);
+    if (!(await this.allowed(ctx.tenantId, ctx.userId, req.provider)))
+      throw new AppError(
+        'FORBIDDEN',
+        `Your admin hasn’t given you ${CALENDAR_FEED_LABELS[req.provider]} in SampConnect. Ask them to add you in Integrations.`,
+        { reason: 'integration_access' },
+      );
     const t = this.db.for(ctx.tenantId);
     if ((await t.calendar_feeds.countDocuments({ userId: ctx.userId })) >= MAX_CALENDAR_FEEDS)
       throw new AppError('VALIDATION_FAILED', `Connect at most ${MAX_CALENDAR_FEEDS} calendars`);
@@ -213,6 +227,15 @@ export class CalendarFeedsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async sync(f: CalendarFeedDoc): Promise<CalendarFeedDoc> {
+    if (!(await this.allowed(f.tenantId, f.userId, f.provider))) {
+      // Access removed: its busy times stop counting at once; the link stays until they remove it.
+      const removed = await this.db.for(f.tenantId).calendar_blocks.deleteMany({ feedId: f._id });
+      if (removed.deletedCount) this.changed(f);
+      return this.fail(
+        f,
+        `Paused: your admin removed your access to ${CALENDAR_FEED_LABELS[f.provider]}.`,
+      );
+    }
     let text: string;
     try {
       text = await this.fetcher(decryptSecret(f.url));

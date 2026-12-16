@@ -238,6 +238,8 @@ export class TenantDb {
       calendar_feeds: c('calendar_feeds'),
       calendar_blocks: c('calendar_blocks'),
       calendar_keys: c('calendar_keys'),
+      member_groups: c('member_groups'),
+      integration_access: c('integration_access'),
       calendar_webhooks: c('calendar_webhooks'),
       calendar_sync_log: c('calendar_sync_log'),
       user_settings: c('user_settings'),

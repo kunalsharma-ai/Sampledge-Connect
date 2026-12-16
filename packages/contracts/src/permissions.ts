@@ -36,6 +36,7 @@ export const TENANT_PERMISSIONS = [
   'work.manage', // see and manage everyone's tasks and approvals
   'messages.edit', // edit their own messages (also needs the organization's editing switch on)
   'messages.manage', // message editing rules: on/off, time limit, who sees earlier versions
+  'admins.delegate', // make other members super admins (within the console's limits)
   'directory.read',
   'conversation.dm.create',
   'conversation.group.create',
@@ -80,11 +81,15 @@ export const OWNER_ONLY_PERMISSIONS: readonly TenantPermission[] = [
   'analytics.org',
   'themes.manage',
   'messages.manage',
+  'admins.delegate',
 ];
 const OWNER_ONLY = new Set<TenantPermission>(OWNER_ONLY_PERMISSIONS);
 export const isOwnerOnlyPermission = (p: TenantPermission): boolean => OWNER_ONLY.has(p);
 
-/** The workspace owner: the only role that sees the workspace admin areas. */
+/**
+ * The workspace owner (the primary super admin). Other people reach the admin areas only through
+ * the permissions the owner delegated to them (docs/workspace-admins.md).
+ */
 export const isWorkspaceOwner = (role: TenantRole | null | undefined): boolean => role === 'owner';
 
 export const TENANT_ROLE_GRANTS: Record<TenantRole, readonly TenantPermission[]> = {
@@ -153,7 +158,8 @@ export const TenantPermissionPolicySchema = z.object({
  */
 export const TENANT_PERMISSIONS_BEFORE_KNOWN_LIST: readonly TenantPermission[] =
   TENANT_PERMISSIONS.filter(
-    (p) => p !== 'messages.edit' && p !== 'messages.manage' && p !== 'ai.use',
+    (p) =>
+      p !== 'messages.edit' && p !== 'messages.manage' && p !== 'ai.use' && p !== 'admins.delegate',
   );
 
 /** The built-in policy, used until a super admin changes it. */
@@ -161,14 +167,28 @@ export const DEFAULT_TENANT_POLICY: TenantPermissionPolicy = Object.fromEntries(
   TENANT_ROLES.map((r) => [r, [...TENANT_ROLE_GRANTS[r]]]),
 ) as TenantPermissionPolicy;
 
-/** A role alone (built-in rules) or a signed-in person with the grants their organization allows. */
-export type TenantSubject = TenantRole | { role: TenantRole; grants?: readonly TenantPermission[] };
+/**
+ * A role alone (built-in rules) or a signed-in person with the grants their organization allows.
+ * `delegated` is what the primary super admin gave this person as an extra super admin
+ * (docs/workspace-admins.md), already narrowed to what the owner role itself may do.
+ */
+export type TenantSubject =
+  | TenantRole
+  | {
+      role: TenantRole;
+      grants?: readonly TenantPermission[];
+      delegated?: readonly TenantPermission[];
+    };
 
 export function tenantCan(subject: TenantSubject, permission: TenantPermission): boolean {
   const role = typeof subject === 'string' ? subject : subject.role;
-  if (role !== 'owner' && OWNER_ONLY.has(permission)) return false;
+  const delegated = typeof subject === 'string' ? undefined : subject.delegated;
+  if (role !== 'owner' && OWNER_ONLY.has(permission)) return !!delegated?.includes(permission);
   if (typeof subject === 'string') return TENANT_ROLE_GRANTS[subject].includes(permission);
-  return (subject.grants ?? TENANT_ROLE_GRANTS[subject.role]).includes(permission);
+  return (
+    (subject.grants ?? TENANT_ROLE_GRANTS[subject.role]).includes(permission) ||
+    !!delegated?.includes(permission)
+  );
 }
 
 /** Plain-language names for the permission matrix in the super admin console. */
@@ -199,6 +219,7 @@ export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; g
     label: 'Set message editing rules (on or off, time limit, history)',
     group: 'Conversations',
   },
+  'admins.delegate': { label: 'Make other members super admins', group: 'People' },
   'directory.read': { label: 'See the member directory', group: 'People' },
   'conversation.dm.create': { label: 'Start direct messages', group: 'Conversations' },
   'conversation.group.create': { label: 'Start group conversations', group: 'Conversations' },

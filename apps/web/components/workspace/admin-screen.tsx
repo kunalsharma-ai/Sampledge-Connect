@@ -46,6 +46,9 @@ import { CelebrationsAdmin } from '../celebrations/celebrations-admin';
 import { FeatureHelp } from '../feature-help';
 import { WorkspacePlanAdmin } from '../plans/workspace-plan';
 import { SectionIcon } from '../section/section-identity';
+import { AdminAccessDialog, GroupsTab, SuperAdminsTab } from './super-admins';
+import { canAny, useWorkspaceAccess, useWorkspaceAdminApi } from '@/lib/workspace-access';
+import type { SuperAdminsOverview, TenantPermission } from '@sampledge/contracts';
 
 type Tab =
   | 'overview'
@@ -57,7 +60,9 @@ type Tab =
   | 'network'
   | 'greetings'
   | 'celebrations'
-  | 'plan';
+  | 'plan'
+  | 'super-admins'
+  | 'groups';
 interface Device {
   sessionId: string;
   userId: string;
@@ -122,20 +127,27 @@ function useAdminApi() {
 
 /** Administration: overview, members, devices, call backgrounds and the audit log for owners and admins. */
 export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => void }) {
-  const [tab, setTab] = React.useState<Tab>('overview');
+  const { session } = useAuth();
+  const access = useWorkspaceAccess();
   const [auditActor, setAuditActor] = React.useState<string | null>(null);
-  const tabs: { id: Tab; label: string }[] = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'members', label: 'Members' },
-    { id: 'devices', label: 'Devices & sessions' },
-    { id: 'messages', label: 'Messages' },
-    { id: 'calls', label: 'Calls' },
-    { id: 'audit', label: 'Audit log' },
-    { id: 'network', label: 'SampConnect Network' },
-    { id: 'greetings', label: 'Greeting cards' },
-    { id: 'celebrations', label: 'Celebrations' },
-    { id: 'plan', label: 'Plan & features' },
+  // Extra super admins see only the areas delegated to them (the API checks again).
+  const all: { id: Tab; label: string; needs: TenantPermission[] }[] = [
+    { id: 'overview', label: 'Overview', needs: ['audit.read'] },
+    { id: 'members', label: 'Members', needs: ['members.invite', 'members.manage'] },
+    { id: 'super-admins', label: 'Super admins', needs: ['admins.delegate', 'members.manage'] },
+    { id: 'groups', label: 'Groups & teams', needs: ['members.manage', 'integrations.manage'] },
+    { id: 'devices', label: 'Devices & sessions', needs: ['devices.revoke.any'] },
+    { id: 'messages', label: 'Messages', needs: ['messages.manage'] },
+    { id: 'calls', label: 'Calls', needs: ['members.manage'] },
+    { id: 'audit', label: 'Audit log', needs: ['audit.read'] },
+    { id: 'network', label: 'SampConnect Network', needs: ['members.manage'] },
+    { id: 'greetings', label: 'Greeting cards', needs: ['themes.manage'] },
+    { id: 'celebrations', label: 'Celebrations', needs: ['themes.manage', 'members.manage'] },
+    { id: 'plan', label: 'Plan & features', needs: ['tenant.manage'] },
   ];
+  const tabs = all.filter((t) => canAny(access, session?.user.role, t.needs));
+  const [picked, setTab] = React.useState<Tab>('overview');
+  const tab: Tab = tabs.some((t) => t.id === picked) ? picked : (tabs[0]?.id ?? 'overview');
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="admin-screen">
       <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
@@ -190,6 +202,10 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
             <CelebrationsAdmin />
           ) : tab === 'plan' ? (
             <WorkspacePlanAdmin canEdit />
+          ) : tab === 'super-admins' ? (
+            <SuperAdminsTab />
+          ) : tab === 'groups' ? (
+            <GroupsTab />
           ) : (
             <AuditTab actorId={auditActor} onClearActor={() => setAuditActor(null)} />
           )}
@@ -353,6 +369,18 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
   const [pwFor, setPwFor] = React.useState<UserSummary | null>(null);
   const formRef = React.useRef<HTMLFormElement>(null);
   const isOwner = session?.user.role === 'owner';
+  const access = useWorkspaceAccess();
+  const adminApi = useWorkspaceAdminApi();
+  const canDelegate = canAny(access, session?.user.role, ['admins.delegate']);
+  const [promote, setPromote] = React.useState<UserSummary | null>(null);
+  const [admins, setAdmins] = React.useState<SuperAdminsOverview | null>(null);
+  React.useEffect(() => {
+    if (canDelegate)
+      void adminApi
+        .superAdmins()
+        .then(setAdmins)
+        .catch(() => undefined);
+  }, [adminApi, canDelegate, users]);
 
   const load = React.useCallback(
     async () => setUsers(await api.users().catch((e) => (setError(errorText(e)), [] as never))),
@@ -490,13 +518,42 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
           </form>
         </DialogContent>
       </Dialog>
+      {admins && !admins.canPromote && admins.blockedReason && canDelegate ? (
+        <p
+          role="status"
+          className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-meta text-text"
+        >
+          {admins.blockedReason}
+        </p>
+      ) : null}
+      {promote && admins ? (
+        <AdminAccessDialog
+          user={promote}
+          current={null}
+          mine={admins.myPermissions}
+          isPrimary={admins.isPrimary}
+          onClose={() => setPromote(null)}
+          onSave={async (level, permissions) => {
+            const who = promote;
+            await act(
+              () => adminApi.setSuperAdmin(who.userId, { level, permissions }),
+              `${who.displayName} is now a super admin`,
+            );
+            setPromote(null);
+          }}
+        />
+      ) : null}
       <ul
         className="divide-y divide-border rounded-xl border border-border bg-surface"
         data-testid="members-list"
       >
         {shown.map((u) => {
           const me = u.userId === session?.user.userId;
-          const locked = me || u.role === 'owner' || (u.role === 'admin' && !isOwner);
+          const locked =
+            me ||
+            u.role === 'owner' ||
+            (!!u.superAdmin && !isOwner) ||
+            (u.role === 'admin' && !isOwner && !access?.superAdmin);
           return (
             <li
               key={u.userId}
@@ -518,11 +575,29 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
                 <span className="block truncate text-meta text-text-subtle">{u.email}</span>
               </span>
               {u.status !== 'active' ? <Badge tone="warning">Deactivated</Badge> : null}
-              {locked ? (
-                <Badge
-                  tone={u.role === 'owner' || u.role === 'admin' ? 'accent' : 'neutral'}
-                  className="capitalize"
+              {u.role === 'owner' ? (
+                <Badge tone="accent">Primary super admin</Badge>
+              ) : u.superAdmin ? (
+                <Badge tone="success">Super admin</Badge>
+              ) : null}
+              {canDelegate &&
+              !me &&
+              u.role !== 'owner' &&
+              u.role !== 'guest' &&
+              !u.superAdmin &&
+              u.status === 'active' ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={admins ? !admins.canPromote : false}
+                  title={admins?.blockedReason ?? undefined}
+                  onClick={() => setPromote(u)}
                 >
+                  <ShieldCheck /> Make super admin
+                </Button>
+              ) : null}
+              {u.role === 'owner' || u.superAdmin ? null : locked ? (
+                <Badge tone={u.role === 'admin' ? 'accent' : 'neutral'} className="capitalize">
                   {u.role}
                 </Badge>
               ) : (

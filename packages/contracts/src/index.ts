@@ -82,3 +82,5 @@ export * from './platform-directory.js';
 export * from './platform-clients.js';
 export * from './team-status.js';
 export * from './compliance.js';
+export * from './workspace-admins.js';
+export * from './integration-hub.js';

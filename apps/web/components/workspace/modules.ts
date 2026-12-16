@@ -1,3 +1,4 @@
+import type { TenantPermission } from '@sampledge/contracts';
 import {
   Bell,
   BookUser,
@@ -81,8 +82,13 @@ export interface ModuleDef {
   /** false = shown as Planned, not presented as functional. */
   built: boolean;
   phase?: string;
-  /** Workspace governance: only the workspace owner sees it (and the API refuses everyone else). */
+  /**
+   * Workspace governance: the primary super admin sees it, and anyone they delegated one of
+   * `needs` to (docs/workspace-admins.md). The API refuses everyone else too.
+   */
   ownerOnly?: boolean;
+  /** Admin powers that open an `ownerOnly` entry for an extra super admin (any of them). */
+  needs?: TenantPermission[];
   /** Only platform admins (the super admin console). */
   platformOnly?: boolean;
   /** Only the owner and people given a compliance role (docs/compliance.md). */
@@ -124,7 +130,14 @@ export const MODULES: ModuleDef[] = [
   { id: 'files', label: 'Files', icon: FolderOpen, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'insights', label: 'Insights', tabLabel: 'Your insights', icon: TrendingUp, built: true },
-  { id: 'ai', label: 'AI Assistant', icon: Bot, built: true, ownerOnly: true },
+  {
+    id: 'ai',
+    label: 'AI Assistant',
+    icon: Bot,
+    built: true,
+    ownerOnly: true,
+    needs: ['ai.use', 'ai.manage'],
+  },
   {
     id: 'admin',
     label: 'Workspace admin',
@@ -132,6 +145,19 @@ export const MODULES: ModuleDef[] = [
     icon: ShieldCheck,
     built: true,
     ownerOnly: true,
+    needs: [
+      'members.invite',
+      'members.manage',
+      'admins.delegate',
+      'devices.revoke.any',
+      'audit.read',
+      'analytics.org',
+      'tenant.manage',
+      'themes.manage',
+      'messages.manage',
+      'integrations.manage',
+      'connectors.manage',
+    ],
   },
   {
     id: 'compliance',
@@ -171,6 +197,7 @@ export const MODULES: ModuleDef[] = [
     icon: Plug,
     built: true,
     ownerOnly: true,
+    needs: ['integrations.manage'],
     hidden: true,
     parent: 'admin',
   },
@@ -180,6 +207,7 @@ export const MODULES: ModuleDef[] = [
     icon: Palette,
     built: true,
     ownerOnly: true,
+    needs: ['tenant.manage'],
     hidden: true,
     parent: 'admin',
   },
@@ -189,6 +217,7 @@ export const MODULES: ModuleDef[] = [
     icon: CreditCard,
     built: true,
     ownerOnly: true,
+    needs: ['tenant.manage'],
     hidden: true,
     parent: 'admin',
   },

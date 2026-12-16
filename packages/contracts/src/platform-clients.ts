@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BILLING_INTERVALS } from './billing.js';
 import type { PlatformOrg } from './platform.js';
+import { WorkspaceLimitsSchema } from './workspace-admins.js';
 
 /**
  * New clients (docs/super-admin.md → New client). SampConnect's own team sells SampConnect:
@@ -66,6 +67,8 @@ export const CreateClientSchema = z.object({
   }),
   /** Email the owner their "set your password" link (it can also be copied from the console). */
   sendInvite: z.boolean().default(true),
+  /** Super admins, admins, members and integrations this workspace may have (no limit if absent). */
+  limits: WorkspaceLimitsSchema.nullish(),
 });
 export type CreateClientRequest = z.input<typeof CreateClientSchema>;
 

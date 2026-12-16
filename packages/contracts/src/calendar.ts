@@ -463,11 +463,25 @@ export interface CalendarApiKey {
   createdBy: string | null;
   lastUsedAt: string | null;
   revokedAt: string | null;
+  /** A personal key (My integrations): it only reaches this person's own calendar. */
+  personal?: { userId: string; name: string } | null;
+}
+
+/** Whether SampConnect could reach its own calendar API at the address given to SampForce. */
+export interface CalendarAddressCheck {
+  ok: boolean;
+  /** Plain-language result: what works, or what to fix. */
+  message: string;
+  checkedAt: string;
 }
 
 /** POST /v1/admin/calendar/keys answer: the key itself, shown only once. */
 export interface CalendarApiKeyIssued extends CalendarApiKey {
   key: string;
+  /** The API base URL to paste into SampForce together with the key. */
+  apiBaseUrl: string;
+  /** SampConnect called its own address with the new key, as SampForce will. */
+  check: CalendarAddressCheck | null;
 }
 
 export const CreateCalendarApiKeySchema = z.object({
@@ -506,6 +520,15 @@ export interface CalendarWebhookDelivery {
 export interface CalendarAdminOverview {
   /** Base address SampForce calls (…/api). */
   apiBaseUrl: string;
+  /**
+   * Set when the address can't work for SampForce (not set up, localhost or plain http): what
+   * to fix, in plain words. The web screen also compares it with the address in the browser.
+   */
+  addressProblem: string | null;
+  /** SampForce has called SampConnect with one of the keys (health check or any call). */
+  sampforceCalledIn: boolean;
+  /** The webhook address and signing secret are saved (SampConnect can call SampForce). */
+  webhookSaved: boolean;
   connected: boolean;
   keys: CalendarApiKey[];
   sync: CalendarSyncSummary;
