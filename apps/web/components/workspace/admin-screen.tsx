@@ -1,4 +1,5 @@
 'use client';
+import { StorageAdmin } from './storage-admin';
 import * as React from 'react';
 import {
   Activity,
@@ -52,6 +53,7 @@ import type { SuperAdminsOverview, TenantPermission } from '@sampledge/contracts
 
 type Tab =
   | 'overview'
+  | 'storage'
   | 'members'
   | 'devices'
   | 'messages'
@@ -144,6 +146,7 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
     { id: 'greetings', label: 'Greeting cards', needs: ['themes.manage'] },
     { id: 'celebrations', label: 'Celebrations', needs: ['themes.manage', 'members.manage'] },
     { id: 'plan', label: 'Plan & features', needs: ['tenant.manage'] },
+    { id: 'storage', label: 'Storage', needs: ['storage.manage'] },
   ];
   const tabs = all.filter((t) => canAny(access, session?.user.role, t.needs));
   const [picked, setTab] = React.useState<Tab>('overview');
@@ -200,6 +203,8 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
             <GreetingsAdmin />
           ) : tab === 'celebrations' ? (
             <CelebrationsAdmin />
+          ) : tab === 'storage' ? (
+            <StorageAdmin />
           ) : tab === 'plan' ? (
             <WorkspacePlanAdmin canEdit />
           ) : tab === 'super-admins' ? (

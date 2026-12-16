@@ -23,6 +23,7 @@ import {
   Plug,
   Search,
   Settings,
+  HardDrive,
   ShieldCheck,
   Crown,
   TrendingUp,
@@ -55,6 +56,7 @@ export type ModuleId =
   | 'notifications'
   | 'saved'
   | 'chat-management'
+  | 'storage'
   | 'search'
   | 'ai'
   | 'analytics'
@@ -154,6 +156,7 @@ export const MODULES: ModuleDef[] = [
       'members.invite',
       'members.manage',
       'admins.delegate',
+      'storage.manage',
       'devices.revoke.any',
       'audit.read',
       'analytics.org',
@@ -245,6 +248,14 @@ export const MODULES: ModuleDef[] = [
   { id: 'help', label: 'Help', icon: LifeBuoy, built: true, hidden: true },
   { id: 'settings', label: 'Settings', icon: Settings, built: true, hidden: true },
   {
+    id: 'storage',
+    label: 'Manage storage',
+    icon: HardDrive,
+    built: true,
+    hidden: true,
+    parent: 'settings',
+  },
+  {
     id: 'chat-management',
     label: 'Chat management',
     icon: SlidersHorizontal,
@@ -283,6 +294,14 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'saved', label: 'Saved', icon: Bookmark, built: true, hidden: true },
   { id: 'help', label: 'Help', icon: LifeBuoy, built: true, hidden: true },
   { id: 'settings', label: 'Settings', icon: Settings, built: true, hidden: true },
+  {
+    id: 'storage',
+    label: 'Manage storage',
+    icon: HardDrive,
+    built: true,
+    hidden: true,
+    parent: 'settings',
+  },
   {
     id: 'chat-management',
     label: 'Chat management',
@@ -346,6 +365,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'help',
       'settings',
       'chat-management',
+      'storage',
       'profile',
       'scan-profile',
     ].includes(id)

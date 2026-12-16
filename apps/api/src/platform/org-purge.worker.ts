@@ -10,6 +10,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { PlatformAudit } from './platform-audit.service.js';
 import { KeyVault } from '../compliance/key-vault.service.js';
+import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
 
 const HOUR = 3_600_000;
 /** Collections without a tenantId (or that outlive organizations). Everything else is erased. */
@@ -51,6 +52,7 @@ export class OrgPurgeWorker implements OnModuleInit, OnModuleDestroy {
     private readonly realtime: RealtimePublisher,
     private readonly vault: KeyVault,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    @Inject(FILE_STORAGE) private readonly storage: FileStorage,
   ) {}
 
   onModuleInit() {
@@ -140,6 +142,8 @@ export class OrgPurgeWorker implements OnModuleInit, OnModuleDestroy {
       await raw.collection('attachment_files.chunks').deleteMany({ files_id: { $in: batch } });
       await files.deleteMany({ _id: { $in: batch } });
     }
+    // The workspace's folder in the folder store (docs/storage-quotas.md).
+    await this.storage.purgeTenant?.(tenantId);
     const names = (await raw.listCollections({}, { nameOnly: true }).toArray())
       .map((c) => c.name)
       .filter((n) => !GLOBAL.has(n) && !n.startsWith('system.'));

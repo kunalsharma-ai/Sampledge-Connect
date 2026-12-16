@@ -117,11 +117,11 @@ export default function ChatManagementScreen() {
     },
     {
       key: 'files',
-      label: 'Media and storage',
+      label: 'Manage storage',
       value: null,
       icon: 'folder-open-outline',
       colors: ['#3B82F6', '#818CF8'],
-      onPress: () => router.push('/settings/storage'),
+      onPress: () => router.push('/manage-storage'),
     },
     {
       key: 'privacy',

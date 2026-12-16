@@ -348,6 +348,8 @@ export class ConnectEngine {
     profile: null;
     /** Scan Profile: your card, scanned cards or insights changed (null: re-read everything). */
     scanProfile: { area: 'card' | 'scanned' | 'insights' | null };
+    /** Storage use or share changed (docs/storage-quotas.md); null after a reconnect. */
+    storage: { usedBytes: number; limitBytes: number | null } | null;
     /** Your recent searches changed here or on another of your devices. */
     recentSearches: string[];
     /** Your working hours changed here or on another device. */
@@ -553,6 +555,7 @@ export class ConnectEngine {
         ),
         this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e.recent)),
         this.realtime.events.on('scanProfile', (e) => this.events.emit('scanProfile', e)),
+        this.realtime.events.on('storage', (e) => this.events.emit('storage', e)),
         this.realtime.events.on(
           'state',
           (st) => st === 'connected' && this.events.emit('scanProfile', { area: null }),
@@ -2673,6 +2676,31 @@ export class ConnectEngine {
     const r = await this.api.workspaceAdmin<T>(method, path, body);
     this.events.emit('tenant', { area: 'access' });
     return r;
+  }
+
+  // ------------------------------------------------------------ Storage (docs/storage-quotas.md)
+
+  /** Manage storage reads (cached for offline viewing) and admin storage. */
+  async storageLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      const value = await this.api.storage<T>('GET', path);
+      await this.store.setSetting(`storage:${path}`, JSON.stringify(value));
+      return value;
+    }
+    const raw = await this.store.getSetting(`storage:${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  async storageAct<T>(method: 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+    if (!this.online) throw new Error('You’re offline. Freeing up space needs a connection.');
+    const r = await this.api.storage<T>(method, path, body);
+    this.events.emit('storage', null);
+    return r;
+  }
+
+  /** An export link made absolute for this server. */
+  absoluteUrl(path: string): string {
+    return this.api.absoluteUrl(path);
   }
 
   // ------------------------------------------------------------ Personal booking link

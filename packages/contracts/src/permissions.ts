@@ -37,6 +37,7 @@ export const TENANT_PERMISSIONS = [
   'messages.edit', // edit their own messages (also needs the organization's editing switch on)
   'messages.manage', // message editing rules: on/off, time limit, who sees earlier versions
   'admins.delegate', // make other members super admins (within the console's limits)
+  'storage.manage', // share the workspace's storage out to members, retention (docs/storage-quotas.md)
   'directory.read',
   'conversation.dm.create',
   'conversation.group.create',
@@ -82,6 +83,7 @@ export const OWNER_ONLY_PERMISSIONS: readonly TenantPermission[] = [
   'themes.manage',
   'messages.manage',
   'admins.delegate',
+  'storage.manage',
 ];
 const OWNER_ONLY = new Set<TenantPermission>(OWNER_ONLY_PERMISSIONS);
 export const isOwnerOnlyPermission = (p: TenantPermission): boolean => OWNER_ONLY.has(p);
@@ -159,7 +161,11 @@ export const TenantPermissionPolicySchema = z.object({
 export const TENANT_PERMISSIONS_BEFORE_KNOWN_LIST: readonly TenantPermission[] =
   TENANT_PERMISSIONS.filter(
     (p) =>
-      p !== 'messages.edit' && p !== 'messages.manage' && p !== 'ai.use' && p !== 'admins.delegate',
+      p !== 'messages.edit' &&
+      p !== 'messages.manage' &&
+      p !== 'ai.use' &&
+      p !== 'admins.delegate' &&
+      p !== 'storage.manage',
   );
 
 /** The built-in policy, used until a super admin changes it. */
@@ -220,6 +226,10 @@ export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; g
     group: 'Conversations',
   },
   'admins.delegate': { label: 'Make other members super admins', group: 'People' },
+  'storage.manage': {
+    label: 'Share out the workspace’s storage and set file retention',
+    group: 'Organization',
+  },
   'directory.read': { label: 'See the member directory', group: 'People' },
   'conversation.dm.create': { label: 'Start direct messages', group: 'Conversations' },
   'conversation.group.create': { label: 'Start group conversations', group: 'Conversations' },

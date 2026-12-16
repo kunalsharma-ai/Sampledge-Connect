@@ -22,7 +22,7 @@ WORKDIR /app
 # assets/fonts. Build with --build-arg PDF_FONTS= to leave them out (about 120 MB).
 ARG PDF_FONTS="font-noto font-noto-cjk font-noto-arabic font-noto-hebrew font-noto-devanagari font-noto-bengali font-noto-gujarati font-noto-gurmukhi font-noto-tamil font-noto-telugu font-noto-kannada font-noto-malayalam font-noto-thai"
 RUN if [ -n "$PDF_FONTS" ]; then apk add --no-cache $PDF_FONTS; fi
-RUN addgroup -S app && adduser -S app -G app
+RUN addgroup -S app && adduser -S app -G app && mkdir -p /data/files && chown app:app /data/files
 COPY --from=build --chown=app:app /out ./
 USER app
 EXPOSE 4000

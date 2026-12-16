@@ -69,7 +69,9 @@ services:
       redis: { condition: service_healthy }
     # Needs a route out (SMTP, Stripe, AI and push servers): samp-connect is not internal.
     networks: [samp-connect]
-    volumes: [recordings-spool:/recordings]
+    # files-data holds every uploaded file in folders per workspace and person (docs/storage-quotas.md).
+    # Back it up with the database.
+    volumes: [recordings-spool:/recordings, files-data:/data/files]
 
   mongo:
     image: registry.sampledge.com/samp-connect/mongo:1.0.0
@@ -204,3 +206,4 @@ volumes:
   mongo-data:
   redis-data:
   recordings-spool:
+  files-data:
