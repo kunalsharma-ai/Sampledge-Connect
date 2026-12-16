@@ -34,6 +34,7 @@ import {
   Radar,
   ShieldEllipsis,
   type LucideIcon,
+  Gamepad2,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -72,7 +73,8 @@ export type ModuleId =
   | 'insights'
   | 'feed'
   | 'content'
-  | 'compliance';
+  | 'compliance'
+  | 'games';
 
 export interface ModuleDef {
   id: ModuleId;
@@ -124,6 +126,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true, hidden: true },
   { id: 'files', label: 'Files', icon: FolderOpen, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
+  // Games hub (docs/games-hub.md): on the Social side of the menu.
+  { id: 'games', label: 'Games', icon: Gamepad2, built: true },
   { id: 'insights', label: 'Insights', tabLabel: 'Your insights', icon: TrendingUp, built: true },
   { id: 'ai', label: 'AI Assistant', icon: Bot, built: true, ownerOnly: true },
   {
@@ -235,6 +239,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
+  { id: 'games', label: 'Games', icon: Gamepad2, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
   {
     id: 'content',
@@ -315,6 +320,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'chat-management',
       'profile',
       'scan-profile',
+      'games',
     ].includes(id)
   )
     return 'current';

@@ -73,9 +73,14 @@ export function useNotifications() {
           const prev = s ?? { items: [], unreadCount: 0, nextBefore: null };
           if (prev.items.some((n) => n.notificationId === e.notification.notificationId))
             return prev;
+          // Games keep one notification per room: the new one replaces the old.
+          const n = e.notification;
+          const rest = n.kind.startsWith('game_')
+            ? prev.items.filter((x) => !(x.messageId === n.messageId && x.kind.startsWith('game_')))
+            : prev.items;
           const next = {
             ...prev,
-            items: [e.notification, ...prev.items],
+            items: [n, ...rest],
             unreadCount: prev.unreadCount + 1,
           };
           void db.meta.put({ key: CACHE_KEY, value: next });

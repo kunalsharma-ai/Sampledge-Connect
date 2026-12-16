@@ -58,6 +58,7 @@ import { openStatus } from '../network/status';
 import { CelebrationsScreen } from '../celebrations/celebrations-screen';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { CommunitiesScreen } from '../network/communities';
+import { GamesHubScreen } from '../games/games-hub-screen';
 import { threadCounts, useBookmarks } from '@/lib/bookmarks';
 import {
   useConversations,
@@ -606,12 +607,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
     'overview',
   );
   const clearCelebrationFocus = React.useCallback(() => setCelebrationFocus(null), []);
+  const [gameRoomId, setGameRoomId] = React.useState<string | null>(null);
+  const clearGameRoom = React.useCallback(() => setGameRoomId(null), []);
   const openBirthday = (userId: string) => {
     setCelebrationTab('overview');
     setCelebrationFocus(userId);
     setModule('celebrations');
   };
   const openNetworkNotification = (n: Notification) => {
+    // Games hub: invites, turns and results open the room (docs/games-hub.md).
+    if (n.kind.startsWith('game_') && !n.conversationId) {
+      if (n.kind !== 'game_daily' && n.kind !== 'game_achievement') setGameRoomId(n.messageId);
+      return setModule('games');
+    }
     if (n.postId) {
       setOpenPostId(n.postId);
       return setModule(n.kind === 'post_failed' ? 'content' : 'feed');
@@ -677,6 +685,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return;
     }
     if (t.type === 'call.missed') return setModule('calls');
+    if (t.type === 'game' && str('roomId')) {
+      setGameRoomId(str('roomId'));
+      return setModule('games');
+    }
     // A People tab of the personal space (work Home's connections/followers/requests cards).
     if (t.type === 'people') {
       const tab = str('tab');
@@ -1244,6 +1256,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       onMessage={(id) => void messagePerson(id)}
                     />
                   </main>
+                ) : module === 'games' ? (
+                  <GamesHubScreen
+                    openRoomId={gameRoomId}
+                    onRoomOpened={clearGameRoom}
+                    isOwner={isOwner}
+                  />
                 ) : module === 'communities' && network ? (
                   <CommunitiesScreen onOpenConversation={openConversation} />
                 ) : module === 'feed' || module === 'content' ? (

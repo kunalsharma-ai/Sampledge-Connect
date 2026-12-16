@@ -19,6 +19,7 @@ import {
   Users,
   X,
   Radar,
+  Gamepad2,
 } from 'lucide-react';
 import {
   notificationCategoryOf,
@@ -61,6 +62,7 @@ const META: Record<NotificationCategory, { icon: typeof Bell; tint: string }> = 
   celebrations: { icon: Cake, tint: 'from-yellow-400 to-amber-500' },
   reminders: { icon: AlarmClock, tint: 'from-orange-400 to-amber-500' },
   online: { icon: Radar, tint: 'from-emerald-400 to-sky-500' },
+  games: { icon: Gamepad2, tint: 'from-violet-500 to-fuchsia-500' },
 };
 
 interface Banner {
