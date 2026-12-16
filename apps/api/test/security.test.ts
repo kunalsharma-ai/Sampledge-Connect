@@ -81,6 +81,7 @@ const PUBLIC = new Set([
   'POST /v1/m/u/:token',
   'GET /v1/m/whatsapp/:key',
   'POST /v1/m/whatsapp/:key',
+  'GET /v1/m/l/:code',
   'GET /v1/scan/public/:code', // Scan Profile card: only what the owner shows; off/sign-in respected (rate limited)
   'GET /v1/scan/public/:code/vcard', // the same card as a contact file (rate limited)
   'GET /v1/link-preview/images/:id', // a link preview's picture, re-served same-origin (unguessable HMAC id, no user data)
