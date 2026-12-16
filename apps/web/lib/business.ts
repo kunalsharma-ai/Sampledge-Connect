@@ -1,0 +1,155 @@
+'use client';
+import * as React from 'react';
+import type {
+  BusinessAccessView,
+  BusinessChangedEvent,
+  BusinessMe,
+  BusinessProfile,
+  BusinessProfileInput,
+  ConsoleBusinessInput,
+  ConsoleBusinessView,
+  CrmActivity,
+  CrmActivityInput,
+  CrmContact,
+  CrmContactDetail,
+  CrmContactInput,
+  CrmContactList,
+  CrmContactPatch,
+  CrmDeal,
+  CrmDealInput,
+  CrmDealPatch,
+  CrmFollowUps,
+  CrmPersonRef,
+  CrmStage,
+  PipelineView,
+  SetBusinessPersonRequest,
+  SetPipelineRequest,
+} from '@sampledge/contracts';
+import { ApiFailure, apiRequest } from './api';
+import { useAuth } from './auth';
+import { useEngineChange } from './engine';
+
+/** SampConnect Business (docs/business.md): access, profile and CRM calls. */
+export function useBusinessApi() {
+  const { getAccessToken } = useAuth();
+  return React.useMemo(() => {
+    const req = async <T>(method: string, path: string, body?: unknown) =>
+      apiRequest<T>(method, path, { token: await getAccessToken(), body });
+    const enc = encodeURIComponent;
+    const qs = (q: Record<string, string | number | undefined | null>) =>
+      new URLSearchParams(
+        Object.entries(q)
+          .filter(([, v]) => v !== undefined && v !== null && v !== '')
+          .map(([k, v]) => [k, String(v)]),
+      ).toString();
+    return {
+      me: () => req<BusinessMe>('GET', '/v1/business/me'),
+      access: () => req<BusinessAccessView>('GET', '/v1/business/access'),
+      setPerson: (userId: string, body: SetBusinessPersonRequest) =>
+        req<BusinessAccessView>('PUT', `/v1/business/access/${enc(userId)}`, body),
+      profile: () => req<BusinessProfile & { canEdit: boolean }>('GET', '/v1/business/profile'),
+      saveProfile: (body: BusinessProfileInput) =>
+        req<BusinessProfile & { canEdit: boolean }>('PUT', '/v1/business/profile', body),
+      team: () => req<CrmPersonRef[]>('GET', '/v1/business/crm/team'),
+      contacts: (q: Record<string, string | number | undefined>) =>
+        req<CrmContactList>('GET', `/v1/business/crm/contacts?${qs(q)}`),
+      contact: (id: string) => req<CrmContactDetail>('GET', `/v1/business/crm/contacts/${enc(id)}`),
+      createContact: (body: CrmContactInput) =>
+        req<CrmContactDetail>('POST', '/v1/business/crm/contacts', body),
+      updateContact: (id: string, body: CrmContactPatch) =>
+        req<CrmContactDetail>('PATCH', `/v1/business/crm/contacts/${enc(id)}`, body),
+      deleteContact: (id: string) =>
+        req<{ deleted: true }>('DELETE', `/v1/business/crm/contacts/${enc(id)}`),
+      forInboxClient: (clientId: string) =>
+        req<{ contact: CrmContact | null }>(
+          'GET',
+          `/v1/business/crm/inbox-clients/${enc(clientId)}`,
+        ),
+      pipeline: (q: { owner?: 'me' } = {}) =>
+        req<PipelineView>('GET', `/v1/business/crm/pipeline?${qs(q)}`),
+      setStages: (body: SetPipelineRequest) =>
+        req<CrmStage[]>('PUT', '/v1/business/crm/pipeline/stages', body),
+      createDeal: (body: CrmDealInput) => req<CrmDeal>('POST', '/v1/business/crm/deals', body),
+      deal: (id: string) =>
+        req<CrmDeal & { activities: CrmActivity[] }>('GET', `/v1/business/crm/deals/${enc(id)}`),
+      updateDeal: (id: string, body: CrmDealPatch) =>
+        req<CrmDeal>('PATCH', `/v1/business/crm/deals/${enc(id)}`, body),
+      deleteDeal: (id: string) =>
+        req<{ deleted: true }>('DELETE', `/v1/business/crm/deals/${enc(id)}`),
+      addActivity: (body: CrmActivityInput) =>
+        req<CrmActivity>('POST', '/v1/business/crm/activities', body),
+      setDone: (id: string, done: boolean) =>
+        req<CrmActivity>('PUT', `/v1/business/crm/activities/${enc(id)}/done`, { done }),
+      deleteActivity: (id: string) =>
+        req<{ deleted: true }>('DELETE', `/v1/business/crm/activities/${enc(id)}`),
+      followUps: () =>
+        req<CrmFollowUps & { names: Record<string, string> }>('GET', '/v1/business/crm/follow-ups'),
+      // Console (docs/business.md → Console)
+      consoleGet: (tenantId: string) =>
+        req<ConsoleBusinessView>('GET', `/v1/platform/orgs/${enc(tenantId)}/business`),
+      consoleSet: (tenantId: string, body: ConsoleBusinessInput) =>
+        req<ConsoleBusinessView>('PUT', `/v1/platform/orgs/${enc(tenantId)}/business`, body),
+    };
+  }, [getAccessToken]);
+}
+
+export type BusinessApi = ReturnType<typeof useBusinessApi>;
+
+const OFF: BusinessMe = { enabled: false, seat: false, modules: [], canManage: false };
+export type LoadedBusinessMe = BusinessMe & { loaded: boolean };
+
+/**
+ * Whether this person sees the Business switch, and which entries. Refetched live when the
+ * console, the owner or a plan changes it. Anyone without a seat gets "off" and never sees it.
+ */
+export function useLoadBusinessMe(enabled: boolean): LoadedBusinessMe {
+  const api = useBusinessApi();
+  const [me, setMe] = React.useState<LoadedBusinessMe>({ ...OFF, loaded: !enabled });
+  const load = React.useCallback(() => {
+    if (!enabled) return setMe({ ...OFF, loaded: true });
+    api
+      .me()
+      .then((r) => {
+        const next = { ...r, loaded: true };
+        setMe((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
+      })
+      .catch((e: unknown) => {
+        if (e instanceof ApiFailure && (e.status === 403 || e.status === 401))
+          setMe({ ...OFF, loaded: true });
+        // Offline: keep what we had; the menu stays as it was.
+      });
+  }, [api, enabled]);
+  React.useEffect(load, [load]);
+  useEngineChange(['business', 'entitlements'], (e) => {
+    if (e.type === 'reconnected' || e.type === 'entitlements') return load();
+    if (e.type === 'business' && e.area === 'access') load();
+  });
+  return me;
+}
+
+/** Calls `fn` when Business data in these areas changes on any device (or after reconnecting). */
+export function useBusinessChange(areas: BusinessChangedEvent['area'][], fn: () => void) {
+  const key = areas.join(',');
+  useEngineChange(['business'], (e) => {
+    if (e.type === 'reconnected') return fn();
+    if (e.type === 'business' && key.split(',').includes(e.area)) fn();
+  });
+}
+
+/** "₹2,50,000" style money in the deal's currency. */
+export function money(value: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : undefined, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 0,
+    }).format(value);
+  } catch {
+    return `${currency} ${Math.round(value).toLocaleString()}`;
+  }
+}
+
+export function totals(t: Record<string, number>): string {
+  const parts = Object.entries(t).filter(([, v]) => v > 0);
+  return parts.length ? parts.map(([c, v]) => money(v, c)).join(' · ') : money(0, 'INR');
+}

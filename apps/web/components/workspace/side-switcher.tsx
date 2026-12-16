@@ -1,5 +1,5 @@
 'use client';
-import { BriefcaseBusiness, PartyPopper } from 'lucide-react';
+import { BriefcaseBusiness, PartyPopper, Store } from 'lucide-react';
 import { Tooltip, cn } from '@sampledge/ui';
 import { useT } from '@sampledge/i18n/react';
 import type { MenuSide } from './modules';
@@ -16,6 +16,7 @@ export function SideSwitcher({
   expanded,
   workBadge = 0,
   socialBadge = 0,
+  showBusiness = false,
   className,
 }: {
   side: MenuSide;
@@ -25,17 +26,25 @@ export function SideSwitcher({
   workBadge?: number;
   /** New social things (requests...), shown on Social while Work is open. */
   socialBadge?: number;
+  /**
+   * Business (docs/business.md): a third option only for people the workspace owner gave a
+   * Business seat. Everyone else sees Work | Social as before.
+   */
+  showBusiness?: boolean;
   className?: string;
 }) {
   const t = useT();
   const items = [
     { id: 'work' as const, label: t('Work'), icon: BriefcaseBusiness, badge: workBadge },
     { id: 'social' as const, label: t('Social'), icon: PartyPopper, badge: socialBadge },
+    ...(showBusiness
+      ? [{ id: 'business' as const, label: t('Business'), icon: Store, badge: 0 }]
+      : []),
   ];
   return (
     <div
       role="radiogroup"
-      aria-label={t('Work or Social')}
+      aria-label={showBusiness ? t('Work, Social or Business') : t('Work or Social')}
       data-testid="side-switcher"
       className={cn(
         'sc-side-switch relative flex gap-0.5 rounded-xl border border-border bg-surface p-1 shadow-sm',
@@ -61,7 +70,9 @@ export function SideSwitcher({
               on
                 ? it.id === 'work'
                   ? 'bg-accent text-accent-fg shadow-md'
-                  : 'sc-side-social-on text-white shadow-md'
+                  : it.id === 'business'
+                    ? 'sc-side-business-on text-white shadow-md'
+                    : 'sc-side-social-on text-white shadow-md'
                 : 'text-text-muted hover:bg-surface-raised hover:text-text',
             )}
           >

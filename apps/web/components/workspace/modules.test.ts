@@ -11,7 +11,7 @@ import {
 } from './modules';
 
 const menu = unifiedMenu(MODULES, true);
-const entries = (side: 'work' | 'social') =>
+const entries = (side: 'work' | 'social' | 'business') =>
   menuForSide(menu, side)
     .filter((m) => !m.hidden)
     .map((m) => m.id);
@@ -51,10 +51,25 @@ describe('Work | Social menu (docs/navigation.md)', () => {
   it('every menu entry is on exactly one side and Client Inbox is on neither', () => {
     const listed = menu.filter((m) => !m.hidden).map((m) => m.id);
     for (const id of listed) {
-      const n = Number(entries('work').includes(id)) + Number(entries('social').includes(id));
+      const n =
+        Number(entries('work').includes(id)) +
+        Number(entries('social').includes(id)) +
+        Number(entries('business').includes(id));
       expect(n, id).toBe(1);
     }
-    expect([...entries('work'), ...entries('social')]).not.toContain('client-inbox');
+    expect([...entries('work'), ...entries('social'), ...entries('business')]).not.toContain(
+      'client-inbox',
+    );
+  });
+
+  it('Business is its own side, never inside Work (docs/business.md)', () => {
+    expect(entries('business')).toEqual(['business-inbox', 'crm', 'business-profile']);
+    for (const id of entries('business')) {
+      expect(entries('work')).not.toContain(id);
+      expect(sideOf(id)).toBe('business');
+    }
+    // Who gets Business is an owner-only Settings tab.
+    expect(navEntryOf('business-access')).toBe('settings');
   });
 
   it('in Work, Files and Recordings are tabs of Teams & Channels', () => {
@@ -82,6 +97,15 @@ describe('Work | Social menu (docs/navigation.md)', () => {
 
 describe('One Settings area (docs/settings.md)', () => {
   const admin = ['ai', 'admin', 'integrations', 'billing', 'branding', 'compliance'] as const;
+  const workspaceTabs = [
+    'ai',
+    'admin',
+    'integrations',
+    'billing',
+    'branding',
+    'business-access',
+    'compliance',
+  ] as const;
 
   it('admin, billing, integrations, branding and compliance are Settings tabs, not menu entries', () => {
     for (const side of ['work', 'social'] as const)
@@ -96,7 +120,7 @@ describe('One Settings area (docs/settings.md)', () => {
     const groups = settingsTabs(MODULES);
     expect(groups.map((g) => g.group.id)).toEqual(['account', 'app', 'workspace', 'support']);
     const ws = groups.find((g) => g.group.id === 'workspace')!.tabs;
-    expect(ws.map((m) => m.id)).toEqual([...admin]);
+    expect(ws.map((m) => m.id)).toEqual([...workspaceTabs]);
     for (const m of ws) expect(!!m.ownerOnly || !!m.complianceOnly, m.id).toBe(true);
     expect(ws.find((m) => m.id === 'integrations')!.needs).toEqual(['integrations.manage']);
   });

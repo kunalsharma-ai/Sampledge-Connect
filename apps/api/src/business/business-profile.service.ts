@@ -69,20 +69,18 @@ export class BusinessProfileService {
     for (const h of p.hours)
       if (!h.closed && h.open >= h.close)
         throw new AppError('VALIDATION_FAILED', 'Closing time must be after opening time.');
-    await this.db
-      .for(ctx.tenantId)
-      .business_profiles.updateOne(
-        {},
-        {
-          $set: {
-            ...p,
-            hours: [...p.hours].sort((a, b) => a.day - b.day),
-            updatedAt: new Date(),
-            updatedBy: ctx.userId,
-          },
+    await this.db.for(ctx.tenantId).business_profiles.updateOne(
+      {},
+      {
+        $set: {
+          ...p,
+          hours: [...p.hours].sort((a, b) => a.day - b.day),
+          updatedAt: new Date(),
+          updatedBy: ctx.userId,
         },
-        { upsert: true },
-      );
+      },
+      { upsert: true },
+    );
     await this.audit.record({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,

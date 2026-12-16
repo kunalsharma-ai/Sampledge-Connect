@@ -17,6 +17,7 @@ import {
   Users,
   X,
   type LucideIcon,
+  Store,
 } from 'lucide-react';
 import {
   APP_ICON_GROUPS,
@@ -58,6 +59,7 @@ export const CATEGORY_ICONS: Record<FeatureCategory, LucideIcon> = {
   personalisation: Palette,
   notifications: Bell,
   storage: HardDrive,
+  business: Store,
 };
 
 export type RulesMode = 'plan' | 'addon' | 'override' | 'restrict';

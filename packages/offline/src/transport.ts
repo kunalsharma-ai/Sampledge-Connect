@@ -35,6 +35,7 @@ import type {
   CelebrationChangedEvent,
   NetworkChangedEvent,
   PlatformChangedEvent,
+  BusinessChangedEvent,
   ComplianceChangedEvent,
   RoomView,
   Stroke,
@@ -162,6 +163,8 @@ export type ChangeEvent =
   | { type: 'platform'; area: PlatformChangedEvent['area']; tenantId?: string }
   /** Your plan, its features or your usage changed: refetch GET /v1/me/entitlements. */
   | { type: 'entitlements'; reason: 'plan' | 'catalogue' | 'override' | 'usage' }
+  /** Business (docs/business.md): access, profile or CRM records changed. */
+  | { type: 'business'; area: BusinessChangedEvent['area']; id?: string }
   /** A Help center query you asked or handle changed (any device, admins, support). */
   | { type: 'support'; queryId: string }
   /** Security & Compliance changed (people with compliance access; docs/compliance.md). */
@@ -401,6 +404,7 @@ export class HttpSocketTransport implements Transport {
     s.on('streaks:changed', (e) => this.handlers?.onChange?.({ type: 'streaks', scope: e.scope }));
     s.on('social:changed', (e) => this.handlers?.onChange?.({ type: 'social', ...e }));
     s.on('notification:done', (e) => this.handlers?.onChange?.({ type: 'notificationDone', ...e }));
+    s.on('business:changed', (e) => this.handlers?.onChange?.({ type: 'business', ...e }));
     s.on('entitlements:changed', (e) =>
       this.handlers?.onChange?.({ type: 'entitlements', reason: e.reason }),
     );

@@ -346,6 +346,8 @@ export class BusinessAccessService {
     });
     await this.engine.bump('override', tenantId);
     this.realtime.toTenant(tenantId, 'business:changed', { area: 'access' });
+    // Other console screens (Workspace limits) reload, so a stale draft can't undo the seats.
+    this.realtime.toPlatform('platform:changed', { area: 'orgs', tenantId });
     return this.consoleState(tenantId);
   }
 }

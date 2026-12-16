@@ -90,7 +90,14 @@ import { Composer } from './composer';
 import { ContextPanel } from './context-panel';
 import { ConversationList } from './conversation-list';
 import { SideSwitcher } from './side-switcher';
-import { getMenuSide, initMenuSide, setMenuSide, useMenuSide } from '@/lib/menu-side';
+import {
+  type MenuSide,
+  getMenuSide,
+  initMenuSide,
+  setMenuSide,
+  useMenuSide,
+} from '@/lib/menu-side';
+import { useLoadBusinessMe } from '@/lib/business';
 import { NewConversationDialog, SyncCenterDialog } from './dialogs';
 import { SettingsFrame, SettingsPanel, isPersonalPanel } from './settings-screen';
 import { AdminScreen } from './admin-screen';
@@ -160,6 +167,9 @@ import { ContactsScreen } from './contacts-screen';
 import { useMissedCalls } from '@/lib/call-log';
 import { useCalls } from '@/lib/calls';
 import { ClientInboxScreen } from './inbox/inbox-screen';
+import { CrmScreen } from '@/components/business/crm-screen';
+import { BusinessProfileScreen } from '@/components/business/business-profile-screen';
+import { BusinessAccessPanel } from '@/components/business/business-access-panel';
 import { AiScreen } from './ai-screen';
 import { AiSummaryCard } from './ai-summary-card';
 import {
@@ -342,6 +352,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (startPlace.chat && !s) return 'messages';
     // Work opens on Messages, Social on Home.
     if (getMenuSide() === 'work') return 'messages';
+    if (getMenuSide() === 'business') return 'business-inbox';
     return network ? 'network-home' : 'home';
   });
   const sectionBodyRef = React.useRef<HTMLDivElement>(null);
@@ -365,13 +376,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [openPostId, setOpenPostId] = React.useState<string | null>(null);
   const platformRole = usePlatformRole(!network);
   const complianceMe = useComplianceMe(!network);
+  // Business (docs/business.md): only people the owner gave a seat see its entries.
+  const business = useLoadBusinessMe(!network);
+  // CRM contact to open after "Open in CRM" in the Business Inbox.
+  const [crmFocus, setCrmFocus] = React.useState<string | null>(null);
   const orgModules = React.useMemo(
     () =>
       MODULES.filter(
         (m) =>
-          (!m.platformOnly || !!platformRole) && canSee(m) && (!m.complianceOnly || !!complianceMe),
+          (!m.platformOnly || !!platformRole) &&
+          canSee(m) &&
+          (!m.complianceOnly || !!complianceMe) &&
+          (!m.business || business.modules.includes(m.business)) &&
+          (m.id !== 'business-access' || business.enabled),
       ),
-    [platformRole, canSee, complianceMe],
+    [platformRole, canSee, complianceMe, business],
   );
   const navModules = network ? NETWORK_MODULES : orgModules;
   // ── One app, both accounts (docs/unified-app.md) ──
@@ -422,13 +441,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const mountedAt = React.useRef(Date.now());
   // After a refresh, wait for the answers about console and compliance access first.
   React.useEffect(() => {
+    // Old Client Inbox links open the Business Inbox (or Home, if this person has no Business).
+    if (module === 'client-inbox' && !network) {
+      replaceNextPlace.current = true;
+      return setModule('business-inbox');
+    }
     if (navModules.some((m) => m.id === module)) return;
     const def = MODULES.find((m) => m.id === module);
     if (!network && def?.platformOnly && platformRole === undefined) return;
     if (!network && def?.complianceOnly && complianceMe === undefined) return;
+    if (!network && (def?.business || def?.id === 'business-access') && !business.loaded) return;
     replaceNextPlace.current = true;
     setModule(network ? 'network-home' : 'home');
-  }, [module, navModules, network, platformRole, complianceMe]);
+  }, [module, navModules, network, platformRole, complianceMe, business.loaded]);
   // The menu of the open side; tabs and the highlighted entry follow it (Files is a tab of
   // Teams & Channels in Work, its own entry in Social).
   const sideNav = React.useMemo(() => menuForSide(navModules, side), [navModules, side]);
@@ -1177,9 +1202,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
       to === 'social' && network && !view.dual ? 'network-home' : SIDE_HOME[to];
     selectModule(home);
   };
+  // The Business switch shows only for people with a Business seat (docs/business.md).
+  const hasBusiness = menuModules.some((m) => !!m.business);
+  React.useEffect(() => {
+    if (side !== 'business' || hasBusiness || !view.visible) return;
+    if (!network && !business.loaded) return;
+    // Business was taken away (or never given on this device's account): back to Work.
+    setMenuSide('work');
+    if (sideOf(module) === 'business') selectModuleRef.current('messages');
+  }, [side, hasBusiness, view.visible, network, business.loaded, module]);
   const sideSwitcher = (expanded: boolean, className?: string) => (
     <SideSwitcher
       side={side}
+      showBusiness={hasBusiness}
       onChange={chooseSide}
       expanded={expanded}
       className={className}
@@ -1641,8 +1676,30 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         online={state.connectivity === 'online'}
                         onOpenConversation={openConversation}
                       />
-                    ) : module === 'client-inbox' ? (
-                      <ClientInboxScreen me={me} directory={directory} role={session!.user.role} />
+                    ) : module === 'business-inbox' && navModules.some((m) => m.id === module) ? (
+                      <ClientInboxScreen
+                        me={me}
+                        directory={directory}
+                        role={session!.user.role}
+                        onOpenCrmContact={
+                          business.modules.includes('crm')
+                            ? (id) => {
+                                setCrmFocus(id);
+                                setModule('crm');
+                              }
+                            : undefined
+                        }
+                      />
+                    ) : module === 'crm' && navModules.some((m) => m.id === module) ? (
+                      <CrmScreen
+                        me={me}
+                        focusContactId={crmFocus}
+                        onFocusHandled={() => setCrmFocus(null)}
+                      />
+                    ) : module === 'business-profile' && navModules.some((m) => m.id === module) ? (
+                      <BusinessProfileScreen />
+                    ) : module === 'business-access' && navModules.some((m) => m.id === module) ? (
+                      <BusinessAccessPanel />
                     ) : module === 'tasks' || module === 'approvals' ? (
                       <TasksScreen
                         key={module}
@@ -2707,6 +2764,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
 const MOBILE_WORK: ModuleId[] = ['messages', 'calls', 'contacts', 'notifications'];
 const MOBILE_SOCIAL: ModuleId[] = ['home', 'feed', 'people', 'notifications'];
 const MOBILE_SOCIAL_NETWORK: ModuleId[] = ['network-home', 'feed', 'people', 'notifications'];
+const MOBILE_BUSINESS: ModuleId[] = ['business-inbox', 'crm', 'business-profile', 'notifications'];
 
 /**
  * Phone layout: four main tabs of the open side and a More sheet: the Work | Social switch
@@ -2732,8 +2790,8 @@ function MobileNav({
   userName: string;
   userAvatar?: string;
   network: boolean;
-  side: 'work' | 'social';
-  /** The Work | Social switch, drawn at the top of More. */
+  side: MenuSide;
+  /** The Work | Connect | Business switch, drawn at the top of More. */
   switcher: React.ReactNode;
   /** The unified menu (docs/unified-app.md), already filtered to the open side. */
   modules: ModuleDef[];
@@ -2754,9 +2812,13 @@ function MobileNav({
     ...modules,
     ...(network ? NETWORK_MODULES : MODULES).filter((m) => !modules.some((x) => x.id === m.id)),
   ];
-  const ids = (
-    side === 'work' ? MOBILE_WORK : network ? MOBILE_SOCIAL_NETWORK : MOBILE_SOCIAL
-  ).filter((id) => all.some((m) => m.id === id));
+  const ids =
+    side === 'business'
+      ? // Only the Business entries this person was given.
+        MOBILE_BUSINESS.filter((id) => id === 'notifications' || modules.some((m) => m.id === id))
+      : (side === 'work' ? MOBILE_WORK : network ? MOBILE_SOCIAL_NETWORK : MOBILE_SOCIAL).filter(
+          (id) => all.some((m) => m.id === id),
+        );
 
   const rest = modules.filter(
     (m) =>
