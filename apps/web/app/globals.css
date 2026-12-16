@@ -1444,3 +1444,25 @@ select option:disabled {
     70px 70px,
     120px 120px;
 }
+
+/* MySpace (docs/home.md → MySpace): the radar's sweep. Off with reduced motion or when the
+   person switches MySpace animations off (Customise MySpace). */
+.sc-myspace-sweep {
+  animation: sc-myspace-sweep 4s linear infinite;
+}
+@keyframes sc-myspace-sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sc-myspace-still *,
+.sc-myspace-still *::before,
+.sc-myspace-still *::after {
+  animation: none !important;
+  transition-duration: 0s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-myspace-sweep {
+    animation: none;
+  }
+}

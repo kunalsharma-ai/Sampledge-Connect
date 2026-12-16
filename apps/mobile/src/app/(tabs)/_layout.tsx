@@ -47,7 +47,7 @@ export default function TabsLayout() {
   return (
     <View style={{ flex: 1 }}>
       <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
-        <Tabs.Screen name="index" options={{ title: t('Home') }} />
+        <Tabs.Screen name="index" options={{ title: 'MySpace' }} />
         <Tabs.Screen
           name="messages"
           options={{ title: t('Messages'), tabBarBadge: badge(unread) }}

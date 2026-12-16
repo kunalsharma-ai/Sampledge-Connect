@@ -96,6 +96,49 @@ glows, accent, particles, motion, minimal). White text passes 4.5:1 on every sce
   Explore Feed card, growth glow and sparkline follow it. The app palette is not touched.
 - Motion is transform/opacity only and stops with reduced motion (OS or Appearance → Motion).
 
+## MySpace
+
+Kunal 2026-12-16: the Connect side's Home is **MySpace** ("Your People. Your Moments. Your
+World."), a purely social dashboard with no work items (no tasks, approvals, meetings, CRM or
+workspace card); the Work side opens on Messages and has no Home. The sections above (Needs you,
+Coming up, Catch up) remain as building blocks. When a work account is linked to a Network
+identity the web opens MySpace in the network account (`network-home`),
+and an unlinked work account gets a limited MySpace (actions, mission, messages, games, streaks,
+avatar, discover) with the Join card.
+
+Sections (ids in `MYSPACE_WIDGET_IDS`, `packages/contracts/src/myspace.ts`), all real data:
+Stories, Quick actions (post, story, message, find friends, join community, games, challenge,
+share streak, poll, Avatar Studio), For you now (birthdays to wish, requests, mentions; a wished
+birthday still leaves), Today's Social Mission (streak daily missions), Your feed (For You,
+Friends, Following, Trending, Videos, Photos, Discussions), Social Activity Radar (friends ring 1,
+people you follow ring 2, followers ring 3, busy communities; last 24 h), Friends & connections
+(counts, requests, new people, suggestions), Messages, Games & challenges, Streak Centre, Avatar
+Studio, Communities (yours, busy now, popular to join), Discover (shortcuts, trending tags),
+Achievements (profile completion, badges), Social Insights (only you), Social Circles (= status
+lists, one-tap templates), Social Memory Lane (posts, friendships, communities on their
+anniversary) and Social Calendar (birthdays + event posts).
+
+**Customise MySpace** (web dialog, phone `app/myspace/customise.tsx`): order, hide, pin (up to
+4, shown first), compact or expanded cards, animations on/off (reduced motion always wins) and
+the feed's opening tab. Saved as `Appearance.home.myspace` (`MySpacePrefsSchema`), synced to every
+device; `mySpaceLayout()` places widgets added later in their default spot.
+
+Layout: web 1 column on phones, 2 from `lg`, 3 from `2xl` (300 px | feed | 360 px); phone one
+column in the saved order. Widgets mount as they scroll into view (web `useNearScreen`, phone
+FlatList windowing).
+
+Server load: one extra endpoint, `GET /v1/network/myspace` (`MySpaceController`,
+`apps/api/src/insights/myspace.controller.ts`) returns radar, memories, events, trending tags
+and popular communities. The global part (tags, communities) is cached in Redis for 5 minutes
+(`myspace:global:v1`); the per-person part uses indexed queries with small limits. Blocked
+people are left out. Feed tabs use `GET /v1/network/posts/feed?who=friends|following`,
+`?mix=discussions` (text, poll, article, link) and `/discover?sort=trending` (public posts of
+the last 7 days by reactions and comments).
+
+Code: web `components/myspace/` (myspace-screen.tsx, widgets.tsx, parts.tsx) and `lib/myspace.ts`;
+phone `app/(tabs)/index.tsx`, `components/myspace/` (widgets.tsx, parts.tsx). Tests:
+`packages/contracts/src/myspace.test.ts`, `apps/api/test/myspace.test.ts`.
+
 ## API
 
 `GET /v1/network/home` (`HomeSummaryController`, `apps/api/src/insights/home.controller.ts`):
@@ -114,11 +157,11 @@ statuses.
   `approvalItems`/`taskItems`/`requestItems`/`notificationItems`/`useBirthdayItems`,
   UpcomingCard + `upcomingFrom`, CatchUpCard, ProgressCard, NetworkCard, HomeGrid/HomeBlock),
   `components/home/mood-hero.tsx` (MoodHero, LiveClock, MoodPicker, useHomeLook), used by
-  `workspace/home-screen.tsx` (work Home + owner WorkspaceCard) and `network/home.tsx`.
+  MySpace (`components/myspace/`).
   `lib/notifications.ts` has `markDone`. Older pieces (social-overview.tsx, whats-new.tsx) are
   still used by other screens.
 - Phone: `apps/mobile/src/components/home/HomeDashboard.tsx` (usePhoneAttention, NeedsYouCard,
-  ComingUpCard, ProgressStrip) in `app/(tabs)/index.tsx` above the posts;
+  ComingUpCard, ProgressStrip); `app/(tabs)/index.tsx` is now MySpace (see above);
   `engine.markNotificationsDone`, `store.markNotificationsDoneLocally`.
 - API: `NotificationsService.complete` / `markDone`, hooks in celebrations, tasks, approvals and
   network services.

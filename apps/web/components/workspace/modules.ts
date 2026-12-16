@@ -322,7 +322,7 @@ export const WORKSPACE_SETTINGS: ModuleDef[] = [
  * related screens are tabs of one entry (`parent`). Admin areas are the workspace owner's.
  */
 export const MODULES: ModuleDef[] = [
-  { id: 'home', label: 'Home', icon: House, built: true },
+  { id: 'home', label: 'MySpace', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
   { id: 'calls', label: 'Calls', tabLabel: 'Call log', icon: Phone, built: true, highlight: true },
   // Recordings, transcripts and notes of calls (docs/call-records.md): a tab of Calls.
@@ -411,7 +411,7 @@ export const MODULES: ModuleDef[] = [
  * There is no separate "SampConnect Network" entry: the Work ⇄ Network switch does that.
  */
 export const NETWORK_MODULES: ModuleDef[] = [
-  { id: 'network-home', label: 'Home', icon: House, built: true },
+  { id: 'network-home', label: 'MySpace', icon: House, built: true },
   { id: 'messages', label: 'Messages', icon: MessagesSquare, built: true },
   { id: 'calls', label: 'Calls', tabLabel: 'Call log', icon: Phone, built: true, highlight: true },
   // Recordings, transcripts and notes of calls (docs/call-records.md): a tab of Calls.

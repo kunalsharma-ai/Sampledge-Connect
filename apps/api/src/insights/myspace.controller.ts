@@ -1,0 +1,449 @@
+import { Controller, Get, Header, Inject, Injectable, UseGuards } from '@nestjs/common';
+import type { Redis } from 'ioredis';
+import {
+  memoryWhen,
+  type MemoryItem,
+  type MySpacePerson,
+  type MySpaceSummary,
+  type RadarBlip,
+  type RadarCommunity,
+  type SocialEventItem,
+} from '@sampledge/contracts';
+import type { TenantContext } from '../common/tenant-context.js';
+import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import type { ScopedDb } from '../database/tenant-db.js';
+import type { NetworkProfileDoc, PostDoc } from '../database/documents.js';
+import { REDIS } from '../redis/redis.module.js';
+import { StatusService } from '../network/status.service.js';
+import { PostsService } from '../posts/posts.service.js';
+import { InsightsService } from './insights.service.js';
+
+const DAY = 86_400_000;
+/** Everyone's trending tags and busiest communities: shared, so cached for a few minutes. */
+const GLOBAL_KEY = 'myspace:global:v1';
+const GLOBAL_TTL_S = 300;
+
+type Global = Pick<MySpaceSummary, 'trending'> & {
+  communities: (MySpaceSummary['communities'][number] & { slug: string })[];
+};
+
+/**
+ * MySpace's extras in one call (docs/home.md → MySpace): the activity radar, Memory Lane,
+ * upcoming events and what's trending. Everything else on MySpace comes from the endpoints
+ * its widgets already use (statuses, posts, streaks, games, avatar), loaded only when a
+ * widget is on screen. Personal parts are small indexed reads; shared parts come from Redis.
+ */
+@Injectable()
+export class MySpaceService {
+  constructor(
+    private readonly insights: InsightsService,
+    private readonly statuses: StatusService,
+    private readonly posts: PostsService,
+    @Inject(REDIS) private readonly redis: Redis,
+  ) {}
+
+  async summary(ctx: TenantContext, now = new Date()): Promise<MySpaceSummary> {
+    const { net, ownerId } = await this.insights.ownerFor(ctx);
+    const hidden = await this.hidden(net, ownerId);
+    const [connections, following, memberships] = await Promise.all([
+      net.network_connections.find({ userId: ownerId }, { limit: 5000 }).toArray(),
+      net.network_follows
+        .find({ followerId: ownerId, targetType: 'user' }, { limit: 5000 })
+        .toArray(),
+      net.community_members.find({ userId: ownerId, status: 'active' }, { limit: 500 }).toArray(),
+    ]);
+    const friends = new Set(connections.map((c) => c.otherUserId).filter((id) => !hidden.has(id)));
+    const follows = new Set(following.map((f) => f.targetId).filter((id) => !hidden.has(id)));
+    const myCommunities = new Set(memberships.map((m) => m.communityId));
+
+    const [radar, memories, events, global] = await Promise.all([
+      this.radar(net, ownerId, friends, follows, hidden, myCommunities, now).catch(() => ({
+        blips: [],
+        communities: [],
+      })),
+      this.memories(net, ownerId, connections, memberships, hidden, now).catch(() => []),
+      this.events(net, ownerId, friends, follows, now).catch(() => []),
+      this.global(net).catch(() => ({ trending: [], communities: [] })),
+    ]);
+    return {
+      radar,
+      memories,
+      events,
+      trending: global.trending,
+      communities: global.communities
+        .filter((c) => !myCommunities.has(c.communityId))
+        .slice(0, 6)
+        .map(({ slug: _slug, ...c }) => c),
+      generatedAt: now.toISOString(),
+    };
+  }
+
+  /** Friends, people you follow and new followers who did something in the last day. */
+  private async radar(
+    net: ScopedDb,
+    me: string,
+    friends: Set<string>,
+    follows: Set<string>,
+    hidden: Set<string>,
+    myCommunities: Set<string>,
+    now: Date,
+  ): Promise<{ blips: RadarBlip[]; communities: RadarCommunity[] }> {
+    const since = new Date(now.getTime() - DAY);
+    const around = [...new Set([...friends, ...follows])];
+    const [feed, posts, followers, newConnections, groups] = await Promise.all([
+      this.statuses.feedFor(me).catch(() => ({ mine: [], people: [] })),
+      around.length
+        ? net.posts
+            .find(
+              {
+                authorId: { $in: around },
+                status: 'published',
+                archivedAt: null,
+                publishAt: { $gte: since, $lte: now },
+              } as never,
+              { sort: { publishAt: -1 }, limit: 60 },
+            )
+            .toArray()
+        : Promise.resolve([] as PostDoc[]),
+      net.network_follows
+        .find(
+          { targetType: 'user', targetId: me, createdAt: { $gte: since } },
+          { sort: { createdAt: -1 }, limit: 30 },
+        )
+        .toArray(),
+      net.network_connections
+        .find(
+          { userId: me, connectedAt: { $gte: since } },
+          { sort: { connectedAt: -1 }, limit: 30 },
+        )
+        .toArray(),
+      myCommunities.size
+        ? net.conversations
+            .find(
+              {
+                communityId: { $in: [...myCommunities] },
+                lastMessageAt: { $gte: since },
+              } as never,
+              { projection: { communityId: 1, lastMessageAt: 1 }, limit: 300 },
+            )
+            .toArray()
+        : Promise.resolve([]),
+    ]);
+
+    const ring = (id: string): 1 | 2 | 3 => (friends.has(id) ? 1 : follows.has(id) ? 2 : 3);
+    const raw: { id: string; what: RadarBlip['what']; at: Date }[] = [];
+    for (const p of feed.people)
+      if (!hidden.has(p.person.userId))
+        raw.push({ id: p.person.userId, what: 'status', at: new Date(p.latestAt) });
+    for (const p of posts)
+      if (await this.posts.canSeePost(p, me))
+        raw.push({ id: p.authorId, what: 'post', at: p.publishAt ?? now });
+    for (const f of followers)
+      if (!hidden.has(f.followerId))
+        raw.push({ id: f.followerId, what: 'follow', at: f.createdAt });
+    for (const c of newConnections)
+      if (!hidden.has(c.otherUserId))
+        raw.push({ id: c.otherUserId, what: 'connect', at: c.connectedAt });
+    raw.sort((a, b) => b.at.getTime() - a.at.getTime());
+    // One blip per person (their newest), at most 16.
+    const seen = new Set<string>();
+    const picked = raw.filter((r) => r.id !== me && !seen.has(r.id) && (seen.add(r.id), true));
+    const people = await this.people(
+      net,
+      picked.slice(0, 16).map((r) => r.id),
+    );
+    const blips = picked.slice(0, 16).flatMap((r) => {
+      const person = people.get(r.id);
+      return person
+        ? [{ person, what: r.what, at: r.at.toISOString(), ring: ring(r.id) } satisfies RadarBlip]
+        : [];
+    });
+
+    const busy = new Map<string, { n: number; last: Date }>();
+    for (const g of groups as { communityId?: string | null; lastMessageAt: Date | null }[]) {
+      if (!g.communityId || !g.lastMessageAt) continue;
+      const b = busy.get(g.communityId) ?? { n: 0, last: g.lastMessageAt };
+      b.n += 1;
+      if (g.lastMessageAt > b.last) b.last = g.lastMessageAt;
+      busy.set(g.communityId, b);
+    }
+    const docs = busy.size
+      ? await net.communities
+          .find({
+            _id: { $in: [...busy.keys()] },
+            suspendedAt: { $in: [null, undefined] },
+          } as never)
+          .toArray()
+      : [];
+    const communities = docs
+      .map((c) => ({
+        communityId: c._id,
+        name: c.name,
+        avatarColor: c.avatarColor,
+        activeGroups: busy.get(c._id)!.n,
+        lastAt: busy.get(c._id)!.last.toISOString(),
+      }))
+      .sort((a, b) => b.lastAt.localeCompare(a.lastAt))
+      .slice(0, 6);
+    return { blips, communities };
+  }
+
+  /** Your posts, friendships and communities from this day a week, a month or years ago. */
+  private async memories(
+    net: ScopedDb,
+    me: string,
+    connections: { otherUserId: string; connectedAt: Date }[],
+    memberships: { communityId: string; joinedAt: Date }[],
+    hidden: Set<string>,
+    now: Date,
+  ): Promise<MemoryItem[]> {
+    // Only posts from a matching day can match: ask for those days.
+    const days: { $gte: Date; $lt: Date }[] = [];
+    const start = (d: Date) =>
+      new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const push = (d: Date) => {
+      const s = start(d);
+      days.push({ $gte: s, $lt: new Date(s.getTime() + DAY) });
+    };
+    push(new Date(now.getTime() - 7 * DAY));
+    const m = new Date(now);
+    m.setUTCMonth(now.getUTCMonth() - 1);
+    push(m);
+    for (let y = 1; y <= 10; y++) {
+      const d = new Date(now);
+      d.setUTCFullYear(now.getUTCFullYear() - y);
+      push(d);
+    }
+    const mine = await net.posts
+      .find(
+        {
+          authorId: me,
+          status: 'published',
+          archivedAt: null,
+          $or: days.map((r) => ({ publishAt: r })),
+        } as never,
+        { sort: { publishAt: -1 }, limit: 12 },
+      )
+      .toArray();
+    const out: MemoryItem[] = [];
+    for (const p of mine) {
+      const when = p.publishAt ? memoryWhen(p.publishAt, now) : null;
+      if (!when) continue;
+      out.push({
+        key: `post:${p._id}`,
+        kind: 'post',
+        when,
+        title: p.title || firstLine(p.text) || 'Your post',
+        refId: p._id,
+        person: null,
+        at: p.publishAt!.toISOString(),
+      });
+    }
+    const friendDays = connections
+      .filter((c) => !hidden.has(c.otherUserId))
+      .map((c) => ({ c, when: memoryWhen(c.connectedAt, now) }))
+      .filter((x): x is { c: (typeof connections)[number]; when: string } => !!x.when)
+      .slice(0, 8);
+    const people = await this.people(
+      net,
+      friendDays.map((x) => x.c.otherUserId),
+    );
+    for (const { c, when } of friendDays) {
+      const person = people.get(c.otherUserId);
+      if (!person) continue;
+      out.push({
+        key: `connection:${c.otherUserId}`,
+        kind: 'connection',
+        when,
+        title: `You and ${person.displayName} connected`,
+        refId: c.otherUserId,
+        person,
+        at: c.connectedAt.toISOString(),
+      });
+    }
+    const joined = memberships
+      .map((m) => ({ m, when: memoryWhen(m.joinedAt, now) }))
+      .filter((x): x is { m: (typeof memberships)[number]; when: string } => !!x.when)
+      .slice(0, 4);
+    if (joined.length) {
+      const docs = await net.communities
+        .find({ _id: { $in: joined.map((x) => x.m.communityId) } } as never)
+        .toArray();
+      for (const { m, when } of joined) {
+        const c = docs.find((d) => d._id === m.communityId);
+        if (!c || c.suspendedAt) continue;
+        out.push({
+          key: `community:${c._id}`,
+          kind: 'community',
+          when,
+          title: `You joined ${c.name}`,
+          refId: c._id,
+          person: null,
+          at: m.joinedAt.toISOString(),
+        });
+      }
+    }
+    return out.slice(0, 10);
+  }
+
+  /** Event posts from you, friends and people you follow in the next 30 days. */
+  private async events(
+    net: ScopedDb,
+    me: string,
+    friends: Set<string>,
+    follows: Set<string>,
+    now: Date,
+  ): Promise<SocialEventItem[]> {
+    const authors = [me, ...friends, ...follows];
+    const rows = await net.posts
+      .find(
+        {
+          authorId: { $in: authors },
+          format: 'event',
+          status: 'published',
+          archivedAt: null,
+          'event.startsAt': {
+            $gte: new Date(now.getTime() - 2 * 3_600_000),
+            $lte: new Date(now.getTime() + 30 * DAY),
+          },
+        } as never,
+        { sort: { 'event.startsAt': 1 }, limit: 30 },
+      )
+      .toArray();
+    const seen: PostDoc[] = [];
+    for (const p of rows) if (p.event && (await this.posts.canSeePost(p, me))) seen.push(p);
+    const hosts = await this.people(
+      net,
+      seen.map((p) => p.authorId),
+    );
+    return seen.slice(0, 10).flatMap((p) => {
+      const host = hosts.get(p.authorId);
+      if (!host || !p.event) return [];
+      return [
+        {
+          key: `event:${p._id}`,
+          kind: 'event' as const,
+          title: p.title || firstLine(p.text) || 'Event',
+          where: p.event.where,
+          startsAt: p.event.startsAt.toISOString(),
+          postId: p._id,
+          host,
+        },
+      ];
+    });
+  }
+
+  /** Trending hashtags and the busiest public communities, shared by everyone. */
+  private async global(net: ScopedDb): Promise<Global> {
+    const cached = await this.redis.get(GLOBAL_KEY).catch(() => null);
+    if (cached) {
+      try {
+        return JSON.parse(cached) as Global;
+      } catch {
+        // rebuild below
+      }
+    }
+    const since = new Date(Date.now() - 14 * DAY);
+    const [tags, communities] = await Promise.all([
+      net.posts
+        .aggregate<{ _id: string; n: number }>(
+          [
+            {
+              $match: {
+                status: 'published',
+                archivedAt: null,
+                audience: 'public',
+                publishAt: { $gte: since },
+                hashtags: { $ne: [] },
+              },
+            },
+            { $unwind: '$hashtags' },
+            { $group: { _id: '$hashtags', n: { $sum: 1 } } },
+            { $sort: { n: -1, _id: 1 } },
+            { $limit: 10 },
+          ],
+          { maxTimeMS: 5_000 },
+        )
+        .toArray(),
+      net.community_members
+        .aggregate<{ _id: string; n: number }>(
+          [
+            { $match: { status: 'active' } },
+            { $group: { _id: '$communityId', n: { $sum: 1 } } },
+            { $sort: { n: -1 } },
+            { $limit: 60 },
+          ],
+          { maxTimeMS: 5_000 },
+        )
+        .toArray(),
+    ]);
+    const docs = communities.length
+      ? await net.communities
+          .find({
+            _id: { $in: communities.map((c) => c._id) },
+            visibility: 'public',
+          } as never)
+          .toArray()
+      : [];
+    const count = new Map(communities.map((c) => [c._id, c.n]));
+    const value: Global = {
+      trending: tags.map((t) => ({ tag: t._id, posts: t.n })),
+      communities: docs
+        .filter((c) => !c.suspendedAt)
+        .map((c) => ({
+          communityId: c._id,
+          slug: c.slug,
+          name: c.name,
+          description: c.description.slice(0, 140),
+          avatarColor: c.avatarColor,
+          memberCount: count.get(c._id) ?? 0,
+        }))
+        .sort((a, b) => b.memberCount - a.memberCount)
+        .slice(0, 30),
+    };
+    await this.redis.set(GLOBAL_KEY, JSON.stringify(value), 'EX', GLOBAL_TTL_S).catch(() => {});
+    return value;
+  }
+
+  private async people(net: ScopedDb, ids: string[]): Promise<Map<string, MySpacePerson>> {
+    if (!ids.length) return new Map();
+    const rows = await net.network_profiles.find({ userId: { $in: [...new Set(ids)] } }).toArray();
+    return new Map(
+      rows
+        .filter((p: NetworkProfileDoc) => !p.suspendedAt)
+        .map((p) => [
+          p.userId,
+          {
+            userId: p.userId,
+            displayName: p.displayName,
+            handle: p.handle,
+            avatarUrl: p.avatarUrl ?? null,
+          },
+        ]),
+    );
+  }
+
+  /** People blocked either way (never shown), as Home does. */
+  private async hidden(net: ScopedDb, me: string): Promise<Set<string>> {
+    const rows = await net.network_blocks
+      .find({ $or: [{ userId: me }, { blockedUserId: me }] }, { limit: 5000 })
+      .toArray();
+    return new Set(rows.map((r) => (r.userId === me ? r.blockedUserId : r.userId)));
+  }
+}
+
+function firstLine(text: string | null | undefined): string {
+  return (text ?? '').split('\n')[0]!.trim().slice(0, 120);
+}
+
+@Controller('v1/network/myspace')
+@UseGuards(AuthGuard)
+export class MySpaceController {
+  constructor(private readonly myspace: MySpaceService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  summary(@Ctx() ctx: TenantContext) {
+    return this.myspace.summary(ctx);
+  }
+}

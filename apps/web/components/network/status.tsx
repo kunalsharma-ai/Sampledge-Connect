@@ -194,27 +194,32 @@ export function StatusRail({
         <span className="relative">
           <button
             onClick={mine.length ? () => onOpen(session!.user.userId) : onCompose}
-            aria-label={mine.length ? `My status, ${ringLabel(mine)}` : 'Add a status'}
             data-ring={mine.length ? (mine.some((s) => !s.viewedByMe) ? 'unseen' : 'seen') : 'none'}
             className="rounded-full transition-transform hover:scale-105 active:scale-95"
           >
-            {mine.length ? (
-              <StatusRing statuses={mine}>
-                <Avatar
-                  name={me?.displayName ?? session!.user.displayName}
-                  src={myPhoto ? toApiUrl(myPhoto) : null}
-                  size="lg"
-                />
-              </StatusRing>
-            ) : (
-              <span className="flex rounded-full border-2 border-dashed border-border-strong p-[3px]">
-                <Avatar
-                  name={me?.displayName ?? session!.user.displayName}
-                  src={myPhoto ? toApiUrl(myPhoto) : null}
-                  size="lg"
-                />
-              </span>
-            )}
+            {/* The name is in words (not aria-label): the avatar initials are decoration. */}
+            <span className="sr-only">
+              {mine.length ? `My status, ${ringLabel(mine)}` : 'Add a status'}
+            </span>
+            <span aria-hidden className="contents">
+              {mine.length ? (
+                <StatusRing statuses={mine}>
+                  <Avatar
+                    name={me?.displayName ?? session!.user.displayName}
+                    src={myPhoto ? toApiUrl(myPhoto) : null}
+                    size="lg"
+                  />
+                </StatusRing>
+              ) : (
+                <span className="flex rounded-full border-2 border-dashed border-border-strong p-[3px]">
+                  <Avatar
+                    name={me?.displayName ?? session!.user.displayName}
+                    src={myPhoto ? toApiUrl(myPhoto) : null}
+                    size="lg"
+                  />
+                </span>
+              )}
+            </span>
           </button>
           <button
             onClick={onCompose}

@@ -248,6 +248,7 @@ import { NetworkService } from './network/network.service.js';
 import { InsightsService } from './insights/insights.service.js';
 import { InsightsController } from './insights/insights.controller.js';
 import { HomeSummaryController, HomeSummaryService } from './insights/home.controller.js';
+import { MySpaceController, MySpaceService } from './insights/myspace.controller.js';
 import { PostsService } from './posts/posts.service.js';
 import { PostsController } from './posts/posts.controller.js';
 import { ContentPolicyController } from './posts/content-policy.controller.js';
@@ -371,6 +372,7 @@ export class AppModule {
         NetworkModerationController,
         InsightsController,
         HomeSummaryController,
+        MySpaceController,
         PostsController,
         ContentPolicyController,
         MinutesController,
@@ -508,6 +510,7 @@ export class AppModule {
         ContactsService,
         InsightsService,
         HomeSummaryService,
+        MySpaceService,
         PostsService,
         ContentPolicyService,
         StatusService,

@@ -26,12 +26,12 @@ export function SideSwitch() {
   const unread = conversations.reduce((n, x) => n + x.unread, 0);
   const items: { id: MenuSide; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
     { id: 'work', label: t('Work'), icon: 'briefcase' },
-    { id: 'social', label: t('Social'), icon: 'sparkles' },
+    { id: 'social', label: t('Connect'), icon: 'sparkles' },
   ];
   return (
     <View
       accessibilityRole="radiogroup"
-      accessibilityLabel={t('Work or Social')}
+      accessibilityLabel={t('Work or Connect')}
       testID="side-switch"
       style={[styles.wrap, { backgroundColor: c.surface, borderColor: c.border }]}
     >
