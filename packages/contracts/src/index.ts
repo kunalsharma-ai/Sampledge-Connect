@@ -98,3 +98,4 @@ export * from './games-hub.js';
 export * from './workspace-admins.js';
 export * from './integration-hub.js';
 export * from './storage.js';
+export * from './social-publishing.js';

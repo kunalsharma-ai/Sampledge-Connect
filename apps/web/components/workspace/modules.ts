@@ -41,6 +41,7 @@ import {
   Link2,
   type LucideIcon,
   Gamepad2,
+  Send,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -75,6 +76,7 @@ export type ModuleId =
   | 'people'
   | 'communities'
   | 'games'
+  | 'publishing'
   | 'celebrations'
   | 'help'
   | 'profile'
@@ -310,6 +312,14 @@ export const MODULES: ModuleDef[] = [
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
+  // Social publishing to your own accounts (docs/social-publishing.md).
+  {
+    id: 'publishing',
+    label: 'Publishing',
+    tabLabel: 'Publish everywhere',
+    icon: Send,
+    built: true,
+  },
   { id: 'channels', label: 'Teams & Channels', icon: Hash, built: true },
   { id: 'meetings', label: 'Calendar & Meetings', icon: CalendarClock, built: true },
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
@@ -378,6 +388,14 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
+  // Social publishing to your own accounts (docs/social-publishing.md).
+  {
+    id: 'publishing',
+    label: 'Publishing',
+    tabLabel: 'Publish everywhere',
+    icon: Send,
+    built: true,
+  },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
@@ -461,6 +479,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'profile',
       'scan-profile',
       'games',
+      'publishing',
     ].includes(id)
   )
     return 'current';
@@ -491,6 +510,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'home',
   'network-home',
   'feed',
+  // Social publishing (docs/social-publishing.md).
+  'publishing',
   'team-status',
   'celebrations',
   'insights',

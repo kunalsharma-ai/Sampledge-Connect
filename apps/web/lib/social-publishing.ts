@@ -1,0 +1,192 @@
+'use client';
+import * as React from 'react';
+import {
+  uuidv7,
+  type Attachment,
+  type ComposeSocialPostRequest,
+  type ConnectedSocialAccount,
+  type SocialAccountOptions,
+  type SocialAnalytics,
+  type SocialIssue,
+  type SocialListTab,
+  type SocialMediaMeta,
+  type SocialOverview,
+  type SocialPlatformId,
+  type SocialPostPage,
+  type SocialPostView,
+  type UploadTicket,
+} from '@sampledge/contracts';
+import { ApiFailure, apiRequest } from './api';
+import { useAuth } from './auth';
+import { useEngineChange } from './engine';
+import { imageSize, putBytes } from './uploads';
+import { mediaDuration } from './posts';
+
+const BASE = '/v1/social-publishing';
+
+/** Social publishing client (docs/social-publishing.md). */
+export function useSocialApi() {
+  const { getAccessToken } = useAuth();
+  return React.useMemo(() => {
+    const call = async <T>(method: string, path: string, body?: unknown) =>
+      apiRequest<T>(method, `${BASE}${path}`, { token: await getAccessToken(), body });
+    return {
+      overview: () => call<SocialOverview>('GET', ''),
+      connect: (platform: SocialPlatformId, extra: { server?: string; brand?: string } = {}) =>
+        call<{ authorizeUrl: string }>('POST', '/connect', {
+          platform,
+          returnTo: `${window.location.origin}/app?s=publishing`,
+          ...extra,
+        }),
+      connectDirect: (b: {
+        platform: SocialPlatformId;
+        secret?: string;
+        target?: string;
+        server?: string;
+        brand?: string;
+      }) =>
+        call<{ accounts: ConnectedSocialAccount[]; signingSecret?: string }>(
+          'POST',
+          '/connect-direct',
+          b,
+        ),
+      updateAccount: (id: string, b: { brand?: string | null; name?: string }) =>
+        call<ConnectedSocialAccount>('PATCH', `/accounts/${id}`, b),
+      disconnect: (id: string) => call<{ ok: true }>('DELETE', `/accounts/${id}`),
+      options: (id: string) => call<SocialAccountOptions>('GET', `/accounts/${id}/options`),
+      check: (b: Omit<ComposeSocialPostRequest, 'clientId'>) =>
+        call<{
+          targets: { accountId: string; platform: SocialPlatformId; issues: SocialIssue[] }[];
+        }>('POST', '/check', {
+          clientId: uuidv7(),
+          ...b,
+        }),
+      compose: (b: Omit<ComposeSocialPostRequest, 'clientId'>, clientId = uuidv7()) =>
+        call<SocialPostView>('POST', '/posts', { clientId, ...b }),
+      update: (id: string, b: Omit<ComposeSocialPostRequest, 'clientId'>) =>
+        call<SocialPostView>('PUT', `/posts/${id}`, b),
+      list: (tab: SocialListTab, cursor?: string | null) =>
+        call<SocialPostPage>(
+          'GET',
+          `/posts?tab=${tab}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        ),
+      get: (id: string) => call<SocialPostView>('GET', `/posts/${id}`),
+      remove: (id: string) => call<{ ok: true }>('DELETE', `/posts/${id}`),
+      cancel: (id: string) => call<SocialPostView>('POST', `/posts/${id}/cancel`),
+      retry: (id: string, deliveryId?: string) =>
+        call<SocialPostView>('POST', `/posts/${id}/retry`, { deliveryId }),
+      posted: (id: string, deliveryId: string, url?: string) =>
+        call<SocialPostView>('POST', `/posts/${id}/deliveries/${deliveryId}/posted`, { url }),
+      metrics: (id: string) => call<SocialPostView>('POST', `/posts/${id}/metrics`),
+      analytics: (days: number) => call<SocialAnalytics>('GET', `/analytics?days=${days}`),
+      /** Ticket, bytes (with progress), complete. */
+      upload: async (
+        file: File | Blob,
+        name: string,
+        onProgress: (f: number) => void,
+        signal: AbortSignal,
+      ) => {
+        const f = file instanceof File ? file : new File([file], name, { type: file.type });
+        const durationMs = f.type.startsWith('video/') ? await mediaDuration(f) : undefined;
+        const size = await imageSize(f);
+        const ticket = await call<UploadTicket>('POST', '/uploads', {
+          fileName: name,
+          mimeType: f.type || 'application/octet-stream',
+          sizeBytes: f.size,
+          ...size,
+          ...(durationMs ? { durationMs } : {}),
+        });
+        const token = await getAccessToken();
+        if (!token)
+          throw new ApiFailure(401, { code: 'UNAUTHENTICATED', message: 'Sign in again' });
+        await putBytes(ticket.uploadUrl, f, token, onProgress, signal);
+        const a = await apiRequest<Attachment>('POST', `/v1/uploads/${ticket.uploadId}/complete`, {
+          token: (await getAccessToken()) ?? token,
+        });
+        const meta: SocialMediaMeta = {
+          attachmentId: a.attachmentId,
+          mimeType: a.mimeType,
+          sizeBytes: a.sizeBytes,
+          width: size.width ?? a.width ?? null,
+          height: size.height ?? a.height ?? null,
+          durationMs: durationMs ?? a.durationMs ?? null,
+          fileName: name,
+        };
+        return meta;
+      },
+    };
+  }, [getAccessToken]);
+}
+
+export type SocialApi = ReturnType<typeof useSocialApi>;
+
+/** The overview (platforms, accounts, counts), live. */
+export function useSocialOverview() {
+  const api = useSocialApi();
+  const [data, setData] = React.useState<SocialOverview | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const reload = React.useCallback(async () => {
+    try {
+      setData(await api.overview());
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t load');
+    }
+  }, [api]);
+  React.useEffect(() => void reload(), [reload]);
+  useEngineChange(['social'], () => void reload());
+  return { data, error, reload };
+}
+
+/** A tab of the publishing list, live. */
+export function useSocialPosts(tab: SocialListTab) {
+  const api = useSocialApi();
+  const [page, setPage] = React.useState<SocialPostPage | null>(null);
+  const reload = React.useCallback(async () => {
+    try {
+      setPage(await api.list(tab));
+    } catch {
+      setPage((p) => p ?? { items: [], nextCursor: null });
+    }
+  }, [api, tab]);
+  React.useEffect(() => {
+    setPage(null);
+    void reload();
+  }, [reload]);
+  useEngineChange(['social'], (e) => {
+    if (e.type === 'social' && e.scope === 'accounts') return;
+    void reload();
+  });
+  const more = async () => {
+    if (!page?.nextCursor) return;
+    const next = await api.list(tab, page.nextCursor);
+    setPage({ items: [...page.items, ...next.items], nextCursor: next.nextCursor });
+  };
+  return { page, reload, more, setPage };
+}
+
+/** Crops a photo to a ratio in the browser ("Fit for Instagram"), returning a JPEG. */
+export async function cropImage(
+  src: Blob,
+  box: { x: number; y: number; width: number; height: number },
+  maxSide = 2160,
+): Promise<Blob> {
+  const bmp = await createImageBitmap(src);
+  const scale = Math.min(1, maxSide / Math.max(box.width, box.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(box.width * scale);
+  canvas.height = Math.round(box.height * scale);
+  canvas
+    .getContext('2d')!
+    .drawImage(bmp, box.x, box.y, box.width, box.height, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Crop failed'))), 'image/jpeg', 0.92),
+  );
+}
+
+/** Compact numbers: 1.2K, 3.4M. */
+export function compact(n: number | null | undefined): string {
+  if (n == null) return '–';
+  return Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+}

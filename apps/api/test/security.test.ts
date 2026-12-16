@@ -47,6 +47,8 @@ const PUBLIC = new Set([
   'POST /v1/auth/social/email-code',
   'POST /v1/auth/social/register',
   'GET /v1/auth/social/logout-url',
+  // Platforms redirect the browser here; the one-time OAuth state proves who started it.
+  'GET /v1/social-publishing/oauth/callback',
   'GET /v1/billing/plans', // marketing page pricing
   'GET /v1/evidence/public-key', // anyone holding an evidence pack can check its signature
   'POST /v1/evidence/verify',

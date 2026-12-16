@@ -357,10 +357,20 @@ export class AttachmentsService {
     };
   }
 
-  /** Opens stored bytes by attachment (for exports). */
-  openStored(a: AttachmentDoc): Readable {
+  /** Opens stored bytes by attachment (for exports), optionally an inclusive byte range. */
+  openStored(a: AttachmentDoc, range?: { start: number; end: number }): Readable {
     if (!a.storageKey) throw notFound('Attachment');
-    return this.storage.get(a.storageKey);
+    return this.storage.get(a.storageKey, range);
+  }
+
+  /**
+   * A signed link with its own lifetime, for a file whose access the caller checked (social
+   * publishing: Instagram and Threads download media from it while they process the post).
+   */
+  signedUrlFor(tenantId: string, attachmentId: string, ttlSeconds: number): string {
+    const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+    const path = `/v1/files/${tenantId}/${attachmentId}?exp=${exp}&sig=${this.sign(tenantId, attachmentId, exp)}`;
+    return (this.cfg.PUBLIC_API_URL ?? '') + path;
   }
 
   /** Removes the bytes and tombstones the row. Returns false if it was already deleted. */

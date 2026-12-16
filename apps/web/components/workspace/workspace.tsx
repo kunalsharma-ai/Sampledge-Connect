@@ -59,6 +59,7 @@ import { CelebrationsScreen } from '../celebrations/celebrations-screen';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { CommunitiesScreen } from '../network/communities';
 import { GamesHubScreen } from '../games/games-hub-screen';
+import { PublishingScreen } from '../publishing/publishing-screen';
 import { threadCounts, useBookmarks } from '@/lib/bookmarks';
 import {
   useConversations,
@@ -677,12 +678,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const clearCelebrationFocus = React.useCallback(() => setCelebrationFocus(null), []);
   const [gameRoomId, setGameRoomId] = React.useState<string | null>(null);
   const clearGameRoom = React.useCallback(() => setGameRoomId(null), []);
+  const [socialPostId, setSocialPostId] = React.useState<string | null>(null);
+  const clearSocialPost = React.useCallback(() => setSocialPostId(null), []);
   const openBirthday = (userId: string) => {
     setCelebrationTab('overview');
     setCelebrationFocus(userId);
     setModule('celebrations');
   };
   const openNetworkNotification = (n: Notification) => {
+    // Social publishing: published, failed or finish-in-app (docs/social-publishing.md).
+    if (n.kind.startsWith('social_')) {
+      setSocialPostId(n.messageId);
+      return setModule('publishing');
+    }
     // Games hub: invites, turns and results open the room (docs/games-hub.md).
     if (n.kind.startsWith('game_') && !n.conversationId) {
       if (n.kind !== 'game_daily' && n.kind !== 'game_achievement') setGameRoomId(n.messageId);
@@ -752,6 +760,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return;
     }
     if (t.type === 'call.missed') return setModule('calls');
+    if (t.type === 'social' && str('postId')) {
+      setSocialPostId(str('postId'));
+      return setModule('publishing');
+    }
     if (t.type === 'game' && str('roomId')) {
       setGameRoomId(str('roomId'));
       return setModule('games');
@@ -858,7 +870,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
         target.notificationId ||
         target.statusId ||
         target.type === 'call.missed' ||
-        target.type === 'game')
+        target.type === 'game' ||
+        target.type === 'social')
     ) {
       window.history.replaceState(null, '', window.location.pathname + window.location.hash);
       setTimeout(() => openTargetRef.current(target), 300);
@@ -1464,6 +1477,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           onMessage={(id) => void messagePerson(id)}
                         />
                       </main>
+                    ) : module === 'publishing' ? (
+                      <PublishingScreen
+                        openPostId={socialPostId}
+                        onPostOpened={clearSocialPost}
+                        onOpenIntegrations={
+                          navModules.some((m) => m.id === 'integrations')
+                            ? () => setModule('integrations')
+                            : undefined
+                        }
+                      />
                     ) : module === 'games' ? (
                       <GamesHubScreen
                         openRoomId={gameRoomId}

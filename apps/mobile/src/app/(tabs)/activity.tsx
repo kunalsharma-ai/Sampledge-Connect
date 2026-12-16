@@ -116,6 +116,9 @@ const VERB: Record<LocalNotification['kind'], string> = {
   game_result: 'finished a game with you',
   game_daily: 'has new daily challenges for you',
   game_achievement: 'gave you a new badge',
+  social_published: '· your post is live everywhere',
+  social_failed: '· some of your posts didn’t publish',
+  social_action: '· finish your post in the app',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
@@ -129,6 +132,9 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   game_result: 'trophy',
   game_daily: 'game-controller',
   game_achievement: 'trophy',
+  social_published: 'megaphone',
+  social_failed: 'alert-circle',
+  social_action: 'hand-left',
   request: 'person-add',
   connected: 'people',
   follow: 'heart',
@@ -206,6 +212,8 @@ function Activity() {
       return n.kind === 'game_daily' || n.kind === 'game_achievement'
         ? router.push('/games')
         : router.push({ pathname: '/games/room/[id]', params: { id: n.messageId } });
+    if (n.kind.startsWith('social_'))
+      return router.push({ pathname: '/publishing', params: { tab: 'posts' } });
     if (n.kind === 'prospect_reminder') return router.push('/network/to-invite');
     if (n.kind === 'invite_joined') return router.push('/network/invite');
     // Network requests, accepts and follows have no conversation: open People instead.

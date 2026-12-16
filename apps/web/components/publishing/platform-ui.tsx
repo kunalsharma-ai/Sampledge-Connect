@@ -1,0 +1,88 @@
+'use client';
+import * as React from 'react';
+import {
+  SOCIAL_DELIVERY_LABELS,
+  SOCIAL_PLATFORM_BY_ID,
+  SOCIAL_SUPPORT_INFO,
+  type SocialDeliveryStatus,
+  type SocialPlatformId,
+  type SocialPostStatus,
+} from '@sampledge/contracts';
+import { Badge, cn } from '@sampledge/ui';
+
+/** A brand-coloured mark for a platform (letters only; no trademarked logos are shipped). */
+export function PlatformMark({
+  platform,
+  size = 'md',
+  className,
+}: {
+  platform: SocialPlatformId;
+  size?: 'sm' | 'md' | 'lg';
+  className?: string;
+}) {
+  const p = SOCIAL_PLATFORM_BY_ID[platform];
+  const light = ['#FFFC00'].includes(p.color);
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'inline-flex shrink-0 select-none items-center justify-center rounded-xl font-black tracking-tight shadow-sm ring-1 ring-black/5',
+        size === 'sm' && 'size-6 rounded-md text-[9px]',
+        size === 'md' && 'size-9 text-[11px]',
+        size === 'lg' && 'size-12 rounded-2xl text-[13px]',
+        className,
+      )}
+      style={{
+        background:
+          platform === 'instagram'
+            ? 'linear-gradient(135deg,#FEDA75 0%,#FA7E1E 25%,#D62976 55%,#962FBF 80%,#4F5BD5 100%)'
+            : p.color,
+        color: light ? '#111' : '#fff',
+      }}
+    >
+      {p.mark}
+    </span>
+  );
+}
+
+export function SupportBadge({ platform }: { platform: SocialPlatformId }) {
+  const s = SOCIAL_SUPPORT_INFO[SOCIAL_PLATFORM_BY_ID[platform].support];
+  const tone = s.tone === 'info' ? 'accent' : s.tone;
+  return (
+    <Badge tone={tone} title={s.label}>
+      {s.short}
+    </Badge>
+  );
+}
+
+const DELIVERY_TONE: Record<
+  SocialDeliveryStatus,
+  'neutral' | 'accent' | 'success' | 'warning' | 'danger'
+> = {
+  draft: 'neutral',
+  scheduled: 'accent',
+  queued: 'accent',
+  publishing: 'accent',
+  processing: 'accent',
+  published: 'success',
+  failed: 'danger',
+  needs_action: 'warning',
+  canceled: 'neutral',
+};
+export function DeliveryBadge({ status }: { status: SocialDeliveryStatus }) {
+  return <Badge tone={DELIVERY_TONE[status]}>{SOCIAL_DELIVERY_LABELS[status]}</Badge>;
+}
+
+export const POST_STATUS: Record<
+  SocialPostStatus,
+  { label: string; tone: 'neutral' | 'accent' | 'success' | 'warning' | 'danger' }
+> = {
+  draft: { label: 'Draft', tone: 'neutral' },
+  scheduled: { label: 'Scheduled', tone: 'accent' },
+  publishing: { label: 'Publishing', tone: 'accent' },
+  published: { label: 'Published', tone: 'success' },
+  partial: { label: 'Some failed', tone: 'warning' },
+  failed: { label: 'Failed', tone: 'danger' },
+  needs_action: { label: 'Finish in app', tone: 'warning' },
+  canceled: { label: 'Cancelled', tone: 'neutral' },
+};

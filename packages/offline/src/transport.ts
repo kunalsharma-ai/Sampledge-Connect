@@ -176,6 +176,8 @@ export type ChangeEvent =
   | { type: 'games'; scope: 'me' | 'settings' }
   /** A notification is no longer active (an invite was accepted, declined or the game ended). */
   | { type: 'notificationDone'; messageId: string; doneLabel: string }
+  /** Social publishing: your connected accounts or a publishing job changed (docs/social-publishing.md). */
+  | { type: 'social'; scope: 'accounts' | 'posts'; postId?: string }
   | { type: 'reconnected' }
   | { type: 'action'; key: string; ok: boolean; result?: unknown; error?: ApiError };
 
@@ -395,6 +397,7 @@ export class HttpSocketTransport implements Transport {
     s.on('game-room:updated', (room) => this.handlers?.onChange?.({ type: 'gameRoom', room }));
     s.on('game-room:draw', (e) => this.handlers?.onChange?.({ type: 'gameDraw', ...e }));
     s.on('games:changed', (e) => this.handlers?.onChange?.({ type: 'games', scope: e.scope }));
+    s.on('social:changed', (e) => this.handlers?.onChange?.({ type: 'social', ...e }));
     s.on('notification:done', (e) => this.handlers?.onChange?.({ type: 'notificationDone', ...e }));
     s.on('entitlements:changed', (e) =>
       this.handlers?.onChange?.({ type: 'entitlements', reason: e.reason }),

@@ -285,6 +285,20 @@ export interface ApiTransport {
   chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Social publishing (docs/social-publishing.md). */
+  social?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Upload a photo or video for social publishing; returns the ready attachment id. */
+  uploadSocialMedia?(
+    meta: {
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      width?: number | null;
+      height?: number | null;
+      durationMs?: number | null;
+    },
+    localUri: string,
+  ): Promise<string>;
   workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Manage storage and Administration → Storage (docs/storage-quotas.md). */
   storage<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
@@ -803,6 +817,34 @@ export class HttpTransport implements ApiTransport {
     )
       throw new Error(`Not a games path: ${path}`);
     return this.request<T>(method, path, body);
+  }
+
+  /** Social publishing (docs/social-publishing.md). */
+  social<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/social-publishing(\/[^?]*)?(\?.*)?$/.test(path))
+      throw new Error(`Not a social publishing path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  async uploadSocialMedia(
+    meta: {
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      width?: number | null;
+      height?: number | null;
+      durationMs?: number | null;
+    },
+    localUri: string,
+  ): Promise<string> {
+    const ticket = await this.request<UploadTicket>('POST', '/v1/social-publishing/uploads', meta);
+    await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
+    const a = await this.request<{ attachmentId: string }>(
+      'POST',
+      `/v1/uploads/${encodeURIComponent(ticket.uploadId)}/complete`,
+      undefined,
+    );
+    return a.attachmentId;
   }
 
   /** Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md). */
