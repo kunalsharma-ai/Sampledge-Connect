@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { JITSI_VIDEO_TOOLBAR, jitsiEmbedUrl } from '../src/calls/jitsi';
+import { JITSI_VIDEO_TOOLBAR, jitsiEmbedUrl } from '../src/calls/jitsi.js';
 
 const s = { serverUrl: 'https://meet.example.com', appId: 'samp', appSecret: 'x'.repeat(32) };
 const hashOf = (media: 'audio' | 'video') =>
