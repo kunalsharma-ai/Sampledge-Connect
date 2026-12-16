@@ -354,12 +354,12 @@ only ended when nobody was left, so the other person stayed in an empty call.
 Every camera sends HD by default, and each viewer gets the best size their screen and
 connection can take:
 
-| Quality (per device)  | Camera       | Max bitrate | Smaller copies sent   |
-| --------------------- | ------------ | ----------- | --------------------- |
-| Auto (HD), default    | 720p 30 fps  | 2.5 Mbps    | 180p, 360p            |
-| Full HD (1080p)       | 1080p 30 fps | 4.5 Mbps    | 360p, 720p            |
-| HD (720p)             | 720p 30 fps  | 2.5 Mbps    | 360p                  |
-| Data saver (360p)     | 360p 24 fps  | 0.6 Mbps    | 180p                  |
+| Quality (per device) | Camera       | Max bitrate | Smaller copies sent |
+| -------------------- | ------------ | ----------- | ------------------- |
+| Auto (HD), default   | 720p 30 fps  | 2.5 Mbps    | 180p, 360p          |
+| Full HD (1080p)      | 1080p 30 fps | 4.5 Mbps    | 360p, 720p          |
+| HD (720p)            | 720p 30 fps  | 2.5 Mbps    | 360p                |
+| Data saver (360p)    | 360p 24 fps  | 0.6 Mbps    | 180p                |
 
 Screen sharing sends up to 1080p at 15 fps (3 Mbps) so text stays readable. Incoming video is
 sized in real screen pixels (`adaptiveStream.pixelDensity = 'screen'`), so a Retina or phone
@@ -369,7 +369,7 @@ screen gets the HD layer instead of a blurry half-size one. Presets live in
 
 - Web: call settings (gear) → **Quality** tab: pick the quality (applies at once, saved on this
   device) and see live numbers: connection, round trip, what you send (e.g. `720p · 30 fps ·
-  2.4 Mbps`), what arrives from each person, and a plain-words note when the browser lowers
+2.4 Mbps`), what arrives from each person, and a plain-words note when the browser lowers
   your video because the computer is busy or the connection is slow.
 - Phone: the quality chip under the call title cycles Auto (HD) → Full HD → HD → Data saver.
 - Tiles show an **HD** / **Full HD** chip while that person's video arrives sharp, and **Weak
