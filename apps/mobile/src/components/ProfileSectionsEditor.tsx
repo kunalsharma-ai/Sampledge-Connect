@@ -12,6 +12,17 @@ import {
   RELATIONSHIP_LABELS,
   RELATIONSHIP_STATUSES,
   WORKPLACE_TYPES,
+  AWARD_KINDS,
+  AWARD_KIND_LABELS,
+  CAREER_ABOUT_PROMPTS,
+  PROJECT_KINDS,
+  PROJECT_KIND_LABELS,
+  SKILL_CATEGORIES,
+  SKILL_CATEGORY_LABELS,
+  composeCareerAbout,
+  type Award,
+  type CareerAboutKey,
+  type PortfolioProject,
   type Certification,
   type Education,
   type Experience,
@@ -415,6 +426,30 @@ export function WorkSections({ value: s, onChange }: { value: ProfileSections; o
               maxLength={2000}
               onChange={(t) => exp(e.id, { description: t })}
             />
+            <Field
+              label="Key contributions and achievements"
+              value={e.achievements ?? null}
+              multiline
+              maxLength={1500}
+              placeholder="Grew revenue 40%, led a team of 6…"
+              onChange={(t) => exp(e.id, { achievements: t || null })}
+            />
+            <Tags
+              label="Skills used"
+              value={e.skills ?? []}
+              max={10}
+              placeholder="Negotiation"
+              onChange={(skills) => exp(e.id, { skills })}
+            />
+            <Field
+              label="Company website"
+              value={e.companyUrl ?? null}
+              maxLength={300}
+              autoCapitalize="none"
+              keyboardType="url"
+              placeholder="https://company.com"
+              onChange={(t) => exp(e.id, { companyUrl: t.trim() || null })}
+            />
           </ItemCard>
         ))}
         <Button
@@ -618,6 +653,13 @@ export function EducationSections({
             multiline
             onChange={(t) => ed(e.id, { activities: t })}
           />
+          <Field
+            label="Academic achievements"
+            value={e.achievements ?? null}
+            maxLength={1000}
+            multiline
+            onChange={(t) => ed(e.id, { achievements: t || null })}
+          />
         </ItemCard>
       ))}
       <Button
@@ -811,6 +853,451 @@ export function MoreSections({ value: s, onChange }: { value: ProfileSections; o
           onChange={(t) => onChange({ hometown: t || null })}
         />
       </SectionCard>
+    </>
+  );
+}
+
+export type ProfileFile = {
+  attachmentId: string;
+  kind: 'image' | 'video' | 'document';
+  name: string;
+};
+
+/**
+ * CareerSpace editor: career summary (guided "Help me write" + optional AI polish), top skills
+ * and skill groups, portfolio projects with files and links, and awards. docs/identity.md.
+ */
+export function CareerSections({
+  value: s,
+  onChange,
+  facts,
+  media,
+  pickFile,
+  polish,
+}: {
+  value: ProfileSections;
+  onChange: Patch;
+  facts: { title?: string | null; company?: string | null };
+  /** Signed links for files already on the profile. */
+  media: Record<string, { url: string; mimeType: string }>;
+  /** Picks and uploads a file; null when cancelled. */
+  pickFile: (kind: 'image' | 'any') => Promise<ProfileFile | null>;
+  /** AI polish, only when the workspace has a model you may use. */
+  polish?: (text: string) => Promise<string | null>;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const [guided, setGuided] = useState(false);
+  const [answers, setAnswers] = useState<Partial<Record<CareerAboutKey, string>>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const projects = s.projects ?? [];
+  const awards = s.awards ?? [];
+  const top = s.topSkills ?? [];
+  const cats = s.skillCategories ?? {};
+  const proj = (id: string, p: Partial<PortfolioProject>) =>
+    onChange({ projects: update(projects, id, p) });
+  const aw = (id: string, p: Partial<Award>) => onChange({ awards: update(awards, id, p) });
+  const run = async (key: string, f: () => Promise<void>) => {
+    setBusy(key);
+    setProblem(null);
+    try {
+      await f();
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <>
+      <SectionCard title="Career summary">
+        <Field
+          label="About (CareerSpace)"
+          value={s.careerSummary ?? null}
+          multiline
+          maxLength={3000}
+          placeholder="What you do, what you are good at and what you want next."
+          onChange={(t) => onChange({ careerSummary: t || null })}
+        />
+        <View style={styles.row}>
+          <Button
+            title={guided ? 'Hide questions' : 'Help me write'}
+            kind="quiet"
+            icon="create-outline"
+            onPress={() => setGuided((g) => !g)}
+          />
+          {polish && s.careerSummary ? (
+            <Button
+              title="Polish with AI"
+              kind="quiet"
+              icon="sparkles-outline"
+              busy={busy === 'polish'}
+              onPress={() =>
+                void run('polish', async () => {
+                  const t = await polish(s.careerSummary ?? '');
+                  if (t) onChange({ careerSummary: t });
+                })
+              }
+            />
+          ) : null}
+        </View>
+        {guided ? (
+          <View style={{ gap: space.sm }} testID="about-writer">
+            {CAREER_ABOUT_PROMPTS.map((q) => (
+              <Field
+                key={q.key}
+                label={q.label}
+                placeholder={q.hint}
+                value={answers[q.key] ?? ''}
+                maxLength={400}
+                onChange={(t) => setAnswers((a) => ({ ...a, [q.key]: t }))}
+              />
+            ))}
+            <Button
+              title="Write my summary"
+              icon="checkmark"
+              disabled={!Object.values(answers).some((v) => v?.trim())}
+              onPress={() => {
+                onChange({ careerSummary: composeCareerAbout(answers, facts) });
+                setGuided(false);
+              }}
+            />
+          </View>
+        ) : null}
+      </SectionCard>
+
+      <SectionCard title="Skills">
+        <Text variant="meta" tone="muted">
+          Tap ★ to pin up to 5 top skills, then pick a group for each. Add skills under Work →
+          Skills.
+        </Text>
+        {s.skills.length === 0 ? (
+          <Text variant="meta" tone="subtle">
+            No skills yet.
+          </Text>
+        ) : null}
+        {s.skills.map((k) => {
+          const pinned = top.some((t) => t.toLowerCase() === k.toLowerCase());
+          return (
+            <View key={k} style={{ gap: 6 }}>
+              <View style={styles.row}>
+                <Pressable
+                  onPress={() =>
+                    onChange({
+                      topSkills: pinned
+                        ? top.filter((t) => t.toLowerCase() !== k.toLowerCase())
+                        : top.length < 5
+                          ? [...top, k]
+                          : top,
+                    })
+                  }
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: pinned }}
+                  accessibilityLabel={`Pin ${k} as a top skill`}
+                  hitSlop={8}
+                >
+                  <Ionicons name={pinned ? 'star' : 'star-outline'} size={20} color="#F5B83D" />
+                </Pressable>
+                <Text variant="bodyStrong" style={{ flex: 1 }}>
+                  {k}
+                </Text>
+              </View>
+              <Chips
+                label={`Group for ${k}`}
+                options={SKILL_CATEGORIES}
+                labels={SKILL_CATEGORY_LABELS}
+                value={cats[k] ?? null}
+                onChange={(v) => {
+                  const next = { ...cats };
+                  if (v) next[k] = v;
+                  else delete next[k];
+                  onChange({ skillCategories: next });
+                }}
+              />
+            </View>
+          );
+        })}
+      </SectionCard>
+
+      <SectionCard title="Portfolio projects">
+        {projects.map((x, i) => (
+          <ItemCard
+            key={x.id}
+            title={x.title || `Project ${i + 1}`}
+            onRemove={() => onChange({ projects: projects.filter((y) => y.id !== x.id) })}
+          >
+            <Field
+              label="Title"
+              value={x.title}
+              maxLength={120}
+              onChange={(t) => proj(x.id, { title: t })}
+            />
+            <Chips
+              label="Type"
+              options={PROJECT_KINDS}
+              labels={PROJECT_KIND_LABELS}
+              value={x.kind}
+              required
+              onChange={(v) => v && proj(x.id, { kind: v })}
+            />
+            <Chips
+              label="Status"
+              options={['completed', 'ongoing'] as const}
+              labels={{ completed: 'Completed', ongoing: 'Ongoing' }}
+              value={x.status}
+              required
+              onChange={(v) => v && proj(x.id, { status: v })}
+            />
+            <MonthYearInput
+              label="Start"
+              value={x.start}
+              onChange={(v) => proj(x.id, { start: v })}
+            />
+            <MonthYearInput label="End" value={x.end} onChange={(v) => proj(x.id, { end: v })} />
+            <Field
+              label="Description"
+              value={x.description}
+              multiline
+              maxLength={3000}
+              onChange={(t) => proj(x.id, { description: t || null })}
+            />
+            <Field
+              label="My role"
+              value={x.role}
+              multiline
+              maxLength={600}
+              onChange={(t) => proj(x.id, { role: t || null })}
+            />
+            <Field
+              label="Results"
+              value={x.outcomes}
+              multiline
+              maxLength={1500}
+              placeholder="Numbers, impact, what changed"
+              onChange={(t) => proj(x.id, { outcomes: t || null })}
+            />
+            <Tags
+              label="Skills"
+              value={x.skills}
+              max={15}
+              placeholder="Research"
+              onChange={(skills) => proj(x.id, { skills })}
+            />
+            <Text variant="label" tone="muted">
+              Files ({x.media.length}/10)
+            </Text>
+            <View style={styles.wrap}>
+              {x.media.map((m) => (
+                <Pressable
+                  key={m.attachmentId}
+                  onPress={() =>
+                    proj(x.id, { media: x.media.filter((y) => y.attachmentId !== m.attachmentId) })
+                  }
+                  accessibilityLabel={`Remove ${m.name ?? 'file'}`}
+                  style={[styles.tag, { backgroundColor: alpha(c.accent, 0.14) }]}
+                >
+                  <Ionicons
+                    name={
+                      m.kind === 'image'
+                        ? 'image-outline'
+                        : m.kind === 'video'
+                          ? 'videocam-outline'
+                          : 'document-outline'
+                    }
+                    size={13}
+                    color={c.accent}
+                  />
+                  <Text variant="meta" style={{ color: c.accent }} numberOfLines={1}>
+                    {m.name ?? (media[m.attachmentId] ? 'File' : 'New file')}
+                  </Text>
+                  <Ionicons name="close" size={13} color={c.accent} />
+                </Pressable>
+              ))}
+            </View>
+            <View style={styles.row}>
+              {(['image', 'any'] as const).map((k) => (
+                <Button
+                  key={k}
+                  title={k === 'image' ? 'Add photo' : 'Add video or document'}
+                  kind="quiet"
+                  icon={k === 'image' ? 'image-outline' : 'attach-outline'}
+                  disabled={x.media.length >= 10}
+                  busy={busy === `${x.id}:${k}`}
+                  onPress={() =>
+                    void run(`${x.id}:${k}`, async () => {
+                      const f = await pickFile(k);
+                      if (f) proj(x.id, { media: [...x.media, f] });
+                    })
+                  }
+                />
+              ))}
+            </View>
+            {x.links.map((l, li) => (
+              <View key={li} style={styles.row}>
+                <Field
+                  label={`Link ${li + 1}`}
+                  value={l.url}
+                  autoCapitalize="none"
+                  keyboardType="url"
+                  maxLength={300}
+                  onChange={(t) =>
+                    proj(x.id, {
+                      links: x.links.map((y, j) => (j === li ? { ...y, url: t.trim() } : y)),
+                    })
+                  }
+                />
+                <Pressable
+                  onPress={() => proj(x.id, { links: x.links.filter((_, j) => j !== li) })}
+                  accessibilityLabel="Remove link"
+                  hitSlop={8}
+                >
+                  <Ionicons name="close-circle" size={20} color={c.textMuted} />
+                </Pressable>
+              </View>
+            ))}
+            {x.links.length < 6 ? (
+              <Button
+                title="Add link"
+                kind="quiet"
+                icon="link-outline"
+                onPress={() =>
+                  proj(x.id, { links: [...x.links, { url: '', label: null, type: 'link' }] })
+                }
+              />
+            ) : null}
+            <Pressable
+              onPress={() => proj(x.id, { featured: !x.featured })}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: x.featured }}
+              disabled={!x.featured && projects.filter((y) => y.featured).length >= 3}
+              style={styles.row}
+            >
+              <Ionicons
+                name={x.featured ? 'checkbox' : 'square-outline'}
+                size={20}
+                color={c.accent}
+              />
+              <Text>Feature at the top of CareerSpace (up to 3)</Text>
+            </Pressable>
+            {s.experience.length ? (
+              <Chips
+                label="Part of this role"
+                options={s.experience.map((e) => e.id)}
+                labels={Object.fromEntries(
+                  s.experience.map((e) => [e.id, `${e.title} · ${e.company}`]),
+                )}
+                value={x.experienceId}
+                onChange={(v) => proj(x.id, { experienceId: v })}
+              />
+            ) : null}
+          </ItemCard>
+        ))}
+        <Button
+          title="Add project"
+          icon="add"
+          kind="quiet"
+          disabled={projects.length >= 30}
+          onPress={() =>
+            onChange({
+              projects: [
+                ...projects,
+                {
+                  id: newId(),
+                  title: '',
+                  kind: 'project',
+                  status: 'completed',
+                  start: null,
+                  end: null,
+                  description: null,
+                  role: null,
+                  outcomes: null,
+                  skills: [],
+                  links: [],
+                  media: [],
+                  featured: false,
+                  experienceId: null,
+                },
+              ],
+            })
+          }
+        />
+      </SectionCard>
+
+      <SectionCard title="Awards and recognition">
+        {awards.map((a, i) => (
+          <ItemCard
+            key={a.id}
+            title={a.title || `Award ${i + 1}`}
+            onRemove={() => onChange({ awards: awards.filter((y) => y.id !== a.id) })}
+          >
+            <Field
+              label="Title"
+              value={a.title}
+              maxLength={120}
+              onChange={(t) => aw(a.id, { title: t })}
+            />
+            <Chips
+              label="Kind"
+              options={AWARD_KINDS}
+              labels={AWARD_KIND_LABELS}
+              value={a.kind}
+              required
+              onChange={(v) => v && aw(a.id, { kind: v })}
+            />
+            <Field
+              label="Given by"
+              value={a.issuer}
+              maxLength={120}
+              onChange={(t) => aw(a.id, { issuer: t || null })}
+            />
+            <MonthYearInput label="Date" value={a.date} onChange={(v) => aw(a.id, { date: v })} />
+            <Field
+              label="Description"
+              value={a.description}
+              multiline
+              maxLength={1000}
+              onChange={(t) => aw(a.id, { description: t || null })}
+            />
+            <Field
+              label="Link"
+              value={a.url}
+              autoCapitalize="none"
+              keyboardType="url"
+              maxLength={300}
+              onChange={(t) => aw(a.id, { url: t.trim() || null })}
+            />
+          </ItemCard>
+        ))}
+        <Button
+          title="Add award"
+          icon="add"
+          kind="quiet"
+          disabled={awards.length >= 30}
+          onPress={() =>
+            onChange({
+              awards: [
+                ...awards,
+                {
+                  id: newId(),
+                  title: '',
+                  kind: 'award',
+                  issuer: null,
+                  date: null,
+                  description: null,
+                  url: null,
+                },
+              ],
+            })
+          }
+        />
+      </SectionCard>
+      {problem ? (
+        <Text variant="meta" style={{ color: c.danger }}>
+          {problem}
+        </Text>
+      ) : null}
     </>
   );
 }

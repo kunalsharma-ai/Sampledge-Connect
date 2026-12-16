@@ -63,6 +63,7 @@ export * from './support.js';
 export * from './profile.js';
 export * from './profile-cover.js';
 export * from './profile-strength.js';
+export * from './identity.js';
 export * from './appearance.js';
 export * from './notification-prefs.js';
 export * from './notification-style.js';

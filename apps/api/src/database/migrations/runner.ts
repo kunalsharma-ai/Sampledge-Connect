@@ -61,6 +61,7 @@ import { workspaceAdminsMigration } from './100-workspace-admins.js';
 import { storageQuotasMigration } from './101-storage-quotas.js';
 import { groupChatsMigration } from './104-group-chats.js';
 import { peopleSearchMigration } from './103-people-search.js';
+import { profileIdentityMigration } from './105-profile-identity.js';
 
 export interface Migration {
   id: string;
@@ -133,6 +134,7 @@ export const MIGRATIONS: Migration[] = [
   groupChatsMigration,
   callRecordsMigration,
   avatarStudioMigration,
+  profileIdentityMigration,
 ];
 
 /**

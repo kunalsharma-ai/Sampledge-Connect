@@ -16,16 +16,22 @@ import Animated, {
 import Svg, { Path } from 'react-native-svg';
 import {
   BRAND_ICONS,
+  DEFAULT_MODE_LOOKS,
+  companyHost,
+  modeColors,
   SOCIAL_LABELS,
   daysUntilBirthday,
   profileStrength,
   socialLink,
   type NetworkStatus,
   type ProfileEditTab,
+  type ProfileMode,
   type RichProfile,
   type SocialNetwork,
 } from '@sampledge/contracts';
 import { ImageViewer, ProfileCover } from './profile/ProfileCover';
+import { CareerSpaceView } from './profile/CareerSpaceView';
+import { IdentityToggle, LookPattern } from './profile/IdentityToggle';
 import { StatusRing } from './StatusRing';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -152,6 +158,16 @@ export function RichProfileView({
   const c = theme.colors;
   const [viewing, setViewing] = useState<'cover' | 'photo' | null>(null);
   const [bioOpen, setBioOpen] = useState(false);
+  // CareerSpace | SocialSphere: opens where the owner (or 'auto') says, visitors can switch.
+  const [mode, setMode] = useState<ProfileMode>(p.identity?.landing ?? 'social');
+  useEffect(() => setMode(p.identity?.landing ?? 'social'), [p.userId, p.identity?.landing]);
+  const showModes = !p.limited && !p.blockedByMe;
+  // Each side's own cover, link and look (docs/identity.md).
+  const look = p.identity?.looks?.[mode] ?? DEFAULT_MODE_LOOKS[mode];
+  const lookColors = modeColors(look);
+  const modeBanner = showModes ? p.identity?.banners?.[mode] : null;
+  const bannerUrl = modeBanner?.url ?? p.bannerUrl;
+  const modeLink = showModes ? p.identity?.links?.[mode] : null;
   const days = p.birthday ? daysUntilBirthday(p.birthday) : null;
   const first = p.displayName.split(' ')[0];
   const hasStatus = !!statuses?.length && !!onOpenStatus;
@@ -236,13 +252,14 @@ export function RichProfileView({
       <Ionicons name={icon} size={19} color={c.text} />
     </Pressable>
   );
-  const photo = <Avatar name={p.displayName} uri={p.avatarUrl} size={104} />;
+  const modePhoto = showModes ? p.identity?.photos[mode] : null;
+  const photo = <Avatar name={p.displayName} uri={modePhoto || p.avatarUrl} size={104} />;
   return (
     <View style={{ gap: space.md }}>
       <Animated.View entering={FadeInDown.duration(400)} style={card}>
         <ProfileCover
-          uri={p.bannerUrl}
-          framing={p.bannerFraming}
+          uri={bannerUrl}
+          framing={modeBanner?.framing ?? p.bannerFraming}
           seed={p.displayName + p.userId}
           onPress={() => setViewing('cover')}
         >
@@ -329,6 +346,31 @@ export function RichProfileView({
               >
                 {p.bio}
               </Text>
+            </Pressable>
+          ) : null}
+          {modeLink ? (
+            <Pressable
+              onPress={() => void Linking.openURL(modeLink.url)}
+              accessibilityRole="link"
+              testID="profile-mode-link"
+              style={{
+                alignSelf: 'flex-start',
+                marginTop: 6,
+                borderRadius: 999,
+                overflow: 'hidden',
+              }}
+            >
+              <LinearGradient
+                colors={lookColors.colors}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.modeLink}
+              >
+                <Ionicons name="link" size={14} color={lookColors.ink} />
+                <Text variant="label" style={{ color: lookColors.ink }} numberOfLines={1}>
+                  {modeLink.label || companyHost(modeLink.url)}
+                </Text>
+              </LinearGradient>
             </Pressable>
           ) : null}
           {facts.length && !p.limited ? (
@@ -564,9 +606,21 @@ export function RichProfileView({
         </Animated.View>
       ) : null}
 
+      {showModes ? (
+        <View style={{ gap: space.xs }}>
+          <IdentityToggle mode={mode} onChange={setMode} looks={p.identity?.looks} />
+          <LinearGradient
+            colors={lookColors.colors}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={{ height: 3, borderRadius: 2 }}
+          />
+        </View>
+      ) : null}
+
       {!p.limited ? (
         <>
-          {!p.bio ? (
+          {!p.bio && !(mode === 'career' && showModes) ? (
             <Animated.View entering={FadeInDown.delay(80).duration(350)} style={[card, styles.pad]}>
               <Text variant="heading">✨ About</Text>
               <Text tone="subtle">
@@ -579,7 +633,27 @@ export function RichProfileView({
             </Animated.View>
           ) : null}
 
-          <ProfileSectionsView p={p} />
+          {mode === 'career' && showModes ? (
+            <View style={{ gap: space.md }}>
+              <LookPattern look={look} />
+              <CareerSpaceView
+                p={p}
+                look={look}
+                onEdit={onEdit ? () => onEdit('career') : undefined}
+              />
+            </View>
+          ) : (
+            <View style={{ borderRadius: radius.xl, overflow: 'hidden', gap: space.md }}>
+              {showModes ? (
+                <LinearGradient
+                  colors={[alpha(lookColors.colors[0], 0.16), alpha(lookColors.colors[2], 0.04)]}
+                  style={StyleSheet.absoluteFill}
+                />
+              ) : null}
+              {showModes ? <LookPattern look={look} /> : null}
+              <ProfileSectionsView p={p} />
+            </View>
+          )}
 
           {rows.length ? (
             <Animated.View
@@ -649,7 +723,7 @@ export function RichProfileView({
         </>
       ) : null}
       <ImageViewer
-        uri={viewing === 'cover' ? p.bannerUrl : viewing === 'photo' ? p.avatarUrl : null}
+        uri={viewing === 'cover' ? bannerUrl : viewing === 'photo' ? p.avatarUrl : null}
         title={
           viewing === 'cover'
             ? `${p.displayName}’s cover photo`
@@ -663,6 +737,13 @@ export function RichProfileView({
 }
 
 const styles = StyleSheet.create({
+  modeLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
   card: { borderRadius: radius.xl, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   pad: { padding: space.lg, gap: space.sm },
   coverBtn: {

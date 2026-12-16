@@ -28,7 +28,13 @@ import { useTheme } from '../../theme/ThemeProvider';
  * none to reframe the current cover.
  */
 export default function CoverFramer() {
-  const params = useLocalSearchParams<{ uri?: string; width?: string; height?: string }>();
+  const params = useLocalSearchParams<{
+    uri?: string;
+    width?: string;
+    height?: string;
+    /** A CareerSpace or SocialSphere cover (docs/identity.md) instead of the main one. */
+    mode?: 'career' | 'social';
+  }>();
   const { engine, selfId } = useWorkspace();
   const me = useRichProfile(selfId);
   const { theme } = useTheme();
@@ -78,7 +84,8 @@ export default function CoverFramer() {
     setBusy(true);
     setError(null);
     try {
-      if (fresh && size) await engine.setCover(params.uri!, size, framing);
+      if (fresh && params.mode) await engine.setModeBanner(params.mode, params.uri!, framing);
+      else if (fresh && size) await engine.setCover(params.uri!, size, framing);
       else await engine.frameCover(framing);
       router.back();
     } catch (e) {

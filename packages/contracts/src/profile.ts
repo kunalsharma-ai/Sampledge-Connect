@@ -30,6 +30,8 @@ export const PROFILE_FIELDS = [
   'languages',
   'personal',
   'interests',
+  'projects',
+  'awards',
 ] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
 
@@ -58,6 +60,8 @@ export const PROFILE_FIELD_LABELS: Record<ProfileField, { label: string; hint: s
   languages: { label: 'Languages', hint: 'Languages you speak' },
   personal: { label: 'Personal details', hint: 'Gender, relationship and hometown' },
   interests: { label: 'Interests', hint: 'Hobbies and things you love' },
+  projects: { label: 'Projects and portfolio', hint: 'Your CareerSpace portfolio' },
+  awards: { label: 'Awards and achievements', hint: 'Awards, training and recognition' },
 };
 
 export const ProfilePrivacySchema = z.object({
@@ -76,6 +80,8 @@ export const ProfilePrivacySchema = z.object({
   languages: ProfileAudienceSchema,
   personal: ProfileAudienceSchema,
   interests: ProfileAudienceSchema,
+  projects: ProfileAudienceSchema,
+  awards: ProfileAudienceSchema,
 });
 export type ProfilePrivacy = z.infer<typeof ProfilePrivacySchema>;
 
@@ -95,6 +101,8 @@ export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacy = {
   languages: 'everyone',
   personal: 'connections',
   interests: 'everyone',
+  projects: 'everyone',
+  awards: 'everyone',
 };
 
 /**
@@ -389,6 +397,18 @@ export const ExperienceSchema = z
     /** null: you work here now. */
     end: MonthYearSchema.nullable(),
     description: opt(2000),
+    /** CareerSpace: key contributions and achievements in this role. */
+    achievements: opt(1500).optional(),
+    /** CareerSpace: skills used in this role. */
+    skills: z.array(req(60)).max(10).optional(),
+    /** The company's website. */
+    companyUrl: UrlSchema.nullable().optional(),
+    /** Company logo: an image uploaded with POST /v1/me/profile/uploads. */
+    logoId: z
+      .string()
+      .regex(/^[a-f0-9]{24}$/)
+      .nullable()
+      .optional(),
   })
   .refine((e) => !e.end || before(e.start, e.end), 'The end date is before the start date');
 export type Experience = z.infer<typeof ExperienceSchema>;
@@ -404,6 +424,8 @@ export const EducationSchema = z
     grade: opt(40),
     activities: opt(500),
     description: opt(1000),
+    /** CareerSpace: academic achievements and recognition. */
+    achievements: opt(1000).optional(),
   })
   .refine(
     (e) => e.startYear === null || e.endYear === null || e.startYear <= e.endYear,
@@ -442,6 +464,391 @@ export const OpenToWorkSchema = z.object({
   workplaces: z.array(z.enum(WORKPLACE_TYPES)).max(3),
 });
 export type OpenToWork = z.infer<typeof OpenToWorkSchema>;
+
+// ─── CareerSpace (docs/identity.md) ─────────────────────────────────────────
+
+/** Skill groups on CareerSpace. */
+export const SKILL_CATEGORIES = [
+  'technical',
+  'business',
+  'communication',
+  'leadership',
+  'industry',
+  'software',
+  'creative',
+  'other',
+] as const;
+export type SkillCategory = (typeof SKILL_CATEGORIES)[number];
+export const SKILL_CATEGORY_LABELS: Record<SkillCategory, string> = {
+  technical: 'Technical',
+  business: 'Business',
+  communication: 'Communication',
+  leadership: 'Leadership',
+  industry: 'Industry expertise',
+  software: 'Software',
+  creative: 'Creative',
+  other: 'Other',
+};
+export const SkillCategoriesSchema = z
+  .record(z.string().trim().min(1).max(60), z.enum(SKILL_CATEGORIES))
+  .refine((r) => Object.keys(r).length <= 50, 'Up to 50 skills');
+
+export const PROJECT_KINDS = [
+  'project',
+  'case_study',
+  'research',
+  'business',
+  'personal',
+  'freelance',
+  'published',
+] as const;
+export type ProjectKind = (typeof PROJECT_KINDS)[number];
+export const PROJECT_KIND_LABELS: Record<ProjectKind, string> = {
+  project: 'Project',
+  case_study: 'Case study',
+  research: 'Research',
+  business: 'Business initiative',
+  personal: 'Personal project',
+  freelance: 'Freelance',
+  published: 'Published work',
+};
+export const PROJECT_LINK_TYPES = ['link', 'video', 'document'] as const;
+export const ProjectLinkSchema = z.object({
+  url: UrlSchema,
+  label: opt(60),
+  type: z.enum(PROJECT_LINK_TYPES),
+});
+export type ProjectLink = z.infer<typeof ProjectLinkSchema>;
+/** A file uploaded for a project (POST /v1/me/profile/uploads), shown through a signed link. */
+export const ProjectMediaSchema = z.object({
+  attachmentId: z.string().regex(/^[a-f0-9]{24}$/),
+  kind: z.enum(['image', 'video', 'document']),
+  name: opt(120),
+});
+export type ProjectMedia = z.infer<typeof ProjectMediaSchema>;
+export const PortfolioProjectSchema = z
+  .object({
+    id: ItemId,
+    title: req(120),
+    kind: z.enum(PROJECT_KINDS),
+    status: z.enum(['completed', 'ongoing']),
+    start: MonthYearSchema.nullable(),
+    end: MonthYearSchema.nullable(),
+    description: opt(3000),
+    /** What you did yourself. */
+    role: opt(600),
+    /** Results: numbers, impact, what changed. */
+    outcomes: opt(1500),
+    skills: z.array(req(60)).max(15),
+    links: z.array(ProjectLinkSchema).max(6),
+    media: z.array(ProjectMediaSchema).max(10),
+    /** Shown at the top of CareerSpace (up to 3). */
+    featured: z.boolean(),
+    /** The experience entry this project belongs to. */
+    experienceId: ItemId.nullable(),
+  })
+  .refine(
+    (p) => !p.start || !p.end || before(p.start, p.end),
+    'The end date is before the start date',
+  );
+export type PortfolioProject = z.infer<typeof PortfolioProjectSchema>;
+
+export const AWARD_KINDS = [
+  'award',
+  'competition',
+  'academic',
+  'training',
+  'workshop',
+  'milestone',
+  'recognition',
+] as const;
+export type AwardKind = (typeof AWARD_KINDS)[number];
+export const AWARD_KIND_LABELS: Record<AwardKind, string> = {
+  award: 'Award',
+  competition: 'Competition',
+  academic: 'Academic recognition',
+  training: 'Training programme',
+  workshop: 'Workshop',
+  milestone: 'Professional milestone',
+  recognition: 'Industry recognition',
+};
+export const AwardSchema = z.object({
+  id: ItemId,
+  title: req(120),
+  kind: z.enum(AWARD_KINDS),
+  issuer: opt(120),
+  date: MonthYearSchema.nullable(),
+  description: opt(1000),
+  url: UrlSchema.nullable(),
+});
+export type Award = z.infer<typeof AwardSchema>;
+
+// ─── Profile modes: CareerSpace + SocialSphere ──────────────────────────────
+
+export const PROFILE_MODES = ['career', 'social'] as const;
+export type ProfileMode = (typeof PROFILE_MODES)[number];
+export const PROFILE_MODE_INFO: Record<
+  ProfileMode,
+  { name: string; tagline: string; short: string }
+> = {
+  career: {
+    name: 'CareerSpace',
+    tagline: 'Build Your Professional Identity',
+    short: 'Professional profile and career identity',
+  },
+  social: {
+    name: 'SocialSphere',
+    tagline: 'Express Your Social Identity',
+    short: 'Social profile and personal identity',
+  },
+};
+/**
+ * Which mode opens for visitors. 'auto': colleagues and connections land on CareerSpace,
+ * everyone else on SocialSphere.
+ */
+export const DEFAULT_MODE_CHOICES = ['auto', 'career', 'social'] as const;
+export type DefaultModeChoice = (typeof DEFAULT_MODE_CHOICES)[number];
+/** Where a mode's picture comes from: your main profile photo, or its own photo. */
+export const MODE_PHOTO_SOURCES = ['main', 'own'] as const;
+export type ModePhotoSource = (typeof MODE_PHOTO_SOURCES)[number];
+/**
+ * Each side's own look: a colour palette (or your own accent), card style, corner shape and a
+ * background pattern. Web and phone draw it from these ids (MODE_PALETTES).
+ */
+export const MODE_PALETTE_IDS = [
+  'midnight',
+  'ocean',
+  'slate',
+  'forest',
+  'royal',
+  'burgundy',
+  'sunset',
+  'neon',
+  'pastel',
+  'aurora',
+  'candy',
+  'mono',
+] as const;
+export type ModePaletteId = (typeof MODE_PALETTE_IDS)[number];
+export const MODE_PALETTES: Record<
+  ModePaletteId,
+  { name: string; colors: [string, string, string]; accent: string; ink: string }
+> = {
+  midnight: {
+    name: 'Midnight',
+    colors: ['#0f172a', '#312e81', '#075985'],
+    accent: '#4f46e5',
+    ink: '#ffffff',
+  },
+  ocean: {
+    name: 'Ocean',
+    colors: ['#0c4a6e', '#0369a1', '#14b8a6'],
+    accent: '#0284c7',
+    ink: '#ffffff',
+  },
+  slate: {
+    name: 'Slate',
+    colors: ['#1e293b', '#475569', '#94a3b8'],
+    accent: '#475569',
+    ink: '#ffffff',
+  },
+  forest: {
+    name: 'Forest',
+    colors: ['#052e16', '#166534', '#65a30d'],
+    accent: '#15803d',
+    ink: '#ffffff',
+  },
+  royal: {
+    name: 'Royal gold',
+    colors: ['#1c1917', '#78350f', '#d97706'],
+    accent: '#b45309',
+    ink: '#ffffff',
+  },
+  burgundy: {
+    name: 'Burgundy',
+    colors: ['#3f0d12', '#881337', '#be123c'],
+    accent: '#be123c',
+    ink: '#ffffff',
+  },
+  sunset: {
+    name: 'Sunset',
+    colors: ['#d946ef', '#ec4899', '#f59e0b'],
+    accent: '#db2777',
+    ink: '#ffffff',
+  },
+  neon: {
+    name: 'Neon night',
+    colors: ['#020617', '#7c3aed', '#22d3ee'],
+    accent: '#8b5cf6',
+    ink: '#ffffff',
+  },
+  pastel: {
+    name: 'Pastel',
+    colors: ['#fbcfe8', '#ddd6fe', '#bae6fd'],
+    accent: '#a855f7',
+    ink: '#1e1b4b',
+  },
+  aurora: {
+    name: 'Aurora',
+    colors: ['#064e3b', '#0d9488', '#a78bfa'],
+    accent: '#0d9488',
+    ink: '#ffffff',
+  },
+  candy: {
+    name: 'Candy',
+    colors: ['#f43f5e', '#fb923c', '#facc15'],
+    accent: '#f43f5e',
+    ink: '#ffffff',
+  },
+  mono: {
+    name: 'Monochrome',
+    colors: ['#000000', '#262626', '#525252'],
+    accent: '#171717',
+    ink: '#ffffff',
+  },
+};
+export const MODE_CARD_STYLES = ['soft', 'glass', 'outline', 'bold'] as const;
+export const MODE_SHAPES = ['rounded', 'sharp', 'pill'] as const;
+export const MODE_PATTERNS = ['none', 'dots', 'grid', 'waves', 'sparkle'] as const;
+export const MODE_CARD_LABELS: Record<(typeof MODE_CARD_STYLES)[number], string> = {
+  soft: 'Soft',
+  glass: 'Glass',
+  outline: 'Outline',
+  bold: 'Bold colour',
+};
+export const MODE_SHAPE_LABELS: Record<(typeof MODE_SHAPES)[number], string> = {
+  rounded: 'Rounded',
+  sharp: 'Sharp',
+  pill: 'Extra round',
+};
+export const MODE_PATTERN_LABELS: Record<(typeof MODE_PATTERNS)[number], string> = {
+  none: 'None',
+  dots: 'Dots',
+  grid: 'Grid',
+  waves: 'Waves',
+  sparkle: 'Sparkle',
+};
+const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #4f46e5');
+export const ModeLookSchema = z.object({
+  palette: z.enum(MODE_PALETTE_IDS),
+  /** Your own accent colour instead of the palette's (null = palette accent). */
+  accent: HexColor.nullable(),
+  cards: z.enum(MODE_CARD_STYLES),
+  shape: z.enum(MODE_SHAPES),
+  pattern: z.enum(MODE_PATTERNS),
+});
+export type ModeLook = z.infer<typeof ModeLookSchema>;
+/** Ready-made looks (one tap sets the whole vibe of a side). */
+export const MODE_LOOK_PRESETS: { id: string; name: string; for: ProfileMode; look: ModeLook }[] = [
+  {
+    id: 'executive',
+    name: 'Executive',
+    for: 'career',
+    look: { palette: 'midnight', accent: null, cards: 'soft', shape: 'rounded', pattern: 'none' },
+  },
+  {
+    id: 'consultant',
+    name: 'Consultant',
+    for: 'career',
+    look: { palette: 'slate', accent: null, cards: 'outline', shape: 'sharp', pattern: 'grid' },
+  },
+  {
+    id: 'founder',
+    name: 'Founder',
+    for: 'career',
+    look: { palette: 'royal', accent: null, cards: 'bold', shape: 'rounded', pattern: 'none' },
+  },
+  {
+    id: 'techie',
+    name: 'Tech',
+    for: 'career',
+    look: { palette: 'neon', accent: null, cards: 'glass', shape: 'rounded', pattern: 'grid' },
+  },
+  {
+    id: 'green',
+    name: 'Sustainable',
+    for: 'career',
+    look: { palette: 'forest', accent: null, cards: 'soft', shape: 'rounded', pattern: 'waves' },
+  },
+  {
+    id: 'vibrant',
+    name: 'Vibrant',
+    for: 'social',
+    look: { palette: 'sunset', accent: null, cards: 'glass', shape: 'pill', pattern: 'sparkle' },
+  },
+  {
+    id: 'dreamy',
+    name: 'Dreamy',
+    for: 'social',
+    look: { palette: 'pastel', accent: null, cards: 'soft', shape: 'pill', pattern: 'dots' },
+  },
+  {
+    id: 'night',
+    name: 'Night out',
+    for: 'social',
+    look: { palette: 'neon', accent: null, cards: 'bold', shape: 'rounded', pattern: 'sparkle' },
+  },
+  {
+    id: 'chill',
+    name: 'Chill',
+    for: 'social',
+    look: { palette: 'aurora', accent: null, cards: 'glass', shape: 'pill', pattern: 'waves' },
+  },
+  {
+    id: 'pop',
+    name: 'Pop',
+    for: 'social',
+    look: { palette: 'candy', accent: null, cards: 'bold', shape: 'pill', pattern: 'dots' },
+  },
+  {
+    id: 'minimal',
+    name: 'Minimal',
+    for: 'social',
+    look: { palette: 'mono', accent: null, cards: 'outline', shape: 'sharp', pattern: 'none' },
+  },
+];
+export const DEFAULT_MODE_LOOKS: Record<ProfileMode, ModeLook> = {
+  career: MODE_LOOK_PRESETS[0]!.look,
+  social: MODE_LOOK_PRESETS[5]!.look,
+};
+/** The colours a side is drawn with. */
+export function modeColors(look: ModeLook): {
+  colors: [string, string, string];
+  accent: string;
+  ink: string;
+} {
+  const p = MODE_PALETTES[look.palette] ?? MODE_PALETTES.midnight;
+  return { colors: p.colors, accent: look.accent ?? p.accent, ink: p.ink };
+}
+/** A link shown under your name on one side (portfolio site, Linktree, Instagram…). */
+export const ModeLinkSchema = z.object({ url: UrlSchema, label: opt(40) });
+export type ModeLink = z.infer<typeof ModeLinkSchema>;
+
+const perMode = <T extends z.ZodTypeAny>(t: T) => z.object({ career: t, social: t });
+export const ProfileModesSchema = z.object({
+  defaultMode: z.enum(DEFAULT_MODE_CHOICES),
+  photo: perMode(z.enum(MODE_PHOTO_SOURCES)),
+  /** Cover photo per side: the main cover, or its own. */
+  banner: perMode(z.enum(MODE_PHOTO_SOURCES)),
+  link: perMode(ModeLinkSchema.nullable()),
+  look: perMode(ModeLookSchema),
+});
+export type ProfileModes = z.infer<typeof ProfileModesSchema>;
+export const DEFAULT_PROFILE_MODES: ProfileModes = {
+  defaultMode: 'auto',
+  photo: { career: 'main', social: 'main' },
+  banner: { career: 'main', social: 'main' },
+  link: { career: null, social: null },
+  look: DEFAULT_MODE_LOOKS,
+};
+export const ProfileModesPatchSchema = z
+  .object({
+    defaultMode: z.enum(DEFAULT_MODE_CHOICES),
+    photo: perMode(z.enum(MODE_PHOTO_SOURCES)).partial(),
+    link: perMode(ModeLinkSchema.nullable()).partial(),
+    look: perMode(ModeLookSchema).partial(),
+  })
+  .partial();
 
 const uniqueText = (max: number, n: number) =>
   z
@@ -529,6 +936,16 @@ export interface ProfileSections {
   place: Place | null;
   /** Your industry, from INDUSTRIES or typed (privacy: work). */
   industry: string | null;
+  /** CareerSpace About: your professional summary (privacy: about). */
+  careerSummary: string | null;
+  /** Up to 5 pinned skills shown first (privacy: skills). */
+  topSkills: string[];
+  /** Skill → its group, e.g. { "React": "technical" } (privacy: skills). */
+  skillCategories: Record<string, SkillCategory>;
+  /** Projects and portfolio (privacy: projects). */
+  projects: PortfolioProject[];
+  /** Awards, training, competitions and recognition (privacy: awards). */
+  awards: Award[];
 }
 
 export const EMPTY_PROFILE_SECTIONS: ProfileSections = {
@@ -547,6 +964,11 @@ export const EMPTY_PROFILE_SECTIONS: ProfileSections = {
   openToWork: null,
   place: null,
   industry: null,
+  careerSummary: null,
+  topSkills: [],
+  skillCategories: {},
+  projects: [],
+  awards: [],
 };
 
 /** Which privacy part each section belongs to. */
@@ -566,6 +988,11 @@ export const SECTION_FIELD: Record<keyof ProfileSections, ProfileField> = {
   openToWork: 'work',
   place: 'location',
   industry: 'work',
+  careerSummary: 'about',
+  topSkills: 'skills',
+  skillCategories: 'skills',
+  projects: 'projects',
+  awards: 'awards',
 };
 
 /** Experience newest first: current roles, then by end and start date. */
@@ -638,6 +1065,33 @@ export interface RichProfile {
   mutualConnections?: number;
   /** Instagram-style counts (SampConnect Network); null in a workspace or when limited. */
   stats?: ProfileStats | null;
+  /** CareerSpace + SocialSphere: which mode opens for this viewer and each mode's photo. */
+  identity?: ProfileIdentity;
+  /** Skill endorsements (CareerSpace), when skills are visible to the viewer. */
+  endorsements?: SkillEndorsement[];
+  /** Signed links for profile files (project media, company logos) the viewer may see, by id. */
+  media?: Record<string, { url: string; mimeType: string }>;
+}
+
+export interface ProfileIdentity {
+  /** The mode this viewer lands on (the owner's choice, or the 'auto' rule). */
+  landing: ProfileMode;
+  /** Photo for each mode; null = use avatarUrl. */
+  photos: Record<ProfileMode, string | null>;
+  /** Cover for each mode with its framing; null = use bannerUrl. */
+  banners?: Record<ProfileMode, { url: string; framing: CoverInfo } | null>;
+  /** Link shown under the name on each side (when websites are visible). */
+  links?: Record<ProfileMode, ModeLink | null>;
+  /** Each side's look. */
+  looks?: Record<ProfileMode, ModeLook>;
+}
+
+/** A skill's endorsements: count, whether you endorsed it, and a few who did. */
+export interface SkillEndorsement {
+  skill: string;
+  count: number;
+  byMe: boolean;
+  people: { userId: string; displayName: string; avatarUrl: string | null }[];
 }
 
 /** Counts shown under a Network profile's name. */
@@ -652,6 +1106,8 @@ export interface ProfileStats {
 export interface MyRichProfile extends RichProfile {
   privacy: ProfilePrivacy;
   visibility: ProfileVisibility;
+  /** Your CareerSpace / SocialSphere settings. */
+  modes: ProfileModes;
 }
 
 const text = (max: number) =>
@@ -710,6 +1166,17 @@ export const UpdateRichProfileSchema = z
     bannerFraming: CoverFramingSchema.optional(),
     place: PlaceSchema.nullable().optional(),
     industry: opt(80).optional(),
+    careerSummary: opt(3000).optional(),
+    topSkills: uniqueText(60, 5).optional(),
+    skillCategories: SkillCategoriesSchema.optional(),
+    projects: z
+      .array(PortfolioProjectSchema)
+      .max(30)
+      .refine((a) => a.filter((p) => p.featured).length <= 3, 'Feature up to 3 projects')
+      .optional(),
+    awards: z.array(AwardSchema).max(30).optional(),
+    /** CareerSpace / SocialSphere settings (default mode, photo per mode). */
+    modes: ProfileModesPatchSchema.optional(),
     privacy: ProfilePrivacySchema.partial().optional(),
     visibility: ProfileVisibilitySchema.partial().optional(),
   })
@@ -786,6 +1253,8 @@ export function sectionsPatch(
     education: (v) => v.filter((e) => e.school.trim()),
     certifications: (v) => v.filter((c) => c.name.trim()),
     featured: (v) => v.filter((f) => f.title.trim() || f.url.trim()),
+    projects: (v) => v.filter((p) => p.title.trim()),
+    awards: (v) => v.filter((a) => a.title.trim()),
     openToWork: (v) => (v && (v.enabled || v.roles.length) ? v : null),
     place: (v) => (v && (v.country || v.region?.trim() || v.city?.trim()) ? v : null),
   };
@@ -809,6 +1278,11 @@ const SECTION_NAMES: Record<string, string> = {
   openToWork: 'Open to work',
   place: 'Location',
   industry: 'Industry',
+  careerSummary: 'About',
+  topSkills: 'Top skills',
+  skillCategories: 'Skills',
+  projects: 'Projects',
+  awards: 'Awards',
 };
 
 /** Why a sections patch would be refused, in words, or null when it is fine. */

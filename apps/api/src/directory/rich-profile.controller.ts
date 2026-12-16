@@ -3,8 +3,10 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
+  Post,
   Put,
   Query,
   Req,
@@ -24,8 +26,16 @@ import {
   imageDimensions,
   parseCoverFraming,
   type CoverInfo,
+  DEFAULT_PROFILE_MODES,
   DEFAULT_PROFILE_VISIBILITY,
   EMPTY_PROFILE_SECTIONS,
+  EndorseSkillSchema,
+  PROFILE_MODES,
+  ProfileUploadSchema,
+  landingMode,
+  type ProfileMode,
+  type ProfileModes,
+  type SkillEndorsement,
   MAX_BANNER_BYTES,
   PROFILE_FIELDS,
   SECTION_FIELD,
@@ -55,6 +65,7 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NetworkService } from '../network/network.service.js';
 import { DiscoveryIndexer } from '../network/discovery-index.js';
+import { AttachmentsService } from '../attachments/attachments.service.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
 export function sniffImage(b: Buffer): UserAvatarDoc['mimeType'] | null {
@@ -80,6 +91,23 @@ export function coverInfo(
     ...(user.bannerFraming ?? {}),
     ...(user.bannerSize ?? LEGACY_COVER_SIZE),
   };
+}
+
+/** Your CareerSpace / SocialSphere settings with defaults filled in. */
+export function modesOf(user: Pick<UserDoc, 'profileModes'>): ProfileModes {
+  const m = user.profileModes;
+  return {
+    defaultMode: m?.defaultMode ?? DEFAULT_PROFILE_MODES.defaultMode,
+    photo: { ...DEFAULT_PROFILE_MODES.photo, ...(m?.photo ?? {}) },
+    banner: { ...DEFAULT_PROFILE_MODES.banner, ...(m?.banner ?? {}) },
+    link: { ...DEFAULT_PROFILE_MODES.link, ...(m?.link ?? {}) },
+    look: { ...DEFAULT_PROFILE_MODES.look, ...(m?.look ?? {}) },
+  };
+}
+
+function modeParam(mode: string): ProfileMode {
+  if (!(PROFILE_MODES as readonly string[]).includes(mode)) throw notFound('Profile mode');
+  return mode as ProfileMode;
 }
 
 /** Whether a viewer in the given relation may see a part with this audience. */
@@ -127,6 +155,7 @@ export class RichProfileController {
     private readonly networkTenant: NetworkTenant,
     private readonly network: NetworkService,
     private readonly indexer: DiscoveryIndexer,
+    private readonly attachments: AttachmentsService,
   ) {}
 
   private async inNetwork(ctx: TenantContext) {
@@ -230,7 +259,132 @@ export class RichProfileController {
       isConnection: rel.connection,
       blockedByMe: !!rel.blockedByMe,
       privateAccount: !!net?.privacy.privateAccount,
+      identity: {
+        landing: landingMode(modesOf(user).defaultMode, {
+          self: rel.self,
+          connection: rel.connection,
+          workspace: !net,
+        }),
+        photos: this.modePhotos(user, canPhoto),
+        banners: this.modeBanners(user, can('banner')),
+        links: can('websites') ? modesOf(user).link : { career: null, social: null },
+        looks: modesOf(user).look,
+      },
+      endorsements: can('skills') && !limited ? await this.endorsements(ctx, user, !!net) : [],
+      media: limited ? {} : await this.mediaLinks(user, can),
     };
+  }
+
+  /** Each mode's own photo, when it has one and the photo's audience allows it. */
+  private modePhotos(user: UserDoc, canPhoto: boolean): Record<ProfileMode, string | null> {
+    const modes = modesOf(user);
+    const out = { career: null, social: null } as Record<ProfileMode, string | null>;
+    for (const m of PROFILE_MODES) {
+      const key = user.modePhotoKeys?.[m];
+      if (canPhoto && modes.photo[m] === 'own' && key)
+        out[m] = `/v1/avatars/${user.tenantId}/${key}`;
+    }
+    return out;
+  }
+
+  /** Each mode's own cover, when it has one and covers are visible to the viewer. */
+  private modeBanners(user: UserDoc, canBanner: boolean) {
+    const modes = modesOf(user);
+    const out = { career: null, social: null } as NonNullable<
+      NonNullable<RichProfile['identity']>['banners']
+    >;
+    for (const m of PROFILE_MODES) {
+      const b = user.modeBanners?.[m];
+      if (canBanner && modes.banner[m] === 'own' && b)
+        out[m] = {
+          url: `/v1/avatars/${user.tenantId}/${b.key}`,
+          framing: { ...DEFAULT_COVER_FRAMING, ...b.framing, ...(b.size ?? LEGACY_COVER_SIZE) },
+        };
+    }
+    return out;
+  }
+
+  /** Signed links for the profile files in sections the viewer may see. */
+  private async mediaLinks(user: UserDoc, can: (f: ProfileField) => boolean) {
+    const s = (user.profileSections ?? {}) as Partial<ProfileSections>;
+    const ids = [
+      ...(can('projects')
+        ? (s.projects ?? []).flatMap((p) => p.media.map((m) => m.attachmentId))
+        : []),
+      ...(can('work')
+        ? (s.experience ?? []).map((e) => e.logoId).filter((x): x is string => !!x)
+        : []),
+    ];
+    if (!ids.length) return {};
+    const urls = await this.attachments.stableSignedUrls(user.tenantId, ids);
+    const out: Record<string, { url: string; mimeType: string }> = {};
+    for (const [id, u] of urls) out[id] = { url: u.url, mimeType: u.mimeType };
+    return out;
+  }
+
+  /** Endorsements per skill the owner still lists, most endorsed first. */
+  private async endorsements(
+    ctx: TenantContext,
+    user: UserDoc,
+    network: boolean,
+  ): Promise<SkillEndorsement[]> {
+    const skills = ((user.profileSections ?? {}) as Partial<ProfileSections>).skills ?? [];
+    if (!skills.length) return [];
+    const t = this.db.for(user.tenantId);
+    const rows = await t.profile_endorsements
+      .find({ ownerId: user._id }, { sort: { createdAt: -1 }, limit: 2000 })
+      .toArray();
+    const byKey = new Map<string, typeof rows>();
+    for (const r of rows) byKey.set(r.skill, [...(byKey.get(r.skill) ?? []), r]);
+    const sample = [
+      ...new Set([...byKey.values()].flatMap((l) => l.slice(0, 3).map((r) => r.endorserId))),
+    ];
+    const cards = await this.personCards(user.tenantId, sample, network);
+    return skills
+      .map((skill) => {
+        const list = byKey.get(skill.toLowerCase()) ?? [];
+        return {
+          skill,
+          count: list.length,
+          byMe: list.some((r) => r.endorserId === ctx.userId),
+          people: list
+            .slice(0, 3)
+            .map((r) => cards.get(r.endorserId))
+            .filter((c): c is NonNullable<typeof c> => !!c),
+        };
+      })
+      .sort((a, b) => b.count - a.count);
+  }
+
+  private async personCards(tenantId: string, ids: string[], network: boolean) {
+    const out = new Map<
+      string,
+      { userId: string; displayName: string; avatarUrl: string | null }
+    >();
+    if (!ids.length) return out;
+    const t = this.db.for(tenantId);
+    if (network) {
+      const rows = await t.network_profiles
+        .find({ userId: { $in: ids } }, { projection: { userId: 1, displayName: 1, avatarUrl: 1 } })
+        .toArray();
+      for (const r of rows)
+        out.set(r.userId, {
+          userId: r.userId,
+          displayName: r.displayName,
+          avatarUrl: (r as { avatarUrl?: string | null }).avatarUrl ?? null,
+        });
+      return out;
+    }
+    const rows = await t.users
+      .find({ _id: { $in: ids } }, { projection: { displayName: 1, avatarKey: 1 } })
+      .toArray();
+    for (const r of rows)
+      out.set(r._id, {
+        userId: r._id,
+        displayName: r.displayName,
+        avatarUrl: r.avatarKey ? `/v1/avatars/${tenantId}/${r.avatarKey}` : null,
+      });
+    return out;
   }
 
   /** Posts, followers, following and connections (SampConnect Network profiles). */
@@ -333,6 +487,7 @@ export class RichProfileController {
       stats: net ? await this.stats(ctx, ctx.userId) : null,
       privacy: profilePrivacyOf(user.profilePrivacy),
       visibility: { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) },
+      modes: modesOf(user),
     };
   }
 
@@ -367,6 +522,45 @@ export class RichProfileController {
     }
     for (const k of Object.keys(EMPTY_PROFILE_SECTIONS) as (keyof ProfileSections)[])
       if (req[k] !== undefined) $set[`profileSections.${k}`] = req[k];
+    // Project files and company logos must be your own finished profile uploads.
+    const stored = (user.profileSections ?? {}) as Partial<ProfileSections>;
+    const filesOf = (x: Partial<ProfileSections>) => [
+      ...(x.projects ?? []).flatMap((p) => p.media.map((m) => m.attachmentId)),
+      ...(x.experience ?? []).map((e) => e.logoId).filter((v): v is string => !!v),
+    ];
+    let dropped: string[] = [];
+    if (req.projects !== undefined || req.experience !== undefined) {
+      const next = {
+        projects: req.projects ?? stored.projects ?? [],
+        experience: req.experience ?? stored.experience ?? [],
+      } as Partial<ProfileSections>;
+      const before = new Set(filesOf(stored));
+      const after = [...new Set(filesOf(next))];
+      const added = after.filter((id) => !before.has(id));
+      if (added.length) {
+        const ok = await t.attachments.countDocuments({
+          _id: { $in: added },
+          uploaderId: ctx.userId,
+          conversationId: `profile:${ctx.userId}`,
+          status: 'ready',
+          deletedAt: null,
+        });
+        if (ok !== added.length)
+          throw new AppError('VALIDATION_FAILED', 'A project file is missing. Upload it again.');
+      }
+      const keep = new Set(after);
+      dropped = [...before].filter((id) => !keep.has(id));
+    }
+    if (req.modes) {
+      const cur = modesOf(user);
+      $set.profileModes = {
+        defaultMode: req.modes.defaultMode ?? cur.defaultMode,
+        photo: { ...cur.photo, ...(req.modes.photo ?? {}) },
+        banner: cur.banner,
+        link: { ...cur.link, ...(req.modes.link ?? {}) },
+        look: { ...cur.look, ...(req.modes.look ?? {}) },
+      } satisfies ProfileModes;
+    }
     if (req.bannerFraming !== undefined) {
       if (!user.bannerKey)
         throw new AppError('VALIDATION_FAILED', 'Add a cover photo before framing it');
@@ -392,7 +586,218 @@ export class RichProfileController {
         { $set: { ...netSet, updatedAt: new Date() } },
       );
     if (fields.length) await this.changed(ctx, network, fields);
+    // Files no longer on the profile are deleted (and stop counting toward storage).
+    if (dropped.length) {
+      const rows = await t.attachments
+        .find({ _id: { $in: dropped }, conversationId: `profile:${ctx.userId}` })
+        .toArray();
+      for (const a of rows) await this.attachments.erase(ctx.tenantId, a, ctx.userId);
+    }
     return this.mine(ctx);
+  }
+
+  /**
+   * Upload ticket for a CareerSpace file (project picture, video or document, company logo).
+   * Then PUT the bytes to `uploadUrl`, POST /v1/uploads/:id/complete, and add the id to a
+   * project's `media` or an experience's `logoId`. Counts toward your storage.
+   */
+  @Post('me/profile/uploads')
+  @HttpCode(201)
+  async profileUpload(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    const req = parse(ProfileUploadSchema, body);
+    return this.attachments.createScopedUpload(ctx, `profile:${ctx.userId}`, req);
+  }
+
+  /** A photo just for CareerSpace or SocialSphere (raw PNG, JPEG or WebP, up to 2.5 MB). */
+  @Put('me/mode-photo/:mode')
+  async setModePhoto(
+    @Ctx() ctx: TenantContext,
+    @Param('mode') mode: string,
+    @Req() req: Request,
+  ): Promise<MyRichProfile> {
+    const m = modeParam(mode);
+    const data = await readRawBody(req, COVER_UPLOAD_MAX_BYTES);
+    const mimeType = sniffImage(data);
+    if (!mimeType) throw new AppError('VALIDATION_FAILED', 'Use a PNG, JPEG or WebP image');
+    const t = this.db.for(ctx.tenantId);
+    const key = randomBytes(16).toString('hex');
+    await t.user_avatars.insertOne({
+      _id: key,
+      userId: ctx.userId,
+      mimeType,
+      data,
+      size: data.length,
+      createdAt: new Date(),
+    });
+    const user = await t.users.findOne({ _id: ctx.userId });
+    if (!user) throw notFound('Person');
+    const prev = user.modePhotoKeys?.[m];
+    const modes = modesOf(user);
+    await t.users.updateOne(
+      { _id: ctx.userId },
+      {
+        $set: {
+          [`modePhotoKeys.${m}`]: key,
+          profileModes: { ...modes, photo: { ...modes.photo, [m]: 'own' } },
+        },
+      },
+    );
+    if (prev) await t.user_avatars.deleteMany({ _id: prev });
+    await this.changed(ctx, await this.inNetwork(ctx), [`photo.${m}`]);
+    return this.mine(ctx);
+  }
+
+  /** Back to the main profile photo for that mode. */
+  @Delete('me/mode-photo/:mode')
+  async removeModePhoto(
+    @Ctx() ctx: TenantContext,
+    @Param('mode') mode: string,
+  ): Promise<MyRichProfile> {
+    const m = modeParam(mode);
+    const t = this.db.for(ctx.tenantId);
+    const user = await t.users.findOne({ _id: ctx.userId });
+    if (!user) throw notFound('Person');
+    const prev = user.modePhotoKeys?.[m];
+    const modes = modesOf(user);
+    await t.users.updateOne(
+      { _id: ctx.userId },
+      {
+        $set: {
+          [`modePhotoKeys.${m}`]: null,
+          profileModes: { ...modes, photo: { ...modes.photo, [m]: 'main' } },
+        },
+      },
+    );
+    if (prev) await t.user_avatars.deleteMany({ _id: prev });
+    await this.changed(ctx, await this.inNetwork(ctx), [`photo.${m}`]);
+    return this.mine(ctx);
+  }
+
+  /**
+   * A cover just for CareerSpace or SocialSphere: the whole picture as the raw body (PNG, JPEG
+   * or WebP, up to 2.5 MB) with its framing in the query (x, y, zoom, fit), like the main cover.
+   */
+  @Put('me/mode-banner/:mode')
+  async setModeBanner(
+    @Ctx() ctx: TenantContext,
+    @Param('mode') mode: string,
+    @Req() req: Request,
+    @Query() query: Record<string, unknown>,
+  ): Promise<MyRichProfile> {
+    const m = modeParam(mode);
+    const data = await readRawBody(req, COVER_UPLOAD_MAX_BYTES);
+    const mimeType = sniffImage(data);
+    if (!mimeType) throw new AppError('VALIDATION_FAILED', 'Use a PNG, JPEG or WebP image');
+    const size = imageDimensions(data);
+    if (size && (size.width < 200 || size.height < 60))
+      throw new AppError('VALIDATION_FAILED', 'That picture is too small for a cover photo');
+    const t = this.db.for(ctx.tenantId);
+    const key = randomBytes(16).toString('hex');
+    await t.user_avatars.insertOne({
+      _id: key,
+      userId: ctx.userId,
+      mimeType,
+      data,
+      size: data.length,
+      createdAt: new Date(),
+    });
+    const user = await t.users.findOne({ _id: ctx.userId });
+    if (!user) throw notFound('Person');
+    const prev = user.modeBanners?.[m]?.key;
+    const modes = modesOf(user);
+    await t.users.updateOne(
+      { _id: ctx.userId },
+      {
+        $set: {
+          [`modeBanners.${m}`]: {
+            key,
+            framing: parseCoverFraming(query),
+            size,
+          },
+          profileModes: { ...modes, banner: { ...modes.banner, [m]: 'own' } },
+        },
+      },
+    );
+    if (prev) await t.user_avatars.deleteMany({ _id: prev });
+    await this.changed(ctx, await this.inNetwork(ctx), [`banner.${m}`]);
+    return this.mine(ctx);
+  }
+
+  /** Back to the main cover for that mode. */
+  @Delete('me/mode-banner/:mode')
+  async removeModeBanner(
+    @Ctx() ctx: TenantContext,
+    @Param('mode') mode: string,
+  ): Promise<MyRichProfile> {
+    const m = modeParam(mode);
+    const t = this.db.for(ctx.tenantId);
+    const user = await t.users.findOne({ _id: ctx.userId });
+    if (!user) throw notFound('Person');
+    const prev = user.modeBanners?.[m]?.key;
+    const modes = modesOf(user);
+    await t.users.updateOne(
+      { _id: ctx.userId },
+      {
+        $set: {
+          [`modeBanners.${m}`]: null,
+          profileModes: { ...modes, banner: { ...modes.banner, [m]: 'main' } },
+        },
+      },
+    );
+    if (prev) await t.user_avatars.deleteMany({ _id: prev });
+    await this.changed(ctx, await this.inNetwork(ctx), [`banner.${m}`]);
+    return this.mine(ctx);
+  }
+
+  /**
+   * Endorse one of someone's skills (CareerSpace). Only their connections (colleagues in a
+   * workspace) can, once per skill, and only skills they list and let you see.
+   */
+  @Put('me/endorsements/:userId')
+  async endorse(
+    @Ctx() ctx: TenantContext,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+  ): Promise<SkillEndorsement[]> {
+    const { skill } = parse(EndorseSkillSchema, body);
+    if (userId === ctx.userId)
+      throw new AppError('VALIDATION_FAILED', 'You can’t endorse yourself');
+    const p = await this.get(ctx, userId);
+    if (p.limited || !p.isConnection) throw forbidden('Connect with them to endorse their skills');
+    const listed = p.sections.skills.find((s) => s.toLowerCase() === skill.toLowerCase());
+    if (!listed) throw notFound('Skill');
+    await this.db
+      .for(ctx.tenantId)
+      .profile_endorsements.updateOne(
+        { ownerId: userId, skill: listed.toLowerCase(), endorserId: ctx.userId },
+        { $setOnInsert: { createdAt: new Date() } },
+        { upsert: true },
+      );
+    return this.endorsedNow(ctx, userId);
+  }
+
+  @Delete('me/endorsements/:userId/:skill')
+  async unendorse(
+    @Ctx() ctx: TenantContext,
+    @Param('userId') userId: string,
+    @Param('skill') skill: string,
+  ): Promise<SkillEndorsement[]> {
+    const { skill: s } = parse(EndorseSkillSchema, { skill });
+    await this.db.for(ctx.tenantId).profile_endorsements.deleteMany({
+      ownerId: userId,
+      skill: s.toLowerCase(),
+      endorserId: ctx.userId,
+    });
+    return this.endorsedNow(ctx, userId);
+  }
+
+  private async endorsedNow(ctx: TenantContext, userId: string) {
+    const network = await this.inNetwork(ctx);
+    const user = await this.db.for(ctx.tenantId).users.findOne({ _id: userId });
+    if (!user) throw notFound('Person');
+    // The owner's devices refresh their counts.
+    this.realtime.toUser(ctx.tenantId, userId, 'directory:updated', { userId });
+    return this.endorsements(ctx, user, network);
   }
 
   /** Older form: a cover photo as a PNG, JPEG or WebP data URL in JSON (small pictures). */

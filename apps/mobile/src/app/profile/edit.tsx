@@ -18,6 +18,10 @@ import {
   MOOD_SUGGESTIONS,
   PROFILE_FIELDS,
   PROFILE_FIELD_LABELS,
+  PROFILE_MODES,
+  PROFILE_MODE_INFO,
+  profileMediaKind,
+  type DefaultModeChoice,
   type MyRichProfile,
   type ProfileAudience,
   type UpdateRichProfile,
@@ -26,15 +30,20 @@ import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { PeoplePicker } from '../../components/PeoplePicker';
 import {
+  CareerSections,
   EducationSections,
   MoreSections,
   WorkSections,
+  type ProfileFile,
 } from '../../components/ProfileSectionsEditor';
+import * as DocumentPicker from 'expo-document-picker';
+import { MODE_LOOK } from '../../components/profile/IdentityToggle';
+import { SideLookEditor } from '../../components/profile/SideLookEditor';
 import { SocialLinksEditor } from '../../components/profile/SocialLinksEditor';
 import { Screen } from '../../components/Screen';
 import { NetworkListingRow } from '../../components/InviteBits';
 import { Text } from '../../components/Text';
-import { prepareAvatar } from '../../lib/avatarImage';
+import { prepareAvatar, prepareAvatarFile } from '../../lib/avatarImage';
 import { prepareCoverFile } from '../../lib/bannerImage';
 import { ProfileCover } from '../../components/profile/ProfileCover';
 import { draftOf, richChanges, type Draft } from '../../lib/richProfile';
@@ -44,13 +53,25 @@ import { useDirectory, useRichProfile } from '../../state/hooks';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
-type Tab = 'basics' | 'work' | 'education' | 'more' | 'photos' | 'contact' | 'social' | 'privacy';
+type Tab =
+  | 'basics'
+  | 'work'
+  | 'career'
+  | 'education'
+  | 'more'
+  | 'photos'
+  | 'modes'
+  | 'contact'
+  | 'social'
+  | 'privacy';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'basics', label: 'Basics' },
   { id: 'work', label: 'Work' },
+  { id: 'career', label: 'Portfolio & skills' },
   { id: 'education', label: 'Education' },
   { id: 'more', label: 'More about you' },
   { id: 'photos', label: 'Photos' },
+  { id: 'modes', label: 'CareerSpace & SocialSphere' },
   { id: 'contact', label: 'Contact' },
   { id: 'social', label: 'Social' },
   { id: 'privacy', label: 'Privacy' },
@@ -82,9 +103,13 @@ export default function EditProfile() {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [email, setEmail] = useState<{ email: string; password: string } | null>(null);
+  const [canPolish, setCanPolish] = useState(false);
   useEffect(() => {
     if (p && !draft) setDraft(draftOf(p));
   }, [p, draft]);
+  useEffect(() => {
+    if (tab === 'career' && !offline) void engine.canPolishProfile().then(setCanPolish);
+  }, [tab, offline, engine]);
 
   if (!p || !draft || !p.privacy)
     return (
@@ -160,6 +185,72 @@ export default function EditProfile() {
         return;
       } else await engine.setAvatar(await prepareAvatar(a.uri, a.width, a.height));
       done('Photo saved');
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Picks a photo, video or document and uploads it for a portfolio project. */
+  const pickFile = async (kind: 'image' | 'any'): Promise<ProfileFile | null> => {
+    let f: { uri: string; name: string; mimeType: string; size?: number } | null = null;
+    if (kind === 'image') {
+      const r = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.85,
+      });
+      const a = r.canceled ? null : r.assets[0];
+      if (a)
+        f = {
+          uri: a.uri,
+          name: a.fileName ?? 'photo.jpg',
+          mimeType: a.mimeType ?? 'image/jpeg',
+          size: a.fileSize,
+        };
+    } else {
+      const r = await DocumentPicker.getDocumentAsync({
+        type: ['video/*', 'application/pdf', 'application/*', 'image/*'],
+        copyToCacheDirectory: true,
+      });
+      const a = r.canceled ? null : r.assets[0];
+      if (a)
+        f = {
+          uri: a.uri,
+          name: a.name,
+          mimeType: a.mimeType ?? 'application/octet-stream',
+          size: a.size,
+        };
+    }
+    if (!f) return null;
+    const size = f.size ?? (await (await fetch(f.uri)).blob()).size;
+    const attachmentId = await engine.uploadProfileFile({ ...f, size });
+    return { attachmentId, kind: profileMediaKind(f.mimeType), name: f.name.slice(0, 120) };
+  };
+  const pickModePhoto = async (mode: (typeof PROFILE_MODES)[number]) => {
+    const r = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 1,
+    });
+    const a = r.canceled ? null : r.assets[0];
+    if (!a) return;
+    setBusy(`mode:${mode}`);
+    try {
+      await engine.setModePhoto(mode, await prepareAvatarFile(a.uri, a.width, a.height));
+      done(`${PROFILE_MODE_INFO[mode].name} photo saved`);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const mainPhoto = async (mode: (typeof PROFILE_MODES)[number]) => {
+    setBusy(`mode:${mode}`);
+    try {
+      await engine.setModePhoto(mode, null);
+      done(`${PROFILE_MODE_INFO[mode].name} uses your main photo`);
     } catch (e) {
       fail(e);
     } finally {
@@ -313,6 +404,16 @@ export default function EditProfile() {
           ) : null}
 
           {tab === 'work' ? <WorkSections value={draft.sections} onChange={setSections} /> : null}
+          {tab === 'career' ? (
+            <CareerSections
+              value={draft.sections}
+              onChange={setSections}
+              facts={{ title: p.title, company: p.organizationName }}
+              media={p.media ?? {}}
+              pickFile={pickFile}
+              polish={canPolish ? (t) => engine.polishProfileText(t) : undefined}
+            />
+          ) : null}
           {tab === 'education' ? (
             <EducationSections value={draft.sections} onChange={setSections} />
           ) : null}
@@ -520,6 +621,83 @@ export default function EditProfile() {
             </Section>
           ) : null}
 
+          {tab === 'modes' ? (
+            <>
+              <Section title="Which side opens first">
+                <Text variant="meta" tone="muted">
+                  Visitors can always switch. Automatic: colleagues and connections land on
+                  CareerSpace, everyone else on SocialSphere.
+                </Text>
+                <Segmented<DefaultModeChoice>
+                  label="Default mode"
+                  options={[
+                    { id: 'auto', label: 'Automatic' },
+                    { id: 'career', label: 'CareerSpace' },
+                    { id: 'social', label: 'SocialSphere' },
+                  ]}
+                  value={p.modes?.defaultMode ?? 'auto'}
+                  onChange={(defaultMode) =>
+                    void engine
+                      .updateRichProfile({ modes: { defaultMode } })
+                      .then(() => done('Default mode saved'))
+                      .catch(fail)
+                  }
+                />
+              </Section>
+              {PROFILE_MODES.map((m) => {
+                const own = p.modes?.photo[m] === 'own';
+                const uri = (own && p.identity?.photos[m]) || p.avatarUrl;
+                return (
+                  <Section key={m} title={`${PROFILE_MODE_INFO[m].name} photo`}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+                      <View style={{ padding: 3, borderRadius: 999, overflow: 'hidden' }}>
+                        <LinearGradient
+                          colors={MODE_LOOK[m].colors}
+                          style={StyleSheet.absoluteFill}
+                        />
+                        <Avatar name={p.displayName} uri={uri} size={72} />
+                      </View>
+                      <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+                        {own
+                          ? `${PROFILE_MODE_INFO[m].name} shows its own photo.`
+                          : `${PROFILE_MODE_INFO[m].name} shows your main profile photo.`}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+                      <Button
+                        title={own ? 'Change photo' : 'Use a different photo'}
+                        kind="quiet"
+                        icon="image-outline"
+                        busy={busy === `mode:${m}`}
+                        disabled={offline}
+                        onPress={() => void pickModePhoto(m)}
+                      />
+                      {own ? (
+                        <Button
+                          title="Use main photo"
+                          kind="quiet"
+                          icon="person-circle-outline"
+                          disabled={offline || busy === `mode:${m}`}
+                          onPress={() => void mainPhoto(m)}
+                        />
+                      ) : null}
+                    </View>
+                  </Section>
+                );
+              })}
+              {PROFILE_MODES.map((m) => (
+                <SideLookEditor
+                  key={`look-${m}`}
+                  mode={m}
+                  me={p}
+                  offline={offline}
+                  onDone={done}
+                  onError={fail}
+                />
+              ))}
+            </>
+          ) : null}
+
           {tab === 'privacy' ? (
             <>
               <NetworkListingRow />
@@ -591,7 +769,7 @@ export default function EditProfile() {
               </Text>
             </View>
           ) : null}
-          {tab !== 'photos' && tab !== 'privacy' ? (
+          {tab !== 'photos' && tab !== 'privacy' && tab !== 'modes' ? (
             <Button
               title="Save profile"
               icon="checkmark"

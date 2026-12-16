@@ -273,6 +273,9 @@ export interface ApiTransport {
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** CareerSpace calls (endorsements, uploads, AI writer). */
+  identity<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  identityPutFile(path: string, localUri: string, contentType: string): Promise<string>;
   /** Someone's card as a vCard (text), for Save contact. */
   scanVcard(code: string): Promise<string>;
   /** Calendar & Meetings (`/v1/schedule/...`, `/v1/booking-pages/...`). */
@@ -1080,11 +1083,75 @@ export class HttpTransport implements ApiTransport {
   }
 
   private withProfileMedia<T extends RichProfile>(p: T): T {
+    const link = (u: string | null | undefined) => (u ? ownServerLink(u, this.base) : null);
     return {
       ...p,
       avatarUrl: p.avatarUrl ? apiUrl(this.base, p.avatarUrl) : null,
       bannerUrl: p.bannerUrl ? apiUrl(this.base, p.bannerUrl) : null,
+      // CareerSpace / SocialSphere photos, endorsers' photos and portfolio files.
+      ...(p.identity
+        ? {
+            identity: {
+              ...p.identity,
+              photos: {
+                career: link(p.identity.photos.career),
+                social: link(p.identity.photos.social),
+              },
+              ...(p.identity.banners
+                ? {
+                    banners: {
+                      career: p.identity.banners.career
+                        ? {
+                            ...p.identity.banners.career,
+                            url: link(p.identity.banners.career.url)!,
+                          }
+                        : null,
+                      social: p.identity.banners.social
+                        ? {
+                            ...p.identity.banners.social,
+                            url: link(p.identity.banners.social.url)!,
+                          }
+                        : null,
+                    },
+                  }
+                : {}),
+            },
+          }
+        : {}),
+      ...(p.endorsements ? { endorsements: withAbsoluteMedia(p.endorsements, this.base) } : {}),
+      ...(p.media
+        ? {
+            media: Object.fromEntries(
+              Object.entries(p.media).map(([k, v]) => [k, { ...v, url: link(v.url)! }]),
+            ),
+          }
+        : {}),
     };
+  }
+
+  /**
+   * CareerSpace calls (docs/identity.md): endorsements, AI writer and upload tickets. Answers
+   * with photo links made absolute.
+   */
+  identity<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (
+      !/^\/v1\/(me\/endorsements\/|me\/profile\/uploads$|uploads\/[a-f0-9]{24}\/complete$|ai\/profile-writer$|ai\/status$|me\/mode-(photo|banner)\/)/.test(
+        path,
+      )
+    )
+      throw new Error(`Not a profile identity path: ${path}`);
+    return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
+  /** Raw bytes of a picked file: a mode photo (answers your profile) or an upload ticket's file. */
+  async identityPutFile(path: string, localUri: string, contentType: string): Promise<string> {
+    if (
+      !/^\/v1\/(me\/mode-(photo|banner)\/(career|social)(\?[\w=.&]*)?|uploads\/[a-f0-9]{24}\/content)$/.test(
+        path,
+      )
+    )
+      throw new Error(`Not a profile identity upload: ${path}`);
+    return this.putRaw(path, localUri, contentType);
   }
 
   linkPreview(url: string): Promise<LinkPreview | null> {
@@ -2265,6 +2332,8 @@ export class NoServerTransport implements ApiTransport {
   work = async <T>(): Promise<T> => this.fail();
   support = async <T>(): Promise<T> => this.fail();
   scan = async <T>(): Promise<T> => this.fail();
+  identity = async <T>(): Promise<T> => this.fail();
+  identityPutFile = async (): Promise<string> => this.fail();
   scanVcard = async (): Promise<string> => this.fail();
   schedule = async <T>(): Promise<T> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();

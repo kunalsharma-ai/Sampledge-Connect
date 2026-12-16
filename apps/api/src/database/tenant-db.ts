@@ -304,6 +304,7 @@ export class TenantDb {
       support_queries: c('support_queries'),
       search_history: c('search_history'),
       user_avatars: c('user_avatars'),
+      profile_endorsements: c('profile_endorsements'),
       call_background_prefs: c('call_background_prefs'),
       call_background_images: c('call_background_images'),
       chat_theme_images: c('chat_theme_images'),
