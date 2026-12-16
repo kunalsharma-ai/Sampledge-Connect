@@ -60,7 +60,8 @@ export class ConnectorsService {
   }
 
   private requireManage(ctx: TenantContext) {
-    if (!tenantCan(ctx, 'connectors.manage')) throw forbidden('Only admins can manage connectors');
+    if (!tenantCan(ctx, 'connectors.manage'))
+      throw forbidden('Only the workspace owner can connect or manage client channels');
   }
 
   credentials(doc: ConnectorDoc): Credentials {

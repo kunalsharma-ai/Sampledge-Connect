@@ -3,12 +3,14 @@ import * as React from 'react';
 import { Inbox, LayoutDashboard, Plug, Plus, Search, Settings2 } from 'lucide-react';
 import {
   CONNECTOR_CATALOG,
+  tenantCan,
   type Connector,
   type InboxConversation,
   type InboxConversationDetail,
   type InboxSettings,
   type InboxTemplate,
   type ListInboxQuery,
+  type TenantRole,
 } from '@sampledge/contracts';
 import {
   Avatar,
@@ -67,6 +69,9 @@ export function ClientInboxScreen({
   role: string;
 }) {
   const supervisor = role === 'owner' || role === 'admin';
+  // Connecting a channel is owner-only on the server (connectors.manage), so nobody else is
+  // offered a flow that would fail at its last step (issue #210).
+  const canManageChannels = tenantCan(role as TenantRole, 'connectors.manage');
   const [tab, setTab] = React.useState<Tab>('inbox');
   const [view, setView] = React.useState<View>('active');
   const [q, setQ] = React.useState('');
@@ -206,6 +211,7 @@ export function ClientInboxScreen({
             api={api}
             online={online}
             settings={settings}
+            canManage={canManageChannels}
             onOpenConversation={openConversation}
           />
         </div>
@@ -286,12 +292,12 @@ export function ClientInboxScreen({
                   description={
                     connectors.length
                       ? 'New client messages from your channels land here.'
-                      : supervisor
+                      : canManageChannels
                         ? 'Connect a channel first. Test mode works without real credentials.'
-                        : 'An admin needs to connect a client channel.'
+                        : 'The workspace owner needs to connect a client channel.'
                   }
                   action={
-                    !connectors.length && supervisor ? (
+                    !connectors.length && canManageChannels ? (
                       <Button size="sm" onClick={() => setTab('channels')}>
                         <Plug /> Connect a channel
                       </Button>

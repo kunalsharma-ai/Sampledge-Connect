@@ -19,7 +19,8 @@ function loadRecent(): string[] {
 /**
  * Emoji picker that opens above the composer. Picks insert at the caret and the picker stays
  * open, so several can be added in a row; Escape or a click outside closes it. Recently used
- * emoji come first and are kept on this device.
+ * emoji come first and are kept on this device; every other group follows in the same
+ * scrolling list, so the full set is always there to browse.
  */
 export function EmojiPicker({
   onPick,
@@ -34,15 +35,17 @@ export function EmojiPicker({
   style?: React.CSSProperties;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
-  const [recent, setRecent] = React.useState<string[]>([]);
-  const [tab, setTab] = React.useState<string>(EMOJI_GROUPS[0]!.id);
+  const listRef = React.useRef<HTMLDivElement>(null);
+  // Read on the first render (the picker only mounts on the client, when it opens), so the
+  // list never starts on one group and then jumps to another (issue #204).
+  const [recent, setRecent] = React.useState<string[]>(() =>
+    typeof window === 'undefined' ? [] : loadRecent(),
+  );
+  const [tab, setTab] = React.useState<string>(() =>
+    recent.length ? 'recent' : EMOJI_GROUPS[0]!.id,
+  );
   const [query, setQuery] = React.useState('');
   const searchRef = React.useRef<HTMLInputElement>(null);
-  React.useEffect(() => {
-    const r = loadRecent();
-    setRecent(r);
-    if (r.length) setTab('recent');
-  }, []);
   React.useEffect(() => {
     const close = (e: MouseEvent) => {
       const t = e.target as Element;
@@ -66,14 +69,14 @@ export function EmojiPicker({
     };
   }, [onClose]);
 
+  // Recently used keeps the order it had when the picker opened, so the emoji under the
+  // pointer never moves while several are picked in a row.
+  const [shownRecent] = React.useState(recent);
   const groups = [
-    ...(recent.length ? [{ id: 'recent', label: 'Recently used', emojis: recent }] : []),
+    ...(shownRecent.length ? [{ id: 'recent', label: 'Recently used', emojis: shownRecent }] : []),
     ...EMOJI_GROUPS,
   ];
   const found = query.trim() ? searchEmoji(query) : null;
-  const current = found
-    ? { id: 'search', label: found.length ? 'Search results' : 'No emoji found', emojis: found }
-    : (groups.find((x) => x.id === tab) ?? groups[0]!);
   const pick = (e: string) => {
     const next = pushRecentEmoji(recent, e);
     setRecent(next);
@@ -84,6 +87,40 @@ export function EmojiPicker({
     }
     onPick(e);
   };
+
+  // The whole emoji list is one scrolling page with every group in it; the group buttons jump
+  // to their section and light up as you scroll past it.
+  const jump = (id: string) => {
+    setQuery('');
+    setTab(id);
+    requestAnimationFrame(() => {
+      const list = listRef.current;
+      const el = list?.querySelector<HTMLElement>(`[data-emoji-group="${id}"]`);
+      if (list && el) list.scrollTo({ top: el.offsetTop - list.offsetTop, behavior: 'smooth' });
+    });
+  };
+  const onScroll = () => {
+    const list = listRef.current;
+    if (!list || found) return;
+    const top = list.scrollTop + list.offsetTop + 8;
+    let current = groups[0]!.id;
+    for (const el of list.querySelectorAll<HTMLElement>('[data-emoji-group]'))
+      if (el.offsetTop <= top) current = el.dataset.emojiGroup!;
+    if (current !== tab) setTab(current);
+  };
+
+  const cell = (e: string, key: string) => (
+    <button
+      key={key}
+      type="button"
+      aria-label={`Insert ${e}`}
+      onMouseDown={(ev) => ev.preventDefault()}
+      onClick={() => pick(e)}
+      className="flex size-9 items-center justify-center rounded-md text-[22px] leading-none hover:bg-surface-raised focus-visible:bg-surface-raised"
+    >
+      {e}
+    </button>
+  );
 
   return (
     <div
@@ -117,46 +154,54 @@ export function EmojiPicker({
       <div
         role="tablist"
         aria-label="Emoji groups"
-        className="flex gap-0.5 border-b border-border p-1.5"
+        className="flex gap-0.5 overflow-x-auto border-b border-border p-1.5 [scrollbar-width:none]"
       >
         {groups.map((x) => (
           <button
             key={x.id}
             type="button"
             role="tab"
-            aria-selected={!found && x.id === current.id}
+            aria-selected={!found && x.id === tab}
             aria-label={x.label}
             title={x.label}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              setQuery('');
-              setTab(x.id);
-            }}
+            onClick={() => jump(x.id)}
             className={cn(
-              'flex size-8 items-center justify-center rounded-md text-[18px] hover:bg-surface-raised',
-              !found && x.id === current.id && 'bg-accent-soft',
+              'flex size-8 shrink-0 items-center justify-center rounded-md text-[18px] hover:bg-surface-raised',
+              !found && x.id === tab && 'bg-accent-soft',
             )}
           >
             {x.id === 'recent' ? '🕘' : x.emojis[0]}
           </button>
         ))}
       </div>
-      <p className="px-3 pt-2 text-meta font-medium uppercase tracking-wide text-text-subtle">
-        {current.label}
-      </p>
-      <div className="grid max-h-56 grid-cols-8 gap-0.5 overflow-y-auto p-2" role="grid">
-        {current.emojis.map((e) => (
-          <button
-            key={e}
-            type="button"
-            aria-label={`Insert ${e}`}
-            onMouseDown={(ev) => ev.preventDefault()}
-            onClick={() => pick(e)}
-            className="flex size-9 items-center justify-center rounded-md text-[22px] leading-none hover:bg-surface-raised focus-visible:bg-surface-raised"
-          >
-            {e}
-          </button>
-        ))}
+      <div
+        ref={listRef}
+        onScroll={onScroll}
+        className="relative h-64 overflow-y-auto overscroll-contain px-2 pb-2"
+        data-testid="emoji-list"
+      >
+        {found ? (
+          <section>
+            <p className="px-1 pb-1 pt-2 text-meta font-medium uppercase tracking-wide text-text-subtle">
+              {found.length ? 'Search results' : 'No emoji found'}
+            </p>
+            <div className="grid grid-cols-8 gap-0.5" role="grid">
+              {found.map((e) => cell(e, e))}
+            </div>
+          </section>
+        ) : (
+          groups.map((g) => (
+            <section key={g.id} data-emoji-group={g.id} aria-label={g.label}>
+              <p className="sticky top-0 z-[1] bg-surface px-1 pb-1 pt-2 text-meta font-medium uppercase tracking-wide text-text-subtle">
+                {g.label}
+              </p>
+              <div className="grid grid-cols-8 gap-0.5" role="grid">
+                {g.emojis.map((e) => cell(e, `${g.id}-${e}`))}
+              </div>
+            </section>
+          ))
+        )}
       </div>
     </div>
   );
@@ -190,7 +235,7 @@ export function EmojiButton({
   React.useLayoutEffect(() => {
     if (!open || !btn.current) return setPos(null);
     const r = btn.current.getBoundingClientRect();
-    const h = 340;
+    const h = 360;
     const w = Math.min(352, window.innerWidth - 16);
     const above = r.top - h - 8 > 8;
     setPos({

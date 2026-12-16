@@ -64,7 +64,7 @@ export default function ChannelScreen() {
           <Text tone="muted">
             {manage
               ? 'This channel was removed, or is still loading.'
-              : 'Only owners and admins manage channels.'}
+              : 'Only the workspace owner connects and manages channels.'}
           </Text>
         </View>
       </Screen>
