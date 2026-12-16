@@ -177,6 +177,7 @@ import { PushPrompt } from './push-prompt';
 import { OtherSpaceListener } from '@/lib/other-space';
 import { ProjectsScreen } from './projects-screen';
 import { TasksScreen } from './tasks-screen';
+import { openWorkItem } from '@/lib/work';
 import { SearchScreen } from './search-screen';
 import { HomeScreen } from './home-screen';
 import type { PeopleListKind, QuickTarget } from '../home/social-overview';
@@ -554,6 +555,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
     // "X is online now" push: open your chat with them.
     if (t.type === 'presence.online' && typeof t.userId === 'string')
       return void messagePersonRef.current(t.userId);
+    const taskId = str('taskId');
+    const approvalId = str('approvalId');
+    if (taskId || approvalId) {
+      setModule('tasks');
+      return openWorkItem({ taskId: taskId ?? undefined, approvalId: approvalId ?? undefined });
+    }
     const meetingId = str('meetingId');
     if (meetingId) {
       setModule('meetings');
@@ -1298,6 +1305,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     onOpen={(n) => {
                       if (!n.readAt)
                         void notifications.markRead({ notificationIds: [n.notificationId] });
+                      if (n.taskId || n.approvalId) {
+                        setModule('tasks');
+                        return openWorkItem({
+                          taskId: n.taskId ?? undefined,
+                          approvalId: n.approvalId ?? undefined,
+                        });
+                      }
                       if (!n.conversationId) return openNetworkNotification(n);
                       setModule('messages');
                       setActiveId(n.conversationId);

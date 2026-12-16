@@ -1,6 +1,23 @@
 'use client';
 import * as React from 'react';
 import type {
+  ApprovalTemplate,
+  Board,
+  BulkUpdateTasksRequest,
+  BulkUpdateTasksResponse,
+  CreateApprovalTemplateRequest,
+  CreateBoardRequest,
+  CreateWorkCommentRequest,
+  DelegateApprovalRequest,
+  LogTimeRequest,
+  ResubmitApprovalRequest,
+  UpdateApprovalRequest,
+  UpdateBoardRequest,
+  BoardRole,
+  UploadTicket,
+  WorkActivity,
+  WorkComment,
+  WorkReport,
   Approval,
   CreateApprovalRequest,
   CreateProjectRequest,
@@ -15,8 +32,10 @@ import type {
   UpdateTaskRequest,
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
+import { putBytes } from './uploads';
 import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
+import type { WorkEvent } from '@sampledge/offline';
 
 export type RecordWithActions = LinkedRecord & {
   actions: Pick<ModuleActionDef, 'type' | 'label' | 'description'>[];
@@ -71,6 +90,55 @@ export function useWorkApi() {
         req<Project>('PUT', `/v1/projects/${id}/members/${userId}`, { role }),
       removeProjectMember: (id: string, userId: string) =>
         req<Project>('DELETE', `/v1/projects/${id}/members/${userId}`),
+      task: (id: string) => req<Task>('GET', `/v1/tasks/${id}`),
+      bulkTasks: (b: BulkUpdateTasksRequest) =>
+        req<BulkUpdateTasksResponse>('POST', '/v1/tasks/bulk', b),
+      duplicateTask: (id: string) => req<Task>('POST', `/v1/tasks/${id}/duplicate`),
+      logTime: (id: string, b: LogTimeRequest) => req<Task>('POST', `/v1/tasks/${id}/time`, b),
+      activity: (kind: 'task' | 'approval', id: string) =>
+        req<WorkActivity[]>('GET', `/v1/${kind}s/${id}/activity`),
+      comments: (kind: 'task' | 'approval', id: string) =>
+        req<WorkComment[]>('GET', `/v1/${kind}s/${id}/comments`),
+      addComment: (kind: 'task' | 'approval', id: string, b: CreateWorkCommentRequest) =>
+        req<WorkComment>('POST', `/v1/${kind}s/${id}/comments`, b),
+      editComment: (kind: 'task' | 'approval', id: string, commentId: string, text: string) =>
+        req<WorkComment>('PATCH', `/v1/${kind}s/${id}/comments/${commentId}`, { text }),
+      deleteComment: (kind: 'task' | 'approval', id: string, commentId: string) =>
+        req<WorkComment>('DELETE', `/v1/${kind}s/${id}/comments/${commentId}`),
+      /** Uploads a file into a task or approval and returns the updated item. */
+      attachFile: async <T,>(kind: 'task' | 'approval', id: string, file: File): Promise<T> => {
+        const t = await req<UploadTicket>('POST', `/v1/${kind}s/${id}/attachments/upload`, {
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          sizeBytes: file.size,
+        });
+        await putBytes(t.uploadUrl, file, (await getAccessToken()) ?? "", () => undefined, new AbortController().signal);
+        await req('POST', `/v1/uploads/${t.uploadId}/complete`);
+        return req<T>('POST', `/v1/${kind}s/${id}/attachments`, { attachmentId: t.uploadId });
+      },
+      removeFile: <T,>(kind: 'task' | 'approval', id: string, attachmentId: string) =>
+        req<T>('DELETE', `/v1/${kind}s/${id}/attachments/${attachmentId}`),
+      updateApproval: (id: string, b: UpdateApprovalRequest) =>
+        req<Approval>('PATCH', `/v1/approvals/${id}`, b),
+      approval: (id: string) => req<Approval>('GET', `/v1/approvals/${id}`),
+      resubmit: (id: string, b: ResubmitApprovalRequest) =>
+        req<Approval>('POST', `/v1/approvals/${id}/resubmit`, b),
+      delegate: (id: string, b: DelegateApprovalRequest) =>
+        req<Approval>('POST', `/v1/approvals/${id}/delegate`, b),
+      remind: (id: string) => req<Approval>('POST', `/v1/approvals/${id}/remind`),
+      templates: () => req<ApprovalTemplate[]>('GET', '/v1/approval-templates'),
+      createTemplate: (b: CreateApprovalTemplateRequest) =>
+        req<ApprovalTemplate>('POST', '/v1/approval-templates', b),
+      deleteTemplate: (id: string) => req('DELETE', `/v1/approval-templates/${id}`),
+      boards: (archived = false) => req<Board[]>('GET', `/v1/boards${archived ? '?archived=true' : ''}`),
+      createBoard: (b: CreateBoardRequest) => req<Board>('POST', '/v1/boards', b),
+      updateBoard: (id: string, b: UpdateBoardRequest) => req<Board>('PATCH', `/v1/boards/${id}`, b),
+      deleteBoard: (id: string) => req('DELETE', `/v1/boards/${id}`),
+      setBoardMember: (id: string, userId: string, role: BoardRole) =>
+        req<Board>('PUT', `/v1/boards/${id}/members/${userId}`, { role }),
+      removeBoardMember: (id: string, userId: string) =>
+        req<Board>('DELETE', `/v1/boards/${id}/members/${userId}`),
+      report: (q: string) => req<WorkReport>('GET', `/v1/work/report?${q}`),
       records: (conversationId: string) =>
         req<RecordWithActions[]>(
           'GET',
@@ -93,10 +161,7 @@ export function useWorkApi() {
 function useCachedList<T>(
   cacheKey: string,
   fetcher: () => Promise<T[]>,
-  live: (
-    prev: T[],
-    e: { type: 'task'; task: Task } | { type: 'approval'; approval: Approval },
-  ) => T[] | null,
+  live: (prev: T[], e: WorkEvent) => T[] | null,
   /** Other live changes that mean "fetch again". */
   refetchOn: 'project'[] = [],
 ) {
@@ -158,39 +223,50 @@ function useCachedList<T>(
   return { items, setItems, error, refresh, online };
 }
 
-const ACTIVE = new Set(['open', 'in_progress', 'blocked']);
+const ACTIVE = new Set(['open', 'in_progress', 'review', 'blocked']);
 
-export function useTasks(
-  scope: 'mine' | 'created' | 'conversation',
-  me: string,
-  conversationId?: string,
-) {
+export type TaskScope = 'mine' | 'created' | 'watching' | 'involved' | 'board' | 'conversation';
+
+export function useTasks(scope: TaskScope, me: string, conversationId?: string, boardId?: string) {
   const api = useWorkApi();
-  const q = `scope=${scope}&status=any${conversationId ? `&conversationId=${conversationId}` : ''}`;
+  const q =
+    `scope=${scope}&status=any&limit=500` +
+    (conversationId ? `&conversationId=${conversationId}` : '') +
+    (boardId ? `&boardId=${boardId}` : '');
   return useCachedList<Task>(
-    `work.tasks.${scope}.${conversationId ?? ''}`,
-    // A conversation list with no conversation open is simply empty.
-    () => (scope === 'conversation' && !conversationId ? Promise.resolve([]) : api.tasks(q)),
+    `work.tasks.${scope}.${conversationId ?? ''}${boardId ?? ''}`,
+    // A conversation or board list with nothing open is simply empty.
+    () =>
+      (scope === 'conversation' && !conversationId) || (scope === 'board' && !boardId)
+        ? Promise.resolve([])
+        : api.tasks(q),
     (prev, e) => {
+      if (e.type === 'board_removed' && scope === 'board' && e.boardId === boardId) return [];
       if (e.type !== 'task') return prev;
       const t = e.task;
       const belongs =
-        scope === 'mine'
+        !t.archivedAt &&
+        (scope === 'mine'
           ? t.assigneeIds.includes(me)
           : scope === 'created'
             ? t.createdBy === me
-            : t.conversationId === conversationId;
-      const rest = prev.filter((x) => x.taskId !== t.taskId);
-      return belongs ? [t, ...rest] : rest;
+            : scope === 'watching'
+              ? t.watcherIds.includes(me)
+              : scope === 'involved'
+                ? t.assigneeIds.includes(me) || t.createdBy === me || t.watcherIds.includes(me)
+                : scope === 'board'
+                  ? t.boardId === boardId
+                  : t.conversationId === conversationId);
+      const had = prev.some((x) => x.taskId === t.taskId);
+      if (!had) return belongs ? [t, ...prev] : prev;
+      return belongs ? prev.map((x) => (x.taskId === t.taskId ? t : x)) : prev.filter((x) => x.taskId !== t.taskId);
     },
   );
 }
 
-export function useApprovals(
-  scope: 'to_decide' | 'requested' | 'conversation',
-  me: string,
-  conversationId?: string,
-) {
+export type ApprovalScope = 'to_decide' | 'requested' | 'watching' | 'decided_by_me' | 'conversation';
+
+export function useApprovals(scope: ApprovalScope, me: string, conversationId?: string) {
   const api = useWorkApi();
   const q = `scope=${scope}&status=any${conversationId ? `&conversationId=${conversationId}` : ''}`;
   return useCachedList<Approval>(
@@ -204,11 +280,72 @@ export function useApprovals(
           ? a.approverIds.includes(me)
           : scope === 'requested'
             ? a.requesterId === me
-            : a.conversationId === conversationId;
+            : scope === 'watching'
+              ? a.watcherIds.includes(me)
+              : scope === 'decided_by_me'
+                ? a.decisions.some((d) => d.userId === me)
+                : a.conversationId === conversationId;
       const rest = prev.filter((x) => x.approvalId !== a.approvalId);
       return belongs ? [a, ...rest] : rest;
     },
   );
+}
+
+/** Boards I'm on, live. */
+export function useBoards() {
+  const api = useWorkApi();
+  return useCachedList<Board>(
+    'work.boards',
+    () => api.boards(),
+    (prev, e) => {
+      if (e.type === 'board_removed') return prev.filter((b) => b.boardId !== e.boardId);
+      if (e.type === 'board') {
+        const rest = prev.filter((b) => b.boardId !== e.board.boardId);
+        return e.board.archivedAt ? rest : [e.board, ...rest];
+      }
+      // Card counts change with tasks on boards.
+      if (e.type === 'task' && e.task.boardId) return null;
+      return prev;
+    },
+  );
+}
+
+/** Comments and history of one task or approval, kept live. */
+export function useWorkThread(kind: 'task' | 'approval', id: string | null) {
+  const api = useWorkApi();
+  const { engine } = useEngine();
+  const [comments, setComments] = React.useState<WorkComment[] | null>(null);
+  const [activity, setActivity] = React.useState<WorkActivity[] | null>(null);
+  const refresh = React.useCallback(async () => {
+    if (!id) return;
+    const [c, a] = await Promise.all([
+      api.comments(kind, id).catch(() => null),
+      api.activity(kind, id).catch(() => null),
+    ]);
+    if (c) setComments(c);
+    if (a) setActivity(a);
+  }, [api, kind, id]);
+  React.useEffect(() => {
+    setComments(null);
+    setActivity(null);
+    void refresh();
+  }, [refresh]);
+  React.useEffect(
+    () =>
+      engine.onWork((e) => {
+        if (e.type === 'comment' && e.comment.target.id === id) {
+          setComments((cur) => {
+            const rest = (cur ?? []).filter((c) => c.commentId !== e.comment.commentId);
+            return [...rest, e.comment].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          });
+          void api.activity(kind, id).then(setActivity).catch(() => undefined);
+        }
+        if ((e.type === 'task' && e.task.taskId === id) || (e.type === 'approval' && e.approval.approvalId === id))
+          void api.activity(kind, id).then(setActivity).catch(() => undefined);
+      }),
+    [engine, api, kind, id],
+  );
+  return { comments, activity, setComments, refresh };
 }
 
 export function useProjects() {
@@ -222,7 +359,7 @@ export function useProjects() {
   );
 }
 
-export const isActiveTask = (t: Task) => ACTIVE.has(t.status);
+export const isActiveTask = (t: Pick<Task, 'status'>) => ACTIVE.has(t.status);
 
 export function sortTasks(tasks: Task[]) {
   const pr = { urgent: 0, high: 1, normal: 2, low: 3 } as const;
@@ -251,4 +388,31 @@ export function dueLabel(iso: string | null): { text: string; overdue: boolean }
             ? `${-days} days overdue`
             : `Due ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
   return { text, overdue: d.getTime() < Date.now() };
+}
+
+/**
+ * "Open this task / approval" from anywhere (a notification, a push click, a chat card).
+ * The hub picks it up when it mounts or, if already open, at once.
+ */
+export type WorkOpenRequest = { taskId?: string; approvalId?: string };
+let pendingWorkOpen: WorkOpenRequest | null = null;
+const workOpenListeners = new Set<(o: WorkOpenRequest) => void>();
+export function openWorkItem(o: WorkOpenRequest) {
+  pendingWorkOpen = o;
+  for (const l of workOpenListeners) l(o);
+}
+export function useWorkOpenRequests(cb: (o: WorkOpenRequest) => void) {
+  const ref = React.useRef(cb);
+  ref.current = cb;
+  React.useEffect(() => {
+    const run = (o: WorkOpenRequest) => {
+      pendingWorkOpen = null;
+      ref.current(o);
+    };
+    if (pendingWorkOpen) run(pendingWorkOpen);
+    workOpenListeners.add(run);
+    return () => {
+      workOpenListeners.delete(run);
+    };
+  }, []);
 }
