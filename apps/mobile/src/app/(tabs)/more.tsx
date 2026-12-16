@@ -103,7 +103,10 @@ export default function More() {
               'tasks',
             ],
           },
-          { title: 'Discover', keys: ['search', ...(can(['ai.manage']) ? ['ai'] : []), 'insights'] },
+          {
+            title: 'Discover',
+            keys: ['search', ...(can(['ai.manage']) ? ['ai'] : []), 'insights'],
+          },
           // Admin areas: the owner, and super admins for the powers they were given (the server
           // refuses everyone else too). The SampConnect console is a separate app.
           ...(adminKeys.length ? [{ title: 'Workspace admin', keys: adminKeys }] : []),

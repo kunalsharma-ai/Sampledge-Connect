@@ -230,10 +230,10 @@ export function ConversationList({
             key: 'rest',
             title:
               pinnedItems.length || groupItems.length
-              ? 'All chats'
-              : chipOn === 'unread'
-                ? `${counts.unread} unread chats · ${counts.unreadMessages} messages`
-                : null,
+                ? 'All chats'
+                : chipOn === 'unread'
+                  ? `${counts.unread} unread chats · ${counts.unreadMessages} messages`
+                  : null,
             items: otherItems,
           },
         ];
@@ -403,11 +403,7 @@ export function ConversationList({
         </div>
       </div>
       {view === 'main' && filter === 'all' ? (
-        <div
-          role="tablist"
-          aria-label="Filter chats"
-          className="flex flex-wrap gap-1.5 px-4 pb-3"
-        >
+        <div role="tablist" aria-label="Filter chats" className="flex flex-wrap gap-1.5 px-4 pb-3">
           {(
             [
               'all',
