@@ -12,14 +12,14 @@ import {
   type StorageRetention,
 } from '@sampledge/contracts';
 import { AppError, parse } from '../common/errors.js';
+import type { Db } from 'mongodb';
+import { MONGO_DB } from '../database/database.module.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 
 const TTL_S = 30;
-const DEFAULTS_KEY = 'storage:defaults';
-const policyKey = (tenantId: string) => `storage:policy:${tenantId}`;
 
 export interface ResolvedPolicy {
   /** The workspace pool. null = no limit (always null for personal accounts). */
@@ -43,16 +43,29 @@ export class StorageQuotaService {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly realtime: RealtimePublisher,
     private readonly network: NetworkTenant,
-  ) {}
+    @Inject(MONGO_DB) mongo: Db,
+  ) {
+    // Cached in Redis under this database's name: deployments (and test runs) that share one
+    // Redis must not see each other's storage limits.
+    this.prefix = `storage:${mongo.databaseName}:`;
+  }
+
+  private readonly prefix: string;
+  private get defaultsKey() {
+    return `${this.prefix}defaults`;
+  }
+  private policyKey(tenantId: string) {
+    return `${this.prefix}policy:${tenantId}`;
+  }
 
   // ─── console defaults ────────────────────────────────────────────────────
 
   async defaults(): Promise<StorageDefaults> {
-    const hit = await this.redis.get(DEFAULTS_KEY).catch(() => null);
+    const hit = await this.redis.get(this.defaultsKey).catch(() => null);
     if (hit) return JSON.parse(hit) as StorageDefaults;
     const doc = await this.db.platformSettings.findOne({ _id: 'storage' });
     const d: StorageDefaults = { ...DEFAULT_STORAGE_DEFAULTS, ...(doc?.storage ?? {}) };
-    await this.redis.set(DEFAULTS_KEY, JSON.stringify(d), 'EX', TTL_S).catch(() => undefined);
+    await this.redis.set(this.defaultsKey, JSON.stringify(d), 'EX', TTL_S).catch(() => undefined);
     return d;
   }
 
@@ -63,7 +76,7 @@ export class StorageQuotaService {
       { $set: { storage: d, updatedAt: new Date(), updatedBy: by } as never },
       { upsert: true },
     );
-    await this.redis.del(DEFAULTS_KEY);
+    await this.redis.del(this.defaultsKey);
     return d;
   }
 
@@ -78,7 +91,7 @@ export class StorageQuotaService {
   }
 
   async policy(tenantId: string): Promise<ResolvedPolicy> {
-    const hit = await this.redis.get(policyKey(tenantId)).catch(() => null);
+    const hit = await this.redis.get(this.policyKey(tenantId)).catch(() => null);
     if (hit) return JSON.parse(hit) as ResolvedPolicy;
     const [defaults, doc, personal] = await Promise.all([
       this.defaults(),
@@ -102,16 +115,16 @@ export class StorageQuotaService {
           personal: false,
         };
     await this.redis
-      .set(policyKey(tenantId), JSON.stringify(p), 'EX', TTL_S)
+      .set(this.policyKey(tenantId), JSON.stringify(p), 'EX', TTL_S)
       .catch(() => undefined);
     return p;
   }
 
   async invalidate(tenantId: string | null) {
-    if (tenantId) await this.redis.del(policyKey(tenantId));
+    if (tenantId) await this.redis.del(this.policyKey(tenantId));
     else {
       // Console defaults changed: every cached policy may follow them.
-      const keys = await this.redis.keys('storage:policy:*').catch(() => [] as string[]);
+      const keys = await this.redis.keys(`${this.prefix}policy:*`).catch(() => [] as string[]);
       if (keys.length) await this.redis.del(...keys);
     }
   }
