@@ -37,7 +37,8 @@ brings the data back.
 | CRM & Leads (`business.crm`)          | 1     | Built                       |
 | Business profile (`business.profile`) | 1     | Built                       |
 | Broadcasts                            | 2     | Built (docs/broadcasts.md)  |
-| Campaigns, Ads                        | 3     | Not built, hidden           |
+| Campaigns                             | 3     | Built (docs/campaigns.md)   |
+| Ads                                   | 3     | Not built, hidden           |
 | Automation                            | 2     | Built (docs/automation.md)  |
 | Catalogue, Orders & payments          | 3, 4  | Not built, hidden           |
 | Support tickets, Analytics            | 4     | Not built, hidden           |

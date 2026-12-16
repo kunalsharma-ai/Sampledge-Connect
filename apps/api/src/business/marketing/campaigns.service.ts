@@ -139,7 +139,9 @@ export class CampaignsService {
     broadcasts: BroadcastRow[],
     workflows: WorkflowRow[],
   ) {
-    const out = new Map<string, CampaignResults>(campaignIds.map((id) => [id, emptyCampaignResults()]));
+    const out = new Map<string, CampaignResults>(
+      campaignIds.map((id) => [id, emptyCampaignResults()]),
+    );
     const owner = new Map<string, string>();
     for (const b of broadcasts) if (b.campaignId) owner.set(`b:${b._id}`, b.campaignId);
     for (const w of workflows) if (w.campaignId) owner.set(`w:${w._id}`, w.campaignId);
@@ -242,7 +244,8 @@ export class CampaignsService {
 
   private workflowItem(w: WorkflowRow): CampaignItem {
     const channels = new Set<BroadcastChannel>();
-    for (const s of w.steps) if (s.type === 'send') for (const c of s.content) channels.add(c.channel);
+    for (const s of w.steps)
+      if (s.type === 'send') for (const c of s.content) channels.add(c.channel);
     return {
       kind: 'workflow',
       id: w._id,
@@ -430,7 +433,10 @@ export class CampaignsService {
               { startedAt: { $gte: start, $lte: end } },
             ],
           },
-          { limit: 500, projection: { name: 1, status: 1, nextRunAt: 1, startedAt: 1, campaignId: 1 } },
+          {
+            limit: 500,
+            projection: { name: 1, status: 1, nextRunAt: 1, startedAt: 1, campaignId: 1 },
+          },
         )
         .toArray();
       sends = rows.flatMap((b) => {
@@ -802,7 +808,9 @@ export class CampaignsService {
       await col.updateOne(
         { _id: l._id },
         {
-          $inc: scan ? { scans: 1, [`days.${day(now)}.s`]: 1 } : { visits: 1, [`days.${day(now)}.v`]: 1 },
+          $inc: scan
+            ? { scans: 1, [`days.${day(now)}.s`]: 1 }
+            : { visits: 1, [`days.${day(now)}.v`]: 1 },
           $set: { lastAt: now },
         },
       );

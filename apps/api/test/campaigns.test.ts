@@ -149,14 +149,8 @@ describe('Campaigns', () => {
     );
     // The owner must hold Campaigns.
     expect(
-      (
-        await api(
-          h,
-          'PATCH',
-          `${C}/${diwali.id}`,
-          as(mia, { ownerId: outsider.user.userId }),
-        )
-      ).status,
+      (await api(h, 'PATCH', `${C}/${diwali.id}`, as(mia, { ownerId: outsider.user.userId })))
+        .status,
     ).toBe(400);
   });
 
@@ -230,16 +224,20 @@ describe('Campaigns', () => {
       h,
       'POST',
       '/v1/business/crm/contacts',
-      as(mia, { name: 'Priya Shah', emails: ['priya@example.com'], consent: { email: 'opted_in' } }),
+      as(mia, {
+        name: 'Priya Shah',
+        emails: ['priya@example.com'],
+        consent: { email: 'opted_in' },
+      }),
     );
     await settle();
     expect(inbox).toHaveLength(1);
     const row = (await db().marketing_sends.findOne({ workflowId: flow.id }))!;
     expect(row.links[0]).toContain('utm_campaign=diwali_sale_2026');
     const sender = h.app.get(MarketingSender);
-    expect(await sender.click(sender.token({ kind: 'c', tenantId, sendId: row._id, i: 0 }))).toContain(
-      'utm_campaign=diwali_sale_2026',
-    );
+    expect(
+      await sender.click(sender.token({ kind: 'c', tenantId, sendId: row._id, i: 0 })),
+    ).toContain('utm_campaign=diwali_sale_2026');
     const c = (await api<Campaign>(h, 'GET', `${C}/${diwali.id}`, as(mia))).body;
     expect(c.results).toMatchObject({ sent: 1, clicked: 1, replied: 0 });
     expect(c.results.byChannel.email).toMatchObject({ sent: 1, clicked: 1 });
@@ -300,9 +298,9 @@ describe('Campaigns', () => {
     );
     expect(cal.status).toBe(200);
     expect(cal.body.campaigns.map((c) => c.id)).toContain(diwali.id);
-    expect((await api(h, 'GET', `${C}/calendar?from=2026-01-01&to=2026-12-31`, as(mia))).status).toBe(
-      400,
-    );
+    expect(
+      (await api(h, 'GET', `${C}/calendar?from=2026-01-01&to=2026-12-31`, as(mia))).status,
+    ).toBe(400);
   });
 
   it('pauses and resumes everything in it, through each item’s own rules', async () => {
@@ -324,7 +322,11 @@ describe('Campaigns', () => {
       as(mia, { template: true, name: 'Festival sale' }),
     );
     expect(t.status).toBe(201);
-    expect(t.body).toMatchObject({ isTemplate: true, startDate: null, utmCampaign: 'festival_sale' });
+    expect(t.body).toMatchObject({
+      isTemplate: true,
+      startDate: null,
+      utmCampaign: 'festival_sale',
+    });
     expect(t.body.items.map((i) => [i.kind, i.status]).sort()).toEqual([
       ['broadcast', 'draft'],
       ['workflow', 'draft'],
@@ -346,7 +348,10 @@ describe('Campaigns', () => {
   });
 
   it('deleting a campaign keeps its broadcasts, workflows and links (the link still works)', async () => {
-    expect((await api(h, 'POST', `/v1/business/automation/workflows/${flow.id}/pause`, as(owner))).status).toBe(200);
+    expect(
+      (await api(h, 'POST', `/v1/business/automation/workflows/${flow.id}/pause`, as(owner)))
+        .status,
+    ).toBe(200);
     expect((await api(h, 'DELETE', `${C}/${diwali.id}`, as(mia))).status).toBe(200);
     expect((await db().broadcasts.findOne({ _id: draft.id }))!.campaignId).toBeNull();
     expect((await db().marketing_links.findOne({ _id: link.id }))!.campaignId).toBeNull();
