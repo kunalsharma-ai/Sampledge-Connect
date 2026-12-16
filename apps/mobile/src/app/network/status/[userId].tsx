@@ -3,6 +3,7 @@ import {
   STATUS_PHOTO_SECONDS,
   STATUS_QUICK_REACTIONS,
   uuidv7,
+  type AvatarStickerMessage,
   type Connection,
   type NetworkStatus,
   type StatusComment,
@@ -38,6 +39,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AvatarStickerComment, AvatarStickerStrip } from '../../../components/AvatarStickerStrip';
 import { Avatar } from '../../../components/Avatar';
 import { Empty, QueuedTag } from '../../../components/NetworkBits';
 import { RingChip, StatusRing, statusFontStyle as fontOf } from '../../../components/StatusRing';
@@ -1100,14 +1102,16 @@ function CommentsList({
     `/v1/network/statuses/${status.statusId}/comments`,
   );
   const [text, setText] = useState('');
-  const send = () => {
-    const t = text.trim();
+  const [stickers, setStickers] = useState(false);
+  const send = (sticker?: AvatarStickerMessage, stickerText?: string) => {
+    const t = stickerText ?? text.trim();
     if (!t) return;
-    setText('');
+    if (!sticker) setText('');
+    setStickers(false);
     void engine.netAct({
       method: 'POST',
       path: `/v1/network/statuses/${status.statusId}/comments`,
-      body: { clientCommentId: uuidv7(), text: t },
+      body: { clientCommentId: uuidv7(), text: t, ...(sticker ? { avatarSticker: sticker } : {}) },
       label: 'Comment on status',
       scopes: ['statuses'],
     });
@@ -1131,7 +1135,11 @@ function CommentsList({
               <Text variant="meta" style={[styles.white, { fontFamily: fonts.semibold }]}>
                 {c.author.displayName}
               </Text>
-              <Text style={styles.white}>{c.text}</Text>
+              {c.avatarSticker ? (
+                <AvatarStickerComment sticker={c.avatarSticker} size={84} />
+              ) : (
+                <Text style={styles.white}>{c.text}</Text>
+              )}
             </View>
             {c.canDelete ? (
               <Pressable
@@ -1153,8 +1161,20 @@ function CommentsList({
           </View>
         ))}
       </ScrollView>
+      {status.allowComments && stickers ? (
+        <AvatarStickerStrip dark onPick={(t, s) => send(s, t)} />
+      ) : null}
       {status.allowComments ? (
         <View style={styles.reply}>
+          <Pressable
+            onPress={() => setStickers(!stickers)}
+            accessibilityRole="button"
+            accessibilityLabel="Avatar stickers"
+            testID="avatar-sticker-button"
+            hitSlop={6}
+          >
+            <Ionicons name="happy-outline" size={22} color="#fff" />
+          </Pressable>
           <TextInput
             value={text}
             onChangeText={setText}
@@ -1164,11 +1184,11 @@ function CommentsList({
             placeholder="Add a comment…"
             placeholderTextColor="rgba(255,255,255,0.6)"
             accessibilityLabel="Add a comment"
-            onSubmitEditing={send}
+            onSubmitEditing={() => send()}
             style={styles.replyInput}
           />
           <Pressable
-            onPress={send}
+            onPress={() => send()}
             disabled={!text.trim()}
             accessibilityRole="button"
             accessibilityLabel="Post comment"

@@ -90,6 +90,12 @@ export class AvatarStudioController {
     return this.studio.clearVersions(ctx);
   }
 
+  @Post('users/lookup')
+  @HttpCode(200)
+  lookup(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.studio.lookup(ctx, body);
+  }
+
   @Get('users/:userId')
   user(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
     return this.studio.forUser(ctx, userId);

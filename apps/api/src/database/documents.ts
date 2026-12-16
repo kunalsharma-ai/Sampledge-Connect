@@ -1,3 +1,4 @@
+import type { AvatarStickerMessage } from '@sampledge/contracts';
 import type { StreakState } from '@sampledge/contracts';
 import type { RoomRecord } from '@sampledge/contracts';
 import type { SupportRoute, SupportSide, SupportStatus, SupportTopic } from '@sampledge/contracts';
@@ -3111,6 +3112,7 @@ export interface NetworkStatusCommentDoc extends TenantOwned {
   userId: string;
   clientCommentId: string;
   text: string;
+  avatarSticker?: AvatarStickerMessage | null;
   createdAt: Date;
   /** Same as the status: a TTL index removes it then. */
   expiresAt: Date;
@@ -3409,6 +3411,7 @@ export interface PostCommentDoc extends TenantOwned {
   parentId: string | null;
   authorId: string;
   text: string;
+  avatarSticker?: AvatarStickerMessage | null;
   mentionIds: string[];
   likeCount: number;
   replyCount: number;

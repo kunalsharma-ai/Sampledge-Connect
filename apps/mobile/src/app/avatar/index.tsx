@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  AVATAR_ANIMATIONS,
   AVATAR_BACKGROUNDS,
   AVATAR_BG_COLORS,
   AVATAR_BROWS,
@@ -11,6 +12,7 @@ import {
   AVATAR_FACE_MARKS,
   AVATAR_FACE_SHAPES,
   AVATAR_FACIAL_HAIR,
+  AVATAR_FESTIVALS,
   AVATAR_FRAMES,
   AVATAR_GLASSES,
   AVATAR_HAIR,
@@ -31,6 +33,10 @@ import {
   AVATAR_TOPS,
   MAX_AVATAR_LOOKS,
   describeAvatar,
+  festivalLook,
+  stickerAnimation,
+  upcomingFestivalPacks,
+  type AvatarAnimation,
   randomAvatar,
   sameAvatar,
   type AvatarAudience,
@@ -54,7 +60,13 @@ import {
 } from 'react-native';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { AvatarArt, avatarPngFrom, useAvatarApi, useAvatarStudio } from '../../lib/avatar';
+import {
+  AvatarArt,
+  avatarPngFrom,
+  useAvatarApi,
+  useAvatarMotion,
+  useAvatarStudio,
+} from '../../lib/avatar';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
@@ -69,7 +81,8 @@ type Cat =
   | 'background'
   | 'frame'
   | 'expressions'
-  | 'poses';
+  | 'poses'
+  | 'festival';
 const CATS: [Cat, string, boolean][] = [
   ['face', 'Face', true],
   ['hair', 'Hair', true],
@@ -79,7 +92,8 @@ const CATS: [Cat, string, boolean][] = [
   ['background', 'Background', true],
   ['frame', 'Frame & light', false],
   ['expressions', 'Expressions', true],
-  ['poses', 'Poses', false],
+  ['poses', 'Poses & motion', false],
+  ['festival', 'Festival mode', true],
 ];
 const TABS: [Tab, string][] = [
   ['studio', 'Studio'],
@@ -174,6 +188,8 @@ function AvatarStudioScreen() {
 
   const shown = d.draft ?? saved;
   const simple = !!data?.privacy.simpleMode;
+  const motion = useAvatarMotion();
+  const festival = upcomingFestivalPacks()[0] ?? null;
 
   return (
     <Screen edges={[]}>
@@ -190,7 +206,13 @@ function AvatarStudioScreen() {
         >
           <View style={styles.heroArt}>
             {shown ? (
-              <AvatarArt spec={shown} size={196} nameplate label={describeAvatar(shown)} />
+              <AvatarArt
+                spec={shown}
+                size={196}
+                nameplate
+                animate={motion && !simple ? 'idle' : 'none'}
+                label={describeAvatar(shown)}
+              />
             ) : (
               <Ionicons name="person-outline" size={80} color="#fff" />
             )}
@@ -223,6 +245,13 @@ function AvatarStudioScreen() {
                 label="Expressions"
                 onPress={() => (setTab('studio'), setCat('expressions'))}
               />
+              {festival ? (
+                <HeroBtn
+                  icon="sparkles-outline"
+                  label={`${festival.emoji} ${festival.name}`}
+                  onPress={() => (setTab('studio'), setCat('festival'))}
+                />
+              ) : null}
               <HeroBtn
                 icon="camera-outline"
                 label={busy === 'photo' ? 'Working…' : 'Use as profile picture'}
@@ -401,7 +430,13 @@ function AvatarStudioScreen() {
                 <View style={styles.grid}>
                   {AVATAR_STICKERS.map((st) => (
                     <View key={st.id} style={[styles.tile, { borderColor: c.border }]}>
-                      <AvatarArt spec={saved} sticker={st} size={92} label={st.caption} />
+                      <AvatarArt
+                        spec={saved}
+                        sticker={st}
+                        size={92}
+                        animate={motion ? stickerAnimation(st.id) : 'none'}
+                        label={st.caption}
+                      />
                     </View>
                   ))}
                 </View>
@@ -753,13 +788,75 @@ function Panel({
       );
     case 'poses':
       return (
-        <PosePicker
-          value={s.pose}
-          make={(pose) => ({ ...s, pose })}
-          onPick={(pose) => set({ pose })}
-        />
+        <Section>
+          <PosePicker
+            value={s.pose}
+            make={(pose) => ({ ...s, pose })}
+            onPick={(pose) => set({ pose })}
+          />
+          <MotionPreview s={s} />
+        </Section>
+      );
+    case 'festival':
+      return (
+        <Section>
+          {upcomingFestivalPacks().length ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+              <Text variant="label">🎉 Coming up:</Text>
+              {upcomingFestivalPacks().map((f) => (
+                <Chip
+                  key={f.id}
+                  label={`${f.emoji} ${f.name}`}
+                  on={s.festival === f.id}
+                  onPress={() => set(festivalLook(s, f.id))}
+                />
+              ))}
+            </View>
+          ) : null}
+          <Opts
+            label="Festival"
+            options={AVATAR_FESTIVALS}
+            value={s.festival}
+            make={(v) => festivalLook(s, v)}
+            onPick={(v) => set(festivalLook(s, v))}
+          />
+          <Text tone="muted" variant="meta">
+            Decorations and a matching scene. Your face, hair and outfit stay the same, and nothing
+            changes until you save. Pick None to take the decorations off.
+          </Text>
+        </Section>
       );
   }
+}
+
+/** Try each motion on your avatar. Nothing about motion is saved. */
+function MotionPreview({ s }: { s: AvatarSpec }) {
+  const motion = useAvatarMotion();
+  const [anim, setAnim] = useState<AvatarAnimation>('wave');
+  return (
+    <View style={{ gap: space.sm, alignItems: 'center' }}>
+      <Text variant="label" style={{ alignSelf: 'flex-start' }}>
+        Motion preview
+      </Text>
+      {/* Shown without its scene, as stickers are, so the person moves and the card doesn't. */}
+      <AvatarArt
+        spec={{ ...s, background: 'none', frame: 'none', festival: 'none' }}
+        size={150}
+        animate={motion ? anim : 'none'}
+        idPrefix="motion"
+      />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+        {AVATAR_ANIMATIONS.map((a) => (
+          <Chip key={a.id} label={a.name} on={anim === a.id} onPress={() => setAnim(a.id)} />
+        ))}
+      </View>
+      <Text tone="muted" variant="meta">
+        {motion
+          ? 'Your stickers move like this in chats, comments and status replies.'
+          : 'Animations are off (Privacy, or your phone’s reduce-motion setting).'}
+      </Text>
+    </View>
+  );
 }
 
 function Section({ children }: { children: ReactNode }) {
@@ -1089,6 +1186,12 @@ function Privacy({
         hint="Fewer, larger choices."
         value={p.simpleMode}
         onChange={(simpleMode) => set({ simpleMode })}
+      />
+      <Toggle
+        label="Play avatar animations"
+        hint="Stickers and avatars move gently. Your phone’s reduce-motion setting always stops them."
+        value={p.animate}
+        onChange={(animate) => set({ animate })}
       />
       <SmallBtn
         icon="refresh"

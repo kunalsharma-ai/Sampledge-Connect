@@ -11,6 +11,7 @@ import {
   featureUsable,
   pushRecentSticker,
   searchStickers,
+  stickerAnimation,
   stickerById,
   stickerText,
   toggleFavouriteSticker,
@@ -21,7 +22,7 @@ import {
   type StickerPrefs,
 } from '@sampledge/contracts';
 import { Dialog, DialogContent, Tooltip, cn } from '@sampledge/ui';
-import { AvatarImage, useAvatarStudio } from '@/lib/avatar';
+import { AvatarImage, useAvatarMotion, useAvatarStudio } from '@/lib/avatar';
 import { useAppearance } from '@/lib/appearance';
 import { useMyEntitlements } from '@/components/plans/usage';
 
@@ -51,6 +52,7 @@ export function StickerDialog({
 }) {
   const { data } = useAvatarStudio();
   const look = data?.avatar ?? null;
+  const motion = useAvatarMotion();
   const rights = useMyEntitlements({ skipUsage: true });
   const library = !rights || featureUsable(rights, 'messaging.stickers');
   const { appearance, choose } = useAppearance();
@@ -205,6 +207,8 @@ export function StickerDialog({
                         <AvatarImage
                           spec={look}
                           sticker={info}
+                          animate={motion ? stickerAnimation(info.id) : 'none'}
+                          idPrefix={`pick-${info.id}`}
                           size={112}
                           alt=""
                           className="h-auto w-full"
@@ -305,12 +309,14 @@ export function AvatarStickerView({
   className?: string;
 }) {
   const info = avatarSticker(sticker.sticker);
+  const motion = useAvatarMotion();
   if (!info) return null;
   return (
     <div className={cn('w-40', pending && 'opacity-70', className)} data-testid="avatar-sticker">
       <AvatarImage
         spec={sticker.look as AvatarSpec}
         sticker={info}
+        animate={motion ? stickerAnimation(info.id) : 'none'}
         size={160}
         alt={`Avatar sticker: ${info.caption}`}
         className="h-auto w-full drop-shadow-md"
