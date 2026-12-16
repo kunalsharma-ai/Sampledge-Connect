@@ -171,6 +171,11 @@ and `planInAppNotification()` in `notification-prefs.ts`, so web and phone decid
 - Mute: 15 min, 1 h, 8 h, until tomorrow 8:00, 1 week or until turned on, optionally calls too;
   priority people still reach you. Quiet schedules (up to 6, per day of week and time zone)
   with Sleep / Focus time / Weekend templates.
+- Mute from the header: a bell-off button in the web top bar (next to the bell) and in the
+  phone Home, Messages and Notifications headers opens the same mute choices (`MUTE_OPTIONS`,
+  `muteUntilFor()` and `activeMute()` in contracts), plus a date and time on the web, Mute
+  calls too and a link to the studio. While muted the icon turns amber and shows until when;
+  Unmute now ends it. It writes `mutedUntil`, so every device follows live.
 - New categories: New followers, Stories and status, Streak reminders, Achievements and
   rewards, Events and communities, Platform announcements (push off by default). Old settings
   are copied into the split kinds the first time they are read. Kinds starting `streak_`,

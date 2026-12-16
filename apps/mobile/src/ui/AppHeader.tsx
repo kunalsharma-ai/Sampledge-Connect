@@ -53,6 +53,8 @@ export function HeaderButton({
   count,
   filled,
   onDark,
+  tint,
+  testID,
   children,
 }: {
   icon?: IconName;
@@ -62,6 +64,9 @@ export function HeaderButton({
   filled?: boolean;
   /** On a photo or gradient: frosted white button. */
   onDark?: boolean;
+  /** Draws the icon in this colour on a soft tint of it (e.g. amber while muted). */
+  tint?: string;
+  testID?: string;
   children?: ReactNode;
 }) {
   const { theme } = useTheme();
@@ -73,19 +78,26 @@ export function HeaderButton({
       scaleTo={0.88}
       accessibilityRole="button"
       accessibilityLabel={`${label}${count ? `, ${count} unread` : ''}`}
+      testID={testID}
       style={[
         styles.btn,
         {
           backgroundColor: filled
             ? c.accent
-            : onDark
-              ? 'rgba(255,255,255,0.2)'
-              : alpha(c.text, theme.dark ? 0.08 : 0.05),
+            : tint
+              ? alpha(tint, 0.18)
+              : onDark
+                ? 'rgba(255,255,255,0.2)'
+                : alpha(c.text, theme.dark ? 0.08 : 0.05),
         },
       ]}
     >
       {children ?? (
-        <Ionicons name={icon!} size={21} color={filled ? c.onAccent : onDark ? '#fff' : c.text} />
+        <Ionicons
+          name={icon!}
+          size={21}
+          color={filled ? c.onAccent : (tint ?? (onDark ? '#fff' : c.text))}
+        />
       )}
       {count ? (
         <View style={[styles.count, { borderColor: c.background }]}>

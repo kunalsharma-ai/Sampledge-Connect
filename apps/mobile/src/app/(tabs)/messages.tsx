@@ -44,6 +44,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
 import { confirmThen } from '../../lib/confirm';
 import { AppHeader, HeaderButton } from '../../ui/AppHeader';
+import { HeaderMuteButton } from '../../ui/HeaderMute';
 import { ConnectShortcuts } from '../../ui/ConnectShortcuts';
 import { originOf, useOtherAccount } from '../../state/useOtherAccount';
 import { openInAccount } from '../../lib/accountSwitch';
@@ -660,6 +661,7 @@ export default function Messages() {
             right={
               <>
                 {filter !== 'archived' ? <FeatureHelp id="messages" /> : null}
+                <HeaderMuteButton />
                 <HeaderButton
                   icon="checkmark-circle-outline"
                   label="Select chats"

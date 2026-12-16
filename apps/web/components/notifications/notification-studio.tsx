@@ -53,6 +53,8 @@ import {
   VIBRATION_PATTERNS,
   VIBRATION_PATTERN_MS,
   isMutedNow,
+  MUTE_OPTIONS,
+  muteUntilFor,
   notificationCategoryInfo,
   shapePreview,
   previewModeFor,
@@ -1608,21 +1610,6 @@ function MuteButton() {
   const { prefs, save } = useNotificationPrefs();
   const [open, setOpen] = React.useState(false);
   const muted = !!prefs.mutedUntil && Date.parse(prefs.mutedUntil) > Date.now();
-  const until = (ms: number) => new Date(Date.now() + ms).toISOString();
-  const tomorrow8 = () => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    d.setHours(8, 0, 0, 0);
-    return d.toISOString();
-  };
-  const options: [string, () => string | null][] = [
-    ['15 minutes', () => until(15 * 60_000)],
-    ['1 hour', () => until(3_600_000)],
-    ['8 hours', () => until(8 * 3_600_000)],
-    ['Until tomorrow 8:00', tomorrow8],
-    ['1 week', () => until(7 * 86_400_000)],
-    ['Until I turn it back on', () => new Date(Date.now() + 5 * 365 * 86_400_000).toISOString()],
-  ];
   return (
     <div className="relative">
       <button
@@ -1644,14 +1631,14 @@ function MuteButton() {
           className="absolute right-0 z-50 mt-2 w-56 rounded-xl border border-border bg-surface p-1 shadow-xl"
           role="menu"
         >
-          {options.map(([label, at]) => (
+          {MUTE_OPTIONS.map(({ id, label }) => (
             <button
-              key={label}
+              key={id}
               type="button"
               role="menuitem"
               onClick={() => {
                 setOpen(false);
-                save({ mutedUntil: at() });
+                save({ mutedUntil: muteUntilFor(id) });
               }}
               className="block w-full rounded-lg px-3 py-2 text-left text-meta text-text hover:bg-surface-raised"
             >

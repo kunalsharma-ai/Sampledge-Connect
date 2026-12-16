@@ -35,6 +35,7 @@ import { useInNetwork, useNet } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { AppHeader, HeaderButton } from '../../ui/AppHeader';
+import { HeaderMuteButton } from '../../ui/HeaderMute';
 import { EmptyState } from '../../ui/EmptyState';
 import { PressableScale } from '../../ui/PressableScale';
 import { Rise } from '../../components/home/Dashboard';
@@ -244,6 +245,7 @@ export default function HomeFeed() {
         right={
           <>
             <HeaderButton icon="search" label="Search" onPress={() => router.push('/search')} />
+            <HeaderMuteButton />
             <HeaderButton
               icon="paper-plane-outline"
               label="Chats"

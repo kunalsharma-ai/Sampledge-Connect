@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_NOTIFICATION_PREFS,
   SOUND_PROFILES,
+  activeMute,
+  muteUntilFor,
   inAppToneFor,
   isMutedNow,
   looksSensitive,
@@ -190,5 +192,16 @@ describe('notification studio settings', () => {
     );
     expect(gentle.categories.reactions.sound).toBe('tone-tap');
     expect(gentle.volume).toBe(45);
+  });
+
+  it('turns quick mute choices into an end time', () => {
+    const now = new Date(2026, 11, 16, 22, 30);
+    expect(Date.parse(muteUntilFor('1h', now)) - now.getTime()).toBe(3_600_000);
+    const tomorrow = new Date(muteUntilFor('tomorrow', now));
+    expect([tomorrow.getDate(), tomorrow.getHours(), tomorrow.getMinutes()]).toEqual([17, 8, 0]);
+    expect(activeMute({ mutedUntil: muteUntilFor('8h', now) }, now)?.forever).toBe(false);
+    expect(activeMute({ mutedUntil: muteUntilFor('forever', now) }, now)?.forever).toBe(true);
+    expect(activeMute({ mutedUntil: now.toISOString() }, now)).toBeNull();
+    expect(activeMute({ mutedUntil: null }, now)).toBeNull();
   });
 });
