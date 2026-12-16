@@ -3,6 +3,7 @@ import {
   type Message,
   type Poll,
   type Receipt,
+  publicGame,
 } from '@sampledge/contracts';
 import type { MessageDoc, PollDoc, ReceiptDoc } from '../database/documents.js';
 
@@ -37,7 +38,8 @@ export function toMessage(m: MessageDoc): Message {
     createdAt: m.createdAt.toISOString(),
     editedAt: m.editedAt?.toISOString() ?? null,
     deletedAt: m.deletedAt?.toISOString() ?? null,
-    metadata: m.metadata,
+    // Games share only their public view (the record keeps secrets such as the hidden word).
+    metadata: m.game && !m.deletedAt ? { ...m.metadata, game: publicGame(m.game) } : m.metadata,
     reactions: (m.reactions ?? [])
       .filter((r) => r.userIds.length > 0)
       .map((r) => ({

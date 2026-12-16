@@ -1,4 +1,5 @@
 import type { SupportRoute, SupportSide, SupportStatus, SupportTopic } from '@sampledge/contracts';
+import type { GameRecord } from '@sampledge/contracts';
 import type {
   BookingFormat,
   BookingQuestionKey,
@@ -391,6 +392,8 @@ export interface MessageDoc extends TenantOwned {
   pinned?: { pinnedBy: string; pinnedAt: Date } | null;
   /** Poll messages only. Votes live inline so tallies change atomically under the conversation lock. */
   poll?: PollDoc;
+  /** Game messages only (docs/games.md): the full record, secrets included. */
+  game?: GameRecord;
 }
 
 /** "Delete for me": one person hid one message from their own devices (docs/messaging.md). */

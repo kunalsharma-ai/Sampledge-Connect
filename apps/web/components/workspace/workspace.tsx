@@ -75,7 +75,7 @@ import {
 import { useDeleteMessages } from '@/lib/message-lifecycle';
 import { useMessageEditing } from '@/lib/message-editing';
 import { EditConversationDialog } from './edit-dialogs';
-import { editBlockedReason } from '@sampledge/contracts';
+import { editBlockedReason, gameOf } from '@sampledge/contracts';
 import { CommandPalette } from './command-palette';
 import { Composer } from './composer';
 import { ContextPanel } from './context-panel';
@@ -129,6 +129,7 @@ import { NavRail } from './nav-rail';
 import { Timeline } from './timeline';
 import { PinsMenu, SavedScreen, ThreadPanel } from './threads';
 import { CreatePollDialog, ScheduledBar } from './polls';
+import { GamesDialog } from './games';
 import { GreetingComposerDialog } from './greetings';
 import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
 import { MeetingReminderToast, NewMeetingDialog } from './meetings';
@@ -412,6 +413,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const pendingReactions = usePendingReactions(activeId);
   const [replyTo, setReplyTo] = React.useState<LocalMessage | null>(null);
   const [pollOpen, setPollOpen] = React.useState(false);
+  const [gamesOpen, setGamesOpen] = React.useState(false);
   const [greetingOpen, setGreetingOpen] = React.useState(false);
   // Scheduled messages are an organization feature; not in SampConnect Network.
   const scheduled = useScheduled(network ? null : activeId);
@@ -950,6 +952,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       !readOnly &&
       m.messageType !== 'system' &&
       !m.poll &&
+      !gameOf(m) &&
       !m.deletedAt &&
       !editBlockedReason(m.createdAt, editRules);
     const moderatorOrSender = own || canModerate;
@@ -972,7 +975,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         // Delete for me is always possible; the dialog says when "for everyone" isn't.
         m.messageId ? () => setDeleting([m]) : undefined,
       onForward:
-        m.messageType === 'text' && !m.poll && active?.allowForwarding !== false
+        m.messageType === 'text' && !m.poll && !gameOf(m) && active?.allowForwarding !== false
           ? () => setForwarding(m)
           : undefined,
       onReport:
@@ -1714,6 +1717,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             onOpenChange={setPollOpen}
                             conversationId={active.conversationId}
                           />
+                          <GamesDialog
+                            open={gamesOpen}
+                            onOpenChange={setGamesOpen}
+                            conversation={active}
+                            me={me}
+                            directory={directory}
+                            onOpenGame={jumpToMessage}
+                          />
                           <GreetingComposerDialog
                             open={greetingOpen}
                             onOpenChange={setGreetingOpen}
@@ -1752,6 +1763,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       : 'Join this channel to send messages.'
                             }
                             onCreatePoll={() => setPollOpen(true)}
+                            onGames={
+                              active.kind === 'personal' ? undefined : () => setGamesOpen(true)
+                            }
                             onGreeting={() => setGreetingOpen(true)}
                             onSchedule={
                               network

@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   findLinks,
   forwardedOf,
+  gameOf,
   greetingOf,
   parseFormatting,
   reminderCardOf,
@@ -28,6 +29,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { useChatHalo } from './ChatBackdrop';
 import { AttachmentList } from './Attachments';
 import { PollCard } from './PollCard';
+import { GameCard } from './games/GameCard';
 import { STATUS_LABEL, StatusIcon } from './StatusIcon';
 import { Text } from './Text';
 import { PersonAvatar } from './Avatar';
@@ -103,6 +105,7 @@ function MessageBubbleImpl({
   const segments = deleted ? [] : segmentMentions(m.text, mentioned);
   const fwd = forwardedOf(m);
   const greeting = deleted ? null : greetingOf(m);
+  const game = deleted ? null : gameOf(m);
 
   return (
     <Animated.View
@@ -146,7 +149,8 @@ function MessageBubbleImpl({
           mentionsMe && { borderWidth: 1 },
           m.status === 'failed' && { borderColor: c.danger, borderWidth: 1 },
           // A greeting card is its own bubble.
-          greeting && styles.cardBubble,
+          (greeting || game) && styles.cardBubble,
+          game && { maxWidth: '100%' },
         ]}
       >
         {reply && !deleted ? (
@@ -219,7 +223,14 @@ function MessageBubbleImpl({
           </Pressable>
         ) : null}
         {!deleted ? <AttachmentList items={m.attachments} own={own} /> : null}
-        {m.poll && !deleted ? (
+        {game ? (
+          <GameCard
+            messageId={m.messageId}
+            conversationId={m.conversationId}
+            game={game}
+            nameOf={nameOf}
+          />
+        ) : m.poll && !deleted ? (
           <PollCard messageId={m.messageId} poll={m.poll} own={own} nameOf={nameOf} />
         ) : greeting ? (
           <GreetingCard card={greeting} text={m.text} from={own ? null : senderName} width={272} />
