@@ -86,7 +86,10 @@ async function openSection(page: Page, id: string) {
 
 /** Work | Social switch and the menus: desktop side bar, phone "More" sheet. */
 async function auditMenus(page: Page) {
-  const more = page.getByRole('button', { name: 'More', exact: true });
+  const more = page
+    .getByRole('button', { name: 'More', exact: true })
+    .locator('visible=true')
+    .first();
   if (await more.isVisible()) {
     await more.click();
     await page.getByRole('navigation', { name: 'More modules' }).waitFor();
@@ -107,15 +110,22 @@ async function auditMenus(page: Page) {
 
 /** Saved, Settings, Help… live in the account menu (your name at the bottom of the side bar). */
 async function openFromAccount(page: Page, name: string) {
-  const account = page.getByTestId('account-button');
+  // Both accounts can be mounted (work + Network, docs/unified-app.md): use the one on screen.
+  const account = page.getByTestId('account-button').locator('visible=true').first();
   if (await account.isVisible()) {
     await account.click();
     await audit(page, 'account menu', '[role=menu]');
     await page.getByRole('menu', { name: 'Your account' }).getByRole('menuitem', { name }).click();
   } else {
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'More', exact: true })
+      .locator('visible=true')
+      .first()
+      .click();
     await page
       .getByRole('navigation', { name: 'More modules' })
+      .locator('visible=true')
+      .first()
       .getByRole('button', { name })
       .click();
   }
@@ -174,8 +184,12 @@ for (const theme of THEMES) {
       }
       await openFromAccount(page, 'Saved');
       await audit(page, 'saved');
-      await page.getByTestId('notification-bell').click();
-      await page.getByRole('button', { name: 'See all notifications' }).click();
+      await page.getByTestId('notification-bell').locator('visible=true').first().click();
+      await page
+        .getByRole('button', { name: 'See all notifications' })
+        .locator('visible=true')
+        .first()
+        .click();
       await page.waitForTimeout(800);
       await audit(page, 'notifications');
     });
