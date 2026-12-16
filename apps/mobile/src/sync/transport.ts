@@ -1072,6 +1072,24 @@ export class HttpTransport implements ApiTransport {
                 career: link(p.identity.photos.career),
                 social: link(p.identity.photos.social),
               },
+              ...(p.identity.banners
+                ? {
+                    banners: {
+                      career: p.identity.banners.career
+                        ? {
+                            ...p.identity.banners.career,
+                            url: link(p.identity.banners.career.url)!,
+                          }
+                        : null,
+                      social: p.identity.banners.social
+                        ? {
+                            ...p.identity.banners.social,
+                            url: link(p.identity.banners.social.url)!,
+                          }
+                        : null,
+                    },
+                  }
+                : {}),
             },
           }
         : {}),
@@ -1092,7 +1110,7 @@ export class HttpTransport implements ApiTransport {
    */
   identity<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (
-      !/^\/v1\/(me\/endorsements\/|me\/profile\/uploads$|uploads\/[a-f0-9]{24}\/complete$|ai\/profile-writer$|ai\/status$|me\/mode-photo\/)/.test(
+      !/^\/v1\/(me\/endorsements\/|me\/profile\/uploads$|uploads\/[a-f0-9]{24}\/complete$|ai\/profile-writer$|ai\/status$|me\/mode-(photo|banner)\/)/.test(
         path,
       )
     )
@@ -1102,7 +1120,11 @@ export class HttpTransport implements ApiTransport {
 
   /** Raw bytes of a picked file: a mode photo (answers your profile) or an upload ticket's file. */
   async identityPutFile(path: string, localUri: string, contentType: string): Promise<string> {
-    if (!/^\/v1\/(me\/mode-photo\/(career|social)|uploads\/[a-f0-9]{24}\/content)$/.test(path))
+    if (
+      !/^\/v1\/(me\/mode-(photo|banner)\/(career|social)(\?[\w=.&]*)?|uploads\/[a-f0-9]{24}\/content)$/.test(
+        path,
+      )
+    )
       throw new Error(`Not a profile identity upload: ${path}`);
     return this.putRaw(path, localUri, contentType);
   }

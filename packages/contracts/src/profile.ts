@@ -611,27 +611,242 @@ export type DefaultModeChoice = (typeof DEFAULT_MODE_CHOICES)[number];
 /** Where a mode's picture comes from: your main profile photo, or its own photo. */
 export const MODE_PHOTO_SOURCES = ['main', 'own'] as const;
 export type ModePhotoSource = (typeof MODE_PHOTO_SOURCES)[number];
+/**
+ * Each side's own look: a colour palette (or your own accent), card style, corner shape and a
+ * background pattern. Web and phone draw it from these ids (MODE_PALETTES).
+ */
+export const MODE_PALETTE_IDS = [
+  'midnight',
+  'ocean',
+  'slate',
+  'forest',
+  'royal',
+  'burgundy',
+  'sunset',
+  'neon',
+  'pastel',
+  'aurora',
+  'candy',
+  'mono',
+] as const;
+export type ModePaletteId = (typeof MODE_PALETTE_IDS)[number];
+export const MODE_PALETTES: Record<
+  ModePaletteId,
+  { name: string; colors: [string, string, string]; accent: string; ink: string }
+> = {
+  midnight: {
+    name: 'Midnight',
+    colors: ['#0f172a', '#312e81', '#075985'],
+    accent: '#4f46e5',
+    ink: '#ffffff',
+  },
+  ocean: {
+    name: 'Ocean',
+    colors: ['#0c4a6e', '#0369a1', '#14b8a6'],
+    accent: '#0284c7',
+    ink: '#ffffff',
+  },
+  slate: {
+    name: 'Slate',
+    colors: ['#1e293b', '#475569', '#94a3b8'],
+    accent: '#475569',
+    ink: '#ffffff',
+  },
+  forest: {
+    name: 'Forest',
+    colors: ['#052e16', '#166534', '#65a30d'],
+    accent: '#15803d',
+    ink: '#ffffff',
+  },
+  royal: {
+    name: 'Royal gold',
+    colors: ['#1c1917', '#78350f', '#d97706'],
+    accent: '#b45309',
+    ink: '#ffffff',
+  },
+  burgundy: {
+    name: 'Burgundy',
+    colors: ['#3f0d12', '#881337', '#be123c'],
+    accent: '#be123c',
+    ink: '#ffffff',
+  },
+  sunset: {
+    name: 'Sunset',
+    colors: ['#d946ef', '#ec4899', '#f59e0b'],
+    accent: '#db2777',
+    ink: '#ffffff',
+  },
+  neon: {
+    name: 'Neon night',
+    colors: ['#020617', '#7c3aed', '#22d3ee'],
+    accent: '#8b5cf6',
+    ink: '#ffffff',
+  },
+  pastel: {
+    name: 'Pastel',
+    colors: ['#fbcfe8', '#ddd6fe', '#bae6fd'],
+    accent: '#a855f7',
+    ink: '#1e1b4b',
+  },
+  aurora: {
+    name: 'Aurora',
+    colors: ['#064e3b', '#0d9488', '#a78bfa'],
+    accent: '#0d9488',
+    ink: '#ffffff',
+  },
+  candy: {
+    name: 'Candy',
+    colors: ['#f43f5e', '#fb923c', '#facc15'],
+    accent: '#f43f5e',
+    ink: '#ffffff',
+  },
+  mono: {
+    name: 'Monochrome',
+    colors: ['#000000', '#262626', '#525252'],
+    accent: '#171717',
+    ink: '#ffffff',
+  },
+};
+export const MODE_CARD_STYLES = ['soft', 'glass', 'outline', 'bold'] as const;
+export const MODE_SHAPES = ['rounded', 'sharp', 'pill'] as const;
+export const MODE_PATTERNS = ['none', 'dots', 'grid', 'waves', 'sparkle'] as const;
+export const MODE_CARD_LABELS: Record<(typeof MODE_CARD_STYLES)[number], string> = {
+  soft: 'Soft',
+  glass: 'Glass',
+  outline: 'Outline',
+  bold: 'Bold colour',
+};
+export const MODE_SHAPE_LABELS: Record<(typeof MODE_SHAPES)[number], string> = {
+  rounded: 'Rounded',
+  sharp: 'Sharp',
+  pill: 'Extra round',
+};
+export const MODE_PATTERN_LABELS: Record<(typeof MODE_PATTERNS)[number], string> = {
+  none: 'None',
+  dots: 'Dots',
+  grid: 'Grid',
+  waves: 'Waves',
+  sparkle: 'Sparkle',
+};
+const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #4f46e5');
+export const ModeLookSchema = z.object({
+  palette: z.enum(MODE_PALETTE_IDS),
+  /** Your own accent colour instead of the palette's (null = palette accent). */
+  accent: HexColor.nullable(),
+  cards: z.enum(MODE_CARD_STYLES),
+  shape: z.enum(MODE_SHAPES),
+  pattern: z.enum(MODE_PATTERNS),
+});
+export type ModeLook = z.infer<typeof ModeLookSchema>;
+/** Ready-made looks (one tap sets the whole vibe of a side). */
+export const MODE_LOOK_PRESETS: { id: string; name: string; for: ProfileMode; look: ModeLook }[] = [
+  {
+    id: 'executive',
+    name: 'Executive',
+    for: 'career',
+    look: { palette: 'midnight', accent: null, cards: 'soft', shape: 'rounded', pattern: 'none' },
+  },
+  {
+    id: 'consultant',
+    name: 'Consultant',
+    for: 'career',
+    look: { palette: 'slate', accent: null, cards: 'outline', shape: 'sharp', pattern: 'grid' },
+  },
+  {
+    id: 'founder',
+    name: 'Founder',
+    for: 'career',
+    look: { palette: 'royal', accent: null, cards: 'bold', shape: 'rounded', pattern: 'none' },
+  },
+  {
+    id: 'techie',
+    name: 'Tech',
+    for: 'career',
+    look: { palette: 'neon', accent: null, cards: 'glass', shape: 'rounded', pattern: 'grid' },
+  },
+  {
+    id: 'green',
+    name: 'Sustainable',
+    for: 'career',
+    look: { palette: 'forest', accent: null, cards: 'soft', shape: 'rounded', pattern: 'waves' },
+  },
+  {
+    id: 'vibrant',
+    name: 'Vibrant',
+    for: 'social',
+    look: { palette: 'sunset', accent: null, cards: 'glass', shape: 'pill', pattern: 'sparkle' },
+  },
+  {
+    id: 'dreamy',
+    name: 'Dreamy',
+    for: 'social',
+    look: { palette: 'pastel', accent: null, cards: 'soft', shape: 'pill', pattern: 'dots' },
+  },
+  {
+    id: 'night',
+    name: 'Night out',
+    for: 'social',
+    look: { palette: 'neon', accent: null, cards: 'bold', shape: 'rounded', pattern: 'sparkle' },
+  },
+  {
+    id: 'chill',
+    name: 'Chill',
+    for: 'social',
+    look: { palette: 'aurora', accent: null, cards: 'glass', shape: 'pill', pattern: 'waves' },
+  },
+  {
+    id: 'pop',
+    name: 'Pop',
+    for: 'social',
+    look: { palette: 'candy', accent: null, cards: 'bold', shape: 'pill', pattern: 'dots' },
+  },
+  {
+    id: 'minimal',
+    name: 'Minimal',
+    for: 'social',
+    look: { palette: 'mono', accent: null, cards: 'outline', shape: 'sharp', pattern: 'none' },
+  },
+];
+export const DEFAULT_MODE_LOOKS: Record<ProfileMode, ModeLook> = {
+  career: MODE_LOOK_PRESETS[0]!.look,
+  social: MODE_LOOK_PRESETS[5]!.look,
+};
+/** The colours a side is drawn with. */
+export function modeColors(look: ModeLook): {
+  colors: [string, string, string];
+  accent: string;
+  ink: string;
+} {
+  const p = MODE_PALETTES[look.palette] ?? MODE_PALETTES.midnight;
+  return { colors: p.colors, accent: look.accent ?? p.accent, ink: p.ink };
+}
+/** A link shown under your name on one side (portfolio site, Linktree, Instagram…). */
+export const ModeLinkSchema = z.object({ url: UrlSchema, label: opt(40) });
+export type ModeLink = z.infer<typeof ModeLinkSchema>;
+
+const perMode = <T extends z.ZodTypeAny>(t: T) => z.object({ career: t, social: t });
 export const ProfileModesSchema = z.object({
   defaultMode: z.enum(DEFAULT_MODE_CHOICES),
-  photo: z.object({
-    career: z.enum(MODE_PHOTO_SOURCES),
-    social: z.enum(MODE_PHOTO_SOURCES),
-  }),
+  photo: perMode(z.enum(MODE_PHOTO_SOURCES)),
+  /** Cover photo per side: the main cover, or its own. */
+  banner: perMode(z.enum(MODE_PHOTO_SOURCES)),
+  link: perMode(ModeLinkSchema.nullable()),
+  look: perMode(ModeLookSchema),
 });
 export type ProfileModes = z.infer<typeof ProfileModesSchema>;
 export const DEFAULT_PROFILE_MODES: ProfileModes = {
   defaultMode: 'auto',
   photo: { career: 'main', social: 'main' },
+  banner: { career: 'main', social: 'main' },
+  link: { career: null, social: null },
+  look: DEFAULT_MODE_LOOKS,
 };
 export const ProfileModesPatchSchema = z
   .object({
     defaultMode: z.enum(DEFAULT_MODE_CHOICES),
-    photo: z
-      .object({
-        career: z.enum(MODE_PHOTO_SOURCES),
-        social: z.enum(MODE_PHOTO_SOURCES),
-      })
-      .partial(),
+    photo: perMode(z.enum(MODE_PHOTO_SOURCES)).partial(),
+    link: perMode(ModeLinkSchema.nullable()).partial(),
+    look: perMode(ModeLookSchema).partial(),
   })
   .partial();
 
@@ -863,6 +1078,12 @@ export interface ProfileIdentity {
   landing: ProfileMode;
   /** Photo for each mode; null = use avatarUrl. */
   photos: Record<ProfileMode, string | null>;
+  /** Cover for each mode with its framing; null = use bannerUrl. */
+  banners?: Record<ProfileMode, { url: string; framing: CoverInfo } | null>;
+  /** Link shown under the name on each side (when websites are visible). */
+  links?: Record<ProfileMode, ModeLink | null>;
+  /** Each side's look. */
+  looks?: Record<ProfileMode, ModeLook>;
 }
 
 /** A skill's endorsements: count, whether you endorsed it, and a few who did. */

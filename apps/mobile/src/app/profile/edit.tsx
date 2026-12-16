@@ -38,6 +38,7 @@ import {
 } from '../../components/ProfileSectionsEditor';
 import * as DocumentPicker from 'expo-document-picker';
 import { MODE_LOOK } from '../../components/profile/IdentityToggle';
+import { SideLookEditor } from '../../components/profile/SideLookEditor';
 import { SocialLinksEditor } from '../../components/profile/SocialLinksEditor';
 import { Screen } from '../../components/Screen';
 import { NetworkListingRow } from '../../components/InviteBits';
@@ -684,6 +685,16 @@ export default function EditProfile() {
                   </Section>
                 );
               })}
+              {PROFILE_MODES.map((m) => (
+                <SideLookEditor
+                  key={`look-${m}`}
+                  mode={m}
+                  me={p}
+                  offline={offline}
+                  onDone={done}
+                  onError={fail}
+                />
+              ))}
             </>
           ) : null}
 

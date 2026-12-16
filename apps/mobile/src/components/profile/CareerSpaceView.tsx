@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Alert,
   Image,
@@ -16,12 +16,15 @@ import {
   CAREER_EVENT_LABELS,
   PROJECT_KIND_LABELS,
   SKILL_CATEGORY_LABELS,
+  DEFAULT_MODE_LOOKS,
   careerTimeline,
   companyHost,
   experienceSpan,
   groupSkills,
+  modeColors,
   monthYearText,
   type CareerEventKind,
+  type ModeLook,
   type PortfolioProject,
   type ProfileField,
   type RichProfile,
@@ -50,6 +53,25 @@ const EVENT_ICON: Record<CareerEventKind, IconName> = {
   project: 'construct-outline',
 };
 
+/** The owner's CareerSpace look (colours, cards, corners), shared by the cards below. */
+const LookCtx = createContext<ModeLook>(DEFAULT_MODE_LOOKS.career);
+function useLook() {
+  const look = useContext(LookCtx);
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const { colors, accent, ink } = modeColors(look);
+  const r = look.shape === 'sharp' ? 6 : look.shape === 'pill' ? 32 : radius.xl;
+  const cardStyle =
+    look.cards === 'glass'
+      ? { backgroundColor: alpha(c.surface, 0.72), borderColor: alpha(accent, 0.25) }
+      : look.cards === 'outline'
+        ? { backgroundColor: 'transparent', borderColor: alpha(accent, 0.6), borderWidth: 1.5 }
+        : look.cards === 'bold'
+          ? { backgroundColor: alpha(colors[1], 0.14), borderColor: alpha(colors[1], 0.3) }
+          : { backgroundColor: c.surface, borderColor: c.border };
+  return { look, accent, colors, ink, r, cardStyle };
+}
+
 function Card({
   title,
   icon,
@@ -63,17 +85,16 @@ function Card({
   testID?: string;
   children: ReactNode;
 }) {
-  const { theme } = useTheme();
-  const c = theme.colors;
+  const L = useLook();
   return (
     <Animated.View
       entering={FadeInDown.delay(delay).duration(350)}
-      style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
+      style={[styles.card, L.cardStyle, { borderRadius: L.r }]}
       testID={testID}
     >
       <View style={styles.head}>
-        <View style={[styles.headIcon, { backgroundColor: alpha('#4f46e5', 0.14) }]}>
-          <Ionicons name={icon} size={16} color="#4f46e5" />
+        <View style={[styles.headIcon, { backgroundColor: alpha(L.accent, 0.14) }]}>
+          <Ionicons name={icon} size={16} color={L.accent} />
         </View>
         <Text variant="heading">{title}</Text>
       </View>
@@ -84,13 +105,14 @@ function Card({
 
 function Chip({ text, strong }: { text: string; strong?: boolean }) {
   const { theme } = useTheme();
+  const { accent: A } = useLook();
   const c = theme.colors;
   return (
     <View
       style={[
         styles.chip,
         {
-          backgroundColor: strong ? alpha('#4f46e5', 0.14) : c.surfaceSunken,
+          backgroundColor: strong ? alpha(A, 0.14) : c.surfaceSunken,
           borderColor: c.border,
         },
       ]}
@@ -110,13 +132,14 @@ function Empty({ text }: { text: string }) {
 
 function Logo({ uri, name }: { uri?: string; name: string }) {
   const { theme } = useTheme();
+  const { accent: A } = useLook();
   if (uri)
     return <Image source={{ uri }} style={styles.logo} accessibilityLabel={`${name} logo`} />;
   return (
     <View
       style={[
         styles.logo,
-        { backgroundColor: alpha('#4f46e5', 0.16), alignItems: 'center', justifyContent: 'center' },
+        { backgroundColor: alpha(A, 0.16), alignItems: 'center', justifyContent: 'center' },
       ]}
     >
       <Text style={{ fontWeight: '800', color: theme.colors.text }}>
@@ -127,8 +150,25 @@ function Logo({ uri, name }: { uri?: string; name: string }) {
 }
 
 /** CareerSpace: the professional side of a profile (docs/identity.md). */
-export function CareerSpaceView({ p, onEdit }: { p: RichProfile; onEdit?: () => void }) {
+export function CareerSpaceView({
+  p,
+  onEdit,
+  look = DEFAULT_MODE_LOOKS.career,
+}: {
+  p: RichProfile;
+  onEdit?: () => void;
+  look?: ModeLook;
+}) {
+  return (
+    <LookCtx.Provider value={look}>
+      <CareerSpaceBody p={p} onEdit={onEdit} />
+    </LookCtx.Provider>
+  );
+}
+
+function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void }) {
   const { theme } = useTheme();
+  const { accent: A, colors: LC, ink } = useLook();
   const c = theme.colors;
   const { engine } = useWorkspace();
   const [tab, setTab] = useState<CareerTab>('overview');
@@ -181,13 +221,13 @@ export function CareerSpaceView({ p, onEdit }: { p: RichProfile; onEdit?: () => 
               style={[
                 styles.projectImg,
                 {
-                  backgroundColor: alpha('#4f46e5', 0.12),
+                  backgroundColor: alpha(A, 0.12),
                   alignItems: 'center',
                   justifyContent: 'center',
                 },
               ]}
             >
-              <Ionicons name="construct-outline" size={28} color="#4f46e5" />
+              <Ionicons name="construct-outline" size={28} color={A} />
             </View>
           )}
           <View style={{ padding: space.md, gap: 4 }}>
@@ -334,8 +374,8 @@ export function CareerSpaceView({ p, onEdit }: { p: RichProfile; onEdit?: () => 
                           style={[
                             styles.endorse,
                             {
-                              borderColor: e?.byMe ? '#4f46e5' : c.border,
-                              backgroundColor: e?.byMe ? alpha('#4f46e5', 0.14) : 'transparent',
+                              borderColor: e?.byMe ? A : c.border,
+                              backgroundColor: e?.byMe ? alpha(A, 0.14) : 'transparent',
                               opacity: busy === k ? 0.5 : 1,
                             },
                           ]}
@@ -343,7 +383,7 @@ export function CareerSpaceView({ p, onEdit }: { p: RichProfile; onEdit?: () => 
                           <Ionicons
                             name={e?.byMe ? 'checkmark' : 'add'}
                             size={14}
-                            color={e?.byMe ? '#4f46e5' : c.text}
+                            color={e?.byMe ? A : c.text}
                           />
                           <Text variant="meta">{e?.byMe ? 'Endorsed' : 'Endorse'}</Text>
                         </Pressable>
@@ -383,8 +423,8 @@ export function CareerSpaceView({ p, onEdit }: { p: RichProfile; onEdit?: () => 
             style={styles.tl}
           >
             <View style={{ alignItems: 'center' }}>
-              <View style={[styles.tlDot, { backgroundColor: alpha('#4f46e5', 0.16) }]}>
-                <Ionicons name={EVENT_ICON[ev.kind]} size={15} color="#4f46e5" />
+              <View style={[styles.tlDot, { backgroundColor: alpha(A, 0.16) }]}>
+                <Ionicons name={EVENT_ICON[ev.kind]} size={15} color={A} />
               </View>
               {i < timeline.length - 1 ? (
                 <View style={[styles.tlLine, { backgroundColor: c.border }]} />
@@ -422,7 +462,7 @@ export function CareerSpaceView({ p, onEdit }: { p: RichProfile; onEdit?: () => 
               onPress={() => x.url && void Linking.openURL(x.url)}
               style={styles.entry}
             >
-              <Ionicons name="ribbon" size={22} color="#4f46e5" />
+              <Ionicons name="ribbon" size={22} color={A} />
               <View style={{ flex: 1 }}>
                 <Text variant="bodyStrong">{x.name}</Text>
                 <Text variant="meta" tone="muted">
@@ -485,12 +525,12 @@ export function CareerSpaceView({ p, onEdit }: { p: RichProfile; onEdit?: () => 
             style={[
               styles.tab,
               {
-                backgroundColor: tab === k ? '#312e81' : c.surface,
-                borderColor: tab === k ? '#312e81' : c.border,
+                backgroundColor: tab === k ? LC[1] : c.surface,
+                borderColor: tab === k ? LC[1] : c.border,
               },
             ]}
           >
-            <Text variant="label" style={{ color: tab === k ? '#fff' : c.text }}>
+            <Text variant="label" style={{ color: tab === k ? ink : c.text }}>
               {label}
             </Text>
           </Pressable>
@@ -597,7 +637,7 @@ export function CareerSpaceView({ p, onEdit }: { p: RichProfile; onEdit?: () => 
                       style={[styles.link, { borderColor: c.border }]}
                       accessibilityRole="link"
                     >
-                      <Ionicons name={l.icon} size={18} color="#4f46e5" />
+                      <Ionicons name={l.icon} size={18} color={A} />
                       <Text style={{ flex: 1 }} numberOfLines={1}>
                         {l.label}
                       </Text>

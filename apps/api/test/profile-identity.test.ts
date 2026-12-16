@@ -13,7 +13,7 @@ let h: Harness;
 let owner: Session;
 let ravi: Session;
 
-function png(): Buffer {
+function png(w = 64, ht = 64): Buffer {
   const crcTable = Array.from({ length: 256 }, (_, n) => {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -33,11 +33,11 @@ function png(): Buffer {
     return Buffer.concat([len, td, c]);
   };
   const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(64, 0);
-  ihdr.writeUInt32BE(64, 4);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(ht, 4);
   ihdr[8] = 8;
-  const raw = Buffer.alloc(65 * 64, 0x80);
-  for (let y = 0; y < 64; y++) raw[y * 65] = 0;
+  const raw = Buffer.alloc((w * 3 + 1) * ht, 0x80);
+  for (let y = 0; y < ht; y++) raw[y * (w * 3 + 1)] = 0;
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', ihdr),
@@ -245,5 +245,57 @@ describe('CareerSpace and SocialSphere', () => {
     expect(off.body.identity?.photos.career).toBeNull();
     const bad = await api(h, 'DELETE', '/v1/me/mode-photo/gaming', { token: owner.accessToken });
     expect(bad.status).toBe(404);
+  });
+
+  it('gives SocialSphere its own cover, link and look', async () => {
+    const small = await fetch(`${h.url}/v1/me/mode-banner/social`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${owner.accessToken}`, 'content-type': 'image/png' },
+      body: png(),
+    });
+    expect(small.status).toBe(400);
+    const up = await fetch(`${h.url}/v1/me/mode-banner/social?x=0.3&y=0.6&zoom=1.2&fit=cover`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${owner.accessToken}`, 'content-type': 'image/png' },
+      body: png(300, 100),
+    });
+    expect(up.status).toBe(200);
+    expect(((await up.json()) as MyRichProfile).modes.banner.social).toBe('own');
+    await patch(owner, {
+      modes: {
+        link: { social: { url: 'https://linktr.ee/aarav', label: 'My links' } },
+        look: {
+          social: {
+            palette: 'candy',
+            accent: '#ff0080',
+            cards: 'bold',
+            shape: 'pill',
+            pattern: 'dots',
+          },
+        },
+      },
+    });
+    const seen = await view(ravi, owner.user.userId);
+    const id = seen.body.identity!;
+    expect(id.banners?.social?.url).toMatch(/^\/v1\/avatars\//);
+    expect(id.banners?.social?.framing).toMatchObject({ x: 0.3, y: 0.6, zoom: 1.2, width: 300 });
+    expect(id.banners?.career).toBeNull();
+    expect(id.links?.social).toEqual({ url: 'https://linktr.ee/aarav', label: 'My links' });
+    expect(id.looks?.social.palette).toBe('candy');
+    expect(id.looks?.career.palette).toBe('midnight');
+    // Links follow the websites audience.
+    await patch(owner, { privacy: { websites: 'nobody' } });
+    expect((await view(ravi, owner.user.userId)).body.identity?.links?.social).toBeNull();
+    await patch(owner, { privacy: { websites: 'everyone' } });
+    const bad = await api(h, 'PATCH', '/v1/me/profile/full', {
+      token: owner.accessToken,
+      body: { modes: { look: { social: { palette: 'nope' } } } },
+    });
+    expect(bad.status).toBe(400);
+    const off = await api<MyRichProfile>(h, 'DELETE', '/v1/me/mode-banner/social', {
+      token: owner.accessToken,
+    });
+    expect(off.body.modes.banner.social).toBe('main');
+    expect(off.body.identity?.banners?.social).toBeNull();
   });
 });

@@ -26,6 +26,23 @@ Each side shows your main photo unless you upload one just for that side
 The server sends the links as `identity.photos`. Avatar Studio avatars can be used by rasterising
 them and uploading through the same call (planned once Avatar Studio merges).
 
+## Each side's own cover, link and look
+
+Settings → Edit profile → CareerSpace & SocialSphere has a card per side:
+
+- **Cover**: `PUT /v1/me/mode-banner/career|social?x=&y=&zoom=&fit=` (raw picture, framed like the
+  main cover); `DELETE` goes back to the main cover. Sent as `identity.banners` (follows the
+  **Cover photo** audience).
+- **Link**: a button under your name on that side (`modes.link`, sent as `identity.links`, follows
+  the **Websites** audience).
+- **Look** (`modes.look`): 12 palettes (`MODE_PALETTES`), your own accent, cards (soft, glass,
+  outline, bold colour), corners (rounded, sharp, extra round) and a background pattern, plus 11
+  ready-made looks (`MODE_LOOK_PRESETS`). Web applies it with CSS variables on the profile
+  (`lookStyle`, `.sc-look` rules in globals.css); the phone colours the toggle, cover bar, link,
+  CareerSpace cards and draws the pattern (`LookPattern`).
+
+Visitors see whichever side is open with its own photo, cover, link and look.
+
 ## Privacy
 
 Every part keeps its own audience (Settings → Edit profile → Privacy). New parts: **Projects** and
@@ -58,14 +75,14 @@ Viewers get signed links in `media`.
 
 ## API
 
-| Call                                        | What it does                                                                              |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `PATCH /v1/me/profile/full`                 | Also takes `careerSummary`, `topSkills`, `skillCategories`, `projects`, `awards`, `modes` |
-| `POST /v1/me/profile/uploads`               | Upload ticket for a project file or company logo                                          |
-| `PUT` / `DELETE /v1/me/mode-photo/:mode`    | Photo for one side / back to the main photo                                               |
-| `PUT /v1/me/endorsements/:userId`           | Endorse one of their skills                                                               |
-| `DELETE /v1/me/endorsements/:userId/:skill` | Take an endorsement back                                                                  |
-| `POST /v1/ai/profile-writer`                | Polish a summary or headline (`{text: null}` without a model)                             |
+| Call                                        | What it does                                                                                                         |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `PATCH /v1/me/profile/full`                 | Also takes `careerSummary`, `topSkills`, `skillCategories`, `projects`, `awards`, `modes` (default side, link, look) |
+| `POST /v1/me/profile/uploads`               | Upload ticket for a project file or company logo                                                                     |
+| `PUT` / `DELETE /v1/me/mode-photo/:mode`    | Photo for one side / back to the main photo                                                                          |
+| `PUT /v1/me/endorsements/:userId`           | Endorse one of their skills                                                                                          |
+| `DELETE /v1/me/endorsements/:userId/:skill` | Take an endorsement back                                                                                             |
+| `POST /v1/ai/profile-writer`                | Polish a summary or headline (`{text: null}` without a model)                                                        |
 
 `GET /v1/profiles/:id` and `GET /v1/me/profile/full` add `identity`, `endorsements` and `media`.
 

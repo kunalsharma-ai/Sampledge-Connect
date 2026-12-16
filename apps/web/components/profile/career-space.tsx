@@ -229,7 +229,11 @@ function Snapshot({
   ];
   return (
     <section
-      className="relative overflow-hidden rounded-3xl border border-indigo-900/30 bg-gradient-to-br from-slate-900 via-indigo-950 to-sky-900 p-5 text-white shadow-lg"
+      className="relative overflow-hidden rounded-3xl border border-black/10 p-5 text-white shadow-lg"
+      style={{
+        background:
+          'linear-gradient(135deg, var(--sc-look-a, #0f172a), var(--sc-look-b, #312e81) 60%, var(--sc-look-c, #075985))',
+      }}
       data-testid="career-snapshot"
     >
       <span
@@ -806,7 +810,7 @@ function Portfolio({
             className={cn(
               'rounded-full border px-3 py-1 text-meta',
               filter === f.id
-                ? 'border-indigo-600 bg-indigo-600 text-white'
+                ? 'border-accent bg-accent text-accent-fg'
                 : 'border-border text-text-muted hover:text-text',
             )}
           >
@@ -1010,7 +1014,7 @@ function CareerTimelineView({
           aria-pressed={!only}
           className={cn(
             'rounded-full border px-3 py-1 text-meta',
-            !only ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-border text-text-muted',
+            !only ? 'border-accent bg-accent text-accent-fg' : 'border-border text-text-muted',
           )}
         >
           Everything ({all.length})
@@ -1023,7 +1027,7 @@ function CareerTimelineView({
             className={cn(
               'rounded-full border px-3 py-1 text-meta',
               only === k
-                ? 'border-indigo-600 bg-indigo-600 text-white'
+                ? 'border-accent bg-accent text-accent-fg'
                 : 'border-border text-text-muted',
             )}
           >

@@ -115,8 +115,11 @@ export function applyRichPatch(p: MyRichProfile, patch: UpdateRichProfile): MyRi
     out.visibility = { ...out.visibility, ...patch.visibility };
   if (patch.modes && out.modes)
     out.modes = {
+      ...out.modes,
       defaultMode: patch.modes.defaultMode ?? out.modes.defaultMode,
       photo: { ...out.modes.photo, ...(patch.modes.photo ?? {}) },
+      link: { ...out.modes.link, ...(patch.modes.link ?? {}) },
+      look: { ...out.modes.look, ...(patch.modes.look ?? {}) },
     };
   return out;
 }

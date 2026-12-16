@@ -274,6 +274,11 @@ export interface UserDoc extends TenantOwned {
   profileModes?: import('@sampledge/contracts').ProfileModes;
   /** Each mode's own photo (user_avatars keys), when it has one. */
   modePhotoKeys?: { career?: string | null; social?: string | null };
+  /** Each mode's own cover (user_avatars key, framing, size), when it has one. */
+  modeBanners?: {
+    career?: ModeBannerDoc | null;
+    social?: ModeBannerDoc | null;
+  };
   profileVisibility?: import('@sampledge/contracts').ProfileVisibility;
   /** Birthday and reminder settings (docs/celebrations.md); absent = defaults. */
   celebrationPrefs?: Partial<import('@sampledge/contracts').CelebrationPrefs>;
@@ -2496,4 +2501,11 @@ export interface PersonalPlanDoc extends TenantOwned {
   addOns: { addOnId: string; quantity: number }[];
   updatedAt: Date;
   updatedBy: string | null;
+}
+
+/** A CareerSpace or SocialSphere cover (docs/identity.md). */
+export interface ModeBannerDoc {
+  key: string;
+  framing: import('@sampledge/contracts').CoverFraming;
+  size: { width: number; height: number } | null;
 }

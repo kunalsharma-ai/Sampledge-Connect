@@ -2,7 +2,14 @@
 import * as React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Briefcase, Sparkles } from 'lucide-react';
-import { PROFILE_MODE_INFO, PROFILE_MODES, type ProfileMode } from '@sampledge/contracts';
+import {
+  DEFAULT_MODE_LOOKS,
+  PROFILE_MODE_INFO,
+  PROFILE_MODES,
+  modeColors,
+  type ModeLook,
+  type ProfileMode,
+} from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 
 /** Each mode's look: CareerSpace navy and gold, SocialSphere pink, violet and amber. */
@@ -27,6 +34,38 @@ export const MODE_LOOK: Record<
 };
 
 /**
+ * How a side's own look (palette, accent, cards, shape, pattern) is drawn: CSS variables and
+ * data attributes on the profile, styled in globals.css (.sc-look). docs/identity.md.
+ */
+export function lookStyle(look: ModeLook | undefined, mode: ProfileMode) {
+  const l = look ?? DEFAULT_MODE_LOOKS[mode];
+  const { colors, accent, ink } = modeColors(l);
+  const [a, b, c] = colors;
+  return {
+    look: l,
+    gradient: `linear-gradient(135deg, ${a}, ${b} 55%, ${c})`,
+    bar: `linear-gradient(90deg, ${a}, ${b}, ${c})`,
+    wash: `radial-gradient(60% 60% at 25% 10%, ${b} 0%, transparent 70%), radial-gradient(45% 45% at 85% 0%, ${c} 0%, transparent 70%)`,
+    ink,
+    accent,
+    /** Spread on the element that holds the side's content. */
+    attrs: {
+      'data-look-cards': l.cards,
+      'data-look-shape': l.shape,
+      'data-look-pattern': l.pattern,
+      style: {
+        '--sc-color-accent': accent,
+        '--sc-color-accent-hover': accent,
+        '--sc-color-accent-soft': `color-mix(in srgb, ${accent} 16%, transparent)`,
+        '--sc-look-a': a,
+        '--sc-look-b': b,
+        '--sc-look-c': c,
+      } as React.CSSProperties,
+    },
+  };
+}
+
+/**
  * The CareerSpace | SocialSphere switch under the profile header. A sliding pill marks the
  * active world; arrow keys move between the two (it is a tab list), and the content below
  * changes without leaving the page.
@@ -36,9 +75,12 @@ export function IdentityToggle({
   onChange,
   id,
   compact,
+  looks,
 }: {
   mode: ProfileMode;
   onChange: (m: ProfileMode) => void;
+  /** The owner's look per side (colours the active pill). */
+  looks?: Record<ProfileMode, ModeLook>;
   /** Unique per profile on screen (the sliding pill's layout id). */
   id: string;
   compact?: boolean;
@@ -90,12 +132,18 @@ export function IdentityToggle({
               compact ? 'py-2' : 'sm:py-3',
               on ? 'text-white' : 'text-text-muted hover:text-text',
             )}
+            style={on && looks ? { color: lookStyle(looks[m], m).ink } : undefined}
             data-testid={`identity-${m}`}
           >
             {on ? (
               <motion.span
                 layoutId={`identity-pill-${id}`}
-                className={cn('absolute inset-0 rounded-[18px]', look.active, look.glow)}
+                className={cn(
+                  'absolute inset-0 rounded-[18px]',
+                  looks ? null : look.active,
+                  look.glow,
+                )}
+                style={looks ? { background: lookStyle(looks[m], m).gradient } : undefined}
                 transition={
                   reduce ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34 }
                 }
@@ -117,7 +165,7 @@ export function IdentityToggle({
                 <span
                   className={cn(
                     'hidden truncate text-meta sm:block',
-                    on ? 'text-white/80' : 'text-text-subtle',
+                    on ? 'opacity-80' : 'text-text-subtle',
                   )}
                 >
                   {info.tagline}

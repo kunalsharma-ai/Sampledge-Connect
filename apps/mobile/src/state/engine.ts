@@ -1650,6 +1650,20 @@ export class ConnectEngine {
     this.events.emit('profile', null);
   }
 
+  /** A cover just for CareerSpace or SocialSphere (local JPEG + framing), or null for the main one. */
+  async setModeBanner(mode: ProfileMode, uri: string | null, f?: CoverFraming): Promise<void> {
+    if (uri) {
+      const fr = f ?? { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' as const };
+      await this.api.identityPutFile(
+        `/v1/me/mode-banner/${mode}?x=${fr.x}&y=${fr.y}&zoom=${fr.zoom}&fit=${fr.fit}`,
+        uri,
+        'image/jpeg',
+      );
+    } else await this.api.identity('DELETE', `/v1/me/mode-banner/${mode}`);
+    await this.richProfile('me');
+    this.events.emit('profile', null);
+  }
+
   /** Uploads a portfolio file or company logo; answers its attachment id. */
   async uploadProfileFile(f: {
     uri: string;

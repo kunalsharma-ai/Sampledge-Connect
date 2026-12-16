@@ -45,6 +45,7 @@ import {
 import {
   PROFILE_FIELD_LABELS,
   SOCIAL_LABELS,
+  companyHost,
   daysUntilBirthday,
   socialLink,
   type CallMedia,
@@ -71,7 +72,7 @@ import { ImageLightbox, ProfileCover } from './profile-cover';
 import { profileStrength, type StrengthTab } from './profile-strength';
 import { SocialIcon, socialTint } from './social-icon';
 import { NetworkBits, type NetworkInfo } from './profile-network';
-import { IdentityToggle, MODE_LOOK } from './identity-toggle';
+import { IdentityToggle, lookStyle } from './identity-toggle';
 import { CareerSpace, type CareerTab } from './career-space';
 import { useProfileMode } from '@/lib/identity';
 
@@ -212,7 +213,8 @@ function ProfileBody({
     if (initialTab) setTab(initialTab === 'qr' && !qr ? 'overview' : initialTab);
   }, [initialTab, qr]);
   const [mode, setModeRaw] = useProfileMode(p);
-  const look = MODE_LOOK[mode];
+  const showModes = !p.limited && !p.blockedByMe;
+  const look = lookStyle(p.identity?.looks?.[mode], mode);
   const setMode = (m: typeof mode) => {
     setModeRaw(m);
     // A tab that only exists in the other mode falls back to Overview.
@@ -223,8 +225,11 @@ function ProfileBody({
     setTab('qr');
     tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-  const banner = avatarUrl(p.bannerUrl);
-  const photo = avatarUrl(p.identity?.photos[mode] ?? p.avatarUrl);
+  const modeBanner = showModes ? p.identity?.banners?.[mode] : null;
+  const banner = avatarUrl(modeBanner?.url ?? p.bannerUrl);
+  const bannerFraming = modeBanner?.framing ?? p.bannerFraming;
+  const modeLink = showModes ? p.identity?.links?.[mode] : null;
+  const photo = avatarUrl((showModes ? p.identity?.photos[mode] : null) ?? p.avatarUrl);
   const days = p.birthday ? daysUntilBirthday(p.birthday) : null;
   const first = p.displayName.split(' ')[0] ?? p.displayName;
   const copy = (v: string, what: string) =>
@@ -303,7 +308,11 @@ function ProfileBody({
       data-testid="profile-page"
       data-mode={mode}
       aria-label={`${p.displayName}'s profile`}
+      {...(showModes ? look.attrs : {})}
     >
+      {showModes && look.look.pattern !== 'none' ? (
+        <div aria-hidden className="sc-look-pattern pointer-events-none absolute inset-0 -z-10" />
+      ) : null}
       {/* Soft colour wash behind everything, from the cover's palette. */}
       <div
         aria-hidden
@@ -319,7 +328,7 @@ function ProfileBody({
       >
         <ProfileCover
           url={banner}
-          framing={p.bannerFraming}
+          framing={bannerFraming}
           seed={p.displayName + p.userId}
           rounded={false}
           onOpen={banner ? () => setViewing('cover') : undefined}
@@ -491,6 +500,19 @@ function ProfileBody({
               </p>
             ) : null}
             {p.bio && !p.limited ? <BioText text={p.bio} /> : null}
+            {modeLink ? (
+              <a
+                href={modeLink.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-label font-semibold shadow-sm transition hover:brightness-110"
+                style={{ background: look.gradient, color: look.ink }}
+                data-testid="profile-mode-link"
+              >
+                <Link2 className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{modeLink.label || companyHost(modeLink.url)}</span>
+              </a>
+            ) : null}
           </motion.div>
 
           {facts.length && !p.limited ? (
@@ -569,14 +591,20 @@ function ProfileBody({
           ) : null}
         </div>
 
-        {!p.limited && !p.blockedByMe ? (
+        {showModes ? (
           <div className="px-4 pb-4 sm:px-8">
-            <IdentityToggle mode={mode} onChange={setMode} id={p.userId} />
+            <IdentityToggle
+              mode={mode}
+              onChange={setMode}
+              id={p.userId}
+              looks={p.identity?.looks}
+            />
           </div>
         ) : null}
         <div
           aria-hidden
-          className={cn('h-1 bg-gradient-to-r transition-all duration-700', look.bar)}
+          className="h-1 transition-all duration-700"
+          style={{ background: look.bar }}
         />
         {!p.limited ? (
           <nav

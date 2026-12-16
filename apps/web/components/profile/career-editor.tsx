@@ -6,6 +6,7 @@ import {
   FileText,
   FolderKanban,
   ImagePlus,
+  Link2,
   Loader2,
   Pin,
   Plus,
@@ -19,17 +20,29 @@ import {
   AWARD_KIND_LABELS,
   CAREER_ABOUT_PROMPTS,
   DEFAULT_MODE_CHOICES,
+  DEFAULT_MODE_LOOKS,
+  MODE_CARD_LABELS,
+  MODE_CARD_STYLES,
+  MODE_LOOK_PRESETS,
+  MODE_PALETTES,
+  MODE_PALETTE_IDS,
+  MODE_PATTERNS,
+  MODE_PATTERN_LABELS,
+  MODE_SHAPES,
+  MODE_SHAPE_LABELS,
   PROFILE_MODES,
   PROFILE_MODE_INFO,
   PROJECT_KINDS,
   PROJECT_KIND_LABELS,
   SKILL_CATEGORIES,
   SKILL_CATEGORY_LABELS,
+  companyHost,
   composeCareerAbout,
   sortExperience,
   type Award as AwardItem,
   type CareerAboutKey,
   type DefaultModeChoice,
+  type ModeLook,
   type MonthYear,
   type MyRichProfile,
   type PortfolioProject,
@@ -41,7 +54,10 @@ import { Avatar, Button, Field, Input, Textarea, cn, useToast } from '@sampledge
 import { avatarUrl } from '@/components/workspace/helpers';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { useModePhoto, useProfileUpload, useProfileWriter } from '@/lib/identity';
+import { useModeBanner, useModePhoto, useProfileUpload, useProfileWriter } from '@/lib/identity';
+import { prepareCover } from '@/lib/profile';
+import { CoverEditor } from './cover-editor';
+import { lookStyle } from './identity-toggle';
 
 type Patch = (p: Partial<ProfileSections>) => void;
 const select =
@@ -973,6 +989,329 @@ export function ModesTab({
           })}
         </div>
       </div>
+      {PROFILE_MODES.map((m) => (
+        <SideLook key={m} mode={m} me={me} online={online} onSaved={onSaved} />
+      ))}
     </div>
+  );
+}
+
+/**
+ * One side's own cover, link and look (palette, accent, cards, shape, pattern). Changes show
+ * on the preview at once and are saved with one button.
+ */
+function SideLook({
+  mode,
+  me,
+  online,
+  onSaved,
+}: {
+  mode: ProfileMode;
+  me: MyRichProfile;
+  online: boolean;
+  onSaved: (v: MyRichProfile) => void;
+}) {
+  const { toast } = useToast();
+  const { getAccessToken } = useAuth();
+  const banners = useModeBanner();
+  const info = PROFILE_MODE_INFO[mode];
+  const saved = me.modes.look?.[mode] ?? DEFAULT_MODE_LOOKS[mode];
+  const [look, setLook] = React.useState<ModeLook>(saved);
+  const [link, setLink] = React.useState({
+    url: me.modes.link?.[mode]?.url ?? '',
+    label: me.modes.link?.[mode]?.label ?? '',
+  });
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const [cover, setCover] = React.useState<{
+    src: string;
+    blob: Blob;
+    size: { width: number; height: number };
+  } | null>(null);
+  const fileRef = React.useRef<HTMLInputElement>(null);
+  const st = lookStyle(look, mode);
+  const ownBanner = me.identity?.banners?.[mode];
+  const bannerSrc = avatarUrl(ownBanner?.url ?? me.bannerUrl);
+  const dirty =
+    JSON.stringify(look) !== JSON.stringify(saved) ||
+    link.url.trim() !== (me.modes.link?.[mode]?.url ?? '') ||
+    link.label.trim() !== (me.modes.link?.[mode]?.label ?? '');
+  const run = async (what: string, fn: () => Promise<MyRichProfile>, done: string) => {
+    setBusy(what);
+    try {
+      onSaved(await fn());
+      toast({ title: done, tone: 'success' });
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'danger' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const save = () =>
+    void run(
+      'save',
+      async () =>
+        apiRequest<MyRichProfile>('PATCH', '/v1/me/profile/full', {
+          token: await getAccessToken(),
+          body: {
+            modes: {
+              look: { [mode]: look },
+              link: {
+                [mode]: link.url.trim()
+                  ? { url: link.url.trim(), label: link.label.trim() || null }
+                  : null,
+              },
+            },
+          },
+        }),
+      `${info.name} look saved`,
+    );
+  const seg = <K extends string>(
+    label: string,
+    options: readonly K[],
+    labels: Record<K, string>,
+    value: K,
+    set: (v: K) => void,
+  ) => (
+    <div>
+      <p className="text-meta font-semibold text-text-muted">{label}</p>
+      <div className="mt-1 flex flex-wrap gap-1.5" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button
+            key={o}
+            type="button"
+            role="radio"
+            aria-checked={value === o}
+            onClick={() => set(o)}
+            className={cn(
+              'rounded-full border px-3 py-1 text-meta transition',
+              value === o
+                ? 'border-accent bg-accent-soft font-semibold text-text'
+                : 'border-border text-text-muted hover:border-accent/50',
+            )}
+          >
+            {labels[o]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <section
+      className="overflow-hidden rounded-2xl border border-border bg-surface-raised"
+      data-testid={`side-look-${mode}`}
+    >
+      {/* Live preview: this side's cover, photo, link and colours. */}
+      <div className="relative" {...st.attrs}>
+        <div className="relative h-28 overflow-hidden" style={{ background: st.gradient }}>
+          {bannerSrc ? (
+            <img src={bannerSrc} alt="" className="absolute inset-0 size-full object-cover" />
+          ) : null}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
+          <div className="absolute bottom-2 left-3 flex items-center gap-2">
+            <Avatar
+              name={me.displayName}
+              src={avatarUrl(me.identity?.photos[mode] ?? me.avatarUrl)}
+              size="md"
+            />
+            <div>
+              <p className="text-label font-bold text-white">{info.name}</p>
+              {link.url.trim() ? (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                  style={{ background: st.gradient, color: st.ink }}
+                >
+                  <Link2 className="size-3" aria-hidden />
+                  {link.label.trim() || companyHost(link.url) || link.url}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+        <div className="h-1" style={{ background: st.bar }} />
+      </div>
+      <div className="flex flex-col gap-4 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="mr-auto text-label font-semibold text-text">
+            {info.name} cover
+            <span className="block text-meta font-normal text-text-muted">
+              {ownBanner ? 'Its own cover' : 'Uses your main cover'}
+            </span>
+          </p>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!online || busy === 'cover'}
+            onClick={() => fileRef.current?.click()}
+            data-testid={`mode-banner-${mode}-pick`}
+          >
+            <ImagePlus /> {ownBanner ? 'Change cover' : 'Add a cover for this side'}
+          </Button>
+          {ownBanner ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!online || busy === 'cover'}
+              onClick={() =>
+                void run('cover', () => banners.remove(mode), 'Back to your main cover')
+              }
+            >
+              Use main cover
+            </Button>
+          ) : null}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="sr-only"
+            data-testid={`mode-banner-${mode}`}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f)
+                void prepareCover(f)
+                  .then((r) =>
+                    setCover({ src: URL.createObjectURL(r.blob), blob: r.blob, size: r }),
+                  )
+                  .catch((err: Error) => toast({ title: err.message, tone: 'danger' }));
+            }}
+          />
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-[2fr_1fr]">
+          <Field label={`Link on ${info.name}`} htmlFor={`ml-${mode}`}>
+            <Input
+              id={`ml-${mode}`}
+              type="url"
+              placeholder={
+                mode === 'career' ? 'https://your-portfolio.com' : 'https://linktr.ee/you'
+              }
+              value={link.url}
+              onChange={(e) => setLink((l) => ({ ...l, url: e.target.value }))}
+              data-testid={`mode-link-${mode}`}
+            />
+          </Field>
+          <Field label="Button text" htmlFor={`mlt-${mode}`}>
+            <Input
+              id={`mlt-${mode}`}
+              placeholder={mode === 'career' ? 'Portfolio' : 'My links'}
+              maxLength={40}
+              value={link.label}
+              onChange={(e) => setLink((l) => ({ ...l, label: e.target.value }))}
+            />
+          </Field>
+        </div>
+
+        <div>
+          <p className="text-meta font-semibold text-text-muted">Ready-made looks</p>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {MODE_LOOK_PRESETS.filter((p) => p.for === mode)
+              .concat(MODE_LOOK_PRESETS.filter((p) => p.for !== mode))
+              .map((p) => {
+                const ps = lookStyle(p.look, mode);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setLook(p.look)}
+                    className="flex items-center gap-2 rounded-full border border-border py-1 pl-1 pr-3 text-meta hover:border-accent"
+                    data-testid={`look-preset-${mode}-${p.id}`}
+                  >
+                    <span className="size-6 rounded-full" style={{ background: ps.gradient }} />
+                    {p.name}
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+        <div>
+          <p className="text-meta font-semibold text-text-muted">Colours</p>
+          <div
+            className="mt-1 flex flex-wrap items-center gap-2"
+            role="radiogroup"
+            aria-label="Colours"
+          >
+            {MODE_PALETTE_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={look.palette === id}
+                aria-label={MODE_PALETTES[id].name}
+                title={MODE_PALETTES[id].name}
+                onClick={() => setLook((l) => ({ ...l, palette: id, accent: null }))}
+                className={cn(
+                  'size-8 rounded-full ring-offset-2 ring-offset-surface transition',
+                  look.palette === id ? 'ring-2 ring-text' : 'hover:scale-110',
+                )}
+                style={{
+                  background: `linear-gradient(135deg, ${MODE_PALETTES[id].colors.join(', ')})`,
+                }}
+              />
+            ))}
+            <label className="ml-2 flex items-center gap-2 text-meta text-text-muted">
+              Your own accent
+              <input
+                type="color"
+                value={look.accent ?? MODE_PALETTES[look.palette].accent}
+                onChange={(e) => setLook((l) => ({ ...l, accent: e.target.value }))}
+                className="size-8 cursor-pointer rounded border border-border bg-transparent"
+                data-testid={`look-accent-${mode}`}
+              />
+            </label>
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {seg('Cards', MODE_CARD_STYLES, MODE_CARD_LABELS, look.cards, (cards) =>
+            setLook((l) => ({ ...l, cards })),
+          )}
+          {seg('Corners', MODE_SHAPES, MODE_SHAPE_LABELS, look.shape, (shape) =>
+            setLook((l) => ({ ...l, shape })),
+          )}
+          {seg('Background', MODE_PATTERNS, MODE_PATTERN_LABELS, look.pattern, (pattern) =>
+            setLook((l) => ({ ...l, pattern })),
+          )}
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="ghost"
+            disabled={!dirty}
+            onClick={() => {
+              setLook(saved);
+              setLink({
+                url: me.modes.link?.[mode]?.url ?? '',
+                label: me.modes.link?.[mode]?.label ?? '',
+              });
+            }}
+          >
+            Undo changes
+          </Button>
+          <Button
+            disabled={!online || !dirty}
+            loading={busy === 'save'}
+            onClick={save}
+            data-testid={`side-look-save-${mode}`}
+          >
+            Save {info.name} look
+          </Button>
+        </div>
+      </div>
+      <CoverEditor
+        open={!!cover}
+        src={cover?.src ?? null}
+        size={cover?.size ?? null}
+        busy={busy === 'cover'}
+        onCancel={() => setCover(null)}
+        onSave={(fr) => {
+          const c = cover;
+          if (!c) return;
+          void run('cover', () => banners.set(mode, c.blob, fr), `${info.name} cover saved`).then(
+            () => {
+              URL.revokeObjectURL(c.src);
+              setCover(null);
+            },
+          );
+        }}
+      />
+    </section>
   );
 }

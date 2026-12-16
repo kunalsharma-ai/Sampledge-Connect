@@ -2,6 +2,7 @@
 import * as React from 'react';
 import {
   profileMediaKind,
+  type CoverFraming,
   type MyRichProfile,
   type ProfileMode,
   type ProfileWriterResponse,
@@ -108,6 +109,24 @@ export function useModePhoto() {
       apiUpload<MyRichProfile>('PUT', `/v1/me/mode-photo/${mode}`, image, await getAccessToken()),
     remove: async (mode: ProfileMode) =>
       apiRequest<MyRichProfile>('DELETE', `/v1/me/mode-photo/${mode}`, {
+        token: await getAccessToken(),
+      }),
+  };
+}
+
+/** A cover just for one side (whole picture + framing), or back to the main cover. */
+export function useModeBanner() {
+  const { getAccessToken } = useAuth();
+  return {
+    set: async (mode: ProfileMode, image: Blob, f: CoverFraming) =>
+      apiUpload<MyRichProfile>(
+        'PUT',
+        `/v1/me/mode-banner/${mode}?x=${f.x}&y=${f.y}&zoom=${f.zoom}&fit=${f.fit}`,
+        image,
+        await getAccessToken(),
+      ),
+    remove: async (mode: ProfileMode) =>
+      apiRequest<MyRichProfile>('DELETE', `/v1/me/mode-banner/${mode}`, {
         token: await getAccessToken(),
       }),
   };
