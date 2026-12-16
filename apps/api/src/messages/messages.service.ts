@@ -29,6 +29,7 @@ import type { AttachmentDoc, AttachmentSnapshot, MessageDoc } from '../database/
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { StreaksService } from '../streaks/streaks.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { withLock } from '../redis/lock.js';
@@ -55,6 +56,7 @@ export class MessagesService {
     private readonly editing: MessageEditingService,
     private readonly audit: AuditService,
     private readonly greetings: GreetingsService,
+    private readonly streaks: StreaksService,
   ) {}
 
   lockKey(tenantId: string, conversationId: string) {
@@ -213,6 +215,8 @@ export class MessagesService {
     void this.webhooks
       .onMessageCreated(ctx.tenantId, doc)
       .catch((e) => this.log.warn(`webhook fan-out failed for ${doc._id}: ${String(e)}`));
+    // Friend and community streaks (docs/streaks.md). Never blocks or fails the send.
+    void this.streaks.onMessage(ctx.tenantId, doc);
     return { clientMessageId: req.clientMessageId, message, duplicate: false };
   }
 

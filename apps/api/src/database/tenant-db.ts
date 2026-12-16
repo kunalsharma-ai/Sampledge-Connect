@@ -144,6 +144,14 @@ export class TenantDb {
     return this.db.collection<TenantCollections['support_queries']>('support_queries');
   }
 
+  /** Streak reminder sweeps (docs/streaks.md): profiles and friend streaks due, any tenant. */
+  get streaksDue() {
+    return {
+      reward_profiles: this.db.collection<TenantCollections['reward_profiles']>('reward_profiles'),
+      friend_streaks: this.db.collection<TenantCollections['friend_streaks']>('friend_streaks'),
+    };
+  }
+
   /** Social publishing queue: deliveries due across tenants; claim one, then use `for(tenantId)`. */
   get socialDeliveriesDue(): Collection<TenantCollections['social_deliveries']> {
     return this.db.collection<TenantCollections['social_deliveries']>('social_deliveries');
@@ -345,6 +353,11 @@ export class TenantDb {
       social_accounts: c('social_accounts'),
       social_posts: c('social_posts'),
       social_deliveries: c('social_deliveries'),
+      streaks: c('streaks'),
+      streak_marks: c('streak_marks'),
+      reward_profiles: c('reward_profiles'),
+      activity_days: c('activity_days'),
+      friend_streaks: c('friend_streaks'),
     };
   }
 }

@@ -129,6 +129,8 @@ import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
+import { StreaksController } from './streaks/streaks.controller.js';
+import { StreaksService } from './streaks/streaks.service.js';
 import {
   SocialPublishingCallbackController,
   SocialPublishingController,
@@ -312,6 +314,7 @@ export class AppModule {
         GreetingsController,
         GamesController,
         GamesHubController,
+        StreaksController,
         SocialPublishingController,
         SocialPublishingCallbackController,
         CelebrationsController,
@@ -418,6 +421,7 @@ export class AppModule {
         ChatSettingsService,
         GamesService,
         GamesHubService,
+        StreaksService,
         SocialPublishingService,
         GreetingsService,
         CelebrationsService,

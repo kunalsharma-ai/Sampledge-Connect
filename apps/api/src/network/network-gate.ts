@@ -51,6 +51,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   // Games hub with connections (docs/games-hub.md). Admin settings are refused in the
   // service (no network member can manage the tenant).
   { prefix: '/v1/games' },
+  // Streaks, XP and rewards (docs/streaks.md).
+  { prefix: '/v1/streaks' },
   // Social publishing to your own accounts (docs/social-publishing.md). App keys come from the
   // platform settings (the console) for personal accounts.
   { prefix: '/v1/social-publishing' },

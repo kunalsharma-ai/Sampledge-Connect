@@ -79,6 +79,7 @@ import { NetworkService, toPerson } from '../network/network.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { StatusService } from '../network/status.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { StreaksService } from '../streaks/streaks.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { RateLimitService } from '../redis/redis.module.js';
 
@@ -173,6 +174,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     private readonly contentPolicy: ContentPolicyService,
     private readonly orgPolicy: NetworkPolicyService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly streaks: StreaksService,
   ) {
     this.insights.registerSubject('post', {
       load: async (ids, viewerId) => {
@@ -941,6 +943,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     )) as PostDoc | null;
     if (!live) return (await net.posts.findOne({ _id: p._id })) ?? p;
     const withStory = await this.shareToStory(live);
+    // Creator streak (docs/streaks.md).
+    void this.streaks.trackContent(live.tenantId, live.authorId, live._id);
 
     void this.insights
       .upsertSubject({
