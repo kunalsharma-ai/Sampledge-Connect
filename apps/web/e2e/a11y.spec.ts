@@ -160,6 +160,7 @@ for (const theme of THEMES) {
         'games',
         'people',
         'publishing',
+        'streaks',
         'settings',
         'admin',
         'integrations',
