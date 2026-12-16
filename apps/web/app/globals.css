@@ -5,6 +5,7 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/plus-jakarta-sans';
 @import './sections.css';
+@import './landing.css';
 
 @source '../node_modules/@sampledge/ui/dist';
 
