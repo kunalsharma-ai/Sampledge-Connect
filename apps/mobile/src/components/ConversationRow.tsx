@@ -38,8 +38,11 @@ export function ConversationRow({
   onSwipe,
   origin,
   onOpen,
+  flame,
 }: {
   c: LocalConversation;
+  /** Friend streak with this person (1:1 chats): 🔥 days, ⏳ when today still needs a message. */
+  flame?: { days: number; atRisk: boolean };
   /** Internal (your organization), External (outside it), or a group: shown as a small label. */
   origin?: 'internal' | 'external' | 'group' | null;
   /** Opens the chat somewhere else (a chat of your other account). */
@@ -123,6 +126,21 @@ export function ConversationRow({
             >
               {title}
             </Text>
+            {flame && flame.days > 0 ? (
+              <Text
+                variant="meta"
+                testID="chat-flame"
+                accessibilityLabel={
+                  flame.atRisk
+                    ? `${flame.days} day streak, message today to keep it`
+                    : `${flame.days} day streak`
+                }
+                style={{ fontWeight: '700' }}
+              >
+                {flame.atRisk ? '⏳' : '🔥'}
+                {flame.days}
+              </Text>
+            ) : null}
             {c.myPinned ? (
               <Ionicons
                 name="pin"

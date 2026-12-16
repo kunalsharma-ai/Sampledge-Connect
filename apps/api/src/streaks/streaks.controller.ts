@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Body,
   Controller,
@@ -12,13 +13,34 @@ import {
 } from '@nestjs/common';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { StatusService } from '../network/status.service.js';
 import { StreaksService } from './streaks.service.js';
 
 /** Streaks, XP and rewards (docs/streaks.md). Works in work and personal accounts alike. */
 @Controller('v1/streaks')
 @UseGuards(AuthGuard)
 export class StreaksController {
-  constructor(private readonly streaks: StreaksService) {}
+  constructor(
+    private readonly streaks: StreaksService,
+    private readonly status: StatusService,
+  ) {}
+
+  /** Share a streak, badge or level as a 24-hour status (an achievement card). */
+  @Post('share')
+  async share(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    const card = await this.streaks.shareCard(ctx, body);
+    return this.status.create(
+      { ...ctx, ...card.owner },
+      {
+        clientStatusId: randomUUID(),
+        kind: 'text',
+        text: card.text,
+        background: 'sunset',
+        font: 'sans',
+        audience: card.audience,
+      },
+    );
+  }
 
   @Get('me')
   me(@Ctx() ctx: TenantContext) {
@@ -33,6 +55,12 @@ export class StreaksController {
   @Get('friends')
   friends(@Ctx() ctx: TenantContext) {
     return this.streaks.friendsOf(ctx);
+  }
+
+  /** A community's weekly challenge and community streak (members only). */
+  @Get('communities/:communityId')
+  community(@Ctx() ctx: TenantContext, @Param('communityId') communityId: string) {
+    return this.streaks.community(ctx, communityId);
   }
 
   /** conversationId → friend streak days, for chat lists. */

@@ -944,7 +944,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     if (!live) return (await net.posts.findOne({ _id: p._id })) ?? p;
     const withStory = await this.shareToStory(live);
     // Creator streak (docs/streaks.md).
-    void this.streaks.trackContent(live.tenantId, live.authorId, live._id);
+    void this.streaks.trackContent(live.tenantId, live.authorId, live._id).catch(() => undefined);
 
     void this.insights
       .upsertSubject({

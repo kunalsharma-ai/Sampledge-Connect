@@ -47,6 +47,7 @@ import { AppHeader, HeaderButton } from '../../ui/AppHeader';
 import { ConnectShortcuts } from '../../ui/ConnectShortcuts';
 import { originOf, useOtherAccount } from '../../state/useOtherAccount';
 import { openInAccount } from '../../lib/accountSwitch';
+import { useFriendFlames } from '../../lib/streaks';
 
 /** The shared filter rules read server-style dates; the phone keeps flags. */
 const asShared = (c: LocalConversation) => ({
@@ -137,6 +138,7 @@ interface ArchivedHit {
 }
 
 export default function Messages() {
+  const flames = useFriendFlames();
   const { theme } = useTheme();
   const c = theme.colors;
   const params = useLocalSearchParams<{ filter?: InboxFilter }>();
@@ -741,6 +743,7 @@ export default function Messages() {
           renderItem={({ item: r }) => (
             <ConversationRow
               c={r.c}
+              flame={r.c.kind === 'dm' ? flames.get(r.c.conversationId) : undefined}
               nameOf={nameFor(r)}
               selfId={meFor(r)}
               origin={
