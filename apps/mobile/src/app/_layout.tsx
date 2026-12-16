@@ -243,6 +243,7 @@ function RootStack() {
                 name="poll/new"
                 options={{ title: 'New poll', presentation: 'modal' }}
               />
+              <Stack.Screen name="games/new" options={{ title: 'Games', presentation: 'modal' }} />
               <Stack.Screen
                 name="greeting/new"
                 options={{ title: 'Greeting card', presentation: 'modal' }}

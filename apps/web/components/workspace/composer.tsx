@@ -24,6 +24,7 @@ import {
 } from '@sampledge/contracts';
 import { Avatar, Kbd, Tooltip, cn } from '@sampledge/ui';
 import { schedulePresets } from '@/lib/polls';
+import { GamesButton } from './games';
 import { GreetingButton } from './greetings';
 import { useAuth } from '@/lib/auth';
 import { rejectReason, uploadFile } from '@/lib/uploads';
@@ -75,6 +76,7 @@ export function Composer({
   conversationId,
   onSchedule,
   onCreatePoll,
+  onGames,
   onGreeting,
   prefill,
 }: {
@@ -94,6 +96,8 @@ export function Composer({
   onSchedule?: (text: string, mentions: string[], sendAt: Date) => Promise<void>;
   /** Offers the poll button. */
   onCreatePoll?: () => void;
+  /** Offers the Games button (docs/games.md). */
+  onGames?: () => void;
   /** Offers the greeting card button (works offline: cards queue like messages). */
   onGreeting?: () => void;
   /** Puts text in the box (e.g. an AI suggested reply). The person still presses send. */
@@ -600,6 +604,7 @@ export function Composer({
                 </span>
               </Tooltip>
             ) : null}
+            {onGames ? <GamesButton onClick={onGames} offline={!!offline} /> : null}
             {onGreeting ? <GreetingButton onClick={onGreeting} /> : null}
             {FORMAT_TOOLS.map((t) => (
               <Tooltip key={t.label} content={`${t.label} (${t.keys})`} side="top">

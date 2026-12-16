@@ -182,6 +182,14 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
   }),
   f({
+    key: 'messaging.games',
+    label: 'Games in chats',
+    category: 'messaging',
+    description: 'Play chess, quizzes and more with people in a chat',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
     key: 'messaging.scheduled',
     label: 'Scheduled messages',
     category: 'messaging',

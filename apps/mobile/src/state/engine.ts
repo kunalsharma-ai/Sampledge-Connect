@@ -5,6 +5,9 @@ import type {
   TeamStatusResponse,
   BookingProfile,
   UpdateBookingProfileRequest,
+  GameActionRequest,
+  GameKind,
+  GameStanding,
 } from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
@@ -3786,6 +3789,45 @@ export class ConnectEngine {
     const state = await this.api.getMessageEditing();
     await this.store.setSetting(EDITING_KEY, JSON.stringify(state));
     this.events.emit('messageEditing', state);
+  }
+
+  // ---------- games in chats (docs/games.md) ----------
+
+  /** Invite the chat (or chosen people) to a game. Needs a connection. */
+  async createGame(
+    conversationId: string,
+    kind: GameKind,
+    opts: { opponents?: string[]; rematchOf?: string | null } = {},
+  ): Promise<Message> {
+    const m = await this.serverAction(() =>
+      this.api.games<Message>(
+        'POST',
+        `/v1/conversations/${encodeURIComponent(conversationId)}/games`,
+        {
+          clientMessageId: uuidv7(),
+          kind,
+          ...opts,
+        },
+      ),
+    );
+    await this.store.applyServerMessages([m]);
+    return m;
+  }
+
+  /** Join, decline, start, cancel, move or resign. The board updates at once. */
+  async gameAction(messageId: string, body: GameActionRequest): Promise<Message> {
+    const m = await this.serverAction(() =>
+      this.api.games<Message>('POST', `/v1/messages/${encodeURIComponent(messageId)}/game`, body),
+    );
+    await this.store.applyServerMessages([m]);
+    return m;
+  }
+
+  /** The chat's games and leaderboard. */
+  listGames(conversationId: string): Promise<{ games: Message[]; standings: GameStanding[] }> {
+    return this.serverAction(() =>
+      this.api.games('GET', `/v1/conversations/${encodeURIComponent(conversationId)}/games`),
+    );
   }
 
   /** Greeting card rules as last seen (cached for offline use). */

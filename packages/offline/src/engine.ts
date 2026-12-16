@@ -830,6 +830,14 @@ export class SyncEngine {
     await this.db.outbox.delete(m.clientMessageId);
   }
 
+  /**
+   * Stores a message the server just returned from a direct request (for example a game move),
+   * so the screen updates before the realtime echo arrives. Same rules as a realtime update.
+   */
+  async applyServerMessage(m: Message): Promise<void> {
+    await this.applyRealtimeMessage(m, true);
+  }
+
   private async applyRealtimeMessage(m: Message, updated = false) {
     await this.db.transaction('rw', this.db.messages, this.db.outbox, () =>
       this.upsertServerMessage(m),

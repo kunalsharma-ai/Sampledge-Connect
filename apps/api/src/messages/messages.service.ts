@@ -57,12 +57,12 @@ export class MessagesService {
     private readonly greetings: GreetingsService,
   ) {}
 
-  private lockKey(tenantId: string, conversationId: string) {
+  lockKey(tenantId: string, conversationId: string) {
     return `lock:seq:${tenantId}:${conversationId}`;
   }
 
   /** Allocate the next changeSequence for a conversation. Must run inside the conversation lock. */
-  private async nextSequence(
+  async nextSequence(
     tenantId: string,
     conversationId: string,
     touchLastMessage: boolean,
@@ -310,6 +310,7 @@ export class MessagesService {
       throw new AppError('FORBIDDEN', 'You can only edit your own messages');
     if (m.poll)
       throw new AppError('CONFLICT', 'Polls can’t be edited. Close it and start a new one.');
+    if (m.game) throw new AppError('CONFLICT', 'Game invites can’t be edited.');
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
     await this.editing.assertCanEdit(ctx, m);
     await flushArchive(ctx.tenantId, m.conversationId);
@@ -991,6 +992,6 @@ export class MessagesService {
 }
 
 /** metadata.expiresAt for a message sent while disappearing messages are on. */
-function expiresMeta(seconds: number | null | undefined): { expiresAt?: string } {
+export function expiresMeta(seconds: number | null | undefined): { expiresAt?: string } {
   return seconds ? { expiresAt: new Date(Date.now() + seconds * 1000).toISOString() } : {};
 }

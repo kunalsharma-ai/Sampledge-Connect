@@ -5,6 +5,7 @@ import { Ban, Languages, MessagesSquare, Pin, RotateCcw, Trash2 } from 'lucide-r
 import {
   findLinks,
   forwardedOf,
+  gameOf,
   greetingOf,
   type Conversation,
   type ForwardedSnapshot,
@@ -40,6 +41,7 @@ import { MinutesCard } from './minutes';
 import { MeetingCard } from './meetings';
 import { CallRecordingCard } from './recordings';
 import { PollCard } from './polls';
+import { GameCard } from './games';
 import { ModuleActionCard, ModuleCard, WorkCard } from './work-cards';
 import type { MeetingSystemMetadata, Message } from '@sampledge/contracts';
 import { MessageLabels, ReminderCard } from './chat-spaces';
@@ -403,7 +405,17 @@ export function Timeline({
                             }
                           />
                         ) : null}
-                        {m.poll && !m.deletedAt && m.messageId ? (
+                        {gameOf(m) && !m.deletedAt && m.messageId ? (
+                          <div className={cn('flex', own ? 'justify-end' : 'justify-start')}>
+                            <GameCard
+                              message={m}
+                              game={gameOf(m)!}
+                              me={me}
+                              directory={directory}
+                              offline={offline}
+                            />
+                          </div>
+                        ) : m.poll && !m.deletedAt && m.messageId ? (
                           <PollCard
                             message={m}
                             poll={m.poll}
