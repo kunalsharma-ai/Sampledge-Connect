@@ -10,6 +10,46 @@ other people's data to outside apps, their terms forbid scraping, and storing st
 data without consent breaks privacy law (GDPR, India's DPDP Act). Everything below searches only
 SampConnect accounts, using only what each person chose to share.
 
+## Search bar
+
+Social → People opens with one big search bar at the top, like LinkedIn and Instagram, on web and
+phone. It finds anyone on SampConnect, in any organization, not only your own.
+
+- **One box for everything.** A name, an @Connect ID, or words from a designation, company,
+  industry, skill, school or city. Every word has to match somewhere, so "product globex" finds
+  a Product Manager at Globex and "priya pune" finds Priya in Pune. Each result says what it
+  matched (`matchedOn`: Connect ID, name, designation, company…).
+- **Suggestions as you type** (`GET /v1/network/discover/typeahead?q=&limit=`, at most 10, its
+  own rate limit `network_typeahead`, 180 a minute per person; the apps wait ~200 ms between
+  keystrokes). Picking a person opens their profile card (web) or profile (phone) with Connect,
+  Follow, Message, counts and lists.
+- **Enter or "See all results"** runs the full search below with filters, facets and paging
+  (`GET /v1/network/discover`, `network_search`, 60 a minute). Enter searches everyone; a
+  suggestion is only opened when picked or chosen with the arrow keys.
+- **Recent**: when the box is empty it shows your recent searches and the people you opened
+  (`GET|POST|DELETE /v1/network/recent-searches[/:id]`, at most 12, private, synced to your
+  devices with the `recentSearches` scope). People who are now blocked or suspended drop out.
+- **Your counts** under the bar (Connections, Followers, Following, Requests, Sent) open those
+  lists. Followers and Following are separate tabs.
+
+Privacy is the same as People search below: names and Connect IDs only match people who allow
+**Find me by name**, details only match people who allow **Find me in people search** (or your
+connections), per-field privacy hides a detail from matching, and blocks either way hide people
+completely. Members of an organization are found outside it only once they have a SampConnect
+Network identity (they linked one, or their organization lists members; see Listing work
+members).
+
+### Colleagues
+
+Members of your own organization are always found by name and details (they're in your directory
+already), even if they never opened the Social side. When a search's words match a colleague's
+name and they have no Network identity yet, the search makes a **colleagues-only** one
+(`colleaguesOnly`, at most 10 per search): it is hidden from everyone outside the organization (no
+name search, people search or suggestions) until the person opens SampConnect Network themselves,
+which gives it the usual privacy. Guests, deactivated members, members who turned off **Show me in
+SampConnect Network**, and organizations with SampConnect Network off are left out. Messages and
+calls with a colleague open in your work account.
+
 ## People search
 
 People → Find people. A name or Connect ID, plus any of these filters: country, state or region,

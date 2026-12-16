@@ -57,7 +57,8 @@ const sameLimit = (a: FeatureLimit, b: FeatureLimit) =>
 
 export function resolveFeature(f: CatalogueEntry, layers: RuleLayers): EffectiveRule {
   const planRule = layers.plan ? readRule(layers.plan[f.key]) : null;
-  let access: FeatureAccess = planRule?.access ?? 'on';
+  // Business features are off unless a plan or the console turns them on (docs/business.md).
+  let access: FeatureAccess = planRule?.access ?? f.defaultAccess ?? 'on';
   let limits: FeatureLimit[] = planRule ? planRule.limits.map((l) => ({ ...l })) : [];
   let allow: string[] | null = planRule?.allow ?? null;
   let reason: EffectiveRule['reason'] = access === 'on' ? null : 'plan';

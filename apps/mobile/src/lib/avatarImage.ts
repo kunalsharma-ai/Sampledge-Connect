@@ -20,3 +20,16 @@ export async function prepareAvatar(uri: string, width: number, height: number):
   }
   throw new Error('That picture is too detailed to use as a photo. Try another one.');
 }
+
+/** A square JPEG file (not a data URL) for raw uploads such as a CareerSpace/SocialSphere photo. */
+export async function prepareAvatarFile(
+  uri: string,
+  width: number,
+  height: number,
+): Promise<string> {
+  const ctx = ImageManipulator.manipulate(uri);
+  if (width && height && width !== height) ctx.crop(squareCrop(width, height));
+  ctx.resize({ width: 640, height: 640 });
+  const image = await ctx.renderAsync();
+  return (await image.saveAsync({ compress: 0.85, format: SaveFormat.JPEG })).uri;
+}

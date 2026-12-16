@@ -1,5 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { JITSI_PRESENCE_EVERY_SECONDS, guestIdentity, isGuestIdentity } from '@sampledge/contracts';
+import {
+  CALL_VIDEO_PRESETS,
+  callShareLabel,
+  JITSI_PRESENCE_EVERY_SECONDS,
+  guestIdentity,
+  isGuestIdentity,
+  resolutionLabel,
+} from '@sampledge/contracts';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -14,9 +21,17 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CallVideo } from '../../calls/CallVideo';
 import { AddPeoplePanel, BurstsRow, KeypadPanel, ReactionsPanel } from '../../calls/CallPanels';
+import {
+  CallNotesPanel,
+  RecordPanel,
+  RecordingConsentBar,
+  recordingChipLabel,
+  useCallRecord,
+} from '../../calls/CallRecording';
 import { CameraEffects } from '../../calls/CameraEffects';
 import { JitsiCallView } from '../../calls/JitsiCallView';
 import { useCallMedia, type CallTile } from '../../calls/useCallMedia';
+import { nextVideoQuality } from '../../calls/videoQuality';
 import { playOnce, startLoop, stopLoop } from '../../lib/ringtone';
 import { useCallSounds } from '../../state/useCallSounds';
 import { useLiveCaptions } from '../../calls/useLiveCaptions';
@@ -45,7 +60,7 @@ export default function CallScreen() {
   const [recBusy, setRecBusy] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [audioOpen, setAudioOpen] = useState(false);
-  const [sheet, setSheet] = useState<null | 'keypad' | 'add' | 'react'>(null);
+  const [sheet, setSheet] = useState<null | 'keypad' | 'add' | 'react' | 'record' | 'notes'>(null);
   const [notice, setNotice] = useState<'audio' | 'video' | null>(null);
   const { conversations } = useConversations();
   const lobbySeen = useRef(new Set<string>());
@@ -58,12 +73,21 @@ export default function CallScreen() {
   const isJitsi = call?.join.engine === 'jitsi';
   const media = useCallMedia(isJitsi ? null : (call?.join ?? null), call?.media ?? 'audio', {
     onTokenExpired: () => engine.calls.rejoin(),
+    call: call?.call ?? null,
+    // One-to-one: the other person hung up, so this side closes now (the server ends it too).
+    onPeerHungUp: () => {
+      leaving.current = true;
+      void engine.calls.leave();
+    },
   });
   const captions = useLiveCaptions(media.room, {
     enabled: !!config?.captionsEnabled,
     myName: nameOf(selfId, { asWritten: true }),
     transcribe: (clip) => engine.calls.transcribeCaption(clip),
   });
+
+  // Recordings, transcripts and notes (docs/call-records.md).
+  const recCtl = useCallRecord(call ? id : null);
 
   useEffect(() => {
     if (call) void store.getConversation(call.call.conversationId).then(setConv);
@@ -126,6 +150,8 @@ export default function CallScreen() {
         handUp: media.handUp,
         onHold: media.onHold,
         video: null,
+        weak: false,
+        videoHeight: null,
         ringing: false,
       });
     const ringing = (call?.call.participants ?? [])
@@ -139,6 +165,8 @@ export default function CallScreen() {
         handUp: false,
         onHold: false,
         video: null,
+        weak: false,
+        videoHeight: null,
         ringing: true,
       }));
     return [...inRoom, ...ringing];
@@ -205,6 +233,8 @@ export default function CallScreen() {
       : rec.status === 'stopping'
         ? 'Saving recording…'
         : `Recording · ${formatDuration((now - new Date(rec.startedAt).getTime()) / 1000)}`;
+  const recordChip = recordingChipLabel(recCtl.state?.record, now);
+  const recSession = recCtl.state?.record?.session ?? null;
   const toggleRecording = async () => {
     if (recBusy) return;
     setRecBusy(true);
@@ -281,12 +311,21 @@ export default function CallScreen() {
         </View>
         {lobbyView}
         <JitsiCallView url={call.join.url} onLeft={() => void leave()} />
+        {sheet === 'notes' ? (
+          <CallNotesPanel callId={call.call.callId} liveAt={null} onClose={() => setSheet(null)} />
+        ) : null}
         <View style={[styles.controls, { paddingBottom: insets.bottom + space.md }]}>
           <Control
             icon="chatbubble-ellipses"
             label={chatUnread ? `Chat · ${chatUnread}` : 'Chat'}
             active={chatUnread > 0}
             onPress={openChat}
+          />
+          <Control
+            icon="create-outline"
+            label="Notes"
+            active={sheet === 'notes'}
+            onPress={() => setSheet((cur) => (cur === 'notes' ? null : 'notes'))}
           />
           <Control icon="call" label="Leave" danger onPress={() => void leave()} />
           {canEnd ? (
@@ -398,7 +437,44 @@ export default function CallScreen() {
         >
           {voice ? 'Voice call · audio only' : `Video call · ${status}`}
         </Text>
-        {rec ? (
+        {!voice ? (
+          <Pressable
+            onPress={() => void media.setQuality(nextVideoQuality(media.quality))}
+            accessibilityRole="button"
+            accessibilityLabel={`Video quality: ${CALL_VIDEO_PRESETS[media.quality].label}. Tap to change.`}
+            accessibilityHint={CALL_VIDEO_PRESETS[nextVideoQuality(media.quality)].hint}
+            style={styles.qualityPill}
+            testID="call-quality-chip"
+          >
+            <Ionicons name="sparkles" size={12} color="#C4B5FD" />
+            <Text variant="meta" style={{ color: '#FFFFFF', fontWeight: '600' }}>
+              {CALL_VIDEO_PRESETS[media.quality].label}
+            </Text>
+            <Ionicons name="chevron-forward" size={12} color="rgba(255,255,255,0.6)" />
+          </Pressable>
+        ) : null}
+        {media.status === 'reconnecting' ? (
+          <View style={styles.reconnecting} accessibilityLiveRegion="polite">
+            <Ionicons name="wifi-outline" size={14} color="#FCD58A" />
+            <Text variant="meta" style={{ color: '#FCD58A' }}>
+              Connection lost. Reconnecting you… the call carries on for everyone else.
+            </Text>
+          </View>
+        ) : null}
+        {recordChip ? (
+          <View
+            style={[styles.recPill, { backgroundColor: alpha('#EF4444', 0.18) }]}
+            accessibilityRole="text"
+            accessibilityLabel={`${recordChip}. Everyone in the call can see this.`}
+            accessibilityLiveRegion="polite"
+            testID="call-rec-chip"
+          >
+            <View style={styles.recDot} />
+            <Text variant="meta" style={{ color: '#FECACA' }}>
+              {recordChip}
+            </Text>
+          </View>
+        ) : rec ? (
           <View
             style={[styles.recPill, { backgroundColor: alpha('#EF4444', 0.18) }]}
             accessibilityRole="text"
@@ -450,6 +526,30 @@ export default function CallScreen() {
           </Pressable>
         </View>
       ) : null}
+      {!voice && media.share ? (
+        <View style={styles.share} testID="call-share">
+          <CallVideo video={media.share.video} fit="contain" />
+          <View style={styles.shareLabel}>
+            <Ionicons
+              name={media.share.info.kind === 'video' ? 'film' : 'desktop-outline'}
+              size={14}
+              color="#FFFFFF"
+            />
+            <Text
+              variant="meta"
+              numberOfLines={1}
+              style={{ color: '#FFFFFF', flexShrink: 1 }}
+              testID="call-share-label"
+            >
+              {callShareLabel(
+                media.share.isLocal ? null : who(media.share.userId),
+                media.share.info,
+              )}
+              {media.share.info.sound ? ' · with sound' : ''}
+            </Text>
+          </View>
+        </View>
+      ) : null}
       {voice ? (
         voiceView
       ) : (
@@ -488,6 +588,18 @@ export default function CallScreen() {
                   {t.ringing ? ' · Ringing' : ''}
                 </Text>
               </View>
+              {t.weak && !t.ringing ? (
+                <View style={styles.weak} accessibilityLabel="Weak connection">
+                  <Ionicons name="cellular-outline" size={12} color="#1F2937" />
+                  <Text variant="meta" style={{ color: '#1F2937', fontWeight: '600' }}>
+                    {t.isLocal ? 'Your connection is weak' : 'Weak connection'}
+                  </Text>
+                </View>
+              ) : t.videoHeight && t.videoHeight >= 700 && !t.handUp ? (
+                <View style={styles.hdChip}>
+                  <Text style={styles.hdText}>{resolutionLabel(t.videoHeight)}</Text>
+                </View>
+              ) : null}
               {t.handUp ? (
                 <View style={[styles.hand, { backgroundColor: c.warning }]}>
                   <Text style={{ fontSize: 16 }}>✋</Text>
@@ -523,6 +635,17 @@ export default function CallScreen() {
       )}
       <BurstsRow bursts={media.bursts} nameOf={(id) => (id === selfId ? 'You' : who(id))} />
       {lobbyView}
+      <RecordingConsentBar ctl={recCtl} selfId={selfId} onLeave={() => void leave()} />
+      {sheet === 'record' ? (
+        <RecordPanel ctl={recCtl} voice={voice} selfId={selfId} onClose={() => setSheet(null)} />
+      ) : null}
+      {sheet === 'notes' ? (
+        <CallNotesPanel
+          callId={call.call.callId}
+          liveAt={recSession?.liveAt ?? null}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
       {sheet === 'keypad' ? <KeypadPanel onKey={media.sendDtmf} /> : null}
       {sheet === 'react' ? (
         <ReactionsPanel
@@ -637,6 +760,15 @@ export default function CallScreen() {
         {!voice && media.camOn ? (
           <Control icon="camera-reverse" label="Flip" onPress={() => void media.flipCamera()} />
         ) : null}
+        {!voice && media.canShareScreen ? (
+          <Control
+            icon={media.share?.isLocal ? 'stop-circle-outline' : 'phone-portrait-outline'}
+            label={media.share?.isLocal ? 'Stop share' : 'Share screen'}
+            active={!!media.share?.isLocal}
+            disabled={!!media.share && !media.share.isLocal}
+            onPress={() => void media.toggleScreenShare()}
+          />
+        ) : null}
         <Control
           icon={media.output ? outputIcon(media.output) : 'volume-high'}
           label={media.output ? outputLabel(media.output) : 'Speaker'}
@@ -686,15 +818,29 @@ export default function CallScreen() {
             onPress={() => captions.setOn(!captions.on)}
           />
         ) : null}
-        {config?.recordingEnabled ? (
+        {rec && !recSession ? (
+          // A recording started the old way (server button): stop it here.
           <Control
-            icon={rec ? 'stop' : 'radio-button-on'}
-            label={rec ? 'Stop rec' : 'Record'}
-            active={!!rec}
-            disabled={recBusy || rec?.status === 'stopping'}
+            icon="stop"
+            label="Stop rec"
+            active
+            disabled={recBusy || rec.status === 'stopping'}
             onPress={() => void toggleRecording()}
           />
-        ) : null}
+        ) : (
+          <Control
+            icon={recSession ? 'stop' : 'radio-button-on'}
+            label={recSession ? 'Recording' : 'Record'}
+            active={sheet === 'record' || !!recSession}
+            onPress={() => toggleSheet('record')}
+          />
+        )}
+        <Control
+          icon="create-outline"
+          label="Notes"
+          active={sheet === 'notes'}
+          onPress={() => toggleSheet('notes')}
+        />
         <Control
           icon={voice ? 'videocam' : 'call'}
           label={voice ? 'Video' : 'Voice only'}
@@ -808,6 +954,29 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tile: { borderRadius: radius.lg, overflow: 'hidden', borderWidth: 3 },
+  share: {
+    marginHorizontal: space.md,
+    marginBottom: space.sm,
+    aspectRatio: 16 / 9,
+    maxHeight: '45%',
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    backgroundColor: '#000000',
+  },
+  shareLabel: {
+    position: 'absolute',
+    left: 8,
+    top: 8,
+    right: 8,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   nameTag: {
     position: 'absolute',
@@ -865,6 +1034,52 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radius.pill,
+  },
+  weak: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(251,191,36,0.92)',
+  },
+  hdChip: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  hdText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  qualityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'center',
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(196,181,253,0.45)',
+    backgroundColor: 'rgba(139,92,246,0.18)',
+  },
+  reconnecting: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'center',
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(245,184,61,0.16)',
   },
   recDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#EF4444' },
   controls: {

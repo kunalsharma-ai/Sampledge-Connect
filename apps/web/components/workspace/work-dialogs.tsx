@@ -451,10 +451,15 @@ export function DecideDialog({
   onDecided,
 }: {
   approval: Approval | null;
-  decision: 'approve' | 'reject';
+  decision: 'approve' | 'reject' | 'request_changes';
   onOpenChange: (o: boolean) => void;
   onDecided?: (a: Approval) => void;
 }) {
+  const WORD = {
+    approve: 'Approve',
+    reject: 'Reject',
+    request_changes: 'Ask for changes',
+  } as const;
   const api = useWorkApi();
   const { state } = useEngine();
   const { toast } = useToast();
@@ -475,7 +480,7 @@ export function DecideDialog({
       if (state.connectivity !== 'online') {
         await api.queueDecision(approval, body);
         toast({
-          title: decision === 'approve' ? 'Approval saved' : 'Rejection saved',
+          title: `${WORD[decision]}: saved`,
           description: 'It’s sent as soon as you’re back online.',
           tone: 'success',
         });
@@ -483,7 +488,15 @@ export function DecideDialog({
         return;
       }
       const a = await api.decide(approval.approvalId, body);
-      toast({ title: decision === 'approve' ? 'Approved' : 'Rejected', tone: 'success' });
+      toast({
+        title:
+          decision === 'approve'
+            ? 'Approved'
+            : decision === 'reject'
+              ? 'Rejected'
+              : 'Sent back for changes',
+        tone: 'success',
+      });
       onDecided?.(a);
       onOpenChange(false);
     } catch (e) {
@@ -496,12 +509,22 @@ export function DecideDialog({
   return (
     <Dialog open={!!approval} onOpenChange={onOpenChange}>
       <DialogContent
-        title={decision === 'approve' ? 'Approve request' : 'Reject request'}
+        title={
+          decision === 'approve'
+            ? 'Approve request'
+            : decision === 'reject'
+              ? 'Reject request'
+              : 'Ask for changes'
+        }
         description={approval?.title}
       >
         <Field
           label={
-            decision === 'reject' ? 'Reason (shared with the requester)' : 'Comment (optional)'
+            decision === 'reject'
+              ? 'Reason (shared with the requester)'
+              : decision === 'request_changes'
+                ? 'What needs to change? (required)'
+                : 'Comment (optional)'
           }
           htmlFor="decide-comment"
         >
@@ -527,9 +550,9 @@ export function DecideDialog({
             variant={decision === 'reject' ? 'danger' : 'primary'}
             onClick={() => void submit()}
             loading={pending}
-            disabled={pending}
+            disabled={pending || (decision === 'request_changes' && !comment.trim())}
           >
-            {decision === 'approve' ? 'Approve' : 'Reject'}
+            {WORD[decision]}
           </Button>
         </div>
       </DialogContent>

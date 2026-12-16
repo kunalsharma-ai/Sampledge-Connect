@@ -43,6 +43,13 @@ export class ChatSpacesController {
     return this.conversations.setMyFavourites(ctx, body);
   }
 
+  /** Pin or unpin chats at the top of your list (private to you, up to 5). */
+  @Post('conversations/my-pins')
+  @HttpCode(200)
+  setMyPins(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.conversations.setMyPins(ctx, body);
+  }
+
   /**
    * Search inside your Archived Chats: their names and message text. Lives under
    * /v1/conversations so it works in SampConnect Network accounts too.

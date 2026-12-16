@@ -1,0 +1,105 @@
+'use client';
+import { BriefcaseBusiness, PartyPopper, Store } from 'lucide-react';
+import { Tooltip, cn } from '@sampledge/ui';
+import { useT } from '@sampledge/i18n/react';
+import type { MenuSide } from './modules';
+
+/**
+ * Work | Connect (internal id 'social'), in the spot where the old Work ⇄ Network switch was (under the side bar's
+ * header; at the top of the More sheet on a phone-size screen). It only changes which entries
+ * the menu shows: one inbox, one bell and calls keep running on both sides
+ * (docs/navigation.md → "Work and Social").
+ */
+export function SideSwitcher({
+  side,
+  onChange,
+  expanded,
+  workBadge = 0,
+  socialBadge = 0,
+  showBusiness = false,
+  className,
+}: {
+  side: MenuSide;
+  onChange: (side: MenuSide) => void;
+  expanded: boolean;
+  /** Unread chats and missed calls, shown on Work while Social is open. */
+  workBadge?: number;
+  /** New social things (requests...), shown on Social while Work is open. */
+  socialBadge?: number;
+  /**
+   * Business (docs/business.md): a third option only for people the workspace owner gave a
+   * Business seat. Everyone else sees Work | Social as before.
+   */
+  showBusiness?: boolean;
+  className?: string;
+}) {
+  const t = useT();
+  const items = [
+    { id: 'work' as const, label: t('Work'), icon: BriefcaseBusiness, badge: workBadge },
+    { id: 'social' as const, label: t('Connect'), icon: PartyPopper, badge: socialBadge },
+    ...(showBusiness
+      ? [{ id: 'business' as const, label: t('Business'), icon: Store, badge: 0 }]
+      : []),
+  ];
+  return (
+    <div
+      role="radiogroup"
+      aria-label={showBusiness ? t('Work, Connect or Business') : t('Work or Connect')}
+      data-testid="side-switcher"
+      className={cn(
+        'sc-side-switch relative flex gap-0.5 rounded-xl border border-border bg-surface p-1 shadow-sm',
+        className ?? 'mx-3 mb-1',
+        expanded ? '' : 'flex-col',
+      )}
+    >
+      {items.map((it) => {
+        const on = side === it.id;
+        // Three sides don't fit with labels in the side bar: only the open one shows its name.
+        const label = expanded && (items.length < 3 || on);
+        const waiting = on ? 0 : it.badge;
+        const btn = (
+          <button
+            key={it.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(it.id)}
+            aria-label={`${it.label}${waiting ? `, ${t('{count} new', { count: waiting })}` : ''}`}
+            data-testid={`side-${it.id}`}
+            data-side={it.id}
+            className={cn(
+              'relative flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-label font-semibold transition-[background-color,color,box-shadow] duration-[var(--sc-duration-fast)]',
+              items.length > 2 && expanded && on ? 'flex-[2.4]' : 'flex-1',
+              on
+                ? it.id === 'work'
+                  ? 'bg-accent text-accent-fg shadow-md'
+                  : it.id === 'business'
+                    ? 'sc-side-business-on text-white shadow-md'
+                    : 'sc-side-social-on text-white shadow-md'
+                : 'text-text-muted hover:bg-surface-raised hover:text-text',
+            )}
+          >
+            <it.icon className="size-4 shrink-0" aria-hidden />
+            {label ? <span className="truncate">{it.label}</span> : null}
+            {waiting ? (
+              <span
+                aria-hidden
+                data-testid={`side-${it.id}-badge`}
+                className="absolute -end-1 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold leading-none text-white"
+              >
+                {waiting > 99 ? '99+' : waiting}
+              </span>
+            ) : null}
+          </button>
+        );
+        return label ? (
+          btn
+        ) : (
+          <Tooltip key={it.id} content={it.label}>
+            {btn}
+          </Tooltip>
+        );
+      })}
+    </div>
+  );
+}

@@ -187,17 +187,34 @@ export function StartPost({
 
 export function FeedScreen({
   workSpace = false,
+  openTag,
+  onTagOpened,
   ...open
-}: { workSpace?: boolean } & OpenPostProps) {
+}: {
+  workSpace?: boolean;
+  /** Open on a hashtag (MySpace → Trending topics). */
+  openTag?: string | null;
+  onTagOpened?: () => void;
+} & OpenPostProps) {
   return (
     <PostsGate workSpace={workSpace} title="Feed">
-      <Feed {...open} />
+      <Feed {...open} openTag={openTag} onTagOpened={onTagOpened} />
     </PostsGate>
   );
 }
 
-function Feed(open: OpenPostProps) {
+function Feed({
+  openTag,
+  onTagOpened,
+  ...open
+}: OpenPostProps & { openTag?: string | null; onTagOpened?: () => void }) {
   const ui = usePostsUi(open);
+  const { setTag } = ui;
+  React.useEffect(() => {
+    if (!openTag) return;
+    setTag(openTag);
+    onTagOpened?.();
+  }, [openTag, onTagOpened, setTag]);
   const [tab, setTab] = React.useState<'following' | 'discover'>('following');
   const [format, setFormat] = React.useState<PostFormat | 'all'>('all');
   const [layout, setLayout] = React.useState<'list' | 'grid' | 'reels'>('list');

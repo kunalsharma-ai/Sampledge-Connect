@@ -5,6 +5,17 @@ import type {
   TeamStatusResponse,
   BookingProfile,
   UpdateBookingProfileRequest,
+  GameActionRequest,
+  GameKind,
+  GameStanding,
+  RoomView,
+  Stroke,
+  BusinessChangedEvent,
+  GroupInvitePreview,
+  GroupSettings,
+  MessageSeenBy,
+  SetGroupIconRequest,
+  Conversation,
 } from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
@@ -97,6 +108,15 @@ import {
   type UpdateBookingPageRequest,
   type UpdateProfileRequest,
   type MyRichProfile,
+  type UploadTicket,
+  type ProfileMode,
+  type SkillEndorsement,
+  type SocialSphere,
+  type SocialActivityKind,
+  type SocialActivityPage,
+  type UpdateSocialSphere,
+  type Highlight,
+  type HighlightInput,
   type ProfilePeopleKind,
   type ProfilePeopleList,
   type RichProfile,
@@ -143,10 +163,12 @@ import {
   DEFAULT_GREETING_POLICY,
   GreetingPolicySchema,
   type GreetingCard,
+  type AvatarStickerMessage,
   type GreetingPolicy,
   type ChatBackgroundAdjust,
   DEFAULT_CHAT_PREFS,
   MAX_ARCHIVE_BATCH,
+  MAX_PINNED_CHATS,
   normalizeLabels,
   type ChatPrefs,
   type MessageHit,
@@ -314,7 +336,7 @@ export class ConnectEngine {
     /** One of your scheduled messages changed here, on another device or by being sent. */
     scheduled: ScheduledMessage | null;
     /** A task or approval you are involved in was created or changed (here or live). */
-    work: { kind: 'task' | 'approval' } | null;
+    work: { kind: 'task' | 'approval' | 'board' | 'comment' } | null;
     /** The server refused a change made on this device (shown briefly; server state wins). */
     actionRefused: { kind: ActionKind; reason: string; label?: string };
     /**
@@ -328,6 +350,14 @@ export class ConnectEngine {
     platform: { area: PlatformChangedEvent['area'] | null; tenantId?: string };
     /** Your plan or usage changed (live), or null after a reconnect: re-read entitlements. */
     entitlements: { reason: string | null };
+    /** Games hub (docs/games-hub.md). `games` null = re-read after a reconnect. */
+    gameRoom: RoomView;
+    gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
+    games: { scope: 'me' | 'settings' | null };
+    streaks: { scope: 'me' | 'friends' | null };
+    /** Your avatar, looks or avatar privacy changed on some device. */
+    avatar: { scope: 'me' };
+    social: { scope: 'accounts' | 'posts' | null; postId?: string };
     compliance: { area: ComplianceChangedEvent['area'] | null };
     branding: BrandingView;
     /** An admin added or changed a member on this device (other devices see it on sync). */
@@ -344,6 +374,10 @@ export class ConnectEngine {
     profile: null;
     /** Scan Profile: your card, scanned cards or insights changed (null: re-read everything). */
     scanProfile: { area: 'card' | 'scanned' | 'insights' | null };
+    /** Storage use or share changed (docs/storage-quotas.md); null after a reconnect. */
+    storage: { usedBytes: number; limitBytes: number | null } | null;
+    /** Business access, profile or CRM changed (docs/business.md); null after a reconnect. */
+    business: { area: BusinessChangedEvent['area'] } | null;
     /** Your recent searches changed here or on another of your devices. */
     recentSearches: string[];
     /** Your working hours changed here or on another device. */
@@ -387,6 +421,11 @@ export class ConnectEngine {
      * your devices). `missedUnseen` is the badge.
      */
     callLog: { missedUnseen: number };
+    /**
+     * A call recording, its transcript or notes changed (docs/call-records.md); null after a
+     * reconnect (re-read everything open).
+     */
+    callRecord: { recordId: string; callId: string; noteId?: string; deleted?: boolean } | null;
     /**
      * The calendar changed (blocks, preferences, sync, or any meeting): here, on another device,
      * from SampForce or after a reconnect. Calendar screens re-read.
@@ -536,6 +575,7 @@ export class ConnectEngine {
               : this.store.work.upsert('approval', [w.approval])
           ).then(() => this.events.emit('work', { kind: w.kind }));
         }),
+        this.realtime.events.on('workHub', (w) => this.events.emit('work', { kind: w.kind })),
         this.realtime.events.on('bookmark', (b) => void this.receiveBookmark(b)),
         // Names and the people picker follow profile and membership changes made anywhere.
         this.realtime.events.on('directory', () => void this.sync.refreshDirectory()),
@@ -548,10 +588,13 @@ export class ConnectEngine {
         ),
         this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e.recent)),
         this.realtime.events.on('scanProfile', (e) => this.events.emit('scanProfile', e)),
-        this.realtime.events.on(
-          'state',
-          (st) => st === 'connected' && this.events.emit('scanProfile', { area: null }),
-        ),
+        this.realtime.events.on('storage', (e) => this.events.emit('storage', e)),
+        this.realtime.events.on('business', (e) => this.events.emit('business', { area: e.area })),
+        this.realtime.events.on('state', (st) => {
+          if (st !== 'connected') return;
+          this.events.emit('scanProfile', { area: null });
+          this.events.emit('business', null);
+        }),
         this.realtime.events.on(
           'chatTheme',
           () => void this.refreshChatTheme().catch(() => undefined),
@@ -587,6 +630,20 @@ export class ConnectEngine {
         ),
         this.realtime.events.on('platform', (e) => this.events.emit('platform', e)),
         this.realtime.events.on('entitlements', (e) => this.events.emit('entitlements', e)),
+        this.realtime.events.on('gameRoom', (r) => this.events.emit('gameRoom', r)),
+        this.realtime.events.on('gameDraw', (e) => this.events.emit('gameDraw', e)),
+        this.realtime.events.on('games', (e) => this.events.emit('games', e)),
+        this.realtime.events.on('streaks', (e) => this.events.emit('streaks', e)),
+        this.realtime.events.on('avatar', (e) => this.events.emit('avatar', e)),
+        this.realtime.events.on('social', (e) => this.events.emit('social', e)),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('social', { scope: null }),
+        ),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('games', { scope: null }),
+        ),
         this.realtime.events.on(
           'state',
           (s) => s === 'connected' && this.events.emit('entitlements', { reason: null }),
@@ -597,6 +654,11 @@ export class ConnectEngine {
           (s) => s === 'connected' && this.events.emit('compliance', { area: null }),
         ),
         this.realtime.events.on('support', (e) => void this.refreshSupport(e.queryId)),
+        this.realtime.events.on('callRecord', (e) => this.events.emit('callRecord', e)),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('callRecord', null),
+        ),
         this.realtime.events.on('callLog', (e) => {
           if (typeof e.missedUnseen === 'number') void this.setMissedCalls(e.missedUnseen);
           else void this.refreshMissedCalls();
@@ -748,6 +810,17 @@ export class ConnectEngine {
     if (changed > 0 || 'all' in target) void this.refreshNotifications();
   }
 
+  /**
+   * You dealt with these notifications (or cleared them): they leave Home here at once, and on
+   * your other devices once the queued mark reaches the server.
+   */
+  async markNotificationsDone(ids: string[]): Promise<void> {
+    const changed = await this.store.markNotificationsDoneLocally(ids, {
+      queue: this.session.state !== 'demo',
+    });
+    if (changed > 0) void this.refreshNotifications();
+  }
+
   /** Server push availability and whether this device session has a token (null without a server). */
   async pushStatus(): Promise<PushStatus | null> {
     if (this.session.state !== 'active' || !this._state.networkUp) return null;
@@ -848,7 +921,13 @@ export class ConnectEngine {
       const next = await this.store.nextNotificationRead();
       if (!next) return true;
       try {
-        const { unreadCount } = await this.api.markNotificationsRead(next.body);
+        const body = next.body;
+        const { unreadCount } =
+          'done' in body
+            ? this.api.markNotificationsDone
+              ? await this.api.markNotificationsDone({ notificationIds: body.notificationIds })
+              : { unreadCount: await this.store.notificationUnread() }
+            : await this.api.markNotificationsRead(body);
         await this.store.settleNotificationRead(next.id);
         if ((await this.store.pendingNotificationReads()) === 0)
           await this.store.setNotificationUnread(unreadCount);
@@ -1449,6 +1528,16 @@ export class ConnectEngine {
     this.events.emit('profile', null);
   }
 
+  /**
+   * Sets the profile photo now (online only), for Avatar Studio's "Use as profile picture",
+   * which must mark the photo as the avatar's right after the upload (docs/avatar-studio.md).
+   */
+  async setAvatarNow(image: string): Promise<void> {
+    const u = await this.serverAction(() => this.api.setAvatar(image));
+    await this.receiveSelf(u);
+    this.events.emit('profile', null);
+  }
+
   /** A new photo (already cropped and compressed to a data URL). Works offline. */
   async setAvatar(image: string): Promise<void> {
     await this.queue({ kind: 'avatar.set', image });
@@ -1579,6 +1668,132 @@ export class ConnectEngine {
   async removeBanner(): Promise<void> {
     await this.queue({ kind: 'banner.remove' });
     this.events.emit('profile', null);
+  }
+
+  // ---- CareerSpace + SocialSphere (docs/identity.md); these need a connection.
+
+  /** Endorse (or take back) one of someone's skills; answers their endorsement list. */
+  async endorseSkill(userId: string, skill: string, on: boolean): Promise<SkillEndorsement[]> {
+    return on
+      ? this.api.identity<SkillEndorsement[]>('PUT', `/v1/me/endorsements/${userId}`, { skill })
+      : this.api.identity<SkillEndorsement[]>(
+          'DELETE',
+          `/v1/me/endorsements/${userId}/${encodeURIComponent(skill)}`,
+        );
+  }
+
+  /** A photo just for CareerSpace or SocialSphere (local JPEG), or null for the main photo. */
+  async setModePhoto(mode: ProfileMode, uri: string | null): Promise<void> {
+    if (uri) await this.api.identityPutFile(`/v1/me/mode-photo/${mode}`, uri, 'image/jpeg');
+    else await this.api.identity('DELETE', `/v1/me/mode-photo/${mode}`);
+    await this.richProfile('me');
+    this.events.emit('profile', null);
+  }
+
+  /** A cover just for CareerSpace or SocialSphere (local JPEG + framing), or null for the main one. */
+  async setModeBanner(mode: ProfileMode, uri: string | null, f?: CoverFraming): Promise<void> {
+    if (uri) {
+      const fr = f ?? { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' as const };
+      await this.api.identityPutFile(
+        `/v1/me/mode-banner/${mode}?x=${fr.x}&y=${fr.y}&zoom=${fr.zoom}&fit=${fr.fit}`,
+        uri,
+        'image/jpeg',
+      );
+    } else await this.api.identity('DELETE', `/v1/me/mode-banner/${mode}`);
+    await this.richProfile('me');
+    this.events.emit('profile', null);
+  }
+
+  /** Uploads a portfolio file or company logo; answers its attachment id. */
+  async uploadProfileFile(f: {
+    uri: string;
+    name: string;
+    mimeType: string;
+    size: number;
+  }): Promise<string> {
+    const t = await this.api.identity<UploadTicket>('POST', '/v1/me/profile/uploads', {
+      fileName: f.name,
+      mimeType: f.mimeType,
+      sizeBytes: f.size,
+    });
+    await this.api.identityPutFile(t.uploadUrl, f.uri, f.mimeType);
+    await this.api.identity('POST', `/v1/uploads/${t.uploadId}/complete`);
+    return t.uploadId;
+  }
+
+  /** SocialSphere (docs/identity.md → SocialSphere); `preview` = you as a visitor sees you. */
+  async socialSphere(userId: string | 'me', preview = false): Promise<SocialSphere> {
+    return this.api.identity<SocialSphere>(
+      'GET',
+      `/v1/profiles/${userId}/social${preview ? '?preview=1' : ''}`,
+    );
+  }
+
+  async socialActivity(
+    userId: string | 'me',
+    q: { kind?: SocialActivityKind | null; before?: string | null; preview?: boolean },
+  ): Promise<SocialActivityPage> {
+    const sp = new URLSearchParams();
+    if (q.kind) sp.set('kind', q.kind);
+    if (q.before) sp.set('before', q.before);
+    if (q.preview) sp.set('preview', '1');
+    const qs = sp.toString();
+    return this.api.identity<SocialActivityPage>(
+      'GET',
+      `/v1/profiles/${userId}/social/activity${qs ? `?${qs}` : ''}`,
+    );
+  }
+
+  async updateSocialSphere(body: UpdateSocialSphere): Promise<SocialSphere> {
+    return this.api.identity<SocialSphere>('PATCH', '/v1/me/social', body);
+  }
+
+  async saveHighlight(id: string | null, body: HighlightInput): Promise<Highlight> {
+    return id
+      ? this.api.identity<Highlight>('PATCH', `/v1/me/social/highlights/${id}`, body)
+      : this.api.identity<Highlight>('POST', '/v1/me/social/highlights', body);
+  }
+
+  async deleteHighlight(id: string): Promise<void> {
+    await this.api.identity('DELETE', `/v1/me/social/highlights/${id}`);
+  }
+
+  async orderHighlights(ids: string[]): Promise<SocialSphere> {
+    return this.api.identity<SocialSphere>('PUT', '/v1/me/social/highlights/order', { ids });
+  }
+
+  /** A highlight photo or video, uploaded like a post file; answers its attachment id. */
+  async uploadHighlightFile(f: { uri: string; mimeType: string; size: number }): Promise<string> {
+    const t = await this.api.identity<UploadTicket>('POST', '/v1/network/posts/uploads', {
+      fileName: f.mimeType.startsWith('video/') ? 'video.mp4' : 'photo.jpg',
+      mimeType: f.mimeType,
+      sizeBytes: f.size,
+    });
+    await this.api.identityPutFile(t.uploadUrl, f.uri, f.mimeType);
+    await this.api.identity('POST', `/v1/network/posts/uploads/${t.uploadId}/complete`);
+    return t.uploadId;
+  }
+
+  /** AI polish for the CareerSpace About (null without an AI model). */
+  async polishProfileText(text: string): Promise<string | null> {
+    const r = await this.api.identity<{ text: string | null }>('POST', '/v1/ai/profile-writer', {
+      kind: 'career_about',
+      text,
+    });
+    return r.text;
+  }
+
+  /** Whether "Polish with AI" can work here (a workspace model you may use). */
+  async canPolishProfile(): Promise<boolean> {
+    try {
+      const s = await this.api.identity<{ enabled: boolean; engine: string }>(
+        'GET',
+        '/v1/ai/status',
+      );
+      return s.enabled && s.engine === 'model';
+    } catch {
+      return false;
+    }
   }
 
   /** Change your sign-in email. Needs a connection (and your password). */
@@ -2395,6 +2610,53 @@ export class ConnectEngine {
   }
 
   /**
+   * Tasks & Approvals hub reads (boards, comments, history, reports): from the server when
+   * online, cached on this phone for offline viewing. Throws when the server refuses.
+   */
+  async workLoad<T>(path: string): Promise<T | undefined> {
+    const key = `work.hub:${path}`;
+    if (this.online) {
+      try {
+        const value = await this.api.work<T>('GET', path);
+        await this.store.setSetting(key, JSON.stringify(value));
+        return value;
+      } catch (err) {
+        if (err instanceof TransportError) {
+          if (err.isAuth) void this.handleAuthError(err);
+          if (err.kind !== 'network' && !err.retryable) throw err;
+        }
+      }
+    }
+    const raw = await this.store.getSetting(key);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /**
+   * A hub change that needs a connection (comments, boards, hand on, remind, resubmit, files).
+   * A task or approval it returns replaces the copy on this phone, so every screen updates.
+   */
+  workServer<T>(
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    return this.serverAction(async () => {
+      const r = await this.api.work<T>(method, path, body);
+      const o = r as unknown as Record<string, unknown> | null;
+      if (o && typeof o === 'object') {
+        if (typeof o.taskId === 'string' && typeof o.title === 'string') {
+          await this.store.work.upsert('task', [o as unknown as Task]);
+          this.events.emit('work', { kind: 'task' });
+        } else if (typeof o.approvalId === 'string' && typeof o.title === 'string') {
+          await this.store.work.upsert('approval', [o as unknown as Approval]);
+          this.events.emit('work', { kind: 'approval' });
+        }
+      }
+      return r;
+    });
+  }
+
+  /**
    * Reads an inbox path from the server and caches it; offline it keeps the cached copy.
    * Throws when the server refuses (no access, gone), so the screen can say why.
    */
@@ -2581,6 +2843,77 @@ export class ConnectEngine {
     this.events.emit('calendar', { area: 'meetings' });
     void this.refreshMeetings().catch(() => undefined);
     return r;
+  }
+
+  // ------------------------------------------------------------ Super admins + integrations hub
+
+  /** Reads a workspace admin path (access, super admins, hub, groups, My integrations) and
+   * caches it; offline it shows the cached copy. */
+  async adminLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      const value = await this.api.workspaceAdmin<T>('GET', path);
+      await this.store.setSetting(`wsadmin:${path}`, JSON.stringify(value));
+      return value;
+    }
+    const raw = await this.store.getSetting(`wsadmin:${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** A super admin / integration access change. Needs a connection; every device follows live
+   * through `tenant:updated` (area `access` or `integrations`). */
+  async adminAct<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
+    if (!this.online) throw new Error('You’re offline. Admin changes need a connection.');
+    const r = await this.api.workspaceAdmin<T>(method, path, body);
+    this.events.emit('tenant', { area: 'access' });
+    return r;
+  }
+
+  // ------------------------------------------------------------ Storage (docs/storage-quotas.md)
+
+  /** Manage storage reads (cached for offline viewing) and admin storage. */
+  async storageLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      const value = await this.api.storage<T>('GET', path);
+      await this.store.setSetting(`storage:${path}`, JSON.stringify(value));
+      return value;
+    }
+    const raw = await this.store.getSetting(`storage:${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  async storageAct<T>(method: 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+    if (!this.online) throw new Error('You’re offline. Freeing up space needs a connection.');
+    const r = await this.api.storage<T>(method, path, body);
+    this.events.emit('storage', null);
+    return r;
+  }
+
+  // ------------------------------------------------------------ Business (docs/business.md)
+
+  /** Business reads (access, profile, CRM), cached so they show offline. */
+  async businessLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      const value = await this.api.business<T>('GET', path);
+      await this.store.setSetting(`business:${path}`, JSON.stringify(value));
+      return value;
+    }
+    const raw = await this.store.getSetting(`business:${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** A Business change. Needs a connection; every device follows through `business:changed`. */
+  async businessAct<T>(
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    if (!this.online) throw new Error('You’re offline. Business changes need a connection.');
+    return this.api.business<T>(method, path, body);
+  }
+
+  /** An export link made absolute for this server. */
+  absoluteUrl(path: string): string {
+    return this.api.absoluteUrl(path);
   }
 
   // ------------------------------------------------------------ Personal booking link
@@ -2808,6 +3141,16 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.network<T>('GET', `/v1/network/discover?${query}`));
   }
 
+  /** The People search bar's suggestions as you type (docs/discovery.md → Search bar). */
+  netTypeahead<T>(q: string): Promise<T> {
+    return this.serverAction(() =>
+      this.api.network<T>(
+        'GET',
+        `/v1/network/discover/typeahead?q=${encodeURIComponent(q.trim())}`,
+      ),
+    );
+  }
+
   /**
    * A network change whose answer the screen needs right away (an invite link to share, a new
    * personal link). Online only; everything else goes through netAct.
@@ -2837,7 +3180,16 @@ export class ConnectEngine {
     return this.setFlag(ids, 'favourite', favourite);
   }
 
-  private async setFlag(ids: readonly string[], flag: 'archive' | 'favourite', on: boolean) {
+  /** Pins chats to the top of your list, or unpins them (offline-safe, up to 5). */
+  setMyPinned(ids: readonly string[], pinned: boolean): Promise<void> {
+    return this.setFlag(ids, 'pin', pinned);
+  }
+
+  private async setFlag(
+    ids: readonly string[],
+    flag: 'archive' | 'favourite' | 'pin',
+    on: boolean,
+  ) {
     if (this.session.state === 'demo') return this.store.applyFlagLocally(ids, flag, on);
     await this.store.setFlagLocally(ids, flag, on);
     await this.flushFlags();
@@ -2854,7 +3206,10 @@ export class ConnectEngine {
 
   private async sendFlags(): Promise<void> {
     if (!this.online) return;
-    const groups = new Map<string, { flag: 'archive' | 'favourite'; on: boolean; ids: string[] }>();
+    const groups = new Map<
+      string,
+      { flag: 'archive' | 'favourite' | 'pin'; on: boolean; ids: string[] }
+    >();
     for (const p of await this.store.pendingFlags()) {
       const key = `${p.flag}:${p.on}`;
       const g = groups.get(key) ?? { flag: p.flag, on: p.on, ids: [] };
@@ -2862,8 +3217,9 @@ export class ConnectEngine {
       groups.set(key, g);
     }
     for (const g of groups.values()) {
-      for (let at = 0; at < g.ids.length; at += MAX_ARCHIVE_BATCH) {
-        const ids = g.ids.slice(at, at + MAX_ARCHIVE_BATCH);
+      const batch = g.flag === 'pin' ? MAX_PINNED_CHATS : MAX_ARCHIVE_BATCH;
+      for (let at = 0; at < g.ids.length; at += batch) {
+        const ids = g.ids.slice(at, at + batch);
         try {
           const res = await this.api.chatSpaces<{
             conversations: Parameters<LocalStore['upsertConversations']>[0];
@@ -2871,10 +3227,14 @@ export class ConnectEngine {
             'POST',
             g.flag === 'archive'
               ? '/v1/conversations/my-archive'
-              : '/v1/conversations/my-favourites',
+              : g.flag === 'pin'
+                ? '/v1/conversations/my-pins'
+                : '/v1/conversations/my-favourites',
             g.flag === 'archive'
               ? { conversationIds: ids, archived: g.on }
-              : { conversationIds: ids, favourite: g.on },
+              : g.flag === 'pin'
+                ? { conversationIds: ids, pinned: g.on }
+                : { conversationIds: ids, favourite: g.on },
           );
           await this.store.upsertConversations(res.conversations);
         } catch (err) {
@@ -3317,6 +3677,76 @@ export class ConnectEngine {
     });
   }
 
+  // ---------------------------------------------------------------- group chats (docs/groups.md)
+
+  private groupCall(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) {
+    return this.serverAction(async () => {
+      const c = await this.api.groups<Conversation>(method, path, body);
+      if (c && typeof c === 'object' && 'conversationId' in c)
+        await this.store.upsertConversations([c]);
+      return c;
+    });
+  }
+
+  /** A photo/picture (data URL) or an emoji on a colour as the group icon; null removes it. */
+  setGroupIcon(conversationId: string, icon: SetGroupIconRequest | null): Promise<Conversation> {
+    const path = `/v1/conversations/${encodeURIComponent(conversationId)}/icon`;
+    return icon ? this.groupCall('PUT', path, icon) : this.groupCall('DELETE', path);
+  }
+
+  /** Who may edit info, add people and send messages (group admins). */
+  setGroupSettings(conversationId: string, settings: Partial<GroupSettings>) {
+    return this.groupCall(
+      'PUT',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/group-settings`,
+      settings,
+    );
+  }
+
+  /** Make someone a group admin, or dismiss them. */
+  setGroupAdmin(conversationId: string, userId: string, admin: boolean) {
+    return this.groupCall(
+      'PUT',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/members/${encodeURIComponent(userId)}/role`,
+      { role: admin ? 'moderator' : 'member' },
+    );
+  }
+
+  /** Create (or with `reset`, replace) the invite link. */
+  createGroupInvite(conversationId: string, reset = false) {
+    return this.groupCall(
+      'POST',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/invite`,
+      {
+        reset,
+      },
+    );
+  }
+
+  revokeGroupInvite(conversationId: string) {
+    return this.groupCall(
+      'DELETE',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/invite`,
+    );
+  }
+
+  previewGroupInvite(code: string): Promise<GroupInvitePreview> {
+    return this.serverAction(() =>
+      this.api.groups<GroupInvitePreview>('GET', `/v1/group-invites/${encodeURIComponent(code)}`),
+    );
+  }
+
+  joinGroupInvite(code: string) {
+    return this.groupCall('POST', `/v1/group-invites/${encodeURIComponent(code)}/join`);
+  }
+
+  /** Message info: who has seen your message and when. */
+  messageSeenBy(messageId: string): Promise<MessageSeenBy> {
+    return this.serverAction(() =>
+      this.api.groups<MessageSeenBy>('GET', `/v1/messages/${encodeURIComponent(messageId)}/seen`),
+    );
+  }
+
   /** Announcement channel on or off (channel owners and moderators). */
   setPostingPolicy(conversationId: string, policy: PostingPolicy): Promise<void> {
     return this.serverAction(async () => {
@@ -3358,6 +3788,15 @@ export class ConnectEngine {
     body?: unknown,
   ): Promise<T> {
     return this.serverAction(() => this.api.complianceRequest<T>(method, path, body));
+  }
+
+  /** Call recordings, transcripts and notes: need the server (files stream from it). */
+  callRecords<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    return this.serverAction(() => this.api.callRecordsRequest<T>(method, path, body));
   }
 
   networkSuspensions(): Promise<NetworkSuspensions> {
@@ -3788,6 +4227,96 @@ export class ConnectEngine {
     this.events.emit('messageEditing', state);
   }
 
+  // ---------- games in chats (docs/games.md) ----------
+
+  /** Invite the chat (or chosen people) to a game. Needs a connection. */
+  async createGame(
+    conversationId: string,
+    kind: GameKind,
+    opts: { opponents?: string[]; rematchOf?: string | null } = {},
+  ): Promise<Message> {
+    const m = await this.serverAction(() =>
+      this.api.games<Message>(
+        'POST',
+        `/v1/conversations/${encodeURIComponent(conversationId)}/games`,
+        {
+          clientMessageId: uuidv7(),
+          kind,
+          ...opts,
+        },
+      ),
+    );
+    await this.store.applyServerMessages([m]);
+    return m;
+  }
+
+  /** Join, decline, start, cancel, move or resign. The board updates at once. */
+  async gameAction(messageId: string, body: GameActionRequest): Promise<Message> {
+    const m = await this.serverAction(() =>
+      this.api.games<Message>('POST', `/v1/messages/${encodeURIComponent(messageId)}/game`, body),
+    );
+    await this.store.applyServerMessages([m]);
+    return m;
+  }
+
+  /** Games hub REST call (docs/games-hub.md); online only, like chat games. */
+  gamesHub<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.games<T>(method, path, body));
+  }
+
+  /** Avatar Studio REST call (docs/avatar-studio.md); online only. */
+  avatarStudio<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    const api = this.api;
+    if (!api.avatarStudio) return Promise.reject(new Error('Avatar Studio is not available'));
+    return this.serverAction(() => api.avatarStudio!<T>(method, path, body));
+  }
+
+  /** Streaks, XP and rewards REST call (docs/streaks.md); online only. */
+  streaks<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    const api = this.api;
+    if (!api.streaks) return Promise.reject(new Error('Streaks are not available'));
+    return this.serverAction(() => api.streaks!<T>(method, path, body));
+  }
+
+  /** Social publishing REST call (docs/social-publishing.md); online only. */
+  social<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    const api = this.api;
+    if (!api.social) return Promise.reject(new Error('Publishing is not available'));
+    return this.serverAction(() => api.social!<T>(method, path, body));
+  }
+
+  /** Upload a photo or video for social publishing (streamed from the file, never read whole). */
+  uploadSocialMedia(
+    meta: {
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      width?: number | null;
+      height?: number | null;
+      durationMs?: number | null;
+    },
+    localUri: string,
+  ): Promise<string> {
+    const api = this.api;
+    if (!api.uploadSocialMedia) return Promise.reject(new Error('Publishing is not available'));
+    return this.serverAction(() => api.uploadSocialMedia!(meta, localUri));
+  }
+
+  /** The chat's games and leaderboard. */
+  listGames(conversationId: string): Promise<{ games: Message[]; standings: GameStanding[] }> {
+    return this.serverAction(() =>
+      this.api.games('GET', `/v1/conversations/${encodeURIComponent(conversationId)}/games`),
+    );
+  }
+
   /** Greeting card rules as last seen (cached for offline use). */
   async getGreetingPolicy(): Promise<GreetingPolicy> {
     const raw = await this.store.getSetting(GREETING_KEY);
@@ -4187,9 +4716,34 @@ export class ConnectEngine {
     this.events.emit('notificationPrefs', await this.getNotificationPrefs());
   }
 
-  /** "Send a test notification" to this phone (needs a connection). */
-  testNotification(category: string) {
-    return this.api.testNotification(category);
+  /** "Send a test notification" to this phone (needs a connection), now or after a delay. */
+  testNotification(category: string, delaySeconds = 0) {
+    return this.api.testNotification(category, false, delaySeconds);
+  }
+
+  /** Server side of Settings → Notifications health (needs a connection). */
+  notificationHealth() {
+    return this.api.notificationHealth();
+  }
+
+  /** Notification studio: upload a tone of your own (needs a connection). */
+  async uploadNotificationTone(localUri: string, mimeType: string, name: string, fallback: string) {
+    const r = await this.serverAction(() =>
+      this.api.uploadNotificationTone(localUri, mimeType, name, fallback),
+    );
+    await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(r.prefs));
+    this.events.emit('notificationPrefs', await this.getNotificationPrefs());
+  }
+
+  async deleteNotificationTone(id: string) {
+    const r = await this.serverAction(() => this.api.deleteNotificationTone(id));
+    await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(r.prefs));
+    this.events.emit('notificationPrefs', await this.getNotificationPrefs());
+  }
+
+  /** Full address of a path on the server (an uploaded tone). */
+  serverUrl(path: string): string {
+    return this.api.mediaUrl(path);
   }
 
   private async refreshNotificationPrefs(): Promise<void> {
@@ -4339,6 +4893,8 @@ export class ConnectEngine {
       files?: readonly PendingFileInput[];
       /** Send as a greeting card. Queued like any message, so it works offline. */
       greeting?: GreetingCard;
+      /** Send as an avatar sticker (docs/avatar-studio.md); queued like any message. */
+      avatarSticker?: AvatarStickerMessage;
     } = {},
   ): Promise<void> {
     await this.store.enqueueSend({ conversationId, text, ...opts });

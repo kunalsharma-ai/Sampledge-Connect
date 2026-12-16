@@ -95,6 +95,9 @@ export class TenantCollection<T extends Owned> {
   deleteMany(filter: Filter<T>) {
     return this.col.deleteMany(this.scope(filter));
   }
+  distinct(key: string, filter: Filter<T> = {}) {
+    return this.col.distinct(key, this.scope(filter));
+  }
   aggregate<R extends Document>(pipeline: Document[], options?: AggregateOptions) {
     return this.col.aggregate<R>([{ $match: { tenantId: this.tenantId } }, ...pipeline], options);
   }
@@ -139,6 +142,46 @@ export class TenantDb {
   /** Help center queries across organizations: only the super admin console's support queue. */
   get supportQueriesAllTenants(): Collection<TenantCollections['support_queries']> {
     return this.db.collection<TenantCollections['support_queries']>('support_queries');
+  }
+
+  /** Streak reminder sweeps (docs/streaks.md): profiles and friend streaks due, any tenant. */
+  get streaksDue() {
+    return {
+      reward_profiles: this.db.collection<TenantCollections['reward_profiles']>('reward_profiles'),
+      friend_streaks: this.db.collection<TenantCollections['friend_streaks']>('friend_streaks'),
+    };
+  }
+
+  /** Social publishing queue: deliveries due across tenants; claim one, then use `for(tenantId)`. */
+  get socialDeliveriesDue(): Collection<TenantCollections['social_deliveries']> {
+    return this.db.collection<TenantCollections['social_deliveries']>('social_deliveries');
+  }
+
+  /** Mastodon: SampConnect's app registration on each server (shared by every workspace). */
+  get socialInstanceApps(): Collection<{
+    _id: string;
+    clientId: string;
+    clientSecret: string;
+    redirectUri: string;
+    createdAt: Date;
+  }> {
+    return this.db.collection('social_instance_apps');
+  }
+
+  /** Call Recordings & Transcripts sweeps: sessions, transcript jobs and note reminders due. */
+  get unscopedCallRecords(): Collection<TenantCollections['call_records']> {
+    return this.db.collection<TenantCollections['call_records']>('call_records');
+  }
+  get unscopedCallTranscripts(): Collection<TenantCollections['call_transcripts']> {
+    return this.db.collection<TenantCollections['call_transcripts']>('call_transcripts');
+  }
+  get unscopedCallNotes(): Collection<TenantCollections['call_notes']> {
+    return this.db.collection<TenantCollections['call_notes']>('call_notes');
+  }
+
+  /** Games hub sweep: rooms whose timer ran out, across tenants; then use `for(tenantId)`. */
+  get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
+    return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
   }
 
   /** Scan Profile: find a card by its public code (any tenant), then use `for(tenantId)`. */
@@ -224,6 +267,7 @@ export class TenantDb {
       scan_saved: c('scan_saved'),
       call_log_state: c('call_log_state'),
       message_receipts: c('message_receipts'),
+      receipt_marks: c('receipt_marks'),
       devices: c('devices'),
       sync_checkpoints: c('sync_checkpoints'),
       audit_logs: c('audit_logs'),
@@ -238,6 +282,11 @@ export class TenantDb {
       calendar_feeds: c('calendar_feeds'),
       calendar_blocks: c('calendar_blocks'),
       calendar_keys: c('calendar_keys'),
+      storage_policies: c('storage_policies'),
+      storage_allocations: c('storage_allocations'),
+      storage_usage: c('storage_usage'),
+      member_groups: c('member_groups'),
+      integration_access: c('integration_access'),
       calendar_webhooks: c('calendar_webhooks'),
       calendar_sync_log: c('calendar_sync_log'),
       user_settings: c('user_settings'),
@@ -255,9 +304,13 @@ export class TenantDb {
       support_queries: c('support_queries'),
       search_history: c('search_history'),
       user_avatars: c('user_avatars'),
+      profile_endorsements: c('profile_endorsements'),
+      social_spheres: c('social_spheres'),
+      social_highlights: c('social_highlights'),
       call_background_prefs: c('call_background_prefs'),
       call_background_images: c('call_background_images'),
       chat_theme_images: c('chat_theme_images'),
+      notification_tones: c('notification_tones'),
       scheduled_messages: c('scheduled_messages'),
       reminders: c('reminders'),
       ai_embeddings: c('ai_embeddings'),
@@ -267,6 +320,10 @@ export class TenantDb {
       ai_transcripts: c('ai_transcripts'),
       meeting_minutes: c('meeting_minutes'),
       call_captions: c('call_captions'),
+      call_records: c('call_records'),
+      call_record_uploads: c('call_record_uploads'),
+      call_transcripts: c('call_transcripts'),
+      call_notes: c('call_notes'),
       ai_suggestion_dismissals: c('ai_suggestion_dismissals'),
       billing_subscriptions: c('billing_subscriptions'),
       billing_invoices: c('billing_invoices'),
@@ -280,6 +337,7 @@ export class TenantDb {
       network_invites: c('network_invites'),
       network_prospects: c('network_prospects'),
       network_suggestion_dismissals: c('network_suggestion_dismissals'),
+      network_recent_searches: c('network_recent_searches'),
       network_statuses: c('network_statuses'),
       network_status_views: c('network_status_views'),
       network_status_comments: c('network_status_comments'),
@@ -307,6 +365,27 @@ export class TenantDb {
       entitlement_overrides: c('entitlement_overrides'),
       usage_counters: c('usage_counters'),
       personal_plans: c('personal_plans'),
+      game_rooms: c('game_rooms'),
+      game_solo: c('game_solo'),
+      game_scores: c('game_scores'),
+      game_achievements: c('game_achievements'),
+      game_prefs: c('game_prefs'),
+      game_reports: c('game_reports'),
+      social_accounts: c('social_accounts'),
+      social_posts: c('social_posts'),
+      social_deliveries: c('social_deliveries'),
+      streaks: c('streaks'),
+      streak_marks: c('streak_marks'),
+      reward_profiles: c('reward_profiles'),
+      activity_days: c('activity_days'),
+      friend_streaks: c('friend_streaks'),
+      business_access: c('business_access'),
+      business_profiles: c('business_profiles'),
+      crm_contacts: c('crm_contacts'),
+      crm_stages: c('crm_stages'),
+      crm_deals: c('crm_deals'),
+      crm_activities: c('crm_activities'),
+      avatar_studios: c('avatar_studios'),
     };
   }
 }

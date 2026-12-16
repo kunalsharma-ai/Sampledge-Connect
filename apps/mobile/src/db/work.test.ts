@@ -1,3 +1,4 @@
+import { APPROVAL_HUB_DEFAULTS } from '@sampledge/contracts';
 import { describe, expect, it } from 'vitest';
 import { openNodeDriver } from '../test/nodeDriver';
 import { migrate } from './migrations';
@@ -61,6 +62,7 @@ describe('action queue', () => {
         dueAt: null,
         createdAt: '2026-11-22T10:00:00.000Z',
         decidedAt: null,
+        ...APPROVAL_HUB_DEFAULTS,
       },
     ]);
     await work.enqueue({

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { AttachmentSchema, MAX_ATTACHMENTS_PER_MESSAGE } from './attachments.js';
 import { GreetingCardSchema } from './greetings.js';
+import { AvatarStickerMessageSchema } from './avatar.js';
 
 /**
  * Outgoing message lifecycle as shown to the sender.
@@ -220,6 +221,11 @@ export const SendMessageRequestSchema = z
      * greeting cards off or hid that category.
      */
     greeting: GreetingCardSchema.optional(),
+    /**
+     * Send as an avatar sticker (docs/avatar-studio.md). `content.text` is the caption with
+     * its emoji; the server stores this as `metadata.avatarSticker`.
+     */
+    avatarSticker: AvatarStickerMessageSchema.optional(),
   })
   .refine(
     (r) => r.content.text.trim().length > 0 || (r.attachmentIds?.length ?? 0) > 0 || !!r.forwardOf,

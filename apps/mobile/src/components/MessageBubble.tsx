@@ -2,13 +2,17 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   findLinks,
   forwardedOf,
+  gameOf,
   greetingOf,
+  avatarStickerOf,
+  avatarSticker,
   parseFormatting,
   reminderCardOf,
   type Appearance,
 } from '@sampledge/contracts';
 import { MessageLabels, ReminderCardView } from './ChatSpaces';
 import { GreetingCard } from './GreetingCard';
+import { AvatarArt } from '../lib/avatar';
 import { memo } from 'react';
 import { router } from 'expo-router';
 import { Pressable, Text as RNText, StyleSheet, View, type ViewStyle } from 'react-native';
@@ -28,6 +32,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { useChatHalo } from './ChatBackdrop';
 import { AttachmentList } from './Attachments';
 import { PollCard } from './PollCard';
+import { GameCard } from './games/GameCard';
 import { STATUS_LABEL, StatusIcon } from './StatusIcon';
 import { Text } from './Text';
 import { PersonAvatar } from './Avatar';
@@ -103,6 +108,9 @@ function MessageBubbleImpl({
   const segments = deleted ? [] : segmentMentions(m.text, mentioned);
   const fwd = forwardedOf(m);
   const greeting = deleted ? null : greetingOf(m);
+  const sticker = deleted ? null : avatarStickerOf(m);
+  const stickerInfo = sticker ? avatarSticker(sticker.sticker) : null;
+  const game = deleted ? null : gameOf(m);
 
   return (
     <Animated.View
@@ -146,7 +154,9 @@ function MessageBubbleImpl({
           mentionsMe && { borderWidth: 1 },
           m.status === 'failed' && { borderColor: c.danger, borderWidth: 1 },
           // A greeting card is its own bubble.
-          greeting && styles.cardBubble,
+          (greeting || game) && styles.cardBubble,
+          sticker && stickerInfo && styles.stickerBubble,
+          game && { maxWidth: '100%' },
         ]}
       >
         {reply && !deleted ? (
@@ -219,8 +229,23 @@ function MessageBubbleImpl({
           </Pressable>
         ) : null}
         {!deleted ? <AttachmentList items={m.attachments} own={own} /> : null}
-        {m.poll && !deleted ? (
+        {game ? (
+          <GameCard
+            messageId={m.messageId}
+            conversationId={m.conversationId}
+            game={game}
+            nameOf={nameOf}
+          />
+        ) : m.poll && !deleted ? (
           <PollCard messageId={m.messageId} poll={m.poll} own={own} nameOf={nameOf} />
+        ) : sticker && stickerInfo ? (
+          <AvatarArt
+            spec={sticker.look}
+            sticker={stickerInfo}
+            size={150}
+            idPrefix={`m${m.clientId}`}
+            label={`Avatar sticker: ${stickerInfo.caption}`}
+          />
         ) : greeting ? (
           <GreetingCard card={greeting} text={m.text} from={own ? null : senderName} width={272} />
         ) : deleted || m.text ? (
@@ -391,7 +416,9 @@ function SystemEvent({ message: m, animate }: { message: LocalMessage; animate: 
           ? 'timer-outline'
           : m.metadata?.sharedTheme
             ? 'color-palette-outline'
-            : 'information-circle-outline';
+            : m.metadata?.group
+              ? 'people-outline'
+              : 'information-circle-outline';
   const label = systemText(m.text, m.metadata);
   const minutesCallId =
     mins && !mins.deleted ? mins.callId : call?.status === 'ended' ? call.callId : undefined;
@@ -546,6 +573,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingVertical: 0,
     borderWidth: 0,
+  },
+  stickerBubble: {
+    backgroundColor: 'transparent',
+    padding: 0,
+    borderWidth: 0,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   bubbleOther: { borderBottomLeftRadius: 6 },
   quote: {

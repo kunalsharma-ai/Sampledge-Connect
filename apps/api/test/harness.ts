@@ -1,6 +1,9 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
+import { rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { io, type Socket } from 'socket.io-client';
 import {
   DEFAULT_TENANT_POLICY,
@@ -35,6 +38,8 @@ export async function startHarness(
     MONGO_DB: dbName,
     RATE_LIMIT_DISABLED: 'true',
     LOG_LEVEL: 'error',
+    // A throwaway folder store per run (docs/storage-quotas.md).
+    FILES_DIR: join(tmpdir(), `sc-files-${dbName}`),
     ...overrides,
   });
   const app = await createApp(cfg);
@@ -50,6 +55,7 @@ export async function startHarness(
     async close(drop = true) {
       await app.close();
       if (!drop) return;
+      if (cfg.FILES_DIR) await rm(cfg.FILES_DIR, { recursive: true, force: true });
       const c = await MongoClient.connect(cfg.MONGO_URL);
       await c.db(dbName).dropDatabase();
       // The compliance key store (docs/compliance.md) lives in its own database.
@@ -254,4 +260,43 @@ export async function enableTwoStepFor(h: Harness, tenantId: string, userId: str
       },
     );
   h.app.get(PlatformAdmins).forget(tenantId, userId);
+}
+
+/**
+ * Turns SampConnect Business on for a workspace (docs/business.md), as the console's Business
+ * card does, and gives `userIds` a seat with every built module. Tests of the customer
+ * conversation engine (Business Inbox) call this first.
+ */
+export async function enableBusiness(h: Harness, tenantId: string, userIds: string[] = []) {
+  const { TenantDb } = await import('../src/database/tenant-db.js');
+  const { EntitlementsService } = await import('../src/entitlements/entitlements.service.js');
+  const { BUSINESS_HUB_FEATURE, BUSINESS_MODULES, BUILT_BUSINESS_MODULES } =
+    await import('@sampledge/contracts');
+  const t = h.app.get(TenantDb).for(tenantId);
+  const on = { access: 'on', limits: [], allow: null };
+  const rules: Record<string, unknown> = { [BUSINESS_HUB_FEATURE]: on };
+  for (const m of BUSINESS_MODULES) if (m.built) rules[m.feature] = on;
+  await t.entitlement_overrides.updateOne(
+    { subject: 'workspace', subjectId: null, by: 'platform' },
+    {
+      $set: {
+        rules: rules as never,
+        note: 'tests',
+        updatedAt: new Date(),
+        updatedBy: null,
+        updatedByName: 'SampConnect',
+      },
+    },
+    { upsert: true },
+  );
+  for (const userId of userIds)
+    await t.business_access.updateOne(
+      { userId },
+      {
+        $set: { modules: [...BUILT_BUSINESS_MODULES], updatedAt: new Date() },
+        $setOnInsert: { grantedBy: userId, grantedAt: new Date() },
+      },
+      { upsert: true },
+    );
+  await h.app.get(EntitlementsService).bump('override', tenantId);
 }

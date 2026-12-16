@@ -3,6 +3,8 @@ import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Bell,
+  BellOff,
+  BellRing,
   Check,
   CheckCheck,
   ChevronRight,
@@ -10,16 +12,23 @@ import {
   Moon,
   Palette as PaletteIcon,
   Search,
+  Settings2,
   Sun,
 } from 'lucide-react';
-import type { Conversation, Notification } from '@sampledge/contracts';
+import {
+  MUTE_OPTIONS,
+  activeMute,
+  muteUntilFor,
+  type Conversation,
+  type Notification,
+} from '@sampledge/contracts';
 import { PALETTES, PALETTE_IDS, THEMES, getTheme, paletteTheme } from '@sampledge/design-tokens';
 import { Avatar, Tooltip, cn, useTheme, type AppearanceChoice } from '@sampledge/ui';
 import { useT } from '@sampledge/i18n/react';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { NotificationsApi } from '@/lib/notifications';
-import { spaceLabel, useOtherSpace } from '@/lib/other-space';
-import { useAuth } from '@/lib/auth';
+import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
+import { useAccountView, useAuth } from '@/lib/auth';
 import { useAppearance } from '@/lib/appearance';
 import { useLanguageSync } from '@/lib/language-sync';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
@@ -32,6 +41,9 @@ import { SectionIcon, SectionTitle } from '../section/section-identity';
 import { SectionAmbientArt } from '../section/section-ambient';
 import { sectionKeyFor } from '@sampledge/design-tokens';
 import type { LucideIcon } from 'lucide-react';
+import { useWebPush } from '@/lib/web-push';
+import { useNotificationPrefs } from '@/lib/notification-prefs';
+import { Switch } from '../network/profile';
 
 /** A small anchored panel: closes on outside click and Escape, and returns focus. */
 function Popover({
@@ -305,6 +317,174 @@ function ThemeSwitcher() {
   );
 }
 
+/** "Until 18:30", "Until Thu 08:00" or "Until you turn it back on". */
+function mutedLabel(t: ReturnType<typeof useT>, until: Date, forever: boolean): string {
+  if (forever) return t('Muted until you turn it back on');
+  const sameDay = until.toDateString() === new Date().toDateString();
+  const time = until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return sameDay
+    ? t('Muted until {time}', { time })
+    : t('Muted until {time}', {
+        time: `${until.toLocaleDateString([], { weekday: 'short' })} ${time}`,
+      });
+}
+
+/**
+ * One-tap mute in the header (docs/notifications.md → Mute from the header): silences
+ * pop-ups, sounds and pushes on every device for a while, using the same `mutedUntil` and
+ * "Mute calls too" as the Notification studio. Priority people still get through.
+ */
+function MuteButton({ onOpenSettings }: { onOpenSettings?: () => void }) {
+  const t = useT();
+  const { prefs, save } = useNotificationPrefs();
+  const [open, setOpen] = React.useState(false);
+  const [custom, setCustom] = React.useState('');
+  const anchor = React.useRef<HTMLButtonElement>(null);
+  // Re-check every 30 s so the icon flips back by itself when a mute runs out.
+  const [, tick] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    const id = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const mute = activeMute(prefs);
+  const close = React.useCallback(() => setOpen(false), []);
+  const label = mute ? mutedLabel(t, mute.until, mute.forever) : t('Mute notifications');
+  const muteTo = (iso: string) => {
+    save({ mutedUntil: iso });
+    setOpen(false);
+  };
+  const minCustom = (() => {
+    const d = new Date(Date.now() + 60_000);
+    d.setSeconds(0, 0);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  })();
+  return (
+    <div className="relative">
+      <Tooltip content={label} side="bottom">
+        <button
+          ref={anchor}
+          type="button"
+          data-testid="header-mute"
+          data-muted={mute ? 'true' : 'false'}
+          aria-label={label}
+          aria-expanded={open}
+          aria-pressed={!!mute}
+          onClick={() => setOpen((o) => !o)}
+          className={cn(
+            'relative flex size-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            mute
+              ? 'bg-warning/15 text-warning hover:bg-warning/25'
+              : 'text-text-muted hover:bg-surface-raised hover:text-text',
+            open && !mute && 'bg-surface-raised text-text',
+          )}
+        >
+          {mute ? <BellOff className="size-[18px]" /> : <BellRing className="size-[18px]" />}
+        </button>
+      </Tooltip>
+      <Popover
+        open={open}
+        onClose={close}
+        anchor={anchor}
+        label={t('Mute notifications')}
+        className="w-[min(300px,calc(100vw-24px))] p-2"
+      >
+        <div className="px-2 pb-2 pt-1">
+          <p className="font-display text-h4 text-text">
+            {mute ? t('Notifications muted') : t('Mute notifications')}
+          </p>
+          <p className="mt-0.5 text-meta text-text-subtle">
+            {mute
+              ? mutedLabel(t, mute.until, mute.forever)
+              : t(
+                  'No pop-ups, sounds or pushes on any of your devices. Priority people still get through.',
+                )}
+          </p>
+        </div>
+        {mute ? (
+          <button
+            type="button"
+            data-testid="header-unmute"
+            onClick={() => {
+              save({ mutedUntil: null });
+              setOpen(false);
+            }}
+            className="mb-1 flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-meta font-semibold text-accent-fg hover:opacity-90"
+          >
+            <BellRing className="size-4" aria-hidden /> {t('Unmute now')}
+          </button>
+        ) : null}
+        <p className="px-2 pt-1 text-overline uppercase text-text-subtle">
+          {mute ? t('Change to') : t('Mute for')}
+        </p>
+        <div role="menu" aria-label={t('Mute for')} className="mt-1">
+          {MUTE_OPTIONS.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="menuitem"
+              data-testid={`header-mute-${o.id}`}
+              onClick={() => muteTo(muteUntilFor(o.id))}
+              className="block w-full rounded-lg px-3 py-1.5 text-left text-meta text-text hover:bg-surface"
+            >
+              {t(o.label)}
+            </button>
+          ))}
+          <form
+            className="flex items-center gap-1.5 px-3 py-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const at = new Date(custom);
+              if (custom && at.getTime() > Date.now()) muteTo(at.toISOString());
+            }}
+          >
+            <label className="sr-only" htmlFor="header-mute-custom">
+              {t('Until a date and time')}
+            </label>
+            <input
+              id="header-mute-custom"
+              type="datetime-local"
+              min={minCustom}
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+              data-testid="header-mute-custom"
+              className="h-8 min-w-0 flex-1 rounded-md border border-border bg-surface-sunken px-2 text-meta text-text"
+            />
+            <button
+              type="submit"
+              disabled={!custom || new Date(custom).getTime() <= Date.now()}
+              className="h-8 shrink-0 rounded-md border border-border px-2.5 text-meta font-medium text-text hover:bg-surface disabled:opacity-40"
+            >
+              {t('Mute')}
+            </button>
+          </form>
+        </div>
+        <label className="mt-1 flex items-center justify-between gap-2 border-t border-border px-3 pb-1 pt-2.5 text-meta text-text">
+          {t('Mute calls too')}
+          <Switch
+            checked={prefs.muteCalls}
+            onChange={(v) => save({ muteCalls: v })}
+            label={t('Mute calls too')}
+          />
+        </label>
+        {onOpenSettings ? (
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onOpenSettings();
+            }}
+            className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-meta text-text-muted hover:bg-surface hover:text-text"
+          >
+            <Settings2 className="size-4" aria-hidden />
+            <span className="flex-1">{t('Quiet periods and more')}</span>
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+        ) : null}
+      </Popover>
+    </div>
+  );
+}
+
 /** Every kind of notification in one place, with the newest on top. */
 function NotificationBell({
   api,
@@ -312,9 +492,12 @@ function NotificationBell({
   me,
   directory,
   onOpen,
+  onOpenOther,
   onSeeAll,
 }: {
   api: NotificationsApi;
+  /** A notification of your other account: opens it there. */
+  onOpenOther?: (n: Notification) => void;
   conversations: Conversation[];
   me: string;
   directory: Map<string, DirectoryEntry>;
@@ -324,13 +507,22 @@ function NotificationBell({
   const t = useT();
   const [open, setOpen] = React.useState(false);
   const [filter, setFilter] = React.useState<'all' | 'unread'>('all');
+  // Notifications outside the app are off on this browser: say so where people look for them.
+  const push = useWebPush();
+  const outsideOff = push.state === 'off' || push.state === 'blocked';
   const anchor = React.useRef<HTMLButtonElement>(null);
   const reduce = useReducedMotion();
   const close = React.useCallback(() => setOpen(false), []);
-  const count = api.unreadCount;
-  const other = useOtherSpace();
-  const auth = useAuth();
-  const otherCount = other.space ? other.unread : 0;
+  // One bell for both accounts (docs/unified-app.md): the other account's notifications are
+  // listed here too, newest first, and open in that account.
+  const account = useAccountView();
+  const other = useAccountEntry(account.dual ? otherSpaceOf(account.space) : null);
+  const otherCount = other?.notificationUnread ?? 0;
+  const networkEntry = useAccountEntry(account.dual ? 'network' : null);
+  /** External unless it came from the network account and the person is a colleague. */
+  const isExternal = (n: Notification, own: boolean) =>
+    (own ? account.space : other?.space) === 'network' && !networkEntry?.colleagues.has(n.actorId);
+  const count = api.unreadCount + otherCount;
   // Ring the bell when something new arrives.
   const [ring, setRing] = React.useState(0);
   const last = React.useRef(count);
@@ -338,29 +530,29 @@ function NotificationBell({
     if (count > last.current) setRing((r) => r + 1);
     last.current = count;
   }, [count]);
-  const lastOther = React.useRef(otherCount);
-  React.useEffect(() => {
-    if (otherCount > lastOther.current) setRing((r) => r + 1);
-    lastOther.current = otherCount;
-  }, [otherCount]);
 
   const byId = React.useMemo(
     () => new Map(conversations.map((c) => [c.conversationId, c])),
     [conversations],
   );
-  const where = (id: string) => {
-    const c = byId.get(id);
+  const otherById = React.useMemo(
+    () => new Map((other?.conversations ?? []).map((c) => [c.conversationId, c])),
+    [other?.conversations],
+  );
+  const where = (id: string, own = true) => {
+    const c = own ? byId.get(id) : otherById.get(id);
     if (!c) return t('a conversation');
-    const title = conversationTitle(c, me, directory);
+    const title = conversationTitle(c, own ? me : other!.me, own ? directory : other!.directory);
     return c.kind === 'dm' ? t('a direct message') : c.kind === 'group' ? title : `#${title}`;
   };
-  const items = (api.items ?? []).filter((n) => filter === 'all' || !n.readAt).slice(0, 12);
+  const items = [
+    ...(api.items ?? []).map((n) => ({ n, own: true })),
+    ...(other?.notifications ?? []).map((n) => ({ n, own: false })),
+  ]
+    .filter(({ n }) => filter === 'all' || !n.readAt)
+    .sort((a, b) => b.n.createdAt.localeCompare(a.n.createdAt))
+    .slice(0, 15);
   const label = count > 0 ? t('Notifications, {count} unread', { count }) : t('Notifications');
-  const openOther = () => {
-    setOpen(false);
-    if (other.space === 'network') void auth.enterNetwork().catch(() => undefined);
-    else auth.enterWork();
-  };
 
   return (
     <div className="relative">
@@ -385,6 +577,13 @@ function NotificationBell({
           >
             <Bell className="size-[18px]" />
           </motion.span>
+          {outsideOff && count === 0 ? (
+            <span
+              className="absolute end-1 top-1 size-2.5 rounded-full border-2 border-bg bg-warning"
+              aria-hidden
+              data-testid="bell-outside-off"
+            />
+          ) : null}
           {count > 0 ? (
             <motion.span
               key={`b${count}`}
@@ -395,12 +594,6 @@ function NotificationBell({
             >
               {count > 99 ? '99+' : count}
             </motion.span>
-          ) : otherCount > 0 ? (
-            <span
-              className="absolute -end-0 -top-0 size-2.5 rounded-full border-2 border-bg bg-accent"
-              aria-hidden
-              data-testid="bell-other-dot"
-            />
           ) : null}
         </button>
       </Tooltip>
@@ -427,21 +620,29 @@ function NotificationBell({
             <CheckCheck className="size-3.5" /> {t('Mark all read')}
           </button>
         </div>
-        {other.space && otherCount > 0 ? (
-          <button
-            type="button"
-            data-testid="bell-other-space"
-            onClick={openOther}
-            className="mx-3 mt-2 flex items-center gap-2 rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-start text-meta text-text hover:border-accent"
+        {outsideOff ? (
+          <div
+            className="mx-3 mt-2 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2"
+            data-testid="bell-push-off"
           >
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-bold text-accent-fg">
-              {otherCount > 99 ? '99+' : otherCount}
-            </span>
-            <span className="min-w-0 flex-1">
-              {t('New in your {account}', { account: t(spaceLabel(other.space)) })}
-            </span>
-            <span className="font-semibold text-accent">{t('Open')}</span>
-          </button>
+            <BellOff className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+            <p className="min-w-0 flex-1 text-meta text-text-muted">
+              {push.state === 'blocked'
+                ? t(
+                    'Notifications are blocked for this site, so you won’t hear SampConnect when it’s closed. Allow them from the lock icon next to the address.',
+                  )
+                : t('You won’t hear SampConnect when it’s closed or you’re in another app.')}
+            </p>
+            {push.state === 'off' ? (
+              <button
+                type="button"
+                onClick={() => void push.enable()}
+                className="shrink-0 rounded-md bg-accent px-2 py-1 text-meta font-semibold text-accent-fg"
+              >
+                {t('Turn on')}
+              </button>
+            ) : null}
+          </div>
         ) : null}
         <div role="tablist" aria-label={t('Filter')} className="flex gap-1 px-3 pt-2">
           {(['all', 'unread'] as const).map((f) => (
@@ -474,17 +675,18 @@ function NotificationBell({
               </p>
             </li>
           ) : (
-            items.map((n) => {
-              const who = actorOf(n, directory);
+            items.map(({ n, own }) => {
+              const who = actorOf(n, own ? directory : other!.directory);
               const k = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
               const Icon = k.icon;
               return (
-                <li key={n.notificationId}>
+                <li key={`${own ? 'o' : 'x'}${n.notificationId}`}>
                   <button
                     type="button"
                     onClick={() => {
                       setOpen(false);
-                      onOpen(n);
+                      if (own) onOpen(n);
+                      else onOpenOther?.(n);
                     }}
                     className={cn(
                       'flex w-full items-start gap-3 rounded-lg px-2.5 py-2.5 text-start transition-colors hover:bg-surface',
@@ -504,7 +706,7 @@ function NotificationBell({
                           <>
                             {' '}
                             <span className="font-semibold text-text">
-                              {where(n.conversationId)}
+                              {where(n.conversationId, own)}
                             </span>
                           </>
                         ) : null}
@@ -514,7 +716,19 @@ function NotificationBell({
                           {n.preview}
                         </span>
                       ) : null}
-                      <span className="mt-0.5 block text-[11px] text-text-subtle">
+                      <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-text-subtle">
+                        {account.dual ? (
+                          <span
+                            className={cn(
+                              'rounded-full px-1.5 font-semibold leading-4',
+                              isExternal(n, own)
+                                ? 'bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] text-text'
+                                : 'bg-accent-soft text-text',
+                            )}
+                          >
+                            {isExternal(n, own) ? t('External') : t('Internal')}
+                          </span>
+                        ) : null}
                         {relativeShort(n.createdAt)}
                       </span>
                     </span>
@@ -557,7 +771,9 @@ export function TopBar({
   me,
   directory,
   onOpenNotification,
+  onOpenOtherNotification,
   onSeeAllNotifications,
+  onOpenNotificationSettings,
   sectionId,
   sectionIcon,
 }: {
@@ -571,7 +787,10 @@ export function TopBar({
   me: string;
   directory: Map<string, DirectoryEntry>;
   onOpenNotification: (n: Notification) => void;
+  onOpenOtherNotification?: (n: Notification) => void;
   onSeeAllNotifications: () => void;
+  /** Opens Settings → Notifications and sounds (from the mute menu). */
+  onOpenNotificationSettings?: () => void;
 }) {
   const { displayName } = useOrgBranding();
   const t = useT();
@@ -630,12 +849,14 @@ export function TopBar({
         <ModeToggle />
         <ThemeSwitcher />
         <LanguagePicker />
+        <MuteButton onOpenSettings={onOpenNotificationSettings} />
         <NotificationBell
           api={notifications}
           conversations={conversations}
           me={me}
           directory={directory}
           onOpen={onOpenNotification}
+          onOpenOther={onOpenOtherNotification}
           onSeeAll={onSeeAllNotifications}
         />
       </div>

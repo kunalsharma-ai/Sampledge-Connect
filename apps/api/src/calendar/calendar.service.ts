@@ -403,6 +403,7 @@ export class CalendarService implements OnModuleInit, OnApplicationShutdown {
       updatedAt: now,
     });
     this.blocksChanged(ctx.tenantId, doc.userId);
+    this.bus.blockChanged(ctx.tenantId, 'saved', doc);
     return this.blockDto(doc);
   }
 
@@ -435,6 +436,7 @@ export class CalendarService implements OnModuleInit, OnApplicationShutdown {
       { returnDocument: 'after' },
     );
     this.blocksChanged(ctx.tenantId, b.userId);
+    this.bus.blockChanged(ctx.tenantId, 'saved', doc!);
     return this.blockDto(doc!);
   }
 
@@ -442,6 +444,7 @@ export class CalendarService implements OnModuleInit, OnApplicationShutdown {
     const b = await this.ownBlock(ctx, id);
     await this.db.for(ctx.tenantId).calendar_blocks.deleteMany({ _id: id });
     this.blocksChanged(ctx.tenantId, b.userId);
+    this.bus.blockChanged(ctx.tenantId, 'deleted', b);
     return { deleted: true };
   }
 

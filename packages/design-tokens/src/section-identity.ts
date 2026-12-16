@@ -23,6 +23,8 @@ export type SectionKey =
   | 'client-inbox'
   | 'files'
   | 'celebrations'
+  | 'games'
+  | 'publishing'
   | 'insights'
   | 'ai'
   | 'admin'
@@ -169,6 +171,20 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     vibe: 'Rose gold with confetti sparkle',
     work: { from: '#BE185D', via: '#F472B6', to: '#FBBF24' },
     network: { from: '#C026D3', via: '#F59E0B', to: '#FDE047' },
+    motion: 'sparkle',
+    scene: 'confetti',
+  },
+  games: {
+    vibe: 'Arcade indigo to magenta, playful sparkle',
+    work: { from: '#4338CA', via: '#7C3AED', to: '#DB2777' },
+    network: { from: '#7C3AED', via: '#DB2777', to: '#F97316' },
+    motion: 'sparkle',
+    scene: 'confetti',
+  },
+  publishing: {
+    vibe: 'Rose to fuchsia to indigo, a megaphone burst',
+    work: { from: '#E11D48', via: '#C026D3', to: '#4F46E5' },
+    network: { from: '#F43F5E', via: '#D946EF', to: '#6366F1' },
     motion: 'sparkle',
     scene: 'confetti',
   },

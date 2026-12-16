@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useMemo } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
@@ -18,7 +18,53 @@ import {
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
+import { HeaderMuteButton } from '../../ui/HeaderMute';
 import { withSection } from '../../ui/section';
+import { OriginPill } from '../../components/ConversationRow';
+import { openInAccount } from '../../lib/accountSwitch';
+import { markOtherRead, originOf, useOtherAccount } from '../../state/useOtherAccount';
+
+/** Where a notification opens (same rules in both accounts). */
+function hrefOf(n: LocalNotification, selfId: string): Href {
+  if (n.postId)
+    return n.kind === 'post_failed'
+      ? '/content'
+      : { pathname: '/posts/[id]', params: { id: n.postId } };
+  if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
+    return {
+      pathname: '/network/status/[userId]',
+      params: { userId: n.kind === 'status' ? n.actorId : 'me' },
+    };
+  if (n.kind === 'achievement')
+    return { pathname: '/celebrations', params: { tab: 'achievements' } };
+  if (n.kind.startsWith('birthday'))
+    return {
+      pathname: '/birthday/[id]',
+      params: { id: n.kind === 'birthday_wish' ? selfId : n.actorId },
+    };
+  if (n.kind === 'prospect_reminder') return '/network/to-invite';
+  if (n.kind === 'invite_joined') return '/network/invite';
+  if (!n.conversationId)
+    return {
+      pathname: '/(tabs)/people',
+      params: {
+        tab:
+          n.kind === 'request' || n.kind === 'follow_request'
+            ? 'requests'
+            : n.kind === 'follow' || n.kind === 'follow_accepted'
+              ? 'followers'
+              : 'connections',
+      },
+    };
+  return { pathname: '/conversation/[id]', params: { id: n.conversationId } };
+}
+
+/** One notification list for both accounts (docs/unified-app.md). */
+interface NoteRow {
+  n: LocalNotification;
+  own: boolean;
+  origin: 'internal' | 'external';
+}
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -62,11 +108,47 @@ const VERB: Record<LocalNotification['kind'], string> = {
   // People discovery (docs/discovery.md)
   invite_joined: 'joined through your invite',
   prospect_reminder: 'is on your To invite list',
+  // Games hub (docs/games-hub.md)
+  game_invite: 'invited you to a game',
+  game_joined: 'joined your game',
+  game_declined: 'can’t play right now',
+  game_start: 'started the game',
+  game_turn: 'made a move. It’s your turn',
+  game_result: 'finished a game with you',
+  game_daily: 'has new daily challenges for you',
+  game_achievement: 'gave you a new badge',
+  social_published: '· your post is live everywhere',
+  social_failed: '· some of your posts didn’t publish',
+  social_action: '· finish your post in the app',
+  // Streaks and rewards (docs/streaks.md)
+  streak_reminder: '· your streak is waiting for you',
+  streak_at_risk: '· a friend streak ends tonight',
+  streak_milestone: '· you reached a streak milestone',
+  streak_recovered: '· your streak is restored',
+  reward_unlocked: '· you unlocked a new badge',
+  level_up: '· you reached a new level',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
   mention: 'at',
   reply: 'arrow-undo',
+  game_invite: 'game-controller',
+  game_joined: 'game-controller',
+  game_declined: 'game-controller',
+  game_start: 'game-controller',
+  game_turn: 'game-controller',
+  game_result: 'trophy',
+  game_daily: 'game-controller',
+  game_achievement: 'trophy',
+  social_published: 'megaphone',
+  social_failed: 'alert-circle',
+  social_action: 'hand-left',
+  streak_reminder: 'flame',
+  streak_at_risk: 'hourglass',
+  streak_milestone: 'flame',
+  streak_recovered: 'flame',
+  reward_unlocked: 'ribbon',
+  level_up: 'trophy',
   request: 'person-add',
   connected: 'people',
   follow: 'heart',
@@ -92,9 +174,25 @@ function Activity() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
-  const { engineState, sessionState } = useApp();
+  const { engineState, sessionState, sessions, space: appSpace } = useApp();
   const nameOf = usePeople();
-  const { items, unread, loading } = useNotifications();
+  const { items: ownItems, unread: ownUnread, loading } = useNotifications();
+  const { other, colleagues } = useOtherAccount(sessions, appSpace);
+  const items = useMemo<NoteRow[]>(() => {
+    const own = ownItems.map((n) => ({
+      n,
+      own: true,
+      origin: originOf(appSpace, [n.actorId], selfId, colleagues),
+    }));
+    const theirs = (other?.notifications ?? []).map((n) => ({
+      n,
+      own: false,
+      origin: originOf(other!.space, [n.actorId], other!.me, colleagues),
+    }));
+    return [...own, ...theirs].sort((a, b) => b.n.createdAt.localeCompare(a.n.createdAt));
+  }, [ownItems, other, appSpace, selfId, colleagues]);
+  const unread = ownUnread + (other?.notifications.filter((n) => !n.readAt).length ?? 0);
+  const dual = !!other;
   const { conversations } = useConversations();
   const titles = useMemo(
     () =>
@@ -104,7 +202,12 @@ function Activity() {
   const offline = engineState?.connectivity === 'offline';
   const feedError = sessionState === 'active' && !offline ? engineState?.notificationsError : null;
 
-  const open = (n: LocalNotification) => {
+  const open = (row: NoteRow) => {
+    const n = row.n;
+    if (!row.own && other) {
+      if (!n.readAt) void markOtherRead(sessions, [n.notificationId]);
+      return void openInAccount(sessions, other.space, hrefOf(n, other.me));
+    }
     if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
     // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
     if (n.postId)
@@ -117,7 +220,19 @@ function Activity() {
         pathname: '/network/status/[userId]',
         params: { userId: n.kind === 'status' ? n.actorId : 'me' },
       });
+    // Streaks and rewards (docs/streaks.md): a friend streak opens its chat, the rest Streaks.
+    if (/^(streak_|reward_|level_)/.test(n.kind))
+      return n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:')
+        ? router.push({ pathname: '/conversation/[id]', params: { id: n.messageId.slice(3) } })
+        : router.push('/streaks');
     if (openCelebrationNotification(n, selfId)) return;
+    // Games hub: invites, turns and results open the room; daily and badges open the hub.
+    if (n.kind.startsWith('game_') && !n.conversationId)
+      return n.kind === 'game_daily' || n.kind === 'game_achievement'
+        ? router.push('/games')
+        : router.push({ pathname: '/games/room/[id]', params: { id: n.messageId } });
+    if (n.kind.startsWith('social_'))
+      return router.push({ pathname: '/publishing', params: { tab: 'posts' } });
     if (n.kind === 'prospect_reminder') return router.push('/network/to-invite');
     if (n.kind === 'invite_joined') return router.push('/network/invite');
     // Network requests, accepts and follows have no conversation: open People instead.
@@ -150,9 +265,13 @@ function Activity() {
             {unread > 0 ? `${unread} unread` : 'Mentions and replies, newest first.'}
           </Text>
         </View>
+        <HeaderMuteButton />
         {unread > 0 ? (
           <Pressable
-            onPress={() => void engine.markNotificationsRead({ all: true })}
+            onPress={() => {
+              void engine.markNotificationsRead({ all: true });
+              if (other) void markOtherRead(sessions, 'all');
+            }}
             accessibilityRole="button"
             hitSlop={8}
             style={({ pressed }) => [
@@ -183,13 +302,14 @@ function Activity() {
       ) : null}
       <FlatList
         data={items}
-        keyExtractor={(n) => n.notificationId}
+        keyExtractor={(r) => `${r.own ? 'own' : 'other'}:${r.n.notificationId}`}
         contentContainerStyle={{ padding: space.lg, gap: space.sm, flexGrow: 1, paddingBottom: 96 }}
-        renderItem={({ item }) => {
+        renderItem={({ item: row }) => {
+          const item = row.n;
           const isUnread = !item.readAt;
           return (
             <Pressable
-              onPress={() => open(item)}
+              onPress={() => open(row)}
               accessibilityRole="button"
               accessibilityLabel={`${actorName(item)} ${VERB[item.kind] ?? 'notified you'}${isUnread ? ', unread' : ''}`}
             >
@@ -227,11 +347,12 @@ function Activity() {
                     <Text variant="meta" tone="subtle">
                       {when(item.createdAt)}
                     </Text>
+                    {dual ? <OriginPill origin={row.origin} /> : null}
                     {isUnread ? <View style={[styles.dot, { backgroundColor: c.accent }]} /> : null}
                   </View>
                   {item.conversationId ? (
                     <Text variant="meta" tone="subtle" numberOfLines={1}>
-                      in {titles.get(item.conversationId) ?? 'a conversation'}
+                      in {(row.own && titles.get(item.conversationId)) || 'a conversation'}
                     </Text>
                   ) : null}
                   {item.preview ? (

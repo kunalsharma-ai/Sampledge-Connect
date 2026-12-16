@@ -1,8 +1,9 @@
 'use client';
 import * as React from 'react';
-import type { PushStatus, WebPushConfig } from '@sampledge/contracts';
+import type { PushStatus, TestNotificationResult, WebPushConfig } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
+import { API_URL } from './config';
 
 export type WebPushState =
   | 'unsupported' // no service worker / Push API (or not a production build)
@@ -82,31 +83,51 @@ async function fcmToken(
  * device stops them.
  */
 export function useWebPush() {
-  const { getAccessToken, tokenFor } = useAuth();
+  const { getAccessToken, tokenFor, primary, linked } = useAuth();
+  // Both accounts signed in here get this browser's subscription: share it again when one
+  // signs in, links or changes (not only on page load).
+  const accounts = `${primary?.tenant?.tenantId ?? ''}:${primary?.user?.userId ?? ''}|${linked?.tenant?.tenantId ?? ''}:${linked?.user?.userId ?? ''}`;
   const [state, setState] = React.useState<WebPushState | null>(null);
   const [provider, setProvider] = React.useState<'webpush' | 'fcm' | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  /** Sends the subscription to every signed-in account; true if at least one took it. */
+  /**
+   * Sends the subscription to every signed-in account; true if at least one took it. Browser
+   * push hands each account's renew ticket to the service worker, so a subscription the
+   * browser renews while SampConnect is closed keeps reaching every account (public/sw.js).
+   */
   const share = React.useCallback(
     async (body: { provider: 'webpush' | 'fcm'; token: string }) => {
       let ok = false;
       let lastError: Error | null = null;
+      const tickets: string[] = [];
       for (const slot of ['current', 'network'] as const) {
         const token = await tokenFor(slot).catch(() => null);
         if (!token) continue;
         try {
-          await apiRequest<PushStatus>('POST', '/v1/push/token', {
+          const st = await apiRequest<PushStatus>('POST', '/v1/push/token', {
             token,
             body: { ...body, platform: 'web' },
           });
+          if (st.renewTicket) tickets.push(st.renewTicket);
           ok = true;
         } catch (e) {
           lastError = e as Error;
         }
       }
       if (!ok && lastError) throw lastError;
+      if (body.provider === 'webpush') {
+        const reg = await navigator.serviceWorker.ready;
+        reg.active?.postMessage({
+          type: 'push-renew-info',
+          info: {
+            api: new URL(API_URL, window.location.origin).href,
+            endpoint: (JSON.parse(body.token) as { endpoint: string }).endpoint,
+            tickets,
+          },
+        });
+      }
       return ok;
     },
     [tokenFor],
@@ -192,7 +213,7 @@ export function useWebPush() {
     };
     navigator.serviceWorker.addEventListener('message', onMsg);
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
-  }, [refresh]);
+  }, [refresh, accounts]);
 
   const enable = async () => {
     setBusy(true);
@@ -237,14 +258,18 @@ export function useWebPush() {
   return { state, provider, busy, error, enable, disable, refresh };
 }
 
-/** "Send a test notification" for this browser (or all your devices). */
+/**
+ * "Send a test notification" for this browser (or all your devices): one kind or `all`, now or
+ * after `delaySeconds` (sent by the server, so it arrives even if you close SampConnect).
+ */
 export async function sendTestNotification(
   token: string | null,
   category: string,
   allDevices = false,
-): Promise<{ sent: number; devices: number; error?: string }> {
+  delaySeconds = 0,
+): Promise<TestNotificationResult> {
   return apiRequest('POST', '/v1/me/notification-prefs/test', {
     token,
-    body: { category, allDevices },
+    body: { category, allDevices, delaySeconds },
   });
 }

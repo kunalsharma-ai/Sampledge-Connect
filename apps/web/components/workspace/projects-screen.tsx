@@ -159,7 +159,11 @@ export function ProjectsScreen({
         ) : null}
 
         <div className="flex flex-wrap items-center gap-2 px-4 py-4 sm:px-6">
-          <div role="tablist" aria-label="Filter projects" className="flex gap-1.5 overflow-x-auto">
+          <div
+            role="tablist"
+            aria-label="Filter projects"
+            className="flex gap-1.5 overflow-x-auto scroll-fade-x"
+          >
             {FILTERS.map((f) => (
               <button
                 key={f.id}

@@ -16,6 +16,10 @@ import { DatabaseModule } from './database/database.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { AuditService } from './audit/audit.service.js';
 import { RecordingsController } from './recordings/recordings.controller.js';
+import { CallRecordsController } from './call-records/call-records.controller.js';
+import { CallRecordsService } from './call-records/call-records.service.js';
+import { CallTranscriptsService } from './call-records/call-transcripts.service.js';
+import { CallNotesService } from './call-records/call-notes.service.js';
 import { RecordingsService } from './recordings/recordings.service.js';
 import { TokenService } from './auth/token.service.js';
 import { SessionService } from './auth/session.service.js';
@@ -56,6 +60,7 @@ import { LanguageController } from './directory/language.controller.js';
 import { ConversationsService } from './conversations/conversations.service.js';
 import {
   ConversationsController,
+  GroupInvitesController,
   MessagesController,
 } from './conversations/conversations.controller.js';
 import { MessagesService } from './messages/messages.service.js';
@@ -80,15 +85,34 @@ import { Metrics } from './health/metrics.js';
 import { AttachmentsController } from './attachments/attachments.controller.js';
 import { AttachmentsService } from './attachments/attachments.service.js';
 import { FILE_STORAGE, GridFsStorage } from './attachments/file-storage.js';
+import { DiskStorage, filesDir } from './attachments/disk-storage.js';
 import { COMPLIANCE_CONTROLLERS, COMPLIANCE_PROVIDERS } from './compliance/index.js';
+import { STORAGE_CONTROLLERS, STORAGE_PROVIDERS } from './storage/index.js';
+import {
+  PlatformLimitsController,
+  SuperAdminsController,
+  WorkspaceAccessController,
+} from './workspace-admins/workspace-admins.controller.js';
+import { WorkspaceAdminsService } from './workspace-admins/workspace-admins.service.js';
+import { WorkspaceLimitsService } from './workspace-admins/workspace-limits.service.js';
+import {
+  IntegrationHubController,
+  MemberGroupsController,
+  MyIntegrationsController,
+} from './integration-hub/integration-hub.controller.js';
+import { IntegrationHubService } from './integration-hub/integration-hub.service.js';
+import { IntegrationAccessService } from './integration-hub/integration-access.service.js';
 import { NextcloudIntegration } from './attachments/nextcloud-integration.js';
 import { RoutingStorage } from './attachments/routing-storage.js';
 import { IntegrationSettingsService } from './integration-settings/integration-settings.service.js';
 import { MONGO_DB } from './database/database.module.js';
 import { NotificationsController } from './notifications/notifications.controller.js';
-import { NotificationPrefsController } from './notifications/notification-prefs.controller.js';
+import {
+  NotificationPrefsController,
+  NotificationTonesController,
+} from './notifications/notification-prefs.controller.js';
 import { NotificationsService } from './notifications/notifications.service.js';
-import { PushController } from './push/push.controller.js';
+import { PushController, PushRenewController } from './push/push.controller.js';
 import { PushProviders } from './push/push-provider.js';
 import { IntegrationSettingsModule } from './integration-settings/integration-settings.module.js';
 import {
@@ -109,6 +133,33 @@ import { FilesController, FilesService } from './files/files.controller.js';
 import { AnalyticsController, AnalyticsService } from './analytics/analytics.controller.js';
 import { ChatThemesController, ChatThemesService } from './chat-themes/chat-themes.controller.js';
 import { ChatSettingsService } from './messages/chat-settings.service.js';
+import { GroupsService } from './conversations/groups.service.js';
+import { GamesController } from './games/games.controller.js';
+import { GamesService } from './games/games.service.js';
+import { GamesHubController } from './games-hub/games-hub.controller.js';
+import { GamesHubService } from './games-hub/games-hub.service.js';
+import { SocialSphereController } from './social-sphere/social-sphere.controller.js';
+import { SocialSphereService } from './social-sphere/social-sphere.service.js';
+import { StreaksController } from './streaks/streaks.controller.js';
+import {
+  BusinessAccessController,
+  BusinessMeController,
+  BusinessProfileController,
+  ConsoleBusinessController,
+  CrmController,
+} from './business/business.controller.js';
+import { BusinessAccessService } from './business/business-access.service.js';
+import { BusinessProfileService } from './business/business-profile.service.js';
+import { BusinessGuard } from './business/business.guard.js';
+import { CrmService } from './business/crm.service.js';
+import { StreaksService } from './streaks/streaks.service.js';
+import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
+import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
+import {
+  SocialPublishingCallbackController,
+  SocialPublishingController,
+} from './social-publishing/social-publishing.controller.js';
+import { SocialPublishingService } from './social-publishing/social-publishing.service.js';
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
 import { CelebrationsController } from './celebrations/celebrations.controller.js';
 import { CelebrationsService } from './celebrations/celebrations.service.js';
@@ -183,6 +234,10 @@ import { TasksService } from './work/tasks.service.js';
 import { ApprovalsService } from './work/approvals.service.js';
 import { ProjectsService } from './work/projects.service.js';
 import { WorkController } from './work/work.controller.js';
+import { BoardsService } from './work/boards.service.js';
+import { WorkActivityService } from './work/work-activity.service.js';
+import { WorkReportService } from './work/work-report.service.js';
+import { WorkRemindersService } from './work/work-reminders.service.js';
 import { AiController } from './ai/ai.controller.js';
 import { AiService } from './ai/ai.service.js';
 import { AiIntegration } from './ai/ai-integration.js';
@@ -204,6 +259,7 @@ import { NetworkService } from './network/network.service.js';
 import { InsightsService } from './insights/insights.service.js';
 import { InsightsController } from './insights/insights.controller.js';
 import { HomeSummaryController, HomeSummaryService } from './insights/home.controller.js';
+import { MySpaceController, MySpaceService } from './insights/myspace.controller.js';
 import { PostsService } from './posts/posts.service.js';
 import { PostsController } from './posts/posts.controller.js';
 import { ContentPolicyController } from './posts/content-policy.controller.js';
@@ -212,6 +268,7 @@ import { ModerationService } from './network/moderation.service.js';
 import { DiscoveryIndexer } from './network/discovery-index.js';
 import { DiscoveryService } from './network/discovery.service.js';
 import { ProspectsService } from './network/prospects.service.js';
+import { RecentSearchesService } from './network/recent-searches.service.js';
 import { StatusService } from './network/status.service.js';
 import { CommunitiesService } from './network/communities.service.js';
 import {
@@ -252,6 +309,7 @@ export class AppModule {
         BrandingController,
         AdminController,
         RecordingsController,
+        CallRecordsController,
         DirectoryController,
         ProfileController,
         RichProfileController,
@@ -264,6 +322,7 @@ export class AppModule {
         ScanController,
         ScanPublicController,
         ConversationsController,
+        GroupInvitesController,
         MessagesController,
         RecentlyDeletedController,
         MessageEditingController,
@@ -272,7 +331,9 @@ export class AppModule {
         AttachmentsController,
         NotificationsController,
         NotificationPrefsController,
+        NotificationTonesController,
         PushController,
+        PushRenewController,
         BookmarksController,
         LinkPreviewsController,
         SupportController,
@@ -281,6 +342,18 @@ export class AppModule {
         AnalyticsController,
         ChatThemesController,
         GreetingsController,
+        GamesController,
+        GamesHubController,
+        StreaksController,
+        BusinessMeController,
+        BusinessAccessController,
+        BusinessProfileController,
+        CrmController,
+        ConsoleBusinessController,
+        AvatarStudioController,
+        SocialSphereController,
+        SocialPublishingController,
+        SocialPublishingCallbackController,
         CelebrationsController,
         StatusController,
         PresenceController,
@@ -315,6 +388,7 @@ export class AppModule {
         NetworkModerationController,
         InsightsController,
         HomeSummaryController,
+        MySpaceController,
         PostsController,
         ContentPolicyController,
         MinutesController,
@@ -324,6 +398,13 @@ export class AppModule {
         PlatformEntitlementsController,
         PlatformDirectoryController,
         ...COMPLIANCE_CONTROLLERS,
+        ...STORAGE_CONTROLLERS,
+        WorkspaceAccessController,
+        SuperAdminsController,
+        PlatformLimitsController,
+        IntegrationHubController,
+        MemberGroupsController,
+        MyIntegrationsController,
       ],
       providers: [
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
@@ -336,6 +417,9 @@ export class AppModule {
         ScanProfileService,
         ScanInsightsBridge,
         RecordingsService,
+        CallRecordsService,
+        CallTranscriptsService,
+        CallNotesService,
         TokenService,
         SessionService,
         AuthService,
@@ -355,6 +439,11 @@ export class AppModule {
         PlatformAdminsService,
         OrgPurgeWorker,
         ...COMPLIANCE_PROVIDERS,
+        ...STORAGE_PROVIDERS,
+        WorkspaceLimitsService,
+        WorkspaceAdminsService,
+        IntegrationAccessService,
+        IntegrationHubService,
         ConversationsService,
         MessagesService,
         MessageEditingService,
@@ -371,6 +460,17 @@ export class AppModule {
         AnalyticsService,
         ChatThemesService,
         ChatSettingsService,
+        GroupsService,
+        GamesService,
+        GamesHubService,
+        StreaksService,
+        BusinessAccessService,
+        BusinessProfileService,
+        BusinessGuard,
+        CrmService,
+        AvatarStudioService,
+        SocialSphereService,
+        SocialPublishingService,
         GreetingsService,
         CelebrationsService,
         AchievementsService,
@@ -412,6 +512,10 @@ export class AppModule {
         TasksService,
         ApprovalsService,
         ProjectsService,
+        BoardsService,
+        WorkActivityService,
+        WorkReportService,
+        WorkRemindersService,
         AiService,
         AiIntegration,
         TranscriptsService,
@@ -426,6 +530,7 @@ export class AppModule {
         ContactsService,
         InsightsService,
         HomeSummaryService,
+        MySpaceService,
         PostsService,
         ContentPolicyService,
         StatusService,
@@ -434,6 +539,7 @@ export class AppModule {
         DiscoveryIndexer,
         DiscoveryService,
         ProspectsService,
+        RecentSearchesService,
         MinutesService,
         { provide: AI_SETTINGS_SOURCE, useValue: new SwappableSettingsSource() },
         PushProviders,
@@ -441,8 +547,14 @@ export class AppModule {
         {
           provide: FILE_STORAGE,
           inject: [MONGO_DB, IntegrationSettingsService],
+          // Folder store on disk by default (docs/storage-quotas.md); GridFS stays readable
+          // for files stored before, which the mover job relocates in the background.
           useFactory: (db: Db, settings: IntegrationSettingsService) =>
-            new RoutingStorage(new GridFsStorage(db), settings),
+            new RoutingStorage(
+              new GridFsStorage(db),
+              settings,
+              cfg.FILE_STORAGE === 'disk' ? new DiskStorage(filesDir(cfg)) : null,
+            ),
         },
       ],
     };

@@ -8,6 +8,8 @@ import {
   type Call,
   type CallRingingEvent,
   type Approval,
+  type Board,
+  type WorkComment,
   type Task,
   type Meeting,
   type MeetingReminderEvent,
@@ -33,7 +35,10 @@ import type {
   CelebrationChangedEvent,
   NetworkChangedEvent,
   PlatformChangedEvent,
+  BusinessChangedEvent,
   ComplianceChangedEvent,
+  RoomView,
+  Stroke,
 } from '@sampledge/contracts';
 import type {
   NotificationPrefs,
@@ -107,6 +112,8 @@ export type ChangeEvent =
   | { type: 'teamFavourites'; favourites: string[] }
   /** Scan Profile: your card, the cards you scanned, or your card insights changed. */
   | { type: 'scanProfile'; area: 'card' | 'scanned' | 'insights' }
+  /** Your storage use or share changed (docs/storage-quotas.md). */
+  | { type: 'storage'; usedBytes: number; limitBytes: number | null }
   /** Your app language changed on one of your devices (null: follow each device). */
   | { type: 'language'; language: string | null }
   /** Archived Chats setting changed on one of your devices. */
@@ -123,6 +130,8 @@ export type ChangeEvent =
   | { type: 'meetings'; area: MeetingsArea }
   | { type: 'calendar'; area: 'blocks' | 'prefs' | 'sync' }
   | { type: 'recording'; recordingId: string; conversationId: string; deleted: boolean }
+  /** Call Recordings & Transcripts: a record, its recording, transcript or a note changed. */
+  | { type: 'callRecord'; recordId: string; callId: string; noteId?: string; deleted?: boolean }
   /** Your call history changed (a call you're in, or Calls opened/removed/cleared on a device). */
   | {
       type: 'callLog';
@@ -156,16 +165,35 @@ export type ChangeEvent =
   | { type: 'platform'; area: PlatformChangedEvent['area']; tenantId?: string }
   /** Your plan, its features or your usage changed: refetch GET /v1/me/entitlements. */
   | { type: 'entitlements'; reason: 'plan' | 'catalogue' | 'override' | 'usage' }
+  /** Business (docs/business.md): access, profile or CRM records changed. */
+  | { type: 'business'; area: BusinessChangedEvent['area']; id?: string }
   /** A Help center query you asked or handle changed (any device, admins, support). */
   | { type: 'support'; queryId: string }
   /** Security & Compliance changed (people with compliance access; docs/compliance.md). */
   | { type: 'compliance'; area: ComplianceChangedEvent['area'] }
   /** Birthdays, wishes, achievements or celebration settings changed (docs/celebrations.md). */
   | { type: 'celebration'; scope: CelebrationChangedEvent['scope']; userId?: string }
+  /** A game room you're in changed (docs/games-hub.md). */
+  | { type: 'gameRoom'; room: RoomView }
+  /** Sketch and guess: new strokes for a room you're in. */
+  | { type: 'gameDraw'; roomId: string; round: number; strokes: Stroke[]; clear?: boolean }
+  /** Your games (scores, saved puzzles, prefs) or the workspace's game settings changed. */
+  | { type: 'games'; scope: 'me' | 'settings' }
+  | { type: 'streaks'; scope: 'me' | 'friends' }
+  | { type: 'avatar'; scope: 'me' }
+  /** A notification is no longer active (an invite was accepted, declined or the game ended). */
+  | { type: 'notificationDone'; messageId: string; doneLabel: string }
+  /** Social publishing: your connected accounts or a publishing job changed (docs/social-publishing.md). */
+  | { type: 'social'; scope: 'accounts' | 'posts'; postId?: string }
   | { type: 'reconnected' }
   | { type: 'action'; key: string; ok: boolean; result?: unknown; error?: ApiError };
 
-export type WorkEvent = { type: 'task'; task: Task } | { type: 'approval'; approval: Approval };
+export type WorkEvent =
+  | { type: 'task'; task: Task }
+  | { type: 'approval'; approval: Approval }
+  | { type: 'board'; board: Board }
+  | { type: 'board_removed'; boardId: string }
+  | { type: 'comment'; comment: WorkComment };
 
 export type MeetingEvent =
   { type: 'upsert'; meeting: Meeting } | { type: 'reminder'; reminder: MeetingReminderEvent };
@@ -365,9 +393,22 @@ export class HttpSocketTransport implements Transport {
     s.on('scheduled:updated', (x) => this.handlers?.onScheduled?.(x));
     s.on('task:upsert', (task) => this.handlers?.onWork?.({ type: 'task', task }));
     s.on('approval:upsert', (approval) => this.handlers?.onWork?.({ type: 'approval', approval }));
+    s.on('board:upsert', (board) => this.handlers?.onWork?.({ type: 'board', board }));
+    s.on('board:removed', (e) =>
+      this.handlers?.onWork?.({ type: 'board_removed', boardId: e.boardId }),
+    );
+    s.on('work:comment', (comment) => this.handlers?.onWork?.({ type: 'comment', comment }));
     s.on('network:changed', (e) => this.handlers?.onNetwork?.(e));
     s.on('moderation:changed', (e) => this.handlers?.onChange?.({ type: 'moderation', ...e }));
     s.on('platform:changed', (e) => this.handlers?.onChange?.({ type: 'platform', ...e }));
+    s.on('game-room:updated', (room) => this.handlers?.onChange?.({ type: 'gameRoom', room }));
+    s.on('game-room:draw', (e) => this.handlers?.onChange?.({ type: 'gameDraw', ...e }));
+    s.on('games:changed', (e) => this.handlers?.onChange?.({ type: 'games', scope: e.scope }));
+    s.on('streaks:changed', (e) => this.handlers?.onChange?.({ type: 'streaks', scope: e.scope }));
+    s.on('avatar:changed', (e) => this.handlers?.onChange?.({ type: 'avatar', scope: e.scope }));
+    s.on('social:changed', (e) => this.handlers?.onChange?.({ type: 'social', ...e }));
+    s.on('notification:done', (e) => this.handlers?.onChange?.({ type: 'notificationDone', ...e }));
+    s.on('business:changed', (e) => this.handlers?.onChange?.({ type: 'business', ...e }));
     s.on('entitlements:changed', (e) =>
       this.handlers?.onChange?.({ type: 'entitlements', reason: e.reason }),
     );
@@ -393,6 +434,7 @@ export class HttpSocketTransport implements Transport {
     s.on('scan-profile:changed', (e) =>
       this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),
     );
+    s.on('storage:changed', (e) => this.handlers?.onChange?.({ type: 'storage', ...e }));
     s.on('language:changed', (e) => this.handlers?.onChange?.({ type: 'language', ...e }));
     s.on('poll:myVote', (e) => this.handlers?.onChange?.({ type: 'pollVote', ...e }));
     s.on('directory:updated', (e) => this.handlers?.onChange?.({ type: 'directory', ...e }));
@@ -405,6 +447,7 @@ export class HttpSocketTransport implements Transport {
     s.on('calendar:changed', (e) => this.handlers?.onChange?.({ type: 'calendar', ...e }));
     s.on('recording:changed', (e) => this.handlers?.onChange?.({ type: 'recording', ...e }));
     s.on('calllog:changed', (e) => this.handlers?.onChange?.({ type: 'callLog', ...e }));
+    s.on('callrecord:changed', (e) => this.handlers?.onChange?.({ type: 'callRecord', ...e }));
     s.on('contacts:changed', (e) => this.handlers?.onChange?.({ type: 'contacts', ...e }));
     s.on('record:changed', (e) => this.handlers?.onChange?.({ type: 'records', ...e }));
     s.on('minutes:changed', (e) => this.handlers?.onChange?.({ type: 'minutes', ...e }));

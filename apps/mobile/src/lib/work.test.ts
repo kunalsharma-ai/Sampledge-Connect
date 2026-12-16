@@ -1,3 +1,4 @@
+import { APPROVAL_HUB_DEFAULTS } from '@sampledge/contracts';
 import { describe, expect, it } from 'vitest';
 import type { Approval } from '@sampledge/contracts';
 import {
@@ -28,6 +29,7 @@ const approval = (over: Partial<Approval> = {}): Approval => ({
   dueAt: null,
   createdAt: '2026-11-21T10:00:00.000Z',
   decidedAt: null,
+  ...APPROVAL_HUB_DEFAULTS,
   ...over,
 });
 
@@ -45,7 +47,9 @@ describe('work helpers', () => {
     expect(isMyTurn(a, 'u1')).toBe(true);
     expect(isMyTurn(a, 'u-req')).toBe(false);
     const decided = approval({
-      decisions: [{ userId: 'u1', decision: 'approve', comment: '', at: a.createdAt }],
+      decisions: [
+        { userId: 'u1', decision: 'approve', comment: '', at: a.createdAt, stage: 0, round: 0 },
+      ],
     });
     expect(isMyTurn(decided, 'u1')).toBe(false);
     expect(isMyTurn(decided, 'u2')).toBe(true);

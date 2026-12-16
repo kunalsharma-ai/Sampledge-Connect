@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   DISCOVER_FILTER_LABELS,
+  PEOPLE_MATCH_LABELS,
   INDUSTRIES,
   countryByCode,
   findOutsideLinks,
@@ -101,14 +102,14 @@ const FIELDS: { key: DiscoverFilter; placeholder: string }[] = [
 ];
 
 /** Search box, filters, results and (with nothing typed) People you may know. */
-export function Discover() {
+/** The full people search under the search bar: its words (`q`), filters and results. */
+export function Discover({ q, onClearQuery }: { q: string; onClearQuery: () => void }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
   const { engineState } = useApp();
   const online = !!engineState?.networkUp;
   const pending = useNetPending();
-  const [q, setQ] = useState('');
   const [filters, setFilters] = useState<Filters>({});
   const [degree, setDegree] = useState<'any' | '1' | '2' | '3'>('any');
   const [open, setOpen] = useState(false);
@@ -165,29 +166,17 @@ export function Discover() {
   return (
     <View style={{ gap: space.md }}>
       <Glass style={{ padding: space.lg, gap: space.sm }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Text variant="label" style={{ flex: 1 }}>
-            Find people on SampConnect
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <Text variant="label" style={{ flex: 1 }} numberOfLines={1}>
+            {q ? `Results for “${q}”` : 'Narrow down with filters'}
           </Text>
+          {busy ? <ActivityIndicator size="small" color={c.accent} /> : null}
+          {q ? <SmallButton icon="close" title="Clear" onPress={onClearQuery} /> : null}
           <SmallButton
             icon="options-outline"
             title={active.length ? `Filters (${active.length})` : 'Filters'}
             onPress={() => setOpen((o) => !o)}
           />
-        </View>
-        <View style={[styles.search, { backgroundColor: c.surfaceSunken, borderColor: c.border }]}>
-          <Ionicons name="search" size={16} color={c.textSubtle} />
-          <TextInput
-            value={q}
-            onChangeText={setQ}
-            placeholder="Name or @Connect ID"
-            placeholderTextColor={c.textSubtle}
-            autoCapitalize="none"
-            autoCorrect={false}
-            accessibilityLabel="Search people"
-            style={[styles.input, { color: c.text }]}
-          />
-          {busy ? <ActivityIndicator size="small" color={c.accent} /> : null}
         </View>
         {open ? (
           <View style={{ gap: space.sm }} testID="discover-filters">
@@ -311,6 +300,9 @@ export function Discover() {
                         {rel.connection === 'connected' ? <Tag accent text="Connected" /> : null}
                         {rel.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
                         {rel.following ? <Tag text="Following" /> : null}
+                        {r.matchedOn && r.matchedOn !== 'name' ? (
+                          <Tag text={`Matches: ${PEOPLE_MATCH_LABELS[r.matchedOn]}`} />
+                        ) : null}
                         {pendingFor(r.person.userId, pending) ? <QueuedTag /> : null}
                       </View>
                     </View>

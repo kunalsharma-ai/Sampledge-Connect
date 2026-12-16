@@ -5,23 +5,29 @@ import { Button } from '@sampledge/ui';
 import { BrandLoader } from '@/components/brand';
 import { WelcomeGreeting } from '@/components/welcome-greeting';
 import { Workspace } from '@/components/workspace/workspace';
-import { useAuth } from '@/lib/auth';
+import { AccountScope, useAccountView, useAuth } from '@/lib/auth';
 import { EngineProvider } from '@/lib/engine';
 import { NotificationPrefsProvider } from '@/lib/notification-prefs';
 import { PresenceLayer } from '@/lib/presence';
 import { CallsProvider } from '@/lib/calls';
 import { OrgBrandingProvider } from '@/lib/org-branding';
 import { browserSessionEnded } from '@/lib/remember-me';
+import { clearReturnTo, rememberReturnTo } from '@/lib/section-url';
 
 export default function AppPage() {
   const auth = useAuth();
   const router = useRouter();
   const endedChecked = React.useRef(false);
   React.useEffect(() => {
-    if (auth.status === 'signed-out') router.replace('/login');
+    // Signed out on /app?s=calls: come back to Calls after signing in.
+    if (auth.status === 'signed-out') {
+      rememberReturnTo();
+      router.replace('/login');
+    }
     // "Remember me" was off and the browser has been closed since: sign out.
     if (auth.status === 'signed-in' && !endedChecked.current) {
       endedChecked.current = true;
+      clearReturnTo();
       if (browserSessionEnded()) void auth.logout();
     }
   }, [auth, router]);
@@ -39,17 +45,43 @@ export default function AppPage() {
         </div>
       ) : null}
       <WelcomeGreeting />
-      <EngineProvider fallback={<BrandLoader label="Loading messages from this device…" />}>
-        <PresenceLayer>
-          <CallsProvider>
-            <OrgBrandingProvider>
-              <NotificationPrefsProvider>
-                <Workspace />
-              </NotificationPrefsProvider>
-            </OrgBrandingProvider>
-          </CallsProvider>
-        </PresenceLayer>
-      </EngineProvider>
+      {/* One app, both accounts (docs/unified-app.md): your organization and, once linked,
+          SampConnect Network load side by side. What you open decides which one shows it. */}
+      <Account slot="current" />
+      {!auth.personal && auth.linked ? <Account slot="network" /> : null}
     </>
+  );
+}
+
+function Account({ slot }: { slot: 'current' | 'network' }) {
+  return (
+    <AccountScope slot={slot}>
+      <AccountFrame>
+        <EngineProvider fallback={<BrandLoader label="Loading messages from this device…" />}>
+          <PresenceLayer>
+            <CallsProvider>
+              <OrgBrandingProvider>
+                <NotificationPrefsProvider>
+                  <Workspace />
+                </NotificationPrefsProvider>
+              </OrgBrandingProvider>
+            </CallsProvider>
+          </PresenceLayer>
+        </EngineProvider>
+      </AccountFrame>
+    </AccountScope>
+  );
+}
+
+/**
+ * The account that isn't on screen stays loaded (live messages, calls, notifications) but out
+ * of sight: only its pop-ups (`data-account-overlay`: banners, incoming calls) show through.
+ */
+function AccountFrame({ children }: { children: React.ReactNode }) {
+  const { visible, space } = useAccountView();
+  return (
+    <div data-account={space} className={visible ? undefined : 'sc-account-hidden'}>
+      {children}
+    </div>
   );
 }

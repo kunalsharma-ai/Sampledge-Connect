@@ -330,7 +330,7 @@ export function MessageLabels({ message }: { message: Message }) {
       {labels.map((l) => (
         <span
           key={l}
-          className="inline-flex items-center gap-1 rounded-full bg-accent2-soft px-2 py-0.5 text-meta text-accent2"
+          className="inline-flex items-center gap-1 rounded-full bg-accent-2-soft px-2 py-0.5 text-meta text-accent-2"
         >
           <Tag className="size-3" aria-hidden />
           {l}
@@ -379,7 +379,7 @@ export function LabelsDialog({
                   className={cn(
                     'inline-flex items-center gap-1 rounded-full border px-3 py-1 text-label',
                     on
-                      ? 'border-accent2 bg-accent2-soft text-accent2'
+                      ? 'border-accent-2 bg-accent-2-soft text-accent-2'
                       : 'border-border text-text-muted hover:bg-surface-raised',
                   )}
                 >
@@ -514,8 +514,8 @@ export function PersonalSpacePanel({
               className={cn(
                 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-meta',
                 label === l.label
-                  ? 'bg-accent2 text-bg'
-                  : 'bg-accent2-soft text-accent2 hover:opacity-80',
+                  ? 'bg-accent-2 text-bg'
+                  : 'bg-accent-2-soft text-accent-2 hover:opacity-80',
               )}
             >
               <Tag className="size-3" /> {l.label} · {l.count}

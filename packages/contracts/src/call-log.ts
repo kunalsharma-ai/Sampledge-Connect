@@ -67,6 +67,24 @@ export const CallLogRecordingSchema = z.object({
 });
 export type CallLogRecording = z.infer<typeof CallLogRecordingSchema>;
 
+/**
+ * This call's entry in Recordings & transcripts (docs/call-records.md), when it has one you can
+ * open: what was kept (audio, video, transcript, notes) so the call log shows it at a glance.
+ */
+export const CallLogRecordSchema = z.object({
+  recordId: ServerIdSchema,
+  /** Same values as CallRecord.status: consent, recording, processing, ready, partial... */
+  status: z.string(),
+  audio: z.boolean(),
+  video: z.boolean(),
+  /** off, waiting, queued, processing, ready, failed, not_configured */
+  transcript: z.string(),
+  segmentCount: z.number().int().nonnegative(),
+  notesCount: z.number().int().nonnegative(),
+  recordedBy: ServerIdSchema.nullable(),
+});
+export type CallLogRecord = z.infer<typeof CallLogRecordSchema>;
+
 export const CallLogEntrySchema = z.object({
   callId: ServerIdSchema,
   conversationId: ServerIdSchema,
@@ -92,6 +110,8 @@ export const CallLogEntrySchema = z.object({
   guestCount: z.number().int().nonnegative(),
   /** Recordings made in this call that still exist (open them from Recordings). */
   recordings: z.array(CallLogRecordingSchema),
+  /** Its recording, transcript and notes in Recordings & transcripts, or null. */
+  record: CallLogRecordSchema.nullable().optional(),
 });
 export type CallLogEntry = z.infer<typeof CallLogEntrySchema>;
 

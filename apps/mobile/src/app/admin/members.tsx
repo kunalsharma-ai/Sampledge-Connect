@@ -27,6 +27,7 @@ import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { OwnerOnly } from '../../components/OwnerOnly';
 import { withSection } from '../../ui/section';
+import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
 
 /** Members for owners and admins: add, change role, reset two-step, deactivate. */
 function MembersScreen() {
@@ -34,6 +35,9 @@ function MembersScreen() {
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
   const myRole = useTenantRole();
+  const access = useWorkspaceAccess();
+  const canManage = myRole === 'admin' || canAdmin(access, myRole, ['members.manage']);
+  const canDelegate = canAdmin(access, myRole, ['admins.delegate']);
   const [all, setAll] = useState<DirectoryUser[] | null>(null);
   const [q, setQ] = useState('');
   const [show, setShow] = useState<'active' | 'deactivated'>('active');
@@ -166,7 +170,8 @@ function MembersScreen() {
       <MemberSheet
         member={open}
         self={open?.userId === selfId}
-        canManage={myRole === 'owner' || myRole === 'admin'}
+        canManage={canManage}
+        canDelegate={canDelegate}
         onClose={() => setOpen(null)}
         onChanged={(u) => {
           setAll((xs) => xs?.map((x) => (x.userId === u.userId ? { ...x, ...u } : x)) ?? xs);
@@ -181,12 +186,14 @@ function MemberSheet({
   member: m,
   self,
   canManage,
+  canDelegate,
   onClose,
   onChanged,
 }: {
   member: DirectoryUser | null;
   self: boolean;
   canManage: boolean;
+  canDelegate: boolean;
   onClose: () => void;
   onChanged: (u: Partial<DirectoryUser> & { userId: string }) => void;
 }) {
@@ -271,6 +278,17 @@ function MemberSheet({
                   }
                 />
               </View>
+              {canDelegate && !off && m.role !== 'guest' ? (
+                <Button
+                  title="Make super admin or change admin access"
+                  kind="quiet"
+                  icon="shield-checkmark-outline"
+                  onPress={() => {
+                    onClose();
+                    router.push({ pathname: '/admin/super-admins', params: { promote: m.userId } });
+                  }}
+                />
+              ) : null}
               <Button
                 title="Reset two-step verification"
                 kind="quiet"
@@ -437,7 +455,7 @@ const styles = StyleSheet.create({
 /** Owner only: members and admins can't open it by a link either. */
 function Members() {
   return (
-    <OwnerOnly>
+    <OwnerOnly needs={['members.manage', 'members.invite', 'admins.delegate']}>
       <MembersScreen />
     </OwnerOnly>
   );

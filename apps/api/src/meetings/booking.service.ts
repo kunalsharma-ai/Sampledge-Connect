@@ -736,7 +736,12 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
       storageKey: null,
       createdAt: new Date(),
     });
-    const key = `${p.tenantId}/booking/${doc._id}`;
+    // Files a client sends with a booking go to the workspace's folder store, in a
+    // "Booking files" folder (docs/storage-quotas.md).
+    const key =
+      this.storage.primary === 'disk'
+        ? `fs:${p.tenantId}/Booking files/${doc._id}`
+        : `${p.tenantId}/booking/${doc._id}`;
     await this.storage.put(key, Readable.from(body), { tenantId: p.tenantId, contentType: mime });
     await t.booking_files.updateOne({ _id: doc._id }, { $set: { storageKey: key } });
     return { fileId: doc._id, fileName: name, sizeBytes: body.length };

@@ -19,10 +19,11 @@ import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { dueLabel, Pill, useStatusColor } from '../../components/WorkRows';
+import { Chips } from '../../components/Chips';
+import { FilesSection, StageList, WorkThread } from '../../components/WorkHub';
 import {
   APPROVAL_CATEGORY_LABEL,
   APPROVAL_STATUS_LABEL,
-  approvalProgress,
   formatMoney,
   isMyTurn,
   parseAmount,
@@ -32,6 +33,7 @@ import {
   conversationTitle,
   useConversations,
   usePeople,
+  usePeopleChoices,
   useTenantRole,
   useWorkList,
 } from '../../state/hooks';
@@ -55,7 +57,14 @@ function ApprovalDetail() {
   );
   const a = one.items?.[0];
   const [comment, setComment] = useState('');
-  const [busy, setBusy] = useState<'approve' | 'reject' | 'cancel' | null>(null);
+  const [busy, setBusy] = useState<
+    'approve' | 'reject' | 'request_changes' | 'cancel' | 'remind' | 'resubmit' | 'delegate' | null
+  >(null);
+  const [handOn, setHandOn] = useState<string | null>(null);
+  const [showHandOn, setShowHandOn] = useState(false);
+  const [note, setNote] = useState('');
+  const [info, setInfo] = useState<string | null>(null);
+  const people = usePeopleChoices();
   const [error, setError] = useState<string | null>(null);
   const [edit, setEdit] = useState<{ title: string; description: string; amount: string } | null>(
     null,
@@ -80,7 +89,7 @@ function ApprovalDetail() {
 
   const turn = isMyTurn(a, selfId) && !a.local;
   const canCancel =
-    a.status === 'pending' &&
+    (a.status === 'pending' || a.status === 'changes_requested') &&
     !a.syncError &&
     (a.requesterId === selfId || role === 'owner' || role === 'admin');
   const who = (u: string) => (u === selfId ? 'You' : nameOf(u));
@@ -126,12 +135,35 @@ function ApprovalDetail() {
     ? conversations.find((x) => x.conversationId === a.conversationId)
     : undefined;
 
-  const act = async (what: 'approve' | 'reject' | 'cancel') => {
+  const act = async (
+    what: 'approve' | 'reject' | 'request_changes' | 'cancel' | 'remind' | 'resubmit' | 'delegate',
+  ) => {
+    if (what === 'request_changes' && !comment.trim())
+      return setError('Say what needs changing, so the requester knows what to fix.');
     setBusy(what);
     setError(null);
+    setInfo(null);
     try {
       if (what === 'cancel') await engine.cancelApproval(a.approvalId);
-      else await engine.decideApproval(a.approvalId, { decision: what, comment: comment.trim() });
+      else if (what === 'remind') {
+        await engine.workServer('POST', `/v1/approvals/${a.approvalId}/remind`);
+        setInfo('Reminder sent to the people it waits on.');
+      } else if (what === 'resubmit') {
+        await engine.workServer('POST', `/v1/approvals/${a.approvalId}/resubmit`, {
+          note: note.trim(),
+        });
+        setNote('');
+        setInfo('Sent again from the first step.');
+      } else if (what === 'delegate') {
+        if (!handOn) return;
+        await engine.workServer('POST', `/v1/approvals/${a.approvalId}/delegate`, {
+          toUserId: handOn,
+          note: comment.trim(),
+        });
+        setShowHandOn(false);
+        setHandOn(null);
+        setInfo(`Handed on to ${nameOf(handOn)}.`);
+      } else await engine.decideApproval(a.approvalId, { decision: what, comment: comment.trim() });
       setComment('');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -257,46 +289,15 @@ function ApprovalDetail() {
                 {new Date(a.createdAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}
               </Text>
             </View>
-            <View style={{ gap: space.sm }}>
-              <Text variant="meta" tone="muted">
-                Approvers · {approvalProgress(a)}
-              </Text>
-              {a.approverIds.map((u) => {
-                const d = a.decisions.find((x) => x.userId === u);
-                return (
-                  <View key={u} style={styles.approver}>
-                    <Ionicons
-                      name={
-                        d?.decision === 'approve'
-                          ? 'checkmark-circle'
-                          : d?.decision === 'reject'
-                            ? 'close-circle'
-                            : 'ellipse-outline'
-                      }
-                      size={20}
-                      color={
-                        d?.decision === 'approve'
-                          ? c.success
-                          : d?.decision === 'reject'
-                            ? c.danger
-                            : c.textSubtle
-                      }
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text variant="bodyStrong">{who(u)}</Text>
-                      <Text variant="meta" tone="muted">
-                        {d
-                          ? `${d.decision === 'approve' ? 'Approved' : 'Rejected'}${d.comment ? `: “${d.comment}”` : ''}`
-                          : a.status === 'pending'
-                            ? 'Not decided yet'
-                            : 'Did not decide'}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
           </Glass>
+
+          <StageList approval={a} nameOf={nameOf} selfId={selfId} />
+          {(a.watcherIds ?? []).length ? (
+            <Text variant="meta" tone="muted">
+              Kept informed: {a.watcherIds.map(who).join(', ')}
+            </Text>
+          ) : null}
+          <FilesSection files={a.attachments} />
 
           {a.conversationId ? (
             <Pressable
@@ -327,7 +328,7 @@ function ApprovalDetail() {
               <TextInput
                 value={comment}
                 onChangeText={setComment}
-                placeholder="Add a comment (optional)"
+                placeholder="Add a comment (needed to ask for changes)"
                 placeholderTextColor={c.textSubtle}
                 maxLength={2000}
                 multiline
@@ -359,7 +360,88 @@ function ApprovalDetail() {
                   />
                 </View>
               </View>
+              <View style={{ flexDirection: 'row', gap: space.sm }}>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    title="Ask for changes"
+                    kind="quiet"
+                    icon="arrow-undo-outline"
+                    busy={busy === 'request_changes'}
+                    disabled={!!blocked || !!busy}
+                    onPress={() => void act('request_changes')}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    title="Hand on"
+                    kind="quiet"
+                    icon="arrow-redo-outline"
+                    disabled={!!blocked || !!busy}
+                    onPress={() => setShowHandOn((x) => !x)}
+                  />
+                </View>
+              </View>
+              {showHandOn ? (
+                <Glass style={{ padding: space.md, gap: space.sm }}>
+                  <Text variant="label">Who should decide instead of you?</Text>
+                  <Chips
+                    label="Hand on to"
+                    options={people.filter(
+                      (p) => p.key !== selfId && !a.approverIds.includes(p.key),
+                    )}
+                    selected={handOn ? [handOn] : []}
+                    onToggle={(k) => setHandOn(k)}
+                  />
+                  <Button
+                    title={handOn ? `Hand on to ${nameOf(handOn)}` : 'Pick someone'}
+                    icon="arrow-redo"
+                    busy={busy === 'delegate'}
+                    disabled={!handOn || !!busy}
+                    onPress={() => void act('delegate')}
+                  />
+                </Glass>
+              ) : null}
             </View>
+          ) : null}
+          {a.requesterId === selfId && a.status === 'pending' && !a.local ? (
+            <Button
+              title="Remind the people it waits on"
+              kind="quiet"
+              icon="notifications-outline"
+              busy={busy === 'remind'}
+              disabled={!!busy}
+              onPress={() => void act('remind')}
+            />
+          ) : null}
+          {a.requesterId === selfId && a.status === 'changes_requested' ? (
+            <Glass style={{ padding: space.md, gap: space.sm }}>
+              <Text variant="bodyStrong">Changes were asked for</Text>
+              <Text variant="meta" tone="muted">
+                Fix the request (edit it on the web or here), then send it again. It starts from the
+                first step.
+              </Text>
+              <TextInput
+                value={note}
+                onChangeText={setNote}
+                placeholder="What did you change? (optional)"
+                placeholderTextColor={c.textSubtle}
+                maxLength={2000}
+                multiline
+                accessibilityLabel="Note for the approvers"
+                style={[
+                  typeScale.body,
+                  styles.input,
+                  { color: c.text, backgroundColor: c.surfaceSunken, borderColor: c.border },
+                ]}
+              />
+              <Button
+                title="Send again"
+                icon="refresh"
+                busy={busy === 'resubmit'}
+                disabled={!!busy}
+                onPress={() => void act('resubmit')}
+              />
+            </Glass>
           ) : null}
           {canCancel ? (
             <Button
@@ -375,6 +457,14 @@ function ApprovalDetail() {
             <Text variant="meta" tone="danger" accessibilityLiveRegion="polite">
               {error ?? `${blocked}`}
             </Text>
+          ) : null}
+          {info ? (
+            <Text variant="meta" style={{ color: c.success }} accessibilityLiveRegion="polite">
+              {info}
+            </Text>
+          ) : null}
+          {!a.local ? (
+            <WorkThread kind="approval" id={a.approvalId} nameOf={nameOf} selfId={selfId} />
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>

@@ -15,7 +15,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
@@ -91,7 +91,9 @@ export default function NewStatus() {
   const [font, setFont] = useState<NetworkStatus['font']>('sans');
   const [media, setMedia] = useState<Media | null>(null);
   const [durationMs, setDurationMs] = useState<number | null>(null);
-  const [audience, setAudience] = useState<Audience>('connections');
+  // MySpace → Social Circles opens this with ?group=<name> to start a circle (status list).
+  const { group } = useLocalSearchParams<{ group?: string }>();
+  const [audience, setAudience] = useState<Audience>(group ? 'lists' : 'connections');
   const [picked, setPicked] = useState<string[]>([]);
   const [except, setExcept] = useState<string[]>([]);
   const [listIds, setListIds] = useState<string[]>([]);
@@ -100,7 +102,9 @@ export default function NewStatus() {
   const [allowComments, setAllowComments] = useState(true);
   const [allowSharing, setAllowSharing] = useState(true);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [newGroup, setNewGroup] = useState<{ name: string; ids: string[] } | null>(null);
+  const [newGroup, setNewGroup] = useState<{ name: string; ids: string[] } | null>(
+    group ? { name: group.slice(0, 40), ids: [] } : null,
+  );
   const [error, setError] = useState<string | null>(null);
 
   const people = (connections.data ?? []).map((x) => ({

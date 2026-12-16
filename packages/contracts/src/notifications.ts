@@ -64,6 +64,38 @@ export const NOTIFICATION_KINDS = [
   // (`actorId` is you, `messageId` the list entry).
   'invite_joined',
   'prospect_reminder',
+  // Games hub (docs/games-hub.md). No conversation: `messageId` is the game room (or the
+  // achievement / daily challenge). game_invite: you were invited; game_joined / game_declined:
+  // someone answered your invite; game_start: the game began; game_turn: your move in a game
+  // that waits for you; game_result: it finished; game_daily: today's challenges are ready;
+  // game_achievement: you earned a badge. When the thing is dealt with (accepted, declined,
+  // played, finished) the notification is marked done and leaves the active list.
+  'game_invite',
+  'game_joined',
+  'game_declined',
+  'game_start',
+  'game_turn',
+  'game_result',
+  'game_daily',
+  'game_achievement',
+  // Social publishing (docs/social-publishing.md). `messageId` is the publishing job: one
+  // notification per job, replaced as it moves on. social_published: every target is live;
+  // social_failed: some targets failed (retry from Publishing); social_action: a target needs
+  // you to finish it in the platform's app (WhatsApp Channels, Snapchat) or reconnect.
+  'social_published',
+  'social_failed',
+  'social_action',
+  // Streaks and rewards (docs/streaks.md). No conversation: `messageId` is the streak record or
+  // badge. streak_reminder: a streak of 3+ days ends tonight (at most one a day, can be turned
+  // off); streak_at_risk: a friend streak ends tonight; streak_milestone: a milestone was
+  // reached; streak_recovered: a lost streak was restored; reward_unlocked: a badge;
+  // level_up: a new level. One per person and subject, replaced as it changes.
+  'streak_reminder',
+  'streak_at_risk',
+  'streak_milestone',
+  'streak_recovered',
+  'reward_unlocked',
+  'level_up',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -86,12 +118,72 @@ export const NotificationSchema = z.object({
   statusId: ServerIdSchema.nullable().optional(),
   /** Post notifications: the post to open. */
   postId: ServerIdSchema.nullable().optional(),
+  /** Task and approval notifications from the Tasks & Approvals hub: the item to open. */
+  taskId: ServerIdSchema.nullable().optional(),
+  approvalId: ServerIdSchema.nullable().optional(),
+  /** Call note follow-up reminders: the call record to open (Calls → Recordings & transcripts). */
+  callRecordId: ServerIdSchema.nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
+  /** Why it is done, shown as a chip (a game invite: Accepted, Declined, Game over). */
+  doneLabel: z.string().nullable().optional(),
   createdAt: z.string().datetime(),
   readAt: z.string().datetime().nullable(),
+  /**
+   * When it was dealt with: you did what it asked (wished the birthday, finished the task,
+   * decided the approval, answered the request) or dismissed it. Done notifications leave Home
+   * and the active list but stay in the notification history. Absent on older servers.
+   */
+  doneAt: z.string().datetime().nullable().optional(),
 });
 export type Notification = z.infer<typeof NotificationSchema>;
+
+/**
+ * How a notification leaves the active list (docs/home.md → Notification lifecycle).
+ * - `action`: asks you to do something. It stays active, even after you have read it, until
+ *   it is done (you acted, or dismissed it) or it runs out (a birthday that is over).
+ * - `info`: tells you something. Reading it is enough.
+ */
+export type NotificationLifecycle = 'action' | 'info';
+const ACTION_KINDS: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
+  'task',
+  'approval',
+  'request',
+  'follow_request',
+  'birthday_today',
+  // Stays active until you accept or decline (or the room closes).
+  'game_invite',
+  // Stays active until you finish the post in the app (or reconnect the account).
+  'social_action',
+]);
+export function notificationLifecycle(kind: NotificationKind | string): NotificationLifecycle {
+  return ACTION_KINDS.has(kind as NotificationKind) ? 'action' : 'info';
+}
+
+/** How long a notification can matter at most (ms after it was created), when it runs out. */
+const EXPIRES_AFTER: Partial<Record<NotificationKind, number>> = {
+  // The celebration lasts a day in the birthday person's time zone; allow for time zones.
+  birthday_today: 36 * 3_600_000,
+  birthday_tomorrow: 30 * 3_600_000,
+  post_published: 3 * 86_400_000,
+};
+
+/** True while a notification still belongs in the active list (Home, the Active tab). */
+export function isActiveNotification(
+  n: Pick<Notification, 'kind' | 'readAt' | 'createdAt'> & { doneAt?: string | null },
+  now: number = Date.now(),
+): boolean {
+  if (n.doneAt) return false;
+  const ttl = EXPIRES_AFTER[n.kind];
+  if (ttl !== undefined && now - Date.parse(n.createdAt) > ttl) return false;
+  return notificationLifecycle(n.kind) === 'action' ? true : !n.readAt;
+}
+
+/** POST /v1/notifications/done: you dealt with these (or dismissed them). Idempotent. */
+export const MarkNotificationsDoneRequestSchema = z.object({
+  notificationIds: z.array(ServerIdSchema).min(1).max(200),
+});
+export type MarkNotificationsDoneRequest = z.infer<typeof MarkNotificationsDoneRequestSchema>;
 
 /** GET /v1/notifications?unread=true&before=<notificationId>&limit=50, newest first. */
 export const ListNotificationsQuerySchema = z.object({
@@ -142,7 +234,22 @@ export const PushStatusSchema = z.object({
   enabled: z.boolean(),
   provider: z.enum(['expo', 'webpush', 'fcm']).nullable(),
   tokenRegistered: z.boolean(),
+  /**
+   * Browser push only: a signed note the service worker keeps, so that when the browser renews
+   * its subscription while SampConnect is closed it can hand the new one over
+   * (POST /v1/push/renew) and notifications keep arriving.
+   */
+  renewTicket: z.string().optional(),
 });
+export const PushRenewRequestSchema = z.object({
+  tickets: z.array(z.string().max(600)).min(1).max(8),
+  oldEndpoint: z.string().url().max(2000),
+  subscription: z.object({
+    endpoint: z.string().url().startsWith('https://').max(2000),
+    keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
+  }),
+});
+export type PushRenewRequest = z.infer<typeof PushRenewRequestSchema>;
 export type PushStatus = z.infer<typeof PushStatusSchema>;
 
 /** GET /v1/push/web: what a browser needs to subscribe. `publicKey` is the VAPID key (base64url). */

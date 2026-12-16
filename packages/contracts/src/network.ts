@@ -123,6 +123,21 @@ export interface Relationship {
   canRequest: boolean;
   canFollow: boolean;
   canMessage: boolean;
+  /**
+   * They work in your organization (both linked from the same workspace). The app treats them
+   * as a colleague, not an external contact: chats and calls with them open in your work
+   * account (`workUserId` is their id there). docs/unified-app.md.
+   */
+  colleague?: boolean;
+  workUserId?: string | null;
+}
+
+/** GET /v1/network/colleagues: network people from your own organization (docs/unified-app.md). */
+export interface NetworkColleague {
+  /** Their SampConnect Network user id. */
+  userId: string;
+  /** Their user id in your organization. */
+  workUserId: string;
 }
 
 export interface NetworkProfile extends NetworkPerson {
@@ -479,7 +494,9 @@ export interface NetworkChangedEvent {
     /** Posts, reactions, comments or reposts you can see changed (`id` is the post). */
     | 'posts'
     /** Your private "To invite" list (docs/discovery.md). */
-    | 'prospects';
+    | 'prospects'
+    /** Your recent People searches (docs/discovery.md → Search bar). */
+    | 'recentSearches';
   id?: string;
 }
 

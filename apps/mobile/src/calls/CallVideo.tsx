@@ -6,9 +6,12 @@ import { StyleSheet, View } from 'react-native';
 export function CallVideo({
   video,
   mirror,
+  fit = 'cover',
 }: {
   video: { participant: Participant; publication: TrackPublication };
   mirror?: boolean;
+  /** 'contain' for a shared screen or video, so nothing is cut off. */
+  fit?: 'cover' | 'contain';
 }) {
   const host = useRef<ComponentRef<typeof View>>(null);
   const track = video.publication.track;
@@ -21,7 +24,7 @@ export function CallVideo({
     Object.assign(el.style, {
       width: '100%',
       height: '100%',
-      objectFit: 'cover',
+      objectFit: fit,
       transform: mirror ? 'scaleX(-1)' : '',
     });
     node.appendChild(el);
@@ -29,6 +32,6 @@ export function CallVideo({
       track.detach(el);
       el.remove();
     };
-  }, [track, mirror]);
+  }, [track, mirror, fit]);
   return <View ref={host} style={StyleSheet.absoluteFill} />;
 }

@@ -189,4 +189,58 @@ describe('attachments', () => {
     expect(res.headers.get('content-type')).toBe('image/png');
     expect(res.headers.get('content-disposition')).toContain('inline;');
   });
+
+  it('hands out many links in one request and a ZIP of several files, members only', async () => {
+    const one = await upload(owner, Buffer.from('a,b\n1,2\n'), 'notes.csv');
+    const two = await upload(owner, Buffer.from('second file'), 'notes.csv', 'text/plain');
+
+    const urls = await api<{ items: (AttachmentUrl & { attachmentId: string })[] }>(
+      h,
+      'POST',
+      '/v1/attachments/urls',
+      { token: ravi.accessToken, body: { attachmentIds: [one.attachmentId, two.attachmentId] } },
+    );
+    expect(urls.status).toBe(200);
+    expect(urls.body.items.map((i) => i.attachmentId).sort()).toEqual(
+      [one.attachmentId, two.attachmentId].sort(),
+    );
+    // The same link twice in a row, so the browser cache keeps the bytes.
+    const single = await api<AttachmentUrl>(h, 'GET', `/v1/attachments/${one.attachmentId}/url`, {
+      token: ravi.accessToken,
+    });
+    expect(urls.body.items.find((i) => i.attachmentId === one.attachmentId)!.url).toBe(
+      single.body.url,
+    );
+    // Not in the chat: nothing.
+    const none = await api<{ items: unknown[] }>(h, 'POST', '/v1/attachments/urls', {
+      token: outsider.accessToken,
+      body: { attachmentIds: [one.attachmentId] },
+    });
+    expect(none.body.items).toEqual([]);
+    const refused = await api(h, 'POST', '/v1/attachments/bundle', {
+      token: outsider.accessToken,
+      body: { attachmentIds: [one.attachmentId] },
+    });
+    expect(refused.status).toBe(404);
+
+    const b = await api<AttachmentUrl & { count: number }>(h, 'POST', '/v1/attachments/bundle', {
+      token: ravi.accessToken,
+      body: { attachmentIds: [one.attachmentId, two.attachmentId] },
+    });
+    expect(b.body.count).toBe(2);
+    const zip = await fetch(
+      h.url + b.body.url.replace(/^https?:\/\/[^/]+/, '') + '&name=Field%20files',
+    );
+    expect(zip.status).toBe(200);
+    expect(zip.headers.get('content-disposition')).toContain('Field%20files.zip');
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const entries = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+    expect(Object.keys(entries).sort()).toEqual(['notes (2).csv', 'notes.csv']);
+    expect(strFromU8(entries['notes (2).csv']!)).toBe('second file');
+
+    const tampered = await fetch(
+      h.url + b.body.url.replace(/^https?:\/\/[^/]+/, '').replace('sig=', 'sig=x'),
+    );
+    expect(tampered.status).toBe(403);
+  });
 });

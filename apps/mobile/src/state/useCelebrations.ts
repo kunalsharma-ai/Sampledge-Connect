@@ -117,6 +117,14 @@ export function useCelebrationsPending(): Pending[] {
   return pending;
 }
 
+/**
+ * People wished from this device in this session. Covers the moment between a queued wish being
+ * sent (it leaves the queue) and the refreshed list arriving with wishedByMe, so a wished
+ * birthday never pops back on Home.
+ */
+const wishedHere = new Set<string>();
+export const wishedOnThisDevice = (userId: string) => wishedHere.has(userId);
+
 /** Every change is queued (durable, in order, sent exactly once thanks to its clientId). */
 export function useCelebrationActions() {
   const { engine } = useWorkspace();
@@ -128,11 +136,15 @@ export function useCelebrationActions() {
       body?: unknown,
     ): Promise<void> => engine.celebrAct({ method, path, body, label });
     return {
-      wish: (userId: string, name: string, w: Omit<CreateWish, 'clientId'>) =>
-        act('POST', `/v1/celebrations/birthdays/${userId}/wishes`, `Birthday wish for ${name}`, {
-          ...w,
-          clientId: uuidv7(),
-        }),
+      wish: (userId: string, name: string, w: Omit<CreateWish, 'clientId'>) => {
+        wishedHere.add(userId);
+        return act(
+          'POST',
+          `/v1/celebrations/birthdays/${userId}/wishes`,
+          `Birthday wish for ${name}`,
+          { ...w, clientId: uuidv7() },
+        );
+      },
       react: (wishId: string, emoji: string | null) =>
         act('PUT', `/v1/celebrations/wishes/${wishId}/reaction`, 'React to a birthday wish', {
           emoji,

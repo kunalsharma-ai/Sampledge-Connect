@@ -33,7 +33,9 @@ import {
   type ProfileAudience,
 } from '@sampledge/contracts';
 import { Avatar, Button, StateView, Tooltip, cn, useToast } from '@sampledge/ui';
-import { useContactSearch, useContacts } from '@/lib/contacts';
+import { useContactSearch, useContacts, useOtherContacts } from '@/lib/contacts';
+import { useAccountView } from '@/lib/auth';
+import { useAccountEntry } from '@/lib/accounts';
 import { useCalls } from '@/lib/calls';
 import { Flag } from '../auth/country';
 import { useProfileViewer } from '../profile/profile-viewer';
@@ -53,11 +55,17 @@ const AUDIENCES: { id: ProfileAudience; label: string }[] = [
 export function ContactsScreen({
   onMessage,
   onCall,
+  onOther,
 }: {
   onMessage: (userId: string) => void;
   onCall: (userId: string, media: 'audio' | 'video') => void;
+  /** A contact of your other account (one Contacts for both, docs/unified-app.md). */
+  onOther?: (userId: string, action: 'message' | 'audio' | 'video') => void;
 }) {
   const c = useContacts();
+  const account = useAccountView();
+  const otherContacts = useOtherContacts();
+  const networkEntry = useAccountEntry(account.dual ? 'network' : null);
   const calls = useCalls();
   const callsOn = calls.config?.enabled !== false;
   const { openProfile } = useProfileViewer();
@@ -68,7 +76,29 @@ export function ContactsScreen({
   const search = useContactSearch(q, c.online && !!c.network);
   const listRef = React.useRef<HTMLDivElement>(null);
 
-  const all = c.contacts ?? [];
+  // Both accounts in one list: colleagues and people outside your company. A colleague who is
+  // also in your network shows once, as a colleague.
+  const externalIds = React.useMemo(() => {
+    const ids = new Set<string>();
+    const list = account.space === 'network' ? (c.contacts ?? []) : otherContacts;
+    for (const x of list) if (!networkEntry?.colleagues.has(x.userId)) ids.add(x.userId);
+    return ids;
+  }, [account.space, c.contacts, otherContacts, networkEntry?.colleagues]);
+  const otherIds = React.useMemo(
+    () => new Set(otherContacts.map((x) => x.userId)),
+    [otherContacts],
+  );
+  const all = React.useMemo(
+    () =>
+      [
+        ...(c.contacts ?? []).filter(
+          (x) =>
+            account.space !== 'network' || !networkEntry?.colleagues.has(x.userId) || !account.dual,
+        ),
+        ...otherContacts.filter((x) => account.space === 'network' || externalIds.has(x.userId)),
+      ].sort((a, b) => a.displayName.localeCompare(b.displayName)),
+    [c.contacts, otherContacts, externalIds, account.space, account.dual, networkEntry?.colleagues],
+  );
   const counts = React.useMemo(() => contactCounts(all), [all]);
   const shown = React.useMemo(
     () => filterContacts(all, filter).filter((x) => contactMatches(x, q)),
@@ -82,8 +112,11 @@ export function ContactsScreen({
 
   const call = (x: Contact, media: 'audio' | 'video') => {
     if (!c.online) return toast({ title: 'Calls need a connection', tone: 'danger' });
+    if (otherIds.has(x.userId)) return onOther?.(x.userId, media);
     onCall(x.userId, media);
   };
+  const message = (x: Contact) =>
+    otherIds.has(x.userId) ? onOther?.(x.userId, 'message') : onMessage(x.userId);
 
   const jump = (letter: string) =>
     listRef.current
@@ -145,7 +178,7 @@ export function ContactsScreen({
 
       <div
         role="tablist"
-        className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 sm:px-6"
+        className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 sm:px-6 scroll-fade-x"
       >
         {filters.map((f) => (
           <button
@@ -219,7 +252,7 @@ export function ContactsScreen({
                     <Star className="size-3.5 fill-amber-400 text-amber-400" aria-hidden />
                     Favourites
                   </h2>
-                  <div className="flex gap-4 overflow-x-auto pb-1">
+                  <div className="flex gap-4 overflow-x-auto pb-1 scroll-fade-x">
                     {favourites.map((x) => (
                       <div
                         key={x.userId}
@@ -293,10 +326,17 @@ export function ContactsScreen({
                           <ContactRow
                             c={x}
                             callsOn={callsOn}
-                            onOpen={() => openProfile(x.userId)}
-                            onMessage={() => onMessage(x.userId)}
+                            external={account.dual && externalIds.has(x.userId)}
+                            onOpen={() =>
+                              otherIds.has(x.userId) ? message(x) : openProfile(x.userId)
+                            }
+                            onMessage={() => message(x)}
                             onCall={(m) => call(x, m)}
-                            onStar={() => void c.setFavourite(x.userId, !x.favourite)}
+                            onStar={
+                              otherIds.has(x.userId)
+                                ? undefined
+                                : () => void c.setFavourite(x.userId, !x.favourite)
+                            }
                             onCopy={() => {
                               if (!x.phone) return;
                               void navigator.clipboard?.writeText(x.phone);
@@ -408,9 +448,12 @@ function ContactRow({
   onCall,
   onStar,
   onCopy,
+  external = false,
 }: {
   c: Contact;
   callsOn: boolean;
+  /** Someone outside your company (labelled External). */
+  external?: boolean;
   onOpen: () => void;
   onMessage: () => void;
   onCall: (media: 'audio' | 'video') => void;
@@ -432,6 +475,11 @@ function ContactRow({
       <button onClick={onOpen} className="min-w-0 flex-1 text-left">
         <p className="flex items-center gap-1.5 truncate text-label text-text">
           <span className="truncate">{c.displayName}</span>
+          {external ? (
+            <span className="shrink-0 rounded-full bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] px-1.5 text-[10px] font-semibold leading-4 text-text">
+              External
+            </span>
+          ) : null}
           {c.mood ? <span aria-label={c.mood.text ?? 'Mood'}>{c.mood.emoji}</span> : null}
           {c.favourite ? (
             <Star

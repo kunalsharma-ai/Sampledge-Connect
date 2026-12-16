@@ -48,7 +48,7 @@ export default function ChannelsScreen() {
         }
       >
         {!manage ? (
-          <Notice tone="warning" text="Only owners and admins manage channels." />
+          <Notice tone="warning" text="Only the workspace owner connects and manages channels." />
         ) : (
           <>
             <Text tone="muted">

@@ -6,6 +6,7 @@ import {
   inviteMessages,
   normalizeLinkedinUrl,
 } from './discovery.js';
+import { recentSearchKey, searchWords } from './discovery.js';
 
 describe('people discovery helpers', () => {
   it('builds LinkedIn and Google search links from what you know', () => {
@@ -50,5 +51,18 @@ describe('people discovery helpers', () => {
       'Pune, Maharashtra, India',
     );
     expect(formatPlace({ city: null, region: null, country: null })).toBeNull();
+  });
+});
+
+describe('people search bar words', () => {
+  it('splits words, drops @ and one-letter words, keeps at most four', () => {
+    expect(searchWords('@ava')).toEqual(['ava']);
+    expect(searchWords('Product  Manager, Pune')).toEqual(['product', 'manager', 'pune']);
+    expect(searchWords('a b')).toEqual([]);
+    expect(searchWords('one two three four five')).toHaveLength(4);
+  });
+  it('keys recent searches so repeats move to the top', () => {
+    expect(recentSearchKey({ query: ' Product  Globex ' })).toBe('q:product globex');
+    expect(recentSearchKey({ userId: 'abc' })).toBe('p:abc');
   });
 });

@@ -8,9 +8,12 @@ type TrackRef = Parameters<typeof VideoTrack>[0]['trackRef'];
 export function CallVideo({
   video,
   mirror,
+  fit = 'cover',
 }: {
   video: { participant: Participant; publication: TrackPublication };
   mirror?: boolean;
+  /** 'contain' for a shared screen or video, so nothing is cut off. */
+  fit?: 'cover' | 'contain';
 }) {
   const trackRef = {
     participant: video.participant,
@@ -21,7 +24,7 @@ export function CallVideo({
     <VideoTrack
       trackRef={trackRef}
       style={StyleSheet.absoluteFill}
-      objectFit="cover"
+      objectFit={fit}
       mirror={mirror}
     />
   );

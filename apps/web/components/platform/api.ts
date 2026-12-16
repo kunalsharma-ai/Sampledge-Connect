@@ -156,9 +156,12 @@ export function usePlatformChange(
 }
 
 /** Your platform role, or null. Kept live: being added or removed shows or hides the console. */
-export function usePlatformRole(enabled: boolean): PlatformMe | null {
+export function usePlatformRole(enabled: boolean): PlatformMe | null | undefined {
   const api = usePlatformApi();
-  const [me, setMe] = React.useState<PlatformMe | null>(null);
+  const [me, setMe] = React.useState<PlatformMe | null | undefined>(
+    // undefined = still asking, so a refresh on this screen waits instead of leaving it.
+    undefined,
+  );
   const load = React.useCallback(() => {
     if (!enabled) return setMe(null);
     api

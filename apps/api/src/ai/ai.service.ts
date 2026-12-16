@@ -15,6 +15,8 @@ import {
   AiDuplicatesRequestSchema,
   AiSearchRequestSchema,
   AiTranslateRequestSchema,
+  ProfileWriterRequestSchema,
+  type ProfileWriterResponse,
   ConfirmAiProposalRequestSchema,
   CreateAiProposalRequestSchema,
   SummarizeRequestSchema,
@@ -838,6 +840,39 @@ export class AiService implements OnModuleInit, OnApplicationShutdown {
   }
 
   // ---------- translation + replies ----------
+
+  /**
+   * Polishes a profile text (CareerSpace About or headline) with the workspace's model. Sends
+   * only the text the person typed; answers null without a model, so apps keep the guided
+   * writer's version.
+   */
+  async profileWriter(ctx: TenantContext, input: unknown): Promise<ProfileWriterResponse> {
+    await this.gate(ctx);
+    const req = parse(ProfileWriterRequestSchema, input);
+    const engine = await this.engineFor(ctx.tenantId);
+    if (!(engine instanceof ModelEngine)) return { text: null };
+    const what =
+      req.kind === 'headline'
+        ? 'a professional profile headline of at most 160 characters'
+        : 'a professional profile "About" section of at most 2,500 characters, in the first person, in 2 to 4 short paragraphs';
+    try {
+      const out = await engine.chat(
+        `Rewrite the text below as ${what}. Keep every fact, name and number; add no new claims; plain, confident language; no emoji, no hashtags. Reply with the rewritten text only.
+<text>${req.text.replace(/<\/?text>/gi, '')}</text>`,
+        { maxTokens: 900 },
+      );
+      this.lastError.delete(ctx.tenantId);
+      const text = out.replace(/^<text>|<\/text>$/g, '').trim();
+      return { text: text.slice(0, req.kind === 'headline' ? 160 : 3000) || null };
+    } catch (e) {
+      if (!(e instanceof ModelUnavailableError)) throw e;
+      this.lastError.set(ctx.tenantId, e.message);
+      throw new AppError(
+        'UNAVAILABLE',
+        'The model server is not answering right now. Try again shortly.',
+      );
+    }
+  }
 
   async translate(ctx: TenantContext, input: unknown): Promise<AiTranslation> {
     await this.gate(ctx);

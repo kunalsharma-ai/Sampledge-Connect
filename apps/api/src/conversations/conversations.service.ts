@@ -11,11 +11,16 @@ import {
   type ChatBackgroundAdjust,
   SetMyArchiveRequestSchema,
   SetMyFavouritesRequestSchema,
+  SetMyPinsRequestSchema,
+  MAX_PINNED_CHATS,
   UpdateConversationRequestSchema,
   PERSONAL_SPACE_NAME,
   isValidChannelName,
   conversationCan,
+  groupAllows,
+  isGroupAdmin,
   tenantCan,
+  type GroupAction,
   type Conversation,
   type ConversationAccess,
   type ConversationPermission,
@@ -91,7 +96,11 @@ export class ConversationsService {
       ctx.role !== 'owner' &&
       ctx.role !== 'admin'
     ) {
-      throw forbidden('Only moderators can post in this announcement channel');
+      throw forbidden(
+        conversation.kind === 'group'
+          ? 'Only group admins can send messages in this group'
+          : 'Only moderators can post in this announcement channel',
+      );
     }
     if (permission === 'message.send' && membership?.readOnly)
       throw forbidden('Guests can read this project but not post in it');
@@ -122,6 +131,52 @@ export class ConversationsService {
     return rows.map((r) => r.userId);
   }
 
+  /** The owner and moderators: the group's admins. */
+  async adminIds(tenantId: string, conversationId: string): Promise<string[]> {
+    const rows = await this.db
+      .for(tenantId)
+      .conversation_members.find(
+        { conversationId, role: { $in: ['owner', 'moderator'] } },
+        { projection: { userId: 1, role: 1 } },
+      )
+      .toArray();
+    // The owner first, so adminIds[0] is the owner when there is one.
+    return [
+      ...rows.filter((r) => r.role === 'owner'),
+      ...rows.filter((r) => r.role !== 'owner'),
+    ].map((r) => r.userId);
+  }
+
+  settingsOf(c: ConversationDoc) {
+    return {
+      editInfo: c.groupSettings?.editInfo ?? 'admins',
+      addMembers: c.groupSettings?.addMembers ?? 'admins',
+      sendMessages: c.postingPolicy === 'moderators' ? 'admins' : 'everyone',
+    } as const;
+  }
+
+  /**
+   * Groups follow their own permissions ("Edit group info", "Add members"): admins always, and
+   * everyone when the admins allow it. Channels keep the role rule (`fallback`).
+   */
+  async authorizeGroupAction(
+    ctx: TenantContext,
+    conversationId: string,
+    action: GroupAction,
+    fallback: ConversationPermission,
+  ): Promise<LoadedConversation> {
+    const loaded = await this.authorize(ctx, conversationId, 'conversation.read');
+    if (loaded.conversation.kind !== 'group') return this.authorize(ctx, conversationId, fallback);
+    if (loaded.access.archived) throw forbidden('This group is archived');
+    if (!groupAllows(this.settingsOf(loaded.conversation), loaded.membership?.role, action))
+      throw forbidden(
+        action === 'addMembers'
+          ? 'Only group admins can add people to this group'
+          : 'Only group admins can change this group’s info',
+      );
+    return loaded;
+  }
+
   async toDto(
     ctx: TenantContext,
     c: ConversationDoc,
@@ -133,11 +188,15 @@ export class ConversationsService {
       | 'readOnly'
       | 'archivedAt'
       | 'favouriteAt'
+      | 'pinnedAt'
       | 'clearedThrough'
       | 'deletedAt'
     > | null,
+    adminIdsIn?: string[],
   ): Promise<Conversation> {
     const ids = memberIds ?? (await this.memberIds(ctx.tenantId, c._id));
+    const grouped = c.kind !== 'dm' && c.kind !== 'personal';
+    const adminIds = grouped ? (adminIdsIn ?? (await this.adminIds(ctx.tenantId, c._id))) : [];
     const mine =
       me === undefined
         ? await this.db
@@ -161,6 +220,7 @@ export class ConversationsService {
       myNotifyLevel: mine?.notifyLevel ?? 'all',
       myArchivedAt: mine?.archivedAt?.toISOString() ?? null,
       myFavouriteAt: mine?.favouriteAt?.toISOString() ?? null,
+      myPinnedAt: mine?.pinnedAt?.toISOString() ?? null,
       ...(mine?.clearedThrough ? { myClearedThrough: mine.clearedThrough } : {}),
       ...(mine?.deletedAt ? { myDeletedAt: mine.deletedAt.toISOString() } : {}),
       ...(c.disappearingSeconds ? { disappearingSeconds: c.disappearingSeconds } : {}),
@@ -175,6 +235,35 @@ export class ConversationsService {
               bubbles: c.sharedTheme.bubbles as never,
               setBy: c.sharedTheme.setBy,
               updatedAt: c.sharedTheme.updatedAt.toISOString(),
+            },
+          }
+        : {}),
+      ...(grouped ? { adminIds, ownerId: adminIds[0] ?? null } : {}),
+      ...(grouped && c.icon
+        ? {
+            icon:
+              c.icon.kind === 'image'
+                ? { kind: 'image' as const, url: `/v1/avatars/${c.tenantId}/${c.icon.key}` }
+                : { kind: 'emoji' as const, emoji: c.icon.emoji, color: c.icon.color as never },
+          }
+        : {}),
+      ...(c.kind === 'group'
+        ? {
+            groupSettings: {
+              editInfo: c.groupSettings?.editInfo ?? 'admins',
+              addMembers: c.groupSettings?.addMembers ?? 'admins',
+              sendMessages: c.postingPolicy === 'moderators' ? 'admins' : 'everyone',
+            },
+          }
+        : {}),
+      ...(c.kind === 'group' &&
+      c.invite &&
+      groupAllows(this.settingsOf(c), mine?.role ?? null, 'addMembers')
+        ? {
+            invite: {
+              code: c.invite.code,
+              createdBy: c.invite.createdBy,
+              createdAt: c.invite.createdAt.toISOString(),
             },
           }
         : {}),
@@ -213,14 +302,31 @@ export class ConversationsService {
     const allMembers = await t.conversation_members
       .find(
         { conversationId: { $in: convs.map((c) => c._id) } },
-        { projection: { conversationId: 1, userId: 1 } },
+        { projection: { conversationId: 1, userId: 1, role: 1 } },
       )
       .toArray();
     const byConv = new Map<string, string[]>();
-    for (const m of allMembers)
+    const admins = new Map<string, string[]>();
+    for (const m of allMembers) {
       byConv.set(m.conversationId, [...(byConv.get(m.conversationId) ?? []), m.userId]);
+      if (isGroupAdmin(m.role)) {
+        const list = admins.get(m.conversationId) ?? [];
+        admins.set(
+          m.conversationId,
+          m.role === 'owner' ? [m.userId, ...list] : [...list, m.userId],
+        );
+      }
+    }
     return Promise.all(
-      convs.map((c) => this.toDto(ctx, c, byConv.get(c._id) ?? [], myRole.get(c._id) ?? null)),
+      convs.map((c) =>
+        this.toDto(
+          ctx,
+          c,
+          byConv.get(c._id) ?? [],
+          myRole.get(c._id) ?? null,
+          admins.get(c._id) ?? [],
+        ),
+      ),
     );
   }
 
@@ -317,7 +423,7 @@ export class ConversationsService {
       workspaceId: ctx.workspaceId,
       kind: req.kind,
       name,
-      topic: 'topic' in req ? (req.topic ?? null) : null,
+      topic: 'topic' in req ? req.topic || null : null,
       createdBy: ctx.userId,
       createdAt: now,
       archivedAt: null,
@@ -346,6 +452,8 @@ export class ConversationsService {
 
   /** Joins members' sockets to the conversation and sends each of them the conversation. */
   async announce(ctx: TenantContext, c: ConversationDoc, members: string[]) {
+    const adminIds =
+      c.kind === 'dm' || c.kind === 'personal' ? [] : await this.adminIds(ctx.tenantId, c._id);
     for (const userId of members) {
       this.realtime.joinConversation(ctx.tenantId, userId, c._id);
       const membership = await this.db
@@ -355,10 +463,10 @@ export class ConversationsService {
         ctx.tenantId,
         userId,
         'conversation:upsert',
-        await this.toDto({ ...ctx, userId }, c, members, membership),
+        await this.toDto({ ...ctx, userId }, c, members, membership, adminIds),
       );
     }
-    return this.toDto(ctx, c, members);
+    return this.toDto(ctx, c, members, undefined, adminIds);
   }
 
   /** The caller's notification level. Members only; synced to the caller's other devices. */
@@ -428,8 +536,22 @@ export class ConversationsService {
     conversationId: string,
     input: unknown,
   ): Promise<Conversation> {
+    return (await this.addMembersDetailed(ctx, conversationId, input)).conversation;
+  }
+
+  /** Adds people; also says who was new (people already in it are left as they are). */
+  async addMembersDetailed(
+    ctx: TenantContext,
+    conversationId: string,
+    input: unknown,
+  ): Promise<{ conversation: Conversation; added: string[] }> {
     const { userIds } = parse(AddMembersRequestSchema, input);
-    const { conversation } = await this.authorize(ctx, conversationId, 'members.add');
+    const { conversation } = await this.authorizeGroupAction(
+      ctx,
+      conversationId,
+      'addMembers',
+      'members.add',
+    );
     if (conversation.kind === 'personal')
       throw new AppError('VALIDATION_FAILED', 'Your Personal Space is only for you');
     if (conversation.kind === 'dm')
@@ -461,10 +583,25 @@ export class ConversationsService {
       target: { type: 'conversation', id: conversationId },
       metadata: { userIds: unique },
     });
-    return this.announce(ctx, conversation, await this.memberIds(ctx.tenantId, conversationId));
+    return {
+      conversation: await this.announce(
+        ctx,
+        conversation,
+        await this.memberIds(ctx.tenantId, conversationId),
+      ),
+      added,
+    };
   }
 
-  async removeMember(ctx: TenantContext, conversationId: string, userId: string): Promise<void> {
+  /**
+   * Remove someone, or leave (userId = you). The group's owner can't be removed by others; when
+   * the owner leaves, the longest-serving admin (else the longest-serving member) takes over.
+   */
+  async removeMember(
+    ctx: TenantContext,
+    conversationId: string,
+    userId: string,
+  ): Promise<{ conversation: ConversationDoc; newOwner: string | null }> {
     const self = userId === ctx.userId;
     const { conversation } = await this.authorize(
       ctx,
@@ -475,7 +612,30 @@ export class ConversationsService {
       throw new AppError('VALIDATION_FAILED', 'You cannot leave a direct message');
     if (conversation.kind === 'personal')
       throw new AppError('VALIDATION_FAILED', 'You cannot leave your Personal Space');
-    await this.db.for(ctx.tenantId).conversation_members.deleteMany({ conversationId, userId });
+    const t = this.db.for(ctx.tenantId);
+    const target = await t.conversation_members.findOne({ conversationId, userId });
+    if (!self && target?.role === 'owner')
+      throw forbidden('The group’s owner can’t be removed. They can leave it themselves.');
+    await t.conversation_members.deleteMany({ conversationId, userId });
+    let newOwner: string | null = null;
+    if (target?.role === 'owner') {
+      const owners = await t.conversation_members.countDocuments({ conversationId, role: 'owner' });
+      if (!owners) {
+        const next =
+          (await t.conversation_members.findOne(
+            { conversationId, role: 'moderator' },
+            { sort: { joinedAt: 1 } },
+          )) ??
+          (await t.conversation_members.findOne({ conversationId }, { sort: { joinedAt: 1 } }));
+        if (next) {
+          await t.conversation_members.updateOne(
+            { conversationId, userId: next.userId },
+            { $set: { role: 'owner' } },
+          );
+          newOwner = next.userId;
+        }
+      }
+    }
     this.realtime.leaveConversation(ctx.tenantId, userId, conversationId);
     this.realtime.toUser(ctx.tenantId, userId, 'conversation:revoked', { conversationId });
     await this.audit.record({
@@ -483,8 +643,12 @@ export class ConversationsService {
       actorId: ctx.userId,
       action: 'conversation.member_removed',
       target: { type: 'conversation', id: conversationId },
-      metadata: { userId },
+      metadata: { userId, ...(newOwner ? { newOwner } : {}) },
     });
+    // Everyone left sees the new member list (and any new owner) at once.
+    const members = await this.memberIds(ctx.tenantId, conversationId);
+    if (members.length) await this.announce(ctx, conversation, members);
+    return { conversation, newOwner };
   }
 
   async archive(
@@ -531,7 +695,12 @@ export class ConversationsService {
   /** Rename a group or channel, or change its description. Everyone sees it live. */
   async rename(ctx: TenantContext, conversationId: string, input: unknown): Promise<Conversation> {
     const req = parse(UpdateConversationRequestSchema, input);
-    const { conversation } = await this.authorize(ctx, conversationId, 'conversation.rename');
+    const { conversation } = await this.authorizeGroupAction(
+      ctx,
+      conversationId,
+      'editInfo',
+      'conversation.rename',
+    );
     const channel =
       conversation.kind === 'channel_public' || conversation.kind === 'channel_private';
     if (!channel && conversation.kind !== 'group')
@@ -545,10 +714,7 @@ export class ConversationsService {
         );
       set.name = req.name || null;
     }
-    if (req.topic !== undefined) {
-      if (!channel) throw new AppError('VALIDATION_FAILED', 'Only channels have a description');
-      set.topic = req.topic || null;
-    }
+    if (req.topic !== undefined) set.topic = req.topic || null;
     const updated = await this.db
       .for(ctx.tenantId)
       .conversations.findOneAndUpdate(
@@ -578,8 +744,12 @@ export class ConversationsService {
   ): Promise<Conversation> {
     const { policy } = parse(SetPostingPolicyRequestSchema, input);
     const { conversation } = await this.authorize(ctx, conversationId, 'conversation.rename');
-    if (conversation.kind !== 'channel_public' && conversation.kind !== 'channel_private')
-      throw new AppError('VALIDATION_FAILED', 'Only channels can be announcement-only');
+    if (
+      conversation.kind !== 'channel_public' &&
+      conversation.kind !== 'channel_private' &&
+      conversation.kind !== 'group'
+    )
+      throw new AppError('VALIDATION_FAILED', 'Only groups and channels can be announcement-only');
     const updated = await this.db
       .for(ctx.tenantId)
       .conversations.findOneAndUpdate(
@@ -644,7 +814,7 @@ export class ConversationsService {
       .conversation_members.findOne({ conversationId: conversation._id, userId: ctx.userId });
     if (!mine) throw forbidden('Only people in this chat can change its picture');
     if (conversation.kind !== 'dm')
-      await this.authorize(ctx, conversationId, 'conversation.rename');
+      await this.authorizeGroupAction(ctx, conversationId, 'editInfo', 'conversation.rename');
     let background: ConversationDoc['background'] = null;
     if (input !== null) {
       const req = parse(SetConversationBackgroundRequestSchema, input);
@@ -810,6 +980,50 @@ export class ConversationsService {
           { $set: { favouriteAt } },
         );
       const dto = await this.toDto(ctx, c, undefined, { ...m, favouriteAt });
+      if (changed) this.realtime.toUser(ctx.tenantId, ctx.userId, 'conversation:upsert', dto);
+      out.push(dto);
+    }
+    return { conversations: out };
+  }
+
+  /**
+   * Pin or unpin chats at the top of the caller's own list. Private and idempotent; at most
+   * MAX_PINNED_CHATS stay pinned (pinning one more asks to unpin another first).
+   */
+  async setMyPins(ctx: TenantContext, body: unknown): Promise<{ conversations: Conversation[] }> {
+    const req = parse(SetMyPinsRequestSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    const ids = [...new Set(req.conversationIds)];
+    if (req.pinned) {
+      const already = await t.conversation_members.countDocuments({
+        userId: ctx.userId,
+        pinnedAt: { $ne: null, $exists: true },
+        conversationId: { $nin: ids },
+      });
+      if (already + ids.length > MAX_PINNED_CHATS)
+        throw new AppError(
+          'VALIDATION_FAILED',
+          `You can pin up to ${MAX_PINNED_CHATS} chats. Unpin one to pin another.`,
+        );
+    }
+    const [convs, mine] = await Promise.all([
+      t.conversations.find({ _id: { $in: ids } }).toArray(),
+      t.conversation_members.find({ conversationId: { $in: ids }, userId: ctx.userId }).toArray(),
+    ]);
+    const memberOf = new Map(mine.map((m) => [m.conversationId, m]));
+    const out: Conversation[] = [];
+    const now = new Date();
+    for (const c of convs) {
+      const m = memberOf.get(c._id);
+      if (!m) continue;
+      const changed = req.pinned ? !m.pinnedAt : !!m.pinnedAt;
+      const pinnedAt = req.pinned ? (m.pinnedAt ?? now) : null;
+      if (changed)
+        await t.conversation_members.updateOne(
+          { conversationId: c._id, userId: ctx.userId },
+          { $set: { pinnedAt } },
+        );
+      const dto = await this.toDto(ctx, c, undefined, { ...m, pinnedAt });
       if (changed) this.realtime.toUser(ctx.tenantId, ctx.userId, 'conversation:upsert', dto);
       out.push(dto);
     }

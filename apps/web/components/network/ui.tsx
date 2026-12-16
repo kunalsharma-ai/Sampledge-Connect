@@ -102,7 +102,10 @@ export function PersonLine({
         type="button"
         onClick={() => openProfile(person.userId)}
         className="shrink-0 rounded-full transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        aria-label={`Open ${person.displayName}’s profile`}
+        // A second, pointer-only way in: the name button next to it is the one keyboards and
+        // screen readers use (a labelled avatar would announce "Open …" over visible initials).
+        tabIndex={-1}
+        aria-hidden
         data-testid="person-open-profile"
       >
         <Avatar

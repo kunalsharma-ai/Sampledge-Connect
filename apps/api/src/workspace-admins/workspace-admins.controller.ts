@@ -1,0 +1,107 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
+import type { WorkspaceLimits, WorkspaceUsage } from '@sampledge/contracts';
+import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import { notFound } from '../common/errors.js';
+import { TenantDb } from '../database/tenant-db.js';
+import { PlatformAdmins } from '../platform/platform-admins.js';
+import { PlatformAudit } from '../platform/platform-audit.service.js';
+import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { WorkspaceAdminsService } from './workspace-admins.service.js';
+import { WorkspaceLimitsService } from './workspace-limits.service.js';
+
+/** What I may do here (menus on web and phone follow it). */
+@Controller('v1/workspace')
+@UseGuards(AuthGuard)
+export class WorkspaceAccessController {
+  constructor(private readonly admins: WorkspaceAdminsService) {}
+
+  @Get('access')
+  access(@Ctx() ctx: TenantContext) {
+    return this.admins.access(ctx);
+  }
+}
+
+/** Administration → Super admins (docs/workspace-admins.md). */
+@Controller('v1/admin/super-admins')
+@UseGuards(AuthGuard)
+export class SuperAdminsController {
+  constructor(private readonly admins: WorkspaceAdminsService) {}
+
+  @Get()
+  list(@Ctx() ctx: TenantContext) {
+    return this.admins.overview(ctx);
+  }
+
+  @Put(':userId')
+  set(@Ctx() ctx: TenantContext, @Param('userId') userId: string, @Body() body: unknown) {
+    return this.admins.set(ctx, userId, body);
+  }
+
+  @Delete(':userId')
+  remove(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.admins.remove(ctx, userId);
+  }
+
+  @Post(':userId/primary')
+  @HttpCode(200)
+  primary(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.admins.makePrimary(ctx, userId);
+  }
+}
+
+/** Console → Organization → Workspace limits. */
+@Controller('v1/platform/orgs/:tenantId/limits')
+@UseGuards(AuthGuard)
+export class PlatformLimitsController {
+  constructor(
+    private readonly limits: WorkspaceLimitsService,
+    private readonly operators: PlatformAdmins,
+    private readonly platformAudit: PlatformAudit,
+    private readonly db: TenantDb,
+    private readonly realtime: RealtimePublisher,
+  ) {}
+
+  @Get()
+  async get(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+  ): Promise<{ limits: WorkspaceLimits; usage: WorkspaceUsage }> {
+    await this.operators.assert(ctx, 'orgs.view');
+    const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { _id: 1 } });
+    if (!t) throw notFound('Organization');
+    return { limits: await this.limits.get(tenantId), usage: await this.limits.usage(tenantId) };
+  }
+
+  @Put()
+  async set(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Body() body: unknown,
+  ): Promise<{ limits: WorkspaceLimits; usage: WorkspaceUsage }> {
+    await this.operators.assert(ctx, 'orgs.manage');
+    const limits = await this.limits.set(tenantId, body);
+    const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1 } });
+    await this.platformAudit.record({
+      ctx,
+      action: 'platform.org_limits_changed',
+      tenantId,
+      target: { type: 'org', id: tenantId, label: t?.name ?? tenantId },
+      metadata: { ...limits },
+      orgAction: 'tenant.limits_changed_by_platform',
+    });
+    // Every member's next request and every open admin screen pick the new limits up.
+    this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'access' });
+    return { limits, usage: await this.limits.usage(tenantId) };
+  }
+}

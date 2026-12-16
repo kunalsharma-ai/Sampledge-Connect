@@ -15,37 +15,96 @@ else lives, and which areas only the workspace owner can open.
 - **Work and Network share the everyday places.** Home, Messages, Calls, Contacts, Feed,
   Celebrations and Insights look and work the same in both. Contacts is one section in both
   spaces, and a contact's details are the same wherever they appear.
-- **No "SampConnect Network" item.** The Work ⇄ Network switch under the logo (phone: the switch
-  in the Me tab) moves between your organization and your personal network.
+- **One app, no Work ⇄ Network switch.** Your organization's tools and the people outside it
+  sit in one menu. People and Communities open your SampConnect Network identity, and work tools
+  open your organization, with no switch to press. See [unified-app.md](unified-app.md).
+- **Work | Connect.** One switch groups the menu into two sides (see
+  [Work and Social](#work-and-social)). It is navigation only: one inbox, one notification
+  centre, one Contacts/People model and calls keep running whichever side is open.
+- **Client Inbox is not in the menus.** Its data and screens stay.
 - **Admin areas are the workspace owner's.** See [Who sees what](#who-sees-what).
+
+## Work and Connect (Social)
+
+Kunal 2026-12-16 (evening): the switch reads **Work | Connect** and the Connect side's Home is
+**MySpace** ([home.md → MySpace](home.md#myspace)). Only the labels changed: internal ids stay
+`social`, `home` and `network-home`, so saved sides, `/app?s=home` links and notifications keep
+working (`/app?s=myspace` and `/app?s=connect` also open it). SocialSphere/CareerSpace (profile
+modes) are unrelated names.
+
+Kunal (2026-12-16): Work is a calm, Teams-like place to talk and get work done; Social is for
+engagement, recognition and community. The switch sits where the Work ⇄ Network switch used to
+be: under the side bar's header on the web (stacked icons when the bar is collapsed), at the top
+of the **More** sheet on a narrow window, and at the top of **Me** and **All settings and tools**
+on the phone.
+
+| Work (opens on Messages)                | Connect (opens on MySpace)       |
+| --------------------------------------- | -------------------------------- |
+| Messages                                | MySpace                          |
+| Calls                                   | Feed (· My content)              |
+| Contacts                                | Team status                      |
+| Teams & Channels (· Files · Recordings) | Celebrations                     |
+| Calendar & Meetings                     | Insights (· Work analytics)      |
+| Projects                                | Communities                      |
+| Tasks                                   | Games (once the Games hub lands) |
+| Approvals                               | People                           |
+|                                         | Files                            |
+
+- AI Assistant, Workspace admin, Integrations, Billing, Branding and Security & Compliance are
+  not menu entries: they are tabs of the one **Settings** area ([settings.md](settings.md)).
+- **Files** is its own entry in Social and a tab of Teams & Channels in Work, so company and
+  project documents are one tap away without a second Work menu item. It is the same screen.
+- **Team status** is in Social; availability dots stay on every avatar in Work (Messages,
+  Contacts, Calls).
+- **Tasks** and **Approvals** are two entries of the same hub (`TasksScreen` `mode`).
+- **Nothing is missed on the other side.** The bell, pop-ups, incoming calls and push work the
+  same on both sides. While Social is open, the Work button shows a red count of unread chats
+  and missed calls.
+- **Remembered per person on this device** (web `lib/menu-side.ts`, phone `state/menuSide.ts`).
+  Not synced across devices on purpose, so a switch on the phone never flips the desktop.
+- **Links follow the side.** A refresh, a copied `/app?s=` link, a notification or Back that
+  opens a section of the other side switches the menu to it (`sideOf()` in `modules.ts`, phone
+  `sideOfPath()`). Shared screens (Files, Settings, profiles, Notifications) keep the open side.
+- Pressing **Work** always opens Messages; pressing **Connect** always opens MySpace.
+
+**Business** is a third button on the same switch, shown only to people the workspace owner
+gave Business to (after SampConnect turned it on for the workspace). It opens on Business Inbox
+and holds Business Inbox, CRM and Business profile. Business entries never appear in Work. See
+[business.md](business.md).
+
+Code: `WORK_ENTRIES`, `SOCIAL_ENTRIES`, `BUSINESS_ENTRIES`, `menuForSide()`, `sideOf()` in
+`apps/web/components/workspace/modules.ts` (tests next to it); the switch is
+`components/workspace/side-switcher.tsx`. Phone: `state/menuSide.ts`, `components/SideSwitch.tsx`,
+`WORK_TABS`/`SOCIAL_TABS` in `ui/TabBar.tsx`.
 
 ## Web
 
-### Work space
+### Main menu
 
-| Entry               | Tabs inside it                                                 |
-| ------------------- | -------------------------------------------------------------- |
-| Home                |                                                                |
-| Messages            | Chats, filters, archived chats, personal space                 |
-| Calls               |                                                                |
-| Contacts            |                                                                |
-| Feed                | Feed · My content                                              |
-| Teams & Channels    |                                                                |
-| Calendar & Meetings |                                                                |
-| Projects            |                                                                |
-| Tasks & Approvals   |                                                                |
-| Client Inbox        | Shown only to people whose role can use it                     |
-| Files               | Files · Recordings                                             |
-| Celebrations        |                                                                |
-| Insights            | Insights · Work analytics                                      |
-| AI Assistant        | Owner only                                                     |
-| Workspace admin     | Owner only: Administration · Integrations · Branding · Billing |
-| Super admin         | SampConnect console admins only                                |
+Listed in the order of each side above. Every entry:
 
-### Network space
+| Entry               | Tabs inside it                                                |
+| ------------------- | ------------------------------------------------------------- |
+| Home                |                                                               |
+| Messages            | Chats, filters, archived chats, personal space                |
+| Calls               |                                                               |
+| Contacts            | Both accounts, colleagues once                                |
+| People              | Find and connect with people outside your company (Network)   |
+| Communities         | Network                                                       |
+| Feed                | Feed · My content                                             |
+| Teams & Channels    |                                                               |
+| Calendar & Meetings |                                                               |
+| Projects            |                                                               |
+| Tasks               | Overview, My tasks, Assigned by me, Watching, Boards, Reports |
+| Approvals           | Waiting on me, My requests, Watching, Decided                 |
+| Files               | Files · Recordings                                            |
+| Celebrations        |                                                               |
+| Insights            | Insights · Work analytics                                     |
+| AI Assistant        | Owner, or a super admin with AI powers                        |
+| Super admin         | SampConnect console admins only                               |
 
-Home, Messages, Calls, Contacts, Feed (Feed · My content), People, Communities, Celebrations,
-Insights.
+Messages, Calls, Contacts and Notifications merge both accounts, with Internal and External
+labels. A personal account (no organization) sees the Network entries only.
 
 ### Account menu (your name at the bottom left)
 
@@ -54,17 +113,51 @@ hours) · Clear status · Saved · Settings · Help & feedback · Sign out.
 
 On a narrow browser window the same items sit at the top of the **More** sheet.
 
+**Settings** opens the one Settings area with every setting in groups (Your account, App and
+communication, Workspace, Help). See [settings.md](settings.md).
+
 ## Phone
 
-Bottom bar: **Home · Connect · Create (+) · Notifications · Me**. The Me tab shows your own photo
+Bottom bar per side: **Work: Messages · Calls · Create (+) · Notifications · Me**;
+**Connect: MySpace · People · Create (+) · Notifications · Me**. Narrow web windows: Work = Messages,
+Calls, Contacts, Notifications, More; Connect = MySpace, Feed, People, Notifications, More. The Me tab shows your own photo
 with your availability dot. It opens your account hub:
 
 - **View profile**, **Scan Profile** and **Availability** buttons under your name, and an Edit
   button on the cover.
-- The Work ⇄ Network switch.
-- Your tools as tiles (Your day, Meetings, Tasks, Inbox, Channels, Files, Recordings, Contacts,
-  Saved, Help; the owner also gets Assistant and Admin).
+- The **Work | Connect** switch, then the open side's sections as tiles. Work: Contacts,
+  Channels, Calendar, Projects, Tasks, Approvals, Files, Recordings (owner: Assistant, Admin).
+  Social: Feed, Team status, Celebrations, Insights, People, Communities, Invite, Files, Your day.
+  Saved and Help on both. People tiles open in Network, work tiles in your organization.
 - The settings people open most, and **All settings and tools** for the rest.
+
+## Refresh keeps your place
+
+- Web: the open section and chat live in the address bar, `/app?s=<section>&c=<conversationId>`
+  (`c` for Messages and Teams & Channels). A refresh, a copied link or a new tab opens the same
+  place; Back and Forward move between sections. Code: `apps/web/lib/section-url.ts`, and the
+  "Keep the address bar" effect in `workspace.tsx`.
+- One-shot link keys (`meeting=`, `post=`, `billing=`, `profile=`, `call=`…) are removed with
+  `dropQueryKeys()` once handled, never by replacing the whole address (that used to drop the
+  section, so a refresh went Home).
+- Sections that depend on an answer from the server (console, compliance) wait for it before
+  deciding you can't open them, instead of bouncing you Home on refresh.
+- Signed out on `/app?s=calls`: after signing in you land on Calls again (`returnToApp()`).
+- Phone: screens are routes already. `unstable_settings.anchor = '(tabs)'` in
+  `app/_layout.tsx` keeps the tabs under a screen opened from its address (web refresh, link,
+  notification), so Back returns into the app.
+
+## Layout rules
+
+- Rows of tabs, chips or buttons that may not fit scroll sideways with `scrollbar-none
+scroll-fade-x` (globals.css): the edge with more to show fades, so nothing looks cut off.
+  Short rows that must all be visible (chat filter chips) wrap instead.
+- The chat header is a container (`@container`): when it is narrow (details panel open) the
+  less-used buttons step aside (`@max-[38rem]:hidden`) so the name stays readable.
+- Only use colour classes that exist: `accent-2` (not `accent2`), `surface`, `surface-raised`,
+  `surface-sunken`. A class with no CSS draws nothing (see-through panels).
+- A `.web.ts` file must export everything its native twin does (`webVariants.test.ts`); a missing
+  export left the phone web build on a blank screen.
 
 ## Who sees what
 
@@ -86,7 +179,9 @@ Client Inbox, manage everyone's tasks). Members and guests see only what they us
 
 - `OWNER_ONLY_PERMISSIONS` in `packages/contracts/src/permissions.ts` lists the owner's
   permissions. `tenantCan()` refuses them for any other role, whatever a saved permission policy
-  says, and `cleanPolicy()` drops them from other roles when a policy is read. In Super admin →
+  says, and `cleanPolicy()` drops them from other roles when a policy is read. The owner can
+  delegate them to super admins (full or custom access, docs/workspace-admins.md); that is the
+  only way another person gets one. In Super admin →
   Permissions those cells are locked and say "Owner only".
 - Every API route behind those areas checks one of them, so a direct URL or API call from a
   member or admin gets `403 FORBIDDEN`. `GET /v1/billing` and the organization recording and

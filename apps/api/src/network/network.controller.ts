@@ -33,6 +33,7 @@ import { SetNetworkListingSchema } from '@sampledge/contracts';
 import { parse } from '../common/errors.js';
 import { DiscoveryService } from './discovery.service.js';
 import { ProspectsService } from './prospects.service.js';
+import { RecentSearchesService } from './recent-searches.service.js';
 
 const kind = (k: string) => {
   if (k !== 'user' && k !== 'community') throw notFound('Follow target');
@@ -50,6 +51,7 @@ export class NetworkController {
     private readonly moderation: ModerationService,
     private readonly discovery: DiscoveryService,
     private readonly prospects: ProspectsService,
+    private readonly recent: RecentSearchesService,
   ) {}
 
   // Work session → network session
@@ -86,6 +88,31 @@ export class NetworkController {
   discoverPeople(@Ctx() ctx: TenantContext, @Query() q: unknown) {
     return this.discovery.discover(ctx, q);
   }
+  /** The People search bar's suggestions as you type (docs/discovery.md → Search bar). */
+  @Get('discover/typeahead')
+  typeahead(@Ctx() ctx: TenantContext, @Query() q: unknown) {
+    return this.discovery.typeahead(ctx, q);
+  }
+  /** Your recent People searches (private, synced). */
+  @Get('recent-searches')
+  recentSearches(@Ctx() ctx: TenantContext) {
+    return this.recent.list(ctx);
+  }
+  @Post('recent-searches')
+  @HttpCode(200)
+  addRecentSearch(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.recent.add(ctx, body);
+  }
+  @Delete('recent-searches')
+  @HttpCode(204)
+  clearRecentSearches(@Ctx() ctx: TenantContext) {
+    return this.recent.clear(ctx);
+  }
+  @Delete('recent-searches/:id')
+  @HttpCode(204)
+  removeRecentSearch(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.recent.remove(ctx, id);
+  }
   @Get('people/:id')
   person(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.network.person(ctx, id);
@@ -109,6 +136,12 @@ export class NetworkController {
   @HttpCode(204)
   cancel(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.network.cancelRequest(ctx, id);
+  }
+
+  /** Network people from your own organization: their chats count as internal. */
+  @Get('colleagues')
+  colleagues(@Ctx() ctx: TenantContext) {
+    return this.network.colleagues(ctx);
   }
 
   // Connections

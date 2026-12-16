@@ -5,7 +5,9 @@ import { Ban, Languages, MessagesSquare, Pin, RotateCcw, Trash2 } from 'lucide-r
 import {
   findLinks,
   forwardedOf,
+  gameOf,
   greetingOf,
+  avatarStickerOf,
   type Conversation,
   type ForwardedSnapshot,
   type Receipt,
@@ -20,9 +22,11 @@ import { Avatar, MessageStatusIcon, Skeleton, StateView, cn } from '@sampledge/u
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
 import { DisappearingNotice, ExpiresMark } from './message-lifecycle';
+import { GroupNotice } from './groups/group-notice';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { LinkPreviewCard } from './link-preview';
 import { GreetingCardView } from './greetings';
+import { AvatarStickerView } from '../avatar/stickers';
 import { MessageAttachments } from './attachments';
 import { ForwardedCard } from './forward';
 import { useChatLook } from '@/lib/chat-theme';
@@ -40,6 +44,7 @@ import { MinutesCard } from './minutes';
 import { MeetingCard } from './meetings';
 import { CallRecordingCard } from './recordings';
 import { PollCard } from './polls';
+import { GameCard } from './games';
 import { ModuleActionCard, ModuleCard, WorkCard } from './work-cards';
 import type { MeetingSystemMetadata, Message } from '@sampledge/contracts';
 import { MessageLabels, ReminderCard } from './chat-spaces';
@@ -208,7 +213,7 @@ export function Timeline({
           const el = e.currentTarget;
           atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
-        className="relative flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+        className="relative flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6"
         role="log"
         aria-live="polite"
         aria-label="Messages"
@@ -276,6 +281,8 @@ export function Timeline({
                     directory={directory}
                     dm={conversation.kind === 'dm'}
                   />
+                ) : m.messageType === 'system' && m.metadata?.group && !m.deletedAt ? (
+                  <GroupNotice message={m} me={me} directory={directory} />
                 ) : m.messageType === 'system' && m.metadata?.call && !m.deletedAt ? (
                   <CallCard message={m} me={me} directory={directory} offline={offline} />
                 ) : (
@@ -403,7 +410,17 @@ export function Timeline({
                             }
                           />
                         ) : null}
-                        {m.poll && !m.deletedAt && m.messageId ? (
+                        {gameOf(m) && !m.deletedAt && m.messageId ? (
+                          <div className={cn('flex', own ? 'justify-end' : 'justify-start')}>
+                            <GameCard
+                              message={m}
+                              game={gameOf(m)!}
+                              me={me}
+                              directory={directory}
+                              offline={offline}
+                            />
+                          </div>
+                        ) : m.poll && !m.deletedAt && m.messageId ? (
                           <PollCard
                             message={m}
                             poll={m.poll}
@@ -413,6 +430,16 @@ export function Timeline({
                             offline={offline}
                             canModerate={canModerate}
                           />
+                        ) : avatarStickerOf(m) && !m.deletedAt ? (
+                          <div className={cn('flex flex-col', own ? 'items-end' : 'items-start')}>
+                            <AvatarStickerView
+                              sticker={avatarStickerOf(m)!}
+                              pending={m.status === 'queued' || m.status === 'sending'}
+                              className={cn(
+                                m.status === 'failed' && 'rounded-lg ring-2 ring-danger',
+                              )}
+                            />
+                          </div>
                         ) : greetingOf(m) && !m.deletedAt ? (
                           <div className={cn('flex flex-col', own ? 'items-end' : 'items-start')}>
                             <GreetingCardView

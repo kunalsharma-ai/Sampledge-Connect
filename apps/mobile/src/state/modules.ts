@@ -70,6 +70,14 @@ export const MODULES: ModuleEntry[] = [
       'Your calendar with client meetings from SampForce and booking links, colour-coded statuses, stats, blocked time, RSVP, reminders and Join.',
   },
   {
+    key: 'approvals',
+    title: 'Approvals',
+    icon: 'shield-checkmark-outline',
+    status: 'available',
+    href: '/approvals',
+    summary: 'Pending and completed approvals: decide, ask for changes, hand on or remind.',
+  },
+  {
     key: 'saved',
     title: 'Saved messages',
     icon: 'bookmark-outline',
@@ -107,7 +115,7 @@ export const MODULES: ModuleEntry[] = [
   },
   {
     key: 'tasks',
-    title: 'Tasks & Approvals',
+    title: 'Tasks',
     icon: 'checkbox-outline',
     status: 'available',
     href: '/tasks',
@@ -164,6 +172,14 @@ export const MODULES: ModuleEntry[] = [
       'Connection settings for email (SMTP), the call server and push, stored encrypted in the database and tested from here. Admins only. The seven Sampledge modules are planned.',
   },
   {
+    key: 'my-integrations',
+    title: 'My integrations',
+    icon: 'link-outline',
+    status: 'available',
+    href: '/my-integrations',
+    summary: 'Apps your admin gave you (like SampForce) and your own connection to each.',
+  },
+  {
     key: 'branding',
     title: 'Branding',
     icon: 'color-palette-outline',
@@ -204,7 +220,8 @@ export const MODULES: ModuleEntry[] = [
     title: 'Settings',
     icon: 'settings-outline',
     status: 'available',
-    href: '/settings/appearance',
-    summary: 'Themes, offline storage and account.',
+    href: '/settings',
+    summary:
+      'One place for your account, privacy, appearance, notifications, calls, storage, connected apps and (for admins) the workspace.',
   },
 ];

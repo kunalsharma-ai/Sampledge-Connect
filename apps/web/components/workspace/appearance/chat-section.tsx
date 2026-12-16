@@ -498,7 +498,7 @@ function Library({
           </label>
         </div>
         <div
-          className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1"
+          className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1 scroll-fade-x"
           role="tablist"
           aria-label="Categories"
         >

@@ -3,6 +3,9 @@ import { NewClientDialog, ResendOwnerInvite } from './clients';
 import type { ClientAccountProfile } from '@sampledge/contracts';
 import * as React from 'react';
 import { AccountFeatures } from '../plans/account-features';
+import { WorkspaceLimitsCard } from './workspace-limits';
+import { WorkspaceBusinessCard } from './business-card';
+import { WorkspaceStorageCard } from './storage-console';
 import {
   ArrowLeft,
   Ban,
@@ -427,7 +430,18 @@ function OrgDetail({
       {view === 'members' ? (
         <UsersTab me={me} online={online} tenantId={id} />
       ) : view === 'features' ? (
-        <AccountFeatures tenantId={id} canEdit={platformCan(me.role, 'billing.manage') && online} />
+        <div className="flex flex-col gap-4">
+          <WorkspaceLimitsCard tenantId={id} canEdit={manage} />
+          <WorkspaceStorageCard tenantId={id} canEdit={manage} />
+          <WorkspaceBusinessCard
+            tenantId={id}
+            canEdit={platformCan(me.role, 'billing.manage') && online}
+          />
+          <AccountFeatures
+            tenantId={id}
+            canEdit={platformCan(me.role, 'billing.manage') && online}
+          />
+        </div>
       ) : view === 'support' ? (
         <SupportView id={id} api={api} canReset={platformCan(me.role, 'orgs.manage')} />
       ) : view === 'activity' ? (

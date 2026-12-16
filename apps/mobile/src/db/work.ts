@@ -1,4 +1,7 @@
 import {
+  APPROVAL_HUB_DEFAULTS,
+  TASK_HUB_DEFAULTS,
+  applyApprovalDecision,
   chatThemeChangeRequest,
   type ChatThemeChange,
   uuidv7,
@@ -552,19 +555,7 @@ export function applyDecision(
   d: DecideApprovalRequest,
   at: string,
 ): Approval {
-  if (a.status !== 'pending') return a;
-  const decisions = [
-    ...a.decisions.filter((x) => x.userId !== self),
-    { userId: self, decision: d.decision, comment: d.comment ?? '', at },
-  ];
-  let status: Approval['status'] = 'pending';
-  if (d.decision === 'reject') status = 'rejected';
-  else if (a.policy === 'any') status = 'approved';
-  else if (
-    a.approverIds.every((u) => decisions.some((x) => x.userId === u && x.decision === 'approve'))
-  )
-    status = 'approved';
-  return { ...a, decisions, status, decidedAt: status === 'pending' ? null : at };
+  return applyApprovalDecision(a, self, d, at);
 }
 
 /** Poll counts with your queued choice in place of the one the server last counted. */
@@ -1092,7 +1083,7 @@ export class WorkStore {
         title: r.title,
         description: r.description ?? '',
         kind: r.kind ?? 'task',
-        status: 'open',
+        status: r.status ?? 'open',
         priority: r.priority ?? 'normal',
         assigneeIds: r.assigneeIds ?? [],
         createdBy: this.selfId,
@@ -1106,6 +1097,21 @@ export class WorkStore {
         createdAt: at,
         updatedAt: at,
         completedAt: null,
+        ...TASK_HUB_DEFAULTS,
+        boardId: r.boardId ?? null,
+        stackId: r.stackId ?? null,
+        labels: r.labels ?? [],
+        watcherIds: r.watcherIds ?? [],
+        startAt: r.startAt ?? null,
+        checklist: (r.checklist ?? []).map((i) => ({
+          done: false,
+          assigneeId: null,
+          dueAt: null,
+          ...i,
+        })),
+        estimateMinutes: r.estimateMinutes ?? null,
+        recurrence: r.recurrence ? { interval: 1, ...r.recurrence } : null,
+        reminderMinutes: r.reminderMinutes ?? null,
       } satisfies Task;
     } else if (input.kind === 'approval.create') {
       const r = input.request;
@@ -1118,8 +1124,20 @@ export class WorkStore {
         category: r.category ?? 'general',
         amount: r.amount ?? null,
         requesterId: this.selfId,
-        approverIds: r.approverIds,
+        ...APPROVAL_HUB_DEFAULTS,
+        approverIds: r.stages?.length
+          ? [...new Set(r.stages.flatMap((st) => st.approverIds))]
+          : (r.approverIds ?? []),
         policy: r.policy ?? 'any',
+        stages: (r.stages ?? []).map((st, i) => ({
+          stageId: st.stageId ?? `s${i + 1}`,
+          name: st.name,
+          approverIds: st.approverIds,
+          policy: st.policy ?? 'any',
+        })),
+        waitingOn: r.stages?.length ? r.stages[0]!.approverIds : (r.approverIds ?? []),
+        watcherIds: r.watcherIds ?? [],
+        priority: r.priority ?? 'normal',
         decisions: [],
         status: 'pending',
         conversationId,

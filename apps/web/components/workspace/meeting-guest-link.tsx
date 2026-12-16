@@ -1,8 +1,21 @@
 'use client';
 import * as React from 'react';
-import { Check, Copy, Globe2, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  DoorOpen,
+  Globe2,
+  KeyRound,
+  Lock,
+  Mail,
+  RefreshCw,
+  ShieldCheck,
+  Unlock,
+  Zap,
+} from 'lucide-react';
 import type { Meeting, MeetingGuestLink } from '@sampledge/contracts';
-import { Button, cn } from '@sampledge/ui';
+import { Button, Input, cn } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useMeetingsApi } from '@/lib/meetings';
 import { Switch } from '../network/profile';
@@ -47,6 +60,7 @@ export function MeetingGuestLinkCard({
   const [copied, setCopied] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
+  const [code, setCode] = React.useState<string | null>(null);
   if (m.status === 'cancelled') return null;
   if (!link) return null;
 
@@ -67,6 +81,16 @@ export function MeetingGuestLinkCard({
     setTimeout(() => setCopied(false), 1800);
   };
   const verifyOn = link.verifyEmail && link.emailEnabled;
+  const invite = [
+    `Join "${m.title}"`,
+    link.url,
+    ...(link.passcode ? [`Passcode: ${link.passcode}`] : []),
+  ].join('\n');
+  const copyInvite = async () => {
+    await navigator.clipboard?.writeText(invite).catch(() => undefined);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
 
   return (
     <section
@@ -80,9 +104,13 @@ export function MeetingGuestLinkCard({
         <div className="min-w-0 flex-1">
           <p className="text-label text-text">Guest link</p>
           <p className="text-meta text-text-subtle">
-            {link.enabled
-              ? 'Anyone outside your organization can join with this link. They wait in the lobby until someone lets them in.'
-              : 'Turned off. Nobody new can join with the link.'}
+            {!link.enabled
+              ? 'Turned off. Nobody new can join with the link.'
+              : link.locked
+                ? 'Locked. Nobody new can join until you unlock the meeting.'
+                : link.admission === 'auto'
+                  ? 'Anyone with this link can join from any email (Gmail, Outlook, Zoho…) and goes straight into the call.'
+                  : 'Anyone with this link can join from any email (Gmail, Outlook, Zoho…). They wait in the lobby until someone lets them in.'}
           </p>
         </div>
         {link.canManage ? (
@@ -102,10 +130,174 @@ export function MeetingGuestLinkCard({
             >
               {link.url}
             </code>
-            <Button size="sm" onClick={() => void copy()} data-testid="copy-guest-link">
+            <Button
+              size="sm"
+              onClick={() => void (link.passcode ? copyInvite() : copy())}
+              data-testid="copy-guest-link"
+              title={link.passcode ? 'Copies the link and the passcode' : undefined}
+            >
               {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy'}
             </Button>
           </div>
+          {link.problems.length ? (
+            <div
+              className="space-y-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2"
+              data-testid="guest-access-problems"
+            >
+              {link.problems.map((p) => (
+                <div key={p.code} className="text-meta">
+                  <p className="flex items-start gap-1.5 font-semibold text-warning">
+                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> {p.message}
+                  </p>
+                  {link.canManage ? <p className="pl-5 text-text-muted">{p.fix}</p> : null}
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {link.canManage ? (
+            <div
+              className="space-y-2.5 rounded-lg bg-surface-sunken/60 p-2.5"
+              data-testid="guest-access"
+            >
+              <p className="text-meta font-semibold uppercase tracking-wide text-text-subtle">
+                Guest access
+              </p>
+              <div
+                className="grid grid-cols-2 gap-1.5"
+                role="radiogroup"
+                aria-label="How guests get in"
+              >
+                {(
+                  [
+                    ['lobby', DoorOpen, 'Wait in lobby', 'You admit each guest'],
+                    ['auto', Zap, 'Let in automatically', 'Straight into the call'],
+                  ] as const
+                ).map(([v, Icon, label, hint]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={link.admission === v}
+                    disabled={!online || !!busy}
+                    onClick={() =>
+                      link.admission !== v && void change('admission', { admission: v })
+                    }
+                    className={cn(
+                      'flex min-w-0 items-start gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors',
+                      link.admission === v
+                        ? 'border-accent bg-accent/10 text-text'
+                        : 'border-border bg-surface text-text-muted hover:border-accent/40',
+                    )}
+                    data-testid={`guest-admission-${v}`}
+                  >
+                    <Icon
+                      className={cn(
+                        'mt-0.5 size-4 shrink-0',
+                        link.admission === v && 'text-accent',
+                      )}
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-meta font-semibold leading-tight">{label}</span>
+                      <span className="mt-0.5 block text-[11px] leading-tight text-text-subtle">
+                        {hint}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <KeyRound className="size-4 shrink-0 text-text-subtle" />
+                <span className="text-meta text-text">Passcode</span>
+                {code !== null ? (
+                  <>
+                    <Input
+                      value={code}
+                      onChange={(e) =>
+                        setCode(e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 12))
+                      }
+                      className="h-7 w-28 font-mono text-meta tracking-widest"
+                      aria-label="Meeting passcode"
+                      autoFocus
+                      data-testid="guest-passcode-input"
+                    />
+                    <Button
+                      size="sm"
+                      className="h-7 px-2"
+                      disabled={code.length < 4 || !online}
+                      loading={busy === 'passcode'}
+                      onClick={() =>
+                        void change('passcode', { passcode: code }).then(() => setCode(null))
+                      }
+                      data-testid="guest-passcode-save"
+                    >
+                      Save
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2"
+                      onClick={() => setCode(null)}
+                    >
+                      Cancel
+                    </Button>
+                  </>
+                ) : link.passcode ? (
+                  <>
+                    <code
+                      className="rounded bg-surface px-2 py-0.5 font-mono text-meta tracking-widest text-text"
+                      data-testid="guest-passcode"
+                    >
+                      {link.passcode}
+                    </code>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2"
+                      onClick={() => setCode(link.passcode)}
+                    >
+                      Change
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-danger"
+                      loading={busy === 'nopass'}
+                      onClick={() => void change('nopass', { passcode: null })}
+                    >
+                      Remove
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2"
+                    disabled={!online}
+                    onClick={() => setCode(randomPasscode())}
+                    data-testid="guest-passcode-add"
+                  >
+                    Add a passcode
+                  </Button>
+                )}
+              </div>
+              <label className="flex items-center justify-between gap-2 text-meta text-text">
+                <span className="flex items-center gap-2">
+                  {link.locked ? (
+                    <Lock className="size-4 text-warning" />
+                  ) : (
+                    <Unlock className="size-4 text-text-subtle" />
+                  )}
+                  Lock meeting
+                  <span className="text-text-subtle">· nobody new gets in</span>
+                </span>
+                <Switch
+                  checked={link.locked}
+                  label="Lock meeting"
+                  onChange={(v) => void change('lock', { locked: v })}
+                />
+              </label>
+            </div>
+          ) : null}
           <p
             className={cn(
               'flex items-start gap-1.5 text-meta',
@@ -151,4 +343,11 @@ export function MeetingGuestLinkCard({
       {err ? <p className="px-3.5 pb-3 text-meta text-danger">{err}</p> : null}
     </section>
   );
+}
+
+/** Six easy-to-read characters (no 0/O or 1/I). */
+function randomPasscode() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (b) => abc[b % abc.length]).join('');
 }

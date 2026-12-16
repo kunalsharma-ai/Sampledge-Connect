@@ -1,0 +1,84 @@
+# Avatar Studio
+
+"Your Identity. Your Avatar. Your World." Avatar Studio lives on the **Social** side
+(web Social menu entry `avatar`, phone Me tile and More row). It works in both the
+work and the personal/network account.
+
+## How an avatar is stored and drawn
+
+- An avatar is a **recipe**, not an image: `AvatarSpec` in
+  `packages/contracts/src/avatar.ts`. Every field is an enum or a `#rrggbb` colour, so a
+  recipe can never carry markup or links.
+- `renderAvatarSvg(spec, opts)` in `packages/contracts/src/avatar-art.ts` draws it on the
+  device as a 512×512 layered SVG (background, body/top, neck, ears, face, marks, eyes,
+  brows, nose, mouth, facial hair, hair, headwear, glasses, earrings, neckwear,
+  headphones, hands for poses, frame, lighting, nameplate). All art is original.
+  Element ids are prefixed per avatar so many avatars can share one page.
+- Web shows the SVG as an `<img>` data URL (`apps/web/lib/avatar.tsx`); the phone uses
+  `SvgXml` (`apps/mobile/src/lib/avatar.tsx`). The 2D SVG is the only renderer, so there is
+  nothing to fall back from; reduced motion turns off the studio's transitions.
+- The server stores JSON only: one `avatar_studios` document per person (migration
+  `104-avatar-studio`, unique tenantId+userId). Saved looks max 20, versions max 30, so the
+  data is a few KB per person and is not counted in storage quotas.
+
+## Profile picture
+
+"Use as profile picture" rasterises the avatar on the device into a PNG (384 px web,
+320 px phone) and uploads it through the existing `PUT /v1/me/avatar`, then marks
+`PUT /v1/avatar-studio/me/photo {used:true}`. Uploading or removing a normal photo clears
+`usedAsPhoto`, so the studio never overwrites a photo chosen later. Changing the avatar
+never changes the profile picture without the person pressing the button.
+
+## API (`/v1/avatar-studio`)
+
+| Route                                                                    | What it does                                                                                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `GET /me`                                                                | avatar, looks, versions, privacy, usedAsPhoto                                                    |
+| `PUT /me`                                                                | save the avatar (adds a version unless unchanged)                                                |
+| `DELETE /me`                                                             | reset avatar, looks and history (privacy kept)                                                   |
+| `PUT /me/photo`                                                          | mark whether the avatar is the profile picture                                                   |
+| `GET /me/export`                                                         | JSON export of everything                                                                        |
+| `PUT /privacy`                                                           | visibility, allowUse, invitations, collaborations, mood avatar + audience, syncPhoto, simpleMode |
+| `POST /looks`, `PUT/DELETE /looks/:id`, `POST /looks/:id/wear`           | saved looks / wardrobe                                                                           |
+| `POST /versions/:id/restore`, `DELETE /versions/:id`, `DELETE /versions` | version history                                                                                  |
+| `GET /users/:userId`                                                     | someone's avatar as their privacy allows                                                         |
+
+Changes emit `avatar:changed {scope:'me'}` to the person's other devices. The route is
+allowed in the Network space (server `NetworkGate` and phone `lib/networkSpace.ts`).
+
+## Privacy
+
+- Visibility everyone / connections / nobody. "Connection" = a Network connection (and
+  not blocked), or a non-guest member of the same workspace.
+- Mood avatar is **off by default**, only ever chosen by the person, never inferred, and
+  shown only to the chosen audience.
+- Others can't download or reuse the avatar; `allowUse` is reserved for later shared
+  features (Duos, group pictures) which will also ask each person to approve.
+
+## Chat stickers
+
+16 stickers (`AVATAR_STICKERS`) drawn with the sender's own avatar. A sticker is an
+ordinary text message whose `metadata.avatarSticker = {sticker, look}`; the caption is the
+text, so notifications, search, offline queueing and live sync work unchanged. A sticker
+can't be combined with a forward or a greeting card.
+
+## Photo and AI avatars
+
+Not active in stage 1. The create screen says honestly that photo-to-avatar needs a
+provider configured in Settings → Integrations. When added, it must: ask for explicit
+consent and ownership of the photo, never keep the photo after processing unless the
+person chooses, offer deletion, and refuse impersonation.
+
+## Stages and progress
+
+1. **Done (this PR):** editor with 10 categories, starters, surprise me, undo/redo,
+   saved looks + presets, version history, profile picture, privacy, mood avatar,
+   16 chat stickers, export/reset, simple mode; web + phone.
+2. Expressions/gestures animation, story and comment stickers, avatar in games and
+   leaderboards, festival mode.
+3. Photo-to-avatar and AI styles via an Integrations provider (consent, deletion).
+4. Avatar Connect + Duos (approval), group pictures, challenges with moderated voting.
+5. Fashion store (basics always free), achievements, timeline, memory cards.
+6. Creator marketplace, personality themes, Living Avatar (cosmetic, can be switched off).
+
+Tests: `packages/contracts/src/avatar.test.ts`, `apps/api/test/avatar-studio.test.ts`.

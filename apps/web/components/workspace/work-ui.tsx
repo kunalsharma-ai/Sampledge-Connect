@@ -15,6 +15,7 @@ import { avatarOf, avatarUrl, nameOf } from './helpers';
 export const TASK_STATUS_LABEL: Record<Task['status'], string> = {
   open: 'Open',
   in_progress: 'In progress',
+  review: 'In review',
   blocked: 'Blocked',
   done: 'Done',
   cancelled: 'Cancelled',
@@ -22,6 +23,7 @@ export const TASK_STATUS_LABEL: Record<Task['status'], string> = {
 const TASK_TONE = {
   open: 'accent',
   in_progress: 'accent2',
+  review: 'accent2',
   blocked: 'warning',
   done: 'success',
   cancelled: 'neutral',
@@ -55,12 +57,14 @@ export const KIND_LABEL: Record<Task['kind'], string> = {
 
 export const APPROVAL_STATUS_LABEL: Record<Approval['status'], string> = {
   pending: 'Waiting for decision',
+  changes_requested: 'Changes requested',
   approved: 'Approved',
   rejected: 'Rejected',
   cancelled: 'Cancelled',
 };
 const APPROVAL_TONE = {
   pending: 'warning',
+  changes_requested: 'accent2',
   approved: 'success',
   rejected: 'danger',
   cancelled: 'neutral',
@@ -77,6 +81,12 @@ export const CATEGORY_LABEL: Record<Approval['category'], string> = {
   budget: 'Budget',
   invoice: 'Invoice',
   leave: 'Leave',
+  purchase: 'Purchase',
+  contract: 'Contract',
+  travel: 'Travel',
+  hiring: 'Hiring',
+  document: 'Document sign-off',
+  access: 'Access request',
 };
 
 export function formatMoney(m: Money | null) {

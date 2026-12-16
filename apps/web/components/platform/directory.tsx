@@ -110,7 +110,7 @@ function Segmented<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className="flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-md border border-border bg-surface p-0.5"
+      className="flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-md border border-border bg-surface p-0.5 scroll-fade-x"
     >
       {options.map((o) => (
         <button
@@ -393,7 +393,7 @@ export function UsersTab({
                         <div className="min-w-0">
                           <span className="flex items-center gap-1.5 text-text">
                             {p.space === 'personal' ? (
-                              <UserRound className="size-3.5 text-accent2" aria-hidden />
+                              <UserRound className="size-3.5 text-accent-2" aria-hidden />
                             ) : (
                               <Briefcase className="size-3.5 text-accent" aria-hidden />
                             )}
@@ -579,7 +579,7 @@ function PersonDetail({ person, canEditPlan }: { person: DirectoryPerson; canEdi
   const p = d.person;
   return (
     <div className="flex flex-col gap-4" data-testid="platform-person">
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-gradient-to-r from-accent/10 via-transparent to-accent2/10 p-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-gradient-to-r from-accent/10 via-transparent to-accent-2/10 p-3">
         <Avatar size="lg" name={p.name} src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null} />
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-1.5 text-h3 text-text">

@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { isWorkspaceOwner } from '@sampledge/contracts';
+import { isWorkspaceOwner, type TenantPermission } from '@sampledge/contracts';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useApp } from '../state/AppProvider';
 import { useInNetwork } from '../state/useNetwork';
+import { canAdmin, useWorkspaceAccess } from '../state/useWorkspaceAccess';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Glass } from './Glass';
@@ -11,14 +12,26 @@ import { Text } from './Text';
 
 /**
  * Workspace admin screens (Administration, Integrations, Branding, AI assistant, organization
- * rules) are the workspace owner's only. Anyone else who reaches one by a link sees this note
- * instead; the server refuses their calls too (docs/navigation.md → Who sees what).
+ * rules) are for the workspace owner and for super admins the owner gave those powers to
+ * (`needs`: any one is enough). Anyone else who reaches one by a link sees this note instead;
+ * the server refuses their calls too (docs/workspace-admins.md, docs/navigation.md).
  */
-export function OwnerOnly({ children }: { children: ReactNode }) {
+export function OwnerOnly({
+  children,
+  needs,
+}: {
+  children: ReactNode;
+  needs?: readonly TenantPermission[];
+}) {
   const { session, sessionState } = useApp();
   const network = useInNetwork();
+  const access = useWorkspaceAccess();
   const { theme } = useTheme();
-  if (sessionState === 'demo' || (!network && isWorkspaceOwner(session?.user.role)))
+  if (
+    sessionState === 'demo' ||
+    (!network &&
+      (isWorkspaceOwner(session?.user.role) || canAdmin(access, session?.user.role, needs)))
+  )
     return <>{children}</>;
   return (
     <View style={styles.wrap} testID="owner-only">
@@ -27,7 +40,7 @@ export function OwnerOnly({ children }: { children: ReactNode }) {
           <Ionicons name="lock-closed-outline" size={26} color={theme.colors.accent} />
         </View>
         <Text variant="title" style={{ textAlign: 'center' }}>
-          Only the workspace owner can open this
+          Only the workspace owner or a super admin with this access can open this
         </Text>
         <Text tone="muted" style={{ textAlign: 'center' }}>
           Ask your workspace owner if something here needs changing.

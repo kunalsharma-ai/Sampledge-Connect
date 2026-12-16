@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlarmClock,
   Bookmark,
@@ -13,14 +14,17 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Plus,
   SmilePlus,
   Stamp,
   Tag,
   Trash2,
+  Info,
 } from 'lucide-react';
 import { findLinks, parseFormatting, splitLinks, type Reaction } from '@sampledge/contracts';
 import { Tooltip, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
+import { EmojiPicker } from './emoji-picker';
 import { nameOf, senderNameOf } from './helpers';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
@@ -137,7 +141,7 @@ export function ReplyQuote({
     <div
       className={cn(
         'mb-1 max-w-full rounded-md border-l-2 px-2.5 py-1 text-meta',
-        own ? 'border-accent bg-accent-soft' : 'border-accent2 bg-surface-raised',
+        own ? 'border-accent bg-accent-soft' : 'border-accent-2 bg-surface-raised',
       )}
     >
       {parent ? (
@@ -226,6 +230,8 @@ export interface ExtraActions {
   reminderSet?: boolean;
   /** My Personal Space: organise the message with labels. */
   onLabels?: () => void;
+  /** Your own messages: who has seen it and when (docs/groups.md → Seen by). */
+  onInfo?: () => void;
 }
 
 const ACTION_BTN =
@@ -247,6 +253,7 @@ export function MessageActions({
   onRemind,
   reminderSet,
   onLabels,
+  onInfo,
   onCreateTask,
   onRequestApproval,
   onTranslate,
@@ -261,138 +268,253 @@ export function MessageActions({
   onTranslate?: () => void;
 } & ExtraActions) {
   const [open, setOpen] = React.useState(false);
+  const reactBtn = React.useRef<HTMLButtonElement>(null);
+  const close = React.useCallback(() => setOpen(false), []);
   return (
     <div
-      onMouseLeave={() => setOpen(false)}
       className={cn(
-        'pointer-events-none absolute -top-4 z-10 flex items-center gap-0.5 rounded-full border border-border bg-surface p-0.5 opacity-0 shadow-md transition-opacity duration-[var(--sc-duration-fast)] group-hover/bubble:pointer-events-auto group-hover/bubble:opacity-100 group-focus-within/bubble:pointer-events-auto group-focus-within/bubble:opacity-100',
-        own ? 'left-0 -translate-x-1/2' : 'right-0 translate-x-1/2',
+        'pointer-events-none absolute -top-7 z-10 flex items-center gap-0.5 rounded-full border border-border bg-surface p-0.5 opacity-0 shadow-md transition-opacity duration-[var(--sc-duration-fast)] group-hover/bubble:pointer-events-auto group-hover/bubble:opacity-100 group-focus-within/bubble:pointer-events-auto group-focus-within/bubble:opacity-100',
+        // Kept inside the bubble's edge (towards the middle of the chat) so the hidden bar never
+        // sticks out of the message list and adds a sideways scrollbar (issue #203).
+        own ? 'right-0' : 'left-0',
         open && 'pointer-events-auto opacity-100',
       )}
     >
       {open ? (
-        QUICK_REACTIONS.map((e) => (
+        <ReactionPopover
+          anchor={reactBtn}
+          onReact={(e) => {
+            onReact(e);
+            setOpen(false);
+          }}
+          onClose={close}
+        />
+      ) : null}
+      <>
+        <button
+          ref={reactBtn}
+          onClick={() => setOpen((o) => !o)}
+          aria-label="Add reaction"
+          aria-expanded={open}
+          data-reaction-toggle
+          data-emoji-toggle
+          className={cn(ACTION_BTN, open && 'bg-surface-raised text-text')}
+        >
+          <SmilePlus className="size-4" />
+        </button>
+        <button onClick={onReply} aria-label="Reply" className={ACTION_BTN}>
+          <CornerUpLeft className="size-4" />
+        </button>
+        {onThread ? (
+          <button onClick={onThread} aria-label="Reply in thread" className={ACTION_BTN}>
+            <MessagesSquare className="size-4" />
+          </button>
+        ) : null}
+        {onForward ? (
+          <button onClick={onForward} aria-label="Forward" className={ACTION_BTN}>
+            <Forward className="size-4" />
+          </button>
+        ) : null}
+        {onReport ? (
           <button
-            key={e}
-            onClick={() => {
-              onReact(e);
-              setOpen(false);
-            }}
-            aria-label={`React ${e}`}
-            className="flex size-7 items-center justify-center rounded-full text-[15px] transition-transform hover:scale-125"
+            onClick={onReport}
+            aria-label="Report message"
+            className={cn(ACTION_BTN, 'hover:text-danger')}
           >
-            {e}
+            <Flag className="size-4" />
           </button>
-        ))
-      ) : (
-        <>
-          <button onClick={() => setOpen(true)} aria-label="Add reaction" className={ACTION_BTN}>
-            <SmilePlus className="size-4" />
+        ) : null}
+        {onPin ? (
+          <button
+            onClick={() => onPin(!pinned)}
+            aria-label={pinned ? 'Unpin' : 'Pin for everyone'}
+            aria-pressed={!!pinned}
+            className={cn(ACTION_BTN, pinned && 'text-accent')}
+          >
+            {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
           </button>
-          <button onClick={onReply} aria-label="Reply" className={ACTION_BTN}>
-            <CornerUpLeft className="size-4" />
+        ) : null}
+        {onSave ? (
+          <button
+            onClick={() => onSave(!saved)}
+            aria-label={saved ? 'Remove from saved' : 'Save for later'}
+            aria-pressed={!!saved}
+            className={cn(ACTION_BTN, saved && 'text-accent')}
+          >
+            {saved ? <BookmarkCheck className="size-4" /> : <Bookmark className="size-4" />}
           </button>
-          {onThread ? (
-            <button onClick={onThread} aria-label="Reply in thread" className={ACTION_BTN}>
-              <MessagesSquare className="size-4" />
-            </button>
-          ) : null}
-          {onForward ? (
-            <button onClick={onForward} aria-label="Forward" className={ACTION_BTN}>
-              <Forward className="size-4" />
-            </button>
-          ) : null}
-          {onReport ? (
+        ) : null}
+        {onRemind ? (
+          <Tooltip content={reminderSet ? 'Reminder set' : 'Remind me'} side="top">
             <button
-              onClick={onReport}
-              aria-label="Report message"
-              className={cn(ACTION_BTN, 'hover:text-danger')}
+              onClick={onRemind}
+              aria-label={reminderSet ? 'Reminder set' : 'Remind me'}
+              aria-pressed={!!reminderSet}
+              className={cn(ACTION_BTN, reminderSet && 'text-accent')}
             >
-              <Flag className="size-4" />
+              <AlarmClock className="size-4" />
             </button>
-          ) : null}
-          {onPin ? (
+          </Tooltip>
+        ) : null}
+        {onInfo ? (
+          <Tooltip content="Message info: seen by" side="top">
             <button
-              onClick={() => onPin(!pinned)}
-              aria-label={pinned ? 'Unpin' : 'Pin for everyone'}
-              aria-pressed={!!pinned}
-              className={cn(ACTION_BTN, pinned && 'text-accent')}
+              onClick={onInfo}
+              aria-label="Message info"
+              data-testid="message-info-button"
+              className={ACTION_BTN}
             >
-              {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+              <Info className="size-4" />
             </button>
-          ) : null}
-          {onSave ? (
+          </Tooltip>
+        ) : null}
+        {onLabels ? (
+          <Tooltip content="Labels" side="top">
+            <button onClick={onLabels} aria-label="Labels" className={ACTION_BTN}>
+              <Tag className="size-4" />
+            </button>
+          </Tooltip>
+        ) : null}
+        {onEdit ? (
+          <button onClick={onEdit} aria-label="Edit message" className={ACTION_BTN}>
+            <Pencil className="size-4" />
+          </button>
+        ) : null}
+        {onDelete ? (
+          <button
+            onClick={onDelete}
+            aria-label="Delete message"
+            className={cn(ACTION_BTN, 'hover:text-danger')}
+          >
+            <Trash2 className="size-4" />
+          </button>
+        ) : null}
+        {onCreateTask ? (
+          <Tooltip content="Create task" side="top">
             <button
-              onClick={() => onSave(!saved)}
-              aria-label={saved ? 'Remove from saved' : 'Save for later'}
-              aria-pressed={!!saved}
-              className={cn(ACTION_BTN, saved && 'text-accent')}
+              onClick={onCreateTask}
+              aria-label="Create task from message"
+              className={ACTION_BTN}
             >
-              {saved ? <BookmarkCheck className="size-4" /> : <Bookmark className="size-4" />}
+              <CheckSquare className="size-4" />
             </button>
-          ) : null}
-          {onRemind ? (
-            <Tooltip content={reminderSet ? 'Reminder set' : 'Remind me'} side="top">
-              <button
-                onClick={onRemind}
-                aria-label={reminderSet ? 'Reminder set' : 'Remind me'}
-                aria-pressed={!!reminderSet}
-                className={cn(ACTION_BTN, reminderSet && 'text-accent')}
-              >
-                <AlarmClock className="size-4" />
-              </button>
-            </Tooltip>
-          ) : null}
-          {onLabels ? (
-            <Tooltip content="Labels" side="top">
-              <button onClick={onLabels} aria-label="Labels" className={ACTION_BTN}>
-                <Tag className="size-4" />
-              </button>
-            </Tooltip>
-          ) : null}
-          {onEdit ? (
-            <button onClick={onEdit} aria-label="Edit message" className={ACTION_BTN}>
-              <Pencil className="size-4" />
-            </button>
-          ) : null}
-          {onDelete ? (
+          </Tooltip>
+        ) : null}
+        {onRequestApproval ? (
+          <Tooltip content="Request approval" side="top">
             <button
-              onClick={onDelete}
-              aria-label="Delete message"
-              className={cn(ACTION_BTN, 'hover:text-danger')}
+              onClick={onRequestApproval}
+              aria-label="Request approval for message"
+              className={ACTION_BTN}
             >
-              <Trash2 className="size-4" />
+              <Stamp className="size-4" />
             </button>
-          ) : null}
-          {onCreateTask ? (
-            <Tooltip content="Create task" side="top">
-              <button
-                onClick={onCreateTask}
-                aria-label="Create task from message"
-                className={ACTION_BTN}
-              >
-                <CheckSquare className="size-4" />
-              </button>
-            </Tooltip>
-          ) : null}
-          {onRequestApproval ? (
-            <Tooltip content="Request approval" side="top">
-              <button
-                onClick={onRequestApproval}
-                aria-label="Request approval for message"
-                className={ACTION_BTN}
-              >
-                <Stamp className="size-4" />
-              </button>
-            </Tooltip>
-          ) : null}
-          {onTranslate ? (
-            <button onClick={onTranslate} aria-label="Translate" className={ACTION_BTN}>
-              <Languages className="size-4" />
-            </button>
-          ) : null}
-        </>
-      )}
+          </Tooltip>
+        ) : null}
+        {onTranslate ? (
+          <button onClick={onTranslate} aria-label="Translate" className={ACTION_BTN}>
+            <Languages className="size-4" />
+          </button>
+        ) : null}
+      </>
     </div>
+  );
+}
+
+/**
+ * The reaction picker opened from a message's smiley (issue #201). It is drawn at the page level
+ * next to the button and stays open until a pick, Escape or a click elsewhere, so moving the
+ * pointer (or the hover bar changing size) can't make it vanish. "+" opens every emoji.
+ */
+function ReactionPopover({
+  anchor,
+  onReact,
+  onClose,
+}: {
+  anchor: React.RefObject<HTMLButtonElement | null>;
+  onReact: (emoji: string) => void;
+  onClose: () => void;
+}) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [full, setFull] = React.useState(false);
+  const [pos, setPos] = React.useState<{ top: number; left: number; below: boolean } | null>(null);
+  React.useLayoutEffect(() => {
+    const r = anchor.current?.getBoundingClientRect();
+    if (!r) return;
+    const h = full ? 360 : 44;
+    const w = full ? Math.min(352, window.innerWidth - 16) : 300;
+    const below = r.top - h - 8 < 8;
+    setPos({
+      top: below ? Math.min(r.bottom + 6, window.innerHeight - h - 8) : r.top - h - 6,
+      left: Math.max(8, Math.min(r.left - 6, window.innerWidth - w - 8)),
+      below,
+    });
+  }, [anchor, full]);
+  React.useEffect(() => {
+    const down = (e: MouseEvent) => {
+      const t = e.target as Element;
+      if (ref.current?.contains(t) || t.closest?.('[data-reaction-toggle]')) return;
+      onClose();
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !full) onClose();
+    };
+    const scroll = (e: Event) => {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    };
+    document.addEventListener('mousedown', down);
+    document.addEventListener('keydown', esc);
+    window.addEventListener('resize', onClose);
+    document.addEventListener('scroll', scroll, true);
+    return () => {
+      document.removeEventListener('mousedown', down);
+      document.removeEventListener('keydown', esc);
+      window.removeEventListener('resize', onClose);
+      document.removeEventListener('scroll', scroll, true);
+    };
+  }, [onClose, full]);
+  if (!pos || typeof document === 'undefined') return null;
+  return createPortal(
+    <div ref={ref} data-testid="reaction-popover">
+      {full ? (
+        <EmojiPicker
+          onPick={onReact}
+          onClose={onClose}
+          className=""
+          style={{ position: 'fixed', zIndex: 95, top: pos.top, left: pos.left }}
+        />
+      ) : (
+        <div
+          role="menu"
+          aria-label="Pick a reaction"
+          style={{ position: 'fixed', zIndex: 95, top: pos.top, left: pos.left }}
+          className="flex items-center gap-0.5 rounded-full border border-border bg-surface p-1 shadow-xl"
+        >
+          {QUICK_REACTIONS.map((e) => (
+            <button
+              key={e}
+              type="button"
+              role="menuitem"
+              onClick={() => onReact(e)}
+              aria-label={`React ${e}`}
+              className="flex size-9 items-center justify-center rounded-full text-[20px] transition-transform hover:scale-125 hover:bg-surface-raised"
+            >
+              {e}
+            </button>
+          ))}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => setFull(true)}
+            aria-label="More reactions"
+            title="More reactions"
+            className="flex size-9 items-center justify-center rounded-full text-text-muted hover:bg-surface-raised hover:text-text"
+          >
+            <Plus className="size-4" />
+          </button>
+        </div>
+      )}
+    </div>,
+    document.body,
   );
 }

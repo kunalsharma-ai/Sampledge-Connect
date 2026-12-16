@@ -1,0 +1,1598 @@
+'use client';
+import * as React from 'react';
+import {
+  CalendarCheck,
+  Crown,
+  Flame,
+  Gamepad2,
+  Medal,
+  Play,
+  Search,
+  Settings2,
+  Sparkles,
+  Trophy,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import {
+  HUB_CATEGORIES,
+  HUB_GAMES,
+  HUB_GAME_BY_ID,
+  HUB_MODE_LABELS,
+  filterHubGames,
+  hubGameTitle,
+  type Difficulty,
+  type GamesActivity,
+  type GamesHub,
+  type GamesSettings,
+  type HubCategory,
+  type HubGame,
+  type HubMode,
+  type LeaderboardRow,
+  type MyGames,
+  type RoomView,
+} from '@sampledge/contracts';
+import { Avatar, Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
+import { useAuth } from '@/lib/auth';
+import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
+import { useGamesApi, useGamesHub } from '@/lib/games-hub';
+import { avatarOf, nameOf } from '../workspace/helpers';
+import { RoomScreen, SoloRunner } from './play';
+
+type Dir = Map<string, DirectoryEntry>;
+type View =
+  | { kind: 'hub' }
+  | {
+      kind: 'solo';
+      game: HubGame;
+      mode: 'solo' | 'computer';
+      difficulty: Difficulty;
+      daily?: boolean;
+      resumeId?: string;
+    }
+  | { kind: 'room'; roomId: string };
+type Tab = 'play' | 'rooms' | 'leaderboard' | 'me' | 'admin';
+
+/**
+ * Games (docs/games-hub.md): daily challenges, a catalogue of solo, vs-computer and multiplayer
+ * games, rooms with colleagues or connections, leaderboards and badges. Lives on the Social side.
+ */
+export function GamesHubScreen({
+  openRoomId,
+  onRoomOpened,
+  openGame,
+  onGameOpened,
+  isOwner,
+}: {
+  openRoomId?: string | null;
+  onRoomOpened?: () => void;
+  /** From MySpace: open a game's card, or play it (or today's first) as the daily challenge. */
+  openGame?: { gameId: string | null; daily: boolean } | null;
+  onGameOpened?: () => void;
+  isOwner: boolean;
+}) {
+  const [view, setView] = React.useState<View>({ kind: 'hub' });
+  const [tab, setTab] = React.useState<Tab>('play');
+  const [detail, setDetail] = React.useState<HubGame | null>(null);
+  const [inviteTo, setInviteTo] = React.useState<RoomView | null>(null);
+  const { hub, error, reload } = useGamesHub();
+
+  React.useEffect(() => {
+    if (!openRoomId) return;
+    setView({ kind: 'room', roomId: openRoomId });
+    onRoomOpened?.();
+  }, [openRoomId, onRoomOpened]);
+  React.useEffect(() => {
+    if (!openGame || !hub) return;
+    const id =
+      openGame.gameId ??
+      (openGame.daily ? (hub.daily.games.find((d) => !d.done) ?? hub.daily.games[0])?.game : null);
+    const game = id ? hub.games.find((g) => g.id === id) : undefined;
+    if (game && openGame.daily && hub.daily.games.some((d) => d.game === game.id && !d.done))
+      setView({ kind: 'solo', game, mode: 'solo', difficulty: 'medium', daily: true });
+    else if (game) setDetail(game);
+    onGameOpened?.();
+  }, [openGame, hub, onGameOpened]);
+
+  const back = () => {
+    setView({ kind: 'hub' });
+    void reload();
+  };
+
+  return (
+    <main className="min-w-0 flex-1 overflow-y-auto bg-bg" data-testid="games-hub">
+      {view.kind === 'solo' ? (
+        <SoloRunner
+          key={`${view.game.id}-${view.mode}-${view.difficulty}-${view.resumeId ?? ''}-${view.daily ? 'd' : ''}`}
+          game={view.game}
+          mode={view.mode}
+          difficulty={view.difficulty}
+          daily={view.daily}
+          resumeId={view.resumeId}
+          onExit={back}
+        />
+      ) : view.kind === 'room' ? (
+        <RoomScreen
+          key={view.roomId}
+          roomId={view.roomId}
+          onExit={back}
+          onInvite={(r) => setInviteTo(r)}
+          onOpenRoom={(roomId) => setView({ kind: 'room', roomId })}
+        />
+      ) : (
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
+          <HubHeader hub={hub} tab={tab} setTab={setTab} isOwner={isOwner} />
+          {error && !hub ? (
+            <StateView state="error" title="Games didn’t load" description={error} />
+          ) : null}
+          {!hub && !error ? (
+            <div className="p-10 text-center text-text-muted">Loading games…</div>
+          ) : null}
+          {hub && !hub.settings.enabled ? (
+            <StateView
+              state="empty"
+              title="Games are switched off"
+              description="Your workspace owner has turned games off."
+            />
+          ) : null}
+          {hub && hub.settings.enabled && tab === 'play' ? (
+            <PlayTab
+              hub={hub}
+              onOpen={setDetail}
+              onDaily={(g) =>
+                setView({ kind: 'solo', game: g, mode: 'solo', difficulty: 'medium', daily: true })
+              }
+              onRoom={(roomId) => setView({ kind: 'room', roomId })}
+            />
+          ) : null}
+          {hub && hub.settings.enabled && tab === 'rooms' ? (
+            <RoomsTab
+              hub={hub}
+              onRoom={(roomId) => setView({ kind: 'room', roomId })}
+              onBrowse={() => setTab('play')}
+            />
+          ) : null}
+          {hub && tab === 'leaderboard' ? <LeaderboardTab hub={hub} /> : null}
+          {hub && tab === 'me' ? (
+            <MeTab
+              onResume={(s) =>
+                setView({
+                  kind: 'solo',
+                  game: HUB_GAME_BY_ID[s.game]!,
+                  mode: 'solo',
+                  difficulty: s.difficulty,
+                  resumeId: s.sessionId,
+                })
+              }
+            />
+          ) : null}
+          {tab === 'admin' && isOwner ? <AdminTab onSaved={() => void reload()} /> : null}
+        </div>
+      )}
+      {detail ? (
+        <GameDetail
+          game={detail}
+          hub={hub}
+          onClose={() => setDetail(null)}
+          onSolo={(mode, difficulty) => {
+            setDetail(null);
+            setView({ kind: 'solo', game: detail, mode, difficulty });
+          }}
+          onRoom={(roomId) => {
+            setDetail(null);
+            setView({ kind: 'room', roomId });
+          }}
+        />
+      ) : null}
+      {inviteTo ? <InviteMore room={inviteTo} onClose={() => setInviteTo(null)} /> : null}
+    </main>
+  );
+}
+
+// ---------------------------------------------------------------- header
+
+function HubHeader({
+  hub,
+  tab,
+  setTab,
+  isOwner,
+}: {
+  hub: GamesHub | null;
+  tab: Tab;
+  setTab: (t: Tab) => void;
+  isOwner: boolean;
+}) {
+  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
+    { id: 'play', label: 'Play', icon: <Gamepad2 /> },
+    {
+      id: 'rooms',
+      label: `My games${hub?.rooms.length ? ` (${hub.rooms.length})` : ''}`,
+      icon: <Users />,
+    },
+    { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy /> },
+    { id: 'me', label: 'My stats', icon: <Medal /> },
+    ...(isOwner ? [{ id: 'admin' as Tab, label: 'Game settings', icon: <Settings2 /> }] : []),
+  ];
+  const me = hub?.me;
+  return (
+    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#4F46E5] via-[#7C3AED] to-[#DB2777] p-5 text-white shadow-lg sm:p-7">
+      <div className="pointer-events-none absolute -right-6 -top-6 select-none text-[120px] leading-none opacity-20">
+        🎲
+      </div>
+      <div className="relative flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 text-meta font-semibold uppercase tracking-widest opacity-90">
+            <Sparkles className="size-4" /> Games
+          </div>
+          <h1 className="mt-1 text-display font-black leading-tight">Play, puzzle and compete</h1>
+          <p className="mt-1 max-w-xl text-body opacity-90">
+            Daily challenges, quick brain games and real multiplayer with your colleagues and
+            friends.
+          </p>
+        </div>
+        {me ? (
+          <div className="flex flex-wrap gap-2">
+            <HeaderStat
+              icon={<Trophy className="size-4" />}
+              label="This week"
+              value={`${me.pointsThisWeek} pts`}
+            />
+            <HeaderStat
+              icon={<Crown className="size-4" />}
+              label="Rank"
+              value={me.rankThisWeek ? `#${me.rankThisWeek}` : '–'}
+            />
+            <HeaderStat
+              icon={<Flame className="size-4" />}
+              label="Streak"
+              value={`${me.streak} day${me.streak === 1 ? '' : 's'}`}
+            />
+            <HeaderStat icon={<Medal className="size-4" />} label="Wins" value={String(me.wins)} />
+          </div>
+        ) : null}
+      </div>
+      <div className="relative mt-5 flex flex-wrap gap-1.5" role="tablist">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={cn(
+              'flex items-center gap-1.5 rounded-full px-4 py-1.5 text-label font-semibold transition [&_svg]:size-4',
+              tab === t.id
+                ? 'bg-white text-[#4F46E5] shadow'
+                : 'bg-white/15 text-white hover:bg-white/25',
+            )}
+          >
+            {t.icon}
+            {t.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function HeaderStat({
+  icon,
+  label,
+  value,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="min-w-24 rounded-2xl bg-white/15 px-3 py-2 backdrop-blur">
+      <div className="flex items-center gap-1 text-meta opacity-90">
+        {icon}
+        {label}
+      </div>
+      <div className="text-title font-bold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- play tab
+
+function PlayTab({
+  hub,
+  onOpen,
+  onDaily,
+  onRoom,
+}: {
+  hub: GamesHub;
+  onOpen: (g: HubGame) => void;
+  onDaily: (g: HubGame) => void;
+  onRoom: (roomId: string) => void;
+}) {
+  const [q, setQ] = React.useState('');
+  const [category, setCategory] = React.useState<HubCategory | 'all'>('all');
+  const [mode, setMode] = React.useState<HubMode | 'all'>('all');
+  const [players, setPlayers] = React.useState<'all' | 'solo' | 'multi'>('all');
+  const games = filterHubGames(hub.games, { q, category, mode, players });
+  const featured = hub.games.filter((g) => g.featured);
+  const filtering = !!q || category !== 'all' || mode !== 'all' || players !== 'all';
+  const { session } = useAuth();
+  const me = session!.user.userId;
+  const invites = hub.rooms.filter(
+    (r) => r.status === 'lobby' && r.members.some((m) => m.status === 'invited' && m.userId === me),
+  );
+
+  return (
+    <div className="flex flex-col gap-6">
+      {invites.length ? (
+        <section className="flex flex-col gap-2">
+          {invites.map((r) => (
+            <button
+              key={r.roomId}
+              type="button"
+              onClick={() => onRoom(r.roomId)}
+              className="flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent-soft px-4 py-3 text-left transition hover:shadow-md"
+            >
+              <span className="text-2xl">{HUB_GAME_BY_ID[r.game]?.emoji}</span>
+              <span className="flex-1 text-body">
+                <b>You’re invited</b> to {hubGameTitle(r.game)} ·{' '}
+                {r.members.filter((m) => m.status === 'joined').length} joined
+              </span>
+              <span className="text-label font-semibold text-accent">Open</span>
+            </button>
+          ))}
+        </section>
+      ) : null}
+
+      {hub.settings.dailyChallenges && hub.daily.games.length ? (
+        <section>
+          <SectionTitle
+            icon={<CalendarCheck />}
+            title="Today’s challenges"
+            sub={`${hub.daily.streak ? `🔥 ${hub.daily.streak}-day streak · ` : ''}New puzzles every day. Same puzzle for everyone.`}
+          />
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {hub.daily.games.map((d) => {
+              const g = HUB_GAME_BY_ID[d.game];
+              if (!g) return null;
+              return (
+                <button
+                  key={d.game}
+                  type="button"
+                  disabled={d.done}
+                  onClick={() => onDaily(g)}
+                  className="group relative overflow-hidden rounded-2xl p-4 text-left text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg disabled:hover:translate-y-0"
+                  style={{ background: `linear-gradient(135deg, ${g.colors[0]}, ${g.colors[1]})` }}
+                  data-testid={`daily-${d.game}`}
+                >
+                  <div className="absolute -right-3 -top-3 text-7xl opacity-25 transition group-hover:scale-110">
+                    {g.emoji}
+                  </div>
+                  <div className="relative text-3xl">{g.emoji}</div>
+                  <div className="relative mt-2 text-title font-bold">{g.title}</div>
+                  <div className="relative mt-1 text-meta opacity-90">
+                    {d.done
+                      ? `Done · score ${d.score}${d.rank ? ` · #${d.rank} today` : ''}`
+                      : `${d.players} played today`}
+                  </div>
+                  <div className="relative mt-3 inline-flex items-center gap-1 rounded-full bg-white/25 px-3 py-1 text-meta font-semibold">
+                    {d.done ? (
+                      '✓ Completed'
+                    ) : (
+                      <>
+                        <Play className="size-3" /> Play
+                      </>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-56 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={`Search ${hub.games.length} games`}
+              className="h-10 w-full rounded-full border border-border bg-surface pl-9 pr-4 text-body outline-none focus:border-accent"
+              aria-label="Search games"
+            />
+          </div>
+          <select
+            value={players}
+            onChange={(e) => setPlayers(e.target.value as typeof players)}
+            className="h-10 rounded-full border border-border bg-surface px-3 text-label"
+            aria-label="Players"
+          >
+            <option value="all">Any players</option>
+            <option value="solo">Single player</option>
+            <option value="multi">Multiplayer</option>
+          </select>
+          <select
+            value={mode}
+            onChange={(e) => setMode(e.target.value as typeof mode)}
+            className="h-10 rounded-full border border-border bg-surface px-3 text-label"
+            aria-label="Mode"
+          >
+            <option value="all">Any mode</option>
+            {Object.entries(HUB_MODE_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="sc-scroll-fade-x flex gap-2 overflow-x-auto pb-1">
+          <Chip active={category === 'all'} onClick={() => setCategory('all')}>
+            All games
+          </Chip>
+          {HUB_CATEGORIES.filter((c) => !hub.settings.hiddenCategories.includes(c.id)).map((c) => (
+            <Chip key={c.id} active={category === c.id} onClick={() => setCategory(c.id)}>
+              {c.emoji} {c.title}
+            </Chip>
+          ))}
+        </div>
+      </section>
+
+      {!filtering && featured.length ? (
+        <section>
+          <SectionTitle icon={<Sparkles />} title="Featured" sub="Hand-picked to start with" />
+          <div className="sc-scroll-fade-x flex gap-3 overflow-x-auto pb-2">
+            {featured.map((g) => (
+              <GameTile key={g.id} game={g} onOpen={onOpen} big />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {filtering ? (
+        <section>
+          <SectionTitle
+            icon={<Gamepad2 />}
+            title={`${games.length} game${games.length === 1 ? '' : 's'}`}
+          />
+          {games.length ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {games.map((g) => (
+                <GameTile key={g.id} game={g} onOpen={onOpen} />
+              ))}
+            </div>
+          ) : (
+            <StateView
+              state="empty"
+              title="No games match"
+              description="Try another word or filter."
+            />
+          )}
+        </section>
+      ) : (
+        HUB_CATEGORIES.filter((c) => !hub.settings.hiddenCategories.includes(c.id)).map((c) => {
+          const list = hub.games.filter((g) => g.category === c.id);
+          if (!list.length) return null;
+          return (
+            <section key={c.id}>
+              <SectionTitle
+                icon={<span className="text-xl">{c.emoji}</span>}
+                title={c.title}
+                sub={`${list.length} games`}
+              />
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {list.map((g) => (
+                  <GameTile key={g.id} game={g} onOpen={onOpen} />
+                ))}
+              </div>
+            </section>
+          );
+        })
+      )}
+
+      {hub.openRooms.length ? (
+        <section>
+          <SectionTitle icon={<Users />} title="Open games you can join" />
+          <RoomList rooms={hub.openRooms} onRoom={onRoom} />
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function Chip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'shrink-0 rounded-full border px-4 py-1.5 text-label font-medium transition',
+        active
+          ? 'border-accent bg-accent text-accent-fg'
+          : 'border-border bg-surface hover:border-accent',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function SectionTitle({
+  icon,
+  title,
+  sub,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  sub?: string;
+}) {
+  return (
+    <div className="mb-3 flex items-baseline gap-2">
+      <span className="self-center text-accent [&_svg]:size-5">{icon}</span>
+      <h2 className="text-title font-bold">{title}</h2>
+      {sub ? <span className="text-meta text-text-muted">{sub}</span> : null}
+    </div>
+  );
+}
+
+function modeTags(g: HubGame): string[] {
+  const out: string[] = [];
+  if (g.modes.includes('solo')) out.push('Solo');
+  if (g.modes.includes('computer')) out.push('Vs computer');
+  if (g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams'))
+    out.push(g.players.max > 2 ? `${g.players.min}-${g.players.max} players` : '2 players');
+  if (g.modes.includes('teams')) out.push('Teams');
+  return out;
+}
+
+function GameTile({
+  game: g,
+  onOpen,
+  big,
+}: {
+  game: HubGame;
+  onOpen: (g: HubGame) => void;
+  big?: boolean;
+}) {
+  const multi = g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams');
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(g)}
+      className={cn(
+        'group flex shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg',
+        big && 'w-64',
+      )}
+      data-testid={`game-tile-${g.id}`}
+    >
+      <div
+        className={cn(
+          'relative flex items-center justify-center overflow-hidden',
+          big ? 'h-32' : 'h-24',
+        )}
+        style={{ background: `linear-gradient(135deg, ${g.colors[0]}, ${g.colors[1]})` }}
+      >
+        <span
+          className={cn(
+            'drop-shadow-lg transition group-hover:scale-110',
+            big ? 'text-6xl' : 'text-5xl',
+          )}
+        >
+          {g.emoji}
+        </span>
+        <span className="absolute left-2 top-2 rounded-full bg-black/25 px-2 py-0.5 text-[11px] font-semibold text-white">
+          {multi ? 'Multiplayer' : 'Single player'}
+        </span>
+        <span className="absolute right-2 top-2 rounded-full bg-black/25 px-2 py-0.5 text-[11px] font-semibold text-white">
+          ⏱ {g.minutes}
+        </span>
+      </div>
+      <div className="flex flex-1 flex-col gap-1 p-3">
+        <div className="text-label font-bold">{g.title}</div>
+        <div className="line-clamp-2 text-meta text-text-muted">{g.blurb}</div>
+        <div className="mt-auto flex flex-wrap gap-1 pt-2">
+          {modeTags(g).map((t) => (
+            <span
+              key={t}
+              className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted"
+            >
+              {t}
+            </span>
+          ))}
+          {g.difficulty ? (
+            <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted">
+              Easy–Hard
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------- game detail: pick a mode
+
+function GameDetail({
+  game: g,
+  hub,
+  onClose,
+  onSolo,
+  onRoom,
+}: {
+  game: HubGame;
+  hub: GamesHub | null;
+  onClose: () => void;
+  onSolo: (mode: 'solo' | 'computer', d: Difficulty) => void;
+  onRoom: (roomId: string) => void;
+}) {
+  const api = useGamesApi();
+  const { toast } = useToast();
+  const [difficulty, setDifficulty] = React.useState<Difficulty>('medium');
+  const roomModes = g.modes.filter(
+    (m): m is 'two' | 'group' | 'teams' => m === 'two' || m === 'group' || m === 'teams',
+  );
+  const [mode, setMode] = React.useState<HubMode>(g.modes[0]!);
+  const [invite, setInvite] = React.useState<string[]>([]);
+  const [teams, setTeams] = React.useState<Record<string, number>>({});
+  const [visibility, setVisibility] = React.useState<'private' | 'public'>('private');
+  const [busy, setBusy] = React.useState(false);
+  const isRoom = mode === 'two' || mode === 'group' || mode === 'teams';
+  const max = mode === 'two' ? 2 : g.players.max;
+  const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
+
+  const create = async () => {
+    setBusy(true);
+    try {
+      const r = await api.createRoom({
+        game: g.id,
+        mode: mode as 'two' | 'group' | 'teams',
+        invite,
+        visibility,
+        ...(mode === 'teams'
+          ? { teams: invite.map((u, i) => teams[u] ?? (i % 2 === 0 ? 1 : 0)), hostTeam: 0 }
+          : {}),
+        ...(g.settings ? { settings: g.settings } : {}),
+      });
+      onRoom(r.roomId);
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent title={g.title} className="max-w-2xl" bodyClassName="p-0">
+        <div
+          className="relative flex h-36 items-center justify-center"
+          style={{ background: `linear-gradient(135deg, ${g.colors[0]}, ${g.colors[1]})` }}
+        >
+          <span className="text-7xl drop-shadow-lg">{g.emoji}</span>
+        </div>
+        <div className="flex flex-col gap-4 p-5" data-testid="game-detail">
+          <div>
+            <div className="text-heading font-bold">{g.title}</div>
+            <div className="text-body text-text-muted">{g.blurb}</div>
+            <div className="mt-2 flex flex-wrap gap-1.5 text-meta text-text-muted">
+              <span className="rounded-full bg-surface-raised px-2 py-0.5">⏱ {g.minutes}</span>
+              {modeTags(g).map((t) => (
+                <span key={t} className="rounded-full bg-surface-raised px-2 py-0.5">
+                  {t}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div className="mb-1.5 text-label font-semibold">How do you want to play?</div>
+            <div className="flex flex-wrap gap-2">
+              {g.modes.map((m) => (
+                <Chip key={m} active={mode === m} onClick={() => setMode(m)}>
+                  {HUB_MODE_LABELS[m]}
+                </Chip>
+              ))}
+            </div>
+          </div>
+          {!isRoom && g.difficulty ? (
+            <div>
+              <div className="mb-1.5 text-label font-semibold">Difficulty</div>
+              <div className="flex gap-2">
+                {(['easy', 'medium', 'hard'] as Difficulty[]).map((d) => (
+                  <Chip key={d} active={difficulty === d} onClick={() => setDifficulty(d)}>
+                    {d === 'easy' ? '🙂 Easy' : d === 'medium' ? '😎 Medium' : '🔥 Hard'}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          {isRoom ? (
+            <>
+              <PeoplePicker
+                selected={invite}
+                max={max - 1}
+                onChange={setInvite}
+                teams={mode === 'teams' ? teams : undefined}
+                onTeam={(u, t) => setTeams((x) => ({ ...x, [u]: t }))}
+              />
+              {hub?.settings.publicRooms && mode !== 'two' ? (
+                <label className="flex items-center gap-2 text-body">
+                  <input
+                    type="checkbox"
+                    checked={visibility === 'public'}
+                    onChange={(e) => setVisibility(e.target.checked ? 'public' : 'private')}
+                  />
+                  Let anyone in the workspace join (open game)
+                </label>
+              ) : null}
+              <div className="text-meta text-text-muted">
+                {mode === 'two'
+                  ? 'The game starts as soon as they accept.'
+                  : `Needs ${g.players.min} to start, up to ${max}. You start it from the waiting room.`}
+              </div>
+            </>
+          ) : null}
+          <div>
+            <details className="text-body">
+              <summary className="cursor-pointer font-semibold">How to play</summary>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-text-muted">
+                {g.howTo.map((h) => (
+                  <li key={h}>{h}</li>
+                ))}
+              </ul>
+            </details>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={onClose}>
+              Close
+            </Button>
+            {isRoom ? (
+              <Button
+                loading={busy}
+                disabled={busy || (visibility === 'private' && invite.length < need)}
+                onClick={() => void create()}
+                data-testid="create-room"
+              >
+                <UserPlus /> {mode === 'two' ? 'Send challenge' : 'Create game'}
+              </Button>
+            ) : (
+              <Button
+                onClick={() => onSolo(mode as 'solo' | 'computer', difficulty)}
+                data-testid="play-now"
+              >
+                <Play /> Play now
+              </Button>
+            )}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PeoplePicker({
+  selected,
+  max,
+  onChange,
+  teams,
+  onTeam,
+  exclude = [],
+}: {
+  selected: string[];
+  max: number;
+  onChange: (ids: string[]) => void;
+  teams?: Record<string, number>;
+  onTeam?: (userId: string, team: number) => void;
+  exclude?: string[];
+}) {
+  const { directory } = useEngine();
+  const { session } = useAuth();
+  const me = session!.user.userId;
+  const [q, setQ] = React.useState('');
+  const people = [...directory.values()]
+    .filter((p) => p.userId !== me && p.status === 'active' && !exclude.includes(p.userId))
+    .filter(
+      (p) =>
+        !q ||
+        `${p.displayName} ${p.title ?? ''} ${p.department ?? ''}`
+          .toLowerCase()
+          .includes(q.toLowerCase()),
+    )
+    .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    .slice(0, 60);
+  const toggle = (id: string) =>
+    onChange(
+      selected.includes(id)
+        ? selected.filter((x) => x !== id)
+        : selected.length >= max
+          ? selected
+          : [...selected, id],
+    );
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between text-label font-semibold">
+        <span>Invite people</span>
+        <span className="text-meta font-normal text-text-muted">
+          {selected.length} of {max} picked
+        </span>
+      </div>
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Search by name or team"
+        className="mb-2 h-9 w-full rounded-lg border border-border bg-surface px-3 text-body outline-none focus:border-accent"
+      />
+      <div className="max-h-56 overflow-y-auto rounded-xl border border-border">
+        {people.length ? (
+          people.map((p) => {
+            const on = selected.includes(p.userId);
+            return (
+              <div
+                key={p.userId}
+                className={cn('flex items-center gap-3 px-3 py-2', on && 'bg-accent-soft')}
+              >
+                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={() => toggle(p.userId)}
+                    disabled={!on && selected.length >= max}
+                  />
+                  <Avatar
+                    size="sm"
+                    name={p.displayName}
+                    src={avatarOf(p.userId, directory)}
+                    userId={p.userId}
+                  />
+                  <span className="min-w-0">
+                    <span className="block truncate text-label font-medium">{p.displayName}</span>
+                    {p.title ? (
+                      <span className="block truncate text-meta text-text-muted">{p.title}</span>
+                    ) : null}
+                  </span>
+                </label>
+                {teams && on && onTeam ? (
+                  <select
+                    value={teams[p.userId] ?? 1}
+                    onChange={(e) => onTeam(p.userId, Number(e.target.value))}
+                    className="h-8 rounded-md border border-border bg-surface px-2 text-meta"
+                    aria-label={`Team for ${p.displayName}`}
+                  >
+                    <option value={0}>Your team</option>
+                    <option value={1}>Other team</option>
+                  </select>
+                ) : null}
+              </div>
+            );
+          })
+        ) : (
+          <div className="p-4 text-center text-meta text-text-muted">No one to invite yet.</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function InviteMore({ room, onClose }: { room: RoomView; onClose: () => void }) {
+  const api = useGamesApi();
+  const { toast } = useToast();
+  const [ids, setIds] = React.useState<string[]>([]);
+  const taken = room.members
+    .filter((m) => m.status === 'joined' || m.status === 'invited')
+    .map((m) => m.userId);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent title={`Invite to ${hubGameTitle(room.game)}`} className="max-w-lg">
+        <PeoplePicker
+          selected={ids}
+          max={Math.max(0, room.max - taken.length)}
+          onChange={setIds}
+          exclude={taken}
+        />
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!ids.length}
+            onClick={() =>
+              void api
+                .act(room.roomId, { action: 'invite', userIds: ids })
+                .then(onClose)
+                .catch((e: Error) => toast({ title: e.message, tone: 'danger' }))
+            }
+          >
+            Send invites
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- rooms tab
+
+function RoomsTab({
+  hub,
+  onRoom,
+  onBrowse,
+}: {
+  hub: GamesHub;
+  onRoom: (id: string) => void;
+  onBrowse: () => void;
+}) {
+  if (!hub.rooms.length && !hub.openRooms.length)
+    return (
+      <StateView
+        state="empty"
+        title="No games going on"
+        description="Pick a multiplayer game and invite colleagues or friends."
+        action={<Button onClick={onBrowse}>Browse games</Button>}
+      />
+    );
+  return (
+    <div className="flex flex-col gap-6">
+      {hub.rooms.length ? (
+        <section>
+          <SectionTitle icon={<Gamepad2 />} title="Your games" />
+          <RoomList rooms={hub.rooms} onRoom={onRoom} />
+        </section>
+      ) : null}
+      {hub.openRooms.length ? (
+        <section>
+          <SectionTitle icon={<Users />} title="Open to join" />
+          <RoomList rooms={hub.openRooms} onRoom={onRoom} />
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function RoomList({ rooms, onRoom }: { rooms: RoomView[]; onRoom: (id: string) => void }) {
+  const { directory } = useEngine();
+  const { session } = useAuth();
+  const me = session!.user.userId;
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {rooms.map((r) => {
+        const g = HUB_GAME_BY_ID[r.game];
+        const joined = r.members.filter((m) => m.status === 'joined');
+        const mine = r.members.find((m) => m.userId === me);
+        const turn = r.status === 'active' && r.toMove.includes(me);
+        return (
+          <button
+            key={r.roomId}
+            type="button"
+            onClick={() => onRoom(r.roomId)}
+            className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 text-left transition hover:-translate-y-px hover:shadow-md"
+            data-testid="room-row"
+          >
+            <span
+              className="flex size-12 items-center justify-center rounded-xl text-2xl"
+              style={{
+                background: g
+                  ? `linear-gradient(135deg, ${g.colors[0]}, ${g.colors[1]})`
+                  : undefined,
+              }}
+            >
+              {g?.emoji}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-label font-bold">{hubGameTitle(r.game)}</span>
+              <span className="block truncate text-meta text-text-muted">
+                {r.hostId === me
+                  ? 'You host'
+                  : `${nameOf(r.hostId, directory).split(' ')[0]} hosts`}{' '}
+                · {joined.length}/{r.max} joined
+              </span>
+            </span>
+            <span className="flex -space-x-2">
+              {joined.slice(0, 4).map((m) => (
+                <Avatar
+                  key={m.userId}
+                  size="xs"
+                  name={nameOf(m.userId, directory)}
+                  src={avatarOf(m.userId, directory)}
+                  userId={m.userId}
+                  className="ring-2 ring-surface"
+                />
+              ))}
+            </span>
+            <span
+              className={cn(
+                'rounded-full px-2.5 py-1 text-meta font-semibold',
+                turn
+                  ? 'bg-accent text-accent-fg'
+                  : mine?.status === 'invited'
+                    ? 'bg-warning/15 text-warning'
+                    : 'bg-surface-raised text-text-muted',
+              )}
+            >
+              {turn
+                ? 'Your turn'
+                : mine?.status === 'invited'
+                  ? 'Invited'
+                  : r.status === 'lobby'
+                    ? 'Waiting'
+                    : 'Playing'}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- leaderboard
+
+function LeaderboardTab({ hub }: { hub: GamesHub }) {
+  const api = useGamesApi();
+  const { directory } = useEngine();
+  const [period, setPeriod] = React.useState<'week' | 'month' | 'all'>('week');
+  const [game, setGame] = React.useState('');
+  const [scope, setScope] = React.useState<'people' | 'teams'>('people');
+  const [rows, setRows] = React.useState<LeaderboardRow[] | null>(null);
+  const [enabled, setEnabled] = React.useState(true);
+  const load = React.useCallback(() => {
+    void api.leaderboard({ period, game: game || undefined, scope }).then((r) => {
+      setRows(r.rows);
+      setEnabled(r.enabled);
+    });
+  }, [api, period, game, scope]);
+  React.useEffect(load, [load]);
+  useEngineChange(['games'], load);
+  if (!enabled)
+    return (
+      <StateView
+        state="empty"
+        title="Leaderboards are off"
+        description="Your workspace owner has turned leaderboards off. Your own stats are still in My stats."
+      />
+    );
+  const podium = rows?.slice(0, 3) ?? [];
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        {(['week', 'month', 'all'] as const).map((p) => (
+          <Chip key={p} active={period === p} onClick={() => setPeriod(p)}>
+            {p === 'week' ? 'This week' : p === 'month' ? 'This month' : 'All time'}
+          </Chip>
+        ))}
+        <span className="mx-1 h-6 w-px bg-border" />
+        <Chip active={scope === 'people'} onClick={() => setScope('people')}>
+          People
+        </Chip>
+        <Chip active={scope === 'teams'} onClick={() => setScope('teams')}>
+          Teams
+        </Chip>
+        <select
+          value={game}
+          onChange={(e) => setGame(e.target.value)}
+          className="ml-auto h-9 rounded-full border border-border bg-surface px-3 text-label"
+          aria-label="Game"
+        >
+          <option value="">All games</option>
+          {hub.games.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.emoji} {g.title}
+            </option>
+          ))}
+        </select>
+      </div>
+      {rows === null ? <div className="p-10 text-center text-text-muted">Loading…</div> : null}
+      {rows && !rows.length ? (
+        <StateView
+          state="empty"
+          title="No scores yet"
+          description="Play a game to get on the board."
+        />
+      ) : null}
+      {podium.length ? (
+        <div className="grid grid-cols-3 items-end gap-3">
+          {[podium[1], podium[0], podium[2]].map((r, i) =>
+            r ? (
+              <div
+                key={r.id}
+                className={cn(
+                  'flex flex-col items-center gap-2 rounded-2xl p-4 text-center text-white shadow-md',
+                  i === 1
+                    ? 'bg-gradient-to-b from-amber-400 to-amber-600 pb-8'
+                    : i === 0
+                      ? 'bg-gradient-to-b from-slate-400 to-slate-600'
+                      : 'bg-gradient-to-b from-orange-500 to-orange-700',
+                )}
+              >
+                <div className="text-3xl">{r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : '🥉'}</div>
+                {scope === 'people' ? (
+                  <Avatar
+                    size="md"
+                    name={r.name ?? nameOf(r.id, directory)}
+                    src={avatarOf(r.id, directory)}
+                    userId={r.id}
+                  />
+                ) : null}
+                <div className="truncate text-label font-bold">
+                  {r.me ? 'You' : (r.name ?? nameOf(r.id, directory))}
+                </div>
+                <div className="text-title font-black tabular-nums">
+                  {game && r.best !== null ? r.best : r.points}
+                </div>
+                <div className="text-meta opacity-90">
+                  {game && r.best !== null ? 'best score' : 'points'}
+                </div>
+              </div>
+            ) : (
+              <div key={i} />
+            ),
+          )}
+        </div>
+      ) : null}
+      {rows && rows.length > 3 ? (
+        <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+          {rows.slice(3).map((r) => (
+            <div
+              key={r.id}
+              className={cn(
+                'flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-0',
+                r.me && 'bg-accent-soft',
+              )}
+            >
+              <span className="w-8 text-right text-label font-bold tabular-nums text-text-muted">
+                #{r.rank}
+              </span>
+              {scope === 'people' ? (
+                <Avatar
+                  size="sm"
+                  name={r.name ?? nameOf(r.id, directory)}
+                  src={avatarOf(r.id, directory)}
+                  userId={r.id}
+                />
+              ) : null}
+              <span className="flex-1 truncate text-label font-medium">
+                {r.me ? 'You' : (r.name ?? nameOf(r.id, directory))}
+              </span>
+              <span className="text-meta text-text-muted">
+                {r.wins} wins · {r.played} played
+              </span>
+              <span className="w-20 text-right text-label font-bold tabular-nums">
+                {game && r.best !== null ? r.best : `${r.points} pts`}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- my stats
+
+function MeTab({ onResume }: { onResume: (s: MyGames['saved'][number]) => void }) {
+  const api = useGamesApi();
+  const { directory } = useEngine();
+  const [me, setMe] = React.useState<MyGames | null>(null);
+  const load = React.useCallback(() => void api.me().then(setMe), [api]);
+  React.useEffect(load, [load]);
+  useEngineChange(['games'], load);
+  if (!me) return <div className="p-10 text-center text-text-muted">Loading…</div>;
+  const s = me.stats;
+  const earned = me.achievements.filter((a) => a.earnedAt).length;
+  const setPrefs = (p: Partial<MyGames['prefs']>) =>
+    void api.setPrefs({ ...me.prefs, ...p }).then((prefs) => setMe({ ...me, prefs }));
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <BigStat label="Points" value={s.points} accent="#6366F1" />
+        <BigStat label="Wins" value={s.wins} accent="#16A34A" />
+        <BigStat label="Played" value={s.played} accent="#0EA5E9" />
+        <BigStat label="Best streak" value={s.bestStreak} accent="#F59E0B" suffix=" days" />
+      </div>
+      {me.saved.length ? (
+        <section>
+          <SectionTitle icon={<Play />} title="Carry on" sub="Saved puzzles, on any device" />
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {me.saved.map((x) => {
+              const g = HUB_GAME_BY_ID[x.game];
+              return (
+                <button
+                  key={x.sessionId}
+                  type="button"
+                  onClick={() => onResume(x)}
+                  className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 text-left hover:shadow-md"
+                >
+                  <span className="text-2xl">{g?.emoji}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-label font-bold">{hubGameTitle(x.game)}</span>
+                    <span className="block truncate text-meta text-text-muted">
+                      {x.difficulty} · {x.summary || 'In progress'}
+                    </span>
+                  </span>
+                  <span className="text-label font-semibold text-accent">Resume</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+      <section>
+        <SectionTitle
+          icon={<Medal />}
+          title="Badges"
+          sub={`${earned} of ${me.achievements.length} earned`}
+        />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {me.achievements.map((a) => (
+            <div
+              key={a.id}
+              className={cn(
+                'flex flex-col items-center gap-1 rounded-2xl border p-3 text-center',
+                a.earnedAt
+                  ? 'border-warning/50 bg-warning/10'
+                  : 'border-border bg-surface opacity-60 grayscale',
+              )}
+              title={a.description}
+            >
+              <div className="text-3xl">{a.emoji}</div>
+              <div className="text-label font-bold">{a.title}</div>
+              <div className="text-[11px] text-text-muted">{a.description}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+      {s.perGame.length ? (
+        <section>
+          <SectionTitle icon={<Trophy />} title="By game" />
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {s.perGame.slice(0, 12).map((p) => (
+              <div
+                key={p.game}
+                className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2"
+              >
+                <span className="text-xl">{HUB_GAME_BY_ID[p.game]?.emoji}</span>
+                <span className="flex-1 truncate text-label font-medium">
+                  {hubGameTitle(p.game)}
+                </span>
+                <span className="text-meta text-text-muted">
+                  {p.wins}/{p.played} won · best {p.best}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      <section>
+        <SectionTitle icon={<Gamepad2 />} title="Recent games" />
+        {me.history.length ? (
+          <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+            {me.history.slice(0, 20).map((h) => (
+              <div
+                key={h.id}
+                className="flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-0"
+              >
+                <span className="text-xl">{HUB_GAME_BY_ID[h.game]?.emoji}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-label font-medium">
+                    {hubGameTitle(h.game)}
+                    {h.with.length ? (
+                      <span className="text-text-muted">
+                        {' '}
+                        with {h.with.map((u) => nameOf(u, directory).split(' ')[0]).join(', ')}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="block truncate text-meta text-text-muted">{h.summary}</span>
+                </span>
+                <span
+                  className={cn(
+                    'rounded-full px-2 py-0.5 text-meta font-semibold',
+                    h.won
+                      ? 'bg-success/15 text-success'
+                      : h.draw
+                        ? 'bg-surface-raised text-text-muted'
+                        : 'bg-danger/10 text-danger',
+                  )}
+                >
+                  {h.won ? 'Won' : h.draw ? 'Draw' : 'Played'}
+                </span>
+                <span className="w-14 text-right text-meta font-semibold tabular-nums">
+                  +{h.points}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <StateView state="empty" title="No games yet" description="Your results show here." />
+        )}
+      </section>
+      <section className="rounded-2xl border border-border bg-surface p-4">
+        <div className="mb-2 text-label font-semibold">Game privacy</div>
+        <label className="flex items-center gap-2 py-1 text-body">
+          <input
+            type="checkbox"
+            checked={me.prefs.leaderboards}
+            onChange={(e) => setPrefs({ leaderboards: e.target.checked })}
+          />
+          Show me on leaderboards
+        </label>
+        <label className="flex items-center gap-2 py-1 text-body">
+          <input
+            type="checkbox"
+            checked={me.prefs.invites === 'everyone'}
+            onChange={(e) => setPrefs({ invites: e.target.checked ? 'everyone' : 'nobody' })}
+          />
+          Let people invite me to games
+        </label>
+        <div className="mt-1 text-meta text-text-muted">
+          Game notifications and their sound are in Settings → Notifications → Games.
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** Games per day for the last 30 days (days without games show as empty). */
+function ActivityBars({ days }: { days: GamesActivity['days'] }) {
+  const by = new Map(days.map((d) => [d.day, d]));
+  const list = Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10);
+    return by.get(d) ?? { day: d, games: 0, players: 0 };
+  });
+  const max = Math.max(1, ...list.map((x) => x.games));
+  return (
+    <div>
+      <div className="flex h-24 items-end gap-[3px]">
+        {list.map((d) => (
+          <div
+            key={d.day}
+            title={`${d.day}: ${d.games} games, ${d.players} players`}
+            className={cn('flex-1 rounded-t', d.games ? 'bg-accent' : 'bg-surface-raised')}
+            style={{ height: `${Math.max(4, (d.games / max) * 100)}%` }}
+          />
+        ))}
+      </div>
+      <div className="mt-1 flex justify-between text-[11px] text-text-subtle">
+        <span>30 days ago</span>
+        <span>Today</span>
+      </div>
+    </div>
+  );
+}
+
+function BigStat({
+  label,
+  value,
+  accent,
+  suffix = '',
+}: {
+  label: string;
+  value: number;
+  accent: string;
+  suffix?: string;
+}) {
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-4">
+      <div className="absolute inset-x-0 top-0 h-1" style={{ background: accent }} />
+      <div className="text-meta uppercase tracking-wide text-text-subtle">{label}</div>
+      <div className="text-display font-black tabular-nums" style={{ color: accent }}>
+        {value}
+        <span className="text-body font-semibold">{suffix}</span>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- owner settings
+
+function AdminTab({ onSaved }: { onSaved: () => void }) {
+  const api = useGamesApi();
+  const { toast } = useToast();
+  const [s, setS] = React.useState<GamesSettings | null>(null);
+  const [activity, setActivity] = React.useState<GamesActivity | null>(null);
+  React.useEffect(() => {
+    void api.adminSettings().then(setS);
+    void api.activity().then(setActivity);
+  }, [api]);
+  const save = async (next: GamesSettings) => {
+    setS(next);
+    try {
+      setS(await api.setAdminSettings(next));
+      onSaved();
+      toast({ title: 'Game settings saved', tone: 'success' });
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'danger' });
+    }
+  };
+  if (!s) return <div className="p-10 text-center text-text-muted">Loading…</div>;
+  const toggle = (
+    k: 'enabled' | 'publicRooms' | 'leaderboards' | 'dailyChallenges',
+    label: string,
+    hint: string,
+  ) => (
+    <label className="flex items-start gap-3 py-2">
+      <input
+        type="checkbox"
+        className="mt-1"
+        checked={s[k]}
+        onChange={(e) => void save({ ...s, [k]: e.target.checked })}
+      />
+      <span>
+        <span className="block text-label font-semibold">{label}</span>
+        <span className="block text-meta text-text-muted">{hint}</span>
+      </span>
+    </label>
+  );
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+      <section className="rounded-2xl border border-border bg-surface p-4">
+        <div className="mb-2 text-title font-bold">Rules for this workspace</div>
+        {toggle('enabled', 'Games on', 'Turn the whole Games section on or off for everyone.')}
+        {toggle('dailyChallenges', 'Daily challenges', 'A new set of puzzles every day.')}
+        {toggle('leaderboards', 'Leaderboards', 'Rankings by week, month and all time.')}
+        {toggle(
+          'publicRooms',
+          'Open games',
+          'People can open a game anyone in the workspace can join.',
+        )}
+        <div className="mt-3 text-label font-semibold">Categories</div>
+        <div className="mt-1 flex flex-wrap gap-2">
+          {HUB_CATEGORIES.map((c) => {
+            const hidden = s.hiddenCategories.includes(c.id);
+            return (
+              <Chip
+                key={c.id}
+                active={!hidden}
+                onClick={() =>
+                  void save({
+                    ...s,
+                    hiddenCategories: hidden
+                      ? s.hiddenCategories.filter((x) => x !== c.id)
+                      : [...s.hiddenCategories, c.id],
+                  })
+                }
+              >
+                {c.emoji} {c.title}
+              </Chip>
+            );
+          })}
+        </div>
+      </section>
+      <section className="rounded-2xl border border-border bg-surface p-4">
+        <div className="mb-2 text-title font-bold">Activity (last 30 days)</div>
+        {activity ? (
+          <>
+            <div className="mb-3 flex gap-3">
+              <BigStat
+                label="Games played"
+                value={activity.perGame.reduce((x, p) => x + p.plays, 0)}
+                accent="#6366F1"
+              />
+              <BigStat label="Games now" value={activity.rooms.active} accent="#16A34A" />
+              <BigStat label="Waiting" value={activity.rooms.open} accent="#F59E0B" />
+            </div>
+            <ActivityBars days={activity.days} />
+            <div className="mt-3 space-y-1">
+              {activity.perGame.slice(0, 6).map((p) => (
+                <div key={p.game} className="flex items-center justify-between text-meta">
+                  <span>
+                    {HUB_GAME_BY_ID[p.game]?.emoji} {hubGameTitle(p.game)}
+                  </span>
+                  <span className="text-text-muted">
+                    {p.plays} plays · {p.players} people
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 text-[11px] text-text-subtle">
+              Totals only. Nobody’s individual results are shown here.
+            </div>
+          </>
+        ) : null}
+      </section>
+      <section className="rounded-2xl border border-border bg-surface p-4 lg:col-span-2">
+        <div className="mb-2 text-title font-bold">
+          Games offered ({HUB_GAMES.length - s.disabledGames.length} of {HUB_GAMES.length})
+        </div>
+        <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+          {HUB_GAMES.map((g) => {
+            const on = !s.disabledGames.includes(g.id);
+            const multi = g.players.max > 2;
+            return (
+              <div
+                key={g.id}
+                className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-surface-raised"
+              >
+                <input
+                  type="checkbox"
+                  checked={on}
+                  aria-label={`Offer ${g.title}`}
+                  onChange={() =>
+                    void save({
+                      ...s,
+                      disabledGames: on
+                        ? [...s.disabledGames, g.id]
+                        : s.disabledGames.filter((x) => x !== g.id),
+                    })
+                  }
+                />
+                <span>{g.emoji}</span>
+                <span className="flex-1 truncate text-label">{g.title}</span>
+                {multi ? (
+                  <select
+                    value={s.maxPlayers[g.id] ?? g.players.max}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      const mp = { ...s.maxPlayers };
+                      if (v >= g.players.max) delete mp[g.id];
+                      else mp[g.id] = v;
+                      void save({ ...s, maxPlayers: mp });
+                    }}
+                    className="h-7 rounded border border-border bg-surface px-1 text-meta"
+                    aria-label={`Most players for ${g.title}`}
+                  >
+                    {Array.from(
+                      { length: g.players.max - g.players.min + 1 },
+                      (_, i) => g.players.min + i,
+                    ).map((n) => (
+                      <option key={n} value={n}>
+                        up to {n}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+      {activity?.reports.length ? (
+        <section className="rounded-2xl border border-border bg-surface p-4 lg:col-span-2">
+          <div className="mb-2 text-title font-bold">Reports</div>
+          {activity.reports.map((r) => (
+            <div
+              key={r.id}
+              className="flex items-center gap-3 border-b border-border py-2 last:border-0"
+            >
+              <span className="flex-1 text-body">
+                {hubGameTitle(r.game)}: {r.reason}
+                {r.details ? ` · ${r.details}` : ''}
+              </span>
+              <span className="text-meta text-text-muted">{r.status}</span>
+              {r.status === 'open' ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      void api
+                        .handleReport(r.id, 'dismiss')
+                        .then(() => api.activity().then(setActivity))
+                    }
+                  >
+                    Dismiss
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      void api
+                        .handleReport(r.id, 'close-room')
+                        .then(() => api.activity().then(setActivity))
+                    }
+                  >
+                    End the game
+                  </Button>
+                </>
+              ) : null}
+            </div>
+          ))}
+        </section>
+      ) : null}
+    </div>
+  );
+}

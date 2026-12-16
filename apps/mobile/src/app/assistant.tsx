@@ -500,7 +500,7 @@ const styles = StyleSheet.create({
 /** Owner only: members and admins can't open it by a link either. */
 function Assistant() {
   return (
-    <OwnerOnly>
+    <OwnerOnly needs={['ai.manage']}>
       <AssistantScreen />
     </OwnerOnly>
   );

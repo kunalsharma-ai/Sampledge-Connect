@@ -1,5 +1,13 @@
 import type {
   ApprovalCategory,
+  ApprovalDecisionKind,
+  BoardColor,
+  BoardRole,
+  BoardStack,
+  BoardLabel,
+  ChecklistItem,
+  TaskRecurrence,
+  WorkActivityAction,
   ModuleEventStatus,
   SampledgeModule,
   TaskKind,
@@ -150,6 +158,41 @@ export interface TaskDoc extends Owned {
   createdAt: Date;
   updatedAt: Date;
   completedAt: Date | null;
+  // Tasks & Approvals hub (migration 096). Optional: tasks made before have none.
+  boardId?: string | null;
+  stackId?: string | null;
+  position?: number;
+  labels?: string[];
+  watcherIds?: string[];
+  startAt?: Date | null;
+  checklist?: ChecklistItem[];
+  dependsOn?: string[];
+  estimateMinutes?: number | null;
+  timeSpentMinutes?: number;
+  progress?: number | null;
+  recurrence?: TaskRecurrence | null;
+  reminderMinutes?: number | null;
+  /** When the due reminder was sent for the current due date (cleared when it moves). */
+  remindedFor?: Date | null;
+  attachments?: WorkAttachmentDoc[];
+  commentCount?: number;
+  archivedAt?: Date | null;
+}
+
+export interface WorkAttachmentDoc {
+  attachmentId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploaderId: string;
+  addedAt: Date;
+}
+
+export interface ApprovalStageDoc {
+  stageId: string;
+  name: string;
+  approverIds: string[];
+  policy: 'any' | 'all';
 }
 
 export interface ApprovalDoc extends Owned {
@@ -160,8 +203,15 @@ export interface ApprovalDoc extends Owned {
   requesterId: string;
   approverIds: string[];
   policy: 'any' | 'all';
-  decisions: { userId: string; decision: 'approve' | 'reject'; comment: string; at: Date }[];
-  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  decisions: {
+    userId: string;
+    decision: ApprovalDecisionKind;
+    comment: string;
+    at: Date;
+    stage?: number;
+    round?: number;
+  }[];
+  status: 'pending' | 'changes_requested' | 'approved' | 'rejected' | 'cancelled';
   conversationId: string | null;
   sourceMessageId: string | null;
   record: WorkRecordDoc | null;
@@ -171,6 +221,69 @@ export interface ApprovalDoc extends Owned {
   dueAt: Date | null;
   createdAt: Date;
   decidedAt: Date | null;
+  // Multi-stage approvals (migration 096). Optional: older requests have one implied stage.
+  stages?: ApprovalStageDoc[];
+  currentStage?: number;
+  /** Approvers whose decision is awaited now; indexed for "waiting on me". */
+  waitingOn?: string[];
+  watcherIds?: string[];
+  priority?: TaskPriority;
+  delegations?: { fromUserId: string; toUserId: string; stage: number; note: string; at: Date }[];
+  round?: number;
+  attachments?: WorkAttachmentDoc[];
+  commentCount?: number;
+  remindedAt?: Date | null;
+  updatedAt?: Date | null;
+}
+
+export interface BoardDoc extends Owned {
+  name: string;
+  description: string;
+  color: BoardColor;
+  emoji: string | null;
+  createdBy: string;
+  members: { userId: string; role: BoardRole }[];
+  /** Member ids, kept in step with `members` for indexed "boards I'm on" lookups. */
+  memberIds: string[];
+  stacks: BoardStack[];
+  labels: BoardLabel[];
+  requestKey: string | null;
+  archivedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface WorkCommentDoc extends Owned {
+  targetKind: 'task' | 'approval';
+  targetId: string;
+  authorId: string;
+  text: string;
+  mentionIds: string[];
+  replyToId: string | null;
+  requestKey: string | null;
+  createdAt: Date;
+  editedAt: Date | null;
+  deletedAt: Date | null;
+}
+
+export interface WorkActivityDoc extends Owned {
+  targetKind: 'task' | 'approval';
+  targetId: string;
+  actorId: string;
+  action: WorkActivityAction;
+  detail: string;
+  minutes: number | null;
+  at: Date;
+}
+
+export interface ApprovalTemplateDoc extends Owned {
+  name: string;
+  category: ApprovalCategory;
+  description: string;
+  stages: ApprovalStageDoc[];
+  createdBy: string;
+  shared: boolean;
+  createdAt: Date;
 }
 
 export interface ProjectDoc extends Owned {

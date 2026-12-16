@@ -339,6 +339,38 @@ export interface CalendarSyncSummary {
   failed: number;
 }
 
+/**
+ * GET /v1/schedule/sampforce: one person's SampForce sync, shown in their Calendar.
+ * `available` is false when the organization hasn't connected SampForce (or the person has no
+ * access to it); the rest is then empty.
+ */
+export interface MySampforceSync {
+  available: boolean;
+  /** The person sends their meetings to SampForce (they can turn it off for themselves). */
+  enabled: boolean;
+  /** Which of their meetings go: every one, or only meetings with clients. */
+  scope: 'all' | 'clients';
+  /** Their meetings and blocks SampForce has accepted. */
+  synced: number;
+  pending: number;
+  failed: number;
+  /** Last time SampForce accepted one of their changes. */
+  lastSuccessAt: string | null;
+  /** Last delivery that failed for good, with SampForce's answer. */
+  lastError: { at: string; message: string; meetingId: string | null; title: string | null } | null;
+}
+
+export const UpdateMySampforceSyncSchema = z.object({ enabled: z.boolean() });
+
+/** POST /v1/schedule/sampforce/sync answer. */
+export interface SampforceSyncNowResult {
+  /** Meetings and blocks queued (each one is sent once; SampForce updates by id, no duplicates). */
+  queued: number;
+  /** Failed deliveries retried. */
+  retried: number;
+  status: MySampforceSync;
+}
+
 /** GET /v1/schedule/history?email= : earlier meetings with this client. */
 export interface CalendarHistoryItem {
   meetingId: string;
@@ -432,12 +464,12 @@ export const SAMPFORCE_PROVIDER: IntegrationProviderDef = {
       key: 'syncScope',
       label: 'Meetings sent to SampForce',
       type: 'select',
-      default: 'clients',
+      default: 'all',
       options: [
-        { value: 'clients', label: 'Client meetings (with a guest or a client set)' },
-        { value: 'all', label: 'Every meeting' },
+        { value: 'all', label: 'Every meeting and busy block' },
+        { value: 'clients', label: 'Client meetings only (with a guest or a client set)' },
       ],
-      help: 'Other meetings still close slots in SampForce as busy times.',
+      help: 'Every meeting: internal, client and recurring meetings and your busy blocks appear in SampForce. Client meetings only: the rest still close slots as busy times. People can also turn sending off for themselves in Calendar.',
     },
     {
       key: 'shareBusyTitles',
@@ -463,11 +495,25 @@ export interface CalendarApiKey {
   createdBy: string | null;
   lastUsedAt: string | null;
   revokedAt: string | null;
+  /** A personal key (My integrations): it only reaches this person's own calendar. */
+  personal?: { userId: string; name: string } | null;
+}
+
+/** Whether SampConnect could reach its own calendar API at the address given to SampForce. */
+export interface CalendarAddressCheck {
+  ok: boolean;
+  /** Plain-language result: what works, or what to fix. */
+  message: string;
+  checkedAt: string;
 }
 
 /** POST /v1/admin/calendar/keys answer: the key itself, shown only once. */
 export interface CalendarApiKeyIssued extends CalendarApiKey {
   key: string;
+  /** The API base URL to paste into SampForce together with the key. */
+  apiBaseUrl: string;
+  /** SampConnect called its own address with the new key, as SampForce will. */
+  check: CalendarAddressCheck | null;
 }
 
 export const CreateCalendarApiKeySchema = z.object({
@@ -506,6 +552,15 @@ export interface CalendarWebhookDelivery {
 export interface CalendarAdminOverview {
   /** Base address SampForce calls (…/api). */
   apiBaseUrl: string;
+  /**
+   * Set when the address can't work for SampForce (not set up, localhost or plain http): what
+   * to fix, in plain words. The web screen also compares it with the address in the browser.
+   */
+  addressProblem: string | null;
+  /** SampForce has called SampConnect with one of the keys (health check or any call). */
+  sampforceCalledIn: boolean;
+  /** The webhook address and signing secret are saved (SampConnect can call SampForce). */
+  webhookSaved: boolean;
   connected: boolean;
   keys: CalendarApiKey[];
   sync: CalendarSyncSummary;

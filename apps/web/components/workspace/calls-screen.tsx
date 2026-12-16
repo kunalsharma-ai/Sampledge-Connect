@@ -3,7 +3,11 @@ import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Clapperboard,
+  Download,
+  FileText,
   Info,
+  Mic,
+  NotebookPen,
   MessageSquare,
   Phone,
   PhoneCall,
@@ -22,9 +26,12 @@ import {
   formatCallDuration,
   type CallLogEntry,
   type CallLogFilter,
+  type CallRecord,
 } from '@sampledge/contracts';
+import { absoluteApiUrl, downloadExport, useCallRecordsApi } from '@/lib/call-records';
 import { Avatar, Button, Dialog, DialogContent, StateView, Tooltip, cn } from '@sampledge/ui';
-import { useCallLog } from '@/lib/call-log';
+import { useCallLog, useOtherCallLog } from '@/lib/call-log';
+import { useAccountView } from '@/lib/auth';
 import { useCalls } from '@/lib/calls';
 import { useAuth } from '@/lib/auth';
 import { attachmentUrl } from '@/lib/uploads';
@@ -40,6 +47,11 @@ const FILTERS: { id: CallLogFilter; label: string }[] = [
   { id: 'voice', label: 'Voice' },
 ];
 
+const clock = new Intl.DateTimeFormat(undefined, {
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+});
 const dateTime = new Intl.DateTimeFormat(undefined, {
   weekday: 'long',
   day: 'numeric',
@@ -115,8 +127,17 @@ export function CallsScreen({
   onOpenConversation,
   onSeen,
   missedCount,
+  onOther,
+  onOpenRecord,
 }: {
   onOpenConversation: (conversationId: string) => void;
+  /** Opens a call's recording, transcript and notes (Recordings & transcripts). */
+  onOpenRecord?: (recordId: string) => void;
+  /**
+   * A call of your other account (one call log for both, docs/unified-app.md): call back or
+   * open the chat there.
+   */
+  onOther?: (conversationId: string, action: { call?: 'audio' | 'video' }) => void;
   /** Clears the missed-calls badge (called while this screen is open). */
   onSeen: () => void;
   missedCount: number;
@@ -126,6 +147,17 @@ export function CallsScreen({
   const [detail, setDetail] = React.useState<CallLogEntry | null>(null);
   const [confirmClear, setConfirmClear] = React.useState(false);
   const log = useCallLog(filter);
+  const account = useAccountView();
+  const otherItems = useOtherCallLog(filter);
+  const otherIds = React.useMemo(() => new Set(otherItems.map((e) => e.callId)), [otherItems]);
+  const isOther = (e: CallLogEntry) => otherIds.has(e.callId);
+  const merged = React.useMemo(
+    () =>
+      log.items === null
+        ? null
+        : [...log.items, ...otherItems].sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
+    [log.items, otherItems],
+  );
   const calls = useCalls();
   const enabled = calls.config?.enabled !== false;
 
@@ -135,7 +167,7 @@ export function CallsScreen({
   }, [missedCount, log.online, onSeen]);
 
   const q = query.trim().toLowerCase();
-  const items = (log.items ?? []).filter(
+  const items = (merged ?? []).filter(
     (e) =>
       !q ||
       callTitle(e).toLowerCase().includes(q) ||
@@ -153,22 +185,24 @@ export function CallsScreen({
   const quick = React.useMemo(() => {
     const seen = new Set<string>();
     const out: CallLogEntry[] = [];
-    for (const e of log.items ?? []) {
+    for (const e of merged ?? []) {
       if (e.group || !e.people[0] || seen.has(e.conversationId)) continue;
       seen.add(e.conversationId);
       out.push(e);
       if (out.length === 8) break;
     }
     return out;
-  }, [log.items]);
+  }, [merged]);
 
   const callBack = (e: CallLogEntry, media = e.media) => {
+    if (isOther(e))
+      return onOther?.(e.conversationId, { call: media === 'video' ? 'video' : 'audio' });
     const live = calls.live.get(e.conversationId);
     if (live) return void calls.join(live.callId, { video: media === 'video' });
     void calls.start(e.conversationId, media);
   };
 
-  const totalMissed = (log.items ?? []).filter((e) => e.outcome === 'missed').length;
+  const totalMissed = (merged ?? []).filter((e) => e.outcome === 'missed').length;
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
@@ -204,7 +238,7 @@ export function CallsScreen({
         </div>
       </header>
 
-      <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 sm:px-6">
+      <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 sm:px-6 scroll-fade-x">
         {FILTERS.map((f) => (
           <button
             key={f.id}
@@ -241,7 +275,7 @@ export function CallsScreen({
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {log.items === null ? (
+        {merged === null ? (
           <StateView state={log.online ? 'loading' : 'offline'} />
         ) : items.length === 0 ? (
           <StateView
@@ -254,7 +288,7 @@ export function CallsScreen({
             {filter === 'all' && !q && quick.length > 1 ? (
               <section aria-label="Call again" className="mb-4 px-3">
                 <h2 className="pb-2 text-overline uppercase text-text-subtle">Call again</h2>
-                <div className="flex gap-3 overflow-x-auto pb-1">
+                <div className="flex gap-3 overflow-x-auto pb-1 scroll-fade-x">
                   {quick.map((e) => (
                     <div
                       key={e.conversationId}
@@ -294,6 +328,10 @@ export function CallsScreen({
                       >
                         <CallRow
                           e={e}
+                          external={
+                            account.dual &&
+                            (isOther(e) ? account.space === 'work' : account.space === 'network')
+                          }
                           canCall={enabled && log.online}
                           onOpen={() => setDetail(e)}
                           onCall={(media) => callBack(e, media)}
@@ -324,13 +362,22 @@ export function CallsScreen({
           setDetail(null);
         }}
         onMessage={() => {
-          if (detail) onOpenConversation(detail.conversationId);
+          if (detail && isOther(detail)) onOther?.(detail.conversationId, {});
+          else if (detail) onOpenConversation(detail.conversationId);
           setDetail(null);
         }}
         onRemove={() => {
-          if (detail) void log.remove([detail.callId]);
+          if (detail && !isOther(detail)) void log.remove([detail.callId]);
           setDetail(null);
         }}
+        onOpenRecord={
+          detail && !isOther(detail) && onOpenRecord
+            ? (id) => {
+                setDetail(null);
+                onOpenRecord(id);
+              }
+            : undefined
+        }
       />
 
       <Dialog open={confirmClear} onOpenChange={setConfirmClear}>
@@ -363,8 +410,11 @@ function CallRow({
   canCall,
   onOpen,
   onCall,
+  external = false,
 }: {
   e: CallLogEntry;
+  /** A call with someone outside your company (labelled External). */
+  external?: boolean;
   canCall: boolean;
   onOpen: () => void;
   onCall: (media: 'audio' | 'video') => void;
@@ -392,6 +442,11 @@ function CallRow({
             )}
           >
             <span className="truncate">{title}</span>
+            {external ? (
+              <span className="shrink-0 rounded-full bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] px-1.5 text-[10px] font-semibold leading-4 text-text">
+                External
+              </span>
+            ) : null}
             {e.group ? <Users className="size-3.5 shrink-0 text-text-subtle" aria-hidden /> : null}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-meta text-text-muted">
@@ -406,7 +461,9 @@ function CallRow({
                 <span>{formatCallDuration(e.durationSec)}</span>
               </>
             ) : null}
-            {e.recordings.length ? (
+            {e.record ? (
+              <RecordBadges r={e.record} />
+            ) : e.recordings.length ? (
               <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-accent-soft px-1.5 text-[11px] text-text">
                 <Clapperboard className="size-3" aria-hidden />
                 Recorded
@@ -479,6 +536,7 @@ function CallDetailDialog({
   onCall,
   onMessage,
   onRemove,
+  onOpenRecord,
 }: {
   entry: CallLogEntry | null;
   canCall: boolean;
@@ -486,6 +544,7 @@ function CallDetailDialog({
   onCall: (media: 'audio' | 'video') => void;
   onMessage: () => void;
   onRemove: () => void;
+  onOpenRecord?: (recordId: string) => void;
 }) {
   const { getAccessToken } = useAuth();
   const play = async (recordingId: string) => {
@@ -505,6 +564,11 @@ function CallDetailDialog({
                   <DirectionIcon e={e} />
                   {callLogLabel(e)} {e.media === 'video' ? 'video' : 'voice'} call
                   {e.durationSec != null ? ` · ${formatCallDuration(e.durationSec)}` : ''}
+                </p>
+                <p className="text-meta text-text-subtle" data-testid="call-timings">
+                  {e.direction === 'outgoing' ? 'Dialled' : 'Rang'} at{' '}
+                  {clock.format(new Date(e.startedAt))}
+                  {e.endedAt ? ` · ended ${clock.format(new Date(e.endedAt))}` : ''}
                 </p>
               </div>
             </div>
@@ -549,6 +613,7 @@ function CallDetailDialog({
                 ))}
               </ul>
             </section>
+            {e.record ? <RecordSection entry={e} onOpenRecord={onOpenRecord} /> : null}
             {e.recordings.length ? (
               <section>
                 <h3 className="pb-1.5 text-overline uppercase text-text-subtle">Recordings</h3>
@@ -581,5 +646,135 @@ function CallDetailDialog({
         </DialogContent>
       ) : null}
     </Dialog>
+  );
+}
+
+const TRANSCRIPT_WORD: Record<string, string> = {
+  waiting: 'Transcript after the call',
+  queued: 'Transcribing soon',
+  processing: 'Transcribing…',
+  ready: 'Transcript',
+  failed: 'Transcript failed',
+  not_configured: 'Transcript waiting',
+};
+
+/** What a call kept, in the call log row: audio, video, transcript, notes. */
+function RecordBadges({ r }: { r: NonNullable<CallLogEntry['record']> }) {
+  const chip =
+    'ml-1 inline-flex items-center gap-1 rounded-full bg-accent-soft px-1.5 text-[11px] text-text';
+  const live = r.status === 'recording' || r.status === 'consent';
+  return (
+    <span className="inline-flex flex-wrap items-center" data-testid="call-record-badges">
+      {live ? (
+        <span className={cn(chip, 'bg-danger/15 text-danger')}>
+          <span className="size-1.5 animate-pulse rounded-full bg-danger" aria-hidden /> REC
+        </span>
+      ) : null}
+      {r.video ? (
+        <span className={chip} title="Video recording">
+          <Video className="size-3" aria-hidden /> Video
+        </span>
+      ) : null}
+      {r.audio ? (
+        <span className={chip} title="Audio recording">
+          <Mic className="size-3" aria-hidden /> Audio
+        </span>
+      ) : null}
+      {r.transcript !== 'off' ? (
+        <span className={chip} title={TRANSCRIPT_WORD[r.transcript] ?? 'Transcript'}>
+          <FileText className="size-3" aria-hidden />
+          {r.transcript === 'ready'
+            ? 'Transcript'
+            : (TRANSCRIPT_WORD[r.transcript] ?? 'Transcript')}
+        </span>
+      ) : null}
+      {r.notesCount ? (
+        <span className={chip} title="Notes">
+          <NotebookPen className="size-3" aria-hidden /> {r.notesCount}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Call info: this call's recording, transcript and notes, with downloads. */
+function RecordSection({
+  entry: e,
+  onOpenRecord,
+}: {
+  entry: CallLogEntry;
+  onOpenRecord?: (recordId: string) => void;
+}) {
+  const api = useCallRecordsApi();
+  const r0 = e.record!;
+  const [rec, setRec] = React.useState<CallRecord | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!onOpenRecord) return;
+    api
+      .get(r0.recordId)
+      .then(setRec)
+      .catch((x: Error) => setError(x.message));
+  }, [api, r0.recordId, onOpenRecord]);
+  const files = (rec?.files ?? []).filter(
+    (f) => !f.hidden && (f.status === 'ready' || f.status === 'partial') && f.attachmentId,
+  );
+  const fail = (x: Error) => setError(x.message);
+  return (
+    <section data-testid="call-record-section">
+      <h3 className="pb-1.5 text-overline uppercase text-text-subtle">
+        Recording, transcript and notes
+      </h3>
+      <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3">
+        <RecordBadges r={r0} />
+        {r0.transcript === 'ready' ? (
+          <p className="text-meta text-text-muted">{r0.segmentCount} transcript lines</p>
+        ) : null}
+        {onOpenRecord ? (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => onOpenRecord(r0.recordId)}>
+              <Clapperboard /> Open
+            </Button>
+            {files.map((f) => (
+              <Button
+                key={f.fileId}
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  void api
+                    .fileUrl(r0.recordId, f.fileId, true)
+                    .then((u) => window.location.assign(absoluteApiUrl(u.url)))
+                    .catch(fail)
+                }
+              >
+                <Download /> {f.kind === 'video' ? 'Video' : 'Audio'}
+                {f.part > 1 ? ` part ${f.part}` : ''}
+              </Button>
+            ))}
+            {r0.transcript === 'ready' ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void downloadExport(api, r0.recordId, 'transcript.txt').catch(fail)}
+              >
+                <Download /> Transcript
+              </Button>
+            ) : null}
+            {r0.notesCount ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void downloadExport(api, r0.recordId, 'notes.md').catch(fail)}
+              >
+                <Download /> Notes
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <p className="text-meta text-text-muted">Open it from your other account.</p>
+        )}
+        {error ? <p className="text-meta text-danger">{error}</p> : null}
+      </div>
+    </section>
   );
 }

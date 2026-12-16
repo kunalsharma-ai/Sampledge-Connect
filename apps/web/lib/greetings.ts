@@ -13,12 +13,22 @@ import { useEngine, useEngineChange } from './engine';
 const KEY = 'greetingPolicy';
 
 /** One copy per page, so the composer button, the picker and Administration agree. */
-const listeners = new Set<(p: GreetingPolicy) => void>();
-let current: GreetingPolicy = DEFAULT_GREETING_POLICY;
-function publish(next: unknown) {
+type Listener = (p: GreetingPolicy) => void;
+/**
+ * One copy per account (keyed by the account's local database): Work and SampConnect Network
+ * run side by side in the unified app (docs/unified-app.md), each with its own rules.
+ */
+const slots = new Map<string, { listeners: Set<Listener>; current: GreetingPolicy }>();
+function slot(key: string) {
+  let s = slots.get(key);
+  if (!s) slots.set(key, (s = { listeners: new Set(), current: DEFAULT_GREETING_POLICY }));
+  return s;
+}
+const cur = (key: string): GreetingPolicy => slot(key).current;
+function publish(key: string, next: unknown) {
   const r = GreetingPolicySchema.safeParse(next ?? {});
-  current = r.success ? r.data : DEFAULT_GREETING_POLICY;
-  listeners.forEach((l) => l(current));
+  slot(key).current = r.success ? r.data : DEFAULT_GREETING_POLICY;
+  slot(key).listeners.forEach((l) => l(slot(key).current));
 }
 
 /**
@@ -30,16 +40,16 @@ export function useGreetingPolicy() {
   const { db, state } = useEngine();
   const { getAccessToken } = useAuth();
   const online = state.connectivity === 'online';
-  const [policy, setPolicy] = React.useState<GreetingPolicy>(current);
+  const [policy, setPolicy] = React.useState<GreetingPolicy>(cur(db.name));
 
   React.useEffect(() => {
-    listeners.add(setPolicy);
-    return () => void listeners.delete(setPolicy);
+    slot(db.name).listeners.add(setPolicy);
+    return () => void slot(db.name).listeners.delete(setPolicy);
   }, []);
 
   const store = React.useCallback(
     (p: GreetingPolicy) => {
-      publish(p);
+      publish(db.name, p);
       void db.meta.put({ key: KEY, value: p });
     },
     [db],
@@ -58,7 +68,7 @@ export function useGreetingPolicy() {
 
   React.useEffect(() => {
     void db.meta.get(KEY).then((row) => {
-      if (row) publish(row.value);
+      if (row) publish(db.name, row.value);
     });
   }, [db]);
   React.useEffect(() => {

@@ -1,3 +1,4 @@
+import { gameOf } from '@sampledge/contracts';
 import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
@@ -26,7 +27,8 @@ export type MessageAction =
   | 'translate'
   | 'remind'
   | 'labels'
-  | 'report';
+  | 'report'
+  | 'info';
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
 
@@ -131,11 +133,18 @@ export function MessageActions({
       icon: reminderSet ? 'alarm' : 'alarm-outline',
     });
     if (canLabel) rows.push({ key: 'labels', label: 'Labels', icon: 'pricetag-outline' });
+    // Your own message: who has seen it and when (docs/groups.md → Seen by).
+    if (own && message.messageType !== 'system' && !canLabel)
+      rows.push({
+        key: 'info',
+        label: 'Message info · seen by',
+        icon: 'information-circle-outline',
+      });
     if (canReport && !own)
       rows.push({ key: 'report', label: 'Report message', icon: 'flag-outline', danger: true });
     if (canSeeHistory && message.editedAt)
       rows.push({ key: 'history', label: 'Edit history', icon: 'time-outline' });
-    if (own && (canEdit ?? true) && !message.poll)
+    if (own && (canEdit ?? true) && !message.poll && !gameOf(message))
       rows.push({
         key: 'edit',
         label: !message.text.trim() && message.attachments.length ? 'Add a caption' : 'Edit',

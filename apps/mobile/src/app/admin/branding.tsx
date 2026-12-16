@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
 /** Owner only: members and admins can't open it by a link either. */
 function Branding() {
   return (
-    <OwnerOnly>
+    <OwnerOnly needs={['tenant.manage']}>
       <BrandingScreen />
     </OwnerOnly>
   );

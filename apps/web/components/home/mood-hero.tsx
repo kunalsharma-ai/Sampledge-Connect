@@ -158,7 +158,7 @@ export function MoodHero({
             {look.mood.emoji}
           </span>
         </button>
-        <div className="min-w-0 flex-1 basis-48">
+        <div className="min-w-[15rem] flex-1 basis-48">
           <div className="flex min-w-0 items-center gap-1.5">
             <h1
               className="font-display text-lg font-semibold leading-tight sm:truncate sm:text-xl"
@@ -194,7 +194,7 @@ export function MoodHero({
             </div>
           </div>
         </div>
-        <div className="-mx-1 flex w-full items-center gap-2 overflow-x-auto px-1 [scrollbar-width:none] sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0">
+        <div className="-mx-1 flex w-full items-center gap-2 overflow-x-auto px-1 scrollbar-none sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 scroll-fade-x">
           <button
             onClick={() => setPickerOpen(true)}
             className="sc-home-glass inline-flex h-8 shrink-0 items-center whitespace-nowrap gap-1.5 rounded-full px-3 text-meta font-medium transition-transform hover:scale-[1.03]"
@@ -222,7 +222,7 @@ export function MoodHero({
         <LiveClock look={look} />
       </div>
       {actions ? (
-        <div className="relative flex gap-2 overflow-x-auto border-t border-white/10 bg-black/10 px-4 py-2 [scrollbar-width:none] sm:px-5">
+        <div className="relative flex gap-2 overflow-x-auto border-t border-white/10 bg-black/10 px-4 py-2 scrollbar-none sm:px-5 scroll-fade-x">
           {actions}
         </div>
       ) : null}

@@ -290,6 +290,23 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
   async (tx) => {
     await tx.exec(`ALTER TABLE conversations ADD COLUMN shared_theme TEXT;`);
   },
+  // v21: pinned chats on top of your list, private to you (docs/unified-app.md).
+  async (tx) => {
+    await tx.exec(`
+      ALTER TABLE conversations ADD COLUMN my_pinned_at TEXT;
+      ALTER TABLE conversations ADD COLUMN pending_pin INTEGER;
+    `);
+  },
+  // v22: when a notification was dealt with (wished, done, decided, cleared): it leaves Home
+  // and the "Needs you" list but stays in history (docs/home.md → Notification lifecycle).
+  async (tx) => {
+    await tx.exec(`ALTER TABLE notifications ADD COLUMN done_at TEXT;`);
+  },
+  // v23: group chats (docs/groups.md): icon, admins, owner, permissions and invite link, kept
+  // together as JSON because they always change together (conversation:upsert).
+  async (tx) => {
+    await tx.exec(`ALTER TABLE conversations ADD COLUMN group_info TEXT;`);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

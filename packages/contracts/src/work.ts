@@ -21,7 +21,17 @@ export const WorkRecordSchema = z.object({
 });
 export type WorkRecord = z.infer<typeof WorkRecordSchema>;
 
-export const TASK_STATUSES = ['open', 'in_progress', 'blocked', 'done', 'cancelled'] as const;
+/** `review`: finished by the assignee and waiting for someone to check it (Kanban "Review"). */
+export const TASK_STATUSES = [
+  'open',
+  'in_progress',
+  'review',
+  'blocked',
+  'done',
+  'cancelled',
+] as const;
+/** Statuses that still need work. */
+export const ACTIVE_TASK_STATUSES = ['open', 'in_progress', 'review', 'blocked'] as const;
 export const TaskStatusSchema = z.enum(TASK_STATUSES);
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 
@@ -33,6 +43,36 @@ export type TaskPriority = z.infer<typeof TaskPrioritySchema>;
 export const TASK_KINDS = ['task', 'bug', 'follow_up', 'escalation'] as const;
 export const TaskKindSchema = z.enum(TASK_KINDS);
 export type TaskKind = z.infer<typeof TaskKindSchema>;
+
+/** A checklist item ("subtask"): its own owner and done tick. */
+export const ChecklistItemSchema = z.object({
+  itemId: z.string().min(1).max(40),
+  text: z.string().trim().min(1).max(300),
+  done: z.boolean().default(false),
+  assigneeId: ServerIdSchema.nullable().default(null),
+  dueAt: z.string().datetime().nullable().default(null),
+});
+export type ChecklistItem = z.infer<typeof ChecklistItemSchema>;
+
+export const TASK_RECURRENCE_FREQS = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'] as const;
+/** When a repeating task is done, the next one is created with the dates moved on. */
+export const TaskRecurrenceSchema = z.object({
+  freq: z.enum(TASK_RECURRENCE_FREQS),
+  interval: z.number().int().min(1).max(99).default(1),
+});
+export type TaskRecurrence = z.infer<typeof TaskRecurrenceSchema>;
+
+/** A file on a task or approval. `url` is a short-lived signed link. */
+export const WorkAttachmentSchema = z.object({
+  attachmentId: ServerIdSchema,
+  fileName: z.string(),
+  mimeType: z.string(),
+  sizeBytes: z.number().int().nonnegative(),
+  uploaderId: ServerIdSchema,
+  url: z.string().nullable().default(null),
+  addedAt: z.string().datetime(),
+});
+export type WorkAttachment = z.infer<typeof WorkAttachmentSchema>;
 
 export const TaskSchema = z.object({
   taskId: ServerIdSchema,
@@ -62,8 +102,41 @@ export const TaskSchema = z.object({
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   completedAt: z.string().datetime().nullable(),
+  // ── Tasks & Approvals hub (docs/work.md). Defaults keep lists cached by older clients valid.
+  /** The board it is on, and its list (column) there. Null: no board ("My work"). */
+  boardId: ServerIdSchema.nullable().default(null),
+  stackId: z.string().nullable().default(null),
+  /** Order inside its column or list (smaller first). */
+  position: z.number().default(0),
+  /** Labels: names; a board can give a label its colour. */
+  labels: z.array(z.string()).default([]),
+  /** People following the task: notified of changes and comments, not responsible for it. */
+  watcherIds: z.array(ServerIdSchema).default([]),
+  startAt: z.string().datetime().nullable().default(null),
+  checklist: z.array(ChecklistItemSchema).default([]),
+  /** Tasks this one waits for ("blocked by"). */
+  dependsOn: z.array(ServerIdSchema).default([]),
+  estimateMinutes: z.number().int().nonnegative().nullable().default(null),
+  timeSpentMinutes: z.number().int().nonnegative().default(0),
+  /** Manual progress 0-100, or null to follow the checklist. */
+  progress: z.number().int().min(0).max(100).nullable().default(null),
+  recurrence: TaskRecurrenceSchema.nullable().default(null),
+  /** Minutes before the due time to remind the assignees, or null for no reminder. */
+  reminderMinutes: z.number().int().nonnegative().nullable().default(null),
+  attachments: z.array(WorkAttachmentSchema).default([]),
+  commentCount: z.number().int().nonnegative().default(0),
+  archivedAt: z.string().datetime().nullable().default(null),
 });
 export type Task = z.infer<typeof TaskSchema>;
+
+/** Progress shown on a task: the manual value, else checklist done/total, else by status. */
+export function taskProgress(t: Pick<Task, 'progress' | 'checklist' | 'status'>): number {
+  if (t.status === 'done') return 100;
+  if (t.progress !== null && t.progress !== undefined) return t.progress;
+  const list = t.checklist ?? [];
+  if (list.length) return Math.round((list.filter((i) => i.done).length / list.length) * 100);
+  return t.status === 'review' ? 90 : t.status === 'in_progress' ? 50 : 0;
+}
 
 export const CreateTaskRequestSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -76,6 +149,17 @@ export const CreateTaskRequestSchema = z.object({
   sourceMessageId: ServerIdSchema.nullable().default(null),
   /** Idempotency key so an offline retry creates one task. */
   clientRequestId: z.string().uuid().optional(),
+  boardId: ServerIdSchema.nullable().default(null),
+  stackId: z.string().max(40).nullable().default(null),
+  status: TaskStatusSchema.default('open'),
+  labels: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+  watcherIds: z.array(ServerIdSchema).max(50).default([]),
+  startAt: z.string().datetime().nullable().default(null),
+  checklist: z.array(ChecklistItemSchema).max(100).default([]),
+  dependsOn: z.array(ServerIdSchema).max(30).default([]),
+  estimateMinutes: z.number().int().min(0).max(100_000).nullable().default(null),
+  recurrence: TaskRecurrenceSchema.nullable().default(null),
+  reminderMinutes: z.number().int().min(0).max(43_200).nullable().default(null),
 });
 export type CreateTaskRequest = z.input<typeof CreateTaskRequestSchema>;
 
@@ -87,18 +171,96 @@ export const UpdateTaskRequestSchema = z
     priority: TaskPrioritySchema,
     assigneeIds: z.array(ServerIdSchema).max(20),
     dueAt: z.string().datetime().nullable(),
+    kind: TaskKindSchema,
+    boardId: ServerIdSchema.nullable(),
+    stackId: z.string().max(40).nullable(),
+    position: z.number(),
+    labels: z.array(z.string().trim().min(1).max(40)).max(20),
+    watcherIds: z.array(ServerIdSchema).max(50),
+    startAt: z.string().datetime().nullable(),
+    checklist: z.array(ChecklistItemSchema).max(100),
+    dependsOn: z.array(ServerIdSchema).max(30),
+    estimateMinutes: z.number().int().min(0).max(100_000).nullable(),
+    progress: z.number().int().min(0).max(100).nullable(),
+    recurrence: TaskRecurrenceSchema.nullable(),
+    reminderMinutes: z.number().int().min(0).max(43_200).nullable(),
+    archived: z.boolean(),
   })
   .partial()
   .refine((r) => Object.keys(r).length > 0, 'nothing to update');
 export type UpdateTaskRequest = z.input<typeof UpdateTaskRequestSchema>;
 
+/** POST /v1/tasks/bulk: the same change on many tasks (each is checked like a PATCH). */
+export const BulkUpdateTasksRequestSchema = z.object({
+  taskIds: z.array(ServerIdSchema).min(1).max(200),
+  patch: z
+    .object({
+      status: TaskStatusSchema,
+      priority: TaskPrioritySchema,
+      dueAt: z.string().datetime().nullable(),
+      boardId: ServerIdSchema.nullable(),
+      stackId: z.string().max(40).nullable(),
+      archived: z.boolean(),
+      addAssigneeId: ServerIdSchema,
+      addLabel: z.string().trim().min(1).max(40),
+    })
+    .partial()
+    .refine((r) => Object.keys(r).length > 0, 'nothing to update'),
+});
+export type BulkUpdateTasksRequest = z.input<typeof BulkUpdateTasksRequestSchema>;
+export const BulkUpdateTasksResponseSchema = z.object({
+  updated: z.array(TaskSchema),
+  failed: z.array(z.object({ taskId: ServerIdSchema, reason: z.string() })),
+});
+export type BulkUpdateTasksResponse = z.infer<typeof BulkUpdateTasksResponseSchema>;
+
+/** POST /v1/tasks/:id/time: log time spent. */
+export const LogTimeRequestSchema = z.object({
+  minutes: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 60),
+  note: z.string().trim().max(300).default(''),
+  /** The day the work was done (defaults to now). */
+  at: z.string().datetime().optional(),
+});
+export type LogTimeRequest = z.input<typeof LogTimeRequestSchema>;
+
+/** POST /v1/tasks/:id/attachments and /v1/approvals/:id/attachments: a finished scoped upload. */
+export const AddWorkAttachmentRequestSchema = z.object({ attachmentId: ServerIdSchema });
+/** POST /v1/tasks/:id/attachments/upload: starts an upload that belongs to the task. */
+export const CreateWorkUploadRequestSchema = z.object({
+  fileName: z.string().trim().min(1).max(255),
+  mimeType: z
+    .string()
+    .trim()
+    .max(127)
+    .regex(/^[\w.+-]+\/[\w.+-]+(;.*)?$/, 'invalid MIME type'),
+  sizeBytes: z
+    .number()
+    .int()
+    .positive()
+    .max(100 * 1024 * 1024),
+});
+export type CreateWorkUploadRequest = z.input<typeof CreateWorkUploadRequestSchema>;
+
 /** GET /v1/tasks?scope=mine|created|conversation|all&conversationId=&status=open */
 export const ListTasksQuerySchema = z.object({
-  scope: z.enum(['mine', 'created', 'conversation', 'record', 'all']).default('mine'),
+  /**
+   * mine: assigned to me; created: I made it; watching: I follow it; involved: any of those;
+   * board: everything on a board I'm on; conversation/record: work in a chat or module record.
+   */
+  scope: z
+    .enum(['mine', 'created', 'watching', 'involved', 'board', 'conversation', 'record', 'all'])
+    .default('mine'),
   conversationId: ServerIdSchema.optional(),
   linkId: ServerIdSchema.optional(),
+  boardId: ServerIdSchema.optional(),
   status: z.enum(['active', 'done', 'any']).default('active'),
-  limit: z.coerce.number().int().min(1).max(200).default(100),
+  /** Archived tasks are left out unless asked for. */
+  archived: z.enum(['true', 'false']).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
 });
 
 export const APPROVAL_CATEGORIES = [
@@ -109,11 +271,24 @@ export const APPROVAL_CATEGORIES = [
   'budget',
   'invoice',
   'leave',
+  'purchase',
+  'contract',
+  'travel',
+  'hiring',
+  'document',
+  'access',
 ] as const;
 export const ApprovalCategorySchema = z.enum(APPROVAL_CATEGORIES);
 export type ApprovalCategory = z.infer<typeof ApprovalCategorySchema>;
 
-export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
+/** changes_requested: an approver sent it back; the requester edits it and resubmits. */
+export const APPROVAL_STATUSES = [
+  'pending',
+  'changes_requested',
+  'approved',
+  'rejected',
+  'cancelled',
+] as const;
 export const ApprovalStatusSchema = z.enum(APPROVAL_STATUSES);
 export type ApprovalStatus = z.infer<typeof ApprovalStatusSchema>;
 
@@ -127,10 +302,39 @@ export const MoneySchema = z.object({
 });
 export type Money = z.infer<typeof MoneySchema>;
 
+export const APPROVAL_DECISIONS = ['approve', 'reject', 'request_changes'] as const;
+export const ApprovalDecisionKindSchema = z.enum(APPROVAL_DECISIONS);
+export type ApprovalDecisionKind = z.infer<typeof ApprovalDecisionKindSchema>;
+
 export const ApprovalDecisionSchema = z.object({
   userId: ServerIdSchema,
-  decision: z.enum(['approve', 'reject']),
+  decision: ApprovalDecisionKindSchema,
   comment: z.string(),
+  at: z.string().datetime(),
+  /** The stage (0-based) the decision was made in. */
+  stage: z.number().int().nonnegative().default(0),
+  /** Round of review: 0 first, +1 after each resubmission. Earlier rounds are history. */
+  round: z.number().int().nonnegative().default(0),
+});
+export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;
+
+/**
+ * One step of a multi-stage approval ("Manager", then "Finance", then "Director"). Stages run in
+ * order; a stage is approved by any one or by all of its approvers.
+ */
+export const ApprovalStageSchema = z.object({
+  stageId: z.string().min(1).max(40),
+  name: z.string().trim().min(1).max(60),
+  approverIds: z.array(ServerIdSchema).min(1).max(10),
+  policy: z.enum(['any', 'all']).default('any'),
+});
+export type ApprovalStage = z.infer<typeof ApprovalStageSchema>;
+
+export const ApprovalDelegationSchema = z.object({
+  fromUserId: ServerIdSchema,
+  toUserId: ServerIdSchema,
+  stage: z.number().int().nonnegative(),
+  note: z.string(),
   at: z.string().datetime(),
 });
 
@@ -153,21 +357,149 @@ export const ApprovalSchema = z.object({
   dueAt: z.string().datetime().nullable(),
   createdAt: z.string().datetime(),
   decidedAt: z.string().datetime().nullable(),
+  // ── Multi-stage approvals (docs/work.md). Defaults keep older cached lists valid.
+  /** The stages in order. A request made before stages has one stage of all approvers. */
+  stages: z.array(ApprovalStageSchema).default([]),
+  /** The stage being decided now (0-based). Equals stages.length once approved. */
+  currentStage: z.number().int().nonnegative().default(0),
+  /** Approvers whose decision is awaited now (current stage, not yet decided). */
+  waitingOn: z.array(ServerIdSchema).default([]),
+  /** People kept informed (CC): they see it and its comments, but don't decide. */
+  watcherIds: z.array(ServerIdSchema).default([]),
+  priority: TaskPrioritySchema.default('normal'),
+  delegations: z.array(ApprovalDelegationSchema).default([]),
+  /** How many times it was sent back and resubmitted. */
+  round: z.number().int().nonnegative().default(0),
+  attachments: z.array(WorkAttachmentSchema).default([]),
+  commentCount: z.number().int().nonnegative().default(0),
+  /** When someone last nudged the waiting approvers. */
+  remindedAt: z.string().datetime().nullable().default(null),
+  updatedAt: z.string().datetime().nullable().default(null),
 });
 export type Approval = z.infer<typeof ApprovalSchema>;
 
-export const CreateApprovalRequestSchema = z.object({
-  title: z.string().trim().min(1).max(200),
-  description: z.string().trim().max(4000).default(''),
-  category: ApprovalCategorySchema.default('general'),
-  amount: MoneySchema.nullable().default(null),
-  approverIds: z.array(ServerIdSchema).min(1).max(10),
-  policy: z.enum(['any', 'all']).default('any'),
-  dueAt: z.string().datetime().nullable().default(null),
-  conversationId: ServerIdSchema.nullable().default(null),
-  sourceMessageId: ServerIdSchema.nullable().default(null),
-  clientRequestId: z.string().uuid().optional(),
+/** The stages of an approval, also for requests made before stages existed. */
+export function approvalStages(
+  a: Pick<Approval, 'stages' | 'approverIds' | 'policy'>,
+): ApprovalStage[] {
+  return a.stages?.length
+    ? a.stages
+    : [{ stageId: 's1', name: 'Approval', approverIds: a.approverIds, policy: a.policy }];
+}
+
+/** Hub fields of a task with their defaults, for records made on a device before the server has them. */
+export const TASK_HUB_DEFAULTS = {
+  boardId: null,
+  stackId: null,
+  position: 0,
+  labels: [],
+  watcherIds: [],
+  startAt: null,
+  checklist: [],
+  dependsOn: [],
+  estimateMinutes: null,
+  timeSpentMinutes: 0,
+  progress: null,
+  recurrence: null,
+  reminderMinutes: null,
+  attachments: [],
+  commentCount: 0,
+  archivedAt: null,
+} satisfies Partial<Task>;
+
+/** Hub fields of an approval with their defaults (see TASK_HUB_DEFAULTS). */
+export const APPROVAL_HUB_DEFAULTS = {
+  stages: [],
+  currentStage: 0,
+  waitingOn: [],
+  watcherIds: [],
+  priority: 'normal',
+  delegations: [],
+  round: 0,
+  attachments: [],
+  commentCount: 0,
+  remindedAt: null,
+  updatedAt: null,
+} satisfies Partial<Approval>;
+
+/**
+ * The approval as it will be once a decision lands, by the server's rules (docs/work.md):
+ * a rejection ends it, "request changes" hands it back, and an approval completes the current
+ * stage when its policy is met ("any" one, or "all" of its approvers), moving to the next.
+ */
+export function applyApprovalDecision(
+  a: Approval,
+  self: string,
+  d: { decision: ApprovalDecision['decision']; comment?: string },
+  at: string,
+): Approval {
+  if (a.status !== 'pending') return a;
+  const stages = approvalStages(a);
+  const stage = Math.min(a.currentStage ?? 0, stages.length - 1);
+  const round = a.round ?? 0;
+  const decisions = [
+    ...a.decisions.filter((x) => !(x.userId === self && x.stage === stage && x.round === round)),
+    { userId: self, decision: d.decision, comment: d.comment ?? '', at, stage, round },
+  ];
+  if (d.decision === 'reject')
+    return { ...a, decisions, status: 'rejected', waitingOn: [], decidedAt: at, updatedAt: at };
+  if (d.decision === 'request_changes')
+    return { ...a, decisions, status: 'changes_requested', waitingOn: [], updatedAt: at };
+  const s = stages[stage]!;
+  const yes = (u: string) =>
+    decisions.some(
+      (x) => x.userId === u && x.stage === stage && x.round === round && x.decision === 'approve',
+    );
+  const met = s.policy === 'any' ? s.approverIds.some(yes) : s.approverIds.every(yes);
+  if (!met)
+    return { ...a, decisions, waitingOn: s.approverIds.filter((u) => !yes(u)), updatedAt: at };
+  const next = stage + 1;
+  if (next >= stages.length)
+    return {
+      ...a,
+      decisions,
+      status: 'approved',
+      currentStage: next,
+      waitingOn: [],
+      decidedAt: at,
+      updatedAt: at,
+    };
+  return {
+    ...a,
+    decisions,
+    currentStage: next,
+    waitingOn: stages[next]!.approverIds,
+    updatedAt: at,
+  };
+}
+
+/** Stage input when asking for approval (ids are made by the server when missing). */
+export const ApprovalStageInputSchema = ApprovalStageSchema.extend({
+  stageId: z.string().min(1).max(40).optional(),
 });
+
+export const CreateApprovalRequestSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    description: z.string().trim().max(4000).default(''),
+    category: ApprovalCategorySchema.default('general'),
+    amount: MoneySchema.nullable().default(null),
+    /** One-stage request: these approvers with `policy`. Ignored when `stages` is given. */
+    approverIds: z.array(ServerIdSchema).max(10).default([]),
+    policy: z.enum(['any', 'all']).default('any'),
+    /** Multi-stage request: decided in this order. */
+    stages: z.array(ApprovalStageInputSchema).max(6).default([]),
+    watcherIds: z.array(ServerIdSchema).max(50).default([]),
+    priority: TaskPrioritySchema.default('normal'),
+    dueAt: z.string().datetime().nullable().default(null),
+    conversationId: ServerIdSchema.nullable().default(null),
+    sourceMessageId: ServerIdSchema.nullable().default(null),
+    clientRequestId: z.string().uuid().optional(),
+  })
+  .refine((r) => r.approverIds.length > 0 || r.stages.length > 0, {
+    message: 'Choose at least one approver',
+    path: ['approverIds'],
+  });
 export type CreateApprovalRequest = z.input<typeof CreateApprovalRequestSchema>;
 
 /**
@@ -180,20 +512,54 @@ export const UpdateApprovalRequestSchema = z
     description: z.string().trim().max(4000),
     amount: MoneySchema.nullable(),
     dueAt: z.string().datetime().nullable(),
+    priority: TaskPrioritySchema,
+    /** Watchers can change at any time; the rest only before anyone decided. */
+    watcherIds: z.array(ServerIdSchema).max(50),
   })
   .partial()
   .refine((r) => Object.keys(r).length > 0, 'nothing to update');
 export type UpdateApprovalRequest = z.input<typeof UpdateApprovalRequestSchema>;
 
-export const DecideApprovalRequestSchema = z.object({
-  decision: z.enum(['approve', 'reject']),
-  comment: z.string().trim().max(2000).default(''),
-});
+/**
+ * request_changes sends it back to the requester (needs a comment saying what to change);
+ * reject ends it; approve moves it to the next stage or settles it.
+ */
+export const DecideApprovalRequestSchema = z
+  .object({
+    decision: ApprovalDecisionKindSchema,
+    comment: z.string().trim().max(2000).default(''),
+  })
+  .refine((r) => r.decision !== 'request_changes' || r.comment.length > 0, {
+    message: 'Say what needs to change',
+    path: ['comment'],
+  });
 export type DecideApprovalRequest = z.input<typeof DecideApprovalRequestSchema>;
 
-/** GET /v1/approvals?scope=to_decide|requested|conversation|all */
+/** POST /v1/approvals/:id/resubmit: after changes were requested, send it for review again. */
+export const ResubmitApprovalRequestSchema = z.object({
+  title: z.string().trim().min(1).max(200).optional(),
+  description: z.string().trim().max(4000).optional(),
+  amount: MoneySchema.nullable().optional(),
+  note: z.string().trim().max(2000).default(''),
+});
+export type ResubmitApprovalRequest = z.input<typeof ResubmitApprovalRequestSchema>;
+
+/** POST /v1/approvals/:id/delegate: an approver hands their decision to someone else. */
+export const DelegateApprovalRequestSchema = z.object({
+  toUserId: ServerIdSchema,
+  note: z.string().trim().max(500).default(''),
+});
+export type DelegateApprovalRequest = z.input<typeof DelegateApprovalRequestSchema>;
+
+/** GET /v1/approvals?scope=to_decide|requested|watching|decided_by_me|conversation|all */
 export const ListApprovalsQuerySchema = z.object({
-  scope: z.enum(['to_decide', 'requested', 'conversation', 'record', 'all']).default('to_decide'),
+  /**
+   * to_decide: I'm an approver in any stage (check `waitingOn` for "my turn now");
+   * decided_by_me: I already decided; watching: I'm kept informed.
+   */
+  scope: z
+    .enum(['to_decide', 'requested', 'watching', 'decided_by_me', 'conversation', 'record', 'all'])
+    .default('to_decide'),
   conversationId: ServerIdSchema.optional(),
   linkId: ServerIdSchema.optional(),
   status: z.enum(['pending', 'decided', 'any']).default('any'),
@@ -287,3 +653,269 @@ export const UpdateProjectRequestSchema = z
   .partial()
   .refine((r) => Object.keys(r).length > 0, 'nothing to update');
 export type UpdateProjectRequest = z.input<typeof UpdateProjectRequestSchema>;
+
+// ─────────────────────────────── Tasks & Approvals hub ───────────────────────────────
+
+/** Comments ("remarks") on a task or an approval. Mentions notify those people. */
+export const WorkTargetSchema = z.object({
+  kind: z.enum(['task', 'approval']),
+  id: ServerIdSchema,
+});
+export type WorkTarget = z.infer<typeof WorkTargetSchema>;
+
+export const WorkCommentSchema = z.object({
+  commentId: ServerIdSchema,
+  target: WorkTargetSchema,
+  authorId: ServerIdSchema,
+  text: z.string(),
+  mentionIds: z.array(ServerIdSchema),
+  /** Reply to another comment on the same item. */
+  replyToId: ServerIdSchema.nullable(),
+  createdAt: z.string().datetime(),
+  editedAt: z.string().datetime().nullable(),
+  deletedAt: z.string().datetime().nullable(),
+});
+export type WorkComment = z.infer<typeof WorkCommentSchema>;
+
+export const CreateWorkCommentRequestSchema = z.object({
+  text: z.string().trim().min(1).max(4000),
+  mentionIds: z.array(ServerIdSchema).max(20).default([]),
+  replyToId: ServerIdSchema.nullable().default(null),
+  clientRequestId: z.string().uuid().optional(),
+});
+export type CreateWorkCommentRequest = z.input<typeof CreateWorkCommentRequestSchema>;
+export const EditWorkCommentRequestSchema = z.object({ text: z.string().trim().min(1).max(4000) });
+
+/** Everything that happened to a task or approval, oldest first (the task's "report"). */
+export const WORK_ACTIVITY_ACTIONS = [
+  'created',
+  'updated',
+  'status',
+  'assigned',
+  'unassigned',
+  'moved',
+  'commented',
+  'checklist',
+  'time_logged',
+  'attachment_added',
+  'attachment_removed',
+  'archived',
+  'restored',
+  'recurred',
+  'decided',
+  'stage_advanced',
+  'changes_requested',
+  'resubmitted',
+  'delegated',
+  'reminded',
+  'cancelled',
+] as const;
+export const WorkActivitySchema = z.object({
+  activityId: ServerIdSchema,
+  target: WorkTargetSchema,
+  actorId: ServerIdSchema,
+  action: z.enum(WORK_ACTIVITY_ACTIONS),
+  /** Plain-language summary, e.g. "Status: Open → In progress". */
+  detail: z.string(),
+  /** Minutes, for time_logged. */
+  minutes: z.number().int().nullable().default(null),
+  at: z.string().datetime(),
+});
+export type WorkActivity = z.infer<typeof WorkActivitySchema>;
+export type WorkActivityAction = (typeof WORK_ACTIVITY_ACTIONS)[number];
+
+// ── Boards (Kanban "decks"): shared spaces with their own lists (columns) and labels.
+
+export const BOARD_COLORS = [
+  'emerald',
+  'teal',
+  'sky',
+  'indigo',
+  'violet',
+  'rose',
+  'amber',
+  'slate',
+] as const;
+export const BoardColorSchema = z.enum(BOARD_COLORS);
+export type BoardColor = z.infer<typeof BoardColorSchema>;
+
+export const BoardStackSchema = z.object({
+  stackId: z.string().min(1).max(40),
+  name: z.string().trim().min(1).max(40),
+  /** Moving a task here sets this status (e.g. a "Done" list ticks it off). */
+  status: TaskStatusSchema.nullable().default(null),
+});
+export type BoardStack = z.infer<typeof BoardStackSchema>;
+
+export const BoardLabelSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  color: BoardColorSchema,
+});
+export type BoardLabel = z.infer<typeof BoardLabelSchema>;
+
+/** admin: manages the board and its people; editor: works on cards; viewer: reads only. */
+export const BOARD_ROLES = ['admin', 'editor', 'viewer'] as const;
+export const BoardRoleSchema = z.enum(BOARD_ROLES);
+export type BoardRole = z.infer<typeof BoardRoleSchema>;
+
+export const BoardSchema = z.object({
+  boardId: ServerIdSchema,
+  name: z.string(),
+  description: z.string(),
+  color: BoardColorSchema,
+  emoji: z.string().nullable(),
+  createdBy: ServerIdSchema,
+  members: z.array(z.object({ userId: ServerIdSchema, role: BoardRoleSchema })),
+  stacks: z.array(BoardStackSchema),
+  labels: z.array(BoardLabelSchema),
+  myRole: BoardRoleSchema.nullable(),
+  /** Counts for the board card. */
+  openTasks: z.number().int().nonnegative(),
+  doneTasks: z.number().int().nonnegative(),
+  overdueTasks: z.number().int().nonnegative(),
+  archivedAt: z.string().datetime().nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type Board = z.infer<typeof BoardSchema>;
+
+/** Ready-made column sets for a new board. */
+export const BOARD_TEMPLATES = {
+  kanban: [
+    { name: 'To do', status: 'open' },
+    { name: 'In progress', status: 'in_progress' },
+    { name: 'Review', status: 'review' },
+    { name: 'Done', status: 'done' },
+  ],
+  simple: [
+    { name: 'To do', status: 'open' },
+    { name: 'Doing', status: 'in_progress' },
+    { name: 'Done', status: 'done' },
+  ],
+  sprint: [
+    { name: 'Backlog', status: 'open' },
+    { name: 'This sprint', status: 'open' },
+    { name: 'In progress', status: 'in_progress' },
+    { name: 'Blocked', status: 'blocked' },
+    { name: 'Review', status: 'review' },
+    { name: 'Done', status: 'done' },
+  ],
+  sales: [
+    { name: 'Leads', status: 'open' },
+    { name: 'Contacted', status: 'in_progress' },
+    { name: 'Proposal', status: 'review' },
+    { name: 'Won', status: 'done' },
+  ],
+  blank: [{ name: 'Tasks', status: null }],
+} as const satisfies Record<string, readonly { name: string; status: TaskStatus | null }[]>;
+export type BoardTemplate = keyof typeof BOARD_TEMPLATES;
+
+export const CreateBoardRequestSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  description: z.string().trim().max(1000).default(''),
+  color: BoardColorSchema.default('emerald'),
+  emoji: z.string().max(16).nullable().default(null),
+  template: z
+    .enum(Object.keys(BOARD_TEMPLATES) as [BoardTemplate, ...BoardTemplate[]])
+    .default('kanban'),
+  memberIds: z.array(ServerIdSchema).max(200).default([]),
+  clientRequestId: z.string().uuid().optional(),
+});
+export type CreateBoardRequest = z.input<typeof CreateBoardRequestSchema>;
+
+export const UpdateBoardRequestSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    description: z.string().trim().max(1000),
+    color: BoardColorSchema,
+    emoji: z.string().max(16).nullable(),
+    /** The full list of columns in order. A column that is left out must be empty. */
+    stacks: z.array(BoardStackSchema).min(1).max(20),
+    labels: z.array(BoardLabelSchema).max(40),
+    archived: z.boolean(),
+  })
+  .partial()
+  .refine((r) => Object.keys(r).length > 0, 'nothing to update');
+export type UpdateBoardRequest = z.input<typeof UpdateBoardRequestSchema>;
+
+export const SetBoardMemberRequestSchema = z.object({ role: BoardRoleSchema });
+
+// ── Approval templates: a saved route (stages) for a kind of request.
+
+export const ApprovalTemplateSchema = z.object({
+  templateId: ServerIdSchema,
+  name: z.string(),
+  category: ApprovalCategorySchema,
+  description: z.string(),
+  stages: z.array(ApprovalStageSchema),
+  createdBy: ServerIdSchema,
+  /** Shared with everyone in the workspace, or only for its maker. */
+  shared: z.boolean(),
+  createdAt: z.string().datetime(),
+});
+export type ApprovalTemplate = z.infer<typeof ApprovalTemplateSchema>;
+
+export const CreateApprovalTemplateRequestSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  category: ApprovalCategorySchema.default('general'),
+  description: z.string().trim().max(2000).default(''),
+  stages: z.array(ApprovalStageInputSchema).min(1).max(6),
+  shared: z.boolean().default(false),
+});
+export type CreateApprovalTemplateRequest = z.input<typeof CreateApprovalTemplateRequestSchema>;
+
+// ── Reports
+
+/** GET /v1/work/report?days=30&who=me|team&boardId= */
+export const WorkReportQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(366).default(30),
+  /** me: tasks I'm on and approvals I'm in; team: everything I can see (boards, people I manage). */
+  who: z.enum(['me', 'team']).default('me'),
+  boardId: ServerIdSchema.optional(),
+});
+export type WorkReportQuery = z.input<typeof WorkReportQuerySchema>;
+
+export const WorkReportSchema = z.object({
+  from: z.string().datetime(),
+  to: z.string().datetime(),
+  tasks: z.object({
+    total: z.number().int(),
+    open: z.number().int(),
+    done: z.number().int(),
+    overdue: z.number().int(),
+    dueThisWeek: z.number().int(),
+    createdInRange: z.number().int(),
+    completedInRange: z.number().int(),
+    /** Done on or before the due date, of those with a due date (0-100, null with none). */
+    onTimeRate: z.number().nullable(),
+    /** Median hours from created to done, for tasks finished in range. */
+    medianCycleHours: z.number().nullable(),
+    timeLoggedMinutes: z.number().int(),
+    byStatus: z.record(z.string(), z.number().int()),
+    byPriority: z.record(z.string(), z.number().int()),
+    byLabel: z.array(z.object({ label: z.string(), count: z.number().int() })),
+  }),
+  /** One point per day: created and completed. */
+  trend: z.array(
+    z.object({ day: z.string(), created: z.number().int(), completed: z.number().int() }),
+  ),
+  people: z.array(
+    z.object({
+      userId: ServerIdSchema,
+      open: z.number().int(),
+      done: z.number().int(),
+      overdue: z.number().int(),
+      timeLoggedMinutes: z.number().int(),
+    }),
+  ),
+  approvals: z.object({
+    pending: z.number().int(),
+    approved: z.number().int(),
+    rejected: z.number().int(),
+    changesRequested: z.number().int(),
+    waitingOnMe: z.number().int(),
+    medianDecisionHours: z.number().nullable(),
+    byCategory: z.array(z.object({ category: ApprovalCategorySchema, count: z.number().int() })),
+  }),
+});
+export type WorkReport = z.infer<typeof WorkReportSchema>;

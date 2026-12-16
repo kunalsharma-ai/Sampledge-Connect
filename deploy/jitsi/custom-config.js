@@ -25,6 +25,7 @@ config.toolbarButtons = [
   'microphone',
   'camera',
   'desktop',
+  'sharedvideo',
   'chat',
   'raisehand',
   'reactions',
@@ -40,6 +41,17 @@ config.toolbarButtons = [
   'hangup',
 ];
 config.legalUrls = {};
+// Share video (docs/calls.md → Share your screen or play a video): YouTube links and direct
+// video links (MP4/WebM) play in sync for everyone. Add your own file server's host here so its
+// links are accepted.
+config.sharedVideoAllowedURLDomains = [
+  'youtube.com',
+  'www.youtube.com',
+  'youtu.be',
+  'm.youtube.com',
+];
+// Screen sharing: smooth enough for a video playing in a shared tab, with its sound.
+config.desktopSharingFrameRate = { min: 5, max: 30 };
 // Connect back to whichever address the page was opened on (https → wss, http → ws), so the
 // same server works behind your TLS proxy and on http://localhost for a local try-out.
 config.bosh = '/' + subdir + 'http-bind';
@@ -49,3 +61,18 @@ config.websocket =
   '/' +
   subdir +
   'xmpp-websocket';
+// HD video (docs/calls.md → Call quality): cameras send 720p (up to 1080p when the camera and
+// link allow), every tile gets full resolution in small calls, and the videobridge steps each
+// viewer down on a weak connection instead of freezing.
+config.resolution = 720;
+config.constraints = {
+  video: { height: { ideal: 720, max: 1080, min: 240 }, frameRate: { ideal: 30, max: 30 } },
+};
+config.maxFullResolutionParticipants = -1;
+config.videoQuality = Object.assign({}, config.videoQuality, {
+  maxBitratesVideo: {
+    VP8: { low: 200000, standard: 600000, high: 2500000, fullHd: 4500000 },
+    VP9: { low: 100000, standard: 300000, high: 1500000, fullHd: 3000000 },
+  },
+  minHeightForQualityLvl: { 360: 'standard', 720: 'high', 1080: 'fullHd' },
+});

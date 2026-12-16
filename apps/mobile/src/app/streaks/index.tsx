@@ -1,0 +1,874 @@
+import {
+  BADGE_GROUPS,
+  MAX_BREAK_DAYS,
+  MAX_FREEZES,
+  REWARD_BADGES,
+  RESTORE_NEEDS,
+  STREAK_BOARD_INFO,
+  STREAK_INFO,
+  STREAK_KINDS,
+  type DailyMission,
+  type FriendStreakView,
+  type StreakBoard,
+  type StreakBoardCircle,
+  type StreakBoardPeriod,
+  type StreakCelebration,
+  type StreakLeaderboard,
+  type StreakPrefs,
+  type StreakView,
+  type StreaksOverview,
+} from '@sampledge/contracts';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router, Stack, type Href } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  Animated,
+  Easing,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  View,
+} from 'react-native';
+import { PersonAvatar } from '../../components/Avatar';
+import { Screen } from '../../components/Screen';
+import { LockerTab } from '../../components/streaks/Locker';
+import { Text } from '../../components/Text';
+import { useShareAchievement, useStreaks, useStreaksApi } from '../../lib/streaks';
+import { radius, space } from '../../theme/themes';
+import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
+
+type Tab = 'today' | 'boards' | 'badges' | 'locker' | 'settings';
+
+/** Streaks & Rewards on the phone (docs/streaks.md): same data and rules as the web screen. */
+function StreaksHome() {
+  const { data, error, reload, setData } = useStreaks();
+  const [tab, setTab] = useState<Tab>('today');
+  const [refreshing, setRefreshing] = useState(false);
+  return (
+    <Screen edges={[]}>
+      <Stack.Screen options={{ title: 'Streaks & Rewards' }} />
+      <ScrollView
+        contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 96 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void reload().finally(() => setRefreshing(false));
+            }}
+          />
+        }
+        testID="streaks-home"
+      >
+        <Hero data={data} tab={tab} setTab={setTab} />
+        {error && !data ? <Text tone="danger">{error}</Text> : null}
+        {!data && !error ? <Text tone="muted">Loading streaks…</Text> : null}
+        {data && tab === 'today' ? <Today data={data} reload={reload} /> : null}
+        {data && tab === 'boards' ? <Boards /> : null}
+        {data && tab === 'badges' ? <Badges data={data} /> : null}
+        {data && tab === 'locker' ? <LockerTab /> : null}
+        {data && tab === 'settings' ? <Settings data={data} setData={setData} /> : null}
+      </ScrollView>
+      {data?.celebrations.length ? (
+        <Celebration item={data.celebrations[0]!} onDone={reload} />
+      ) : null}
+    </Screen>
+  );
+}
+export default withSection('games', StreaksHome);
+
+/** A flickering flame with a number (still with reduced motion: the OS setting applies). */
+export function Flame({ days, size = 72 }: { days: number; size?: number }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(v, {
+          toValue: 1,
+          duration: 700,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(v, {
+          toValue: 0,
+          duration: 700,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [v]);
+  const scale = v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] });
+  const rotate = v.interpolate({ inputRange: [0, 1], outputRange: ['-2deg', '2deg'] });
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.Text
+        style={{
+          fontSize: size * 0.85,
+          transform: [{ scale }, { rotate }],
+          opacity: days ? 1 : 0.4,
+        }}
+      >
+        🔥
+      </Animated.Text>
+      <Text
+        style={{
+          position: 'absolute',
+          bottom: size * 0.08,
+          color: '#fff',
+          fontSize: size * 0.3,
+          lineHeight: size * 0.34,
+          fontWeight: '900',
+          textShadowColor: 'rgba(0,0,0,.35)',
+          textShadowRadius: 4,
+        }}
+      >
+        {days}
+      </Text>
+    </View>
+  );
+}
+
+function Hero({
+  data,
+  tab,
+  setTab,
+}: {
+  data: StreaksOverview | null;
+  tab: Tab;
+  setTab: (t: Tab) => void;
+}) {
+  const x = data?.xp;
+  const { share, busy } = useShareAchievement();
+  const pct = x && x.nextLevel ? (x.total - x.levelStart) / (x.nextLevel - x.levelStart) : 1;
+  return (
+    <LinearGradient
+      colors={['#f97316', '#ec4899', '#7c3aed']}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.hero}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Flame days={data?.flame ?? 0} />
+        <View style={{ flex: 1 }}>
+          <Text variant="overline" style={{ color: '#fff', opacity: 0.9 }}>
+            ✨ Streaks & Rewards
+          </Text>
+          <Text variant="title" style={{ color: '#fff' }}>
+            {data?.flame ? `${data.flame}-day flame` : 'Light your first flame'}
+          </Text>
+          {x ? (
+            <Text variant="meta" style={{ color: '#fff', opacity: 0.95 }}>
+              {x.tier.emoji} Level {x.level} {x.tier.title} · {x.total.toLocaleString()} XP
+            </Text>
+          ) : null}
+        </View>
+        {data && data.flame > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Share your flame as a status"
+            disabled={busy === 'flame'}
+            onPress={() => void share('flame', { what: 'flame' })}
+            style={[styles.tab, { backgroundColor: 'rgba(255,255,255,0.22)' }]}
+          >
+            <Text variant="label" style={{ color: '#fff' }}>
+              ↗ Share
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {x ? (
+        <View>
+          <View style={styles.bar}>
+            <View
+              style={[
+                styles.barFill,
+                { width: `${Math.round(pct * 100)}%`, backgroundColor: '#fff' },
+              ]}
+            />
+          </View>
+          <Text variant="meta" style={{ color: '#fff', opacity: 0.85, marginTop: 2 }}>
+            {x.nextLevel
+              ? `${(x.nextLevel - x.total).toLocaleString()} XP to level ${x.level + 1}`
+              : 'Top level'}{' '}
+            · today {x.today}/{x.cap}
+          </Text>
+        </View>
+      ) : null}
+      {data?.breakMode ? (
+        <Text variant="label" style={{ color: '#fff' }}>
+          ⏸️ On a break until {data.breakMode.until}
+        </Text>
+      ) : null}
+      <View style={styles.tabs}>
+        {(
+          [
+            ['today', 'Today'],
+            ['boards', 'Leaderboards'],
+            ['badges', `Badges${data ? ` (${data.badges.length})` : ''}`],
+            ['locker', 'Locker'],
+            ['settings', 'Settings'],
+          ] as [Tab, string][]
+        ).map(([id, label]) => (
+          <Pressable
+            key={id}
+            onPress={() => setTab(id)}
+            style={[
+              styles.tab,
+              { backgroundColor: tab === id ? '#fff' : 'rgba(255,255,255,0.18)' },
+            ]}
+          >
+            <Text variant="label" style={{ color: tab === id ? '#db2777' : '#fff' }}>
+              {label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    </LinearGradient>
+  );
+}
+
+const GO: Record<DailyMission['open'], Href> = {
+  status: '/network/status/new' as Href,
+  compose: '/posts/new' as Href,
+  games: '/games',
+  daily: '/games',
+  feed: '/' as Href,
+  communities: '/network/communities' as Href,
+  messages: '/messages' as Href,
+};
+
+function Today({ data, reload }: { data: StreaksOverview; reload: () => Promise<void> }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <View style={{ gap: space.lg }}>
+      <View style={{ gap: space.sm }}>
+        <Text variant="heading">🎯 Today’s missions</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 10 }}
+        >
+          {data.missions.map((m) => (
+            <Pressable
+              key={m.id}
+              onPress={() =>
+                m.id.startsWith('friend:')
+                  ? router.push({
+                      pathname: '/conversation/[id]',
+                      params: { id: m.id.slice(7) },
+                    } as never)
+                  : router.push(GO[m.open])
+              }
+              style={[
+                styles.mission,
+                {
+                  backgroundColor: m.done ? 'rgba(16,185,129,.14)' : c.surfaceRaised,
+                  borderColor: c.border,
+                },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ fontSize: 26 }}>{m.emoji}</Text>
+                <Text variant="meta" style={{ color: '#f59e0b', fontWeight: '700' }}>
+                  +{m.xp} XP
+                </Text>
+              </View>
+              <Text variant="label" numberOfLines={2}>
+                {m.title}
+              </Text>
+              <View style={[styles.bar, { backgroundColor: c.surfaceSunken }]}>
+                <View
+                  style={[
+                    styles.barFill,
+                    {
+                      width: `${(Math.min(m.progress, m.goal) / m.goal) * 100}%`,
+                      backgroundColor: m.done ? '#10b981' : '#f97316',
+                    },
+                  ]}
+                />
+              </View>
+              <Text variant="meta" tone="muted">
+                {m.done ? '✓ Done' : `${m.progress}/${m.goal} · Go →`}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+      <View style={{ gap: space.sm }}>
+        <Text variant="heading">🔥 Your streaks</Text>
+        {data.streaks
+          .filter((s) => !s.off)
+          .map((s) => (
+            <StreakCard key={s.kind} s={s} reload={reload} />
+          ))}
+      </View>
+      <View style={{ gap: space.sm }}>
+        <Text variant="heading">💞 Friend streaks</Text>
+        {data.friends.length ? (
+          data.friends.map((f) => <FriendRow key={f.conversationId} f={f} />)
+        ) : (
+          <Text tone="muted">Message a friend and get a reply the same day to start one.</Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const STATUS: Record<StreakView['status'], [string, string]> = {
+  done: ['✓ Done today', '#10b981'],
+  at_risk: ['⏳ Ends tonight', '#f59e0b'],
+  frozen: ['❄️ Freeze will cover it', '#0ea5e9'],
+  paused: ['⏸️ Paused', '#94a3b8'],
+  lost: ['↺ Ended', '#94a3b8'],
+  none: ['Not started', '#94a3b8'],
+};
+const DOT = {
+  done: '#f97316',
+  frozen: '#38bdf8',
+  paused: '#64748b',
+  missed: 'rgba(148,163,184,.25)',
+  today: 'transparent',
+};
+
+function StreakCard({ s, reload }: { s: StreakView; reload: () => Promise<void> }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const api = useStreaksApi();
+  const [label, color] = STATUS[s.status];
+  const { share } = useShareAchievement();
+  const canRestore = s.restore?.available && s.todayCount >= RESTORE_NEEDS && s.status === 'done';
+  return (
+    <View
+      style={[styles.card, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
+      testID={`streak-${s.kind}`}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={[styles.icon, { backgroundColor: `${s.color}22` }]}>
+          <Text style={{ fontSize: 24 }}>{s.emoji}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text variant="bodyStrong">{s.title}</Text>
+          <Text variant="meta" style={{ color, fontWeight: '600' }}>
+            {label}
+          </Text>
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text variant="title">{s.current > 0 ? `🔥${s.current}` : s.current}</Text>
+          <Text variant="meta" tone="subtle">
+            best {s.longest}
+          </Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 3, marginTop: 10 }}>
+        {s.recent.map((d) => (
+          <View
+            key={d.day}
+            style={{
+              flex: 1,
+              height: 8,
+              borderRadius: 4,
+              backgroundColor: DOT[d.state],
+              borderWidth: d.state === 'today' ? 1.5 : 0,
+              borderColor: '#f97316',
+            }}
+          />
+        ))}
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+        <Text variant="meta" tone="muted">
+          ❄️ {s.freezes}/{MAX_FREEZES} freezes
+          {s.current > 0 ? (
+            <Text
+              variant="meta"
+              tone="accent"
+              accessibilityRole="button"
+              onPress={() => void share(s.kind, { what: 'streak', kind: s.kind })}
+            >
+              {'  ·  ↗ Share'}
+            </Text>
+          ) : null}
+        </Text>
+        <Text variant="meta" tone="muted">
+          {s.nextMilestone
+            ? `${s.nextMilestone - s.current} to ${s.nextMilestone}-day badge`
+            : 'All milestones 👑'}
+        </Text>
+      </View>
+      {s.restore ? (
+        <View style={[styles.restore]}>
+          <Text variant="label">Restore your {s.restore.length}-day streak</Text>
+          <Text variant="meta" tone="muted">
+            {s.restore.available
+              ? canRestore
+                ? 'You did it twice today. Bring it back!'
+                : `Do this ${RESTORE_NEEDS} times today, then restore (${s.todayCount}/${RESTORE_NEEDS}).`
+              : s.restore.reason}
+          </Text>
+          {canRestore ? (
+            <Pressable
+              onPress={() =>
+                void api
+                  .restore(s.kind)
+                  .then(reload)
+                  .catch((e) => Alert.alert((e as Error).message))
+              }
+              style={[styles.btn, { backgroundColor: '#f97316' }]}
+            >
+              <Text variant="label" style={{ color: '#fff' }}>
+                ↺ Restore streak
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function FriendRow({ f }: { f: FriendStreakView }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const words: Record<FriendStreakView['status'], string> = {
+    done: 'Both done today',
+    at_risk: 'Ends tonight, say hi',
+    waiting_them: 'Waiting for their message',
+    waiting_you: 'Your turn to message',
+    none: '',
+  };
+  return (
+    <Pressable
+      onPress={() =>
+        router.push({ pathname: '/conversation/[id]', params: { id: f.conversationId } } as never)
+      }
+      style={[styles.row, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
+    >
+      <PersonAvatar userId={f.otherUserId} name={f.name} size={40} />
+      <View style={{ flex: 1 }}>
+        <Text variant="bodyStrong">{f.name}</Text>
+        <Text
+          variant="meta"
+          style={{
+            color: f.status === 'at_risk' || f.status === 'waiting_you' ? '#f59e0b' : c.textMuted,
+          }}
+        >
+          {words[f.status]}
+        </Text>
+      </View>
+      <Text variant="heading">
+        {f.status === 'at_risk' ? '⏳' : ''}🔥{f.current}
+      </Text>
+    </Pressable>
+  );
+}
+
+function Chips<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: [T, string][];
+  onChange: (v: T) => void;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: 6 }}
+    >
+      {options.map(([id, label]) => (
+        <Pressable
+          key={id}
+          onPress={() => onChange(id)}
+          style={[
+            styles.chip,
+            { backgroundColor: value === id ? c.accent : c.surfaceRaised, borderColor: c.border },
+          ]}
+        >
+          <Text variant="label" style={{ color: value === id ? c.onAccent : c.text }}>
+            {label}
+          </Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
+function Boards() {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const api = useStreaksApi();
+  const [board, setBoard] = useState<StreakBoard>('xp');
+  const [period, setPeriod] = useState<StreakBoardPeriod>('week');
+  const [circle, setCircle] = useState<StreakBoardCircle>('workspace');
+  const [data, setData] = useState<StreakLeaderboard | null>(null);
+  useEffect(() => {
+    let live = true;
+    setData(null);
+    void api
+      .leaderboard({ board, period, circle })
+      .then((d) => live && setData(d))
+      .catch(() => live && setData(null));
+    return () => {
+      live = false;
+    };
+  }, [api, board, period, circle]);
+  const medal = ['🥇', '🥈', '🥉'];
+  return (
+    <View style={{ gap: space.sm }}>
+      <Chips
+        value={board}
+        onChange={setBoard}
+        options={(Object.keys(STREAK_BOARD_INFO) as StreakBoard[]).map((b) => [
+          b,
+          `${STREAK_BOARD_INFO[b].emoji} ${STREAK_BOARD_INFO[b].title}`,
+        ])}
+      />
+      <Chips
+        value={period}
+        onChange={setPeriod}
+        options={[
+          ['day', 'Today'],
+          ['week', 'This week'],
+          ['month', 'This month'],
+        ]}
+      />
+      <Chips
+        value={circle}
+        onChange={setCircle}
+        options={[
+          ['workspace', 'My workspace'],
+          ['connections', 'Connections'],
+          ['everyone', 'Everyone'],
+        ]}
+      />
+      {!data ? <Text tone="muted">Loading…</Text> : null}
+      {data && !data.rows.length ? <Text tone="muted">No scores yet. Be the first!</Text> : null}
+      {data?.rows.map((r) => (
+        <View
+          key={r.userId}
+          style={[
+            styles.row,
+            { backgroundColor: r.me ? `${c.accent}22` : c.surfaceRaised, borderColor: c.border },
+          ]}
+        >
+          <Text variant="heading" style={{ width: 30, textAlign: 'center' }}>
+            {medal[r.rank - 1] ?? r.rank}
+          </Text>
+          <PersonAvatar userId={r.userId} name={r.name} size={36} />
+          <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
+            {r.me ? `${r.name} (you)` : r.name}
+          </Text>
+          <Text variant="meta" tone="muted">
+            Lv {r.level}
+          </Text>
+          <Text variant="heading">{r.score.toLocaleString()}</Text>
+        </View>
+      ))}
+      <Text variant="meta" tone="subtle">
+        Only names, photos and verified scores. People choose which boards they appear on.
+      </Text>
+    </View>
+  );
+}
+
+function Badges({ data }: { data: StreaksOverview }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const have = new Set(data.badges.map((b) => b.id));
+  return (
+    <View style={{ gap: space.md }}>
+      <Text tone="muted">
+        {data.badges.length} of {REWARD_BADGES.length} badges earned. Badges are cosmetic.
+      </Text>
+      {BADGE_GROUPS.map((g) => {
+        const list = REWARD_BADGES.filter((b) => b.group === g.id);
+        return (
+          <View key={g.id} style={{ gap: 8 }}>
+            <Text variant="heading">
+              {g.title} · {list.filter((b) => have.has(b.id)).length}/{list.length}
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {list.map((b) => {
+                const on = have.has(b.id);
+                return (
+                  <View
+                    key={b.id}
+                    style={[
+                      styles.badge,
+                      {
+                        backgroundColor: c.surfaceRaised,
+                        borderColor: on ? b.color : c.border,
+                        opacity: on ? 1 : 0.4,
+                      },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 24 }}>{b.emoji}</Text>
+                    <Text variant="meta" numberOfLines={2} style={{ textAlign: 'center' }}>
+                      {b.title}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function Settings({
+  data,
+  setData,
+}: {
+  data: StreaksOverview;
+  setData: (fn: (d: StreaksOverview | null) => StreaksOverview | null) => void;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const api = useStreaksApi();
+  const p = data.prefs;
+  const save = (patch: Partial<StreakPrefs>) => {
+    setData((d) => (d ? { ...d, prefs: { ...d.prefs, ...patch } } : d));
+    void api.setPrefs(patch).catch((e) => Alert.alert((e as Error).message));
+  };
+  const Row = ({
+    title,
+    body,
+    children,
+  }: {
+    title: string;
+    body?: string;
+    children: React.ReactNode;
+  }) => (
+    <View style={[styles.setRow, { borderColor: c.border }]}>
+      <View style={{ flex: 1 }}>
+        <Text variant="bodyStrong">{title}</Text>
+        {body ? (
+          <Text variant="meta" tone="muted">
+            {body}
+          </Text>
+        ) : null}
+      </View>
+      {children}
+    </View>
+  );
+  const cycle = <T extends string>(list: [T, string][], cur: T, set: (v: T) => void) => (
+    <Pressable
+      onPress={() => set(list[(list.findIndex(([v]) => v === cur) + 1) % list.length]![0])}
+      style={[styles.chip, { borderColor: c.border }]}
+    >
+      <Text variant="label">{list.find(([v]) => v === cur)?.[1]} ▾</Text>
+    </Pressable>
+  );
+  return (
+    <View
+      style={[styles.card, { backgroundColor: c.surfaceRaised, borderColor: c.border, gap: 0 }]}
+    >
+      <Row title="Who sees my streaks" body="Blocked people never do.">
+        {cycle(
+          [
+            ['everyone', 'Everyone'],
+            ['connections', 'Connections'],
+            ['only_me', 'Only me'],
+          ],
+          p.visibility,
+          (v) => save({ visibility: v }),
+        )}
+      </Row>
+      <Row title="Show my badges">
+        <Switch value={p.showBadges} onValueChange={(v) => save({ showBadges: v })} />
+      </Row>
+      <Row title="Leaderboards">
+        {cycle(
+          [
+            ['everyone', 'All boards'],
+            ['connections', 'Close circles'],
+            ['off', 'Hide me'],
+          ],
+          p.leaderboard,
+          (v) => save({ leaderboard: v }),
+        )}
+      </Row>
+      <Row title="Streak reminders" body="At most one a day, only for streaks of 3+ days.">
+        <Switch value={p.reminders} onValueChange={(v) => save({ reminders: v })} />
+      </Row>
+      <Row title="Reminder time">
+        {cycle(
+          Array.from(
+            { length: 18 },
+            (_, i) =>
+              [String(i + 6), `${(i + 6) % 12 || 12} ${i + 6 < 12 ? 'AM' : 'PM'}`] as [
+                string,
+                string,
+              ],
+          ),
+          String(p.reminderHour),
+          (v) => save({ reminderHour: Number(v) }),
+        )}
+      </Row>
+      <Row title="Celebration screens">
+        <Switch value={p.celebrations} onValueChange={(v) => save({ celebrations: v })} />
+      </Row>
+      <Row title="Friend streak flames in chats">
+        <Switch value={p.friendStreaks} onValueChange={(v) => save({ friendStreaks: v })} />
+      </Row>
+      {STREAK_KINDS.map((k) => (
+        <Row key={k} title={`${STREAK_INFO[k].emoji} ${STREAK_INFO[k].title}`}>
+          <Switch
+            value={!p.off.includes(k)}
+            onValueChange={(v) => save({ off: v ? p.off.filter((x) => x !== k) : [...p.off, k] })}
+          />
+        </Row>
+      ))}
+      <Row title="Break mode" body={`Pause every streak for up to ${MAX_BREAK_DAYS} days.`}>
+        <Pressable
+          onPress={() =>
+            void (data.breakMode ? api.endBreak() : api.startBreak(7))
+              .then((d) => setData(() => d))
+              .catch((e) => Alert.alert((e as Error).message))
+          }
+          style={[styles.btn, { backgroundColor: c.accent }]}
+        >
+          <Text variant="label" style={{ color: c.onAccent }}>
+            {data.breakMode ? 'End break' : 'Take 7 days'}
+          </Text>
+        </Pressable>
+      </Row>
+    </View>
+  );
+}
+
+function Celebration({ item, onDone }: { item: StreakCelebration; onDone: () => Promise<void> }) {
+  const api = useStreaksApi();
+  const [open, setOpen] = useState(true);
+  const pop = useRef(new Animated.Value(0.3)).current;
+  useEffect(() => {
+    Animated.spring(pop, { toValue: 1, friction: 4, useNativeDriver: true }).start();
+  }, [pop]);
+  const close = () => {
+    setOpen(false);
+    void api.seen([item.id]).finally(() => void onDone());
+  };
+  return (
+    <Modal transparent visible={open} animationType="fade" onRequestClose={close}>
+      <View style={styles.backdrop}>
+        <LinearGradient colors={[item.color, '#7c3aed']} style={styles.celebrate}>
+          <Animated.View style={{ transform: [{ scale: pop }] }}>
+            {item.kind === 'milestone' || item.kind === 'friend' ? (
+              <Flame days={item.value} size={110} />
+            ) : (
+              <Text style={{ fontSize: 72, lineHeight: 84 }}>{item.emoji}</Text>
+            )}
+          </Animated.View>
+          <Text variant="overline" style={{ color: '#fff', marginTop: 8 }}>
+            {item.kind === 'level'
+              ? 'Level up'
+              : item.kind === 'badge'
+                ? 'Badge unlocked'
+                : 'Milestone'}
+          </Text>
+          <Text variant="display" style={{ color: '#fff', textAlign: 'center' }}>
+            {item.title}
+          </Text>
+          <Text style={{ color: '#fff', textAlign: 'center' }}>{item.body}</Text>
+          <Pressable
+            onPress={close}
+            style={[styles.btn, { backgroundColor: '#fff', marginTop: 12, alignSelf: 'center' }]}
+          >
+            <Text variant="label" style={{ color: '#7c3aed' }}>
+              Keep it going 🔥
+            </Text>
+          </Pressable>
+        </LinearGradient>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: { borderRadius: 24, padding: space.lg, gap: space.sm },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  tab: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  bar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.25)', overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 3 },
+  mission: {
+    width: 170,
+    borderRadius: 18,
+    padding: 12,
+    gap: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  card: { borderRadius: radius.lg, padding: 14, borderWidth: StyleSheet.hairlineWidth },
+  icon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  restore: {
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(249,115,22,.12)',
+    gap: 2,
+  },
+  btn: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginTop: 6,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  chip: {
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  badge: {
+    width: 98,
+    alignItems: 'center',
+    gap: 4,
+    padding: 8,
+    borderRadius: 16,
+    borderWidth: 1.5,
+  },
+  setRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  celebrate: {
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: 28,
+    padding: 24,
+    alignItems: 'center',
+    gap: 6,
+  },
+});

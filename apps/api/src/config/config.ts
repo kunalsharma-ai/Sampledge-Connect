@@ -26,8 +26,15 @@ const EnvSchema = z.object({
     .transform((v) => v === 'true'),
   /** HMAC key for signed download URLs (32+ chars). Required in production. */
   FILES_URL_SECRET: z.string().min(32).optional(),
-  /** Where attachment bytes live. `gridfs` (MongoDB) is built; `nextcloud` is planned. */
-  FILE_STORAGE: z.enum(['gridfs']).default('gridfs'),
+  /**
+   * Where new file bytes live (docs/storage-quotas.md). `disk`: a folder store under FILES_DIR,
+   * one folder per workspace and person (default; files never go into MongoDB). `gridfs`: the
+   * old MongoDB store, only for setups without a writable volume. Files already in GridFS are
+   * moved to the folder store in the background.
+   */
+  FILE_STORAGE: z.enum(['disk', 'gridfs']).default('disk'),
+  /** Root of the folder store. Default /data/files in production (a Docker volume), else ./data/files. */
+  FILES_DIR: z.string().min(1).optional(),
   /**
    * Public base URL of this API, used to build absolute signed URLs. The API answers under
    * `/api` on the web app's address, so this defaults to PUBLIC_WEB_URL + `/api`; a value

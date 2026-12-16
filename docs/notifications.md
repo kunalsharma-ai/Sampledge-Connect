@@ -21,6 +21,49 @@ when the app or browser tab is closed. This covers both accounts (work and perso
    Firebase Cloud Messaging. Network errors, 429 and 5xx are retried 3 times; dead tokens
    (410/404, FCM `UNREGISTERED`) are removed.
 
+## Every kind reaches you outside the app
+
+| Kind                                                                                                 | Category                           | How                                                                   |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------------------- |
+| Direct, group and channel messages (mentions/replies)                                                | messages, groups, mentions         | `onMessageCreated`                                                    |
+| Incoming calls, missed calls                                                                         | calls, missed_calls                | `pushCallRinging`, `notifyMissed`                                     |
+| Added to a group                                                                                     | groups                             | `notifyGroupAdded`                                                    |
+| Reactions to your chat message                                                                       | reactions                          | `onMessageReaction` (one per message, tag `reaction-<id>`)            |
+| Connections, follows, invites                                                                        | connections                        | `notifyNetwork`                                                       |
+| Post and status likes, comments, reposts, new posts                                                  | reactions, comments, shares, posts | `notifyNetwork`, `notifyStatus`                                       |
+| Tasks, approvals, comments on them, module alerts, support, SampForce                                | work                               | `notifyWork`, `notifyAbout`, `pushToUsers`                            |
+| Meeting invites, changes, reminders, accept/decline (to the organizer), a guest waiting in the lobby | meetings                           | `MeetingsService.push`, `pushResponse`, `GuestsService.tellOrganizer` |
+| Games: game on, your move (at most once a minute per game), result                                   | games                              | `GamesService.afterAction`                                            |
+| Birthdays, wishes, achievements                                                                      | celebrations                       | celebrations service                                                  |
+| "Remind me"                                                                                          | reminders                          | `notifyReminder`                                                      |
+| Colleague online now (off by default)                                                                | online                             | team status                                                           |
+
+Everything except posts and "online now" is sent **high priority** (Expo `priority: high`, FCM
+`HIGH` / APNs 10, Web Push `Urgency: high`), so a phone in battery saving or a sleeping laptop
+gets it at once.
+
+Phones: a phone whose app reports `presence:activity` = `background` no longer counts as "open",
+so pushes go to it even before its socket closes. The app asks for notification permission once
+after sign-in (before, only from Settings), which Android 13+ and iOS need.
+
+## Health check and tests (Settings → Notifications)
+
+- `GET /v1/me/notification-health`: whether the server can send to browsers / phones, every
+  subscribed device with **last delivered** and **last error** (recorded on each push from the
+  provider's answer; the next success clears the error), do not disturb, kinds switched off,
+  sounds off.
+- `POST /v1/me/notification-prefs/test` `{ category | 'all', allDevices, delaySeconds (0-120) }`.
+  A delay is kept by the server, so you can close SampConnect or lock the phone and still get
+  it. `all` sends one of each kind 1.5 s apart. Tests always show the system notification.
+- Web: "Notifications outside SampConnect" card with the health check (secure address,
+  background helper, permission, each signed-in account subscribed, server, last delivery,
+  do not disturb, kinds off, sounds), Send now / Send in 10 s, your other devices, and a step by
+  step guide for the computer's OS (Windows, Mac, Android, iPhone, Linux). The bell shows an
+  amber dot and a "Turn on" row while notifications outside the app are off.
+- Phone: the same rows, test chips (or every kind), Send now / Send in 10 s, Android battery and
+  iOS Focus steps with a button to the app's system settings.
+- No banner pops up in the app for the chat you are looking at (your move, a reaction).
+
 ## Browsers
 
 - Web push is **on by default**. The VAPID key pair is generated once and stored in the
@@ -35,6 +78,26 @@ when the app or browser tab is closed. This covers both accounts (work and perso
     Calls always show a system notification with Answer / Decline and stay until handled.
     Clicking opens the right chat, call, post, status, meeting or person, switching accounts if
     needed.
+- **Where a click lands, for every kind.** `webUrl()` (api `push/push-provider.ts`) puts what
+  the notification is about in the link: `k` (kind), `m` (message/item), `n` (notification),
+  `t` (opened by type: `game`, `social`, `celebration`, `presence.online`, `support`), `room`
+  (games hub room) and `uid` (the person who came online). The workspace reads it with
+  `targetFromQuery()` (`lib/notification-links.ts`) and opens it like a tap in the bell:
+  follows and requests open People, birthdays the wish, streaks Streaks (a friend streak its
+  chat), games hub pushes their room, publishing its job, help answers Help. Before this,
+  those clicks only opened the app's start screen. Each chat, item or game room has its own
+  notification `tag`, so one game no longer replaces another's notification.
+- **Both accounts, kept current.** The subscription is shared with every account signed in on
+  the browser again whenever one signs in or links (not only on page load).
+- **When the browser renews its subscription while SampConnect is closed.** Browsers may renew
+  or expire a push subscription (Firefox does; `pushsubscriptionchange`). Registering returns a
+  signed renew ticket per account (`renewTicket`, HMAC from `FILES_URL_SECRET`), which the page
+  hands to the service worker (stored in the `sc-push` cache, kept across versions). On
+  `pushsubscriptionchange` the service worker subscribes again with the same key and calls
+  `POST /v1/push/renew` (no sign-in) with the tickets, the old endpoint and the new
+  subscription. The API only replaces a stored browser subscription whose old endpoint
+  matches, so a ticket alone can't redirect anyone's notifications. Open tabs also
+  re-register as before.
 
 ### Firebase Cloud Messaging (optional)
 
@@ -77,7 +140,7 @@ notifications from the other one still reach them:
 every device through the `notification-prefs:changed` socket event and are queued offline.
 
 - Sounds on/off, volume, in-app banners, message previews, vibrate.
-- 14 categories, each with push on/off, in-app on/off and a tone (12 SampConnect tones made by
+- 20 categories (see Notification studio below), each with push on/off, in-app on/off and a tone (12 SampConnect tones made by
   `scripts/make-ringtones.mjs --only=tones`). Calls use the ringtones in Call sounds.
 - Priority people (up to 50) ring through Do not disturb; calls can too.
 - Per-chat levels (all / mentions / off) stay on each chat.
@@ -88,3 +151,52 @@ every device through the `notification-prefs:changed` socket event and are queue
 Same settings screen under Settings → Notifications. Android creates one channel per tone
 (Android fixes a channel's sound when it is created, so changing a tone switches channel).
 iOS plays the tone file named in the push. Not yet verified on a real device build.
+
+## Notification studio (Settings → Notifications and sounds)
+
+One studio on web and phone (phone: Settings → Notification studio, also linked from
+Notifications). Everything is stored in `users.notificationPrefs` and synced live like the
+rest of the settings. Shared rules live in `packages/contracts/src/notification-style.ts`
+and `planInAppNotification()` in `notification-prefs.ts`, so web and phone decide the same way.
+
+### Where each setting works
+
+| Badge                   | Meaning                                          | Settings                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In the app              | Pop-ups SampConnect draws while it is open       | Position (top/middle/bottom, plus left/center/right on computers), size (small/medium/large/custom 70-160 %), style (classic/modern/minimal/floating/compact/expanded), background, transparency, colour, corners, enter/exit animation and speed, how long it stays, auto-dismiss, pause on hover, stacking (stack/replace/pile, max visible), grouping, avatar/time bar/actions, uploaded tones |
+| Outside the app         | What the server sends when the app is closed     | Push on/off per kind, preview mode for pushes, hidden people, mute, quiet schedules, frequency, repeat reminders, priority, tone on phones                                                                                                                                                                                                                                                        |
+| Needs device permission | Decided by the phone or browser, not SampConnect | Allowing notifications at all, system banner position and duration, lock-screen previews, Focus / Do not disturb, closed-app vibration. Change in the device Settings → Notifications → SampConnect (or the browser's site settings).                                                                                                                                                             |
+
+### Features
+
+- 7 quick looks (SampConnect, Frosted glass, Slim strip, Big and bold, Calm, Midnight, Bottom toast)
+  plus every option fine-tuned; live preview and "Real test pop-up".
+- Text and privacy: preview modes whole message / name and short line / only who sent it /
+  only the kind / hide everything, separately for pushes; media, group and sensitive previews
+  (sensitive = one-time codes, passwords, card numbers: hidden by default); hide notifications
+  from up to 200 people (they are still delivered to the inbox, just without pop-up or push).
+- Timing: appear delay, display time 2-60 s, frequency (instant, at most one per 1/5/15/60 min
+  per chat or kind, Redis key `nfreq:*`), repeat reminders for unread direct messages, mentions
+  and replies (every N minutes, up to N times; stops when read). Repeat timers live in the API
+  process, so an API restart drops pending reminders.
+- Priority per kind: high (always sounds, urgent push), normal, deliver quietly (no tone, no
+  pop-up interruption, low-urgency push).
+- Sounds: tone per kind, sound profiles (Standard, Gentle, Lively, Office, Silent + up to 10 of
+  your own), vibration on/off and pattern, up to 8 uploaded tones (wav/mp3/ogg/m4a/webm, max
+  400 KB): `POST /v1/me/notification-tones?name=&fallback=` (raw body),
+  `DELETE /v1/me/notification-tones/:id`, served from `GET /v1/notification-tones/:tenantId/:key`
+  (unguessable key, collection `notification_tones`, migration 103). Uploaded tones play in the
+  app; pushes on a closed phone use the chosen built-in fallback tone (phones only play tones
+  bundled in the app build).
+- Mute: 15 min, 1 h, 8 h, until tomorrow 8:00, 1 week or until turned on, optionally calls too;
+  priority people still reach you. Quiet schedules (up to 6, per day of week and time zone)
+  with Sleep / Focus time / Weekend templates.
+- Mute from the header: a bell-off button in the web top bar (next to the bell) and in the
+  phone Home, Messages and Notifications headers opens the same mute choices (`MUTE_OPTIONS`,
+  `muteUntilFor()` and `activeMute()` in contracts), plus a date and time on the web, Mute
+  calls too and a link to the studio. While muted the icon turns amber and shows until when;
+  Unmute now ends it. It writes `mutedUntil`, so every device follows live.
+- New categories: New followers, Stories and status, Streak reminders, Achievements and
+  rewards, Events and communities, Platform announcements (all on outside the app by default; only "X is online now" stays off). Old settings
+  are copied into the split kinds the first time they are read. Kinds starting `streak_`,
+  `reward_`, `level_`, `badge_`, `community_`, `event_`, `announcement`, `story_` route automatically.

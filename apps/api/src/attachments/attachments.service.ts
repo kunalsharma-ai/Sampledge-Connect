@@ -17,6 +17,7 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { FILE_STORAGE, type FileStorage } from './file-storage.js';
+import { StorageQuotaService } from '../storage/storage-quota.service.js';
 
 export function toAttachment(a: AttachmentDoc): Attachment {
   return {
@@ -44,6 +45,20 @@ export function stableExpiry(nowMs: number): number {
   return Math.ceil(min / STABLE_LINK_STEP_SECONDS) * STABLE_LINK_STEP_SECONDS;
 }
 
+/** `{ attachmentIds: string[] }`, 1 to 200 distinct ids. */
+function attachmentIdList(body: unknown): string[] {
+  const raw = (body as { attachmentIds?: unknown } | null)?.attachmentIds;
+  if (!Array.isArray(raw) || !raw.length || raw.length > 200)
+    throw new AppError('VALIDATION_FAILED', 'Send 1 to 200 attachmentIds');
+  const ids = [
+    ...new Set(
+      raw.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x)),
+    ),
+  ];
+  if (!ids.length) throw new AppError('VALIDATION_FAILED', 'Send 1 to 200 attachmentIds');
+  return ids;
+}
+
 /** Types a browser may render inline; everything else downloads as a file. */
 const INLINE_TYPES =
   /^(image\/(png|jpeg|gif|webp|avif)|application\/pdf|text\/plain|audio\/(webm|ogg|mpeg|mp4|aac|x-m4a|m4a|wav)|video\/(webm|mp4|quicktime))$/;
@@ -61,6 +76,7 @@ export class AttachmentsService {
     private readonly rateLimit: RateLimitService,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly quota: StorageQuotaService,
   ) {
     // Dev/test: a per-process key (signed URLs simply expire on restart).
     this.secret = cfg.FILES_URL_SECRET ? Buffer.from(cfg.FILES_URL_SECRET) : randomBytes(32);
@@ -78,6 +94,8 @@ export class AttachmentsService {
       );
     }
     await this.rateLimit.consume('upload', `${ctx.tenantId}:${ctx.userId}`);
+    // Storage quotas (docs/storage-quotas.md): refused before a byte is sent.
+    await this.quota.assertCanStore(ctx.tenantId, ctx.userId, req.sizeBytes);
     const doc = await this.db.for(ctx.tenantId).attachments.insertOne({
       conversationId: req.conversationId,
       uploaderId: ctx.userId,
@@ -141,7 +159,7 @@ export class AttachmentsService {
         cb(null, chunk);
       },
     });
-    const key = `${ctx.tenantId}/${a._id}`;
+    const key = this.keyFor(ctx.tenantId, a);
     try {
       await this.storage.put(key, body.pipe(meter), {
         tenantId: ctx.tenantId,
@@ -181,12 +199,18 @@ export class AttachmentsService {
     const updated = await this.db
       .for(ctx.tenantId)
       .attachments.findOneAndUpdate(
-        { _id: a._id },
+        { _id: a._id, status: 'pending' },
         { $set: { status: 'ready', completedAt: new Date(), ...fields } },
         { returnDocument: 'after' },
       );
+    if (!updated) {
+      // Another request completed it first.
+      const now = await this.db.for(ctx.tenantId).attachments.findOne({ _id: a._id });
+      return toAttachment(now!);
+    }
     saved();
-    return toAttachment(updated!);
+    await this.quota.added(ctx.tenantId, a.uploaderId, a.sizeBytes);
+    return toAttachment(updated);
   }
 
   async get(ctx: TenantContext, attachmentId: string): Promise<AttachmentDoc> {
@@ -230,7 +254,7 @@ export class AttachmentsService {
     const t = this.db.for(tenantId);
     const now = new Date();
     const _id = newId();
-    const key = `${tenantId}/${_id}`;
+    const key = this.keyFor(tenantId, { ...meta, _id });
     const hash = createHash('sha256');
     let bytes = 0;
     const meter = new Transform({
@@ -263,7 +287,27 @@ export class AttachmentsService {
       ...fields,
     });
     saved();
+    await this.quota.added(tenantId, meta.uploaderId, bytes);
     return doc;
+  }
+
+  /** Where a new file goes: the person's folder in the folder store (docs/storage-quotas.md). */
+  private keyFor(
+    tenantId: string,
+    a: Pick<AttachmentDoc, '_id' | 'uploaderId' | 'mimeType' | 'conversationId'> & {
+      recording?: AttachmentDoc['recording'];
+    },
+  ): string {
+    return (
+      this.storage.keyFor?.({
+        tenantId,
+        userId: a.uploaderId,
+        attachmentId: a._id,
+        mimeType: a.mimeType,
+        recording: a.recording ?? null,
+        conversationId: a.conversationId,
+      }) ?? `${tenantId}/${a._id}`
+    );
   }
 
   /**
@@ -313,10 +357,20 @@ export class AttachmentsService {
     };
   }
 
-  /** Opens stored bytes by attachment (for exports). */
-  openStored(a: AttachmentDoc): Readable {
+  /** Opens stored bytes by attachment (for exports), optionally an inclusive byte range. */
+  openStored(a: AttachmentDoc, range?: { start: number; end: number }): Readable {
     if (!a.storageKey) throw notFound('Attachment');
-    return this.storage.get(a.storageKey);
+    return this.storage.get(a.storageKey, range);
+  }
+
+  /**
+   * A signed link with its own lifetime, for a file whose access the caller checked (social
+   * publishing: Instagram and Threads download media from it while they process the post).
+   */
+  signedUrlFor(tenantId: string, attachmentId: string, ttlSeconds: number): string {
+    const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+    const path = `/v1/files/${tenantId}/${attachmentId}?exp=${exp}&sig=${this.sign(tenantId, attachmentId, exp)}`;
+    return (this.cfg.PUBLIC_API_URL ?? '') + path;
   }
 
   /** Removes the bytes and tombstones the row. Returns false if it was already deleted. */
@@ -330,6 +384,8 @@ export class AttachmentsService {
         { returnDocument: 'after' },
       );
     if (!res) return false;
+    if (a.status === 'ready' && !a.copyOf)
+      await this.quota.removed(tenantId, a.uploaderId, a.sizeBytes);
     // Forwarded copies share bytes: delete them only when no live row still points at them.
     if (a.storageKey) {
       const shared = await this.db
@@ -344,12 +400,94 @@ export class AttachmentsService {
     const a = await this.get(ctx, attachmentId);
     if (a.status !== 'ready') throw new AppError('CONFLICT', 'Attachment is not ready');
     if (a.deletedAt) throw new AppError('NOT_FOUND', 'This file was deleted');
-    const exp = Math.floor(Date.now() / 1000) + DOWNLOAD_URL_TTL_SECONDS;
+    // The same link for 5 minutes at a time, so the browser and phone caches keep the bytes
+    // across chat switches and refreshes instead of downloading them again.
+    const exp = stableExpiry(Date.now());
     const path = `/v1/files/${ctx.tenantId}/${a._id}?exp=${exp}&sig=${this.sign(ctx.tenantId, a._id, exp)}`;
     return {
       url: (this.cfg.PUBLIC_API_URL ?? '') + path,
       expiresAt: new Date(exp * 1000).toISOString(),
     };
+  }
+
+  /**
+   * Signed links for many chat files in one request (a chat full of photos used to ask once
+   * per file). Files the caller can't read, or that aren't ready, are left out.
+   */
+  async signedUrls(
+    ctx: TenantContext,
+    body: unknown,
+  ): Promise<{ items: (AttachmentUrl & { attachmentId: string })[] }> {
+    const ids = attachmentIdList(body);
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .attachments.find({ _id: { $in: ids } })
+      .toArray();
+    const allowed = new Set<string>();
+    for (const conversationId of new Set(rows.map((r) => r.conversationId))) {
+      try {
+        await this.conversations.authorize(ctx, conversationId, 'conversation.read');
+        allowed.add(conversationId);
+      } catch {
+        /* not a member: leave its files out */
+      }
+    }
+    const exp = stableExpiry(Date.now());
+    const items = rows
+      .filter((a) => allowed.has(a.conversationId) && a.status === 'ready' && !a.deletedAt)
+      .map((a) => ({
+        attachmentId: a._id,
+        url:
+          (this.cfg.PUBLIC_API_URL ?? '') +
+          `/v1/files/${ctx.tenantId}/${a._id}?exp=${exp}&sig=${this.sign(ctx.tenantId, a._id, exp)}`,
+        expiresAt: new Date(exp * 1000).toISOString(),
+      }));
+    return { items };
+  }
+
+  /**
+   * One signed link that downloads several files as a single ZIP ("Download all").
+   * Access is checked now; the link is the capability, like a file link.
+   */
+  async bundleUrl(ctx: TenantContext, body: unknown): Promise<AttachmentUrl & { count: number }> {
+    const ids = attachmentIdList(body);
+    const { items } = await this.signedUrls(ctx, { attachmentIds: ids });
+    if (!items.length) throw new AppError('NOT_FOUND', 'None of these files can be downloaded');
+    const list = items.map((i) => i.attachmentId).join(',');
+    const exp = Math.floor(Date.now() / 1000) + DOWNLOAD_URL_TTL_SECONDS;
+    const sig = this.signPayload(`bundle.${ctx.tenantId}.${list}.${exp}`);
+    return {
+      url:
+        (this.cfg.PUBLIC_API_URL ?? '') +
+        `/v1/file-bundles/${ctx.tenantId}?ids=${list}&exp=${exp}&sig=${sig}`,
+      expiresAt: new Date(exp * 1000).toISOString(),
+      count: items.length,
+    };
+  }
+
+  /** Verifies a bundle link and returns the files to put in the ZIP, in order. */
+  async openBundle(tenantId: string, ids: string, exp: string, sig: string) {
+    const e = Number(exp);
+    if (!Number.isInteger(e) || e < Date.now() / 1000)
+      throw new AppError('FORBIDDEN', 'Link expired');
+    if (!this.verifyPayload(`bundle.${tenantId}.${ids}.${e}`, String(sig)))
+      throw new AppError('FORBIDDEN', 'Invalid link');
+    const list = String(ids).split(',');
+    const rows = await this.db
+      .for(tenantId)
+      .attachments.find({ _id: { $in: list } })
+      .toArray();
+    const byId = new Map(rows.map((r) => [r._id, r]));
+    return list
+      .map((id) => byId.get(id))
+      .filter(
+        (a): a is AttachmentDoc => !!a && a.status === 'ready' && !!a.storageKey && !a.deletedAt,
+      )
+      .map((a) => ({
+        fileName: a.fileName,
+        size: a.sizeBytes,
+        open: () => this.storage.get(a.storageKey!),
+      }));
   }
 
   /**
@@ -431,6 +569,7 @@ export class AttachmentsService {
     },
   ): Promise<UploadTicket> {
     await this.rateLimit.consume('upload', `${ctx.tenantId}:${ctx.userId}`);
+    await this.quota.assertCanStore(ctx.tenantId, ctx.userId, req.sizeBytes);
     const doc = await this.db.for(ctx.tenantId).attachments.insertOne({
       conversationId: scope,
       uploaderId: ctx.userId,

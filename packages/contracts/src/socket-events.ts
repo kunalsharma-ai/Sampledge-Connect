@@ -9,6 +9,7 @@ import type { LanguageCode } from './language.js';
 import type { ScheduledMessage } from './scheduled-messages.js';
 import type { Call, CallRingingEvent } from './calls.js';
 import type { CallLogChangedEvent } from './call-log.js';
+import type { CallRecordChangedEvent } from './call-records.js';
 import type { ContactsChangedEvent } from './contacts.js';
 import type { Ack } from './errors.js';
 import type { Meeting, MeetingReminderEvent } from './meetings.js';
@@ -22,6 +23,7 @@ import type {
 import type { Notification } from './notifications.js';
 import type { AckReceiptRequest, Receipt } from './receipts.js';
 import type { Approval, Task } from './work.js';
+import type { RoomView, Stroke } from './games-hub.js';
 import type { ModerationChangedEvent, NetworkChangedEvent } from './network.js';
 import type { AiProposal, AiSuggestionEvent, TranscriptChangedEvent } from './ai.js';
 import type { MinutesChangedEvent } from './minutes.js';
@@ -103,8 +105,33 @@ export interface ServerToClientEvents {
   'task:upsert': (task: Task) => void;
   /** An approval you requested or must decide was created or decided. */
   'approval:upsert': (approval: Approval) => void;
+  /** A board you're on was created, changed, archived, or you were added (docs/work.md). */
+  'board:upsert': (board: import('./work.js').Board) => void;
+  /** You were removed from a board, or it was deleted. */
+  'board:removed': (e: { boardId: string }) => void;
+  /** A comment on a task or approval you can see was added, edited or deleted. */
+  'work:comment': (comment: import('./work.js').WorkComment) => void;
   /** SampConnect Network: requests, follows, statuses or communities changed; refetch that scope. */
   'network:changed': (e: NetworkChangedEvent) => void;
+  /** A game room you're in or invited to changed (your own view: hidden hands stay hidden). */
+  'game-room:updated': (room: RoomView) => void;
+  /** Sketch and guess: new strokes (or a cleared canvas) from the drawer. */
+  'game-room:draw': (e: {
+    roomId: string;
+    round: number;
+    strokes: Stroke[];
+    clear?: boolean;
+  }) => void;
+  /** A notification about this thing was dealt with (game invite answered, game over). */
+  'notification:done': (e: { messageId: string; doneLabel: string }) => void;
+  /** Your scores, saved games, prefs or the workspace's game settings changed: refetch the hub. */
+  'games:changed': (e: { scope: 'me' | 'settings' }) => void;
+  /** Streaks, XP or badges changed (docs/streaks.md): refetch. `friends` = a friend streak. */
+  'streaks:changed': (e: { scope: 'me' | 'friends' }) => void;
+  /** Your avatar, saved looks, history or avatar privacy changed (docs/avatar-studio.md). */
+  'avatar:changed': (e: { scope: 'me' }) => void;
+  /** Social publishing: your connected accounts or a publishing job changed; refetch. */
+  'social:changed': (e: import('./social-publishing.js').SocialChangedEvent) => void;
   /** Platform operators: SampConnect Network reports or suspensions changed; refetch. */
   'moderation:changed': (e: ModerationChangedEvent) => void;
   /**
@@ -119,6 +146,8 @@ export interface ServerToClientEvents {
    * Plans, the feature catalogue, add-ons or overrides changed, or your usage crossed a warning
    * (docs/entitlements.md). Refetch GET /v1/me/entitlements (also on reconnect).
    */
+  /** Business (docs/business.md): refetch what you show of that area. */
+  'business:changed': (e: import('./business.js').BusinessChangedEvent) => void;
   'entitlements:changed': (e: { reason: 'plan' | 'catalogue' | 'override' | 'usage' }) => void;
   /**
    * A module record in this conversation was linked or updated, or someone ran a record action.
@@ -165,6 +194,8 @@ export interface ServerToClientEvents {
    * insights changed. Sent to all of your devices.
    */
   'scan-profile:changed': (e: { area: 'card' | 'scanned' | 'insights' }) => void;
+  /** Your storage use or share changed (an upload, a delete on another device, a new share). */
+  'storage:changed': (e: { usedBytes: number; limitBytes: number | null }) => void;
   /**
    * A booking page you host (or hosted until now) was created, changed or deleted, by you on
    * another device or by a co-host. `page` is null when it was deleted; a page whose hostIds no
@@ -197,6 +228,8 @@ export interface ServerToClientEvents {
     conversationId: string;
     deleted: boolean;
   }) => void;
+  /** Call Recordings & Transcripts: a record, its recording, transcript or a note changed. */
+  'callrecord:changed': (e: CallRecordChangedEvent) => void;
   /** A project was created or changed; refetch it (the list endpoint applies visibility). */
   'project:changed': (e: { projectId: string }) => void;
   /** One of your AI drafts was created, sent or dismissed (your devices only). */
@@ -237,6 +270,13 @@ export const TENANT_AREAS = [
   'greetings',
   /** Birthday and achievement rules (Administration → Celebrations). */
   'celebrations',
+  /**
+   * Who administers the workspace changed: super admins, their powers, console limits, member
+   * groups or who may use an integration. Refetch /v1/workspace/access and open admin screens.
+   */
+  'access',
+  /** Storage capacity, shares or retention changed (docs/storage-quotas.md). */
+  'storage',
 ] as const;
 export type TenantArea = (typeof TENANT_AREAS)[number];
 

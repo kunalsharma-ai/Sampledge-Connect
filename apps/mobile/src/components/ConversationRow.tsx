@@ -8,7 +8,8 @@ import type { LocalConversation } from '../db/store';
 import { conversationTitle } from '../state/hooks';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
-import { Avatar, PersonAvatar } from './Avatar';
+import { PersonAvatar } from './Avatar';
+import { GroupIconView } from './GroupIcon';
 import { PersonalSpaceAvatar, Pill } from './ChatSpaces';
 import { useProfilePreview } from './ProfilePreviewSheet';
 import { alpha } from '../theme/themes';
@@ -36,8 +37,17 @@ export function ConversationRow({
   selected = false,
   onToggleSelect,
   onSwipe,
+  origin,
+  onOpen,
+  flame,
 }: {
   c: LocalConversation;
+  /** Friend streak with this person (1:1 chats): 🔥 days, ⏳ when today still needs a message. */
+  flame?: { days: number; atRisk: boolean };
+  /** Internal (your organization), External (outside it), or a group: shown as a small label. */
+  origin?: 'internal' | 'external' | 'group' | null;
+  /** Opens the chat somewhere else (a chat of your other account). */
+  onOpen?: () => void;
   nameOf: (id: string) => string;
   selfId: string;
   /** Opens the chat's menu (archive, favourite, select). */
@@ -61,7 +71,9 @@ export function ConversationRow({
       onPress={() =>
         selecting
           ? onToggleSelect?.()
-          : router.push({ pathname: '/conversation/[id]', params: { id: c.conversationId } })
+          : onOpen
+            ? onOpen()
+            : router.push({ pathname: '/conversation/[id]', params: { id: c.conversationId } })
       }
       onLongPress={onLongPress}
       delayLongPress={350}
@@ -103,7 +115,7 @@ export function ConversationRow({
           <PersonAvatar userId={c.memberIds.find((m) => m !== selfId) ?? selfId} name={title} />
         </Pressable>
       ) : (
-        <Avatar name={title} channel={isChannel} />
+        <GroupIconView icon={c.group?.icon} name={title} kind={c.kind} />
       )}
       <View style={styles.body}>
         <View style={styles.line}>
@@ -115,6 +127,29 @@ export function ConversationRow({
             >
               {title}
             </Text>
+            {flame && flame.days > 0 ? (
+              <Text
+                variant="meta"
+                testID="chat-flame"
+                accessibilityLabel={
+                  flame.atRisk
+                    ? `${flame.days} day streak, message today to keep it`
+                    : `${flame.days} day streak`
+                }
+                style={{ fontWeight: '700' }}
+              >
+                {flame.atRisk ? '⏳' : '🔥'}
+                {flame.days}
+              </Text>
+            ) : null}
+            {c.myPinned ? (
+              <Ionicons
+                name="pin"
+                size={12}
+                color={theme.colors.accent}
+                accessibilityLabel="Pinned"
+              />
+            ) : null}
             {c.myFavourite ? <Ionicons name="star" size={12} color={theme.colors.warning} /> : null}
             {c.kind === 'channel_private' ? (
               <Ionicons name="lock-closed" size={12} color={theme.colors.textSubtle} />
@@ -134,6 +169,7 @@ export function ConversationRow({
         </View>
         <View style={styles.line}>
           {personal ? <Pill text={PERSONAL_SPACE_LABEL} icon="lock-closed" /> : null}
+          {origin ? <OriginPill origin={origin} /> : null}
           <Text variant="label" tone="muted" numberOfLines={1} style={{ flex: 1 }}>
             {c.pending ? `${c.pending} queued · ` : ''}
             {c.lastPreview || c.topic || (personal ? PERSONAL_SPACE_SUBTITLE : 'No messages yet')}
@@ -197,7 +233,29 @@ export function ConversationRow({
   );
 }
 
+/** Internal / External / Group label on a chat row (one inbox for both accounts). */
+export function OriginPill({ origin }: { origin: 'internal' | 'external' | 'group' }) {
+  const { theme } = useTheme();
+  const color =
+    origin === 'external'
+      ? theme.colors.warning
+      : origin === 'internal'
+        ? theme.colors.accent
+        : theme.colors.textSubtle;
+  return (
+    <View
+      style={[styles.origin, { backgroundColor: alpha(color, 0.14) }]}
+      testID={`origin-${origin}`}
+    >
+      <Text variant="meta" style={{ color, fontSize: 10, fontWeight: '700' }}>
+        {origin === 'external' ? 'External' : origin === 'internal' ? 'Internal' : 'Group'}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  origin: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

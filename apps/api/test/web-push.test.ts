@@ -12,7 +12,7 @@ import {
   type WebPushConfig,
   type WebPushPayload,
 } from '@sampledge/contracts';
-import { PushProviders } from '../src/push/push-provider.js';
+import { PushProviders, webUrl } from '../src/push/push-provider.js';
 import type { Db } from 'mongodb';
 import { MONGO_DB } from '../src/database/database.module.js';
 import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
@@ -174,5 +174,87 @@ describe('browser notifications (Web Push)', () => {
     await settle();
     failWith = null;
     expect((await webConfig(ravi)).body.subscribed).toBe(false);
+  });
+
+  it('the service worker can swap in a renewed subscription while SampConnect is closed', async () => {
+    const first = browserSubscription();
+    const st = await subscribe(ravi, first);
+    const ticket = st.body.renewTicket!;
+    expect(ticket).toMatch(/^[^.]+\.[^.]+\.[^.]+$/);
+    const renewed = browserSubscription();
+    const renew = (body: unknown) =>
+      api<{ renewed: number }>(h, 'POST', '/v1/push/renew', { body });
+    // A forged ticket or a different old endpoint changes nothing.
+    const forged = ticket.replace(/\.[^.]+$/, '.AAAA');
+    expect(
+      (await renew({ tickets: [forged], oldEndpoint: first.endpoint, subscription: renewed })).body,
+    ).toEqual({ renewed: 0 });
+    expect(
+      (
+        await renew({
+          tickets: [ticket],
+          oldEndpoint: 'https://push.example.test/send/other',
+          subscription: renewed,
+        })
+      ).body,
+    ).toEqual({ renewed: 0 });
+    const ok = await renew({
+      tickets: [ticket],
+      oldEndpoint: first.endpoint,
+      subscription: renewed,
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ renewed: 1 });
+    sent = [];
+    await send(owner, 'Still reaching you?');
+    await settle();
+    expect(sent.map((x) => x.sub.endpoint)).toEqual([renewed.endpoint]);
+  });
+});
+
+describe('where a click on a browser notification lands (webUrl)', () => {
+  it('carries what every kind needs to open the right place', () => {
+    const q = (d: Record<string, unknown>) => new URLSearchParams(webUrl(d).split('?')[1]);
+    const game = q({ type: 'game', kind: 'game_turn', roomId: 'r1', space: 'network' });
+    expect([game.get('t'), game.get('k'), game.get('room'), game.get('space')]).toEqual([
+      'game',
+      'game_turn',
+      'r1',
+      'network',
+    ]);
+    const social = q({ type: 'social', kind: 'social_failed', postId: 'p1' });
+    expect([social.get('t'), social.get('post')]).toEqual(['social', 'p1']);
+    const bday = q({ type: 'celebration', kind: 'birthday_today', notificationId: 'n1' });
+    expect([bday.get('t'), bday.get('k'), bday.get('n')]).toEqual([
+      'celebration',
+      'birthday_today',
+      'n1',
+    ]);
+    const streak = q({
+      type: 'celebration',
+      kind: 'streak_at_risk',
+      notificationId: 'n2',
+      messageId: 'fs:c1',
+    });
+    expect([streak.get('k'), streak.get('m')]).toEqual(['streak_at_risk', 'fs:c1']);
+    const follow = q({
+      type: 'network',
+      kind: 'follow',
+      notificationId: 'n3',
+      actorId: 'u1',
+      messageId: 'f1',
+    });
+    expect([follow.get('k'), follow.get('n'), follow.get('person')]).toEqual([
+      'follow',
+      'n3',
+      'u1',
+    ]);
+    const online = q({ type: 'presence.online', userId: 'u2' });
+    expect([online.get('t'), online.get('uid')]).toEqual(['presence.online', 'u2']);
+    expect(q({ type: 'support', queryId: 'q1' }).get('t')).toBe('support');
+    // Chats keep their short link.
+    expect(webUrl({ type: 'message', kind: 'dm', conversationId: 'c1', messageId: 'm1' })).toBe(
+      '/app?c=c1&m=m1',
+    );
   });
 });

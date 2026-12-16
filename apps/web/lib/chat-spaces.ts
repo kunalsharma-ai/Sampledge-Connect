@@ -68,6 +68,55 @@ export function useFavourite() {
   );
 }
 
+type EngineLike = Pick<ReturnType<typeof useEngine>, 'db' | 'engine'>;
+
+/**
+ * Archive, favourite and pin for a chat of either account (the unified inbox shows both;
+ * docs/unified-app.md). Pass the other account's `{ db, engine }` for its chats.
+ */
+export function chatActionsFor({ db, engine }: EngineLike) {
+  const queue = async (
+    id: string,
+    patch: Partial<Conversation>,
+    key: string,
+    path: string,
+    body: unknown,
+    label: string,
+  ) => {
+    await db.conversations.update(id, patch);
+    await engine.queueAction({ key, method: 'POST', path, body, label, conversationId: id });
+  };
+  return {
+    archive: (id: string, archived: boolean) =>
+      queue(
+        id,
+        { myArchivedAt: archived ? new Date().toISOString() : null },
+        `myarchive|${id}`,
+        '/v1/conversations/my-archive',
+        { conversationIds: [id], archived },
+        archived ? 'Archive chat' : 'Restore chat',
+      ),
+    favourite: (id: string, favourite: boolean) =>
+      queue(
+        id,
+        { myFavouriteAt: favourite ? new Date().toISOString() : null },
+        `myfavourite|${id}`,
+        '/v1/conversations/my-favourites',
+        { conversationIds: [id], favourite },
+        favourite ? 'Add to favourites' : 'Remove from favourites',
+      ),
+    pin: (id: string, pinned: boolean) =>
+      queue(
+        id,
+        { myPinnedAt: pinned ? new Date().toISOString() : null },
+        `mypin|${id}`,
+        '/v1/conversations/my-pins',
+        { conversationIds: [id], pinned },
+        pinned ? 'Pin chat' : 'Unpin chat',
+      ),
+  };
+}
+
 /** Your Archived Chats setting, cached on this device and synced to the others. */
 export function useChatPrefs(): { prefs: ChatPrefs; set(next: ChatPrefs): Promise<void> } {
   const { db, engine, state } = useEngine();

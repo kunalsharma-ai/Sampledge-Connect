@@ -1,0 +1,459 @@
+'use client';
+import * as React from 'react';
+import type { Scene, SceneButton, SceneCell, SceneGrid } from '@sampledge/contracts';
+import { Button, cn } from '@sampledge/ui';
+
+/**
+ * Draws any hub game scene (docs/games-hub.md): grids, buttons, inputs, text lines and a big
+ * hero. Taps call `onAction` with the scene's action; the caller sends it to the rules.
+ */
+export function SceneView({
+  scene,
+  onAction,
+  disabled,
+  now,
+  canvas,
+}: {
+  scene: Scene;
+  onAction: (action: unknown) => void;
+  disabled?: boolean;
+  /** Clock for countdowns (server time in rooms). */
+  now?: () => number;
+  /** Rendered where the scene asks for a drawing canvas. */
+  canvas?: React.ReactNode;
+}) {
+  const act = React.useCallback(
+    (a: unknown) => {
+      if (!disabled && a !== undefined) onAction(a);
+    },
+    [disabled, onAction],
+  );
+
+  // Keyboard (arrows, letters) for the games that ask for it.
+  React.useEffect(() => {
+    if (!scene.keys) return;
+    const keys = scene.keys;
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      const a = keys[e.key] ?? keys[e.key.toLowerCase()];
+      if (a === undefined) return;
+      e.preventDefault();
+      act(a);
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [scene.keys, act]);
+
+  return (
+    <div className="flex w-full flex-col items-center gap-4" data-testid="game-scene">
+      {scene.status || scene.deadline ? (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {scene.status ? (
+            <div
+              className={cn(
+                'rounded-full px-4 py-1.5 text-label font-semibold',
+                scene.statusTone === 'good' && 'bg-success/15 text-success',
+                scene.statusTone === 'bad' && 'bg-danger/15 text-danger',
+                scene.statusTone === 'warn' && 'bg-warning/15 text-warning',
+                (!scene.statusTone || scene.statusTone === 'info') && 'bg-accent-soft text-accent',
+              )}
+              aria-live="polite"
+            >
+              {scene.status}
+            </div>
+          ) : null}
+          {scene.deadline ? <Countdown deadline={scene.deadline} now={now} /> : null}
+        </div>
+      ) : null}
+      {scene.stats?.length ? (
+        <div className="flex flex-wrap justify-center gap-2">
+          {scene.stats.map((s) => (
+            <div
+              key={s.label}
+              className="min-w-20 rounded-xl border border-border bg-surface-raised px-3 py-1.5 text-center"
+            >
+              <div className="text-meta uppercase tracking-wide text-text-subtle">{s.label}</div>
+              <div className="text-title font-bold tabular-nums" style={{ color: s.color }}>
+                {s.value}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {scene.prompt ? (
+        <div className="max-w-2xl text-center">
+          {scene.promptLabel ? (
+            <div className="mb-1 text-meta font-semibold uppercase tracking-wider text-accent">
+              {scene.promptLabel}
+            </div>
+          ) : null}
+          <div className="text-heading font-semibold leading-snug text-text">{scene.prompt}</div>
+        </div>
+      ) : null}
+      {scene.hero ? (
+        <button
+          type="button"
+          disabled={disabled || scene.hero.action === undefined}
+          onPointerDown={(e) => {
+            // Reaction games: count the press, not the release.
+            if (scene.hero?.action === undefined) return;
+            e.preventDefault();
+            act(scene.hero.action);
+          }}
+          className="flex min-h-40 w-full max-w-md select-none flex-col items-center justify-center gap-2 rounded-3xl text-6xl font-black shadow-lg transition active:scale-[0.98]"
+          style={{
+            background: scene.hero.bg ?? 'var(--color-surface-raised)',
+            color: scene.hero.fg,
+          }}
+          data-testid="game-hero"
+        >
+          <span>{scene.hero.text}</span>
+          {scene.hero.caption ? (
+            <span className="text-body font-semibold">{scene.hero.caption}</span>
+          ) : null}
+        </button>
+      ) : null}
+      {canvas && scene.canvas ? canvas : null}
+      {scene.grids?.length ? (
+        <div className="flex w-full flex-wrap items-start justify-center gap-6">
+          {scene.grids.map((g, i) => (
+            <Grid key={i} grid={g} onAction={act} disabled={disabled} />
+          ))}
+        </div>
+      ) : null}
+      {scene.buttons?.length ? (
+        <Buttons
+          buttons={scene.buttons}
+          layout={scene.buttonLayout}
+          onAction={act}
+          disabled={disabled}
+        />
+      ) : null}
+      {scene.input ? (
+        <SceneInputBox input={scene.input} onAction={act} disabled={disabled} />
+      ) : null}
+      {scene.controls?.length ? (
+        <div className="flex flex-wrap justify-center gap-2">
+          {scene.controls.map((b, i) => (
+            <Button
+              key={`${b.label}-${i}`}
+              size="sm"
+              variant={b.tone === 'primary' ? 'primary' : b.tone === 'bad' ? 'danger' : 'secondary'}
+              disabled={disabled || b.disabled}
+              onClick={() => act(b.action)}
+            >
+              {b.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      {scene.lines?.length ? (
+        <div className="w-full max-w-xl space-y-1 rounded-xl bg-surface-raised/60 p-3">
+          {scene.lines.slice(-8).map((l, i) => (
+            <div
+              key={i}
+              className={cn(
+                'text-body',
+                l.tone === 'good' && 'text-success',
+                l.tone === 'bad' && 'text-danger',
+                l.tone === 'muted' && 'text-text-subtle',
+                (!l.tone || l.tone === 'info') && 'text-text',
+              )}
+            >
+              {l.text}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Countdown({ deadline, now }: { deadline: number; now?: () => number }) {
+  const [, tick] = React.useReducer((x: number) => x + 1, 0);
+  React.useEffect(() => {
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, []);
+  const left = Math.max(0, Math.ceil((deadline - (now ? now() : Date.now())) / 1000));
+  return (
+    <div
+      className={cn(
+        'rounded-full px-3 py-1.5 text-label font-bold tabular-nums',
+        left <= 5 ? 'bg-danger/15 text-danger' : 'bg-surface-raised text-text',
+      )}
+    >
+      ⏱ {left}s
+    </div>
+  );
+}
+
+function Grid({
+  grid,
+  onAction,
+  disabled,
+}: {
+  grid: SceneGrid;
+  onAction: (a: unknown) => void;
+  disabled?: boolean;
+}) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [w, setW] = React.useState(0);
+  React.useEffect(() => {
+    const el = ref.current?.parentElement;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    setW(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  const gap = grid.gap ?? 4;
+  // Fit the board: at most 56px cells, at least 18px, never wider than the screen.
+  const max = Math.min(560, w || 480);
+  // Tall boards (falling blocks) also fit the window's height.
+  const tall = typeof window === 'undefined' ? 900 : window.innerHeight;
+  const byHeight =
+    grid.rows > 10 ? Math.floor((tall * 0.62 - gap * (grid.rows + 1)) / grid.rows) : 56;
+  const cell = Math.max(
+    14,
+    Math.min(56, byHeight, Math.floor((max - gap * (grid.cols + 1)) / grid.cols)),
+  );
+  const radius = gap <= 2 ? 2 : cell < 28 ? 4 : 8;
+  return (
+    <div className="flex flex-col items-center gap-1.5">
+      {grid.label ? (
+        <div className="text-label font-semibold text-text-muted">{grid.label}</div>
+      ) : null}
+      <div
+        ref={ref}
+        className="grid rounded-xl shadow-inner"
+        style={{
+          gridTemplateColumns: `repeat(${grid.cols}, ${cell}px)`,
+          gap,
+          padding: gap,
+          background: grid.bg ?? 'var(--color-surface-raised)',
+        }}
+        data-testid="game-grid"
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {grid.cells.map((c, i) => (
+          <Cell
+            key={i}
+            c={c}
+            size={cell}
+            radius={radius}
+            font={grid.fontScale ?? 0.5}
+            onAction={onAction}
+            disabled={disabled}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Cell({
+  c,
+  size,
+  radius,
+  font,
+  onAction,
+  disabled,
+}: {
+  c: SceneCell;
+  size: number;
+  radius: number;
+  font: number;
+  onAction: (a: unknown) => void;
+  disabled?: boolean;
+}) {
+  const tappable = c.action !== undefined && !disabled;
+  const e = c.edges;
+  return (
+    <button
+      type="button"
+      disabled={!tappable && c.alt === undefined}
+      onClick={() => tappable && onAction(c.action)}
+      onContextMenu={(ev) => {
+        if (c.alt === undefined || disabled) return;
+        ev.preventDefault();
+        onAction(c.alt);
+      }}
+      className={cn(
+        'relative flex items-center justify-center overflow-hidden leading-none transition',
+        c.round && 'rounded-full',
+        tappable && 'cursor-pointer hover:brightness-110 active:scale-95',
+        c.dim && 'opacity-40',
+        c.bold && 'font-bold',
+      )}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: c.round ? undefined : radius,
+        fontSize: Math.round(size * font),
+        background: c.bg ?? 'transparent',
+        color: c.fg,
+        boxShadow:
+          [
+            c.ring ? `inset 0 0 0 3px ${c.ring}` : '',
+            e?.t ? 'inset 0 2px 0 #0F172A' : '',
+            e?.l ? 'inset 2px 0 0 #0F172A' : '',
+            e?.b ? 'inset 0 -2px 0 #0F172A' : '',
+            e?.r ? 'inset -2px 0 0 #0F172A' : '',
+          ]
+            .filter(Boolean)
+            .join(', ') || undefined,
+      }}
+    >
+      {c.corner ? (
+        <span className="absolute left-0.5 top-0 text-[9px] font-semibold leading-tight opacity-70">
+          {c.corner}
+        </span>
+      ) : null}
+      {c.text}
+    </button>
+  );
+}
+
+function Buttons({
+  buttons,
+  layout = 'grid',
+  onAction,
+  disabled,
+}: {
+  buttons: SceneButton[];
+  layout?: Scene['buttonLayout'];
+  onAction: (a: unknown) => void;
+  disabled?: boolean;
+}) {
+  if (layout === 'pads')
+    return (
+      <div className="grid w-full max-w-xs grid-cols-2 gap-3">
+        {buttons.map((b, i) => (
+          <button
+            key={i}
+            type="button"
+            disabled={disabled || b.disabled}
+            onPointerDown={() => !(disabled || b.disabled) && onAction(b.action)}
+            className={cn(
+              'aspect-square rounded-2xl shadow-md transition active:scale-95',
+              b.selected && 'ring-4 ring-white',
+            )}
+            style={{
+              background: b.color,
+              opacity: b.disabled ? 0.6 : 1,
+              filter: b.selected ? 'brightness(1.4)' : undefined,
+            }}
+            aria-label={b.label}
+          />
+        ))}
+      </div>
+    );
+  return (
+    <div
+      className={cn(
+        'w-full max-w-2xl',
+        layout === 'list' && 'flex flex-col gap-2',
+        layout === 'row' && 'flex flex-wrap justify-center gap-2',
+        layout === 'grid' && 'grid grid-cols-1 gap-2 sm:grid-cols-2',
+      )}
+    >
+      {buttons.map((b, i) => (
+        <button
+          key={`${b.label}-${i}`}
+          type="button"
+          disabled={disabled || b.disabled}
+          onClick={() => onAction(b.action)}
+          className={cn(
+            'min-h-11 rounded-xl border px-4 py-2 text-left text-body font-medium transition',
+            layout === 'row' && 'min-w-11 text-center',
+            'border-border bg-surface-raised hover:-translate-y-px hover:border-accent hover:shadow-sm',
+            b.tone === 'primary' && 'border-accent bg-accent text-accent-fg',
+            b.tone === 'good' && 'border-success bg-success/15 text-success',
+            b.tone === 'bad' && 'border-danger bg-danger/15 text-danger',
+            b.selected && 'ring-2 ring-accent',
+            (disabled || b.disabled) &&
+              'cursor-not-allowed opacity-60 hover:translate-y-0 hover:shadow-none',
+          )}
+          style={b.color ? { background: b.color, color: '#fff' } : undefined}
+        >
+          <div>{b.label}</div>
+          {b.hint ? <div className="text-meta font-normal opacity-80">{b.hint}</div> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SceneInputBox({
+  input,
+  onAction,
+  disabled,
+}: {
+  input: NonNullable<Scene['input']>;
+  onAction: (a: unknown) => void;
+  disabled?: boolean;
+}) {
+  const n = input.count ?? 1;
+  const [vals, setVals] = React.useState<string[]>(() => Array(n).fill(''));
+  const [pick, setPick] = React.useState<number | null>(null);
+  React.useEffect(() => setVals(Array(n).fill('')), [n, input.key, input.placeholder]);
+  const ready = vals.every((v) => v.trim()) && (!input.pickLabel || pick !== null);
+  const submit = () => {
+    if (!ready || disabled) return;
+    const value = input.count ? vals.map((v) => v.trim()) : vals[0]!.trim();
+    onAction({ ...(input.extra ?? {}), [input.key]: value, ...(input.pickLabel ? { pick } : {}) });
+    setVals(Array(n).fill(''));
+    setPick(null);
+  };
+  return (
+    <form
+      className="flex w-full max-w-xl flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      {vals.map((v, i) => (
+        <div key={i} className="flex items-center gap-2">
+          {input.pickLabel ? (
+            <input
+              type="radio"
+              name="scene-pick"
+              aria-label={`${input.pickLabel}: ${input.labels?.[i] ?? i + 1}`}
+              checked={pick === i}
+              onChange={() => setPick(i)}
+              className="size-4 accent-[var(--color-accent)]"
+            />
+          ) : null}
+          {input.multiline ? (
+            <textarea
+              value={v}
+              maxLength={input.maxLength}
+              disabled={disabled}
+              placeholder={input.labels?.[i] ?? input.placeholder}
+              onChange={(e) => setVals((x) => x.map((y, j) => (j === i ? e.target.value : y)))}
+              className="min-h-16 flex-1 rounded-xl border border-border bg-surface px-3 py-2 text-body outline-none focus:border-accent"
+            />
+          ) : (
+            <input
+              value={v}
+              autoFocus={i === 0}
+              maxLength={input.maxLength}
+              disabled={disabled}
+              placeholder={input.labels?.[i] ?? input.placeholder}
+              onChange={(e) => setVals((x) => x.map((y, j) => (j === i ? e.target.value : y)))}
+              className="h-11 flex-1 rounded-xl border border-border bg-surface px-3 text-body outline-none focus:border-accent"
+              data-testid="game-input"
+            />
+          )}
+        </div>
+      ))}
+      {input.pickLabel ? <div className="text-meta text-text-muted">{input.pickLabel}</div> : null}
+      <Button type="submit" disabled={!ready || disabled} className="self-center">
+        {input.submitLabel ?? 'Send'}
+      </Button>
+    </form>
+  );
+}

@@ -34,7 +34,10 @@ export function CountUp({ value, className }: { value: number; className?: strin
     return () => controls.stop();
   }, [value, reduce]);
   return (
-    <span className={cn('tabular-nums', className)} aria-label={String(value)}>
+    <span className={cn('tabular-nums', className)}>
+      {/* Screen readers hear the final value once, not every animation step (a plain span
+          can't carry aria-label, axe aria-prohibited-attr). */}
+      <span className="sr-only">{value}</span>
       <span aria-hidden>{shown}</span>
     </span>
   );

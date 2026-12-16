@@ -1,4 +1,5 @@
 'use client';
+import { StorageSettingsCard, openManageStorage } from './storage-screen';
 import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
 import { PlanUsageCard } from '../plans/usage';
 import { ChatThemesCard } from './chat-themes';
@@ -33,8 +34,11 @@ import { NotificationSettingsCard } from './notification-settings';
 import { TwoStepCard } from './two-step-card';
 import { PasswordCard } from './password-card';
 import { SignInMethodsCard } from './sign-in-methods-card';
+import { MyIntegrationsCard } from './my-integrations-card';
 import { avatarUrl, relativeShort } from './helpers';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
+import { GroupIconPicker, GroupIconView, type IconDraft } from './groups/group-icon';
+import { groupsApi } from '@/lib/groups';
 
 type Kind = 'dm' | 'group' | 'channel_public' | 'channel_private';
 
@@ -68,6 +72,8 @@ export function NewConversationDialog({
   const [picked, setPicked] = React.useState<string[]>([]);
   const [name, setName] = React.useState('');
   const [topic, setTopic] = React.useState('');
+  const [icon, setIcon] = React.useState<IconDraft>(null);
+  const [iconOpen, setIconOpen] = React.useState(false);
   const [q, setQ] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
@@ -84,6 +90,7 @@ export function NewConversationDialog({
       setPicked([]);
       setName('');
       setTopic('');
+      setIcon(null);
       setError(null);
       setQ('');
     }
@@ -97,7 +104,7 @@ export function NewConversationDialog({
     kind === 'dm'
       ? picked.length === 1
       : kind === 'group'
-        ? picked.length >= 2
+        ? picked.length >= 1
         : name.trim().length > 0;
 
   async function create() {
@@ -108,7 +115,12 @@ export function NewConversationDialog({
         kind === 'dm'
           ? { kind, memberIds: picked }
           : kind === 'group'
-            ? { kind, memberIds: picked, ...(name.trim() ? { name: name.trim() } : {}) }
+            ? {
+                kind,
+                memberIds: picked,
+                ...(name.trim() ? { name: name.trim() } : {}),
+                ...(topic.trim() ? { topic: topic.trim() } : {}),
+              }
             : {
                 kind,
                 name: name.trim(),
@@ -119,7 +131,12 @@ export function NewConversationDialog({
         token: await getAccessToken(),
         body,
       });
-      await db.conversations.put(conv);
+      // The icon goes up right after (a photo needs the group to exist first).
+      const withIcon =
+        icon && kind !== 'dm'
+          ? await groupsApi.setIcon(getAccessToken, conv.conversationId, icon).catch(() => null)
+          : null;
+      await db.conversations.put(withIcon ?? conv);
       void engine.syncNow();
       onCreated(conv.conversationId);
       onOpenChange(false);
@@ -163,6 +180,30 @@ export function NewConversationDialog({
         </div>
         {kind !== 'dm' ? (
           <div className="mt-4 grid gap-3">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIconOpen(true)}
+                aria-label="Choose group icon"
+                data-testid="new-group-icon"
+                className="group relative shrink-0 rounded-full ring-accent transition hover:ring-2"
+              >
+                <GroupIconView icon={icon} kind={kind} size={56} />
+                <span className="absolute -bottom-1 -right-1 rounded-full border border-border bg-surface-raised px-1.5 text-[10px] text-text-muted group-hover:text-accent">
+                  {icon ? 'Edit' : 'Add'}
+                </span>
+              </button>
+              <p className="text-meta text-text-subtle">
+                Add a photo, one of our pictures, or an emoji as the{' '}
+                {kind === 'group' ? 'group' : 'channel'} icon.
+              </p>
+            </div>
+            <GroupIconPicker
+              open={iconOpen}
+              onOpenChange={setIconOpen}
+              current={icon}
+              onPick={setIcon}
+            />
             <Field
               label={kind === 'group' ? 'Group name (optional)' : 'Channel name'}
               htmlFor="conv-name"
@@ -174,16 +215,20 @@ export function NewConversationDialog({
                 placeholder={kind === 'group' ? 'Bid review crew' : 'field-operations'}
               />
             </Field>
-            {kind.startsWith('channel') ? (
-              <Field label="Topic (optional)" htmlFor="conv-topic">
-                <Input
-                  id="conv-topic"
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  placeholder="What this channel is for"
-                />
-              </Field>
-            ) : null}
+            <Field
+              label={kind === 'group' ? 'Description (optional)' : 'Topic (optional)'}
+              htmlFor="conv-topic"
+            >
+              <Input
+                id="conv-topic"
+                value={topic}
+                maxLength={250}
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder={
+                  kind === 'group' ? 'What this group is about' : 'What this channel is for'
+                }
+              />
+            </Field>
           </div>
         ) : null}
         <div className="mt-4">
@@ -416,95 +461,6 @@ export function SyncCenterDialog({
           </Button>
           <Button onClick={() => onOpenChange(false)}>Done</Button>
         </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function SettingsDialog({
-  open,
-  onOpenChange,
-  callTest,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  /** Opened from a failed call: jump to Test calls and run it. */
-  callTest?: boolean;
-}) {
-  React.useEffect(() => {
-    if (!open || !callTest) return;
-    const t = setTimeout(
-      () =>
-        document
-          .getElementById('call-test')
-          ?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
-      250,
-    );
-    return () => clearTimeout(t);
-  }, [open, callTest]);
-  const { branding, themeLocked } = useOrgBranding();
-  const t = useT();
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="w-[min(880px,calc(100vw-2rem))]"
-        title={t('Settings')}
-        description={t('Your profile, appearance, language, notifications and sign-in security.')}
-      >
-        <ProfileCard />
-        <PlanUsageCard />
-        {themeLocked ? (
-          <p className="mb-3 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-meta text-text-muted">
-            {branding?.organizationName ?? 'Your organization'} sets the theme colours for everyone.
-          </p>
-        ) : null}
-        <LanguageCard />
-        <ChatThemesCard />
-        <BrowserNotificationsCard />
-        <NotificationSettingsCard />
-        <CallSoundsCard />
-        <CallDiagnosticsCard autoRun={open && callTest} />
-        <StatusCard />
-        <QuietHoursCard />
-        <PresencePrivacyCard />
-        <PasswordCard />
-        <SignInMethodsCard />
-        <TwoStepCard />
-        <button
-          type="button"
-          onClick={() => openFeatureGuide()}
-          className="mt-6 flex w-full items-center gap-3 rounded-xl border border-[#F5B83D]/50 bg-[linear-gradient(135deg,rgba(18,130,92,0.12),rgba(245,184,61,0.10))] p-4 text-left transition-colors hover:border-[#F5B83D]"
-        >
-          <HelpBadge />
-          <span className="min-w-0 flex-1">
-            <span className="block text-label text-text">{t('Feature guides')}</span>
-            <span className="block text-meta text-text-subtle">
-              {t('What each feature does, why it helps, where to find it and how to use it.')}
-            </span>
-          </span>
-        </button>
-        {branding?.supportEmail || branding?.supportUrl ? (
-          <p className="mt-6 text-meta text-text-muted" data-testid="support-contact">
-            Need help? Contact{' '}
-            {branding.supportUrl ? (
-              <a
-                href={branding.supportUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-accent hover:underline"
-              >
-                {branding.organizationName} support
-              </a>
-            ) : null}
-            {branding.supportUrl && branding.supportEmail ? ' or ' : ''}
-            {branding.supportEmail ? (
-              <a href={`mailto:${branding.supportEmail}`} className="text-accent hover:underline">
-                {branding.supportEmail}
-              </a>
-            ) : null}
-            .
-          </p>
-        ) : null}
       </DialogContent>
     </Dialog>
   );

@@ -37,6 +37,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/message-editing', methods: ['GET'] },
   { prefix: '/v1/greetings/policy', methods: ['GET'] },
   { prefix: '/v1/support/queries' },
+  // Avatar Studio works in both accounts (docs/avatar-studio.md).
+  { prefix: '/v1/avatar-studio' },
 ];
 
 export function networkAllows(method: string, path: string): boolean {
@@ -63,6 +65,7 @@ export const NETWORK_SCOPES: NetworkScope[] = [
   'insights',
   'posts',
   'prospects',
+  'recentSearches',
 ];
 
 /** Which cached network lists belong to a scope (refetched when the server says it changed). */
@@ -70,9 +73,9 @@ const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
   profile: /^\/v1\/network\/(me|people|home|suggestions)/,
   requests: /^\/v1\/network\/(requests|search|people|home|suggestions)/,
   connections:
-    /^\/v1\/network\/(connections|search|people|requests|statuses|home|suggestions|prospects|invites\/personal)/,
-  follows: /^\/v1\/network\/(follows|search|people|statuses|home)/,
-  blocks: /^\/v1\/network\/(blocks|search|people|connections|follows|home)/,
+    /^\/v1\/network\/(me$|connections|search|people|requests|statuses|home|suggestions|prospects|invites\/personal)/,
+  follows: /^\/v1\/network\/(me$|follows|search|people|statuses|home)/,
+  blocks: /^\/v1\/network\/(blocks|search|people|connections|follows|home|recent-searches)/,
   statuses: /^\/v1\/network\/(statuses|home)/,
   statusLists: /^\/v1\/network\/status-lists/,
   communities: /^\/v1\/network\/communit/,
@@ -85,6 +88,8 @@ const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
   posts: /^\/v1\/network\/(posts|home)/,
   /** Your To invite list and who joined from your invites (docs/discovery.md). */
   prospects: /^\/v1\/network\/(prospects|invites\/personal)/,
+  /** Recent People searches under the search bar (docs/discovery.md → Search bar). */
+  recentSearches: /^\/v1\/network\/recent-searches/,
 };
 
 export const pathInScopes = (path: string, scopes: readonly NetworkScope[]): boolean =>

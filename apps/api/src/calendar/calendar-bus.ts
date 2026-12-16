@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { MeetingDoc } from '../database/documents.js';
+import type { CalendarBlockDoc, MeetingDoc } from '../database/documents.js';
 
 export type MeetingChangeKind = 'created' | 'updated' | 'cancelled';
 
@@ -27,6 +27,29 @@ export class CalendarBus {
   onMeeting(fn: (c: MeetingChange) => Promise<void> | void) {
     this.meetingListeners.add(fn);
     return () => this.meetingListeners.delete(fn);
+  }
+
+  private readonly blockListeners = new Set<
+    (tenantId: string, kind: 'saved' | 'deleted', block: CalendarBlockDoc) => Promise<void> | void
+  >();
+
+  /** A busy block someone made in SampConnect was saved or deleted (not SampForce's own). */
+  onBlock(
+    fn: (
+      tenantId: string,
+      kind: 'saved' | 'deleted',
+      block: CalendarBlockDoc,
+    ) => Promise<void> | void,
+  ) {
+    this.blockListeners.add(fn);
+    return () => this.blockListeners.delete(fn);
+  }
+
+  blockChanged(tenantId: string, kind: 'saved' | 'deleted', block: CalendarBlockDoc) {
+    for (const fn of this.blockListeners)
+      void Promise.resolve()
+        .then(() => fn(tenantId, kind, block))
+        .catch((e) => this.log.warn(`block listener failed: ${String(e)}`));
   }
 
   onBusy(fn: (tenantId: string, userIds: (string | null)[]) => void) {

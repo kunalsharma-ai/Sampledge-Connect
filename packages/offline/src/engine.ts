@@ -18,6 +18,7 @@ import {
   type SyncResponse,
   type ForwardedSnapshot,
   type GreetingCard,
+  type AvatarStickerMessage,
 } from '@sampledge/contracts';
 import type { NetworkChangedEvent } from '@sampledge/contracts';
 import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
@@ -399,6 +400,8 @@ export class SyncEngine {
       forwarded?: ForwardedSnapshot;
       /** Send as a greeting card; the text is the card's message. */
       greeting?: GreetingCard;
+      /** Send as an avatar sticker; the text is its caption (docs/avatar-studio.md). */
+      avatarSticker?: AvatarStickerMessage;
     } = {},
   ): Promise<LocalMessage> {
     const now = this.now();
@@ -414,6 +417,7 @@ export class SyncEngine {
         attachments: opts.attachments ?? [],
         ...(opts.forwardOf ? { forwardOf: opts.forwardOf, forwarded: opts.forwarded } : {}),
         ...(opts.greeting ? { greeting: opts.greeting } : {}),
+        ...(opts.avatarSticker ? { avatarSticker: opts.avatarSticker } : {}),
       },
       state: 'queued',
       attempts: 0,
@@ -451,6 +455,7 @@ export class SyncEngine {
       metadata: {
         ...(it.payload.forwarded ? { forwarded: it.payload.forwarded } : {}),
         ...(it.payload.greeting ? { greeting: it.payload.greeting } : {}),
+        ...(it.payload.avatarSticker ? { avatarSticker: it.payload.avatarSticker } : {}),
       },
       reactions: [],
       pinned: null,
@@ -755,6 +760,7 @@ export class SyncEngine {
         attachmentIds: (item.payload.attachments ?? []).map((a) => a.attachmentId),
         ...(item.payload.forwardOf ? { forwardOf: item.payload.forwardOf } : {}),
         ...(item.payload.greeting ? { greeting: item.payload.greeting } : {}),
+        ...(item.payload.avatarSticker ? { avatarSticker: item.payload.avatarSticker } : {}),
       });
       await this.db.transaction('rw', this.db.outbox, this.db.messages, async () => {
         await this.db.outbox.delete(item.clientMessageId);
@@ -828,6 +834,14 @@ export class SyncEngine {
     });
     // If this device had it queued (e.g. ack lost, then seen via sync), it is now confirmed.
     await this.db.outbox.delete(m.clientMessageId);
+  }
+
+  /**
+   * Stores a message the server just returned from a direct request (for example a game move),
+   * so the screen updates before the realtime echo arrives. Same rules as a realtime update.
+   */
+  async applyServerMessage(m: Message): Promise<void> {
+    await this.applyRealtimeMessage(m, true);
   }
 
   private async applyRealtimeMessage(m: Message, updated = false) {

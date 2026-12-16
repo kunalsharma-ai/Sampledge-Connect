@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { AdminOverview } from '@sampledge/contracts';
+import type { AdminOverview, TenantPermission } from '@sampledge/contracts';
 import { router, Stack, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -20,6 +20,8 @@ import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { OwnerOnly } from '../../components/OwnerOnly';
 import { withSection } from '../../ui/section';
+import { useTenantRole } from '../../state/hooks';
+import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
 
 /** Administration home for owners and admins: the organization at a glance. */
 function AdminScreen() {
@@ -31,6 +33,8 @@ function AdminScreen() {
   const [loading, setLoading] = useState(false);
   const [canModerate, setCanModerate] = useState(false);
   const blocked = engine.serverActionBlocker();
+  const access = useWorkspaceAccess();
+  const role = useTenantRole();
 
   const load = useCallback(() => {
     if (engine.serverActionBlocker()) return;
@@ -59,15 +63,64 @@ function AdminScreen() {
     icon: keyof typeof Ionicons.glyphMap;
     href: Href;
     hint?: string;
+    needs?: TenantPermission[];
   }[] = [
-    { label: 'Members', icon: 'people-outline', href: '/admin/members' },
-    { label: 'Audit log', icon: 'list-outline', href: '/admin/audit' },
-    { label: 'Devices', icon: 'phone-portrait-outline', href: '/admin/devices' },
-    { label: 'Messages', icon: 'create-outline', href: '/admin/messages' },
-    { label: 'Integrations', icon: 'extension-puzzle-outline', href: '/admin/integrations' },
-    { label: 'Branding', icon: 'color-palette-outline', href: '/admin/branding' },
-    { label: 'Greeting cards', icon: 'gift-outline', href: '/admin/greetings' as Href },
-    { label: 'Celebrations', icon: 'balloon-outline', href: '/admin/celebrations' as Href },
+    {
+      label: 'Members',
+      icon: 'people-outline',
+      href: '/admin/members',
+      needs: ['members.manage', 'members.invite', 'admins.delegate'],
+    },
+    {
+      label: 'Super admins',
+      icon: 'shield-checkmark-outline',
+      href: '/admin/super-admins' as Href,
+      needs: ['admins.delegate', 'members.manage'],
+    },
+    { label: 'Audit log', icon: 'list-outline', href: '/admin/audit', needs: ['audit.read'] },
+    {
+      label: 'Devices',
+      icon: 'phone-portrait-outline',
+      href: '/admin/devices',
+      needs: ['devices.revoke.any', 'members.manage'],
+    },
+    {
+      label: 'Messages',
+      icon: 'create-outline',
+      href: '/admin/messages',
+      needs: ['messages.manage'],
+    },
+    {
+      label: 'Integrations',
+      icon: 'extension-puzzle-outline',
+      href: '/admin/integrations',
+      needs: ['integrations.manage', 'connectors.manage'],
+    },
+    {
+      label: 'Branding',
+      icon: 'color-palette-outline',
+      href: '/admin/branding',
+      needs: ['tenant.manage'],
+    },
+    {
+      label: 'Greeting cards',
+      icon: 'gift-outline',
+      href: '/admin/greetings' as Href,
+      needs: ['tenant.manage'],
+    },
+    {
+      label: 'Celebrations',
+      icon: 'balloon-outline',
+      href: '/admin/celebrations' as Href,
+      needs: ['tenant.manage'],
+    },
+    {
+      label: 'Storage',
+      icon: 'server-outline',
+      href: '/admin/storage' as Href,
+      hint: 'Share out space, retention',
+      needs: ['storage.manage'],
+    },
     { label: 'Recordings', icon: 'recording-outline', href: '/recordings' },
     ...(canModerate
       ? [
@@ -159,23 +212,28 @@ function AdminScreen() {
               <Row icon="person-outline" text={roleSummary(o.members.byRole)} />
             </Glass>
             <Glass>
-              {links.map((l, i) => (
-                <Pressable
-                  key={l.label}
-                  onPress={() => router.push(l.href)}
-                  accessibilityRole="button"
-                  style={[
-                    styles.link,
-                    i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-                  ]}
-                >
-                  <Ionicons name={l.icon} size={20} color={c.accent} />
-                  <Text variant="bodyStrong" style={{ flex: 1 }}>
-                    {l.label}
-                  </Text>
-                  <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
-                </Pressable>
-              ))}
+              {links
+                .filter((l) => !l.needs || canAdmin(access, role, l.needs))
+                .map((l, i) => (
+                  <Pressable
+                    key={l.label}
+                    onPress={() => router.push(l.href)}
+                    accessibilityRole="button"
+                    style={[
+                      styles.link,
+                      i > 0 && {
+                        borderTopWidth: StyleSheet.hairlineWidth,
+                        borderTopColor: c.border,
+                      },
+                    ]}
+                  >
+                    <Ionicons name={l.icon} size={20} color={c.accent} />
+                    <Text variant="bodyStrong" style={{ flex: 1 }}>
+                      {l.label}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
+                  </Pressable>
+                ))}
             </Glass>
             {o.security.length ? (
               <View style={{ gap: space.sm }}>

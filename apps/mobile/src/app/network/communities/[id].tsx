@@ -37,6 +37,7 @@ import {
 } from '../../../components/NetworkBits';
 import { ReportCard } from '../../../components/ReportCard';
 import { Screen } from '../../../components/Screen';
+import { CommunityChallengeCard } from '../../../components/streaks/CommunityChallengeCard';
 import { Text } from '../../../components/Text';
 import { confirmThen } from '../../../lib/confirm';
 import { ACTION_TEXT } from '../../../lib/moderation';
@@ -271,7 +272,10 @@ function CommunityPage() {
                 onToggle={setTab}
               />
               {shown === 'groups' ? (
-                <Groups c={c} isMod={isMod} isAdmin={isAdmin} run={run} />
+                <>
+                  <CommunityChallengeCard communityId={c.communityId} />
+                  <Groups c={c} isMod={isMod} isAdmin={isAdmin} run={run} />
+                </>
               ) : shown === 'members' ? (
                 <Members c={c} pending={pending} run={run} />
               ) : shown === 'invite' ? (

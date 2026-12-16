@@ -21,6 +21,7 @@ import { MeetingReminderBanner } from '../components/MeetingReminderBanner';
 import { OnlineAlertBanner } from '../components/team/OnlineAlertBanner';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
+import { PendingAccountOpen } from '../lib/accountSwitch';
 import { WelcomeGreeting } from '../components/WelcomeGreeting';
 import { BrandingSync } from '../components/BrandingSync';
 import { AppearanceSync } from '../components/AppearanceSync';
@@ -40,6 +41,10 @@ import { useSectionSpace } from '../ui/section';
 import { sectionColors, type SectionKey } from '@sampledge/design-tokens';
 
 void SplashScreen.preventAutoHideAsync();
+
+// A screen opened straight from its address (a refresh on the web, a link or a notification)
+// keeps the tabs underneath it, so Back returns to the app instead of leaving nothing behind.
+export const unstable_settings = { anchor: '(tabs)' };
 
 function RootStack() {
   const { theme, motion, appearance } = useTheme();
@@ -78,6 +83,7 @@ function RootStack() {
       <AppLockProvider active={signedIn}>
         <StatusBar style={theme.dark ? 'light' : 'dark'} />
         <BrandingSync />
+        <PendingAccountOpen />
         <AppearanceSync />
         <LanguageSync />
         <ProfilePreviewProvider>
@@ -118,6 +124,7 @@ function RootStack() {
               <Stack.Screen name="conversation/[id]" options={{ title: '' }} />
               <Stack.Screen name="search" options={{ title: 'Search', presentation: 'modal' }} />
               <Stack.Screen name="your-day" options={{ title: 'Your day' }} />
+              <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
               <Stack.Screen name="settings/security" options={{ title: 'Privacy and security' }} />
               <Stack.Screen
                 name="settings/sign-in-methods"
@@ -131,6 +138,7 @@ function RootStack() {
               <Stack.Screen name="settings/app-icon" options={{ title: 'App icon' }} />
               <Stack.Screen name="settings/language" options={{ title: t('Language') }} />
               <Stack.Screen name="settings/storage" options={{ title: 'Offline & storage' }} />
+              <Stack.Screen name="manage-storage" options={{ title: 'Manage storage' }} />
               <Stack.Screen name="settings/plan" options={{ title: 'Plan & usage' }} />
               <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
               <Stack.Screen name="settings/devices" options={{ title: 'Devices' }} />
@@ -194,6 +202,10 @@ function RootStack() {
                 options={{ title: 'Ringtones and calls' }}
               />
               <Stack.Screen name="settings/call-test" options={{ title: 'Test calls' }} />
+              <Stack.Screen
+                name="settings/notification-studio"
+                options={{ title: 'Notification studio' }}
+              />
               <Stack.Screen name="minutes/index" options={{ title: 'Minutes of meetings' }} />
               <Stack.Screen name="minutes/[callId]" options={{ title: 'Minutes' }} />
               <Stack.Screen name="export-chat" options={{ title: 'Export chat' }} />
@@ -220,6 +232,7 @@ function RootStack() {
               <Stack.Screen name="admin/audit" options={{ title: 'Audit log' }} />
               <Stack.Screen name="admin/moderation" options={{ title: 'Reported content' }} />
               <Stack.Screen name="admin/devices" options={{ title: 'Devices' }} />
+              <Stack.Screen name="admin/storage" options={{ title: 'Storage' }} />
               <Stack.Screen name="platform/index" options={{ title: 'Super admin' }} />
               <Stack.Screen name="platform/orgs" options={{ title: 'Organizations' }} />
               <Stack.Screen name="platform/org/[id]" options={{ title: 'Organization' }} />
@@ -243,6 +256,15 @@ function RootStack() {
                 name="poll/new"
                 options={{ title: 'New poll', presentation: 'modal' }}
               />
+              <Stack.Screen name="games/new" options={{ title: 'Games', presentation: 'modal' }} />
+              {/* Social publishing (docs/social-publishing.md). */}
+              <Stack.Screen name="publishing/index" options={{ title: 'Publishing' }} />
+              <Stack.Screen name="publishing/compose" options={{ title: 'Create a post' }} />
+              {/* Games hub (docs/games-hub.md). */}
+              <Stack.Screen name="games/index" options={{ title: 'Games' }} />
+              <Stack.Screen name="games/game/[id]" options={{ title: 'Game' }} />
+              <Stack.Screen name="games/play" options={{ title: 'Play' }} />
+              <Stack.Screen name="games/room/[id]" options={{ title: 'Game room' }} />
               <Stack.Screen
                 name="greeting/new"
                 options={{ title: 'Greeting card', presentation: 'modal' }}
@@ -255,6 +277,15 @@ function RootStack() {
                 options={{ title: 'Log a conversation', presentation: 'modal' }}
               />
               <Stack.Screen name="inbox/dashboard" options={{ title: 'Inbox dashboard' }} />
+              <Stack.Screen name="business/contact/[id]" options={{ title: 'Contact' }} />
+              <Stack.Screen name="business/contact/new" options={{ title: 'New contact' }} />
+              <Stack.Screen name="business/deal/[id]" options={{ title: 'Deal' }} />
+              <Stack.Screen name="business/deal/new" options={{ title: 'New deal' }} />
+              <Stack.Screen name="business/profile" options={{ title: 'Business profile' }} />
+              <Stack.Screen
+                name="settings/business-access"
+                options={{ title: 'Business access' }}
+              />
               <Stack.Screen name="inbox/settings" options={{ title: 'Inbox settings' }} />
               <Stack.Screen name="inbox/channels/index" options={{ title: 'Channels' }} />
               <Stack.Screen name="inbox/channels/add" options={{ title: 'Add channel' }} />
@@ -267,11 +298,14 @@ function RootStack() {
                 options={{ title: 'New task', presentation: 'modal' }}
               />
               <Stack.Screen name="approval/[id]" options={{ title: 'Approval' }} />
+              <Stack.Screen name="board/[id]" options={{ title: 'Board' }} />
               <Stack.Screen
                 name="approval/new"
                 options={{ title: 'Request approval', presentation: 'modal' }}
               />
               <Stack.Screen name="conversation-info/[id]" options={{ title: 'Details' }} />
+              <Stack.Screen name="message-info/[id]" options={{ title: 'Message info' }} />
+              <Stack.Screen name="join-group/[code]" options={{ title: 'Join group' }} />
               <Stack.Screen
                 name="add-members/[id]"
                 options={{ title: 'Add people', presentation: 'modal' }}

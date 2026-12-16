@@ -75,6 +75,9 @@ describe('pins on the device', () => {
       'my_deleted_at',
       'disappearing_seconds',
       'shared_theme',
+      'my_pinned_at',
+      'pending_pin',
+      'group_info',
     ])
       await db.exec(`ALTER TABLE conversations DROP COLUMN ${col}`);
     await db.exec('ALTER TABLE notifications DROP COLUMN actor_name');
@@ -82,6 +85,7 @@ describe('pins on the device', () => {
     await db.exec('ALTER TABLE conversations DROP COLUMN background');
     await db.exec('ALTER TABLE conversations DROP COLUMN my_read_only');
     await db.exec('ALTER TABLE notifications DROP COLUMN post_id');
+    await db.exec('ALTER TABLE notifications DROP COLUMN done_at');
     await migrate(db);
     expect(await store.cursors()).toEqual([{ conversationId: 'c1', afterChangeSequence: 0 }]);
     // Same change as before (pinned before the upgrade), so it only applies after the reset.

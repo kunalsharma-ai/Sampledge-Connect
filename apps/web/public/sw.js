@@ -3,7 +3,10 @@
  * Message data is never cached here; it lives in IndexedDB and is managed by the offline engine.
  * API requests always go to the network (no stale auth or data responses from cache).
  */
-const VERSION = 'sc-shell-v2';
+const VERSION = 'sc-shell-v4';
+// Kept across versions: what's needed to renew browser push while SampConnect is closed.
+const PUSH_STORE = 'sc-push';
+const RENEW_KEY = '/__sc/push-renew';
 // The manifest and /app-icon/* follow your chosen app icon, so they are never cached here.
 const SHELL = ['/app', '/login', '/register', '/icon.svg'];
 
@@ -20,7 +23,11 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => k !== VERSION && k !== PUSH_STORE).map((k) => caches.delete(k)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -129,8 +136,10 @@ async function handlePush(p) {
   const answers = await Promise.all(tabs.map((t) => ask(t, p)));
   if (typeof p.badge === 'number' && self.navigator.setAppBadge)
     self.navigator.setAppBadge(p.badge).catch(() => undefined);
-  if (answers.includes('shown')) return undefined;
-  const sounded = answers.includes('sound');
+  // A test from Settings always shows the system notification, so you see what one looks
+  // like (silent if the tab already played the tone).
+  if (answers.includes('shown') && !data.test) return undefined;
+  const sounded = answers.includes('sound') || (!!data.test && answers.includes('shown'));
   const vibrate = data.vibrate === false ? undefined : isCall ? CALL_VIBRATION : [200, 100, 200];
   return self.registration.showNotification(p.title || 'SampConnect', {
     body: p.body || '',
@@ -210,11 +219,66 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
-// The browser rotated the subscription: let an open tab re-register it.
-self.addEventListener('pushsubscriptionchange', (event) => {
-  event.waitUntil(
-    self.clients
-      .matchAll({ type: 'window', includeUncontrolled: true })
-      .then((tabs) => tabs.forEach((t) => t.postMessage({ type: 'resubscribe' }))),
+/*
+ * Renewing browser push while SampConnect is closed (docs/notifications.md). The page hands us
+ * the API address, the subscription's endpoint and a signed ticket per signed-in account
+ * (lib/web-push.ts). When the browser renews or drops the subscription, we subscribe again
+ * with the same key and give the new one to the API, so notifications keep arriving without
+ * opening SampConnect. Open tabs also re-register it themselves.
+ */
+async function readRenewInfo() {
+  try {
+    const c = await caches.open(PUSH_STORE);
+    const r = await c.match(RENEW_KEY);
+    return r ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
+async function saveRenewInfo(info) {
+  const c = await caches.open(PUSH_STORE);
+  await c.put(
+    RENEW_KEY,
+    new Response(JSON.stringify(info), { headers: { 'content-type': 'application/json' } }),
   );
+}
+
+self.addEventListener('message', (event) => {
+  const d = event.data;
+  if (!d || d.type !== 'push-renew-info' || !d.info || !Array.isArray(d.info.tickets)) return;
+  event.waitUntil(saveRenewInfo(d.info).catch(() => undefined));
+});
+
+async function renewSubscription(event) {
+  const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  tabs.forEach((t) => t.postMessage({ type: 'resubscribe' }));
+  const info = await readRenewInfo();
+  if (!info || !info.tickets || !info.tickets.length || !info.api) return;
+  const old = event.oldSubscription || null;
+  let sub = event.newSubscription || null;
+  if (!sub) {
+    const key = (old && old.options && old.options.applicationServerKey) || null;
+    if (!key) return;
+    sub = await self.registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: key,
+    });
+  }
+  const oldEndpoint = (old && old.endpoint) || info.endpoint;
+  const json = sub.toJSON();
+  if (!oldEndpoint || !json.endpoint || json.endpoint === oldEndpoint) return;
+  const res = await fetch(`${info.api.replace(/\/+$/, '')}/v1/push/renew`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      tickets: info.tickets,
+      oldEndpoint,
+      subscription: { endpoint: json.endpoint, keys: json.keys },
+    }),
+  });
+  if (res.ok) await saveRenewInfo({ ...info, endpoint: json.endpoint });
+}
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(renewSubscription(event).catch(() => undefined));
 });

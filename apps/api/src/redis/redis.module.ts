@@ -31,6 +31,10 @@ const POLICIES = {
   /** Guest link one-time codes: emails per address and link, and per IP (no inbox flooding). */
   guest_code_email: { points: 5, duration: 3600 },
   guest_code_ip: { points: 30, duration: 3600 },
+  /** Calendar → SampForce "Sync now": a few a minute per person. */
+  calendar_sync_now: { points: 6, duration: 60 },
+  /** Wrong meeting passcodes on a guest link, per IP and link. */
+  guest_passcode: { points: 10, duration: 600 },
   /** Inbound provider webhooks, per connector. Providers burst; this stops floods, not traffic. */
   connector_webhook: { points: 1200, duration: 60 },
   inbox_reply: { points: 60, duration: 60 },
@@ -50,6 +54,8 @@ const POLICIES = {
   mfa: { points: 10, duration: 300 },
   /** SampConnect Network people search, per user. */
   network_search: { points: 60, duration: 60 },
+  /** People search bar suggestions as you type, per user (debounced in the apps). */
+  network_typeahead: { points: 180, duration: 60 },
   /** Contacts: address-book match calls (up to 500 numbers each), per user per hour. */
   contacts_match: { points: 10, duration: 3600 },
   /** Connection requests and reports, per user per hour (anti-spam). */
@@ -64,6 +70,15 @@ const POLICIES = {
   post_engage: { points: 300, duration: 600 },
   /** Link previews in chat: pages fetched for someone (cached ones are free). */
   link_preview: { points: 60, duration: 60 },
+  /** Games hub: moves and room actions per user (a fast game sends a few a second). */
+  game_action: { points: 120, duration: 10 },
+  /** Games hub: new rooms, solo games and invites per user per minute. */
+  game_create: { points: 30, duration: 60 },
+  /** Sketch and guess: stroke batches from the drawer. */
+  game_draw: { points: 60, duration: 10 },
+  /** Social publishing: new posts and connection attempts per user per hour. */
+  social_publish: { points: 120, duration: 3600 },
+  social_connect: { points: 30, duration: 600 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 

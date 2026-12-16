@@ -1,3 +1,4 @@
+import { gameOf } from '@sampledge/contracts';
 import { forwardedOf, type ForwardedSnapshot } from '@sampledge/contracts';
 import type { LocalConversation, LocalMessage } from '../db/store';
 
@@ -20,7 +21,7 @@ export function forwardSnapshot(m: LocalMessage, from: string | null): Forwarded
 
 /** Forward shows on sent, readable messages (polls go as a fresh copy), not call events. */
 export function canForwardMessage(m: LocalMessage): boolean {
-  return !!m.messageId && !m.deletedAt && m.messageType !== 'system';
+  return !!m.messageId && !m.deletedAt && m.messageType !== 'system' && !gameOf(m);
 }
 
 /**

@@ -8,9 +8,12 @@ import {
   type NotificationPrefs,
   type OnlineAlertEvent,
   type SupportChangedEvent,
+  type RoomView,
+  type Stroke,
 } from '@sampledge/contracts';
 import type {
   CallLogChangedEvent,
+  CallRecordChangedEvent,
   InboxChangedEvent,
   MinutesChangedEvent,
   TranscriptChangedEvent,
@@ -43,6 +46,7 @@ import type {
   BookingProfile,
   ChatThemeId,
   MeetingsArea,
+  BusinessChangedEvent,
 } from '@sampledge/contracts';
 import type { LocalStore } from '../db/store';
 import { Emitter } from '../lib/emitter';
@@ -71,12 +75,15 @@ type RealtimeEvents = {
   callUpdated: Call;
   /** Your call history changed (a call you're in, or Calls opened/removed/cleared on a device). */
   callLog: CallLogChangedEvent;
+  callRecord: CallRecordChangedEvent;
   /** A meeting you attend starts soon. */
   meetingReminder: MeetingReminderEvent;
   /** One of your scheduled messages changed (sent, failed, edited on another device). */
   scheduledUpdated: ScheduledMessage;
   /** A task or approval you are involved in was created or changed. */
   work: { kind: 'task'; task: Task } | { kind: 'approval'; approval: Approval };
+  /** A board, or the comments of a task or approval, changed (Tasks & Approvals hub). */
+  workHub: { kind: 'board' | 'comment' };
   /** You saved or unsaved a message (on this or another of your devices). */
   bookmark: { messageId: string; conversationId: string; saved: boolean };
   /** Your own choice in a poll changed (the only live source of it in anonymous polls). */
@@ -103,6 +110,9 @@ type RealtimeEvents = {
   teamFavourites: { favourites: string[] };
   /** Scan Profile: your card, the cards you scanned or your card's insights changed. */
   scanProfile: { area: 'card' | 'scanned' | 'insights' };
+  storage: { usedBytes: number; limitBytes: number | null };
+  /** Business access, profile or CRM changed (docs/business.md). */
+  business: BusinessChangedEvent;
   /** You picked an app language on one of your devices (null: follow each device). */
   language: { language: LanguageCode | null };
   /** Your recent searches changed on one of your devices. */
@@ -133,6 +143,14 @@ type RealtimeEvents = {
   inbox: InboxChangedEvent;
   /** A Help center query you asked or handle changed. */
   support: SupportChangedEvent;
+  /** Games hub (docs/games-hub.md): a room you're in, sketch strokes, your games or the rules. */
+  gameRoom: RoomView;
+  gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
+  games: { scope: 'me' | 'settings' };
+  streaks: { scope: 'me' | 'friends' };
+  avatar: { scope: 'me' };
+  /** Social publishing: your accounts or posts changed (docs/social-publishing.md). */
+  social: { scope: 'accounts' | 'posts'; postId?: string };
 };
 
 /**
@@ -205,6 +223,7 @@ export class RealtimeClient {
     socket.on('call:updated', (c) => this.events.emit('callUpdated', c));
     socket.on('call:ended', (c) => this.events.emit('callUpdated', c));
     socket.on('calllog:changed', (e) => this.events.emit('callLog', e));
+    socket.on('callrecord:changed', (e) => this.events.emit('callRecord', e));
     socket.on('meeting:upsert', (m) => {
       void this.store.upsertMeetings([m]);
       this.events.emit('meetingUpsert', { meetingId: m.meetingId });
@@ -218,6 +237,9 @@ export class RealtimeClient {
     socket.on('approval:upsert', (approval) =>
       this.events.emit('work', { kind: 'approval', approval }),
     );
+    socket.on('board:upsert', () => this.events.emit('workHub', { kind: 'board' }));
+    socket.on('board:removed', () => this.events.emit('workHub', { kind: 'board' }));
+    socket.on('work:comment', () => this.events.emit('workHub', { kind: 'comment' }));
     socket.on('bookmark:updated', (e) => this.events.emit('bookmark', e));
     socket.on('poll:myVote', (e) => this.events.emit('myVote', e));
     socket.on('directory:updated', (e) => this.events.emit('directory', e));
@@ -234,6 +256,8 @@ export class RealtimeClient {
     socket.on('presence:online', (e) => this.events.emit('onlineAlert', e));
     socket.on('team-status:favourites', (e) => this.events.emit('teamFavourites', e));
     socket.on('scan-profile:changed', (e) => this.events.emit('scanProfile', e));
+    socket.on('storage:changed', (e) => this.events.emit('storage', e));
+    socket.on('business:changed', (e) => this.events.emit('business', e));
     socket.on('language:changed', (e) => this.events.emit('language', e));
     socket.on('meetings:changed', (e) => this.events.emit('meetingsChanged', e));
     socket.on('calendar:changed', (e) => this.events.emit('calendar', e));
@@ -245,6 +269,12 @@ export class RealtimeClient {
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));
     socket.on('entitlements:changed', (e) => this.events.emit('entitlements', e));
+    socket.on('game-room:updated', (r) => this.events.emit('gameRoom', r));
+    socket.on('game-room:draw', (e) => this.events.emit('gameDraw', e));
+    socket.on('games:changed', (e) => this.events.emit('games', e));
+    socket.on('streaks:changed', (e) => this.events.emit('streaks', e));
+    socket.on('avatar:changed', (e) => this.events.emit('avatar', e));
+    socket.on('social:changed', (e) => this.events.emit('social', e));
     socket.on('compliance:changed', (e) => this.events.emit('compliance', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
     socket.on('support:changed', (e) => this.events.emit('support', e));

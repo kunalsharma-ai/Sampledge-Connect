@@ -11,6 +11,8 @@ import type {
   Session,
   UploadTicket,
 } from '@sampledge/contracts';
+import { readdir } from 'node:fs/promises';
+import { FILE_STORAGE } from '../src/attachments/file-storage.js';
 import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
 
 /**
@@ -97,6 +99,12 @@ const gridfsHas = async (key: string) =>
     .db(h.dbName)
     .collection('attachment_files.files')
     .countDocuments({ filename: key })) > 0;
+/** Whether a file with this id is still in the folder store (any person or type folder). */
+const diskHas = async (id: string) => {
+  const root = (h.app.get(FILE_STORAGE) as unknown as { disk: { root: string } }).disk.root;
+  const all = await readdir(root, { recursive: true }).catch(() => [] as string[]);
+  return all.some((p) => p.endsWith(`/${id}`));
+};
 const davPath = (tenantId: string, id: string) =>
   `/remote.php/dav/files/connect/Connect%20Files/${tenantId}/${id}`;
 
@@ -191,7 +199,7 @@ describe('Nextcloud storage', () => {
   it('with the integration off, files stay in Connect storage and Nextcloud is never called', async () => {
     seen.length = 0;
     const a = await upload(Buffer.from('off mode'));
-    expect((await row(a.attachmentId))?.storage?.backend).toBe('gridfs');
+    expect((await row(a.attachmentId))?.storage?.backend).toBe('disk');
     expect(seen).toEqual([]);
   });
 
@@ -204,7 +212,7 @@ describe('Nextcloud storage', () => {
       (d) => (d?.storage?.mirror as { status?: string })?.status === 'copied',
     );
     expect((r?.storage?.mirror as { status: string }).status).toBe('copied');
-    expect(r?.storageKey).toBe(`${owner.tenant.tenantId}/${a.attachmentId}`);
+    expect(r?.storageKey).toMatch(new RegExp(`^fs:${owner.tenant.tenantId}/.+/${a.attachmentId}$`));
     expect(files.get(davPath(owner.tenant.tenantId, a.attachmentId))?.equals(bytes)).toBe(true);
 
     // Reads never touch Nextcloud in test mode, so an outage changes nothing.
@@ -241,6 +249,7 @@ describe('Nextcloud storage', () => {
     expect(r?.storageKey).toBe(`nc:${key}`);
     expect(r?.storage?.backend).toBe('nextcloud');
     expect(await gridfsHas(key)).toBe(false);
+    expect(await diskHas(a.attachmentId)).toBe(false);
     expect(files.get(davPath(owner.tenant.tenantId, a.attachmentId))?.equals(bytes)).toBe(true);
 
     const full = await download(a.attachmentId);
@@ -263,8 +272,9 @@ describe('Nextcloud storage', () => {
     const a = await upload(bytes);
     down = false;
     const r = await row(a.attachmentId);
-    expect(r?.storage?.backend).toBe('gridfs');
+    expect(r?.storage?.backend).toBe('disk');
     expect((r?.storage?.mirror as { status: string }).status).toBe('failed');
+    expect(await diskHas(a.attachmentId)).toBe(true);
     expect((await download(a.attachmentId)).body.equals(bytes)).toBe(true);
   });
 

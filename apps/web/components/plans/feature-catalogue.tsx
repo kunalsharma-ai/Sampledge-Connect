@@ -258,7 +258,7 @@ export function FeatureCatalogue({
                         f.rollout === 'off'
                           ? 'border-danger/40 text-danger'
                           : f.rollout === 'beta'
-                            ? 'border-accent2/40 text-accent2'
+                            ? 'border-accent-2/40 text-accent-2'
                             : 'border-success/40 text-success',
                       )}
                     >

@@ -15,9 +15,15 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { InboxService } from './inbox.service.js';
 import { InboxAdminService } from './inbox-admin.service.js';
+import { BusinessGuard, BusinessModule } from '../business/business.guard.js';
 
+/**
+ * The customer-conversation engine behind Business Inbox (docs/business.md). Only people with
+ * Business and its Inbox module reach it.
+ */
 @Controller('v1/inbox')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, BusinessGuard)
+@BusinessModule('inbox')
 export class InboxController {
   constructor(
     private readonly inbox: InboxService,

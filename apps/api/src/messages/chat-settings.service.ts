@@ -37,7 +37,12 @@ export class ChatSettingsService {
     const c = r.conversation;
     if (c.kind !== 'dm' && c.kind !== 'personal') {
       try {
-        await this.conversations.authorize(ctx, conversationId, 'conversation.rename');
+        await this.conversations.authorizeGroupAction(
+          ctx,
+          conversationId,
+          'editInfo',
+          'conversation.rename',
+        );
       } catch {
         throw forbidden(`Only group admins can change ${what}`);
       }

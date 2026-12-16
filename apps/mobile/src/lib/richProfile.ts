@@ -1,4 +1,5 @@
 import {
+  socialSide,
   EMPTY_PROFILE_SECTIONS,
   sectionsPatch,
   sectionsProblem,
@@ -77,7 +78,16 @@ export function richChanges(p: MyRichProfile, d: Draft): UpdateRichProfile | str
     }
   }
   const clean = (list: SocialAccount[]) =>
-    list.filter((x) => x.value.trim()).map((x) => ({ network: x.network, value: x.value.trim() }));
+    list
+      .filter((x) => x.value.trim())
+      .map((x) => ({
+        network: x.network,
+        value: x.value.trim(),
+        side: socialSide(x),
+        audience: x.audience ?? 'everyone',
+        label: x.network === 'custom' ? x.label?.trim() || null : null,
+        description: x.description?.trim() || null,
+      }));
   if (JSON.stringify(clean(d.socials)) !== JSON.stringify(clean(s.socials)))
     body.socials = clean(d.socials);
   const sections = sectionsPatch(s.sections, d.sections);
@@ -113,5 +123,13 @@ export function applyRichPatch(p: MyRichProfile, patch: UpdateRichProfile): MyRi
   if (patch.privacy && out.privacy) out.privacy = { ...out.privacy, ...patch.privacy };
   if (patch.visibility && out.visibility)
     out.visibility = { ...out.visibility, ...patch.visibility };
+  if (patch.modes && out.modes)
+    out.modes = {
+      ...out.modes,
+      defaultMode: patch.modes.defaultMode ?? out.modes.defaultMode,
+      photo: { ...out.modes.photo, ...(patch.modes.photo ?? {}) },
+      link: { ...out.modes.link, ...(patch.modes.link ?? {}) },
+      look: { ...out.modes.look, ...(patch.modes.look ?? {}) },
+    };
   return out;
 }

@@ -24,6 +24,7 @@ import {
   type CallJoinResponse,
   type CallSystemMetadata,
   type CallsConfig,
+  callShouldEnd,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -292,9 +293,30 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       );
     const me = call.participants.find((p) => p.userId === ctx.userId);
     if (me?.state !== 'joined') throw forbidden('Join the call to record it');
-    if (call.recording) return toCall(call);
+    return toCall(await this.beginEgress(ctx.tenantId, call, ctx.userId));
+  }
+
+  /** Whether this workspace's calls can be recorded by the server recorder (egress). */
+  async serverRecorderReady(tenantId: string): Promise<boolean> {
+    const sfu = await this.sfu(tenantId);
+    return !!sfu?.shared && !!this.cfg.RECORDINGS_SPOOL_DIR;
+  }
+
+  /**
+   * Starts the server recorder for a call (Call Recordings & Transcripts uses it once everyone
+   * agreed, and for phones, which can't record in the app). The caller checked the rules.
+   */
+  async beginEgress(
+    tenantId: string,
+    call: CallDoc,
+    userId: string,
+    opts: { audioOnly?: boolean } = {},
+  ): Promise<CallDoc> {
+    const lk = await this.requireSfu(tenantId);
+    const ctx = { tenantId, userId };
+    if (call.recording) return call;
     const now = new Date();
-    const audioOnly = call.media === 'audio';
+    const audioOnly = call.media === 'audio' || !!opts.audioOnly;
     const rec: CallRecordingDoc = {
       egressId: null,
       status: 'starting',
@@ -309,7 +331,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       { $set: { recording: rec } },
       { returnDocument: 'after' },
     );
-    if (!claimed) return toCall((await t.calls.findOne({ _id: call._id })) ?? call);
+    if (!claimed) return (await t.calls.findOne({ _id: call._id })) ?? call;
     this.broadcast(ctx.tenantId, claimed);
     let info: EgressInfo;
     try {
@@ -347,7 +369,14 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       action: 'call.recording.start',
       target: { type: 'call', id: call._id },
     });
-    return toCall(active ?? claimed);
+    return active ?? claimed;
+  }
+
+  /** Stops the server recorder of a call, if one runs (Call Recordings & Transcripts). */
+  async endEgress(tenantId: string, callId: string): Promise<void> {
+    const call = await this.db.for(tenantId).calls.findOne({ _id: callId });
+    if (call?.recording && call.recording.status !== 'stopping')
+      await this.requestStop(tenantId, call);
   }
 
   /** Stops the recording; the file arrives in the chat once egress has finished writing it. */
@@ -998,6 +1027,42 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     return toCall(updated);
   }
 
+  /**
+   * Admits a guest waiting in the lobby without anyone in the call deciding (the meeting lets
+   * guests in automatically). `decidedBy` is the organizer. Returns the call as it now stands.
+   */
+  async admitFromLobby(
+    tenantId: string,
+    call: CallDoc,
+    guestId: string,
+    decidedBy: string,
+  ): Promise<CallDoc> {
+    const waiting = call.lobby?.find((l) => l.guestId === guestId);
+    if (!waiting) return call;
+    const guest: CallGuestDoc = {
+      guestId,
+      meetingId: waiting.meetingId,
+      name: waiting.name,
+      email: waiting.email,
+      state: 'admitted',
+      decidedBy,
+      joinedAt: null,
+      leftAt: null,
+    };
+    const updated = await this.db.for(tenantId).calls.findOneAndUpdate(
+      { _id: call._id, status: 'live', 'lobby.guestId': guestId },
+      {
+        $pull: { lobby: { guestId } },
+        $push: { guests: guest },
+        $set: { lastActivityAt: new Date() },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!updated) return (await this.db.for(tenantId).calls.findOne({ _id: call._id })) ?? call;
+    this.broadcast(tenantId, updated);
+    return updated;
+  }
+
   /** SFU token for an admitted guest. Identity `guest:<id>` keeps them apart from members. */
   async guestJoinToken(call: CallDoc, guest: { guestId: string; name: string }): Promise<CallJoin> {
     if (call.engine === 'jitsi')
@@ -1235,8 +1300,17 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     this.requireJoined(call, ctx.userId);
     if (userId === ctx.userId) throw new AppError('VALIDATION_FAILED', 'Use your own controls');
     await this.assertCanModerate(ctx, call);
+    // An outside guest (identity guest:<id>): remove takes them out of this call for good.
+    if (isGuestIdentity(userId)) {
+      const guestId = userId.slice(GUEST_IDENTITY_PREFIX.length);
+      if (!call.guests?.some((g) => g.guestId === guestId)) throw notFound('Participant');
+      if (action === 'remove') {
+        await this.removeGuest(ctx.tenantId, call.conversationId, guestId);
+        return toCall((await this.db.for(ctx.tenantId).calls.findOne({ _id: call._id })) ?? call);
+      }
+    }
     const target = call.participants.find((p) => p.userId === userId);
-    if (!target) throw notFound('Participant');
+    if (!target && !isGuestIdentity(userId)) throw notFound('Participant');
     if (call.engine === 'jitsi')
       throw new AppError('VALIDATION_FAILED', 'Use the Jitsi Meet controls for this call');
     const lk = await this.requireSfu(ctx.tenantId);
@@ -1337,19 +1411,14 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * A call ends when nobody is left in it, or when the caller is alone and every invitee
-   * has declined or missed it (an unanswered call should not stay open forever).
+   * A call ends when nobody is left in it, when one person hangs up a one-to-one call (it
+   * ends for the other person too, like a phone call), or when the caller is alone and every
+   * invitee has declined or missed it (an unanswered call should not stay open forever).
+   * Group calls and meetings stay open while two or more people are in them.
    */
   private async maybeFinish(tenantId: string, call: CallDoc): Promise<CallDoc | null> {
     if (call.status !== 'live') return null;
-    const guestsIn = (call.guests ?? []).filter((g) => g.state === 'joined').length;
-    const guestsEver = (call.guests ?? []).filter((g) => g.joinedAt).length;
-    const joined = call.participants.filter((p) => p.state === 'joined').length + guestsIn;
-    const ringing = call.participants.some((p) => p.state === 'ringing');
-    const everJoined = call.participants.filter((p) => p.joinedAt).length + guestsEver;
-    if (joined === 0 || (joined === 1 && !ringing && everJoined === 1))
-      return this.finish(tenantId, call._id);
-    return null;
+    return callShouldEnd(call) ? this.finish(tenantId, call._id) : null;
   }
 
   private async finish(tenantId: string, callId: string): Promise<CallDoc | null> {

@@ -5,6 +5,7 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/plus-jakarta-sans';
 @import './sections.css';
+@import './landing.css';
 
 @source '../node_modules/@sampledge/ui/dist';
 
@@ -17,10 +18,49 @@ body {
   background-attachment: fixed;
 }
 
-/* Thin, theme-aware scrollbars */
+/* Custom scrollbars on every scrolling area (issue #202). They take the current theme's accent
+   colour (palette, light/dark and section colours), so they change with the theme. Chromium,
+   Edge and Safari use the ::-webkit-scrollbar rules (a rounded pill that brightens on hover);
+   Firefox only supports the standard properties, so it gets them alone (in Chromium the standard
+   ones would switch the pill styling off). Declared on every element so a section's own accent
+   is picked up inside that section. */
 * {
-  scrollbar-width: thin;
-  scrollbar-color: var(--sc-color-border-strong) transparent;
+  --sc-scrollbar-thumb: color-mix(in srgb, var(--sc-color-accent) 38%, transparent);
+  --sc-scrollbar-thumb-hover: color-mix(in srgb, var(--sc-color-accent) 70%, transparent);
+  --sc-scrollbar-track: color-mix(in srgb, var(--sc-color-accent) 6%, transparent);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sc-scrollbar-thumb) transparent;
+  }
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+*:hover::-webkit-scrollbar-track {
+  background: var(--sc-scrollbar-track);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb {
+  background-color: var(--sc-scrollbar-thumb);
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+  min-height: 32px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--sc-scrollbar-thumb-hover);
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--sc-color-accent);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .sc-noise::before {
@@ -1115,4 +1155,314 @@ html[data-motion='reduced']
   )
   [class*='tracking-'] {
   letter-spacing: normal !important;
+}
+
+/* Native dropdowns (<select>): the option list is drawn by the browser, which on some systems
+   keeps a white list while the options inherit the theme's light text, so the names were white
+   on white. Paint the options with the theme's own surface and text in every theme. */
+select option,
+select optgroup {
+  background-color: var(--sc-color-surface);
+  color: var(--sc-color-text);
+}
+select option:checked {
+  background-color: var(--sc-color-accent);
+  color: var(--sc-color-accent-fg);
+}
+select option:disabled {
+  color: var(--sc-color-text-subtle);
+}
+
+/* Rows of buttons or chips that may not fit: scroll sideways instead of cutting the last ones
+   off (UI audit, docs/navigation.md → "Layout rules"). */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Sideways-scrolling rows fade at the edge that has more to show, so nothing looks cut off.
+   Browsers without scroll-driven animations just scroll. */
+@property --sc-fade-l {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --sc-fade-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes sc-fade-x {
+  0% {
+    --sc-fade-l: 0px;
+    --sc-fade-r: 28px;
+  }
+  8%,
+  92% {
+    --sc-fade-l: 28px;
+    --sc-fade-r: 28px;
+  }
+  100% {
+    --sc-fade-l: 28px;
+    --sc-fade-r: 0px;
+  }
+}
+@utility scroll-fade-x {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--sc-fade-l),
+    #000 calc(100% - var(--sc-fade-r)),
+    transparent 100%
+  );
+  @supports (animation-timeline: scroll()) {
+    animation: sc-fade-x linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+/* Unified app (docs/unified-app.md): the account that is not on screen stays loaded but out of
+   sight; only its pop-ups (banners, incoming calls) show through. */
+.sc-account-hidden {
+  visibility: hidden;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 60;
+}
+.sc-account-hidden [data-account-overlay] {
+  visibility: visible;
+}
+.sc-account-hidden [data-account-overlay='interactive'] {
+  pointer-events: auto;
+}
+
+/* Tasks & Approvals hub: side panels slide in from the right. */
+@keyframes sc-slide-in-right {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*='sc-slide-in-right'] {
+    animation: none !important;
+  }
+}
+
+/* Notification pop-up countdown bar (components/notifications/popup.tsx). */
+@keyframes sc-popup-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Streaks & Rewards (docs/streaks.md): flame flicker, card pop-in, badge shine. */
+@keyframes sc-flame-flicker {
+  0%,
+  100% {
+    transform: scale(1) rotate(-1.5deg);
+  }
+  35% {
+    transform: scale(1.05, 0.97) rotate(1.5deg);
+  }
+  70% {
+    transform: scale(0.97, 1.04) rotate(-0.5deg);
+  }
+}
+@keyframes sc-flame-core {
+  0%,
+  100% {
+    opacity: 0.95;
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: translateY(-1.5px) scale(0.95);
+  }
+}
+@keyframes sc-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sc-badge-shine {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0);
+  }
+  50% {
+    box-shadow: 0 0 16px 2px rgba(251, 191, 36, 0.45);
+  }
+}
+@keyframes sc-badge-pop {
+  0% {
+    transform: scale(0.2) rotate(-25deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.2) rotate(8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+@keyframes sc-hero-shift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+.sc-flame {
+  transform-origin: 50% 90%;
+  animation: sc-flame-flicker 1.6s ease-in-out infinite;
+}
+.sc-flame-core {
+  transform-origin: 50% 100%;
+  animation: sc-flame-core 1.1s ease-in-out infinite;
+}
+.sc-pop-in {
+  animation: sc-pop-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sc-badge-shine {
+  animation: sc-badge-shine 3s ease-in-out infinite;
+}
+.sc-badge-pop {
+  display: inline-block;
+  animation: sc-badge-pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sc-hero-shift {
+  background-size: 200% 200%;
+  animation: sc-hero-shift 14s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-flame,
+  .sc-flame-core,
+  .sc-pop-in,
+  .sc-badge-shine,
+  .sc-badge-pop,
+  .sc-hero-shift {
+    animation: none;
+  }
+}
+
+/* CareerSpace / SocialSphere: each side's own look (docs/identity.md). Set by lookStyle() in
+   components/profile/identity-toggle.tsx on the profile; only affects the profile inside it. */
+[data-look-shape='sharp'] :is(.rounded-3xl, .rounded-2xl, .rounded-\[28px\], .rounded-\[22px\]) {
+  border-radius: 6px;
+}
+[data-look-shape='pill'] :is(.rounded-3xl, .rounded-\[28px\]) {
+  border-radius: 40px;
+}
+[data-look-shape='pill'] .rounded-2xl {
+  border-radius: 28px;
+}
+[data-look-cards='glass'] [data-testid^='profile-content'] .bg-surface {
+  background: color-mix(in srgb, var(--sc-color-surface) 62%, transparent);
+  backdrop-filter: blur(14px);
+}
+[data-look-cards='outline'] [data-testid^='profile-content'] .bg-surface {
+  background: transparent;
+}
+[data-look-cards='outline'] [data-testid^='profile-content'] .border-border {
+  border-color: color-mix(in srgb, var(--sc-color-accent) 55%, transparent);
+  border-width: 1.5px;
+}
+[data-look-cards='bold'] [data-testid^='profile-content'] .bg-surface {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--sc-look-b) 16%, var(--sc-color-surface)),
+    var(--sc-color-surface) 70%
+  );
+}
+.sc-look-pattern {
+  opacity: 0.5;
+  mask-image: linear-gradient(180deg, #000 0%, transparent 900px);
+}
+[data-look-pattern='dots'] > .sc-look-pattern {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--sc-look-b) 45%, transparent) 1.5px,
+    transparent 1.6px
+  );
+  background-size: 18px 18px;
+}
+[data-look-pattern='grid'] > .sc-look-pattern {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--sc-look-b) 22%, transparent) 1px, transparent 1px),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--sc-look-b) 22%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 28px 28px;
+}
+[data-look-pattern='waves'] > .sc-look-pattern {
+  background-image: repeating-radial-gradient(
+    circle at 0 0,
+    transparent 0 22px,
+    color-mix(in srgb, var(--sc-look-c) 26%, transparent) 22px 24px
+  );
+}
+[data-look-pattern='sparkle'] > .sc-look-pattern {
+  background-image:
+    radial-gradient(
+      circle at 20% 30%,
+      color-mix(in srgb, var(--sc-look-c) 60%, transparent) 0 2px,
+      transparent 3px
+    ),
+    radial-gradient(
+      circle at 70% 60%,
+      color-mix(in srgb, var(--sc-look-a) 55%, transparent) 0 1.5px,
+      transparent 2.5px
+    ),
+    radial-gradient(
+      circle at 45% 85%,
+      color-mix(in srgb, var(--sc-look-b) 60%, transparent) 0 2.5px,
+      transparent 3.5px
+    );
+  background-size:
+    90px 90px,
+    70px 70px,
+    120px 120px;
+}
+
+/* MySpace (docs/home.md → MySpace): the radar's sweep. Off with reduced motion or when the
+   person switches MySpace animations off (Customise MySpace). */
+.sc-myspace-sweep {
+  animation: sc-myspace-sweep 4s linear infinite;
+}
+@keyframes sc-myspace-sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sc-myspace-still *,
+.sc-myspace-still *::before,
+.sc-myspace-still *::after {
+  animation: none !important;
+  transition-duration: 0s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-myspace-sweep {
+    animation: none;
+  }
 }

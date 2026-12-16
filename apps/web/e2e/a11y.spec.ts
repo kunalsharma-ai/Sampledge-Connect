@@ -29,9 +29,12 @@ test.beforeAll(async () => {
   expect(res.status, await res.text()).toBe(201);
 });
 
-async function audit(page: Page, label: string) {
+async function audit(page: Page, label: string, include?: string) {
   await page.waitForTimeout(600); // let entrance animations settle
-  const result = await new AxeBuilder({ page })
+  const builder = new AxeBuilder({ page });
+  // A pop-up menu covers the side bar under it; audit the menu itself, not what it covers.
+  if (include) builder.include(include);
+  const result = await builder
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   const blocking = result.violations.filter(
@@ -69,36 +72,60 @@ async function signIn(page: Page) {
   await page.waitForTimeout(1200);
 }
 
-async function openModule(page: Page, name: RegExp, tab?: string) {
-  const rail = page.getByRole('navigation', { name: 'Modules' }).getByRole('button', { name });
-  if (await rail.first().isVisible()) {
-    await rail.first().click();
+/**
+ * Opens a screen by its section id, the way a link or a refresh does (`/app?s=<id>`,
+ * docs/navigation.md). Menus moved around a lot (Work | Social switch, one Settings area with
+ * workspace tabs), so the audit goes straight to each screen; the menus themselves are audited
+ * in `menus` below.
+ */
+async function openSection(page: Page, id: string) {
+  await page.goto(`/app?s=${id}`, { waitUntil: 'networkidle' });
+  await page.locator('[data-account]:not(.sc-account-hidden)').first().waitFor();
+  await page.waitForTimeout(1000);
+}
+
+/** Work | Connect switch and the menus: desktop side bar, phone "More" sheet. */
+async function auditMenus(page: Page) {
+  const more = page
+    .getByRole('button', { name: 'More', exact: true })
+    .locator('visible=true')
+    .first();
+  if (await more.isVisible()) {
+    await more.click();
+    await page.getByRole('navigation', { name: 'More modules' }).waitFor();
+    await audit(page, 'more sheet (work)');
+    await page.getByRole('radio', { name: 'Connect' }).click();
+    await page.waitForTimeout(800);
+    await audit(page, 'more sheet (social)');
+    await page.keyboard.press('Escape');
   } else {
-    // Phone layout: modules other than the four main tabs live behind "More".
-    await page.getByRole('button', { name: 'More', exact: true }).click();
-    const sheet = page.getByRole('navigation', { name: 'More modules' });
-    await audit(page, 'more sheet');
-    await sheet.getByRole('button', { name }).first().click();
-  }
-  await page.waitForTimeout(800);
-  // Related screens are tabs of one menu entry (Files · Recordings, Workspace admin · Billing…).
-  if (tab) {
-    await page.getByTestId('section-tabs').getByRole('tab', { name: tab }).click();
+    const modules = page.getByRole('navigation', { name: 'Modules' });
+    await modules.getByRole('radio', { name: 'Connect' }).click();
+    await page.waitForTimeout(800);
+    await audit(page, 'social menu');
+    await modules.getByRole('radio', { name: 'Work' }).click();
     await page.waitForTimeout(800);
   }
 }
 
 /** Saved, Settings, Help… live in the account menu (your name at the bottom of the side bar). */
 async function openFromAccount(page: Page, name: string) {
-  const account = page.getByTestId('account-button');
+  // Both accounts can be mounted (work + Network, docs/unified-app.md): use the one on screen.
+  const account = page.getByTestId('account-button').locator('visible=true').first();
   if (await account.isVisible()) {
     await account.click();
-    await audit(page, 'account menu');
+    await audit(page, 'account menu', '[role=menu]');
     await page.getByRole('menu', { name: 'Your account' }).getByRole('menuitem', { name }).click();
   } else {
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'More', exact: true })
+      .locator('visible=true')
+      .first()
+      .click();
     await page
       .getByRole('navigation', { name: 'More modules' })
+      .locator('visible=true')
+      .first()
       .getByRole('button', { name })
       .click();
   }
@@ -128,29 +155,45 @@ for (const theme of THEMES) {
       test.setTimeout(180_000);
       await signIn(page);
       await audit(page, 'home');
-      for (const [m, tab] of [
-        [/^Messages/],
-        [/^Files/],
-        [/^Files/, 'Recordings'],
-        [/^Insights/],
-        [/^Insights/, 'Work analytics'],
-        [/^Workspace admin/],
-        [/^Workspace admin/, 'Integrations'],
-        [/^Workspace admin/, 'Billing'],
-        [/^Workspace admin/, 'Branding'],
-        [/^Tasks/],
-        [/^Projects/],
-        [/^Calendar & Meetings/],
-        [/^AI Assistant/],
-        [/^Teams/],
-      ] as [RegExp, string?][]) {
-        await openModule(page, m, tab);
-        await audit(page, `${String(m)}${tab ? ` › ${tab}` : ''}`);
+      await auditMenus(page);
+      for (const id of [
+        'messages',
+        'home',
+        'channels',
+        'files',
+        'recordings',
+        'call-records',
+        'settings-recording',
+        'insights',
+        'analytics',
+        'tasks',
+        'approvals',
+        'projects',
+        'meetings',
+        'games',
+        'people',
+        'publishing',
+        'streaks',
+        'avatar',
+        'settings',
+        'settings-notifications',
+        'admin',
+        'integrations',
+        'billing',
+        'branding',
+        'ai',
+      ]) {
+        await openSection(page, id);
+        await audit(page, id);
       }
       await openFromAccount(page, 'Saved');
       await audit(page, 'saved');
-      await page.getByTestId('notification-bell').click();
-      await page.getByRole('button', { name: 'See all notifications' }).click();
+      await page.getByTestId('notification-bell').locator('visible=true').first().click();
+      await page
+        .getByRole('button', { name: 'See all notifications' })
+        .locator('visible=true')
+        .first()
+        .click();
       await page.waitForTimeout(800);
       await audit(page, 'notifications');
     });

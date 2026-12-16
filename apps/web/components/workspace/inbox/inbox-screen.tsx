@@ -3,12 +3,14 @@ import * as React from 'react';
 import { Inbox, LayoutDashboard, Plug, Plus, Search, Settings2 } from 'lucide-react';
 import {
   CONNECTOR_CATALOG,
+  tenantCan,
   type Connector,
   type InboxConversation,
   type InboxConversationDetail,
   type InboxSettings,
   type InboxTemplate,
   type ListInboxQuery,
+  type TenantRole,
 } from '@sampledge/contracts';
 import {
   Avatar,
@@ -61,12 +63,18 @@ export function ClientInboxScreen({
   me,
   directory,
   role,
+  onOpenCrmContact,
 }: {
   me: string;
   directory: Map<string, DirectoryEntry>;
   role: string;
+  /** Business side with the CRM module: link customers to CRM contacts. */
+  onOpenCrmContact?: (contactId: string) => void;
 }) {
   const supervisor = role === 'owner' || role === 'admin';
+  // Connecting a channel is owner-only on the server (connectors.manage), so nobody else is
+  // offered a flow that would fail at its last step (issue #210).
+  const canManageChannels = tenantCan(role as TenantRole, 'connectors.manage');
   const [tab, setTab] = React.useState<Tab>('inbox');
   const [view, setView] = React.useState<View>('active');
   const [q, setQ] = React.useState('');
@@ -132,24 +140,24 @@ export function ClientInboxScreen({
       <main className="flex flex-1 items-center justify-center pb-16 md:pb-0">
         <StateView
           state="permission-denied"
-          description="The Client Inbox is for members of your organization. Ask an admin for access."
+          description="Business Inbox is for people your workspace owner gave it to."
         />
       </main>
     );
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" aria-label="Client Inbox">
+    <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" aria-label="Business Inbox">
       <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
         <SectionIcon section="client-inbox" icon={Inbox} size={34} interactive />
         <div className="flex shrink-0 items-center gap-2">
-          <h1 className="whitespace-nowrap font-display text-h3 text-text">Client Inbox</h1>
+          <h1 className="whitespace-nowrap font-display text-h3 text-text">Business Inbox</h1>
           <FeatureHelp id="client-inbox" />
         </div>
         {anyTest ? <TestModeBadge className="hidden sm:inline-flex" /> : null}
         <nav
-          className="ml-2 flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
+          className="ml-2 flex min-w-0 items-center gap-1 overflow-x-auto scrollbar-none scroll-fade-x"
           role="tablist"
-          aria-label="Client Inbox sections"
+          aria-label="Business Inbox sections"
         >
           {(
             [
@@ -206,6 +214,7 @@ export function ClientInboxScreen({
             api={api}
             online={online}
             settings={settings}
+            canManage={canManageChannels}
             onOpenConversation={openConversation}
           />
         </div>
@@ -286,12 +295,12 @@ export function ClientInboxScreen({
                   description={
                     connectors.length
                       ? 'New client messages from your channels land here.'
-                      : supervisor
+                      : canManageChannels
                         ? 'Connect a channel first. Test mode works without real credentials.'
-                        : 'An admin needs to connect a client channel.'
+                        : 'The workspace owner needs to connect a client channel.'
                   }
                   action={
-                    !connectors.length && supervisor ? (
+                    !connectors.length && canManageChannels ? (
                       <Button size="sm" onClick={() => setTab('channels')}>
                         <Plug /> Connect a channel
                       </Button>
@@ -349,6 +358,7 @@ export function ClientInboxScreen({
                 online={online}
                 onChanged={(d) => (setDetail(d), void data.refresh())}
                 onQueueUpdate={data.queueUpdate}
+                onOpenCrmContact={onOpenCrmContact}
               />
             </>
           ) : (

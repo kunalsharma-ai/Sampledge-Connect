@@ -66,6 +66,8 @@ const SWEEP_MS = 5 * 60_000;
 const DAY = 86_400_000;
 /** Wishes can still be posted this long after a celebration ends ("belated"). */
 const BELATED_MS = 3 * DAY;
+/** birthday_notices kind: you sent them a birthday greeting card in a chat (counts as a wish). */
+const CHAT_WISH = 'chat-wish';
 const MAX_WISHES_PER_AUTHOR = 5;
 const MAX_RECIPIENTS = 5000;
 
@@ -478,7 +480,7 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
   ) {
     const t = this.db.for(ctx.tenantId);
     const ids = people.map((p) => p.user._id);
-    const [wishes, reminders] = await Promise.all([
+    const [wishes, reminders, chatWishes] = await Promise.all([
       t.birthday_wishes
         .find(
           { authorId: ctx.userId, userId: { $in: ids }, removedAt: null },
@@ -491,12 +493,24 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
           { projection: { birthdayUserId: 1, remindAt: 1 } },
         )
         .toArray(),
+      // Birthday greeting cards you sent them in a chat count as wishing them.
+      t.birthday_notices
+        .find(
+          { recipientId: ctx.userId, birthdayUserId: { $in: ids }, kind: CHAT_WISH },
+          { projection: { birthdayUserId: 1, year: 1 } },
+        )
+        .toArray(),
     ]);
     const yearOf = new Map(
       people.map((p) => [p.user._id, this.current(p.user, policy, now).window.year]),
     );
     const wished = new Set(
-      wishes.filter((w) => yearOf.get(w.userId) === w.year).map((w) => w.userId),
+      [
+        ...wishes.map((w) => ({ userId: w.userId, year: w.year })),
+        ...chatWishes.map((n) => ({ userId: n.birthdayUserId, year: n.year })),
+      ]
+        .filter((w) => yearOf.get(w.userId) === w.year)
+        .map((w) => w.userId),
     );
     const remind = new Map<string, Date>();
     for (const r of reminders) if (r.remindAt) remind.set(r.birthdayUserId, r.remindAt);
@@ -757,10 +771,48 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
         { userId },
       );
     }
+    // You wished them: "It's X's birthday" no longer waits on you (Home, bell, every device).
+    await this.notifications
+      .complete(ctx.tenantId, {
+        userId: ctx.userId,
+        actorId: userId,
+        kind: { $in: ['birthday_today', 'birthday_tomorrow'] },
+      })
+      .catch(() => undefined);
     // Everyone looking at the wall refreshes it; the author's other devices too.
     void this.emitWall(ctx.tenantId, userId, [ctx.userId]);
     void this.onWishPosted?.(ctx.tenantId, userId, ctx.userId).catch(() => undefined);
     return this.wishOut(doc, authors, ctx.userId, false);
+  }
+
+  /**
+   * A birthday greeting card sent in a direct chat during their celebration counts as wishing
+   * them: "It's X's birthday" leaves the sender's Home and bell on every device. It is not
+   * posted on their wall (the card stays private in the chat). Best effort, never throws.
+   */
+  async greetedInChat(
+    tenantId: string,
+    authorId: string,
+    userId: string,
+    now = new Date(),
+  ): Promise<boolean> {
+    if (authorId === userId) return false;
+    const policy = await this.policy(tenantId);
+    if (!policy.birthdaysEnabled) return false;
+    const p = (await this.people(tenantId, [userId])).get(userId);
+    if (!p?.user.birthday) return false;
+    const { window: w, started } = this.current(p.user, policy, now);
+    if (!started || now.getTime() > w.end.getTime() + BELATED_MS) return false;
+    await this.claimNotice(tenantId, authorId, userId, w.year, CHAT_WISH, now);
+    await this.notifications
+      .complete(tenantId, {
+        userId: authorId,
+        actorId: userId,
+        kind: { $in: ['birthday_today', 'birthday_tomorrow'] },
+      })
+      .catch(() => undefined);
+    this.emit(tenantId, [authorId], { scope: 'birthdays' });
+    return true;
   }
 
   private async wishFor(ctx: TenantContext, wishId: string) {
@@ -1058,6 +1110,8 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
         type: 'celebration',
         kind,
         notificationId: d._id,
+        messageId: targetId,
+        actorId: actor.userId,
         ...pushData,
       })
       .catch((e) => this.log.warn(`celebration push failed: ${String(e)}`));

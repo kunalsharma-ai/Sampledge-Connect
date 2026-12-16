@@ -12,6 +12,7 @@ import {
   Tag,
   Users,
   X,
+  Handshake,
 } from 'lucide-react';
 import {
   INBOX_PRIORITIES,
@@ -24,6 +25,7 @@ import {
 import { Avatar, Badge, Button, Input, cn, useToast } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { InboxApi } from '@/lib/inbox';
+import { InboxCrmCard } from '@/components/business/inbox-crm-card';
 import { PROVIDER_META, PRIORITY_STYLE, ProviderMark, SlaPill, selectClass } from './shared';
 
 const STATUS_LABEL: Record<InboxStatus, string> = {
@@ -69,6 +71,7 @@ export function ClientPanel({
   online,
   onChanged,
   onQueueUpdate,
+  onOpenCrmContact,
 }: {
   detail: InboxConversationDetail;
   me: string;
@@ -82,6 +85,8 @@ export function ClientPanel({
     body: Parameters<InboxApi['update']>[1],
     label?: string,
   ) => Promise<void>;
+  /** Set when this person has the CRM module: shows the CRM card. */
+  onOpenCrmContact?: (contactId: string) => void;
 }) {
   const { conversation: c, client } = detail;
   const { toast } = useToast();
@@ -155,6 +160,12 @@ export function ClientPanel({
           {new Set(client.identities.map((i) => i.provider)).size === 1 ? '' : 's'}
         </p>
       </div>
+
+      {onOpenCrmContact ? (
+        <Section title="CRM" icon={Handshake}>
+          <InboxCrmCard client={client} onOpenContact={onOpenCrmContact} />
+        </Section>
+      ) : null}
 
       <Section title="Ownership" icon={Users}>
         <div className="grid grid-cols-[72px_1fr] items-center gap-x-3 gap-y-2 text-label">

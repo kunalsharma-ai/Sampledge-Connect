@@ -585,6 +585,11 @@ describe('Talk2Tax adapter: restricted finance records and approvals', () => {
       (m) => m.messageId === result.messageId,
     )!;
     expect(card.content.text).toContain('(Approved)');
+    // "Your approval is needed" is done now: it leaves Home and the active list.
+    const asked = (
+      await api<NotificationPage>(h, 'GET', '/v1/notifications', { token: mia.accessToken })
+    ).body.items.find((n) => n.kind === 'approval' && n.messageId === result.messageId);
+    expect(asked?.doneAt).toBeTruthy();
     const actions = await api<ModuleAction[]>(
       h,
       'GET',

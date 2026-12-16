@@ -1,0 +1,186 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  AVATAR_STARTERS,
+  avatarStickerOf,
+  uuidv7,
+  type AvatarStudioState,
+  type Conversation,
+  type PublicAvatar,
+  type SendMessageAck,
+  type Session,
+} from '@sampledge/contracts';
+import {
+  api,
+  connect,
+  inviteAndLogin,
+  nextEvent,
+  registerTenant,
+  startHarness,
+  type Harness,
+} from './harness.js';
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+const dataUrl = (b: Buffer, type = 'png') => `data:image/${type};base64,${b.toString('base64')}`;
+
+let h: Harness;
+let owner: Session;
+let ravi: Session;
+const look = AVATAR_STARTERS[0]!.spec;
+const other = AVATAR_STARTERS[3]!.spec;
+
+const call = <T>(s: Session, method: string, path: string, body?: unknown) =>
+  api<T>(h, method as never, `/v1/avatar-studio${path}`, { token: s.accessToken, body });
+
+beforeAll(async () => {
+  h = await startHarness();
+  const t = await registerTenant(h);
+  owner = t.session;
+  ravi = await inviteAndLogin(h, owner, t.slug, 'Ravi Kumar');
+});
+afterAll(() => h.close());
+
+describe('avatar studio', () => {
+  it('starts empty with default privacy', async () => {
+    const r = await call<AvatarStudioState>(owner, 'GET', '/me');
+    expect(r.status).toBe(200);
+    expect(r.body.avatar).toBeNull();
+    expect(r.body.privacy.moodAvatar).toBe(false);
+    expect(r.body.privacy.visibility).toBe('everyone');
+  });
+
+  it('saves, keeps versions without duplicates, and syncs live', async () => {
+    const sock = await connect(h, owner.accessToken);
+    const live = nextEvent(sock, 'avatar:changed', () => true);
+    let r = await call<AvatarStudioState>(owner, 'PUT', '/me', { spec: look });
+    expect(r.status).toBe(200);
+    expect(r.body.avatar?.hair).toBe(look.hair);
+    expect(await live).toEqual({ scope: 'me' });
+    sock.disconnect();
+    r = await call<AvatarStudioState>(owner, 'PUT', '/me', { spec: look });
+    expect(r.body.versions).toHaveLength(1);
+    r = await call<AvatarStudioState>(owner, 'PUT', '/me', { spec: other, note: 'New hair' });
+    expect(r.body.versions.map((v) => v.note)).toEqual(['New hair', null]);
+    // Restore the first version: it becomes the avatar and a new version.
+    r = await call<AvatarStudioState>(owner, 'POST', `/versions/${r.body.versions[1]!.id}/restore`);
+    expect(r.body.avatar?.hair).toBe(look.hair);
+    expect(r.body.versions).toHaveLength(3);
+    r = await call<AvatarStudioState>(owner, 'DELETE', `/versions/${r.body.versions[2]!.id}`);
+    expect(r.body.versions).toHaveLength(2);
+  });
+
+  it('refuses recipes that are not avatars', async () => {
+    const r = await call(owner, 'PUT', '/me', { spec: { ...look, skin: 'red' } });
+    expect(r.status).toBe(400);
+    const r2 = await call(owner, 'PUT', '/me', { spec: { ...look, hair: '<script>' } });
+    expect(r2.status).toBe(400);
+  });
+
+  it('saves looks, wears one, renames and deletes, with a limit', async () => {
+    let r = await call<AvatarStudioState>(owner, 'POST', '/looks', {
+      name: 'Professional',
+      spec: other,
+    });
+    expect(r.status).toBe(201);
+    const id = r.body.looks[0]!.id;
+    r = await call<AvatarStudioState>(owner, 'POST', `/looks/${id}/wear`);
+    expect(r.body.avatar?.hair).toBe(other.hair);
+    expect(r.body.versions[0]!.note).toContain('Professional');
+    r = await call<AvatarStudioState>(owner, 'PUT', `/looks/${id}`, { name: 'Office' });
+    expect(r.body.looks[0]!.name).toBe('Office');
+    for (let i = 1; i < 20; i++)
+      await call(owner, 'POST', '/looks', { name: `Look ${i}`, spec: look });
+    const over = await call(owner, 'POST', '/looks', { name: 'One too many', spec: look });
+    expect(over.status).toBe(400);
+    r = await call<AvatarStudioState>(owner, 'DELETE', `/looks/${id}`);
+    expect(r.body.looks).toHaveLength(19);
+    // Someone else's look id is not found for you.
+    expect((await call(ravi, 'POST', `/looks/${r.body.looks[0]!.id}/wear`)).status).toBe(404);
+  });
+
+  it('shows your avatar to others only as your privacy allows', async () => {
+    await api(h, 'PATCH', '/v1/me/profile/full', {
+      token: owner.accessToken,
+      body: { mood: { emoji: '🎯', text: 'Focused' } },
+    });
+    let seen = await call<PublicAvatar>(ravi, 'GET', `/users/${owner.user.userId}`);
+    expect(seen.body.avatar).not.toBeNull();
+    // Mood avatar is off until you turn it on.
+    expect(seen.body.moodExpression).toBeNull();
+    await call(owner, 'PUT', '/privacy', { moodAvatar: true, moodAudience: 'everyone' });
+    seen = await call<PublicAvatar>(ravi, 'GET', `/users/${owner.user.userId}`);
+    expect(seen.body.moodExpression).toBe('thinking');
+    await call(owner, 'PUT', '/privacy', { visibility: 'nobody' });
+    seen = await call<PublicAvatar>(ravi, 'GET', `/users/${owner.user.userId}`);
+    expect(seen.body.avatar).toBeNull();
+    expect(seen.body.moodExpression).toBeNull();
+    const mine = await call<PublicAvatar>(owner, 'GET', `/users/${owner.user.userId}`);
+    expect(mine.body.avatar).not.toBeNull();
+  });
+
+  it('stops counting as the profile picture once another photo is uploaded', async () => {
+    await call(owner, 'PUT', '/me', { spec: look });
+    let r = await call<AvatarStudioState>(owner, 'PUT', '/me/photo', { used: true });
+    expect(r.body.usedAsPhoto).toBe(true);
+    const up = await api(h, 'PUT', '/v1/me/avatar', {
+      token: owner.accessToken,
+      body: { image: dataUrl(PNG) },
+    });
+    expect(up.status).toBe(200);
+    r = await call<AvatarStudioState>(owner, 'GET', '/me');
+    expect(r.body.usedAsPhoto).toBe(false);
+  });
+
+  it('exports and resets', async () => {
+    const ex = await call<{ format: string; looks: unknown[] }>(owner, 'GET', '/me/export');
+    expect(ex.body.format).toBe('sampconnect-avatar/1');
+    expect(ex.body.looks.length).toBe(19);
+    const r = await call<AvatarStudioState>(owner, 'DELETE', '/me');
+    expect(r.body.avatar).toBeNull();
+    expect(r.body.looks).toEqual([]);
+    expect(r.body.versions).toEqual([]);
+    // Privacy choices stay after a reset.
+    expect(r.body.privacy.visibility).toBe('nobody');
+  });
+});
+
+describe('avatar stickers in chat', () => {
+  it('sends a sticker as a message with its caption as text', async () => {
+    const dm = (
+      await api<Conversation>(h, 'POST', '/v1/conversations', {
+        token: owner.accessToken,
+        body: { kind: 'dm', memberIds: [ravi.user.userId] },
+      })
+    ).body;
+    const sock = await connect(h, ravi.accessToken);
+    const live = nextEvent(sock, 'message:new', (m) => !!avatarStickerOf(m));
+    const r = await api<SendMessageAck>(
+      h,
+      'POST',
+      `/v1/conversations/${dm.conversationId}/messages`,
+      {
+        token: owner.accessToken,
+        body: {
+          clientMessageId: uuidv7(),
+          content: { text: '👋 Hi!', mentions: [] },
+          avatarSticker: { sticker: 'hi', look },
+        },
+      },
+    );
+    expect(r.status).toBe(200);
+    expect(avatarStickerOf(r.body.message)?.sticker).toBe('hi');
+    expect(avatarStickerOf(await live)?.look.hair).toBe(look.hair);
+    sock.disconnect();
+    const bad = await api(h, 'POST', `/v1/conversations/${dm.conversationId}/messages`, {
+      token: owner.accessToken,
+      body: {
+        clientMessageId: uuidv7(),
+        content: { text: 'x', mentions: [] },
+        avatarSticker: { sticker: 'nope', look },
+      },
+    });
+    expect(bad.status).toBe(400);
+  });
+});

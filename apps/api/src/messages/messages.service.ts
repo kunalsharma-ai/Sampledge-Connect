@@ -29,6 +29,7 @@ import type { AttachmentDoc, AttachmentSnapshot, MessageDoc } from '../database/
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { StreaksService } from '../streaks/streaks.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { withLock } from '../redis/lock.js';
@@ -39,6 +40,7 @@ import { WebhooksService } from '../integrations/webhooks.service.js';
 import { MessageEditingService } from './message-editing.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { GreetingsService } from '../greetings/greetings.controller.js';
+import { CelebrationsService } from '../celebrations/celebrations.service.js';
 
 @Injectable()
 export class MessagesService {
@@ -55,14 +57,16 @@ export class MessagesService {
     private readonly editing: MessageEditingService,
     private readonly audit: AuditService,
     private readonly greetings: GreetingsService,
+    private readonly streaks: StreaksService,
+    private readonly celebrations: CelebrationsService,
   ) {}
 
-  private lockKey(tenantId: string, conversationId: string) {
+  lockKey(tenantId: string, conversationId: string) {
     return `lock:seq:${tenantId}:${conversationId}`;
   }
 
   /** Allocate the next changeSequence for a conversation. Must run inside the conversation lock. */
-  private async nextSequence(
+  async nextSequence(
     tenantId: string,
     conversationId: string,
     touchLastMessage: boolean,
@@ -134,6 +138,11 @@ export class MessagesService {
         throw new AppError('VALIDATION_FAILED', 'A greeting card can’t also be a forward');
       await this.greetings.assertAllowed(ctx.tenantId, req.greeting);
     }
+    if (req.avatarSticker && (req.forwardOf || req.greeting))
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'An avatar sticker can’t also be a forward or a card',
+      );
     const forward = req.forwardOf
       ? await this.prepareForward(ctx, req.forwardOf, req.conversationId, ordered.length)
       : null;
@@ -171,6 +180,7 @@ export class MessagesService {
             ...(req.composedAt ? { composedAt: req.composedAt } : {}),
             ...(forward ? { forwarded: forward.snapshot } : {}),
             ...(req.greeting ? { greeting: req.greeting } : {}),
+            ...(req.avatarSticker ? { avatarSticker: req.avatarSticker } : {}),
             ...expiresMeta(conversation.disappearingSeconds),
           },
         });
@@ -213,6 +223,14 @@ export class MessagesService {
     void this.webhooks
       .onMessageCreated(ctx.tenantId, doc)
       .catch((e) => this.log.warn(`webhook fan-out failed for ${doc._id}: ${String(e)}`));
+    // Friend and community streaks (docs/streaks.md). Never blocks or fails the send.
+    void this.streaks.onMessage(ctx.tenantId, doc);
+    // A birthday card in a DM counts as wishing them (Home and bell clear everywhere).
+    const other = conversation.dmKey?.split(':').find((id) => id !== ctx.userId);
+    if (req.greeting?.occasionId === 'birthday' && conversation.kind === 'dm' && other)
+      void this.celebrations
+        .greetedInChat(ctx.tenantId, ctx.userId, other)
+        .catch((e) => this.log.warn(`birthday greeting wish failed for ${doc._id}: ${String(e)}`));
     return { clientMessageId: req.clientMessageId, message, duplicate: false };
   }
 
@@ -310,6 +328,7 @@ export class MessagesService {
       throw new AppError('FORBIDDEN', 'You can only edit your own messages');
     if (m.poll)
       throw new AppError('CONFLICT', 'Polls can’t be edited. Close it and start a new one.');
+    if (m.game) throw new AppError('CONFLICT', 'Game invites can’t be edited.');
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
     await this.editing.assertCanEdit(ctx, m);
     await flushArchive(ctx.tenantId, m.conversationId);
@@ -622,6 +641,11 @@ export class MessagesService {
     const dto = toMessage(result.doc);
     if (result.changed) {
       this.realtime.toConversation(ctx.tenantId, m.conversationId, 'message:updated', dto);
+      // Like WhatsApp: "Ravi reacted ❤️ to your message", outside the app too.
+      if (req.op === 'add' && m.senderId !== ctx.userId)
+        void this.notifications
+          .onMessageReaction(ctx.tenantId, result.doc, ctx.userId, req.emoji)
+          .catch((e) => this.log.warn(`reaction push failed for ${m._id}: ${String(e)}`));
     }
     return dto;
   }
@@ -964,20 +988,44 @@ export class MessagesService {
     const upTo = Math.min(req.upToSequence, conversation.lastChangeSequence);
     const $max: Record<string, number> = { deliveredUpTo: upTo };
     if (req.kind === 'read') $max.readUpTo = upTo;
-    const doc = await t.message_receipts.findOneAndUpdate(
+    const now = new Date();
+    const before = await t.message_receipts.findOneAndUpdate(
       { conversationId: req.conversationId, userId: ctx.userId },
       {
         $max,
-        $set: { updatedAt: new Date() },
+        $set: { updatedAt: now },
         $setOnInsert: {
           conversationId: req.conversationId,
           userId: ctx.userId,
           ...(req.kind === 'read' ? {} : { readUpTo: 0 }),
         },
       } as never,
-      { upsert: true, returnDocument: 'after' },
+      { upsert: true, returnDocument: 'before' },
     );
-    const receipt = toReceipt(doc!);
+    const receipt = toReceipt({
+      conversationId: req.conversationId,
+      userId: ctx.userId,
+      deliveredUpTo: Math.max(before?.deliveredUpTo ?? 0, upTo),
+      readUpTo:
+        req.kind === 'read' ? Math.max(before?.readUpTo ?? 0, upTo) : (before?.readUpTo ?? 0),
+      updatedAt: now,
+    } as never);
+    // When each watermark moved, for "Seen by" times (docs/groups.md). Best effort.
+    const marks: { kind: 'delivered' | 'read'; upTo: number }[] = [];
+    if (upTo > (before?.deliveredUpTo ?? 0)) marks.push({ kind: 'delivered', upTo });
+    if (req.kind === 'read' && upTo > (before?.readUpTo ?? 0)) marks.push({ kind: 'read', upTo });
+    if (marks.length && conversation.kind !== 'personal')
+      await t.receipt_marks
+        .insertMany(
+          marks.map((k) => ({
+            conversationId: req.conversationId,
+            userId: ctx.userId,
+            kind: k.kind,
+            upTo: k.upTo,
+            at: now,
+          })),
+        )
+        .catch(() => undefined);
     const memberCount = await t.conversation_members.countDocuments({
       conversationId: req.conversationId,
     });
@@ -991,6 +1039,6 @@ export class MessagesService {
 }
 
 /** metadata.expiresAt for a message sent while disappearing messages are on. */
-function expiresMeta(seconds: number | null | undefined): { expiresAt?: string } {
+export function expiresMeta(seconds: number | null | undefined): { expiresAt?: string } {
   return seconds ? { expiresAt: new Date(Date.now() + seconds * 1000).toISOString() } : {};
 }

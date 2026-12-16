@@ -363,7 +363,7 @@ export function PublicCommunityPage({ slug }: { slug: string }) {
           </section>
           <section className="rounded-2xl border border-border bg-surface p-5 shadow-md">
             <h2 className="mb-3 flex items-center gap-2 text-label text-text">
-              <Megaphone className="size-4 text-accent2" /> Announcements
+              <Megaphone className="size-4 text-accent-2" /> Announcements
             </h2>
             {data.announcements.length ? (
               <ul className="flex flex-col gap-3">
