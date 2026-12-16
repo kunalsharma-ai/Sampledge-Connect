@@ -150,6 +150,7 @@ import {
   type ChatBackgroundAdjust,
   DEFAULT_CHAT_PREFS,
   MAX_ARCHIVE_BATCH,
+  MAX_PINNED_CHATS,
   normalizeLabels,
   type ChatPrefs,
   type MessageHit,
@@ -2840,7 +2841,16 @@ export class ConnectEngine {
     return this.setFlag(ids, 'favourite', favourite);
   }
 
-  private async setFlag(ids: readonly string[], flag: 'archive' | 'favourite', on: boolean) {
+  /** Pins chats to the top of your list, or unpins them (offline-safe, up to 5). */
+  setMyPinned(ids: readonly string[], pinned: boolean): Promise<void> {
+    return this.setFlag(ids, 'pin', pinned);
+  }
+
+  private async setFlag(
+    ids: readonly string[],
+    flag: 'archive' | 'favourite' | 'pin',
+    on: boolean,
+  ) {
     if (this.session.state === 'demo') return this.store.applyFlagLocally(ids, flag, on);
     await this.store.setFlagLocally(ids, flag, on);
     await this.flushFlags();
@@ -2857,7 +2867,10 @@ export class ConnectEngine {
 
   private async sendFlags(): Promise<void> {
     if (!this.online) return;
-    const groups = new Map<string, { flag: 'archive' | 'favourite'; on: boolean; ids: string[] }>();
+    const groups = new Map<
+      string,
+      { flag: 'archive' | 'favourite' | 'pin'; on: boolean; ids: string[] }
+    >();
     for (const p of await this.store.pendingFlags()) {
       const key = `${p.flag}:${p.on}`;
       const g = groups.get(key) ?? { flag: p.flag, on: p.on, ids: [] };
@@ -2865,8 +2878,9 @@ export class ConnectEngine {
       groups.set(key, g);
     }
     for (const g of groups.values()) {
-      for (let at = 0; at < g.ids.length; at += MAX_ARCHIVE_BATCH) {
-        const ids = g.ids.slice(at, at + MAX_ARCHIVE_BATCH);
+      const batch = g.flag === 'pin' ? MAX_PINNED_CHATS : MAX_ARCHIVE_BATCH;
+      for (let at = 0; at < g.ids.length; at += batch) {
+        const ids = g.ids.slice(at, at + batch);
         try {
           const res = await this.api.chatSpaces<{
             conversations: Parameters<LocalStore['upsertConversations']>[0];
@@ -2874,10 +2888,14 @@ export class ConnectEngine {
             'POST',
             g.flag === 'archive'
               ? '/v1/conversations/my-archive'
-              : '/v1/conversations/my-favourites',
+              : g.flag === 'pin'
+                ? '/v1/conversations/my-pins'
+                : '/v1/conversations/my-favourites',
             g.flag === 'archive'
               ? { conversationIds: ids, archived: g.on }
-              : { conversationIds: ids, favourite: g.on },
+              : g.flag === 'pin'
+                ? { conversationIds: ids, pinned: g.on }
+                : { conversationIds: ids, favourite: g.on },
           );
           await this.store.upsertConversations(res.conversations);
         } catch (err) {

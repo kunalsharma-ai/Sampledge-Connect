@@ -56,6 +56,7 @@ export const ROUTE_RULES: RouteRule[] = [
   P('PUT', '/v1/messages/:id/bookmark', 'messaging.pins_stars'),
   P('POST', '/v1/conversations/my-archive', 'messaging.archive'),
   P('POST', '/v1/conversations/my-favourites', 'messaging.archive'),
+  P('POST', '/v1/conversations/my-pins', 'messaging.archive'),
   P('POST', '/v1/conversations/:id/export', 'messaging.export'),
   // Calls and meetings
   P('POST', '/v1/conversations/:id/calls', callFeature),

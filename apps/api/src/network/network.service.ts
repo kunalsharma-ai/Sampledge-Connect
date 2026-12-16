@@ -17,6 +17,7 @@ import {
   UpdateNetworkProfileSchema,
   inviteMessages,
   type Connection,
+  type NetworkColleague,
   type InviteJoin,
   type PersonalInvite,
   type ConnectionRequest,
@@ -705,6 +706,9 @@ export class NetworkService {
           (connection === 'connected' || followMe.some((f) => f.followerId === o.userId)) &&
           !blocked &&
           !policyReason,
+        colleague: !!me?.homeTenantId && o.homeTenantId === me.homeTenantId && o.userId !== meId,
+        workUserId:
+          me?.homeTenantId && o.homeTenantId === me.homeTenantId ? (o.homeUserId ?? null) : null,
       });
     }
     return out;
@@ -1046,6 +1050,34 @@ export class NetworkService {
       { $set: { status: 'cancelled', respondedAt: new Date() } },
     );
     await this.changed([ctx.userId, r.toUserId], { scope: 'requests', id: r._id });
+  }
+
+  /**
+   * People in SampConnect Network who belong to your own organization (their identity is linked
+   * from the same workspace). The app files chats with them as internal, not external.
+   */
+  async colleagues(ctx: TenantContext): Promise<{ colleagues: NetworkColleague[] }> {
+    const net = await this.assertNetwork(ctx);
+    const me = await net.network_profiles.findOne(
+      { userId: ctx.userId },
+      { projection: { homeTenantId: 1 } },
+    );
+    if (!me?.homeTenantId) return { colleagues: [] };
+    const rows = await net.network_profiles
+      .find(
+        {
+          homeTenantId: me.homeTenantId,
+          userId: { $ne: ctx.userId },
+          suspendedAt: { $in: [null] },
+        },
+        { projection: { userId: 1, homeUserId: 1 }, limit: 20_000 },
+      )
+      .toArray();
+    return {
+      colleagues: rows
+        .filter((r) => !!r.homeUserId)
+        .map((r) => ({ userId: r.userId, workUserId: r.homeUserId! })),
+    };
   }
 
   async connections(ctx: TenantContext): Promise<Connection[]> {

@@ -14,12 +14,25 @@ import { useEngine, useEngineChange } from './engine';
 const KEY = 'messageEditing';
 
 /** One copy per page, so every timeline and the admin card agree. */
-const listeners = new Set<(s: MessageEditingState) => void>();
-let current: MessageEditingState = DEFAULT_MESSAGE_EDITING_STATE;
-function publish(next: MessageEditingState) {
+type Listener = (s: MessageEditingState) => void;
+/**
+ * One copy per account (keyed by the account's local database): Work and SampConnect Network
+ * run side by side in the unified app (docs/unified-app.md), each with its own rules.
+ */
+const slots = new Map<string, { listeners: Set<Listener>; current: MessageEditingState }>();
+function slot(key: string) {
+  let s = slots.get(key);
+  if (!s) slots.set(key, (s = { listeners: new Set(), current: DEFAULT_MESSAGE_EDITING_STATE }));
+  return s;
+}
+const cur = (key: string): MessageEditingState => slot(key).current;
+function publish(key: string, next: MessageEditingState) {
   const p = MessageEditingPolicySchema.safeParse(next.policy ?? {});
-  current = { ...next, policy: p.success ? p.data : DEFAULT_MESSAGE_EDITING_STATE.policy };
-  listeners.forEach((l) => l(current));
+  slot(key).current = {
+    ...next,
+    policy: p.success ? p.data : DEFAULT_MESSAGE_EDITING_STATE.policy,
+  };
+  slot(key).listeners.forEach((l) => l(slot(key).current));
 }
 
 /**
@@ -31,16 +44,16 @@ export function useMessageEditing() {
   const { db, state } = useEngine();
   const { getAccessToken } = useAuth();
   const online = state.connectivity === 'online';
-  const [s, setS] = React.useState<MessageEditingState>(current);
+  const [s, setS] = React.useState<MessageEditingState>(cur(db.name));
 
   React.useEffect(() => {
-    listeners.add(setS);
-    return () => void listeners.delete(setS);
+    slot(db.name).listeners.add(setS);
+    return () => void slot(db.name).listeners.delete(setS);
   }, []);
 
   const store = React.useCallback(
     (next: MessageEditingState) => {
-      publish(next);
+      publish(db.name, next);
       void db.meta.put({ key: KEY, value: next });
     },
     [db],
@@ -60,7 +73,7 @@ export function useMessageEditing() {
 
   React.useEffect(() => {
     void db.meta.get(KEY).then((row) => {
-      if (row) publish(row.value as MessageEditingState);
+      if (row) publish(db.name, row.value as MessageEditingState);
     });
   }, [db]);
   React.useEffect(() => {

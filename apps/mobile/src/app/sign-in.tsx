@@ -59,6 +59,7 @@ import { devicePlatform, useApp } from '../state/AppProvider';
 import { TransportError } from '../sync/transport';
 import { fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { takePendingOpen } from '../lib/accountSwitch';
 
 function errorText(e: unknown): string {
   if (e instanceof TransportError)
@@ -180,7 +181,12 @@ export default function SignIn() {
     if (!(signedIn || nothingToDo) || !workspace) return;
     // Signed in with a password after "I already have an account": link that social sign-in.
     void sessions.primaryToken().then(claimPendingSocial);
-    if (router.canGoBack()) router.back();
+    // Opening a chat or screen of your other account (one app, docs/unified-app.md).
+    const next = takePendingOpen(sessions.space);
+    if (next) {
+      router.replace('/');
+      setTimeout(() => router.push(next), 300);
+    } else if (router.canGoBack()) router.back();
     else router.replace('/');
   }, [signedIn, nothingToDo, workspace]);
 

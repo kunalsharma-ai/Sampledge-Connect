@@ -1116,3 +1116,20 @@ html[data-motion='reduced']
   [class*='tracking-'] {
   letter-spacing: normal !important;
 }
+
+/* Unified app (docs/unified-app.md): the account that is not on screen stays loaded but out of
+   sight; only its pop-ups (banners, incoming calls) show through. */
+.sc-account-hidden {
+  visibility: hidden;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 60;
+}
+.sc-account-hidden [data-account-overlay] {
+  visibility: visible;
+}
+.sc-account-hidden [data-account-overlay='interactive'] {
+  pointer-events: auto;
+}

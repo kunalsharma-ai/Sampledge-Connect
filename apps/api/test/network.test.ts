@@ -114,6 +114,48 @@ describe('identity', () => {
   });
 });
 
+describe('colleagues (one app, docs/unified-app.md)', () => {
+  it('lists network people from your own organization with their work ids', async () => {
+    const r = await api<{ colleagues: { userId: string; workUserId: string }[] }>(
+      h,
+      'GET',
+      '/v1/network/colleagues',
+      { token: priyaNet.accessToken },
+    );
+    expect(r.status).toBe(200);
+    expect(r.body.colleagues).toEqual([
+      { userId: raviNet.user.userId, workUserId: ravi.user.userId },
+    ]);
+    const other = await api<{ colleagues: unknown[] }>(h, 'GET', '/v1/network/colleagues', {
+      token: gloriaNet.accessToken,
+    });
+    expect(other.body.colleagues).toEqual([]);
+  });
+
+  it('marks colleagues on their profile, not people from other companies', async () => {
+    const ravi1 = await api<{ relationship: { colleague?: boolean; workUserId?: string } }>(
+      h,
+      'GET',
+      `/v1/network/people/${raviNet.user.userId}`,
+      { token: priyaNet.accessToken },
+    );
+    expect(ravi1.body.relationship.colleague).toBe(true);
+    expect(ravi1.body.relationship.workUserId).toBe(ravi.user.userId);
+    const gloria = await api<{ relationship: { colleague?: boolean } }>(
+      h,
+      'GET',
+      `/v1/network/people/${gloriaNet.user.userId}`,
+      { token: priyaNet.accessToken },
+    );
+    expect(gloria.body.relationship.colleague).toBe(false);
+  });
+
+  it('is for network sessions only', async () => {
+    const r = await api(h, 'GET', '/v1/network/colleagues', { token: ravi.accessToken });
+    expect(r.status).toBe(403);
+  });
+});
+
 describe('search, requests and connections', () => {
   it('finds people by Connect ID, name and email, honouring privacy', async () => {
     const me = await api<{ handle: string; email: string }>(h, 'GET', '/v1/network/me', {

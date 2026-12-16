@@ -349,6 +349,8 @@ export interface ConversationMemberDoc extends TenantOwned {
   archivedAt?: Date | null;
   /** Favourites filter: this person starred the conversation (private to them). */
   favouriteAt?: Date | null;
+  /** Pinned to the top of this person's list (private to them). */
+  pinnedAt?: Date | null;
   /** Delete chat (for me): messages up to this serverSequence are hidden from this person. */
   clearedThrough?: number;
   /** Delete chat (for me): hidden from this person's list until a newer message arrives. */

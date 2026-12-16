@@ -36,6 +36,15 @@ import type { SqlDriver, SqlExecutor } from './driver';
 import { overlayVote, WorkStore, type ActionInput } from './work';
 
 /** A notification from the server feed as cached on this device. */
+
+/** Your own per-chat flags: Archived, Favourite, Pinned (private to you). */
+export type ChatFlag = 'archive' | 'favourite' | 'pin';
+const FLAG_COLUMNS: Record<ChatFlag, [string, string]> = {
+  archive: ['my_archived_at', 'pending_archive'],
+  favourite: ['my_favourite_at', 'pending_favourite'],
+  pin: ['my_pinned_at', 'pending_pin'],
+};
+
 export type LocalNotification = ServerNotification;
 
 /** A read mark made on this device, waiting to reach the server. */
@@ -257,6 +266,10 @@ export interface LocalConversation {
   myArchived: boolean;
   /** One of your Favourites (includes a change not yet sent). */
   myFavourite: boolean;
+  /** Pinned to the top of your list (includes a change not yet sent). */
+  myPinned?: boolean;
+  /** When you pinned it (latest pin shows first); null when not pinned. */
+  myPinnedAt?: string | null;
   /** Delete chat (for me): hidden from my list until a newer message arrives. */
   myDeleted?: boolean;
   /** Disappearing messages timer in seconds, or null when off. */
@@ -1334,8 +1347,8 @@ export class LocalStore {
           ]);
         }
         await tx.run(
-          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only, my_archived_at, my_favourite_at, created_by, my_cleared_through, my_deleted_at, disappearing_seconds, shared_theme)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only, my_archived_at, my_favourite_at, created_by, my_cleared_through, my_deleted_at, disappearing_seconds, shared_theme, my_pinned_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(conversation_id) DO UPDATE SET
              kind = excluded.kind, name = excluded.name, topic = excluded.topic, member_ids = excluded.member_ids,
              archived_at = excluded.archived_at, my_role = excluded.my_role, notify_level = excluded.notify_level,
@@ -1344,7 +1357,7 @@ export class LocalStore {
              my_archived_at = excluded.my_archived_at, my_favourite_at = excluded.my_favourite_at,
              created_by = excluded.created_by, my_cleared_through = excluded.my_cleared_through,
              my_deleted_at = excluded.my_deleted_at, disappearing_seconds = excluded.disappearing_seconds,
-             shared_theme = excluded.shared_theme,
+             shared_theme = excluded.shared_theme, my_pinned_at = excluded.my_pinned_at,
              last_change_seq = MAX(conversations.last_change_seq, excluded.last_change_seq),
              last_message_at = COALESCE(MAX(conversations.last_message_at, excluded.last_message_at), excluded.last_message_at, conversations.last_message_at)`,
           [
@@ -1369,6 +1382,7 @@ export class LocalStore {
             c.myDeletedAt ?? null,
             c.disappearingSeconds ?? null,
             c.sharedTheme ? JSON.stringify(c.sharedTheme) : null,
+            c.myPinnedAt ?? null,
           ],
         );
       }
@@ -1559,6 +1573,8 @@ export class LocalStore {
       pending_archive: number | null;
       my_favourite_at: string | null;
       pending_favourite: number | null;
+      my_pinned_at: string | null;
+      pending_pin: number | null;
       created_by: string | null;
       my_deleted_at: string | null;
       disappearing_seconds: number | null;
@@ -1595,6 +1611,13 @@ export class LocalStore {
       myReadOnly: r.my_read_only === 1,
       myArchived: r.pending_archive != null ? r.pending_archive === 1 : !!r.my_archived_at,
       myFavourite: r.pending_favourite != null ? r.pending_favourite === 1 : !!r.my_favourite_at,
+      myPinned: r.pending_pin != null ? r.pending_pin === 1 : !!r.my_pinned_at,
+      myPinnedAt:
+        r.pending_pin != null
+          ? r.pending_pin === 1
+            ? (r.my_pinned_at ?? new Date().toISOString())
+            : null
+          : r.my_pinned_at,
       createdBy: r.created_by,
       myDeleted: !!r.my_deleted_at,
       disappearingSeconds: r.disappearing_seconds ?? null,
@@ -1605,15 +1628,8 @@ export class LocalStore {
   // ---------------------------------------------------------------- archive and favourites
 
   /** Archive/restore or (un)favourite at once here; sent when online (last choice wins). */
-  async setFlagLocally(
-    ids: readonly string[],
-    flag: 'archive' | 'favourite',
-    on: boolean,
-  ): Promise<void> {
-    const [col, pending] =
-      flag === 'archive'
-        ? ['my_archived_at', 'pending_archive']
-        : ['my_favourite_at', 'pending_favourite'];
+  async setFlagLocally(ids: readonly string[], flag: ChatFlag, on: boolean): Promise<void> {
+    const [col, pending] = FLAG_COLUMNS[flag];
     for (const id of ids)
       await this.db.run(
         `UPDATE conversations SET ${pending} = CASE WHEN (${col} IS NOT NULL) = ? THEN NULL ELSE ? END
@@ -1624,8 +1640,8 @@ export class LocalStore {
   }
 
   /** Demo workspace only: no server to confirm. */
-  async applyFlagLocally(ids: readonly string[], flag: 'archive' | 'favourite', on: boolean) {
-    const col = flag === 'archive' ? 'my_archived_at' : 'my_favourite_at';
+  async applyFlagLocally(ids: readonly string[], flag: ChatFlag, on: boolean) {
+    const col = FLAG_COLUMNS[flag][0];
     for (const id of ids)
       await this.db.run(`UPDATE conversations SET ${col} = ? WHERE conversation_id = ?`, [
         on ? new Date().toISOString() : null,
@@ -1634,17 +1650,16 @@ export class LocalStore {
     this.events.emit('conversations', undefined);
   }
 
-  async pendingFlags(): Promise<
-    { conversationId: string; flag: 'archive' | 'favourite'; on: boolean }[]
-  > {
+  async pendingFlags(): Promise<{ conversationId: string; flag: ChatFlag; on: boolean }[]> {
     const rows = await this.db.all<{
       conversation_id: string;
       pending_archive: number | null;
       pending_favourite: number | null;
+      pending_pin: number | null;
     }>(
-      'SELECT conversation_id, pending_archive, pending_favourite FROM conversations WHERE pending_archive IS NOT NULL OR pending_favourite IS NOT NULL',
+      'SELECT conversation_id, pending_archive, pending_favourite, pending_pin FROM conversations WHERE pending_archive IS NOT NULL OR pending_favourite IS NOT NULL OR pending_pin IS NOT NULL',
     );
-    const out: { conversationId: string; flag: 'archive' | 'favourite'; on: boolean }[] = [];
+    const out: { conversationId: string; flag: ChatFlag; on: boolean }[] = [];
     for (const r of rows) {
       if (r.pending_archive != null)
         out.push({
@@ -1658,13 +1673,15 @@ export class LocalStore {
           flag: 'favourite',
           on: r.pending_favourite === 1,
         });
+      if (r.pending_pin != null)
+        out.push({ conversationId: r.conversation_id, flag: 'pin', on: r.pending_pin === 1 });
     }
     return out;
   }
 
   /** Clears a sent change, only if it is still the one that was sent. */
-  async settleFlag(conversationId: string, flag: 'archive' | 'favourite', sent: boolean) {
-    const pending = flag === 'archive' ? 'pending_archive' : 'pending_favourite';
+  async settleFlag(conversationId: string, flag: ChatFlag, sent: boolean) {
+    const pending = FLAG_COLUMNS[flag][1];
     await this.db.run(
       `UPDATE conversations SET ${pending} = NULL WHERE conversation_id = ? AND ${pending} = ?`,
       [conversationId, sent ? 1 : 0],

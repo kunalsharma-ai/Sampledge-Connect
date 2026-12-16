@@ -120,7 +120,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'meetings', label: 'Calendar & Meetings', icon: CalendarClock, built: true },
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
   { id: 'tasks', label: 'Tasks & Approvals', icon: CheckSquare, built: true },
-  { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true },
+  // Client Inbox left the menu (Kunal 2026-12-16). Its data stays; old links go Home.
+  { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true, hidden: true },
   { id: 'files', label: 'Files', icon: FolderOpen, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'insights', label: 'Insights', tabLabel: 'Your insights', icon: TrendingUp, built: true },
@@ -275,4 +276,47 @@ export function tabsOf(
   if (!parent) return [];
   const kids = list.filter((m) => m.parent === entry && allowed(m));
   return kids.length ? [parent, ...kids] : [];
+}
+
+/**
+ * One app, one menu (docs/unified-app.md). Your organization's entries plus People and
+ * Communities, which open with your SampConnect Network identity. The same list shows whichever
+ * account is on screen; `ACCOUNT_OF` says which account renders an entry.
+ */
+const NETWORK_ENTRIES: ModuleId[] = ['people', 'communities'];
+export function unifiedMenu(org: ModuleDef[], networkAllowed: boolean): ModuleDef[] {
+  const out: ModuleDef[] = [];
+  for (const m of org) {
+    if (m.id === 'client-inbox') continue;
+    out.push(m);
+    if (m.id === 'contacts' && networkAllowed)
+      for (const id of NETWORK_ENTRIES) out.push(NETWORK_MODULES.find((n) => n.id === id)!);
+  }
+  return out;
+}
+
+/**
+ * Which account renders a menu entry when both are loaded: People and Communities live in
+ * SampConnect Network; Messages, Calls, Contacts and your own pages show in whichever account
+ * is on screen (they merge both); everything else is your organization's.
+ */
+export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
+  if (id === 'people' || id === 'communities' || id === 'network-home') return 'network';
+  if (
+    [
+      'messages',
+      'calls',
+      'contacts',
+      'notifications',
+      'search',
+      'saved',
+      'help',
+      'settings',
+      'chat-management',
+      'profile',
+      'scan-profile',
+    ].includes(id)
+  )
+    return 'current';
+  return 'work';
 }

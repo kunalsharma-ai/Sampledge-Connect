@@ -176,3 +176,34 @@ export function useContactSearch(query: string, enabled: boolean) {
   }, [q, enabled, getAccessToken]);
   return { result, busy };
 }
+
+/**
+ * Contacts of your other account (docs/unified-app.md): the work account's Contacts lists your
+ * external contacts too (connections, friends, followers), and the other way round. Empty when
+ * only one account is loaded.
+ */
+export function useOtherContacts(): Contact[] {
+  const { tokenFor, otherSlot } = useAuth();
+  const [items, setItems] = React.useState<Contact[]>([]);
+  React.useEffect(() => {
+    if (!otherSlot) return setItems([]);
+    let gone = false;
+    const load = async () => {
+      try {
+        const v = await apiRequest<ContactsList>('GET', '/v1/contacts', {
+          token: await tokenFor(otherSlot),
+        });
+        if (!gone) setItems(v.contacts);
+      } catch {
+        /* offline: keep what we have */
+      }
+    };
+    void load();
+    const t = setInterval(() => void load(), 2 * 60_000);
+    return () => {
+      gone = true;
+      clearInterval(t);
+    };
+  }, [otherSlot, tokenFor]);
+  return items;
+}

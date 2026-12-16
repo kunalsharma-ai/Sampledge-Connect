@@ -1,5 +1,7 @@
 'use client';
 import * as React from 'react';
+import { useAccountView } from '@/lib/auth';
+import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { motion } from 'motion/react';
 import {
   AlarmClock,
@@ -95,19 +97,39 @@ export function NotificationsScreen({
   me,
   directory,
   onOpen,
+  onOpenOther,
 }: {
   api: NotificationsApi;
   conversations: Conversation[];
   me: string;
   directory: Map<string, DirectoryEntry>;
   onOpen: (n: Notification) => void;
+  /** A notification of your other account (one list for both, docs/unified-app.md). */
+  onOpenOther?: (n: Notification) => void;
 }) {
+  const account = useAccountView();
+  const other = useAccountEntry(account.dual ? otherSpaceOf(account.space) : null);
+  const networkEntry = useAccountEntry(account.dual ? 'network' : null);
+  const otherIds = React.useMemo(
+    () => new Set((other?.notifications ?? []).map((n) => n.notificationId)),
+    [other?.notifications],
+  );
+  const isOther = (n: Notification) => otherIds.has(n.notificationId);
+  const isExternal = (n: Notification) =>
+    account.dual &&
+    (isOther(n) ? other?.space : account.space) === 'network' &&
+    !networkEntry?.colleagues.has(n.actorId);
   const [filter, setFilter] = React.useState<Filter>('all');
   const byId = React.useMemo(
-    () => new Map(conversations.map((c) => [c.conversationId, c])),
-    [conversations],
+    () =>
+      new Map(
+        [...conversations, ...(other?.conversations ?? [])].map((c) => [c.conversationId, c]),
+      ),
+    [conversations, other?.conversations],
   );
-  const items = (api.items ?? []).filter((n) => filter === 'all' || !n.readAt);
+  const items = [...(api.items ?? []), ...(other?.notifications ?? [])]
+    .filter((n) => filter === 'all' || !n.readAt)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const groups: { day: string; items: Notification[] }[] = [];
   for (const n of items) {
     const day = formatDay(n.createdAt);
@@ -196,8 +218,8 @@ export function NotificationsScreen({
                 <h2 className="px-3 pb-1 pt-2 text-overline uppercase text-text-subtle">{g.day}</h2>
                 <ul className="flex flex-col gap-0.5">
                   {g.items.map((n) => {
-                    const who = actorOf(n, directory);
-                    const self = n.actorId === me;
+                    const who = actorOf(n, isOther(n) ? other!.directory : directory);
+                    const self = n.actorId === (isOther(n) ? other!.me : me);
                     const actor = self ? 'You' : who.name;
                     const base = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
                     // Your own birthday and milestones read "You …".
@@ -216,7 +238,7 @@ export function NotificationsScreen({
                         animate={{ opacity: 1, y: 0 }}
                       >
                         <button
-                          onClick={() => onOpen(n)}
+                          onClick={() => (isOther(n) ? onOpenOther?.(n) : onOpen(n))}
                           className={cn(
                             'group relative flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left transition-colors',
                             n.readAt
@@ -232,6 +254,18 @@ export function NotificationsScreen({
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="block text-label font-normal text-text-muted">
+                              {account.dual ? (
+                                <span
+                                  className={cn(
+                                    'me-1.5 rounded-full px-1.5 align-middle text-[10px] font-semibold',
+                                    isExternal(n)
+                                      ? 'bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] text-text'
+                                      : 'bg-accent-soft text-text',
+                                  )}
+                                >
+                                  {isExternal(n) ? 'External' : 'Internal'}
+                                </span>
+                              ) : null}
                               <span className="font-semibold text-text">{actor}</span> {k.verb}
                               {n.conversationId ? (
                                 <>

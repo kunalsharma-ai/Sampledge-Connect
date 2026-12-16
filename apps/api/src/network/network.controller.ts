@@ -111,6 +111,12 @@ export class NetworkController {
     return this.network.cancelRequest(ctx, id);
   }
 
+  /** Network people from your own organization: their chats count as internal. */
+  @Get('colleagues')
+  colleagues(@Ctx() ctx: TenantContext) {
+    return this.network.colleagues(ctx);
+  }
+
   // Connections
   @Get('connections')
   connections(@Ctx() ctx: TenantContext) {

@@ -11,6 +11,8 @@ import {
   type ChatBackgroundAdjust,
   SetMyArchiveRequestSchema,
   SetMyFavouritesRequestSchema,
+  SetMyPinsRequestSchema,
+  MAX_PINNED_CHATS,
   UpdateConversationRequestSchema,
   PERSONAL_SPACE_NAME,
   isValidChannelName,
@@ -133,6 +135,7 @@ export class ConversationsService {
       | 'readOnly'
       | 'archivedAt'
       | 'favouriteAt'
+      | 'pinnedAt'
       | 'clearedThrough'
       | 'deletedAt'
     > | null,
@@ -161,6 +164,7 @@ export class ConversationsService {
       myNotifyLevel: mine?.notifyLevel ?? 'all',
       myArchivedAt: mine?.archivedAt?.toISOString() ?? null,
       myFavouriteAt: mine?.favouriteAt?.toISOString() ?? null,
+      myPinnedAt: mine?.pinnedAt?.toISOString() ?? null,
       ...(mine?.clearedThrough ? { myClearedThrough: mine.clearedThrough } : {}),
       ...(mine?.deletedAt ? { myDeletedAt: mine.deletedAt.toISOString() } : {}),
       ...(c.disappearingSeconds ? { disappearingSeconds: c.disappearingSeconds } : {}),
@@ -810,6 +814,50 @@ export class ConversationsService {
           { $set: { favouriteAt } },
         );
       const dto = await this.toDto(ctx, c, undefined, { ...m, favouriteAt });
+      if (changed) this.realtime.toUser(ctx.tenantId, ctx.userId, 'conversation:upsert', dto);
+      out.push(dto);
+    }
+    return { conversations: out };
+  }
+
+  /**
+   * Pin or unpin chats at the top of the caller's own list. Private and idempotent; at most
+   * MAX_PINNED_CHATS stay pinned (pinning one more asks to unpin another first).
+   */
+  async setMyPins(ctx: TenantContext, body: unknown): Promise<{ conversations: Conversation[] }> {
+    const req = parse(SetMyPinsRequestSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    const ids = [...new Set(req.conversationIds)];
+    if (req.pinned) {
+      const already = await t.conversation_members.countDocuments({
+        userId: ctx.userId,
+        pinnedAt: { $ne: null, $exists: true },
+        conversationId: { $nin: ids },
+      });
+      if (already + ids.length > MAX_PINNED_CHATS)
+        throw new AppError(
+          'VALIDATION_FAILED',
+          `You can pin up to ${MAX_PINNED_CHATS} chats. Unpin one to pin another.`,
+        );
+    }
+    const [convs, mine] = await Promise.all([
+      t.conversations.find({ _id: { $in: ids } }).toArray(),
+      t.conversation_members.find({ conversationId: { $in: ids }, userId: ctx.userId }).toArray(),
+    ]);
+    const memberOf = new Map(mine.map((m) => [m.conversationId, m]));
+    const out: Conversation[] = [];
+    const now = new Date();
+    for (const c of convs) {
+      const m = memberOf.get(c._id);
+      if (!m) continue;
+      const changed = req.pinned ? !m.pinnedAt : !!m.pinnedAt;
+      const pinnedAt = req.pinned ? (m.pinnedAt ?? now) : null;
+      if (changed)
+        await t.conversation_members.updateOne(
+          { conversationId: c._id, userId: ctx.userId },
+          { $set: { pinnedAt } },
+        );
+      const dto = await this.toDto(ctx, c, undefined, { ...m, pinnedAt });
       if (changed) this.realtime.toUser(ctx.tenantId, ctx.userId, 'conversation:upsert', dto);
       out.push(dto);
     }

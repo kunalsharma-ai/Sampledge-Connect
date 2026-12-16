@@ -18,8 +18,8 @@ import { Avatar, Tooltip, cn, useTheme, type AppearanceChoice } from '@sampledge
 import { useT } from '@sampledge/i18n/react';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { NotificationsApi } from '@/lib/notifications';
-import { spaceLabel, useOtherSpace } from '@/lib/other-space';
-import { useAuth } from '@/lib/auth';
+import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
+import { useAccountView, useAuth } from '@/lib/auth';
 import { useAppearance } from '@/lib/appearance';
 import { useLanguageSync } from '@/lib/language-sync';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
@@ -312,9 +312,12 @@ function NotificationBell({
   me,
   directory,
   onOpen,
+  onOpenOther,
   onSeeAll,
 }: {
   api: NotificationsApi;
+  /** A notification of your other account: opens it there. */
+  onOpenOther?: (n: Notification) => void;
   conversations: Conversation[];
   me: string;
   directory: Map<string, DirectoryEntry>;
@@ -327,10 +330,16 @@ function NotificationBell({
   const anchor = React.useRef<HTMLButtonElement>(null);
   const reduce = useReducedMotion();
   const close = React.useCallback(() => setOpen(false), []);
-  const count = api.unreadCount;
-  const other = useOtherSpace();
-  const auth = useAuth();
-  const otherCount = other.space ? other.unread : 0;
+  // One bell for both accounts (docs/unified-app.md): the other account's notifications are
+  // listed here too, newest first, and open in that account.
+  const account = useAccountView();
+  const other = useAccountEntry(account.dual ? otherSpaceOf(account.space) : null);
+  const otherCount = other?.notificationUnread ?? 0;
+  const networkEntry = useAccountEntry(account.dual ? 'network' : null);
+  /** External unless it came from the network account and the person is a colleague. */
+  const isExternal = (n: Notification, own: boolean) =>
+    (own ? account.space : other?.space) === 'network' && !networkEntry?.colleagues.has(n.actorId);
+  const count = api.unreadCount + otherCount;
   // Ring the bell when something new arrives.
   const [ring, setRing] = React.useState(0);
   const last = React.useRef(count);
@@ -338,29 +347,29 @@ function NotificationBell({
     if (count > last.current) setRing((r) => r + 1);
     last.current = count;
   }, [count]);
-  const lastOther = React.useRef(otherCount);
-  React.useEffect(() => {
-    if (otherCount > lastOther.current) setRing((r) => r + 1);
-    lastOther.current = otherCount;
-  }, [otherCount]);
 
   const byId = React.useMemo(
     () => new Map(conversations.map((c) => [c.conversationId, c])),
     [conversations],
   );
-  const where = (id: string) => {
-    const c = byId.get(id);
+  const otherById = React.useMemo(
+    () => new Map((other?.conversations ?? []).map((c) => [c.conversationId, c])),
+    [other?.conversations],
+  );
+  const where = (id: string, own = true) => {
+    const c = own ? byId.get(id) : otherById.get(id);
     if (!c) return t('a conversation');
-    const title = conversationTitle(c, me, directory);
+    const title = conversationTitle(c, own ? me : other!.me, own ? directory : other!.directory);
     return c.kind === 'dm' ? t('a direct message') : c.kind === 'group' ? title : `#${title}`;
   };
-  const items = (api.items ?? []).filter((n) => filter === 'all' || !n.readAt).slice(0, 12);
+  const items = [
+    ...(api.items ?? []).map((n) => ({ n, own: true })),
+    ...(other?.notifications ?? []).map((n) => ({ n, own: false })),
+  ]
+    .filter(({ n }) => filter === 'all' || !n.readAt)
+    .sort((a, b) => b.n.createdAt.localeCompare(a.n.createdAt))
+    .slice(0, 15);
   const label = count > 0 ? t('Notifications, {count} unread', { count }) : t('Notifications');
-  const openOther = () => {
-    setOpen(false);
-    if (other.space === 'network') void auth.enterNetwork().catch(() => undefined);
-    else auth.enterWork();
-  };
 
   return (
     <div className="relative">
@@ -395,12 +404,6 @@ function NotificationBell({
             >
               {count > 99 ? '99+' : count}
             </motion.span>
-          ) : otherCount > 0 ? (
-            <span
-              className="absolute -end-0 -top-0 size-2.5 rounded-full border-2 border-bg bg-accent"
-              aria-hidden
-              data-testid="bell-other-dot"
-            />
           ) : null}
         </button>
       </Tooltip>
@@ -427,22 +430,6 @@ function NotificationBell({
             <CheckCheck className="size-3.5" /> {t('Mark all read')}
           </button>
         </div>
-        {other.space && otherCount > 0 ? (
-          <button
-            type="button"
-            data-testid="bell-other-space"
-            onClick={openOther}
-            className="mx-3 mt-2 flex items-center gap-2 rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-start text-meta text-text hover:border-accent"
-          >
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-bold text-accent-fg">
-              {otherCount > 99 ? '99+' : otherCount}
-            </span>
-            <span className="min-w-0 flex-1">
-              {t('New in your {account}', { account: t(spaceLabel(other.space)) })}
-            </span>
-            <span className="font-semibold text-accent">{t('Open')}</span>
-          </button>
-        ) : null}
         <div role="tablist" aria-label={t('Filter')} className="flex gap-1 px-3 pt-2">
           {(['all', 'unread'] as const).map((f) => (
             <button
@@ -474,17 +461,18 @@ function NotificationBell({
               </p>
             </li>
           ) : (
-            items.map((n) => {
-              const who = actorOf(n, directory);
+            items.map(({ n, own }) => {
+              const who = actorOf(n, own ? directory : other!.directory);
               const k = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
               const Icon = k.icon;
               return (
-                <li key={n.notificationId}>
+                <li key={`${own ? 'o' : 'x'}${n.notificationId}`}>
                   <button
                     type="button"
                     onClick={() => {
                       setOpen(false);
-                      onOpen(n);
+                      if (own) onOpen(n);
+                      else onOpenOther?.(n);
                     }}
                     className={cn(
                       'flex w-full items-start gap-3 rounded-lg px-2.5 py-2.5 text-start transition-colors hover:bg-surface',
@@ -504,7 +492,7 @@ function NotificationBell({
                           <>
                             {' '}
                             <span className="font-semibold text-text">
-                              {where(n.conversationId)}
+                              {where(n.conversationId, own)}
                             </span>
                           </>
                         ) : null}
@@ -514,7 +502,19 @@ function NotificationBell({
                           {n.preview}
                         </span>
                       ) : null}
-                      <span className="mt-0.5 block text-[11px] text-text-subtle">
+                      <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-text-subtle">
+                        {account.dual ? (
+                          <span
+                            className={cn(
+                              'rounded-full px-1.5 font-semibold leading-4',
+                              isExternal(n, own)
+                                ? 'bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] text-text'
+                                : 'bg-accent-soft text-text',
+                            )}
+                          >
+                            {isExternal(n, own) ? t('External') : t('Internal')}
+                          </span>
+                        ) : null}
                         {relativeShort(n.createdAt)}
                       </span>
                     </span>
@@ -557,6 +557,7 @@ export function TopBar({
   me,
   directory,
   onOpenNotification,
+  onOpenOtherNotification,
   onSeeAllNotifications,
   sectionId,
   sectionIcon,
@@ -571,6 +572,7 @@ export function TopBar({
   me: string;
   directory: Map<string, DirectoryEntry>;
   onOpenNotification: (n: Notification) => void;
+  onOpenOtherNotification?: (n: Notification) => void;
   onSeeAllNotifications: () => void;
 }) {
   const { displayName } = useOrgBranding();
@@ -636,6 +638,7 @@ export function TopBar({
           me={me}
           directory={directory}
           onOpen={onOpenNotification}
+          onOpenOther={onOpenOtherNotification}
           onSeeAll={onSeeAllNotifications}
         />
       </div>
