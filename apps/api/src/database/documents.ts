@@ -1904,6 +1904,12 @@ export interface NetworkProfileDoc extends TenantOwned {
   discovery?: import('../network/discovery-index.js').DiscoveryDoc;
   /** Made by the organization's "List members in SampConnect Network" switch. */
   autoListed?: boolean;
+  /**
+   * Made so colleagues can find this member in People search before they ever opened the Social
+   * side (docs/discovery.md → Colleagues). Hidden from everyone outside their organization until
+   * they open it themselves, which gives it the usual privacy.
+   */
+  colleaguesOnly?: boolean;
 }
 
 export interface NetworkRequestDoc extends TenantOwned {

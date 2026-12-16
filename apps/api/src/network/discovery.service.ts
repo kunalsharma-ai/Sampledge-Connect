@@ -76,10 +76,11 @@ function textMatch(
   words: string[],
   whole: string,
   connected: boolean,
+  colleague = false,
 ): PeopleMatch | null {
   if (whole && p.handle === whole) return 'handle';
-  const byName = p.privacy?.discoverableByName !== false;
-  const bySearch = connected || p.privacy?.discoverableInSearch !== false;
+  const byName = colleague || p.privacy?.discoverableByName !== false;
+  const bySearch = colleague || connected || p.privacy?.discoverableInSearch !== false;
   let best: PeopleMatch | null = null;
   for (const w of words) {
     const re = wordStart(w);
@@ -249,6 +250,11 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
     if (!filters.length && !words.length && !q.degree && !q.openToWork) return empty;
 
     const v = await this.viewer(ctx.userId);
+    const mine = await this.network.profileOf(ctx.userId);
+    // Your own organization's members are your colleagues: they're in your directory already,
+    // so they're found by name and details even if they never opened the Social side.
+    const home = mine?.homeTenantId ?? null;
+    if (home && words.length) await this.network.ensureColleagues(home, words);
     const and: object[] = [
       { userId: { $nin: [ctx.userId, ...v.hidden] } },
       { suspendedAt: { $not: { $type: 'date' } } },
@@ -256,14 +262,21 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
     // Details (designation, company, skills…) only find people who allow people search, and
     // your own connections.
     const searchAllowed = {
-      $or: [{ 'privacy.discoverableInSearch': { $ne: false } }, { userId: { $in: [...v.conns] } }],
+      $or: [
+        { 'privacy.discoverableInSearch': { $ne: false } },
+        { userId: { $in: [...v.conns] } },
+        ...(home ? [{ homeTenantId: home }] : []),
+      ],
     };
+    const byNameAllowed = home
+      ? { $or: [{ 'privacy.discoverableByName': true }, { homeTenantId: home }] }
+      : { 'privacy.discoverableByName': true };
     if (words.length) {
       // Every word has to match somewhere: name, Connect ID, or a shared detail.
       const perWord = words.map((w) => ({
         $or: [
-          { displayName: wordStart(w), 'privacy.discoverableByName': true },
-          { handle: new RegExp(`^${escapeRe(w)}`), 'privacy.discoverableByName': true },
+          { $and: [{ displayName: wordStart(w) }, byNameAllowed] },
+          { $and: [{ handle: new RegExp(`^${escapeRe(w)}`) }, byNameAllowed] },
           {
             $and: [
               { $or: TEXT_FIELDS.map(([, field]) => ({ [field]: wordStart(w) })) },
@@ -307,7 +320,14 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
       if (q.openToWork && !card.openToWork) continue;
       let matchedOn: PeopleMatch | null = null;
       if (words.length) {
-        matchedOn = textMatch(p, card, words, lower, v.conns.has(p.userId));
+        matchedOn = textMatch(
+          p,
+          card,
+          words,
+          lower,
+          v.conns.has(p.userId),
+          !!home && p.homeTenantId === home,
+        );
         if (!matchedOn) continue;
       }
       matches.push({ p, card, matched: filters, matchedOn });
@@ -319,7 +339,6 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
       matches.map((m) => m.p.userId),
     );
     const want = q.degree ? Number(q.degree) : null;
-    const mine = await this.network.profileOf(ctx.userId);
     const myCard = mine
       ? visibleCard(mine, ctx.userId, { self: true, connection: true, following: true })
       : null;
