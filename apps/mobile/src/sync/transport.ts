@@ -365,6 +365,14 @@ export interface ApiTransport {
   changeChatTheme(change: ChatThemeChange): Promise<ChatThemeState>;
   /** Uploads a prepared JPEG for one of your own themes. */
   uploadChatThemeImage(localUri: string): Promise<ChatThemeImageUpload>;
+  /** Notification studio: a tone of your own (raw audio), and deleting one. */
+  uploadNotificationTone(
+    localUri: string,
+    mimeType: string,
+    name: string,
+    fallback: string,
+  ): Promise<NotificationPrefsState>;
+  deleteNotificationTone(id: string): Promise<NotificationPrefsState>;
   /** An absolute address for an API path (pictures in your own themes). */
   mediaUrl(path: string): string;
   /** Your app palette and light/dark mode, synced across devices (null until chosen). */
@@ -1177,6 +1185,21 @@ export class HttpTransport implements ApiTransport {
   async uploadChatThemeImage(localUri: string): Promise<ChatThemeImageUpload> {
     const body = await this.putRaw('/v1/me/chat-theme-images', localUri, 'image/jpeg', 'POST');
     return JSON.parse(body) as ChatThemeImageUpload;
+  }
+
+  async uploadNotificationTone(
+    localUri: string,
+    mimeType: string,
+    name: string,
+    fallback: string,
+  ): Promise<NotificationPrefsState> {
+    const q = new URLSearchParams({ name: name.slice(0, 40) || 'My tone', fallback });
+    const body = await this.putRaw(`/v1/me/notification-tones?${q}`, localUri, mimeType, 'POST');
+    return JSON.parse(body) as NotificationPrefsState;
+  }
+
+  deleteNotificationTone(id: string): Promise<NotificationPrefsState> {
+    return this.request('DELETE', `/v1/me/notification-tones/${encodeURIComponent(id)}`, undefined);
   }
 
   mediaUrl(path: string): string {
@@ -2336,6 +2359,8 @@ export class NoServerTransport implements ApiTransport {
   setChatThemePolicy = async (): Promise<ChatThemeState> => this.fail();
   changeChatTheme = async (): Promise<ChatThemeState> => this.fail();
   uploadChatThemeImage = async (): Promise<ChatThemeImageUpload> => this.fail();
+  uploadNotificationTone = async (): Promise<NotificationPrefsState> => this.fail();
+  deleteNotificationTone = async (): Promise<NotificationPrefsState> => this.fail();
   mediaUrl = (path: string): string => path;
   getMessageEditing = async (): Promise<MessageEditingState> => this.fail();
   setMessageEditing = async (): Promise<MessageEditingState> => this.fail();

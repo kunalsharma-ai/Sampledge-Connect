@@ -4425,6 +4425,26 @@ export class ConnectEngine {
     return this.api.notificationHealth();
   }
 
+  /** Notification studio: upload a tone of your own (needs a connection). */
+  async uploadNotificationTone(localUri: string, mimeType: string, name: string, fallback: string) {
+    const r = await this.serverAction(() =>
+      this.api.uploadNotificationTone(localUri, mimeType, name, fallback),
+    );
+    await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(r.prefs));
+    this.events.emit('notificationPrefs', await this.getNotificationPrefs());
+  }
+
+  async deleteNotificationTone(id: string) {
+    const r = await this.serverAction(() => this.api.deleteNotificationTone(id));
+    await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(r.prefs));
+    this.events.emit('notificationPrefs', await this.getNotificationPrefs());
+  }
+
+  /** Full address of a path on the server (an uploaded tone). */
+  serverUrl(path: string): string {
+    return this.api.mediaUrl(path);
+  }
+
   private async refreshNotificationPrefs(): Promise<void> {
     const r = await this.api.getNotificationPrefs();
     await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(r.prefs));

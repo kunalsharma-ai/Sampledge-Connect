@@ -1,14 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { router } from 'expo-router';
 import {
   NOTIFICATION_CATEGORIES,
+  NOTIFICATION_PREVIEW_INFO,
+  NOTIFICATION_PREVIEW_MODES,
+  NOTIFICATION_PRIORITIES,
+  NOTIFICATION_PRIORITY_INFO,
   NOTIFICATION_TONES,
   ONLINE_ALERT_COOLDOWNS,
   toneName,
   type NotificationCategory,
 } from '@sampledge/contracts';
 import { playOnce } from '../lib/ringtone';
+import { studioEvents, sampleFor } from '../lib/notificationStudio';
+import { useWorkspace } from '../state/AppProvider';
 import { useNotificationPrefs } from '../state/useNotificationPrefs';
 import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -25,6 +32,7 @@ export function NotificationPrefsSection({ work }: { work: boolean }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const [prefs, save] = useNotificationPrefs();
+  const { engine } = useWorkspace();
   const [open, setOpen] = useState<NotificationCategory | null>(null);
   const categories = NOTIFICATION_CATEGORIES.filter((x) => !x.workOnly || work);
   const toggle = (label: string, value: boolean, onChange: (v: boolean) => void, hint?: string) => (
@@ -48,6 +56,23 @@ export function NotificationPrefsSection({ work }: { work: boolean }) {
 
   return (
     <View style={{ gap: space.sm }}>
+      <Pressable
+        onPress={() => router.push('/settings/notification-studio')}
+        accessibilityRole="button"
+        testID="open-notification-studio"
+        style={[styles.studio, { backgroundColor: c.accent }]}
+      >
+        <Ionicons name="color-wand" size={22} color={c.onAccent} />
+        <View style={{ flex: 1 }}>
+          <Text variant="bodyStrong" tone="onAccent">
+            Notification studio
+          </Text>
+          <Text variant="meta" tone="onAccent">
+            Position, size, style, animation, timing, previews, mute and your own tones
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={c.onAccent} />
+      </Pressable>
       <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
         Sounds and alerts
       </Text>
@@ -112,7 +137,7 @@ export function NotificationPrefsSection({ work }: { work: boolean }) {
                     {!v.push && !v.inApp
                       ? 'Off'
                       : `${v.push ? 'Push' : ''}${v.push && v.inApp ? ' · ' : ''}${v.inApp ? 'In app' : ''}${
-                          callTone ? ' · Call sounds' : ` · ${toneName(v.sound)}`
+                          callTone ? ' · Call sounds' : ` · ${toneName(v.sound, prefs.customTones)}`
                         }`}
                   </Text>
                 </View>
@@ -176,14 +201,23 @@ export function NotificationPrefsSection({ work }: { work: boolean }) {
                     </Text>
                   ) : (
                     <View style={styles.chips}>
-                      {[...NOTIFICATION_TONES.map((t) => t.id), 'none' as const].map((id) => {
+                      {[
+                        ...NOTIFICATION_TONES.map((t) => t.id as string),
+                        ...prefs.customTones.map((t) => t.id as string),
+                        'none',
+                      ].map((id) => {
                         const on = v.sound === id;
+                        const custom = prefs.customTones.find((t) => t.id === id);
                         return (
                           <Pressable
                             key={id}
                             onPress={() => {
-                              save({ categories: { [cat.id]: { sound: id } } });
-                              if (id !== 'none') playOnce(id, prefs.volume);
+                              save({
+                                categories: { [cat.id]: { sound: id as never } },
+                                activeSoundProfile: null,
+                              });
+                              if (id !== 'none')
+                                playOnce(custom ? engine.serverUrl(custom.url) : id, prefs.volume);
                             }}
                             accessibilityRole="radio"
                             accessibilityState={{ checked: on }}
@@ -196,13 +230,50 @@ export function NotificationPrefsSection({ work }: { work: boolean }) {
                             ]}
                           >
                             <Text variant="meta" tone={on ? 'onAccent' : 'default'}>
-                              {toneName(id)}
+                              {custom ? `★ ${custom.name}` : toneName(id)}
                             </Text>
                           </Pressable>
                         );
                       })}
                     </View>
                   )}
+                  <Text variant="label">Preview</Text>
+                  <View style={styles.chips}>
+                    {(['default', ...NOTIFICATION_PREVIEW_MODES] as const).map((m) => (
+                      <Chip
+                        key={m}
+                        on={v.preview === m}
+                        label={m === 'default' ? 'Default' : NOTIFICATION_PREVIEW_INFO[m].name}
+                        onPress={() => save({ categories: { [cat.id]: { preview: m } } })}
+                      />
+                    ))}
+                  </View>
+                  <Text variant="label">Priority</Text>
+                  <View style={styles.chips}>
+                    {NOTIFICATION_PRIORITIES.map((p) => (
+                      <Chip
+                        key={p}
+                        on={v.priority === p}
+                        label={NOTIFICATION_PRIORITY_INFO[p].name}
+                        onPress={() => save({ categories: { [cat.id]: { priority: p } } })}
+                      />
+                    ))}
+                  </View>
+                  <Text variant="meta" tone="muted">
+                    {NOTIFICATION_PRIORITY_INFO[v.priority].description}
+                  </Text>
+                  {toggle('Vibrate for this kind', v.vibrate, (x) =>
+                    save({ categories: { [cat.id]: { vibrate: x } } }),
+                  )}
+                  <Pressable
+                    onPress={() =>
+                      studioEvents.emit('test', { category: cat.id, ...sampleFor(cat.id) })
+                    }
+                    accessibilityRole="button"
+                    style={[styles.chip, { borderColor: c.border, alignSelf: 'flex-start' }]}
+                  >
+                    <Text variant="meta">Test this kind</Text>
+                  </Pressable>
                 </View>
               ) : null}
             </View>
@@ -242,6 +313,13 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  studio: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: radius.lg,
   },
   btn: { height: 50, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
 });

@@ -80,7 +80,8 @@ export const currentLoop = () => loopingId;
 
 /** Plays a sound once (missed call, connected, hung up, or a preview in settings). */
 export function playOnce(id: string, volume: number): () => void {
-  const src = SOURCES[id];
+  // A tone you uploaded (Notification studio) is played from its address.
+  const src = /^https?:\/\//.test(id) ? { uri: id } : SOURCES[id];
   if (!src) return () => undefined;
   try {
     const p = createAudioPlayer(src);
