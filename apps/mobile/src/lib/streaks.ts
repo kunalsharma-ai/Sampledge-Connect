@@ -1,0 +1,69 @@
+import type {
+  PublicStreaks,
+  StreakBoard,
+  StreakBoardCircle,
+  StreakBoardPeriod,
+  StreakLeaderboard,
+  StreakPrefs,
+  StreakView,
+  StreaksOverview,
+  UpdateStreakPrefs,
+} from '@sampledge/contracts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useWorkspace } from '../state/AppProvider';
+
+/** Streaks, XP and rewards on the phone (docs/streaks.md). */
+export function useStreaksApi() {
+  const { engine } = useWorkspace();
+  return useMemo(
+    () => ({
+      me: () => engine.streaks<StreaksOverview>('GET', '/v1/streaks/me'),
+      user: (id: string) => engine.streaks<PublicStreaks>('GET', `/v1/streaks/users/${id}`),
+      leaderboard: (q: {
+        board: StreakBoard;
+        period: StreakBoardPeriod;
+        circle: StreakBoardCircle;
+      }) =>
+        engine.streaks<StreakLeaderboard>(
+          'GET',
+          `/v1/streaks/leaderboard?board=${q.board}&period=${q.period}&circle=${q.circle}`,
+        ),
+      setPrefs: (p: UpdateStreakPrefs) =>
+        engine.streaks<StreakPrefs>('PUT', '/v1/streaks/prefs', p),
+      restore: (kind: string) => engine.streaks<StreakView>('POST', `/v1/streaks/${kind}/restore`),
+      startBreak: (days: number) =>
+        engine.streaks<StreaksOverview>('POST', '/v1/streaks/break', { days }),
+      endBreak: () => engine.streaks<StreaksOverview>('DELETE', '/v1/streaks/break'),
+      seen: (ids: string[]) =>
+        engine.streaks<{ ok: true }>('POST', '/v1/streaks/celebrations/seen', { ids }),
+    }),
+    [engine],
+  );
+}
+
+/** Your streaks, re-read when they change on any device or after a reconnect. */
+export function useStreaks() {
+  const { engine } = useWorkspace();
+  const api = useStreaksApi();
+  const [data, setData] = useState<StreaksOverview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setData(await api.me());
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [api]);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    void load();
+    const later = () => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => void load(), 300);
+    };
+    const offs = [engine.events.on('streaks', later), engine.events.on('games', later)];
+    return () => offs.forEach((off) => off());
+  }, [engine, load]);
+  return { data, error, reload: load, setData };
+}

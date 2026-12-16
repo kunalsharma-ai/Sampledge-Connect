@@ -1,4 +1,5 @@
 'use client';
+import { ProfileStreaks } from '../streaks/profile-streaks';
 import * as React from 'react';
 import {
   AnimatePresence,
@@ -611,6 +612,7 @@ function ProfileBody({
                 </div>
                 <div className="flex min-w-0 flex-col gap-4">
                   <ContactCard p={p} />
+                  <ProfileStreaks userId={p.userId} isSelf={!!p.isSelf} />
                   <ProfileSectionsSide p={p} />
                   {p.timeZone ? (
                     <SectionCard title="Local time" icon={<Clock />} tone="personal">

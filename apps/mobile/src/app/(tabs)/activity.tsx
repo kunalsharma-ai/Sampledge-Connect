@@ -219,6 +219,11 @@ function Activity() {
         pathname: '/network/status/[userId]',
         params: { userId: n.kind === 'status' ? n.actorId : 'me' },
       });
+    // Streaks and rewards (docs/streaks.md): a friend streak opens its chat, the rest Streaks.
+    if (/^(streak_|reward_|level_)/.test(n.kind))
+      return n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:')
+        ? router.push({ pathname: '/conversation/[id]', params: { id: n.messageId.slice(3) } })
+        : router.push('/streaks');
     if (openCelebrationNotification(n, selfId)) return;
     // Games hub: invites, turns and results open the room; daily and badges open the hub.
     if (n.kind.startsWith('game_') && !n.conversationId)
