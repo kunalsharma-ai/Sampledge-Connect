@@ -101,7 +101,12 @@ export function Sheet({
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[45] flex justify-end" role="dialog" aria-modal="true" aria-label={label}>
+    <div
+      className="fixed inset-0 z-[45] flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+    >
       <button
         type="button"
         aria-label="Close"
@@ -172,8 +177,16 @@ function PeopleField({
       >
         {ids.length ? (
           ids.map((id) => (
-            <span key={id} className="inline-flex max-w-[180px] items-center gap-1.5 rounded-full bg-surface-raised py-0.5 pl-0.5 pr-2 text-meta text-text ring-1 ring-border">
-              <Avatar name={nameOf(id, directory)} src={avatarOf(id, directory)} size="xs" userId={id} />
+            <span
+              key={id}
+              className="inline-flex max-w-[180px] items-center gap-1.5 rounded-full bg-surface-raised py-0.5 pl-0.5 pr-2 text-meta text-text ring-1 ring-border"
+            >
+              <Avatar
+                name={nameOf(id, directory)}
+                src={avatarOf(id, directory)}
+                size="xs"
+                userId={id}
+              />
               <span className="truncate">{nameOf(id, directory)}</span>
             </span>
           ))
@@ -183,7 +196,13 @@ function PeopleField({
       </button>
       {open ? (
         <div className="absolute left-0 right-0 top-full z-30 mt-1 rounded-xl border border-border bg-surface p-3 shadow-xl">
-          <PeoplePicker candidates={candidates} picked={draft} onChange={setDraft} directory={directory} label={label} />
+          <PeoplePicker
+            candidates={candidates}
+            picked={draft}
+            onChange={setDraft}
+            directory={directory}
+            label={label}
+          />
           <div className="mt-3 flex justify-end gap-2">
             <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
               Cancel
@@ -242,7 +261,13 @@ export function TaskDrawer({
     api
       .task(taskId)
       .then((t) => live && setTask(t))
-      .catch((e) => toast({ title: 'Couldn’t open the task', description: (e as Error).message, tone: 'danger' }));
+      .catch((e) =>
+        toast({
+          title: 'Couldn’t open the task',
+          description: (e as Error).message,
+          tone: 'danger',
+        }),
+      );
     return () => {
       live = false;
     };
@@ -251,7 +276,17 @@ export function TaskDrawer({
   React.useEffect(() => {
     if (!initial || !task) return;
     if (initial.updatedAt > task.updatedAt)
-      setTask((cur) => (cur ? { ...initial, attachments: initial.attachments.map((a) => ({ ...a, url: cur.attachments.find((x) => x.attachmentId === a.attachmentId)?.url ?? a.url })) } : initial));
+      setTask((cur) =>
+        cur
+          ? {
+              ...initial,
+              attachments: initial.attachments.map((a) => ({
+                ...a,
+                url: cur.attachments.find((x) => x.attachmentId === a.attachmentId)?.url ?? a.url,
+              })),
+            }
+          : initial,
+      );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initial?.updatedAt]);
 
@@ -272,7 +307,9 @@ export function TaskDrawer({
   if (!task)
     return (
       <Sheet open onClose={onClose} label="Task">
-        <div className="flex flex-1 items-center justify-center text-label text-text-muted">Loading…</div>
+        <div className="flex flex-1 items-center justify-center text-label text-text-muted">
+          Loading…
+        </div>
       </Sheet>
     );
 
@@ -293,17 +330,28 @@ export function TaskDrawer({
     <Sheet open onClose={onClose} label={task.title}>
       <header
         className="relative shrink-0 overflow-hidden border-b border-border px-5 pb-3 pt-4"
-        style={board ? { background: `linear-gradient(135deg, ${BOARD_HEX[board.color]}1c, transparent 60%)` } : undefined}
+        style={
+          board
+            ? {
+                background: `linear-gradient(135deg, ${BOARD_HEX[board.color]}1c, transparent 60%)`,
+              }
+            : undefined
+        }
       >
         <div className="flex items-center gap-2">
           <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-meta text-text-muted">
             {board ? (
               <>
-                <span className="size-2 shrink-0 rounded-full" style={{ background: BOARD_HEX[board.color] }} />
+                <span
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ background: BOARD_HEX[board.color] }}
+                />
                 <span className="truncate">
                   {board.emoji ? `${board.emoji} ` : ''}
                   {board.name}
-                  {task.stackId ? ` › ${board.stacks.find((s) => s.stackId === task.stackId)?.name ?? ''}` : ''}
+                  {task.stackId
+                    ? ` › ${board.stacks.find((s) => s.stackId === task.stackId)?.name ?? ''}`
+                    : ''}
                 </span>
               </>
             ) : (
@@ -314,11 +362,16 @@ export function TaskDrawer({
             size="sm"
             variant={watching ? 'secondary' : 'ghost'}
             onClick={() =>
-              void save({ watcherIds: watching ? task.watcherIds.filter((u) => u !== me) : [...task.watcherIds, me] })
+              void save({
+                watcherIds: watching
+                  ? task.watcherIds.filter((u) => u !== me)
+                  : [...task.watcherIds, me],
+              })
             }
             aria-pressed={watching}
           >
-            {watching ? <EyeOff /> : <Eye />} <span className="hidden sm:inline">{watching ? 'Unwatch' : 'Watch'}</span>
+            {watching ? <EyeOff /> : <Eye />}{' '}
+            <span className="hidden sm:inline">{watching ? 'Unwatch' : 'Watch'}</span>
           </Button>
           {canEdit ? (
             <>
@@ -333,7 +386,11 @@ export function TaskDrawer({
                     onChanged(t);
                     toast({ title: 'Task duplicated', tone: 'success' });
                   } catch (e) {
-                    toast({ title: 'Couldn’t duplicate', description: (e as Error).message, tone: 'danger' });
+                    toast({
+                      title: 'Couldn’t duplicate',
+                      description: (e as Error).message,
+                      tone: 'danger',
+                    });
                   }
                 }}
               >
@@ -365,7 +422,9 @@ export function TaskDrawer({
             const v = e.target.value.trim();
             if (v && v !== task.title) void save({ title: v });
           }}
-          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), (e.target as HTMLTextAreaElement).blur())}
+          onKeyDown={(e) =>
+            e.key === 'Enter' && (e.preventDefault(), (e.target as HTMLTextAreaElement).blur())
+          }
           className="mt-2 w-full resize-none bg-transparent font-display text-h2 leading-tight text-text [field-sizing:content] focus:outline-none"
         />
         <div className="mt-2 flex items-center gap-3">
@@ -373,7 +432,9 @@ export function TaskDrawer({
           <span className="text-meta font-semibold tabular-nums text-text-muted">{progress}%</span>
         </div>
         {task.archivedAt ? (
-          <p className="mt-2 rounded-md bg-warning/15 px-2 py-1 text-meta text-warning">Archived. Restore it to see it in lists again.</p>
+          <p className="mt-2 rounded-md bg-warning/15 px-2 py-1 text-meta text-warning">
+            Archived. Restore it to see it in lists again.
+          </p>
         ) : null}
       </header>
 
@@ -447,7 +508,13 @@ export function TaskDrawer({
               value={toLocalInput(task.dueAt)}
               disabled={!canEdit}
               onChange={(e) => void save({ dueAt: fromLocalInput(e.target.value) })}
-              className={cn(selectCls, task.dueAt && isActiveTask(task) && Date.parse(task.dueAt) < Date.now() && 'text-danger')}
+              className={cn(
+                selectCls,
+                task.dueAt &&
+                  isActiveTask(task) &&
+                  Date.parse(task.dueAt) < Date.now() &&
+                  'text-danger',
+              )}
               aria-label="Due"
             />
           </Prop>
@@ -455,7 +522,11 @@ export function TaskDrawer({
             <select
               value={task.reminderMinutes ?? ''}
               disabled={!canEdit || !task.dueAt}
-              onChange={(e) => void save({ reminderMinutes: e.target.value === '' ? null : Number(e.target.value) })}
+              onChange={(e) =>
+                void save({
+                  reminderMinutes: e.target.value === '' ? null : Number(e.target.value),
+                })
+              }
               className={selectCls}
               aria-label="Reminder"
               title={task.dueAt ? undefined : 'Set a due date first'}
@@ -474,7 +545,12 @@ export function TaskDrawer({
               onChange={(e) => {
                 const [freq, n] = e.target.value.split(':');
                 void save({
-                  recurrence: freq ? { freq: freq as (typeof TASK_RECURRENCE_FREQS)[number], interval: Number(n) || 1 } : null,
+                  recurrence: freq
+                    ? {
+                        freq: freq as (typeof TASK_RECURRENCE_FREQS)[number],
+                        interval: Number(n) || 1,
+                      }
+                    : null,
                 });
               }}
               className={selectCls}
@@ -511,7 +587,10 @@ export function TaskDrawer({
             >
               <option value="">Not on a board</option>
               {boards
-                .filter((b) => b.myRole === 'admin' || b.myRole === 'editor' || b.boardId === task.boardId)
+                .filter(
+                  (b) =>
+                    b.myRole === 'admin' || b.myRole === 'editor' || b.boardId === task.boardId,
+                )
                 .map((b) => (
                   <optgroup key={b.boardId} label={`${b.emoji ?? ''} ${b.name}`.trim()}>
                     {b.stacks.map((s) => (
@@ -539,7 +618,12 @@ export function TaskDrawer({
             </select>
           </Prop>
           <Prop icon={Timer} label="Time">
-            <TimeField task={task} disabled={!canEdit} onLogged={(t) => (setTask(t), onChanged(t))} onEstimate={(m) => void save({ estimateMinutes: m })} />
+            <TimeField
+              task={task}
+              disabled={!canEdit}
+              onLogged={(t) => (setTask(t), onChanged(t))}
+              onEstimate={(m) => void save({ estimateMinutes: m })}
+            />
           </Prop>
           {conv ? (
             <Prop icon={MessageSquare} label="Conversation">
@@ -553,7 +637,8 @@ export function TaskDrawer({
             </Prop>
           ) : null}
           <p className="pt-1 text-[11px] text-text-subtle">
-            Created by {task.createdBy === me ? 'you' : nameOf(task.createdBy, directory)} · {new Date(task.createdAt).toLocaleString()}
+            Created by {task.createdBy === me ? 'you' : nameOf(task.createdBy, directory)} ·{' '}
+            {new Date(task.createdAt).toLocaleString()}
             {task.completedAt ? ` · Done ${new Date(task.completedAt).toLocaleString()}` : ''}
           </p>
         </section>
@@ -565,7 +650,10 @@ export function TaskDrawer({
             defaultValue={task.description}
             disabled={!canEdit}
             placeholder={canEdit ? 'Add details, links, acceptance criteria…' : 'No description'}
-            onBlur={(e) => e.target.value.trim() !== task.description && void save({ description: e.target.value.trim() })}
+            onBlur={(e) =>
+              e.target.value.trim() !== task.description &&
+              void save({ description: e.target.value.trim() })
+            }
             maxLength={4000}
             className="min-h-[88px] w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 text-label leading-relaxed text-text focus-visible:border-accent focus-visible:outline-none"
           />
@@ -584,7 +672,12 @@ export function TaskDrawer({
           onChange={setChecklist}
         />
 
-        <DependsSection task={task} allTasks={allTasks} canEdit={canEdit} onChange={(ids) => void save({ dependsOn: ids })} />
+        <DependsSection
+          task={task}
+          allTasks={allTasks}
+          canEdit={canEdit}
+          onChange={(ids) => void save({ dependsOn: ids })}
+        />
 
         <section className="border-t border-border px-5 py-4" aria-label="Files">
           <div className="mb-2 flex items-center justify-between">
@@ -593,7 +686,12 @@ export function TaskDrawer({
             </h3>
             {canEdit ? (
               <>
-                <Button size="sm" variant="ghost" loading={uploading} onClick={() => fileRef.current?.click()}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={uploading}
+                  onClick={() => fileRef.current?.click()}
+                >
                   <Upload /> Add file
                 </Button>
                 <input
@@ -611,7 +709,11 @@ export function TaskDrawer({
                       setTask(t);
                       onChanged(t);
                     } catch (err) {
-                      toast({ title: 'Upload failed', description: (err as Error).message, tone: 'danger' });
+                      toast({
+                        title: 'Upload failed',
+                        description: (err as Error).message,
+                        tone: 'danger',
+                      });
                     } finally {
                       setUploading(false);
                     }
@@ -623,20 +725,29 @@ export function TaskDrawer({
           {task.attachments.length ? (
             <ul className="grid gap-2 sm:grid-cols-2">
               {task.attachments.map((a) => (
-                <li key={a.attachmentId} className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-surface p-2">
+                <li
+                  key={a.attachmentId}
+                  className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-surface p-2"
+                >
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
                     <FileText className="size-4" />
                   </span>
                   <span className="min-w-0 flex-1">
                     {a.url ? (
-                      <a href={a.url} target="_blank" rel="noreferrer" className="block truncate text-label text-text hover:text-accent">
+                      <a
+                        href={a.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block truncate text-label text-text hover:text-accent"
+                      >
                         {a.fileName}
                       </a>
                     ) : (
                       <span className="block truncate text-label text-text">{a.fileName}</span>
                     )}
                     <span className="block truncate text-[11px] text-text-subtle">
-                      {Math.max(1, Math.round(a.sizeBytes / 1024))} KB · {nameOf(a.uploaderId, directory)}
+                      {Math.max(1, Math.round(a.sizeBytes / 1024))} KB ·{' '}
+                      {nameOf(a.uploaderId, directory)}
                     </span>
                   </span>
                   {canEdit ? (
@@ -657,11 +768,16 @@ export function TaskDrawer({
               ))}
             </ul>
           ) : (
-            <p className="text-meta text-text-subtle">Briefs, quotes, screenshots: anything the work needs.</p>
+            <p className="text-meta text-text-subtle">
+              Briefs, quotes, screenshots: anything the work needs.
+            </p>
           )}
         </section>
 
-        <section className="border-t border-border px-5 pb-6 pt-3" aria-label="Comments and activity">
+        <section
+          className="border-t border-border px-5 pb-6 pt-3"
+          aria-label="Comments and activity"
+        >
           <div className="mb-3 flex gap-1">
             {(['comments', 'activity'] as const).map((k) => (
               <button
@@ -673,12 +789,21 @@ export function TaskDrawer({
                   tab === k ? 'bg-accent-soft text-accent' : 'text-text-muted hover:text-text',
                 )}
               >
-                {k === 'comments' ? `Comments${thread.comments?.filter((c) => !c.deletedAt).length ? ` (${thread.comments.filter((c) => !c.deletedAt).length})` : ''}` : 'Activity'}
+                {k === 'comments'
+                  ? `Comments${thread.comments?.filter((c) => !c.deletedAt).length ? ` (${thread.comments.filter((c) => !c.deletedAt).length})` : ''}`
+                  : 'Activity'}
               </button>
             ))}
           </div>
           {tab === 'comments' ? (
-            <Comments kind="task" id={task.taskId} me={me} directory={directory} candidates={cands} thread={thread} />
+            <Comments
+              kind="task"
+              id={task.taskId}
+              me={me}
+              directory={directory}
+              candidates={cands}
+              thread={thread}
+            />
           ) : (
             <ActivityList items={thread.activity} me={me} directory={directory} />
           )}
@@ -710,7 +835,12 @@ function LabelsField({
   return (
     <div className="flex min-h-8 flex-wrap items-center gap-1 px-2 py-1">
       {labels.map((l) => (
-        <LabelChip key={l} name={l} labels={board?.labels} onRemove={disabled ? undefined : () => onChange(labels.filter((x) => x !== l))} />
+        <LabelChip
+          key={l}
+          name={l}
+          labels={board?.labels}
+          onRemove={disabled ? undefined : () => onChange(labels.filter((x) => x !== l))}
+        />
       ))}
       {!disabled ? (
         <span className="relative">
@@ -732,7 +862,12 @@ function LabelsField({
           {open && suggestions.length ? (
             <span className="absolute left-0 top-full z-20 mt-1 flex w-48 flex-col rounded-lg border border-border bg-surface p-1 shadow-lg">
               {suggestions.map((s) => (
-                <button key={s} type="button" onMouseDown={() => add(s)} className="rounded px-1.5 py-1 text-left hover:bg-surface-raised">
+                <button
+                  key={s}
+                  type="button"
+                  onMouseDown={() => add(s)}
+                  className="rounded px-1.5 py-1 text-left hover:bg-surface-raised"
+                >
                   <LabelChip name={s} labels={board?.labels} />
                 </button>
               ))}
@@ -760,11 +895,15 @@ function TimeField({
   const [open, setOpen] = React.useState(false);
   const [mins, setMins] = React.useState('30');
   const [note, setNote] = React.useState('');
-  const pct = task.estimateMinutes ? Math.round((task.timeSpentMinutes / task.estimateMinutes) * 100) : null;
+  const pct = task.estimateMinutes
+    ? Math.round((task.timeSpentMinutes / task.estimateMinutes) * 100)
+    : null;
   return (
     <div className="px-2">
       <div className="flex flex-wrap items-center gap-2 text-label">
-        <span className="font-semibold tabular-nums text-text">{minutesLabel(task.timeSpentMinutes)}</span>
+        <span className="font-semibold tabular-nums text-text">
+          {minutesLabel(task.timeSpentMinutes)}
+        </span>
         <span className="text-text-subtle">of</span>
         <select
           value={task.estimateMinutes ?? ''}
@@ -779,12 +918,17 @@ function TimeField({
               {minutesLabel(m)}
             </option>
           ))}
-          {task.estimateMinutes && ![15, 30, 60, 120, 240, 480, 960, 2400].includes(task.estimateMinutes) ? (
+          {task.estimateMinutes &&
+          ![15, 30, 60, 120, 240, 480, 960, 2400].includes(task.estimateMinutes) ? (
             <option value={task.estimateMinutes}>{minutesLabel(task.estimateMinutes)}</option>
           ) : null}
         </select>
         {pct !== null ? (
-          <span className={cn('text-meta font-semibold', pct > 100 ? 'text-danger' : 'text-text-muted')}>{pct}%</span>
+          <span
+            className={cn('text-meta font-semibold', pct > 100 ? 'text-danger' : 'text-text-muted')}
+          >
+            {pct}%
+          </span>
         ) : null}
         {!disabled ? (
           <Button size="sm" variant="ghost" onClick={() => setOpen((o) => !o)}>
@@ -804,7 +948,11 @@ function TimeField({
               setOpen(false);
               setNote('');
             } catch (err) {
-              toast({ title: 'Couldn’t log time', description: (err as Error).message, tone: 'danger' });
+              toast({
+                title: 'Couldn’t log time',
+                description: (err as Error).message,
+                tone: 'danger',
+              });
             }
           }}
         >
@@ -813,7 +961,10 @@ function TimeField({
               key={m}
               type="button"
               onClick={() => setMins(String(m))}
-              className={cn('rounded-full px-2.5 py-1 text-meta', mins === String(m) ? 'bg-accent text-accent-fg' : 'bg-surface ring-1 ring-border')}
+              className={cn(
+                'rounded-full px-2.5 py-1 text-meta',
+                mins === String(m) ? 'bg-accent text-accent-fg' : 'bg-surface ring-1 ring-border',
+              )}
             >
               {minutesLabel(m)}
             </button>
@@ -871,23 +1022,43 @@ function ChecklistSection({
           </span>
         ) : null}
       </div>
-      {items.length ? <ProgressBar value={Math.round((done / items.length) * 100)} className="mb-2" /> : null}
+      {items.length ? (
+        <ProgressBar value={Math.round((done / items.length) * 100)} className="mb-2" />
+      ) : null}
       <ul className="space-y-1">
         {items.map((i) => (
-          <li key={i.itemId} className="group flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 hover:bg-surface-raised/60">
+          <li
+            key={i.itemId}
+            className="group flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 hover:bg-surface-raised/60"
+          >
             <input
               type="checkbox"
               checked={i.done}
               disabled={!canEdit}
-              onChange={() => onChange(items.map((x) => (x.itemId === i.itemId ? { ...x, done: !x.done } : x)))}
+              onChange={() =>
+                onChange(items.map((x) => (x.itemId === i.itemId ? { ...x, done: !x.done } : x)))
+              }
               aria-label={i.text}
               className="size-4 shrink-0 accent-[var(--sc-color-success)]"
             />
-            <span className={cn('min-w-0 flex-1 break-words text-label text-text', i.done && 'text-text-subtle line-through')}>{i.text}</span>
+            <span
+              className={cn(
+                'min-w-0 flex-1 break-words text-label text-text',
+                i.done && 'text-text-subtle line-through',
+              )}
+            >
+              {i.text}
+            </span>
             <select
               value={i.assigneeId ?? ''}
               disabled={!canEdit}
-              onChange={(e) => onChange(items.map((x) => (x.itemId === i.itemId ? { ...x, assigneeId: e.target.value || null } : x)))}
+              onChange={(e) =>
+                onChange(
+                  items.map((x) =>
+                    x.itemId === i.itemId ? { ...x, assigneeId: e.target.value || null } : x,
+                  ),
+                )
+              }
               aria-label={`Who does “${i.text}”`}
               className="h-7 max-w-[120px] shrink-0 truncate rounded-md border border-transparent bg-transparent text-meta text-text-muted hover:border-border"
             >
@@ -917,7 +1088,16 @@ function ChecklistSection({
           onSubmit={(e) => {
             e.preventDefault();
             if (!v.trim()) return;
-            onChange([...items, { itemId: crypto.randomUUID().slice(0, 12), text: v.trim().slice(0, 300), done: false, assigneeId: null, dueAt: null }]);
+            onChange([
+              ...items,
+              {
+                itemId: crypto.randomUUID().slice(0, 12),
+                text: v.trim().slice(0, 300),
+                done: false,
+                assigneeId: null,
+                dueAt: null,
+              },
+            ]);
             setV('');
           }}
         >
@@ -949,7 +1129,9 @@ function DependsSection({
   onChange: (ids: string[]) => void;
 }) {
   const deps = task.dependsOn.map((id) => allTasks.find((t) => t.taskId === id) ?? null);
-  const options = allTasks.filter((t) => t.taskId !== task.taskId && !task.dependsOn.includes(t.taskId) && isActiveTask(t));
+  const options = allTasks.filter(
+    (t) => t.taskId !== task.taskId && !task.dependsOn.includes(t.taskId) && isActiveTask(t),
+  );
   if (!deps.length && !canEdit) return null;
   return (
     <section className="border-t border-border px-5 py-4" aria-label="Blocked by">
@@ -963,7 +1145,12 @@ function DependsSection({
               className="size-2 shrink-0 rounded-full"
               style={{ background: d ? STATUS_META[d.status].color : '#94A3B8' }}
             />
-            <span className={cn('min-w-0 flex-1 truncate', d?.status === 'done' && 'line-through text-text-subtle')}>
+            <span
+              className={cn(
+                'min-w-0 flex-1 truncate',
+                d?.status === 'done' && 'line-through text-text-subtle',
+              )}
+            >
               {d?.title ?? 'A task you can’t see'}
             </span>
             {canEdit ? (
@@ -1043,7 +1230,11 @@ export function Comments({
       setText('');
       setMentions([]);
     } catch (e) {
-      toast({ title: 'Couldn’t post the comment', description: (e as Error).message, tone: 'danger' });
+      toast({
+        title: 'Couldn’t post the comment',
+        description: (e as Error).message,
+        tone: 'danger',
+      });
     } finally {
       setSending(false);
     }
@@ -1069,12 +1260,16 @@ export function Comments({
               onDone={() => setEditing(null)}
               onSave={async (t) => {
                 const n = await api.editComment(kind, id, c.commentId, t);
-                thread.setComments((cur) => (cur ?? []).map((x) => (x.commentId === n.commentId ? n : x)));
+                thread.setComments((cur) =>
+                  (cur ?? []).map((x) => (x.commentId === n.commentId ? n : x)),
+                );
                 setEditing(null);
               }}
               onDelete={async () => {
                 const n = await api.deleteComment(kind, id, c.commentId);
-                thread.setComments((cur) => (cur ?? []).map((x) => (x.commentId === n.commentId ? n : x)));
+                thread.setComments((cur) =>
+                  (cur ?? []).map((x) => (x.commentId === n.commentId ? n : x)),
+                );
               }}
             />
           ))}
@@ -1088,7 +1283,11 @@ export function Comments({
         }}
       >
         {matches.length ? (
-          <div className="absolute bottom-full left-2 z-20 mb-1 w-64 rounded-lg border border-border bg-surface p-1 shadow-xl" role="listbox" aria-label="Mention someone">
+          <div
+            className="absolute bottom-full left-2 z-20 mb-1 w-64 rounded-lg border border-border bg-surface p-1 shadow-xl"
+            role="listbox"
+            aria-label="Mention someone"
+          >
             {matches.map((m) => (
               <button
                 key={m.u}
@@ -1160,17 +1359,30 @@ function CommentItem({
       <Avatar name={name} src={avatarOf(c.authorId, directory)} size="sm" userId={c.authorId} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className="truncate text-label font-semibold text-text">{c.authorId === me ? 'You' : name}</span>
-          <span className="shrink-0 text-[11px] text-text-subtle" title={new Date(c.createdAt).toLocaleString()}>
+          <span className="truncate text-label font-semibold text-text">
+            {c.authorId === me ? 'You' : name}
+          </span>
+          <span
+            className="shrink-0 text-[11px] text-text-subtle"
+            title={new Date(c.createdAt).toLocaleString()}
+          >
             {relativeShort(c.createdAt)}
             {c.editedAt ? ' · edited' : ''}
           </span>
           {c.authorId === me && !c.deletedAt && !editing ? (
             <span className="ml-auto flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-              <button type="button" onClick={onEdit} className="text-[11px] text-text-subtle hover:text-text">
+              <button
+                type="button"
+                onClick={onEdit}
+                className="text-[11px] text-text-subtle hover:text-text"
+              >
                 Edit
               </button>
-              <button type="button" onClick={() => void onDelete()} className="text-[11px] text-text-subtle hover:text-danger">
+              <button
+                type="button"
+                onClick={() => void onDelete()}
+                className="text-[11px] text-text-subtle hover:text-danger"
+              >
                 Delete
               </button>
             </span>
@@ -1180,7 +1392,13 @@ function CommentItem({
           <p className="text-meta italic text-text-subtle">This comment was deleted.</p>
         ) : editing ? (
           <div className="mt-1">
-            <textarea value={v} onChange={(e) => setV(e.target.value)} className="w-full rounded-md border border-accent bg-surface p-2 text-label" rows={2} aria-label="Edit comment" />
+            <textarea
+              value={v}
+              onChange={(e) => setV(e.target.value)}
+              className="w-full rounded-md border border-accent bg-surface p-2 text-label"
+              rows={2}
+              aria-label="Edit comment"
+            />
             <div className="mt-1 flex gap-2">
               <Button size="sm" onClick={() => void onSave(v.trim())} disabled={!v.trim()}>
                 Save
@@ -1253,8 +1471,10 @@ export function ActivityList({
   me: string;
   directory: Map<string, DirectoryEntry>;
 }) {
-  if (items === null) return <p className="py-4 text-center text-meta text-text-subtle">Loading…</p>;
-  if (!items.length) return <p className="py-4 text-center text-meta text-text-subtle">Nothing yet.</p>;
+  if (items === null)
+    return <p className="py-4 text-center text-meta text-text-subtle">Loading…</p>;
+  if (!items.length)
+    return <p className="py-4 text-center text-meta text-text-subtle">Nothing yet.</p>;
   return (
     <ol className="relative ml-2 space-y-3 border-l border-border pl-4" data-testid="activity">
       {[...items].reverse().map((a) => (
@@ -1264,7 +1484,9 @@ export function ActivityList({
             style={{ background: ACTION_COLOR[a.action] ?? '#64748B' }}
           />
           <p className="text-label text-text">
-            <span className="font-semibold">{a.actorId === me ? 'You' : nameOf(a.actorId, directory)}</span>{' '}
+            <span className="font-semibold">
+              {a.actorId === me ? 'You' : nameOf(a.actorId, directory)}
+            </span>{' '}
             <span className="text-text-muted">
               {ACTION_WORD[a.action]}
               {a.action === 'time_logged' && a.minutes ? ` ${minutesLabel(a.minutes)}` : ''}
@@ -1272,7 +1494,12 @@ export function ActivityList({
           </p>
           {a.detail ? <p className="break-words text-meta text-text-muted">{a.detail}</p> : null}
           <p className="text-[11px] text-text-subtle" title={new Date(a.at).toLocaleString()}>
-            {new Date(a.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+            {new Date(a.at).toLocaleString(undefined, {
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
           </p>
         </li>
       ))}

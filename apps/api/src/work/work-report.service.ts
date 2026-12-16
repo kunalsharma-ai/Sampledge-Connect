@@ -95,7 +95,8 @@ export class WorkReportService {
       return p;
     };
     const trend = new Map<string, { created: number; completed: number }>();
-    for (let t = from.getTime(); t <= now; t += DAY) trend.set(dayKey(new Date(t)), { created: 0, completed: 0 });
+    for (let t = from.getTime(); t <= now; t += DAY)
+      trend.set(dayKey(new Date(t)), { created: 0, completed: 0 });
 
     let open = 0;
     let done = 0;

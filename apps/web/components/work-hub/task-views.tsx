@@ -47,7 +47,10 @@ export interface ViewProps {
   boards: Board[];
   onOpen: (t: Task) => void;
   onPatch: (t: Task, patch: UpdateTaskRequest) => void;
-  onQuickAdd: (title: string, place: { status?: TaskStatus; stackId?: string; dueAt?: string }) => void;
+  onQuickAdd: (
+    title: string,
+    place: { status?: TaskStatus; stackId?: string; dueAt?: string },
+  ) => void;
   canAdd: boolean;
   /** Opens the full new-task form with these fields filled in. */
   onCompose: (prefill: { dueAt?: string; status?: TaskStatus; stackId?: string }) => void;
@@ -87,7 +90,12 @@ function MetaIcons({ t }: { t: Task }) {
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-text-subtle">
       {t.checklist.length ? (
-        <span className={cn('inline-flex items-center gap-1', done === t.checklist.length && 'text-success')}>
+        <span
+          className={cn(
+            'inline-flex items-center gap-1',
+            done === t.checklist.length && 'text-success',
+          )}
+        >
           <ListChecks className="size-3.5" />
           {done}/{t.checklist.length}
         </span>
@@ -154,7 +162,11 @@ export function TaskCard({
       )}
     >
       {t.priority === 'urgent' || t.priority === 'high' ? (
-        <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: pr.color }} />
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-0 w-1"
+          style={{ background: pr.color }}
+        />
       ) : null}
       {t.labels.length ? (
         <div className="mb-2 flex flex-wrap gap-1">
@@ -182,7 +194,9 @@ export function TaskCard({
           <GripVertical className="size-4 shrink-0 text-text-subtle opacity-0 transition-opacity group-hover:opacity-100" />
         ) : null}
       </div>
-      {t.checklist.length || t.progress !== null ? <ProgressBar value={p} className="mt-2.5" /> : null}
+      {t.checklist.length || t.progress !== null ? (
+        <ProgressBar value={p} className="mt-2.5" />
+      ) : null}
       <div className="mt-2.5 flex items-center gap-2">
         <PriorityIcon priority={t.priority} />
         <DueChip iso={t.dueAt} done={!isActiveTask(t)} compact />
@@ -231,7 +245,11 @@ export function BoardView(p: ViewProps & { showDone: boolean }) {
           ? (t.stackId ?? board.stacks[0]?.stackId) === c.stackId
           : t.status === c.status || (c.status === 'done' && t.status === 'cancelled'),
       )
-      .sort((a, b) => (board ? a.position - b.position : (Date.parse(a.dueAt ?? '9999') - Date.parse(b.dueAt ?? '9999'))));
+      .sort((a, b) =>
+        board
+          ? a.position - b.position
+          : Date.parse(a.dueAt ?? '9999') - Date.parse(b.dueAt ?? '9999'),
+      );
 
   const drop = (c: Column, before: Task | null) => {
     const t = p.tasks.find((x) => x.taskId === drag);
@@ -255,7 +273,10 @@ export function BoardView(p: ViewProps & { showDone: boolean }) {
   };
 
   return (
-    <div className="flex h-full min-h-0 gap-3 overflow-x-auto px-4 pb-4 pt-3 sm:px-6" data-testid="board-view">
+    <div
+      className="flex h-full min-h-0 gap-3 overflow-x-auto px-4 pb-4 pt-3 sm:px-6"
+      data-testid="board-view"
+    >
       {columns.map((c) => {
         const list = colTasks(c);
         const done = c.status === 'done';
@@ -281,7 +302,9 @@ export function BoardView(p: ViewProps & { showDone: boolean }) {
           >
             <header className="flex items-center gap-2 px-3 pb-2 pt-3">
               <span className="size-2.5 shrink-0 rounded-full" style={{ background: c.color }} />
-              <h2 className="min-w-0 flex-1 truncate text-label font-semibold text-text">{c.name}</h2>
+              <h2 className="min-w-0 flex-1 truncate text-label font-semibold text-text">
+                {c.name}
+              </h2>
               <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-semibold tabular-nums text-text-muted ring-1 ring-border">
                 {list.length}
               </span>
@@ -336,7 +359,10 @@ export function BoardView(p: ViewProps & { showDone: boolean }) {
               <QuickAdd
                 placeholder="Add a card"
                 onAdd={(title) =>
-                  p.onQuickAdd(title, board ? { stackId: c.stackId! } : { status: c.status ?? 'open' })
+                  p.onQuickAdd(
+                    title,
+                    board ? { stackId: c.stackId! } : { status: c.status ?? 'open' },
+                  )
                 }
               />
             ) : null}
@@ -347,7 +373,13 @@ export function BoardView(p: ViewProps & { showDone: boolean }) {
   );
 }
 
-export function QuickAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (title: string) => void }) {
+export function QuickAdd({
+  placeholder,
+  onAdd,
+}: {
+  placeholder: string;
+  onAdd: (title: string) => void;
+}) {
   const [open, setOpen] = React.useState(false);
   const [v, setV] = React.useState('');
   if (!open)
@@ -429,7 +461,13 @@ export function ListView(
         }
         case 'priority': {
           const order = ['urgent', 'high', 'normal', 'low'].indexOf(t.priority);
-          add(t.priority, PRIORITY_META[t.priority].label, order, t, PRIORITY_META[t.priority].color);
+          add(
+            t.priority,
+            PRIORITY_META[t.priority].label,
+            order,
+            t,
+            PRIORITY_META[t.priority].color,
+          );
           break;
         }
         case 'assignee':
@@ -446,7 +484,9 @@ export function ListView(
           add('all', 'All tasks', 0, t);
       }
     }
-    return [...m.entries()].sort((a, b) => a[1].order - b[1].order || a[1].label.localeCompare(b[1].label));
+    return [...m.entries()].sort(
+      (a, b) => a[1].order - b[1].order || a[1].label.localeCompare(b[1].label),
+    );
   }, [p.tasks, p.groupBy, p.me, p.directory, p.boards]);
   const [collapsed, setCollapsed] = React.useState<Set<string>>(new Set());
   const toggleSel = (id: string) => {
@@ -473,8 +513,15 @@ export function ListView(
               className="sticky top-0 z-10 flex w-full items-center gap-2 rounded-lg bg-bg/80 px-2 py-2 text-left backdrop-blur"
               aria-expanded={!closed}
             >
-              <ChevronDown className={cn('size-4 text-text-subtle transition-transform', closed && '-rotate-90')} />
-              {g.color ? <span className="size-2.5 rounded-full" style={{ background: g.color }} /> : null}
+              <ChevronDown
+                className={cn(
+                  'size-4 text-text-subtle transition-transform',
+                  closed && '-rotate-90',
+                )}
+              />
+              {g.color ? (
+                <span className="size-2.5 rounded-full" style={{ background: g.color }} />
+              ) : null}
               <span className="text-label font-semibold text-text">{g.label}</span>
               <span className="rounded-full bg-surface-raised px-2 text-[11px] font-semibold tabular-nums text-text-muted">
                 {g.tasks.length}
@@ -510,7 +557,12 @@ function TaskRow({
   boards,
   onOpen,
   onPatch,
-}: Omit<ViewProps, 'tasks'> & { t: Task; first: boolean; selected: boolean; onSelect: () => void }) {
+}: Omit<ViewProps, 'tasks'> & {
+  t: Task;
+  first: boolean;
+  selected: boolean;
+  onSelect: () => void;
+}) {
   const b = boardOf(t, boards);
   const p = progressOf(t);
   return (
@@ -533,7 +585,10 @@ function TaskRow({
           selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100',
         )}
       />
-      <DoneTick task={t} onToggle={() => onPatch(t, { status: t.status === 'done' ? 'open' : 'done' })} />
+      <DoneTick
+        task={t}
+        onToggle={() => onPatch(t, { status: t.status === 'done' ? 'open' : 'done' })}
+      />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <span
@@ -585,7 +640,10 @@ export function CalendarView(p: ViewProps) {
   const first = new Date(month);
   const startOffset = (first.getDay() + 6) % 7; // Monday first
   const gridStart = new Date(first.getFullYear(), first.getMonth(), 1 - startOffset);
-  const days = Array.from({ length: 42 }, (_, i) => new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i));
+  const days = Array.from(
+    { length: 42 },
+    (_, i) => new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i),
+  );
   const byDay = new Map<string, Task[]>();
   for (const t of p.tasks) {
     if (!t.dueAt) continue;
@@ -631,7 +689,10 @@ export function CalendarView(p: ViewProps) {
       <div className="overflow-x-auto">
         <div className="grid min-w-[720px] grid-cols-7 overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-            <div key={d} className="border-b border-border bg-surface-raised/60 px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-text-subtle">
+            <div
+              key={d}
+              className="border-b border-border bg-surface-raised/60 px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-text-subtle"
+            >
               {d}
             </div>
           ))}
@@ -649,7 +710,13 @@ export function CalendarView(p: ViewProps) {
                   setDrag(null);
                   if (!t) return;
                   const keep = t.dueAt ? new Date(t.dueAt) : null;
-                  const nd = new Date(d.getFullYear(), d.getMonth(), d.getDate(), keep?.getHours() ?? 17, keep?.getMinutes() ?? 0);
+                  const nd = new Date(
+                    d.getFullYear(),
+                    d.getMonth(),
+                    d.getDate(),
+                    keep?.getHours() ?? 17,
+                    keep?.getMinutes() ?? 0,
+                  );
                   p.onPatch(t, { dueAt: nd.toISOString() });
                 }}
                 className={cn(
@@ -661,7 +728,11 @@ export function CalendarView(p: ViewProps) {
                   <span
                     className={cn(
                       'flex size-6 items-center justify-center rounded-full text-[11px] font-semibold',
-                      isToday ? 'bg-accent text-accent-fg' : inMonth ? 'text-text' : 'text-text-subtle',
+                      isToday
+                        ? 'bg-accent text-accent-fg'
+                        : inMonth
+                          ? 'text-text'
+                          : 'text-text-subtle',
                     )}
                   >
                     {d.getDate()}
@@ -672,7 +743,12 @@ export function CalendarView(p: ViewProps) {
                       aria-label={`Add a task on ${d.toDateString()}`}
                       onClick={() =>
                         p.onCompose({
-                          dueAt: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 17).toISOString(),
+                          dueAt: new Date(
+                            d.getFullYear(),
+                            d.getMonth(),
+                            d.getDate(),
+                            17,
+                          ).toISOString(),
                         })
                       }
                       className="rounded p-0.5 text-text-subtle opacity-0 hover:bg-surface-raised hover:text-text group-hover/day:opacity-100"
@@ -703,7 +779,9 @@ export function CalendarView(p: ViewProps) {
                     </button>
                   ))}
                   {list.length > 3 ? (
-                    <span className="block px-1 text-[11px] text-text-subtle">+{list.length - 3} more</span>
+                    <span className="block px-1 text-[11px] text-text-subtle">
+                      +{list.length - 3} more
+                    </span>
                   ) : null}
                 </div>
               </div>
@@ -815,7 +893,10 @@ export function TimelineView(p: ViewProps) {
             const visible = to > 0 && from < span && to > from;
             const color = STATUS_META[t.status].color;
             return (
-              <div key={t.taskId} className="flex h-10 items-center border-b border-border last:border-b-0">
+              <div
+                key={t.taskId}
+                className="flex h-10 items-center border-b border-border last:border-b-0"
+              >
                 <button
                   type="button"
                   onClick={() => p.onOpen(t)}
@@ -828,7 +909,11 @@ export function TimelineView(p: ViewProps) {
                 <div className="relative h-full flex-1">
                   {days.map((d, i) =>
                     d.getTime() === today ? (
-                      <span key={i} className="absolute inset-y-0 w-px bg-accent/70" style={{ left: i * DAY_W + DAY_W / 2 }} />
+                      <span
+                        key={i}
+                        className="absolute inset-y-0 w-px bg-accent/70"
+                        style={{ left: i * DAY_W + DAY_W / 2 }}
+                      />
                     ) : null,
                   )}
                   {visible ? (

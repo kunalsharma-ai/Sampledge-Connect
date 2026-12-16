@@ -45,10 +45,7 @@ export class WorkRemindersService implements OnModuleInit, OnModuleDestroy {
             $and: [
               { $ne: ['$remindedFor', '$dueAt'] },
               {
-                $lte: [
-                  { $subtract: ['$dueAt', { $multiply: ['$reminderMinutes', 60_000] }] },
-                  now,
-                ],
+                $lte: [{ $subtract: ['$dueAt', { $multiply: ['$reminderMinutes', 60_000] }] }, now],
               },
             ],
           },

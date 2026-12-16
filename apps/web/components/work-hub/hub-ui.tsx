@@ -1,13 +1,6 @@
 'use client';
 import * as React from 'react';
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  CalendarClock,
-  ChevronsUp,
-  Minus,
-} from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CalendarClock, ChevronsUp, Minus } from 'lucide-react';
 import {
   taskProgress,
   type BoardColor,
@@ -32,7 +25,15 @@ export const BOARD_HEX: Record<BoardColor, string> = {
   slate: '#64748B',
 };
 
-const LABEL_FALLBACK: BoardColor[] = ['sky', 'violet', 'emerald', 'amber', 'rose', 'teal', 'indigo'];
+const LABEL_FALLBACK: BoardColor[] = [
+  'sky',
+  'violet',
+  'emerald',
+  'amber',
+  'rose',
+  'teal',
+  'indigo',
+];
 export function labelColor(name: string, labels: BoardLabel[] = []): string {
   const own = labels.find((l) => l.name.toLowerCase() === name.toLowerCase());
   if (own) return BOARD_HEX[own.color];
@@ -112,7 +113,13 @@ export const PRIORITY_META: Record<
   low: { label: 'Low', color: '#94A3B8', icon: ArrowDown },
 };
 
-export function PriorityIcon({ priority, withLabel = false }: { priority: TaskPriority; withLabel?: boolean }) {
+export function PriorityIcon({
+  priority,
+  withLabel = false,
+}: {
+  priority: TaskPriority;
+  withLabel?: boolean;
+}) {
   const m = PRIORITY_META[priority];
   const Icon = m.icon;
   return (
@@ -128,7 +135,15 @@ export function PriorityIcon({ priority, withLabel = false }: { priority: TaskPr
 }
 
 /** Due date chip: red when late, amber today, muted otherwise. */
-export function DueChip({ iso, done, compact }: { iso: string | null; done?: boolean; compact?: boolean }) {
+export function DueChip({
+  iso,
+  done,
+  compact,
+}: {
+  iso: string | null;
+  done?: boolean;
+  compact?: boolean;
+}) {
   if (!iso) return null;
   const d = new Date(iso);
   const now = new Date();
@@ -177,7 +192,15 @@ export function ProgressRing({ value, size = 22 }: { value: number; size?: numbe
   return (
     <span className="relative inline-flex shrink-0" title={`${value}% done`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeWidth={3} className="text-border" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={3}
+          className="text-border"
+        />
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -222,7 +245,10 @@ export function Avatars({
 }) {
   if (!ids.length) return null;
   return (
-    <span className="flex shrink-0 -space-x-1.5" title={ids.map((id) => nameOf(id, directory)).join(', ')}>
+    <span
+      className="flex shrink-0 -space-x-1.5"
+      title={ids.map((id) => nameOf(id, directory)).join(', ')}
+    >
       {ids.slice(0, max).map((id) => (
         <Avatar
           key={id}
@@ -331,7 +357,9 @@ export function Kpi({
         <Icon className="size-5" style={{ color }} />
       </span>
       <span className="min-w-0">
-        <span className="block font-display text-h2 leading-tight tabular-nums text-text">{value}</span>
+        <span className="block font-display text-h2 leading-tight tabular-nums text-text">
+          {value}
+        </span>
         <span className="block truncate text-meta text-text-muted">{label}</span>
         {hint ? <span className="block truncate text-[11px] text-text-subtle">{hint}</span> : null}
       </span>

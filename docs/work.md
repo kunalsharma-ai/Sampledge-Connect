@@ -82,7 +82,7 @@ in chat, made on a board, given to you or given out by you.
   moving a card updates its status), coloured labels, a colour and an emoji. Templates: Kanban,
   Simple, Sprint, Sales pipeline, Blank. A list that still has cards can't be removed (409).
   `GET/POST /v1/boards`, `GET/PATCH/DELETE /v1/boards/:id`, `PUT/DELETE
-  /v1/boards/:id/members/:userId`. Live events `board:upsert`, `board:removed`.
+/v1/boards/:id/members/:userId`. Live events `board:upsert`, `board:removed`.
 - **Multi-step approvals.** A request can have up to six **steps** (`stages`), each with its
   approvers and a rule (any one, or everyone). Only the current step is asked (`waitingOn`);
   approving completes the step and asks the next. Approvers can **approve**, **reject** or **ask

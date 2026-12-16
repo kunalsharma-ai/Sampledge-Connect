@@ -1,5 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { TASK_STATUSES, taskProgress, type ChecklistItem, type TaskStatus } from '@sampledge/contracts';
+import {
+  TASK_STATUSES,
+  taskProgress,
+  type ChecklistItem,
+  type TaskStatus,
+} from '@sampledge/contracts';
 import type { LocalTask } from '../../db/work';
 import { SyncBanner } from '../../components/SyncBanner';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -10,12 +15,7 @@ import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { dueLabel, labelHue, Pill, useStatusColor } from '../../components/WorkRows';
-import {
-  ChecklistSection,
-  FilesSection,
-  ProgressBar,
-  WorkThread,
-} from '../../components/WorkHub';
+import { ChecklistSection, FilesSection, ProgressBar, WorkThread } from '../../components/WorkHub';
 import { isOverdue, TASK_KIND_LABEL, TASK_PRIORITY_LABEL, TASK_STATUS_LABEL } from '../../lib/work';
 import { useWorkspace } from '../../state/AppProvider';
 import {
@@ -91,7 +91,8 @@ function TaskDetail() {
         ? (t.watcherIds ?? []).filter((u) => u !== selfId)
         : [...(t.watcherIds ?? []), selfId],
     });
-  const fmt = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`);
+  const fmt = (m: number) =>
+    m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`;
 
   const setStatus = async (status: TaskStatus) => {
     if (status === t.status) return;
@@ -123,17 +124,15 @@ function TaskDetail() {
                 <Ionicons name={watching ? 'eye' : 'eye-outline'} size={22} color={c.accent} />
               </Pressable>
               {canEdit && !t.syncError && t.status !== 'cancelled' && t.origin !== 'module' ? (
-                  <Pressable
-                    onPress={() =>
-                      router.push({ pathname: '/task/new', params: { edit: t.taskId } })
-                    }
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel="Edit task"
-                    style={{ paddingHorizontal: space.sm }}
-                  >
-                    <Ionicons name="create-outline" size={22} color={c.accent} />
-                  </Pressable>
+                <Pressable
+                  onPress={() => router.push({ pathname: '/task/new', params: { edit: t.taskId } })}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit task"
+                  style={{ paddingHorizontal: space.sm }}
+                >
+                  <Ionicons name="create-outline" size={22} color={c.accent} />
+                </Pressable>
               ) : null}
             </View>
           ),
@@ -199,17 +198,30 @@ function TaskDetail() {
           ) : null}
           {t.startAt ? (
             <Field label="Starts">
-              {new Date(t.startAt).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}
+              {new Date(t.startAt).toLocaleDateString([], {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+              })}
             </Field>
           ) : null}
           {t.recurrence ? (
             <Field label="Repeats">
-              {{ daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' }[t.recurrence.freq]}
+              {
+                {
+                  daily: 'Every day',
+                  weekdays: 'Every weekday',
+                  weekly: 'Every week',
+                  monthly: 'Every month',
+                  yearly: 'Every year',
+                }[t.recurrence.freq]
+              }
             </Field>
           ) : null}
           {t.estimateMinutes || t.timeSpentMinutes ? (
             <Field label="Time">
-              {fmt(t.timeSpentMinutes ?? 0)} logged{t.estimateMinutes ? ` of ${fmt(t.estimateMinutes)}` : ''}
+              {fmt(t.timeSpentMinutes ?? 0)} logged
+              {t.estimateMinutes ? ` of ${fmt(t.estimateMinutes)}` : ''}
             </Field>
           ) : null}
           {t.record ? <Field label={t.record.module}>{t.record.title}</Field> : null}

@@ -92,7 +92,9 @@ export function waitingOn(a: ApprovalDoc): string[] {
   if (!stage) return [];
   const round = a.round ?? 0;
   const decided = new Set(
-    a.decisions.filter((d) => (d.stage ?? 0) === cur && (d.round ?? 0) === round).map((d) => d.userId),
+    a.decisions
+      .filter((d) => (d.stage ?? 0) === cur && (d.round ?? 0) === round)
+      .map((d) => d.userId),
   );
   return stage.approverIds.filter((u) => !decided.has(u));
 }
@@ -353,7 +355,14 @@ export class ApprovalsService {
       currentStage: 0,
     });
     if (r.duplicate) return r.doc;
-    await this.activity.log(tenantId, 'approval', r.doc._id, input.requesterId, 'created', 'From module');
+    await this.activity.log(
+      tenantId,
+      'approval',
+      r.doc._id,
+      input.requesterId,
+      'created',
+      'From module',
+    );
     return this.afterCreate(tenantId, r.doc, { postCard: false });
   }
 
@@ -499,7 +508,10 @@ export class ApprovalsService {
     if (!a.approverIds.includes(ctx.userId))
       throw forbidden('You are not an approver of this request');
     if (a.status !== 'pending')
-      throw new AppError('CONFLICT', `This request is already ${STATUS_WORD[a.status].toLowerCase()}`);
+      throw new AppError(
+        'CONFLICT',
+        `This request is already ${STATUS_WORD[a.status].toLowerCase()}`,
+      );
     const stage = stages[cur]!;
     if (!stage.approverIds.includes(ctx.userId))
       throw new AppError(
@@ -614,7 +626,10 @@ export class ApprovalsService {
     if (a.origin === 'module' && !light)
       throw new AppError('CONFLICT', 'This request came from a module; change it there');
     if (a.status !== 'pending' && a.status !== 'changes_requested')
-      throw new AppError('CONFLICT', `This request is already ${STATUS_WORD[a.status].toLowerCase()}`);
+      throw new AppError(
+        'CONFLICT',
+        `This request is already ${STATUS_WORD[a.status].toLowerCase()}`,
+      );
     const round = a.round ?? 0;
     const decidedThisRound = a.decisions.some((d) => (d.round ?? 0) === round);
     if (!light && a.status === 'pending' && decidedThisRound)
@@ -720,7 +735,13 @@ export class ApprovalsService {
     const approverIds = [...new Set(stages.flatMap((s) => s.approverIds))];
     const delegations = [
       ...(a.delegations ?? []),
-      { fromUserId: ctx.userId, toUserId: req.toUserId, stage: cur, note: req.note, at: new Date() },
+      {
+        fromUserId: ctx.userId,
+        toUserId: req.toUserId,
+        stage: cur,
+        note: req.note,
+        at: new Date(),
+      },
     ];
     const next = { ...a, stages, approverIds } as ApprovalDoc;
     const updated = await this.store.for(ctx.tenantId).approvals.findOneAndUpdate(
@@ -738,7 +759,8 @@ export class ApprovalsService {
       },
       { returnDocument: 'after' },
     );
-    if (!updated) throw new AppError('CONFLICT', 'Someone decided at the same time; reload and try again');
+    if (!updated)
+      throw new AppError('CONFLICT', 'Someone decided at the same time; reload and try again');
     await this.audit.record({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,
@@ -805,14 +827,22 @@ export class ApprovalsService {
     const admin = tenantCan(ctx, 'work.manage');
     if (a.requesterId !== ctx.userId && !admin) throw forbidden();
     if (a.status !== 'pending' && a.status !== 'changes_requested')
-      throw new AppError('CONFLICT', `This request is already ${STATUS_WORD[a.status].toLowerCase()}`);
-    const updated = (await this.store
-      .for(ctx.tenantId)
-      .approvals.findOneAndUpdate(
-        { _id: id, status: a.status },
-        { $set: { status: 'cancelled', decidedAt: new Date(), waitingOn: [], updatedAt: new Date() } },
-        { returnDocument: 'after' },
-      ))!;
+      throw new AppError(
+        'CONFLICT',
+        `This request is already ${STATUS_WORD[a.status].toLowerCase()}`,
+      );
+    const updated = (await this.store.for(ctx.tenantId).approvals.findOneAndUpdate(
+      { _id: id, status: a.status },
+      {
+        $set: {
+          status: 'cancelled',
+          decidedAt: new Date(),
+          waitingOn: [],
+          updatedAt: new Date(),
+        },
+      },
+      { returnDocument: 'after' },
+    ))!;
     await this.activity.log(ctx.tenantId, 'approval', id, ctx.userId, 'cancelled', '');
     await this.settled(ctx.tenantId, updated, ctx.userId);
     return toApproval(updated);
@@ -957,7 +987,14 @@ export class ApprovalsService {
         { $push: { attachments: entry }, $set: { updatedAt: new Date() } },
         { returnDocument: 'after' },
       ))!;
-    await this.activity.log(ctx.tenantId, 'approval', id, ctx.userId, 'attachment_added', f.fileName);
+    await this.activity.log(
+      ctx.tenantId,
+      'approval',
+      id,
+      ctx.userId,
+      'attachment_added',
+      f.fileName,
+    );
     this.broadcast(ctx.tenantId, doc);
     return this.withUrls(ctx.tenantId, doc);
   }
@@ -975,7 +1012,14 @@ export class ApprovalsService {
         { $pull: { attachments: { attachmentId } }, $set: { updatedAt: new Date() } },
         { returnDocument: 'after' },
       ))!;
-    await this.activity.log(ctx.tenantId, 'approval', id, ctx.userId, 'attachment_removed', f.fileName);
+    await this.activity.log(
+      ctx.tenantId,
+      'approval',
+      id,
+      ctx.userId,
+      'attachment_removed',
+      f.fileName,
+    );
     this.broadcast(ctx.tenantId, doc);
     return this.withUrls(ctx.tenantId, doc);
   }
@@ -1035,7 +1079,11 @@ export class ApprovalsService {
       approverIds: [...new Set(s.approverIds)],
       policy: s.policy,
     }));
-    await this.checkPeople(ctx.tenantId, stages.flatMap((s) => s.approverIds), null);
+    await this.checkPeople(
+      ctx.tenantId,
+      stages.flatMap((s) => s.approverIds),
+      null,
+    );
     const doc = await this.store.for(ctx.tenantId).approval_templates.insertOne({
       name: req.name,
       category: req.category,

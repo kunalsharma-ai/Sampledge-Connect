@@ -64,7 +64,9 @@ function NewTask() {
   const [watchers, setWatchers] = useState<string[]>([]);
   const [labels, setLabels] = useState('');
   const [steps, setSteps] = useState('');
-  const [repeat, setRepeat] = useState<'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly'>('none');
+  const [repeat, setRepeat] = useState<'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly'>(
+    'none',
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const blocked = engine.queueBlocker();
@@ -340,7 +342,14 @@ function NewTask() {
 }
 
 const splitLabels = (v: string) =>
-  [...new Set(v.split(',').map((x) => x.trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
+  [
+    ...new Set(
+      v
+        .split(',')
+        .map((x) => x.trim().slice(0, 40))
+        .filter(Boolean),
+    ),
+  ].slice(0, 20);
 
 const styles = StyleSheet.create({
   input: {

@@ -455,7 +455,11 @@ export function DecideDialog({
   onOpenChange: (o: boolean) => void;
   onDecided?: (a: Approval) => void;
 }) {
-  const WORD = { approve: 'Approve', reject: 'Reject', request_changes: 'Ask for changes' } as const;
+  const WORD = {
+    approve: 'Approve',
+    reject: 'Reject',
+    request_changes: 'Ask for changes',
+  } as const;
   const api = useWorkApi();
   const { state } = useEngine();
   const { toast } = useToast();
@@ -486,7 +490,11 @@ export function DecideDialog({
       const a = await api.decide(approval.approvalId, body);
       toast({
         title:
-          decision === 'approve' ? 'Approved' : decision === 'reject' ? 'Rejected' : 'Sent back for changes',
+          decision === 'approve'
+            ? 'Approved'
+            : decision === 'reject'
+              ? 'Rejected'
+              : 'Sent back for changes',
         tone: 'success',
       });
       onDecided?.(a);

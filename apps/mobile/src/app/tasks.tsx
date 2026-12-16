@@ -36,7 +36,14 @@ const SECTIONS: { key: Section; label: string; icon: keyof typeof Ionicons.glyph
   { key: 'boards', label: 'Boards', icon: 'albums-outline' },
   { key: 'reports', label: 'Reports', icon: 'bar-chart-outline' },
 ];
-const STATUS_ORDER: TaskStatus[] = ['in_progress', 'review', 'open', 'blocked', 'done', 'cancelled'];
+const STATUS_ORDER: TaskStatus[] = [
+  'in_progress',
+  'review',
+  'open',
+  'blocked',
+  'done',
+  'cancelled',
+];
 const DAY = 86_400_000;
 const startOfToday = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 
@@ -98,14 +105,11 @@ function Tasks() {
     async () => (await engine.workLoad<Board[]>('/v1/boards')) ?? [],
     [],
   );
-  const report = useWorkList<WorkReport>(
-    async () => {
-      if (section !== 'reports') return [];
-      const r = await engine.workLoad<WorkReport>('/v1/work/report?days=30&who=me');
-      return r ? [r] : [];
-    },
-    [section],
-  );
+  const report = useWorkList<WorkReport>(async () => {
+    if (section !== 'reports') return [];
+    const r = await engine.workLoad<WorkReport>('/v1/work/report?days=30&who=me');
+    return r ? [r] : [];
+  }, [section]);
 
   const where = (t: Task) => {
     const b = (boards.items ?? []).find((x) => x.boardId === t.boardId);
@@ -145,7 +149,13 @@ function Tasks() {
   ).length;
 
   const taskList =
-    section === 'mine' ? mine : section === 'created' ? created : section === 'watching' ? watching : null;
+    section === 'mine'
+      ? mine
+      : section === 'created'
+        ? created
+        : section === 'watching'
+          ? watching
+          : null;
   const tasks = useMemo(() => {
     const l = (taskList?.items ?? []).filter((t) => !t.archivedAt);
     return l.filter((t) => {
@@ -175,7 +185,9 @@ function Tasks() {
 
   const approvals =
     approvalTab === 'waiting'
-      ? (toDecide.items ?? []).filter((a) => isMyTurn(a, selfId) || (showDone && a.status !== 'pending'))
+      ? (toDecide.items ?? []).filter(
+          (a) => isMyTurn(a, selfId) || (showDone && a.status !== 'pending'),
+        )
       : approvalTab === 'requested'
         ? (requested.items ?? []).filter(
             (a) => showDone || a.status === 'pending' || a.status === 'changes_requested',
@@ -264,13 +276,17 @@ function Tasks() {
                       styles.count,
                       {
                         backgroundColor:
-                          s.key === 'approvals' && !on ? c.danger : alpha(on ? c.onAccent : c.text, 0.16),
+                          s.key === 'approvals' && !on
+                            ? c.danger
+                            : alpha(on ? c.onAccent : c.text, 0.16),
                       },
                     ]}
                   >
                     <Text
                       variant="meta"
-                      style={{ color: s.key === 'approvals' && !on ? '#fff' : on ? c.onAccent : c.text }}
+                      style={{
+                        color: s.key === 'approvals' && !on ? '#fff' : on ? c.onAccent : c.text,
+                      }}
                     >
                       {count}
                     </Text>
@@ -282,13 +298,20 @@ function Tasks() {
         </ScrollView>
       </View>
       <ScrollView
-        contentContainerStyle={{ padding: space.lg, paddingTop: space.xs, gap: space.md, paddingBottom: 110 }}
+        contentContainerStyle={{
+          padding: space.lg,
+          paddingTop: space.xs,
+          gap: space.md,
+          paddingBottom: 110,
+        }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={reloadAll} tintColor={c.accent} />
         }
       >
         {note ? (
-          <View style={[styles.note, { backgroundColor: alpha(error ? c.danger : c.accent, 0.12) }]}>
+          <View
+            style={[styles.note, { backgroundColor: alpha(error ? c.danger : c.accent, 0.12) }]}
+          >
             <Text variant="meta" style={{ color: error ? c.danger : c.accent }}>
               {note}
             </Text>
@@ -303,7 +326,11 @@ function Tasks() {
               </View>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text variant="meta" tone="muted">
-                  {new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
+                  {new Date().toLocaleDateString([], {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                  })}
                 </Text>
                 <Text variant="title">{greeting()}</Text>
                 <Text variant="meta" tone="muted">
@@ -318,11 +345,48 @@ function Tasks() {
               </View>
             </Glass>
             <View style={styles.kpis}>
-              <Kpi icon="list" color="#0EA5E9" value={myActive.length} label="My open tasks" onPress={() => setSection('mine')} />
-              <Kpi icon="calendar" color="#F59E0B" value={dueToday.length} label="Due today" onPress={() => { setQuick('today'); setSection('mine'); }} />
-              <Kpi icon="alarm" color="#F43F5E" value={overdue.length} label="Overdue" onPress={() => { setQuick('overdue'); setSection('mine'); }} />
-              <Kpi icon="shield-checkmark" color="#8B5CF6" value={waiting.length} label="Waiting on you" onPress={() => setSection('approvals')} />
-              <Kpi icon="checkmark-done" color="#10B981" value={doneWeek} label="Done in 7 days" onPress={() => setSection('reports')} wide />
+              <Kpi
+                icon="list"
+                color="#0EA5E9"
+                value={myActive.length}
+                label="My open tasks"
+                onPress={() => setSection('mine')}
+              />
+              <Kpi
+                icon="calendar"
+                color="#F59E0B"
+                value={dueToday.length}
+                label="Due today"
+                onPress={() => {
+                  setQuick('today');
+                  setSection('mine');
+                }}
+              />
+              <Kpi
+                icon="alarm"
+                color="#F43F5E"
+                value={overdue.length}
+                label="Overdue"
+                onPress={() => {
+                  setQuick('overdue');
+                  setSection('mine');
+                }}
+              />
+              <Kpi
+                icon="shield-checkmark"
+                color="#8B5CF6"
+                value={waiting.length}
+                label="Waiting on you"
+                onPress={() => setSection('approvals')}
+              />
+              <Kpi
+                icon="checkmark-done"
+                color="#10B981"
+                value={doneWeek}
+                label="Done in 7 days"
+                onPress={() => setSection('reports')}
+                wide
+              />
             </View>
             <Heading icon="flame-outline" color="#F43F5E" title="Focus: overdue and today" />
             {[...overdue, ...dueToday].slice(0, 6).map((t) => (
@@ -335,16 +399,30 @@ function Tasks() {
                 onToggleDone={blocked ? undefined : () => void toggle(t)}
               />
             ))}
-            {!overdue.length && !dueToday.length ? <Empty icon="sunny-outline" text="Nothing overdue or due today." /> : null}
+            {!overdue.length && !dueToday.length ? (
+              <Empty icon="sunny-outline" text="Nothing overdue or due today." />
+            ) : null}
             <Heading icon="shield-checkmark-outline" color="#8B5CF6" title="Needs your decision" />
             {waiting.slice(0, 4).map((a) => (
-              <ApprovalRow key={a.approvalId} approval={a} selfId={selfId} context={`From ${nameOf(a.requesterId)}`} onOpen={() => openApproval(a)} />
+              <ApprovalRow
+                key={a.approvalId}
+                approval={a}
+                selfId={selfId}
+                context={`From ${nameOf(a.requesterId)}`}
+                onOpen={() => openApproval(a)}
+              />
             ))}
-            {!waiting.length ? <Empty icon="shield-checkmark-outline" text="No approvals are waiting on you." /> : null}
+            {!waiting.length ? (
+              <Empty icon="shield-checkmark-outline" text="No approvals are waiting on you." />
+            ) : null}
             {(boards.items ?? []).length ? (
               <>
                 <Heading icon="albums-outline" color="#10B981" title="Your boards" />
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md }}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: space.md }}
+                >
                   {(boards.items ?? []).map((b) => (
                     <BoardTile key={b.boardId} b={b} width={220} />
                   ))}
@@ -356,7 +434,11 @@ function Tasks() {
 
         {taskList ? (
           <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: space.sm }}
+            >
               {(
                 [
                   ['all', 'All'],
@@ -372,7 +454,13 @@ function Tasks() {
                   accessibilityRole="radio"
                   accessibilityState={{ checked: quick === k }}
                   aria-checked={quick === k}
-                  style={[styles.filter, { borderColor: quick === k ? c.accent : c.border, backgroundColor: quick === k ? alpha(c.accent, 0.14) : 'transparent' }]}
+                  style={[
+                    styles.filter,
+                    {
+                      borderColor: quick === k ? c.accent : c.border,
+                      backgroundColor: quick === k ? alpha(c.accent, 0.14) : 'transparent',
+                    },
+                  ]}
                 >
                   <Text variant="meta" style={{ color: quick === k ? c.accent : c.textMuted }}>
                     {label}
@@ -411,7 +499,9 @@ function Tasks() {
                       }
                       busy={busy === t.taskId}
                       onOpen={() => openTask(t)}
-                      onToggleDone={blocked || section === 'watching' ? undefined : () => void toggle(t)}
+                      onToggleDone={
+                        blocked || section === 'watching' ? undefined : () => void toggle(t)
+                      }
                     />
                   ))}
                 </View>
@@ -422,10 +512,17 @@ function Tasks() {
 
         {section === 'approvals' ? (
           <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: space.sm }}
+            >
               {(
                 [
-                  ['waiting', waiting.length ? `Waiting on me (${waiting.length})` : 'Waiting on me'],
+                  [
+                    'waiting',
+                    waiting.length ? `Waiting on me (${waiting.length})` : 'Waiting on me',
+                  ],
                   ['requested', 'My requests'],
                   ['watching', 'Watching'],
                   ['decided', 'Decided'],
@@ -436,9 +533,18 @@ function Tasks() {
                   onPress={() => setApprovalTab(k)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: approvalTab === k }}
-                  style={[styles.filter, { borderColor: approvalTab === k ? c.accent : c.border, backgroundColor: approvalTab === k ? alpha(c.accent, 0.14) : 'transparent' }]}
+                  style={[
+                    styles.filter,
+                    {
+                      borderColor: approvalTab === k ? c.accent : c.border,
+                      backgroundColor: approvalTab === k ? alpha(c.accent, 0.14) : 'transparent',
+                    },
+                  ]}
                 >
-                  <Text variant="meta" style={{ color: approvalTab === k ? c.accent : c.textMuted }}>
+                  <Text
+                    variant="meta"
+                    style={{ color: approvalTab === k ? c.accent : c.textMuted }}
+                  >
                     {label}
                   </Text>
                 </Pressable>
@@ -480,13 +586,18 @@ function Tasks() {
           boards.items === null ? (
             <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
           ) : boards.items.length === 0 ? (
-            <Empty icon="albums-outline" text="No boards yet. Create one on the web: Tasks & Approvals → New board. It shows up here at once." />
+            <Empty
+              icon="albums-outline"
+              text="No boards yet. Create one on the web: Tasks & Approvals → New board. It shows up here at once."
+            />
           ) : (
             boards.items.map((b) => <BoardTile key={b.boardId} b={b} />)
           )
         ) : null}
 
-        {section === 'reports' ? <Reports r={report.items?.[0] ?? null} loading={report.items === null} /> : null}
+        {section === 'reports' ? (
+          <Reports r={report.items?.[0] ?? null} loading={report.items === null} />
+        ) : null}
       </ScrollView>
     </Screen>
   );
@@ -534,7 +645,15 @@ function Kpi({
   );
 }
 
-function Heading({ icon, color, title }: { icon: keyof typeof Ionicons.glyphMap; color: string; title: string }) {
+function Heading({
+  icon,
+  color,
+  title,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+  title: string;
+}) {
   return (
     <View style={styles.heading}>
       <View style={[styles.headingIcon, { backgroundColor: alpha(color, 0.16) }]}>
@@ -562,7 +681,15 @@ function GroupHeader({ status, count }: { status: TaskStatus; count: number }) {
   );
 }
 
-function DoneToggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+function DoneToggle({
+  on,
+  onChange,
+  label,
+}: {
+  on: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) {
   const { theme } = useTheme();
   return (
     <Pressable
@@ -627,7 +754,11 @@ function BoardTile({ b, width }: { b: Board; width?: number }) {
           <Text variant="meta" tone="muted">
             {b.openTasks} open · {b.doneTasks} done
             {b.overdueTasks ? ` · ` : ''}
-            {b.overdueTasks ? <Text variant="meta" style={{ color: c.danger }}>{b.overdueTasks} overdue</Text> : null}
+            {b.overdueTasks ? (
+              <Text variant="meta" style={{ color: c.danger }}>
+                {b.overdueTasks} overdue
+              </Text>
+            ) : null}
           </Text>
         </View>
       </Glass>
@@ -640,7 +771,8 @@ function Reports({ r, loading }: { r: WorkReport | null; loading: boolean }) {
   const c = theme.colors;
   const color = useStatusColor();
   if (loading) return <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />;
-  if (!r) return <Empty icon="cloud-offline-outline" text="Reports need a connection the first time." />;
+  if (!r)
+    return <Empty icon="cloud-offline-outline" text="Reports need a connection the first time." />;
   const byStatus = STATUS_ORDER.map((s) => ({ s, n: r.tasks.byStatus[s] ?? 0 }));
   const max = Math.max(1, ...byStatus.map((x) => x.n));
   return (
@@ -650,11 +782,31 @@ function Reports({ r, loading }: { r: WorkReport | null; loading: boolean }) {
       </Text>
       <View style={styles.kpis}>
         <Kpi icon="list" color="#0EA5E9" value={r.tasks.open} label="Open" />
-        <Kpi icon="checkmark-done" color="#10B981" value={r.tasks.completedInRange} label="Completed" />
+        <Kpi
+          icon="checkmark-done"
+          color="#10B981"
+          value={r.tasks.completedInRange}
+          label="Completed"
+        />
         <Kpi icon="alarm" color="#F43F5E" value={r.tasks.overdue} label="Overdue" />
-        <Kpi icon="speedometer" color="#8B5CF6" value={r.tasks.onTimeRate === null ? '—' : `${Math.round(r.tasks.onTimeRate)}%`} label="On time" />
-        <Kpi icon="time" color="#14B8A6" value={`${Math.round(r.tasks.timeLoggedMinutes / 6) / 10}h`} label="Time logged" />
-        <Kpi icon="shield-checkmark" color="#6366F1" value={r.approvals.pending} label="Approvals pending" />
+        <Kpi
+          icon="speedometer"
+          color="#8B5CF6"
+          value={r.tasks.onTimeRate === null ? '—' : `${Math.round(r.tasks.onTimeRate)}%`}
+          label="On time"
+        />
+        <Kpi
+          icon="time"
+          color="#14B8A6"
+          value={`${Math.round(r.tasks.timeLoggedMinutes / 6) / 10}h`}
+          label="Time logged"
+        />
+        <Kpi
+          icon="shield-checkmark"
+          color="#6366F1"
+          value={r.approvals.pending}
+          label="Approvals pending"
+        />
       </View>
       <Heading icon="pie-chart-outline" color="#0EA5E9" title="By status" />
       <Glass style={{ padding: space.md, gap: space.sm }}>
@@ -684,7 +836,13 @@ function Reports({ r, loading }: { r: WorkReport | null; loading: boolean }) {
           <Heading icon="people-outline" color="#10B981" title="People" />
           <Glass style={{ padding: space.md, gap: 6 }}>
             {r.people.slice(0, 8).map((p) => (
-              <PersonLine key={p.userId} id={p.userId} open={p.open} done={p.done} overdue={p.overdue} />
+              <PersonLine
+                key={p.userId}
+                id={p.userId}
+                open={p.open}
+                done={p.done}
+                overdue={p.overdue}
+              />
             ))}
           </Glass>
         </>
@@ -703,7 +861,17 @@ function Row({ label, value, color }: { label: string; value: number; color: str
   );
 }
 
-function PersonLine({ id, open, done, overdue }: { id: string; open: number; done: number; overdue: number }) {
+function PersonLine({
+  id,
+  open,
+  done,
+  overdue,
+}: {
+  id: string;
+  open: number;
+  done: number;
+  overdue: number;
+}) {
   const nameOf = usePeople();
   const { selfId } = useWorkspace();
   const { theme } = useTheme();
@@ -736,18 +904,59 @@ const styles = StyleSheet.create({
   count: { minWidth: 20, paddingHorizontal: 6, borderRadius: radius.pill, alignItems: 'center' },
   filter: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1 },
   note: { padding: space.md, borderRadius: radius.md },
-  hero: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderWidth: 1 },
-  heroIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.lg,
+    borderWidth: 1,
+  },
+  heroIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   kpis: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   kpi: { width: '48.5%' },
   kpiInner: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md },
-  kpiIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  kpiIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   heading: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm },
-  headingIcon: { width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  headingIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  boardIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4 },
-  empty: { alignItems: 'center', gap: space.sm, paddingVertical: space.xl, paddingHorizontal: space.lg },
+  boardIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+  },
+  empty: {
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: space.xl,
+    paddingHorizontal: space.lg,
+  },
 });
 
 export default withSection('tasks', Tasks);

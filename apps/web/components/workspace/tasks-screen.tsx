@@ -47,16 +47,36 @@ import { candidatesFor } from './work-dialogs';
 import { selectClass } from './work-ui';
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
-import { Avatars, BOARD_HEX, PRIORITY_META, STATUS_META, Segmented, dayStart } from '../work-hub/hub-ui';
-import { BoardView, CalendarView, ListView, TimelineView, type GroupBy, type ViewProps } from '../work-hub/task-views';
+import {
+  Avatars,
+  BOARD_HEX,
+  PRIORITY_META,
+  STATUS_META,
+  Segmented,
+  dayStart,
+} from '../work-hub/hub-ui';
+import {
+  BoardView,
+  CalendarView,
+  ListView,
+  TimelineView,
+  type GroupBy,
+  type ViewProps,
+} from '../work-hub/task-views';
 import { TaskDrawer } from '../work-hub/task-drawer';
-import { ApprovalDrawer, ApprovalsView, NewApprovalDialog, type ApprovalTab } from '../work-hub/approvals-view';
+import {
+  ApprovalDrawer,
+  ApprovalsView,
+  NewApprovalDialog,
+  type ApprovalTab,
+} from '../work-hub/approvals-view';
 import { BoardSettingsDialog, BoardsGallery, NewBoardDialog } from '../work-hub/boards-view';
 import { ReportsView } from '../work-hub/reports-view';
 import { Overview } from '../work-hub/overview';
 import { TaskComposer, type ComposePrefill } from '../work-hub/task-composer';
 
-type Section = 'overview' | 'mine' | 'created' | 'watching' | 'approvals' | 'boards' | 'board' | 'reports';
+type Section =
+  'overview' | 'mine' | 'created' | 'watching' | 'approvals' | 'boards' | 'board' | 'reports';
 type View = 'list' | 'board' | 'calendar' | 'timeline';
 type DueFilter = 'any' | 'overdue' | 'today' | 'week' | 'none';
 
@@ -78,7 +98,13 @@ interface Saved {
   groupBy: GroupBy;
   approvalTab: ApprovalTab;
 }
-const DEFAULTS: Saved = { section: 'overview', boardId: null, views: {}, groupBy: 'status', approvalTab: 'waiting' };
+const DEFAULTS: Saved = {
+  section: 'overview',
+  boardId: null,
+  views: {},
+  groupBy: 'status',
+  approvalTab: 'waiting',
+};
 
 function useSaved() {
   const [s, setS] = React.useState<Saved>(DEFAULTS);
@@ -124,7 +150,12 @@ export function TasksScreen({
   const mine = useTasks('mine', me);
   const created = useTasks('created', me);
   const watching = useTasks('watching', me);
-  const boardTasks = useTasks('board', me, undefined, section === 'board' ? (boardId ?? undefined) : undefined);
+  const boardTasks = useTasks(
+    'board',
+    me,
+    undefined,
+    section === 'board' ? (boardId ?? undefined) : undefined,
+  );
   const toDecide = useApprovals('to_decide', me);
   const requested = useApprovals('requested', me);
   const watchingA = useApprovals('watching', me);
@@ -142,7 +173,10 @@ export function TasksScreen({
   const [showDone, setShowDone] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [openTask, setOpenTask] = React.useState<{ id: string; initial: Task | null } | null>(null);
-  const [openApproval, setOpenApproval] = React.useState<{ id: string; initial: Approval | null } | null>(null);
+  const [openApproval, setOpenApproval] = React.useState<{
+    id: string;
+    initial: Approval | null;
+  } | null>(null);
   const [compose, setCompose] = React.useState<ComposePrefill | null>(null);
   const [newApproval, setNewApproval] = React.useState(false);
   const [newBoard, setNewBoard] = React.useState(false);
@@ -155,7 +189,8 @@ export function TasksScreen({
 
   // A board that is gone (deleted, or I was removed) falls back to the gallery.
   React.useEffect(() => {
-    if (section === 'board' && boardsList.items && !board) save({ section: 'boards', boardId: null });
+    if (section === 'board' && boardsList.items && !board)
+      save({ section: 'boards', boardId: null });
   }, [section, board, boardsList.items, save]);
 
   const go = (s: Section, b?: Board) => {
@@ -165,7 +200,15 @@ export function TasksScreen({
   };
 
   const listFor = (s: Section) =>
-    s === 'mine' ? mine : s === 'created' ? created : s === 'watching' ? watching : s === 'board' ? boardTasks : null;
+    s === 'mine'
+      ? mine
+      : s === 'created'
+        ? created
+        : s === 'watching'
+          ? watching
+          : s === 'board'
+            ? boardTasks
+            : null;
   const current = listFor(section);
   const all = [mine, created, watching, boardTasks];
 
@@ -173,21 +216,32 @@ export function TasksScreen({
   const upsert = React.useCallback(
     (t: Task) => {
       for (const l of [mine, created, watching, boardTasks])
-        l.setItems((prev) => (prev?.some((x) => x.taskId === t.taskId) ? prev.map((x) => (x.taskId === t.taskId ? t : x)) : prev));
+        l.setItems((prev) =>
+          prev?.some((x) => x.taskId === t.taskId)
+            ? prev.map((x) => (x.taskId === t.taskId ? t : x))
+            : prev,
+        );
     },
     [mine, created, watching, boardTasks],
   );
   const addLocal = (t: Task) => {
-    if (t.assigneeIds.includes(me)) mine.setItems((p) => (p && !p.some((x) => x.taskId === t.taskId) ? [t, ...p] : p));
-    if (t.createdBy === me) created.setItems((p) => (p && !p.some((x) => x.taskId === t.taskId) ? [t, ...p] : p));
-    if (t.boardId && t.boardId === boardId) boardTasks.setItems((p) => (p && !p.some((x) => x.taskId === t.taskId) ? [t, ...p] : p));
+    if (t.assigneeIds.includes(me))
+      mine.setItems((p) => (p && !p.some((x) => x.taskId === t.taskId) ? [t, ...p] : p));
+    if (t.createdBy === me)
+      created.setItems((p) => (p && !p.some((x) => x.taskId === t.taskId) ? [t, ...p] : p));
+    if (t.boardId && t.boardId === boardId)
+      boardTasks.setItems((p) => (p && !p.some((x) => x.taskId === t.taskId) ? [t, ...p] : p));
   };
 
   const onPatch = async (t: Task, patch: UpdateTaskRequest) => {
     try {
       upsert(await api.queueTaskUpdate(t, patch));
     } catch (e) {
-      toast({ title: 'Couldn’t update the task', description: (e as Error).message, tone: 'danger' });
+      toast({
+        title: 'Couldn’t update the task',
+        description: (e as Error).message,
+        tone: 'danger',
+      });
     }
   };
   const onQuickAdd: ViewProps['onQuickAdd'] = async (title, place) => {
@@ -246,7 +300,8 @@ export function TasksScreen({
           if (due === 'week' && !(d >= today && d < today + 7 * 86_400_000)) return false;
         }
       }
-      if (q && !`${t.title} ${t.description} ${t.labels.join(' ')}`.toLowerCase().includes(q)) return false;
+      if (q && !`${t.title} ${t.description} ${t.labels.join(' ')}`.toLowerCase().includes(q))
+        return false;
       return true;
     });
   }, [current?.items, search, showDone, status, priority, label, person, due, view]);
@@ -263,7 +318,9 @@ export function TasksScreen({
   const candidates = (t: Task) => {
     const b = boards.find((x) => x.boardId === t.boardId);
     if (b) return b.members.map((m) => m.userId);
-    const conv = t.conversationId ? conversations.find((c) => c.conversationId === t.conversationId) ?? null : null;
+    const conv = t.conversationId
+      ? (conversations.find((c) => c.conversationId === t.conversationId) ?? null)
+      : null;
     return candidatesFor(conv, directory);
   };
   const conversationName = (id: string | null) => {
@@ -277,15 +334,22 @@ export function TasksScreen({
     try {
       const r = await api.bulkTasks({ taskIds: ids, patch });
       r.updated.forEach(upsert);
-      if (patch.archived) for (const l of all) l.setItems((p) => p?.filter((x) => !ids.includes(x.taskId)) ?? p);
+      if (patch.archived)
+        for (const l of all) l.setItems((p) => p?.filter((x) => !ids.includes(x.taskId)) ?? p);
       setSelected(new Set());
       toast({
         title: `${r.updated.length} task${r.updated.length === 1 ? '' : 's'} ${word}`,
-        description: r.failed.length ? `${r.failed.length} couldn’t be changed (no permission).` : undefined,
+        description: r.failed.length
+          ? `${r.failed.length} couldn’t be changed (no permission).`
+          : undefined,
         tone: r.failed.length ? 'info' : 'success',
       });
     } catch (e) {
-      toast({ title: 'Couldn’t update the tasks', description: (e as Error).message, tone: 'danger' });
+      toast({
+        title: 'Couldn’t update the tasks',
+        description: (e as Error).message,
+        tone: 'danger',
+      });
     }
   };
 
@@ -297,22 +361,37 @@ export function TasksScreen({
   };
   const waitingCount = (toDecide.items ?? []).filter((a) => a.waitingOn.includes(me)).length;
   const mineOpen = (mine.items ?? []).filter((t) => isActiveTask(t) && !t.archivedAt).length;
-  const createdOpen = (created.items ?? []).filter((t) => isActiveTask(t) && !t.archivedAt && t.assigneeIds.some((u) => u !== me)).length;
+  const createdOpen = (created.items ?? []).filter(
+    (t) => isActiveTask(t) && !t.archivedAt && t.assigneeIds.some((u) => u !== me),
+  ).length;
   const onApprovalChanged = (a: Approval) => {
     for (const l of [toDecide, requested, watchingA, decided])
       l.setItems((p) => p?.map((x) => (x.approvalId === a.approvalId ? a : x)) ?? p);
   };
 
-  const nav: { id: Section; label: string; icon: React.ComponentType<{ className?: string }>; count?: number; alert?: boolean }[] = [
+  const nav: {
+    id: Section;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    count?: number;
+    alert?: boolean;
+  }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'mine', label: 'My tasks', icon: ListTodo, count: mineOpen },
     { id: 'created', label: 'Assigned by me', icon: Send, count: createdOpen },
     { id: 'watching', label: 'Watching', icon: Eye },
-    { id: 'approvals', label: 'Approvals', icon: Stamp, count: waitingCount, alert: waitingCount > 0 },
+    {
+      id: 'approvals',
+      label: 'Approvals',
+      icon: Stamp,
+      count: waitingCount,
+      alert: waitingCount > 0,
+    },
     { id: 'boards', label: 'Boards', icon: LayoutGrid, count: boards.length || undefined },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
   ];
-  const isTaskSection = section === 'mine' || section === 'created' || section === 'watching' || section === 'board';
+  const isTaskSection =
+    section === 'mine' || section === 'created' || section === 'watching' || section === 'board';
   const head = section === 'board' ? null : SECTION_TITLE[section];
   const canAddHere = section !== 'board' || board?.myRole === 'admin' || board?.myRole === 'editor';
 
@@ -330,7 +409,10 @@ export function TasksScreen({
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-bg" data-testid="work-hub">
+    <div
+      className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-bg"
+      data-testid="work-hub"
+    >
       {/* Header */}
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-4 py-3 backdrop-blur sm:px-6">
         <SectionIcon section="tasks" icon={CheckSquare} size={34} interactive />
@@ -348,26 +430,49 @@ export function TasksScreen({
             className="h-9 pl-8"
           />
           {search ? (
-            <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-text-subtle hover:text-text">
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setSearch('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-text-subtle hover:text-text"
+            >
               <X className="size-4" />
             </button>
           ) : null}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:ml-0">
-          <Button size="sm" onClick={() => setCompose({ boardId: board?.boardId ?? null })} data-testid="hub-new-task">
+          <Button
+            size="sm"
+            onClick={() => setCompose({ boardId: board?.boardId ?? null })}
+            data-testid="hub-new-task"
+          >
             <Plus /> <span className="hidden sm:inline">New task</span>
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => setNewApproval(true)} aria-label="Request approval">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setNewApproval(true)}
+            aria-label="Request approval"
+          >
             <Stamp /> <span className="hidden lg:inline">Request approval</span>
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setNewBoard(true)} aria-label="New board" className="hidden md:inline-flex">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setNewBoard(true)}
+            aria-label="New board"
+            className="hidden md:inline-flex"
+          >
             <Columns3 /> <span className="hidden xl:inline">New board</span>
           </Button>
         </div>
       </header>
 
       {/* Phone/tablet section chips */}
-      <nav aria-label="Work sections" className="scroll-fade-x flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2 md:hidden">
+      <nav
+        aria-label="Work sections"
+        className="scroll-fade-x flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2 md:hidden"
+      >
         {nav.map((n) => {
           const on = section === n.id || (n.id === 'boards' && section === 'board');
           return (
@@ -378,13 +483,22 @@ export function TasksScreen({
               aria-current={on ? 'page' : undefined}
               className={cn(
                 'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-meta font-semibold transition-colors',
-                on ? 'border-accent bg-accent text-accent-fg' : 'border-border bg-surface text-text-muted',
+                on
+                  ? 'border-accent bg-accent text-accent-fg'
+                  : 'border-border bg-surface text-text-muted',
               )}
             >
               <n.icon className="size-3.5" />
               {n.label}
               {n.count ? (
-                <span className={cn('rounded-full px-1.5 text-[10px] tabular-nums', on ? 'bg-white/25' : n.alert ? 'bg-danger text-white' : 'bg-surface-raised')}>{n.count}</span>
+                <span
+                  className={cn(
+                    'rounded-full px-1.5 text-[10px] tabular-nums',
+                    on ? 'bg-white/25' : n.alert ? 'bg-danger text-white' : 'bg-surface-raised',
+                  )}
+                >
+                  {n.count}
+                </span>
               ) : null}
             </button>
           );
@@ -393,7 +507,10 @@ export function TasksScreen({
 
       <div className="flex min-h-0 min-w-0 flex-1">
         {/* Desktop rail */}
-        <aside className="hidden w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface/50 p-3 md:flex" aria-label="Work sections">
+        <aside
+          className="hidden w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface/50 p-3 md:flex"
+          aria-label="Work sections"
+        >
           {nav.map((n) => {
             const on = section === n.id || (n.id === 'boards' && section === 'board' && !board);
             return (
@@ -404,7 +521,9 @@ export function TasksScreen({
                 aria-current={on ? 'page' : undefined}
                 className={cn(
                   'flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-label font-medium transition-colors',
-                  on ? 'bg-accent-soft text-accent' : 'text-text-muted hover:bg-surface-raised hover:text-text',
+                  on
+                    ? 'bg-accent-soft text-accent'
+                    : 'text-text-muted hover:bg-surface-raised hover:text-text',
                 )}
               >
                 <n.icon className="size-4 shrink-0" />
@@ -413,7 +532,9 @@ export function TasksScreen({
                   <span
                     className={cn(
                       'min-w-[1.25rem] rounded-full px-1.5 text-center text-[11px] font-semibold tabular-nums',
-                      n.alert ? 'animate-pulse bg-danger text-white' : 'bg-surface-raised text-text-muted',
+                      n.alert
+                        ? 'animate-pulse bg-danger text-white'
+                        : 'bg-surface-raised text-text-muted',
                     )}
                   >
                     {n.count}
@@ -424,7 +545,9 @@ export function TasksScreen({
           })}
           {boards.length ? (
             <>
-              <p className="mt-4 px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-text-subtle">Boards</p>
+              <p className="mt-4 px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-text-subtle">
+                Boards
+              </p>
               {boards.map((b) => {
                 const on = section === 'board' && boardId === b.boardId;
                 return (
@@ -435,15 +558,24 @@ export function TasksScreen({
                     aria-current={on ? 'page' : undefined}
                     className={cn(
                       'flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-label transition-colors',
-                      on ? 'bg-accent-soft font-semibold text-accent' : 'text-text-muted hover:bg-surface-raised hover:text-text',
+                      on
+                        ? 'bg-accent-soft font-semibold text-accent'
+                        : 'text-text-muted hover:bg-surface-raised hover:text-text',
                     )}
                   >
-                    <span className="size-2.5 shrink-0 rounded-full" style={{ background: BOARD_HEX[b.color] }} />
+                    <span
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ background: BOARD_HEX[b.color] }}
+                    />
                     <span className="min-w-0 flex-1 truncate">
                       {b.emoji ? `${b.emoji} ` : ''}
                       {b.name}
                     </span>
-                    {b.overdueTasks ? <span className="text-[11px] font-semibold text-danger tabular-nums">{b.overdueTasks}</span> : null}
+                    {b.overdueTasks ? (
+                      <span className="text-[11px] font-semibold text-danger tabular-nums">
+                        {b.overdueTasks}
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
@@ -463,18 +595,33 @@ export function TasksScreen({
           <div className="flex flex-wrap items-center gap-3 px-4 pb-1 pt-4 sm:px-6">
             {board ? (
               <>
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-lg shadow-sm" style={{ background: `${BOARD_HEX[board.color]}26`, color: BOARD_HEX[board.color] }}>
+                <span
+                  className="flex size-10 shrink-0 items-center justify-center rounded-xl text-lg shadow-sm"
+                  style={{
+                    background: `${BOARD_HEX[board.color]}26`,
+                    color: BOARD_HEX[board.color],
+                  }}
+                >
                   {board.emoji ?? <Columns3 className="size-5" />}
                 </span>
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate font-display text-h2 text-text">{board.name}</h2>
                   <p className="truncate text-meta text-text-muted">
-                    {board.description || `${board.openTasks} open · ${board.doneTasks} done${board.overdueTasks ? ` · ${board.overdueTasks} overdue` : ''}`}
+                    {board.description ||
+                      `${board.openTasks} open · ${board.doneTasks} done${board.overdueTasks ? ` · ${board.overdueTasks} overdue` : ''}`}
                   </p>
                 </div>
                 <Avatars ids={board.members.map((m) => m.userId)} directory={directory} max={5} />
-                <Button size="sm" variant="ghost" onClick={() => setBoardSettings(true)} aria-label="Board settings">
-                  <Settings2 /> <span className="hidden sm:inline">{board.myRole === 'admin' ? 'Settings' : 'Details'}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setBoardSettings(true)}
+                  aria-label="Board settings"
+                >
+                  <Settings2 />{' '}
+                  <span className="hidden sm:inline">
+                    {board.myRole === 'admin' ? 'Settings' : 'Details'}
+                  </span>
                 </Button>
               </>
             ) : head ? (
@@ -501,24 +648,34 @@ export function TasksScreen({
             ) : null}
             {section === 'approvals' ? (
               <div className="scroll-fade-x max-w-full overflow-x-auto">
-              <Segmented<ApprovalTab>
-                label="Approvals"
-                value={approvalTab}
-                onChange={(t) => save({ approvalTab: t })}
-                options={[
-                  { id: 'waiting', label: waitingCount ? `Waiting on me (${waitingCount})` : 'Waiting on me' },
-                  { id: 'requested', label: 'My requests' },
-                  { id: 'watching', label: 'Watching' },
-                  { id: 'decided', label: 'Decided' },
-                ]}
-              />
+                <Segmented<ApprovalTab>
+                  label="Approvals"
+                  value={approvalTab}
+                  onChange={(t) => save({ approvalTab: t })}
+                  options={[
+                    {
+                      id: 'waiting',
+                      label: waitingCount ? `Waiting on me (${waitingCount})` : 'Waiting on me',
+                    },
+                    { id: 'requested', label: 'My requests' },
+                    { id: 'watching', label: 'Watching' },
+                    { id: 'decided', label: 'Decided' },
+                  ]}
+                />
               </div>
             ) : null}
           </div>
 
           {isTaskSection ? (
-            <div className="flex flex-wrap items-center gap-2 px-4 pb-1 pt-2 sm:px-6" data-testid="work-filters">
-              <FilterSelect label="Status" value={status} onChange={(v) => setStatus(v as TaskStatus | 'any')}>
+            <div
+              className="flex flex-wrap items-center gap-2 px-4 pb-1 pt-2 sm:px-6"
+              data-testid="work-filters"
+            >
+              <FilterSelect
+                label="Status"
+                value={status}
+                onChange={(v) => setStatus(v as TaskStatus | 'any')}
+              >
                 <option value="any">Any status</option>
                 {TASK_STATUSES.map((s) => (
                   <option key={s} value={s}>
@@ -526,7 +683,11 @@ export function TasksScreen({
                   </option>
                 ))}
               </FilterSelect>
-              <FilterSelect label="Priority" value={priority} onChange={(v) => setPriority(v as TaskPriority | 'any')}>
+              <FilterSelect
+                label="Priority"
+                value={priority}
+                onChange={(v) => setPriority(v as TaskPriority | 'any')}
+              >
                 <option value="any">Any priority</option>
                 {TASK_PRIORITIES.map((p) => (
                   <option key={p} value={p}>
@@ -562,7 +723,11 @@ export function TasksScreen({
                 </FilterSelect>
               ) : null}
               {view === 'list' ? (
-                <FilterSelect label="Group by" value={groupBy} onChange={(v) => save({ groupBy: v as GroupBy })}>
+                <FilterSelect
+                  label="Group by"
+                  value={groupBy}
+                  onChange={(v) => save({ groupBy: v as GroupBy })}
+                >
                   <option value="status">Group: status</option>
                   <option value="due">Group: due date</option>
                   <option value="priority">Group: priority</option>
@@ -573,12 +738,21 @@ export function TasksScreen({
               ) : null}
               {view !== 'calendar' ? (
                 <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-meta font-medium text-text-muted">
-                  <input type="checkbox" className="accent-[var(--color-accent)]" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    className="accent-[var(--color-accent)]"
+                    checked={showDone}
+                    onChange={(e) => setShowDone(e.target.checked)}
+                  />
                   Show finished
                 </label>
               ) : null}
               {filtersOn ? (
-                <button type="button" onClick={clearFilters} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-meta font-semibold text-accent hover:underline">
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-meta font-semibold text-accent hover:underline"
+                >
                   <X className="size-3.5" /> Clear filters
                 </button>
               ) : null}
@@ -617,7 +791,12 @@ export function TasksScreen({
               onNew={() => setNewApproval(true)}
             />
           ) : section === 'boards' ? (
-            <BoardsGallery boards={boardsList.items} directory={directory} onOpen={(b) => go('board', b)} onNew={() => setNewBoard(true)} />
+            <BoardsGallery
+              boards={boardsList.items}
+              directory={directory}
+              onOpen={(b) => go('board', b)}
+              onNew={() => setNewBoard(true)}
+            />
           ) : section === 'reports' ? (
             <ReportsView me={me} directory={directory} boards={boards} />
           ) : current?.items === null ? (
@@ -631,7 +810,11 @@ export function TasksScreen({
           ) : view === 'timeline' ? (
             <TimelineView {...viewProps} />
           ) : filtered.length === 0 && !filtersOn && !search ? (
-            <EmptyTasks section={section} onNew={() => setCompose({ boardId: board?.boardId ?? null })} canAdd={canAddHere} />
+            <EmptyTasks
+              section={section}
+              onNew={() => setCompose({ boardId: board?.boardId ?? null })}
+              canAdd={canAddHere}
+            />
           ) : (
             <ListView {...viewProps} groupBy={groupBy} selected={selected} onSelect={setSelected} />
           )}
@@ -640,20 +823,34 @@ export function TasksScreen({
 
       {/* Bulk actions */}
       {selected.size && isTaskSection && view === 'list' ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4" data-testid="bulk-bar">
-          <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface-raised px-3 py-2 shadow-xl" style={{ animation: 'sc-slide-in-right 180ms ease-out' }}>
-            <span className="px-1 text-label font-semibold tabular-nums text-text">{selected.size} selected</span>
+        <div
+          className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
+          data-testid="bulk-bar"
+        >
+          <div
+            className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface-raised px-3 py-2 shadow-xl"
+            style={{ animation: 'sc-slide-in-right 180ms ease-out' }}
+          >
+            <span className="px-1 text-label font-semibold tabular-nums text-text">
+              {selected.size} selected
+            </span>
             <Button size="sm" onClick={() => void bulk({ status: 'done' }, 'marked done')}>
               <CheckCheck /> Done
             </Button>
-            <BulkSelect label="Set status" onPick={(v) => void bulk({ status: v as TaskStatus }, 'moved')}>
+            <BulkSelect
+              label="Set status"
+              onPick={(v) => void bulk({ status: v as TaskStatus }, 'moved')}
+            >
               {TASK_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {STATUS_META[s].label}
                 </option>
               ))}
             </BulkSelect>
-            <BulkSelect label="Set priority" onPick={(v) => void bulk({ priority: v as TaskPriority }, 'updated')}>
+            <BulkSelect
+              label="Set priority"
+              onPick={(v) => void bulk({ priority: v as TaskPriority }, 'updated')}
+            >
               {TASK_PRIORITIES.map((p) => (
                 <option key={p} value={p}>
                   {PRIORITY_META[p].label}
@@ -664,15 +861,34 @@ export function TasksScreen({
               type="date"
               aria-label="Set due date"
               className="h-8 rounded-lg border border-border bg-surface px-2 text-meta text-text"
-              onChange={(e) => e.target.value && void bulk({ dueAt: new Date(`${e.target.value}T17:00:00`).toISOString() }, 'rescheduled')}
+              onChange={(e) =>
+                e.target.value &&
+                void bulk(
+                  { dueAt: new Date(`${e.target.value}T17:00:00`).toISOString() },
+                  'rescheduled',
+                )
+              }
             />
-            <Button size="sm" variant="ghost" onClick={() => void bulk({ addAssigneeId: me }, 'assigned to you')}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void bulk({ addAssigneeId: me }, 'assigned to you')}
+            >
               Assign to me
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => void bulk({ archived: true }, 'archived')}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void bulk({ archived: true }, 'archived')}
+            >
               <Archive /> Archive
             </Button>
-            <Button size="icon-sm" variant="ghost" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Clear selection"
+              onClick={() => setSelected(new Set())}
+            >
               <X />
             </Button>
           </div>
@@ -692,7 +908,8 @@ export function TasksScreen({
           onClose={() => setOpenTask(null)}
           onChanged={(t) => {
             upsert(t);
-            if (t.archivedAt) for (const l of all) l.setItems((p) => p?.filter((x) => x.taskId !== t.taskId) ?? p);
+            if (t.archivedAt)
+              for (const l of all) l.setItems((p) => p?.filter((x) => x.taskId !== t.taskId) ?? p);
             if (!allKnownTasks.some((x) => x.taskId === t.taskId)) addLocal(t);
           }}
           onOpenConversation={(id) => {
@@ -729,7 +946,9 @@ export function TasksScreen({
         me={me}
         directory={directory}
         onCreated={(a) => {
-          requested.setItems((p) => (p ? [a, ...p.filter((x) => x.approvalId !== a.approvalId)] : p));
+          requested.setItems((p) =>
+            p ? [a, ...p.filter((x) => x.approvalId !== a.approvalId)] : p,
+          );
           save({ section: 'approvals', approvalTab: 'requested' });
         }}
       />
@@ -750,7 +969,9 @@ export function TasksScreen({
           onOpenChange={setBoardSettings}
           me={me}
           directory={directory}
-          onChanged={(b) => boardsList.setItems((p) => p?.map((x) => (x.boardId === b.boardId ? b : x)) ?? p)}
+          onChanged={(b) =>
+            boardsList.setItems((p) => p?.map((x) => (x.boardId === b.boardId ? b : x)) ?? p)
+          }
           onGone={() => {
             setBoardSettings(false);
             boardsList.setItems((p) => p?.filter((x) => x.boardId !== board.boardId) ?? p);
@@ -793,7 +1014,15 @@ function FilterSelect({
   );
 }
 
-function BulkSelect({ label, onPick, children }: { label: string; onPick: (v: string) => void; children: React.ReactNode }) {
+function BulkSelect({
+  label,
+  onPick,
+  children,
+}: {
+  label: string;
+  onPick: (v: string) => void;
+  children: React.ReactNode;
+}) {
   return (
     <select
       aria-label={label}
@@ -807,14 +1036,31 @@ function BulkSelect({ label, onPick, children }: { label: string; onPick: (v: st
   );
 }
 
-function EmptyTasks({ section, onNew, canAdd }: { section: Section; onNew: () => void; canAdd: boolean }) {
+function EmptyTasks({
+  section,
+  onNew,
+  canAdd,
+}: {
+  section: Section;
+  onNew: () => void;
+  canAdd: boolean;
+}) {
   const copy =
     section === 'mine'
-      ? { t: 'No tasks on your plate', d: 'Make a personal task, or anything someone assigns to you lands here with a notification.' }
+      ? {
+          t: 'No tasks on your plate',
+          d: 'Make a personal task, or anything someone assigns to you lands here with a notification.',
+        }
       : section === 'created'
-        ? { t: 'You haven’t assigned anything yet', d: 'Give a task to a colleague and follow its progress, comments and files here.' }
+        ? {
+            t: 'You haven’t assigned anything yet',
+            d: 'Give a task to a colleague and follow its progress, comments and files here.',
+          }
         : section === 'watching'
-          ? { t: 'Not watching anything', d: 'Press Watch on any task to get its updates without being assigned.' }
+          ? {
+              t: 'Not watching anything',
+              d: 'Press Watch on any task to get its updates without being assigned.',
+            }
           : { t: 'This board is empty', d: 'Add the first card to get the team going.' };
   return (
     <div className="mx-auto flex max-w-md flex-col items-center px-6 py-16 text-center">

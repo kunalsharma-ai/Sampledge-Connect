@@ -2421,7 +2421,11 @@ export class ConnectEngine {
    * A hub change that needs a connection (comments, boards, hand on, remind, resubmit, files).
    * A task or approval it returns replaces the copy on this phone, so every screen updates.
    */
-  workServer<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  workServer<T>(
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
     return this.serverAction(async () => {
       const r = await this.api.work<T>(method, path, body);
       const o = r as unknown as Record<string, unknown> | null;

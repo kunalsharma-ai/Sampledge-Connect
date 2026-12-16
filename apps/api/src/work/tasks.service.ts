@@ -79,7 +79,10 @@ export const toTask = (t: TaskDoc): Task => ({
   archivedAt: t.archivedAt?.toISOString() ?? null,
 });
 
-export const toWorkAttachment = (a: WorkAttachmentDoc, url: string | null = null): WorkAttachment => ({
+export const toWorkAttachment = (
+  a: WorkAttachmentDoc,
+  url: string | null = null,
+): WorkAttachment => ({
   attachmentId: a.attachmentId,
   fileName: a.fileName,
   mimeType: a.mimeType,
@@ -273,7 +276,10 @@ export class TasksService {
       if (c && c.kind !== 'channel_public') {
         const members = new Set(await this.conversations.memberIds(tenantId, conversationId));
         if (unique.some((id) => !members.has(id)))
-          throw new AppError('VALIDATION_FAILED', `${what[0]!.toUpperCase()}${what.slice(1)} must be members of this conversation`);
+          throw new AppError(
+            'VALIDATION_FAILED',
+            `${what[0]!.toUpperCase()}${what.slice(1)} must be members of this conversation`,
+          );
       }
     }
     return unique;
@@ -315,9 +321,7 @@ export class TasksService {
     if (!this.boards.canEdit(ctx, board))
       throw forbidden('You can only read this board; ask a board admin to make you an editor');
     if (board.archivedAt) throw new AppError('CONFLICT', 'This board is archived');
-    const stack = stackId
-      ? board.stacks.find((s) => s.stackId === stackId)
-      : board.stacks[0];
+    const stack = stackId ? board.stacks.find((s) => s.stackId === stackId) : board.stacks[0];
     if (!stack) throw notFound('List');
     return { board, stackId: stack.stackId, status: stack.status ?? null };
   }
@@ -404,7 +408,14 @@ export class TasksService {
       archivedAt: null,
     });
     if (task.duplicate) return toTask(task.doc);
-    await this.activity.log(ctx.tenantId, 'task', task.doc._id, ctx.userId, 'created', task.doc.title);
+    await this.activity.log(
+      ctx.tenantId,
+      'task',
+      task.doc._id,
+      ctx.userId,
+      'created',
+      task.doc.title,
+    );
     const doc = await this.afterCreate(ctx.tenantId, task.doc, { postCard: true });
     return toTask(doc);
   }
@@ -597,7 +608,9 @@ export class TasksService {
       req.watcherIds !== undefined &&
       sameExceptMe(t.watcherIds ?? [], req.watcherIds, ctx.userId);
     if (!onlyWatch && !(await this.canEdit(ctx, t)))
-      throw forbidden('Only the creator, assignees, board editors or an admin can change this task');
+      throw forbidden(
+        'Only the creator, assignees, board editors or an admin can change this task',
+      );
     const doc = await this.apply(ctx, t, req);
     return this.withUrls(ctx.tenantId, doc);
   }
@@ -632,7 +645,9 @@ export class TasksService {
     }
     if (req.startAt !== undefined) {
       set.startAt = req.startAt ? new Date(req.startAt) : null;
-      changed.push(set.startAt ? `start ${set.startAt.toISOString().slice(0, 10)}` : 'no start date');
+      changed.push(
+        set.startAt ? `start ${set.startAt.toISOString().slice(0, 10)}` : 'no start date',
+      );
     }
     if (req.labels !== undefined) {
       set.labels = [...new Set(req.labels)];
@@ -695,7 +710,11 @@ export class TasksService {
         const placed = await this.placeOnBoard(
           ctx,
           boardId,
-          req.stackId !== undefined ? req.stackId : boardId === t.boardId ? (t.stackId ?? null) : null,
+          req.stackId !== undefined
+            ? req.stackId
+            : boardId === t.boardId
+              ? (t.stackId ?? null)
+              : null,
         );
         set.boardId = boardId;
         set.stackId = placed.stackId;
@@ -706,7 +725,9 @@ export class TasksService {
           notes.push({
             action: 'moved',
             detail:
-              boardId !== t.boardId ? `To ${placed.board.name} › ${stack.name}` : `To ${stack.name}`,
+              boardId !== t.boardId
+                ? `To ${placed.board.name} › ${stack.name}`
+                : `To ${stack.name}`,
           });
         }
       } else {
@@ -735,7 +756,9 @@ export class TasksService {
       .for(ctx.tenantId)
       .tasks.findOneAndUpdate({ _id: id }, { $set: set }, { returnDocument: 'after' }))!;
     const added = (set.assigneeIds ?? []).filter((u) => !t.assigneeIds.includes(u));
-    const removed = set.assigneeIds ? t.assigneeIds.filter((u) => !doc.assigneeIds.includes(u)) : [];
+    const removed = set.assigneeIds
+      ? t.assigneeIds.filter((u) => !doc.assigneeIds.includes(u))
+      : [];
     for (const u of added)
       notes.push({ action: 'assigned', detail: await this.nameOf(ctx.tenantId, u) });
     for (const u of removed)
@@ -970,7 +993,14 @@ export class TasksService {
       commentCount: 0,
       archivedAt: null,
     });
-    await this.activity.log(ctx.tenantId, 'task', r.doc._id, ctx.userId, 'created', `Copy of ${t.title}`);
+    await this.activity.log(
+      ctx.tenantId,
+      'task',
+      r.doc._id,
+      ctx.userId,
+      'created',
+      `Copy of ${t.title}`,
+    );
     await this.broadcast(ctx.tenantId, r.doc);
     return toTask(r.doc);
   }

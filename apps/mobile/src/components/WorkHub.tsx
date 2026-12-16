@@ -79,7 +79,13 @@ export function ChecklistSection({
     setDraft('');
     void onChange([
       ...items,
-      { itemId: Math.random().toString(36).slice(2, 12), text: v.slice(0, 300), done: false, assigneeId: null, dueAt: null },
+      {
+        itemId: Math.random().toString(36).slice(2, 12),
+        text: v.slice(0, 300),
+        done: false,
+        assigneeId: null,
+        dueAt: null,
+      },
     ]);
   };
   if (!items.length && !canEdit) return null;
@@ -103,7 +109,9 @@ export function ChecklistSection({
             <Pressable
               onPress={() =>
                 canEdit &&
-                void onChange(items.map((x) => (x.itemId === i.itemId ? { ...x, done: !x.done } : x)))
+                void onChange(
+                  items.map((x) => (x.itemId === i.itemId ? { ...x, done: !x.done } : x)),
+                )
               }
               disabled={!canEdit}
               accessibilityRole="checkbox"
@@ -119,7 +127,10 @@ export function ChecklistSection({
                 color={i.done ? c.success : c.textSubtle}
               />
               <Text
-                style={[{ flex: 1 }, i.done && { textDecorationLine: 'line-through', opacity: 0.55 }]}
+                style={[
+                  { flex: 1 },
+                  i.done && { textDecorationLine: 'line-through', opacity: 0.55 },
+                ]}
               >
                 {i.text}
               </Text>
@@ -171,7 +182,9 @@ export function FilesSection({ files }: { files: Task['attachments'] }) {
             key={f.attachmentId}
             onPress={() => {
               if (!f.url) return;
-              const url = /^https?:/i.test(f.url) ? f.url : `${serverUrl.replace(/\/+$/, '')}/api${f.url}`;
+              const url = /^https?:/i.test(f.url)
+                ? f.url
+                : `${serverUrl.replace(/\/+$/, '')}/api${f.url}`;
               void Linking.openURL(url);
             }}
             accessibilityRole="link"
@@ -214,14 +227,13 @@ export function StageList({
       {stages.map((s, i) => {
         const current = a.status === 'pending' && i === (a.currentStage ?? 0);
         const past = i < (a.currentStage ?? 0) || a.status === 'approved';
-        const decisions = a.decisions.filter((d) => (d.stage ?? 0) === i && (d.round ?? 0) === round);
+        const decisions = a.decisions.filter(
+          (d) => (d.stage ?? 0) === i && (d.round ?? 0) === round,
+        );
         return (
           <Glass
             key={s.stageId}
-            style={[
-              styles.stage,
-              current && { borderColor: c.warning, borderWidth: 1.5 },
-            ]}
+            style={[styles.stage, current && { borderColor: c.warning, borderWidth: 1.5 }]}
           >
             <Ionicons
               name={past ? 'checkmark-circle' : current ? 'radio-button-on' : 'ellipse-outline'}
@@ -345,7 +357,12 @@ export function WorkThread({
   };
   const visible = (comments ?? []).filter((x) => !x.deletedAt);
   const when = (iso: string) =>
-    new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    new Date(iso).toLocaleString([], {
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
 
   return (
     <View style={{ gap: space.sm }}>
@@ -361,7 +378,9 @@ export function WorkThread({
               style={[styles.tab, { backgroundColor: on ? alpha(c.accent, 0.16) : 'transparent' }]}
             >
               <Text variant="label" style={{ color: on ? c.accent : c.textMuted }}>
-                {k === 'comments' ? `Comments${visible.length ? ` (${visible.length})` : ''}` : 'Activity'}
+                {k === 'comments'
+                  ? `Comments${visible.length ? ` (${visible.length})` : ''}`
+                  : 'Activity'}
               </Text>
             </Pressable>
           );
@@ -389,7 +408,9 @@ export function WorkThread({
               </Glass>
             ))
           )}
-          <View style={[styles.composer, { backgroundColor: c.surfaceSunken, borderColor: c.border }]}>
+          <View
+            style={[styles.composer, { backgroundColor: c.surfaceSunken, borderColor: c.border }]}
+          >
             <TextInput
               value={draft}
               onChangeText={setDraft}
@@ -422,7 +443,8 @@ export function WorkThread({
               <View style={[styles.dot, { backgroundColor: c.accent }]} />
               <View style={{ flex: 1 }}>
                 <Text variant="meta">
-                  <Text variant="label">{x.actorId === selfId ? 'You' : nameOf(x.actorId)}</Text> {x.detail}
+                  <Text variant="label">{x.actorId === selfId ? 'You' : nameOf(x.actorId)}</Text>{' '}
+                  {x.detail}
                 </Text>
                 <Text variant="meta" tone="muted">
                   {when(x.at)}
@@ -461,7 +483,13 @@ export function makeUuid(): string {
 const styles = StyleSheet.create({
   track: { height: 8, borderRadius: 4, overflow: 'hidden' },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  checkRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: 8 },
+  checkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: 8,
+  },
   stage: { flexDirection: 'row', gap: space.md, padding: space.md, borderRadius: radius.lg },
   tabs: { flexDirection: 'row', gap: 6 },
   tab: { paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill },

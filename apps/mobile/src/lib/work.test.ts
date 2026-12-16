@@ -47,7 +47,9 @@ describe('work helpers', () => {
     expect(isMyTurn(a, 'u1')).toBe(true);
     expect(isMyTurn(a, 'u-req')).toBe(false);
     const decided = approval({
-      decisions: [{ userId: 'u1', decision: 'approve', comment: '', at: a.createdAt, stage: 0, round: 0 }],
+      decisions: [
+        { userId: 'u1', decision: 'approve', comment: '', at: a.createdAt, stage: 0, round: 0 },
+      ],
     });
     expect(isMyTurn(decided, 'u1')).toBe(false);
     expect(isMyTurn(decided, 'u2')).toBe(true);

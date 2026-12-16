@@ -41,24 +41,23 @@ function BoardScreen() {
   const [moving, setMoving] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const board = useWorkList<Board>(
-    async () => {
-      const b = await engine.workLoad<Board>(`/v1/boards/${id}`);
-      return b ? [b] : [];
-    },
-    [id],
-  );
-  const cards = useWorkList<LocalTask>(
-    async () => {
-      const list = (await engine.workLoad<LocalTask[]>(`/v1/tasks?scope=board&boardId=${id}&status=any&limit=500`)) ?? [];
-      // Kept on this phone so ticking, moving and editing work offline like any task.
-      if (list.length) await engine.store.work.upsert('task', list);
-      const local = await engine.listTasks({ scope: 'all', status: 'any' });
-      const byId = new Map(local.map((t) => [t.taskId, t]));
-      return list.map((t) => byId.get(t.taskId) ?? t).filter((t) => t.boardId === id && !t.archivedAt);
-    },
-    [id],
-  );
+  const board = useWorkList<Board>(async () => {
+    const b = await engine.workLoad<Board>(`/v1/boards/${id}`);
+    return b ? [b] : [];
+  }, [id]);
+  const cards = useWorkList<LocalTask>(async () => {
+    const list =
+      (await engine.workLoad<LocalTask[]>(
+        `/v1/tasks?scope=board&boardId=${id}&status=any&limit=500`,
+      )) ?? [];
+    // Kept on this phone so ticking, moving and editing work offline like any task.
+    if (list.length) await engine.store.work.upsert('task', list);
+    const local = await engine.listTasks({ scope: 'all', status: 'any' });
+    const byId = new Map(local.map((t) => [t.taskId, t]));
+    return list
+      .map((t) => byId.get(t.taskId) ?? t)
+      .filter((t) => t.boardId === id && !t.archivedAt);
+  }, [id]);
   const b = board.items?.[0];
   const hex = b ? (BOARD_HEX[b.color] ?? c.accent) : c.accent;
   const canEdit = b?.myRole === 'admin' || b?.myRole === 'editor';
@@ -91,7 +90,13 @@ function BoardScreen() {
       <Screen edges={['bottom']}>
         <Stack.Screen options={{ title: 'Board' }} />
         <View style={styles.center}>
-          {board.error ? <Text tone="muted">{board.error}</Text> : board.items ? <Text tone="muted">This board needs a connection the first time.</Text> : <ActivityIndicator color={c.accent} />}
+          {board.error ? (
+            <Text tone="muted">{board.error}</Text>
+          ) : board.items ? (
+            <Text tone="muted">This board needs a connection the first time.</Text>
+          ) : (
+            <ActivityIndicator color={c.accent} />
+          )}
         </View>
       </Screen>
     );
@@ -108,7 +113,9 @@ function BoardScreen() {
             {b.description || `${b.members.length} people`}
           </Text>
           <Text variant="meta" tone="muted">
-            {b.openTasks} open · {b.doneTasks} done{b.overdueTasks ? ` · ${b.overdueTasks} overdue` : ''} · you are {b.myRole ?? 'a viewer'}
+            {b.openTasks} open · {b.doneTasks} done
+            {b.overdueTasks ? ` · ${b.overdueTasks} overdue` : ''} · you are{' '}
+            {b.myRole ?? 'a viewer'}
           </Text>
         </View>
         <Pressable
@@ -127,7 +134,11 @@ function BoardScreen() {
         </Pressable>
       </View>
       {error ? (
-        <Text variant="meta" tone="danger" style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}>
+        <Text
+          variant="meta"
+          tone="danger"
+          style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}
+        >
           {error}
         </Text>
       ) : null}
@@ -144,10 +155,26 @@ function BoardScreen() {
             .filter((t) => showDone || (t.status !== 'done' && t.status !== 'cancelled'))
             .sort((x, y) => x.position - y.position);
           return (
-            <View key={s.stackId} style={[styles.column, { width: colW, backgroundColor: alpha(c.text, 0.04), borderColor: c.border }]}>
+            <View
+              key={s.stackId}
+              style={[
+                styles.column,
+                { width: colW, backgroundColor: alpha(c.text, 0.04), borderColor: c.border },
+              ]}
+            >
               <View style={styles.colHead}>
-                <View style={[styles.dot, { backgroundColor: si === b.stacks.length - 1 ? c.success : hex }]} />
-                <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1} accessibilityRole="header">
+                <View
+                  style={[
+                    styles.dot,
+                    { backgroundColor: si === b.stacks.length - 1 ? c.success : hex },
+                  ]}
+                />
+                <Text
+                  variant="bodyStrong"
+                  style={{ flex: 1 }}
+                  numberOfLines={1}
+                  accessibilityRole="header"
+                >
                   {s.name}
                 </Text>
                 <Text variant="meta" tone="muted">
@@ -157,17 +184,38 @@ function BoardScreen() {
               <ScrollView
                 style={{ flex: 1 }}
                 contentContainerStyle={{ gap: space.sm, paddingBottom: space.md }}
-                refreshControl={<RefreshControl refreshing={cards.loading && !!cards.items} onRefresh={cards.reload} tintColor={c.accent} />}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={cards.loading && !!cards.items}
+                    onRefresh={cards.reload}
+                    tintColor={c.accent}
+                  />
+                }
               >
                 {cards.items === null ? <ActivityIndicator color={c.accent} /> : null}
                 {list.map((t) => {
                   const p = taskProgress(t);
                   const done = t.status === 'done';
                   return (
-                    <Glass key={t.taskId} style={{ borderLeftWidth: 3, borderLeftColor: t.priority === 'urgent' ? c.danger : t.priority === 'high' ? c.warning : 'transparent' }}>
+                    <Glass
+                      key={t.taskId}
+                      style={{
+                        borderLeftWidth: 3,
+                        borderLeftColor:
+                          t.priority === 'urgent'
+                            ? c.danger
+                            : t.priority === 'high'
+                              ? c.warning
+                              : 'transparent',
+                      }}
+                    >
                       <Pressable
-                        onPress={() => router.push({ pathname: '/task/[id]', params: { id: t.taskId } })}
-                        onLongPress={() => canEdit && setMoving(moving === t.taskId ? null : t.taskId)}
+                        onPress={() =>
+                          router.push({ pathname: '/task/[id]', params: { id: t.taskId } })
+                        }
+                        onLongPress={() =>
+                          canEdit && setMoving(moving === t.taskId ? null : t.taskId)
+                        }
                         accessibilityRole="button"
                         accessibilityLabel={`${t.title}. ${TASK_PRIORITY_LABEL[t.priority]} priority. Open card; long-press to move`}
                         style={{ padding: space.md, gap: 6 }}
@@ -179,13 +227,21 @@ function BoardScreen() {
                             ))}
                           </View>
                         ) : null}
-                        <Text variant="bodyStrong" style={done ? { textDecorationLine: 'line-through', opacity: 0.6 } : undefined}>
+                        <Text
+                          variant="bodyStrong"
+                          style={
+                            done ? { textDecorationLine: 'line-through', opacity: 0.6 } : undefined
+                          }
+                        >
                           {t.title}
                         </Text>
                         {p > 0 && !done ? <ProgressBar value={p} color={hex} /> : null}
                         <View style={styles.pills}>
                           {t.dueAt ? (
-                            <Text variant="meta" style={{ color: isOverdue(t) ? c.danger : c.textMuted }}>
+                            <Text
+                              variant="meta"
+                              style={{ color: isOverdue(t) ? c.danger : c.textMuted }}
+                            >
                               {dueLabel(t.dueAt)}
                             </Text>
                           ) : null}
@@ -201,7 +257,9 @@ function BoardScreen() {
                           ) : null}
                           <View style={{ flex: 1 }} />
                           <Text variant="meta" tone="muted" numberOfLines={1}>
-                            {t.assigneeIds.map((u) => (u === selfId ? 'You' : nameOf(u).split(' ')[0])).join(', ')}
+                            {t.assigneeIds
+                              .map((u) => (u === selfId ? 'You' : nameOf(u).split(' ')[0]))
+                              .join(', ')}
                           </Text>
                         </View>
                         {t.pending ? (
@@ -260,15 +318,54 @@ function BoardScreen() {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, borderBottomWidth: StyleSheet.hairlineWidth },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   icon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  column: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space.sm, maxHeight: '100%' },
-  colHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.xs, paddingVertical: space.sm },
+  column: {
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space.sm,
+    maxHeight: '100%',
+  },
+  colHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.xs,
+    paddingVertical: space.sm,
+  },
   dot: { width: 10, height: 10, borderRadius: 5 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  moveRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
-  moveChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, borderWidth: 1 },
-  add: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, paddingVertical: 8, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed' },
+  moveRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    padding: space.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  moveChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  add: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: space.md,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+  },
 });
 
 export default withSection('tasks', BoardScreen);

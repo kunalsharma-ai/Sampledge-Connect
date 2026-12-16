@@ -149,7 +149,9 @@ function ApprovalDetail() {
         await engine.workServer('POST', `/v1/approvals/${a.approvalId}/remind`);
         setInfo('Reminder sent to the people it waits on.');
       } else if (what === 'resubmit') {
-        await engine.workServer('POST', `/v1/approvals/${a.approvalId}/resubmit`, { note: note.trim() });
+        await engine.workServer('POST', `/v1/approvals/${a.approvalId}/resubmit`, {
+          note: note.trim(),
+        });
         setNote('');
         setInfo('Sent again from the first step.');
       } else if (what === 'delegate') {
@@ -384,7 +386,9 @@ function ApprovalDetail() {
                   <Text variant="label">Who should decide instead of you?</Text>
                   <Chips
                     label="Hand on to"
-                    options={people.filter((p) => p.key !== selfId && !a.approverIds.includes(p.key))}
+                    options={people.filter(
+                      (p) => p.key !== selfId && !a.approverIds.includes(p.key),
+                    )}
                     selected={handOn ? [handOn] : []}
                     onToggle={(k) => setHandOn(k)}
                   />
@@ -459,7 +463,9 @@ function ApprovalDetail() {
               {info}
             </Text>
           ) : null}
-          {!a.local ? <WorkThread kind="approval" id={a.approvalId} nameOf={nameOf} selfId={selfId} /> : null}
+          {!a.local ? (
+            <WorkThread kind="approval" id={a.approvalId} nameOf={nameOf} selfId={selfId} />
+          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

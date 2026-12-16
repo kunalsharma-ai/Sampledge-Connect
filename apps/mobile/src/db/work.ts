@@ -1103,7 +1103,12 @@ export class WorkStore {
         labels: r.labels ?? [],
         watcherIds: r.watcherIds ?? [],
         startAt: r.startAt ?? null,
-        checklist: (r.checklist ?? []).map((i) => ({ done: false, assigneeId: null, dueAt: null, ...i })),
+        checklist: (r.checklist ?? []).map((i) => ({
+          done: false,
+          assigneeId: null,
+          dueAt: null,
+          ...i,
+        })),
         estimateMinutes: r.estimateMinutes ?? null,
         recurrence: r.recurrence ? { interval: 1, ...r.recurrence } : null,
         reminderMinutes: r.reminderMinutes ?? null,

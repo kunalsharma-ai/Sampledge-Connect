@@ -22,7 +22,14 @@ export const WorkRecordSchema = z.object({
 export type WorkRecord = z.infer<typeof WorkRecordSchema>;
 
 /** `review`: finished by the assignee and waiting for someone to check it (Kanban "Review"). */
-export const TASK_STATUSES = ['open', 'in_progress', 'review', 'blocked', 'done', 'cancelled'] as const;
+export const TASK_STATUSES = [
+  'open',
+  'in_progress',
+  'review',
+  'blocked',
+  'done',
+  'cancelled',
+] as const;
 /** Statuses that still need work. */
 export const ACTIVE_TASK_STATUSES = ['open', 'in_progress', 'review', 'blocked'] as const;
 export const TaskStatusSchema = z.enum(TASK_STATUSES);
@@ -209,7 +216,11 @@ export type BulkUpdateTasksResponse = z.infer<typeof BulkUpdateTasksResponseSche
 
 /** POST /v1/tasks/:id/time: log time spent. */
 export const LogTimeRequestSchema = z.object({
-  minutes: z.number().int().min(1).max(24 * 60),
+  minutes: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 60),
   note: z.string().trim().max(300).default(''),
   /** The day the work was done (defaults to now). */
   at: z.string().datetime().optional(),
@@ -226,7 +237,11 @@ export const CreateWorkUploadRequestSchema = z.object({
     .trim()
     .max(127)
     .regex(/^[\w.+-]+\/[\w.+-]+(;.*)?$/, 'invalid MIME type'),
-  sizeBytes: z.number().int().positive().max(100 * 1024 * 1024),
+  sizeBytes: z
+    .number()
+    .int()
+    .positive()
+    .max(100 * 1024 * 1024),
 });
 export type CreateWorkUploadRequest = z.input<typeof CreateWorkUploadRequestSchema>;
 
@@ -432,14 +447,30 @@ export function applyApprovalDecision(
     return { ...a, decisions, status: 'changes_requested', waitingOn: [], updatedAt: at };
   const s = stages[stage]!;
   const yes = (u: string) =>
-    decisions.some((x) => x.userId === u && x.stage === stage && x.round === round && x.decision === 'approve');
+    decisions.some(
+      (x) => x.userId === u && x.stage === stage && x.round === round && x.decision === 'approve',
+    );
   const met = s.policy === 'any' ? s.approverIds.some(yes) : s.approverIds.every(yes);
   if (!met)
     return { ...a, decisions, waitingOn: s.approverIds.filter((u) => !yes(u)), updatedAt: at };
   const next = stage + 1;
   if (next >= stages.length)
-    return { ...a, decisions, status: 'approved', currentStage: next, waitingOn: [], decidedAt: at, updatedAt: at };
-  return { ...a, decisions, currentStage: next, waitingOn: stages[next]!.approverIds, updatedAt: at };
+    return {
+      ...a,
+      decisions,
+      status: 'approved',
+      currentStage: next,
+      waitingOn: [],
+      decidedAt: at,
+      updatedAt: at,
+    };
+  return {
+    ...a,
+    decisions,
+    currentStage: next,
+    waitingOn: stages[next]!.approverIds,
+    updatedAt: at,
+  };
 }
 
 /** Stage input when asking for approval (ids are made by the server when missing). */
@@ -447,26 +478,28 @@ export const ApprovalStageInputSchema = ApprovalStageSchema.extend({
   stageId: z.string().min(1).max(40).optional(),
 });
 
-export const CreateApprovalRequestSchema = z.object({
-  title: z.string().trim().min(1).max(200),
-  description: z.string().trim().max(4000).default(''),
-  category: ApprovalCategorySchema.default('general'),
-  amount: MoneySchema.nullable().default(null),
-  /** One-stage request: these approvers with `policy`. Ignored when `stages` is given. */
-  approverIds: z.array(ServerIdSchema).max(10).default([]),
-  policy: z.enum(['any', 'all']).default('any'),
-  /** Multi-stage request: decided in this order. */
-  stages: z.array(ApprovalStageInputSchema).max(6).default([]),
-  watcherIds: z.array(ServerIdSchema).max(50).default([]),
-  priority: TaskPrioritySchema.default('normal'),
-  dueAt: z.string().datetime().nullable().default(null),
-  conversationId: ServerIdSchema.nullable().default(null),
-  sourceMessageId: ServerIdSchema.nullable().default(null),
-  clientRequestId: z.string().uuid().optional(),
-}).refine((r) => r.approverIds.length > 0 || r.stages.length > 0, {
-  message: 'Choose at least one approver',
-  path: ['approverIds'],
-});
+export const CreateApprovalRequestSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    description: z.string().trim().max(4000).default(''),
+    category: ApprovalCategorySchema.default('general'),
+    amount: MoneySchema.nullable().default(null),
+    /** One-stage request: these approvers with `policy`. Ignored when `stages` is given. */
+    approverIds: z.array(ServerIdSchema).max(10).default([]),
+    policy: z.enum(['any', 'all']).default('any'),
+    /** Multi-stage request: decided in this order. */
+    stages: z.array(ApprovalStageInputSchema).max(6).default([]),
+    watcherIds: z.array(ServerIdSchema).max(50).default([]),
+    priority: TaskPrioritySchema.default('normal'),
+    dueAt: z.string().datetime().nullable().default(null),
+    conversationId: ServerIdSchema.nullable().default(null),
+    sourceMessageId: ServerIdSchema.nullable().default(null),
+    clientRequestId: z.string().uuid().optional(),
+  })
+  .refine((r) => r.approverIds.length > 0 || r.stages.length > 0, {
+    message: 'Choose at least one approver',
+    path: ['approverIds'],
+  });
 export type CreateApprovalRequest = z.input<typeof CreateApprovalRequestSchema>;
 
 /**
@@ -525,15 +558,7 @@ export const ListApprovalsQuerySchema = z.object({
    * decided_by_me: I already decided; watching: I'm kept informed.
    */
   scope: z
-    .enum([
-      'to_decide',
-      'requested',
-      'watching',
-      'decided_by_me',
-      'conversation',
-      'record',
-      'all',
-    ])
+    .enum(['to_decide', 'requested', 'watching', 'decided_by_me', 'conversation', 'record', 'all'])
     .default('to_decide'),
   conversationId: ServerIdSchema.optional(),
   linkId: ServerIdSchema.optional(),

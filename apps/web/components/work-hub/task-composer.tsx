@@ -33,7 +33,8 @@ const toDate = (iso?: string | null) => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
-const dayIso = (d: string, hour: number) => (d ? new Date(`${d}T${String(hour).padStart(2, '0')}:00:00`).toISOString() : null);
+const dayIso = (d: string, hour: number) =>
+  d ? new Date(`${d}T${String(hour).padStart(2, '0')}:00:00`).toISOString() : null;
 
 /**
  * The full new-task form: board and list, people (assignees, watchers), dates, reminder,
@@ -115,7 +116,16 @@ export function TaskComposer({
   const addItem = () => {
     const v = itemDraft.trim();
     if (!v) return;
-    setChecklist((c) => [...c, { itemId: crypto.randomUUID().slice(0, 12), text: v.slice(0, 300), done: false, assigneeId: null, dueAt: null }]);
+    setChecklist((c) => [
+      ...c,
+      {
+        itemId: crypto.randomUUID().slice(0, 12),
+        text: v.slice(0, 300),
+        done: false,
+        assigneeId: null,
+        dueAt: null,
+      },
+    ]);
     setItemDraft('');
   };
   const addLabel = (v: string) => {
@@ -141,7 +151,9 @@ export function TaskComposer({
         startAt: dayIso(start, 9),
         dueAt: dayIso(due, 17),
         reminderMinutes: reminder === '' ? null : Number(reminder),
-        recurrence: freq ? { freq: freq as (typeof TASK_RECURRENCE_FREQS)[number], interval: 1 } : null,
+        recurrence: freq
+          ? { freq: freq as (typeof TASK_RECURRENCE_FREQS)[number], interval: 1 }
+          : null,
         labels,
         checklist,
         estimateMinutes: estimate ? Math.round(Number(estimate) * 60) : null,
@@ -150,7 +162,9 @@ export function TaskComposer({
       const others = assignees.filter((u) => u !== me).length;
       toast({
         title: 'Task created',
-        description: others ? `${others === 1 ? 'The assignee was' : `${others} people were`} notified.` : undefined,
+        description: others
+          ? `${others === 1 ? 'The assignee was' : `${others} people were`} notified.`
+          : undefined,
         tone: 'success',
       });
       onCreated(t);
@@ -179,10 +193,24 @@ export function TaskComposer({
         >
           <div className="-mx-1 grid max-h-[min(64dvh,640px)] gap-3 overflow-y-auto px-1 pb-1">
             <Field label="Title" htmlFor="tc-title">
-              <Input id="tc-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required autoFocus placeholder="What needs doing?" />
+              <Input
+                id="tc-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={200}
+                required
+                autoFocus
+                placeholder="What needs doing?"
+              />
             </Field>
             <Field label="Details (optional)" htmlFor="tc-desc">
-              <Textarea id="tc-desc" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={4000} />
+              <Textarea
+                id="tc-desc"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                maxLength={4000}
+              />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Board" htmlFor="tc-board">
@@ -206,7 +234,12 @@ export function TaskComposer({
               </Field>
               {board ? (
                 <Field label="List" htmlFor="tc-stack">
-                  <select id="tc-stack" className={selectClass} value={stackId} onChange={(e) => setStackId(e.target.value)}>
+                  <select
+                    id="tc-stack"
+                    className={selectClass}
+                    value={stackId}
+                    onChange={(e) => setStackId(e.target.value)}
+                  >
                     <option value="">First list</option>
                     {board.stacks.map((s) => (
                       <option key={s.stackId} value={s.stackId}>
@@ -217,7 +250,12 @@ export function TaskComposer({
                 </Field>
               ) : (
                 <Field label="Status" htmlFor="tc-status">
-                  <select id="tc-status" className={selectClass} value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)}>
+                  <select
+                    id="tc-status"
+                    className={selectClass}
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as TaskStatus)}
+                  >
                     {TASK_STATUSES.filter((s) => s !== 'cancelled').map((s) => (
                       <option key={s} value={s}>
                         {STATUS_META[s].label}
@@ -229,7 +267,12 @@ export function TaskComposer({
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Field label="Priority" htmlFor="tc-priority">
-                <select id="tc-priority" className={selectClass} value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
+                <select
+                  id="tc-priority"
+                  className={selectClass}
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value as TaskPriority)}
+                >
                   {TASK_PRIORITIES.map((p) => (
                     <option key={p} value={p}>
                       {PRIORITY_META[p].label}
@@ -238,7 +281,12 @@ export function TaskComposer({
                 </select>
               </Field>
               <Field label="Type" htmlFor="tc-kind">
-                <select id="tc-kind" className={selectClass} value={kind} onChange={(e) => setKind(e.target.value as Task['kind'])}>
+                <select
+                  id="tc-kind"
+                  className={selectClass}
+                  value={kind}
+                  onChange={(e) => setKind(e.target.value as Task['kind'])}
+                >
                   {TASK_KINDS.map((k) => (
                     <option key={k} value={k}>
                       {KIND_LABEL[k]}
@@ -247,14 +295,30 @@ export function TaskComposer({
                 </select>
               </Field>
               <Field label="Start" htmlFor="tc-start">
-                <Input id="tc-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+                <Input
+                  id="tc-start"
+                  type="date"
+                  value={start}
+                  onChange={(e) => setStart(e.target.value)}
+                />
               </Field>
               <Field label="Due" htmlFor="tc-due">
-                <Input id="tc-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+                <Input
+                  id="tc-due"
+                  type="date"
+                  value={due}
+                  onChange={(e) => setDue(e.target.value)}
+                />
               </Field>
             </div>
             <Field label="Assign to" htmlFor="tc-assignees">
-              <PeoplePicker label="Assign to" candidates={people} picked={assignees} onChange={setAssignees} directory={directory} />
+              <PeoplePicker
+                label="Assign to"
+                candidates={people}
+                picked={assignees}
+                onChange={setAssignees}
+                directory={directory}
+              />
             </Field>
             <button
               type="button"
@@ -262,16 +326,30 @@ export function TaskComposer({
               aria-expanded={more}
               className="justify-self-start text-label font-semibold text-accent hover:underline"
             >
-              {more ? 'Fewer options' : 'More options: watchers, labels, checklist, reminder, repeat, estimate'}
+              {more
+                ? 'Fewer options'
+                : 'More options: watchers, labels, checklist, reminder, repeat, estimate'}
             </button>
             {more ? (
               <>
                 <Field label="Keep informed (watchers)" htmlFor="tc-watchers">
-                  <PeoplePicker label="Watchers" candidates={people.filter((u) => !assignees.includes(u))} picked={watchers} onChange={setWatchers} directory={directory} />
+                  <PeoplePicker
+                    label="Watchers"
+                    candidates={people.filter((u) => !assignees.includes(u))}
+                    picked={watchers}
+                    onChange={setWatchers}
+                    directory={directory}
+                  />
                 </Field>
                 <div className="grid gap-3 sm:grid-cols-3">
                   <Field label="Reminder" htmlFor="tc-reminder">
-                    <select id="tc-reminder" className={selectClass} value={reminder} onChange={(e) => setReminder(e.target.value)} disabled={!due}>
+                    <select
+                      id="tc-reminder"
+                      className={selectClass}
+                      value={reminder}
+                      onChange={(e) => setReminder(e.target.value)}
+                      disabled={!due}
+                    >
                       {REMINDERS.map((r) => (
                         <option key={r.label} value={r.v ?? ''}>
                           {r.label}
@@ -280,7 +358,12 @@ export function TaskComposer({
                     </select>
                   </Field>
                   <Field label="Repeat" htmlFor="tc-repeat">
-                    <select id="tc-repeat" className={selectClass} value={freq} onChange={(e) => setFreq(e.target.value)}>
+                    <select
+                      id="tc-repeat"
+                      className={selectClass}
+                      value={freq}
+                      onChange={(e) => setFreq(e.target.value)}
+                    >
                       <option value="">Doesn’t repeat</option>
                       {TASK_RECURRENCE_FREQS.map((f) => (
                         <option key={f} value={f}>
@@ -290,14 +373,26 @@ export function TaskComposer({
                     </select>
                   </Field>
                   <Field label="Estimate (hours)" htmlFor="tc-estimate">
-                    <Input id="tc-estimate" type="number" min={0} step={0.25} value={estimate} onChange={(e) => setEstimate(e.target.value)} />
+                    <Input
+                      id="tc-estimate"
+                      type="number"
+                      min={0}
+                      step={0.25}
+                      value={estimate}
+                      onChange={(e) => setEstimate(e.target.value)}
+                    />
                   </Field>
                 </div>
                 <div>
                   <p className="mb-1.5 text-label font-medium text-text">Labels</p>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {labels.map((l) => (
-                      <LabelChip key={l} name={l} labels={boardLabels} onRemove={() => setLabels((x) => x.filter((y) => y !== l))} />
+                      <LabelChip
+                        key={l}
+                        name={l}
+                        labels={boardLabels}
+                        onRemove={() => setLabels((x) => x.filter((y) => y !== l))}
+                      />
                     ))}
                     {boardLabels
                       .filter((l) => !labels.includes(l.name))
@@ -332,10 +427,20 @@ export function TaskComposer({
                   </p>
                   <ul className="mb-2 grid gap-1">
                     {checklist.map((c) => (
-                      <li key={c.itemId} className="flex items-center gap-2 rounded-md bg-surface-raised px-2 py-1.5 text-label">
+                      <li
+                        key={c.itemId}
+                        className="flex items-center gap-2 rounded-md bg-surface-raised px-2 py-1.5 text-label"
+                      >
                         <span className="size-3.5 shrink-0 rounded border border-border" />
                         <span className="min-w-0 flex-1 truncate">{c.text}</span>
-                        <button type="button" aria-label={`Remove ${c.text}`} onClick={() => setChecklist((x) => x.filter((y) => y.itemId !== c.itemId))} className="text-text-subtle hover:text-danger">
+                        <button
+                          type="button"
+                          aria-label={`Remove ${c.text}`}
+                          onClick={() =>
+                            setChecklist((x) => x.filter((y) => y.itemId !== c.itemId))
+                          }
+                          className="text-text-subtle hover:text-danger"
+                        >
                           <X className="size-3.5" />
                         </button>
                       </li>
@@ -354,7 +459,13 @@ export function TaskComposer({
                       }}
                       placeholder="Add a step and press Enter"
                     />
-                    <Button type="button" variant="secondary" size="sm" onClick={addItem} disabled={!itemDraft.trim()}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={addItem}
+                      disabled={!itemDraft.trim()}
+                    >
                       <Plus /> Add
                     </Button>
                   </div>

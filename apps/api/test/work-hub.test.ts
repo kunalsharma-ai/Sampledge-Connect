@@ -76,7 +76,11 @@ describe('boards', () => {
     expect(ok.status).toBe(201);
     expect(ok.body.stackId).toBe(board.stacks[0]!.stackId);
     // Viewers still see the cards.
-    const seen = await as<Task[]>(marco, 'GET', `/v1/tasks?scope=board&boardId=${board.boardId}&status=any`);
+    const seen = await as<Task[]>(
+      marco,
+      'GET',
+      `/v1/tasks?scope=board&boardId=${board.boardId}&status=any`,
+    );
     expect(seen.body.map((t) => t.title)).toContain('Draft launch email');
   });
 
@@ -178,17 +182,27 @@ describe('task details', () => {
     expect((await as<Task>(ravi, 'GET', `/v1/tasks/${task.taskId}`)).body.commentCount).toBe(1);
     // Only the author edits; the author or the creator deletes.
     expect(
-      (await as(ravi, 'PATCH', `/v1/tasks/${task.taskId}/comments/${c.body.commentId}`, { text: 'x' }))
-        .status,
+      (
+        await as(ravi, 'PATCH', `/v1/tasks/${task.taskId}/comments/${c.body.commentId}`, {
+          text: 'x',
+        })
+      ).status,
     ).toBe(403);
-    const del = await as<WorkComment>(ravi, 'DELETE', `/v1/tasks/${task.taskId}/comments/${c.body.commentId}`);
+    const del = await as<WorkComment>(
+      ravi,
+      'DELETE',
+      `/v1/tasks/${task.taskId}/comments/${c.body.commentId}`,
+    );
     expect(del.body.deletedAt).not.toBeNull();
     expect(del.body.text).toBe('');
   });
 
   it('anyone who can see a task may watch it, but not change it', async () => {
     const outsiderTask = (
-      await as<Task>(ravi, 'POST', '/v1/tasks', { title: 'Board-only card', boardId: board.boardId })
+      await as<Task>(ravi, 'POST', '/v1/tasks', {
+        title: 'Board-only card',
+        boardId: board.boardId,
+      })
     ).body;
     // Marco is a viewer of the board.
     const watch = await as<Task>(marco, 'PATCH', `/v1/tasks/${outsiderTask.taskId}`, {
@@ -214,8 +228,18 @@ describe('task details', () => {
   });
 
   it('bulk changes and duplicates; archive hides from lists', async () => {
-    const a = (await as<Task>(ravi, 'POST', '/v1/tasks', { title: 'Bulk A', assigneeIds: [ravi.user.userId] })).body;
-    const b = (await as<Task>(ravi, 'POST', '/v1/tasks', { title: 'Bulk B', assigneeIds: [ravi.user.userId] })).body;
+    const a = (
+      await as<Task>(ravi, 'POST', '/v1/tasks', {
+        title: 'Bulk A',
+        assigneeIds: [ravi.user.userId],
+      })
+    ).body;
+    const b = (
+      await as<Task>(ravi, 'POST', '/v1/tasks', {
+        title: 'Bulk B',
+        assigneeIds: [ravi.user.userId],
+      })
+    ).body;
     const foreign = (await as<Task>(owner, 'POST', '/v1/tasks', { title: 'Not Ravi’s' })).body;
     const r = await as<BulkUpdateTasksResponse>(ravi, 'POST', '/v1/tasks/bulk', {
       taskIds: [a.taskId, b.taskId, foreign.taskId],
@@ -230,7 +254,9 @@ describe('task details', () => {
     await as(ravi, 'POST', '/v1/tasks/bulk', { taskIds: [a.taskId], patch: { archived: true } });
     const listed = (await as<Task[]>(ravi, 'GET', '/v1/tasks?scope=mine&status=any')).body;
     expect(listed.some((t) => t.taskId === a.taskId)).toBe(false);
-    const archived = (await as<Task[]>(ravi, 'GET', '/v1/tasks?scope=mine&status=any&archived=true')).body;
+    const archived = (
+      await as<Task[]>(ravi, 'GET', '/v1/tasks?scope=mine&status=any&archived=true')
+    ).body;
     expect(archived.map((t) => t.taskId)).toContain(a.taskId);
   });
 
@@ -244,7 +270,10 @@ describe('task details', () => {
     expect(t.status, JSON.stringify(t.body)).toBe(201);
     const put = await fetch(h.url + t.body.uploadUrl, {
       method: 'PUT',
-      headers: { authorization: `Bearer ${lena.accessToken}`, 'content-type': 'application/octet-stream' },
+      headers: {
+        authorization: `Bearer ${lena.accessToken}`,
+        'content-type': 'application/octet-stream',
+      },
       body: bytes,
     });
     expect(put.status).toBe(200);
@@ -352,9 +381,18 @@ describe('multi-stage approvals', () => {
       comment: 'OK for Marco',
     });
     expect(fin.body.status).toBe('approved');
-    const act = (await as<WorkActivity[]>(ravi, 'GET', `/v1/approvals/${a.approvalId}/activity`)).body;
+    const act = (await as<WorkActivity[]>(ravi, 'GET', `/v1/approvals/${a.approvalId}/activity`))
+      .body;
     expect(act.map((x) => x.action)).toEqual(
-      expect.arrayContaining(['created', 'changes_requested', 'resubmitted', 'stage_advanced', 'delegated', 'reminded', 'decided']),
+      expect.arrayContaining([
+        'created',
+        'changes_requested',
+        'resubmitted',
+        'stage_advanced',
+        'delegated',
+        'reminded',
+        'decided',
+      ]),
     );
     // Lists.
     const decided = (await as<Approval[]>(lena, 'GET', '/v1/approvals?scope=decided_by_me')).body;

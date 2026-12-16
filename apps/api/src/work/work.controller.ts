@@ -152,11 +152,7 @@ export class WorkController {
     return this.approvals.createUpload(ctx, id, body);
   }
   @Post('approvals/:id/attachments')
-  addApprovalAttachment(
-    @Ctx() ctx: TenantContext,
-    @Param('id') id: string,
-    @Body() body: unknown,
-  ) {
+  addApprovalAttachment(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.approvals.addAttachment(ctx, id, body);
   }
   @Delete('approvals/:id/attachments/:attachmentId')

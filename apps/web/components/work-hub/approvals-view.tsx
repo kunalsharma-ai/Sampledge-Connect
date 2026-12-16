@@ -28,7 +28,17 @@ import {
   type ApprovalTemplate,
   type TaskPriority,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, Field, Input, Textarea, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  DialogContent,
+  Field,
+  Input,
+  Textarea,
+  cn,
+  useToast,
+} from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { useWorkApi, useWorkThread } from '@/lib/work';
 import { avatarOf, nameOf, relativeShort } from '../workspace/helpers';
@@ -79,23 +89,49 @@ export function StageStepper({
         const rejected = decided.some((d) => d.decision === 'reject');
         const back = decided.some((d) => d.decision === 'request_changes');
         const done = a.status === 'approved' || i < a.currentStage;
-        const current = i === a.currentStage && (a.status === 'pending' || a.status === 'changes_requested');
-        const color = rejected ? '#EF4444' : back ? '#8B5CF6' : done ? '#10B981' : current ? '#F59E0B' : '#94A3B8';
+        const current =
+          i === a.currentStage && (a.status === 'pending' || a.status === 'changes_requested');
+        const color = rejected
+          ? '#EF4444'
+          : back
+            ? '#8B5CF6'
+            : done
+              ? '#10B981'
+              : current
+                ? '#F59E0B'
+                : '#94A3B8';
         const Icon = rejected ? XCircle : back ? Undo2 : done ? CheckCircle2 : CircleDot;
         if (compact)
           return (
-            <li key={s.stageId} className="flex min-w-0 items-center gap-1" title={`${s.name}: ${s.approverIds.map((u) => nameOf(u, directory)).join(', ')}`}>
+            <li
+              key={s.stageId}
+              className="flex min-w-0 items-center gap-1"
+              title={`${s.name}: ${s.approverIds.map((u) => nameOf(u, directory)).join(', ')}`}
+            >
               {i > 0 ? <ChevronRight className="size-3 shrink-0 text-text-subtle" /> : null}
               <Icon className="size-3.5 shrink-0" style={{ color }} />
-              <span className={cn('truncate text-[11px] font-medium', current ? 'text-text' : 'text-text-muted')}>{s.name}</span>
+              <span
+                className={cn(
+                  'truncate text-[11px] font-medium',
+                  current ? 'text-text' : 'text-text-muted',
+                )}
+              >
+                {s.name}
+              </span>
             </li>
           );
         return (
           <li
             key={s.stageId}
-            className={cn('relative flex gap-3 rounded-xl border p-3', current ? 'border-warning/50 bg-warning/5' : 'border-border bg-surface')}
+            className={cn(
+              'relative flex gap-3 rounded-xl border p-3',
+              current ? 'border-warning/50 bg-warning/5' : 'border-border bg-surface',
+            )}
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full" style={{ background: `${color}1f` }}>
+            <span
+              className="flex size-8 shrink-0 items-center justify-center rounded-full"
+              style={{ background: `${color}1f` }}
+            >
               <Icon className="size-4" style={{ color }} />
             </span>
             <div className="min-w-0 flex-1">
@@ -113,14 +149,32 @@ export function StageStepper({
                   const d = decided.find((x) => x.userId === u);
                   return (
                     <li key={u} className="flex min-w-0 items-center gap-2 text-meta">
-                      <Avatar name={nameOf(u, directory)} src={avatarOf(u, directory)} size="xs" userId={u} />
-                      <span className="truncate text-text">{u === me ? 'You' : nameOf(u, directory)}</span>
+                      <Avatar
+                        name={nameOf(u, directory)}
+                        src={avatarOf(u, directory)}
+                        size="xs"
+                        userId={u}
+                      />
+                      <span className="truncate text-text">
+                        {u === me ? 'You' : nameOf(u, directory)}
+                      </span>
                       {d ? (
                         <span
                           className="shrink-0 font-semibold"
-                          style={{ color: d.decision === 'approve' ? '#10B981' : d.decision === 'reject' ? '#EF4444' : '#8B5CF6' }}
+                          style={{
+                            color:
+                              d.decision === 'approve'
+                                ? '#10B981'
+                                : d.decision === 'reject'
+                                  ? '#EF4444'
+                                  : '#8B5CF6',
+                          }}
                         >
-                          {d.decision === 'approve' ? 'approved' : d.decision === 'reject' ? 'rejected' : 'asked for changes'}
+                          {d.decision === 'approve'
+                            ? 'approved'
+                            : d.decision === 'reject'
+                              ? 'rejected'
+                              : 'asked for changes'}
                         </span>
                       ) : current && a.waitingOn.includes(u) ? (
                         <span className="shrink-0 text-warning">waiting</span>
@@ -129,11 +183,16 @@ export function StageStepper({
                   );
                 })}
               </ul>
-              {decided.filter((d) => d.comment).map((d) => (
-                <p key={d.userId + d.at} className="mt-1.5 rounded-md bg-surface-raised px-2 py-1 text-meta text-text-muted">
-                  “{d.comment}” · {nameOf(d.userId, directory)}
-                </p>
-              ))}
+              {decided
+                .filter((d) => d.comment)
+                .map((d) => (
+                  <p
+                    key={d.userId + d.at}
+                    className="mt-1.5 rounded-md bg-surface-raised px-2 py-1 text-meta text-text-muted"
+                  >
+                    “{d.comment}” · {nameOf(d.userId, directory)}
+                  </p>
+                ))}
             </div>
           </li>
         );
@@ -168,11 +227,18 @@ export function ApprovalCard({
         myTurn ? 'border-warning/50' : 'border-border',
       )}
     >
-      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: APPROVAL_META[a.status].color }} />
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-0 w-1"
+        style={{ background: APPROVAL_META[a.status].color }}
+      />
       <div className="flex min-w-0 items-start gap-3">
         <span
           className="flex size-10 shrink-0 items-center justify-center rounded-xl"
-          style={{ background: `${APPROVAL_META[a.status].color}1f`, color: APPROVAL_META[a.status].color }}
+          style={{
+            background: `${APPROVAL_META[a.status].color}1f`,
+            color: APPROVAL_META[a.status].color,
+          }}
         >
           <Stamp className="size-5" />
         </span>
@@ -180,17 +246,23 @@ export function ApprovalCard({
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="min-w-0 truncate text-label font-semibold text-text">{a.title}</h3>
             {myTurn ? (
-              <span className="rounded-full bg-warning px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Your turn</span>
+              <span className="rounded-full bg-warning px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                Your turn
+              </span>
             ) : null}
           </div>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-meta text-text-muted">
             <ApprovalPill status={a.status} />
-            <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] ring-1 ring-border">{CATEGORY_LABEL[a.category]}</span>
+            <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] ring-1 ring-border">
+              {CATEGORY_LABEL[a.category]}
+            </span>
             {a.priority !== 'normal' ? <PriorityIcon priority={a.priority} withLabel /> : null}
             {a.status === 'pending' ? <DueChip iso={a.dueAt} compact /> : null}
           </div>
         </div>
-        {money ? <span className="shrink-0 font-display text-h3 tabular-nums text-text">{money}</span> : null}
+        {money ? (
+          <span className="shrink-0 font-display text-h3 tabular-nums text-text">{money}</span>
+        ) : null}
       </div>
       <div className="mt-3 flex min-w-0 items-center gap-3">
         <div className="min-w-0 flex-1 overflow-hidden">
@@ -212,13 +284,24 @@ export function ApprovalCard({
         </span>
       </div>
       <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 border-t border-border pt-3">
-        <Avatar name={nameOf(a.requesterId, directory)} src={avatarOf(a.requesterId, directory)} size="xs" userId={a.requesterId} />
+        <Avatar
+          name={nameOf(a.requesterId, directory)}
+          src={avatarOf(a.requesterId, directory)}
+          size="xs"
+          userId={a.requesterId}
+        />
         <span className="min-w-0 flex-1 truncate text-meta text-text-muted">
-          {a.requesterId === me ? 'You asked' : `${nameOf(a.requesterId, directory)} asked`} · {relativeShort(a.createdAt)}
+          {a.requesterId === me ? 'You asked' : `${nameOf(a.requesterId, directory)} asked`} ·{' '}
+          {relativeShort(a.createdAt)}
         </span>
         {myTurn ? (
           <span className="flex shrink-0 gap-1.5" onClick={(e) => e.stopPropagation()}>
-            <Button size="sm" variant="ghost" onClick={() => onDecide('request_changes')} title="Send back for changes">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => onDecide('request_changes')}
+              title="Send back for changes"
+            >
               <Undo2 />
               <span className="hidden xl:inline">Changes</span>
             </Button>
@@ -256,15 +339,25 @@ export function ApprovalsView({
   search: string;
   onNew: () => void;
 }) {
-  const [deciding, setDeciding] = React.useState<{ a: Approval; d: 'approve' | 'reject' | 'request_changes' } | null>(null);
+  const [deciding, setDeciding] = React.useState<{
+    a: Approval;
+    d: 'approve' | 'reject' | 'request_changes';
+  } | null>(null);
   const [status, setStatus] = React.useState<'open' | 'all'>('open');
   const raw = lists[tab];
   const q = search.trim().toLowerCase();
   const items = (raw ?? [])
     .filter((a) => (tab === 'waiting' ? a.waitingOn.includes(me) || status === 'all' : true))
     .filter((a) => status === 'all' || a.status === 'pending' || a.status === 'changes_requested')
-    .filter((a) => !q || `${a.title} ${a.description} ${CATEGORY_LABEL[a.category]}`.toLowerCase().includes(q))
-    .sort((x, y) => Number(y.waitingOn.includes(me)) - Number(x.waitingOn.includes(me)) || y.createdAt.localeCompare(x.createdAt));
+    .filter(
+      (a) =>
+        !q || `${a.title} ${a.description} ${CATEGORY_LABEL[a.category]}`.toLowerCase().includes(q),
+    )
+    .sort(
+      (x, y) =>
+        Number(y.waitingOn.includes(me)) - Number(x.waitingOn.includes(me)) ||
+        y.createdAt.localeCompare(x.createdAt),
+    );
   return (
     <div className="px-4 pb-8 pt-3 sm:px-6" data-testid="approvals-view">
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -275,7 +368,12 @@ export function ApprovalsView({
               type="button"
               onClick={() => setStatus(s)}
               aria-pressed={status === s}
-              className={cn('h-7 rounded-md px-3 text-meta font-medium', status === s ? 'bg-surface text-text shadow-sm ring-1 ring-border' : 'text-text-muted')}
+              className={cn(
+                'h-7 rounded-md px-3 text-meta font-medium',
+                status === s
+                  ? 'bg-surface text-text shadow-sm ring-1 ring-border'
+                  : 'text-text-muted',
+              )}
             >
               {s === 'open' ? 'Open' : 'All, including decided'}
             </button>
@@ -293,7 +391,9 @@ export function ApprovalsView({
           <span className="mb-4 flex size-16 items-center justify-center rounded-2xl bg-success/15 text-success">
             <CheckCircle2 className="size-8" />
           </span>
-          <p className="font-display text-h3 text-text">{tab === 'waiting' ? 'Nothing waiting on you' : 'Nothing here'}</p>
+          <p className="font-display text-h3 text-text">
+            {tab === 'waiting' ? 'Nothing waiting on you' : 'Nothing here'}
+          </p>
           <p className="mt-1 text-label text-text-muted">
             {tab === 'waiting'
               ? 'Requests that need your decision show up here, with the step you’re on.'
@@ -303,7 +403,14 @@ export function ApprovalsView({
       ) : (
         <div className="grid gap-3 xl:grid-cols-2">
           {items.map((a) => (
-            <ApprovalCard key={a.approvalId} a={a} me={me} directory={directory} onOpen={() => onOpen(a)} onDecide={(d) => setDeciding({ a, d })} />
+            <ApprovalCard
+              key={a.approvalId}
+              a={a}
+              me={me}
+              directory={directory}
+              onOpen={() => onOpen(a)}
+              onDecide={(d) => setDeciding({ a, d })}
+            />
           ))}
         </div>
       )}
@@ -338,13 +445,18 @@ export function ApprovalDrawer({
   const { toast } = useToast();
   const [a, setA] = React.useState<Approval | null>(initial);
   const [tab, setTab] = React.useState<'comments' | 'activity'>('comments');
-  const [deciding, setDeciding] = React.useState<'approve' | 'reject' | 'request_changes' | null>(null);
+  const [deciding, setDeciding] = React.useState<'approve' | 'reject' | 'request_changes' | null>(
+    null,
+  );
   const [delegating, setDelegating] = React.useState(false);
   const [resubmitting, setResubmitting] = React.useState(false);
   const thread = useWorkThread('approval', approvalId);
   const fileRef = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => {
-    void api.approval(approvalId).then(setA).catch(() => undefined);
+    void api
+      .approval(approvalId)
+      .then(setA)
+      .catch(() => undefined);
   }, [api, approvalId]);
   React.useEffect(() => {
     if (initial && a && (initial.updatedAt ?? '') > (a.updatedAt ?? '')) setA(initial);
@@ -363,7 +475,9 @@ export function ApprovalDrawer({
   if (!a)
     return (
       <Sheet open onClose={onClose} label="Approval">
-        <div className="flex flex-1 items-center justify-center text-label text-text-muted">Loading…</div>
+        <div className="flex flex-1 items-center justify-center text-label text-text-muted">
+          Loading…
+        </div>
       </Sheet>
     );
   const money = formatMoney(a.amount);
@@ -374,12 +488,16 @@ export function ApprovalDrawer({
     <Sheet open onClose={onClose} label={a.title}>
       <header
         className="shrink-0 border-b border-border px-5 pb-4 pt-4"
-        style={{ background: `linear-gradient(135deg, ${APPROVAL_META[a.status].color}1c, transparent 60%)` }}
+        style={{
+          background: `linear-gradient(135deg, ${APPROVAL_META[a.status].color}1c, transparent 60%)`,
+        }}
       >
         <div className="flex items-center gap-2">
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <ApprovalPill status={a.status} />
-            <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-text-muted ring-1 ring-border">{CATEGORY_LABEL[a.category]}</span>
+            <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-text-muted ring-1 ring-border">
+              {CATEGORY_LABEL[a.category]}
+            </span>
             <PriorityIcon priority={a.priority} withLabel />
           </span>
           <Button size="icon-sm" variant="ghost" aria-label="Close" onClick={onClose}>
@@ -388,9 +506,12 @@ export function ApprovalDrawer({
         </div>
         <h2 className="mt-2 break-words font-display text-h2 leading-tight text-text">{a.title}</h2>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-text-muted">
-          {money ? <span className="font-display text-h3 tabular-nums text-text">{money}</span> : null}
+          {money ? (
+            <span className="font-display text-h3 tabular-nums text-text">{money}</span>
+          ) : null}
           <span>
-            Asked by {mine ? 'you' : nameOf(a.requesterId, directory)} · {new Date(a.createdAt).toLocaleDateString()}
+            Asked by {mine ? 'you' : nameOf(a.requesterId, directory)} ·{' '}
+            {new Date(a.createdAt).toLocaleDateString()}
           </span>
           {a.dueAt ? <span>Decide by {new Date(a.dueAt).toLocaleDateString()}</span> : null}
           {a.round ? <span>Round {a.round + 1}</span> : null}
@@ -429,7 +550,11 @@ export function ApprovalDrawer({
             </Button>
           ) : null}
           {mine && open ? (
-            <Button size="sm" variant="ghost" onClick={() => void run(() => api.cancelApproval(a.approvalId), 'Request cancelled')}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void run(() => api.cancelApproval(a.approvalId), 'Request cancelled')}
+            >
               Cancel request
             </Button>
           ) : null}
@@ -450,7 +575,8 @@ export function ApprovalDrawer({
               {a.delegations.map((d) => (
                 <li key={d.at} className="text-meta text-text-muted">
                   <Forward className="mr-1 inline size-3.5" />
-                  {nameOf(d.fromUserId, directory)} handed step {d.stage + 1} to {nameOf(d.toUserId, directory)}
+                  {nameOf(d.fromUserId, directory)} handed step {d.stage + 1} to{' '}
+                  {nameOf(d.toUserId, directory)}
                   {d.note ? `: “${d.note}”` : ''}
                 </li>
               ))}
@@ -462,8 +588,16 @@ export function ApprovalDrawer({
           {a.watcherIds.length ? (
             <div className="flex flex-wrap gap-1.5">
               {a.watcherIds.map((u) => (
-                <span key={u} className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised py-0.5 pl-0.5 pr-2 text-meta ring-1 ring-border">
-                  <Avatar name={nameOf(u, directory)} src={avatarOf(u, directory)} size="xs" userId={u} />
+                <span
+                  key={u}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised py-0.5 pl-0.5 pr-2 text-meta ring-1 ring-border"
+                >
+                  <Avatar
+                    name={nameOf(u, directory)}
+                    src={avatarOf(u, directory)}
+                    size="xs"
+                    userId={u}
+                  />
                   {nameOf(u, directory)}
                 </span>
               ))}
@@ -488,17 +622,29 @@ export function ApprovalDrawer({
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 e.target.value = '';
-                if (f) await run(() => api.attachFile<Approval>('approval', a.approvalId, f), 'File added');
+                if (f)
+                  await run(
+                    () => api.attachFile<Approval>('approval', a.approvalId, f),
+                    'File added',
+                  );
               }}
             />
           </div>
           {a.attachments.length ? (
             <ul className="space-y-1.5">
               {a.attachments.map((f) => (
-                <li key={f.attachmentId} className="flex min-w-0 items-center gap-2 rounded-lg border border-border p-2">
+                <li
+                  key={f.attachmentId}
+                  className="flex min-w-0 items-center gap-2 rounded-lg border border-border p-2"
+                >
                   <FileText className="size-4 shrink-0 text-accent" />
                   {f.url ? (
-                    <a href={f.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-label hover:text-accent">
+                    <a
+                      href={f.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="min-w-0 flex-1 truncate text-label hover:text-accent"
+                    >
                       {f.fileName}
                     </a>
                   ) : (
@@ -508,7 +654,12 @@ export function ApprovalDrawer({
                     <button
                       type="button"
                       aria-label={`Remove ${f.fileName}`}
-                      onClick={() => void run(() => api.removeFile<Approval>('approval', a.approvalId, f.attachmentId), 'File removed')}
+                      onClick={() =>
+                        void run(
+                          () => api.removeFile<Approval>('approval', a.approvalId, f.attachmentId),
+                          'File removed',
+                        )
+                      }
                       className="rounded p-1 text-text-subtle hover:text-danger"
                     >
                       <Trash2 className="size-4" />
@@ -528,14 +679,24 @@ export function ApprovalDrawer({
                 key={k}
                 type="button"
                 onClick={() => setTab(k)}
-                className={cn('rounded-full px-3 py-1 text-label font-medium', tab === k ? 'bg-accent-soft text-accent' : 'text-text-muted hover:text-text')}
+                className={cn(
+                  'rounded-full px-3 py-1 text-label font-medium',
+                  tab === k ? 'bg-accent-soft text-accent' : 'text-text-muted hover:text-text',
+                )}
               >
                 {k === 'comments' ? 'Comments' : 'Activity'}
               </button>
             ))}
           </div>
           {tab === 'comments' ? (
-            <Comments kind="approval" id={a.approvalId} me={me} directory={directory} candidates={candidates} thread={thread} />
+            <Comments
+              kind="approval"
+              id={a.approvalId}
+              me={me}
+              directory={directory}
+              candidates={candidates}
+              thread={thread}
+            />
           ) : (
             <ActivityList items={thread.activity} me={me} directory={directory} />
           )}
@@ -555,7 +716,9 @@ export function ApprovalDrawer({
         onOpenChange={setDelegating}
         candidates={candidates.filter((u) => u !== a.requesterId && !a.waitingOn.includes(u))}
         directory={directory}
-        onPick={(toUserId, note) => run(() => api.delegate(a.approvalId, { toUserId, note }), 'Handed on')}
+        onPick={(toUserId, note) =>
+          run(() => api.delegate(a.approvalId, { toUserId, note }), 'Handed on')
+        }
       />
       <ResubmitDialog
         open={resubmitting}
@@ -584,11 +747,26 @@ function DelegateDialog({
   const [note, setNote] = React.useState('');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Hand on your decision" description="They decide in your place at this step. You stay informed." className="w-[min(480px,calc(100vw-2rem))]">
-        <PeoplePicker candidates={candidates} picked={picked} onChange={(ids) => setPicked(ids.slice(-1))} directory={directory} label="Decide instead of me" />
+      <DialogContent
+        title="Hand on your decision"
+        description="They decide in your place at this step. You stay informed."
+        className="w-[min(480px,calc(100vw-2rem))]"
+      >
+        <PeoplePicker
+          candidates={candidates}
+          picked={picked}
+          onChange={(ids) => setPicked(ids.slice(-1))}
+          directory={directory}
+          label="Decide instead of me"
+        />
         <div className="mt-3">
           <Field label="Note (optional)" htmlFor="delegate-note">
-            <Input id="delegate-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+            <Input
+              id="delegate-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={500}
+            />
           </Field>
         </div>
         <div className="mt-5 flex justify-end gap-2">
@@ -619,7 +797,12 @@ function ResubmitDialog({
   open: boolean;
   onOpenChange: (o: boolean) => void;
   a: Approval;
-  onSubmit: (b: { title: string; description: string; amount: Approval['amount']; note: string }) => Promise<void>;
+  onSubmit: (b: {
+    title: string;
+    description: string;
+    amount: Approval['amount'];
+    note: string;
+  }) => Promise<void>;
 }) {
   const [title, setTitle] = React.useState(a.title);
   const [desc, setDesc] = React.useState(a.description);
@@ -628,24 +811,51 @@ function ResubmitDialog({
   const asked = [...a.decisions].reverse().find((d) => d.decision === 'request_changes');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Edit and resubmit" description="It goes back to the step that asked for changes." className="w-[min(560px,calc(100vw-2rem))]">
+      <DialogContent
+        title="Edit and resubmit"
+        description="It goes back to the step that asked for changes."
+        className="w-[min(560px,calc(100vw-2rem))]"
+      >
         {asked?.comment ? (
-          <blockquote className="mb-3 rounded-md border-l-2 border-accent2 bg-surface-raised px-3 py-2 text-meta text-text-muted">“{asked.comment}”</blockquote>
+          <blockquote className="mb-3 rounded-md border-l-2 border-accent2 bg-surface-raised px-3 py-2 text-meta text-text-muted">
+            “{asked.comment}”
+          </blockquote>
         ) : null}
         <div className="grid gap-3">
           <Field label="Title" htmlFor="rs-title">
-            <Input id="rs-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+            <Input
+              id="rs-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={200}
+            />
           </Field>
           <Field label="Details" htmlFor="rs-desc">
-            <Textarea id="rs-desc" rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={4000} />
+            <Textarea
+              id="rs-desc"
+              rows={3}
+              value={desc}
+              onChange={(e) => setDesc(e.target.value)}
+              maxLength={4000}
+            />
           </Field>
           {a.amount ? (
             <Field label={`Amount (${a.amount.currency})`} htmlFor="rs-amount">
-              <Input id="rs-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <Input
+                id="rs-amount"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
             </Field>
           ) : null}
           <Field label="What changed (shown to approvers)" htmlFor="rs-note">
-            <Input id="rs-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />
+            <Input
+              id="rs-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={2000}
+            />
           </Field>
         </div>
         <div className="mt-5 flex justify-end gap-2">
@@ -658,7 +868,10 @@ function ResubmitDialog({
               await onSubmit({
                 title: title.trim(),
                 description: desc.trim(),
-                amount: a.amount && amount ? { amountMinor: Math.round(Number(amount) * 100), currency: a.amount.currency } : a.amount,
+                amount:
+                  a.amount && amount
+                    ? { amountMinor: Math.round(Number(amount) * 100), currency: a.amount.currency }
+                    : a.amount,
                 note: note.trim(),
               });
               onOpenChange(false);
@@ -726,13 +939,23 @@ export function NewApprovalDialog({
     setSaveTpl(false);
     setError(null);
     reqId.current = crypto.randomUUID();
-    void api.templates().then(setTemplates).catch(() => undefined);
+    void api
+      .templates()
+      .then(setTemplates)
+      .catch(() => undefined);
   }, [open, api]);
 
   const useTemplate = (t: ApprovalTemplate) => {
     setCategory(t.category);
     if (!desc) setDesc(t.description);
-    setStages(t.stages.map((s, i) => ({ key: `t${i}`, name: s.name, approverIds: s.approverIds, policy: s.policy })));
+    setStages(
+      t.stages.map((s, i) => ({
+        key: `t${i}`,
+        name: s.name,
+        approverIds: s.approverIds,
+        policy: s.policy,
+      })),
+    );
     setEditing(null);
   };
 
@@ -740,7 +963,11 @@ export function NewApprovalDialog({
     setPending(true);
     setError(null);
     try {
-      const st = stages.map((s) => ({ name: s.name.trim() || 'Approval', approverIds: s.approverIds, policy: s.policy }));
+      const st = stages.map((s) => ({
+        name: s.name.trim() || 'Approval',
+        approverIds: s.approverIds,
+        policy: s.policy,
+      }));
       if (st.some((s) => !s.approverIds.length)) throw new Error('Choose who approves each step');
       const a = await api.createApproval({
         title: title.trim(),
@@ -755,9 +982,18 @@ export function NewApprovalDialog({
       });
       if (saveTpl)
         await api
-          .createTemplate({ name: title.trim().slice(0, 60), category, description: desc.trim(), stages: st })
+          .createTemplate({
+            name: title.trim().slice(0, 60),
+            category,
+            description: desc.trim(),
+            stages: st,
+          })
           .catch(() => undefined);
-      toast({ title: 'Approval requested', description: `${st[0]!.name} has been asked first.`, tone: 'success' });
+      toast({
+        title: 'Approval requested',
+        description: `${st[0]!.name} has been asked first.`,
+        tone: 'success',
+      });
       onCreated(a);
       onOpenChange(false);
     } catch (e) {
@@ -800,11 +1036,24 @@ export function NewApprovalDialog({
               </div>
             ) : null}
             <Field label="What needs approving?" htmlFor="ap-title">
-              <Input id="ap-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required autoFocus placeholder="e.g. New laptop for the design team" />
+              <Input
+                id="ap-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={200}
+                required
+                autoFocus
+                placeholder="e.g. New laptop for the design team"
+              />
             </Field>
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="Category" htmlFor="ap-cat">
-                <select id="ap-cat" value={category} onChange={(e) => setCategory(e.target.value as Approval['category'])} className="h-10 rounded-md border border-border bg-surface px-3 text-label">
+                <select
+                  id="ap-cat"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as Approval['category'])}
+                  className="h-10 rounded-md border border-border bg-surface px-3 text-label"
+                >
                   {APPROVAL_CATEGORIES.map((c) => (
                     <option key={c} value={c}>
                       {CATEGORY_LABEL[c]}
@@ -813,7 +1062,12 @@ export function NewApprovalDialog({
                 </select>
               </Field>
               <Field label="Priority" htmlFor="ap-pri">
-                <select id="ap-pri" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)} className="h-10 rounded-md border border-border bg-surface px-3 text-label">
+                <select
+                  id="ap-pri"
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value as TaskPriority)}
+                  className="h-10 rounded-md border border-border bg-surface px-3 text-label"
+                >
                   {TASK_PRIORITIES.map((p) => (
                     <option key={p} value={p}>
                       {PRIORITY_META[p].label}
@@ -822,15 +1076,31 @@ export function NewApprovalDialog({
                 </select>
               </Field>
               <Field label="Decide by" htmlFor="ap-due">
-                <Input id="ap-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+                <Input
+                  id="ap-due"
+                  type="date"
+                  value={due}
+                  onChange={(e) => setDue(e.target.value)}
+                />
               </Field>
             </div>
             <div className="grid gap-3 sm:grid-cols-[1fr_110px]">
               <Field label="Amount (optional)" htmlFor="ap-amount">
-                <Input id="ap-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} placeholder="0.00" />
+                <Input
+                  id="ap-amount"
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+                  placeholder="0.00"
+                />
               </Field>
               <Field label="Currency" htmlFor="ap-cur">
-                <select id="ap-cur" value={currency} onChange={(e) => setCurrency(e.target.value)} className="h-10 rounded-md border border-border bg-surface px-3 text-label">
+                <select
+                  id="ap-cur"
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  className="h-10 rounded-md border border-border bg-surface px-3 text-label"
+                >
                   {['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'AUD', 'CAD', 'JPY'].map((c) => (
                     <option key={c}>{c}</option>
                   ))}
@@ -838,26 +1108,52 @@ export function NewApprovalDialog({
               </Field>
             </div>
             <Field label="Details" htmlFor="ap-desc">
-              <Textarea id="ap-desc" rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={4000} placeholder="Why it’s needed, options considered, links…" />
+              <Textarea
+                id="ap-desc"
+                rows={3}
+                value={desc}
+                onChange={(e) => setDesc(e.target.value)}
+                maxLength={4000}
+                placeholder="Why it’s needed, options considered, links…"
+              />
             </Field>
 
             <div>
               <p className="mb-2 text-label text-text">Approval route</p>
               <ol className="space-y-2">
                 {stages.map((s, i) => (
-                  <li key={s.key} className="rounded-xl border border-border bg-surface-raised/50 p-3">
+                  <li
+                    key={s.key}
+                    className="rounded-xl border border-border bg-surface-raised/50 p-3"
+                  >
                     <div className="flex items-center gap-2">
-                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-bold text-accent-fg">{i + 1}</span>
+                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-bold text-accent-fg">
+                        {i + 1}
+                      </span>
                       <input
                         value={s.name}
-                        onChange={(e) => setStages(stages.map((x) => (x.key === s.key ? { ...x, name: e.target.value } : x)))}
+                        onChange={(e) =>
+                          setStages(
+                            stages.map((x) =>
+                              x.key === s.key ? { ...x, name: e.target.value } : x,
+                            ),
+                          )
+                        }
                         aria-label={`Name of step ${i + 1}`}
                         maxLength={60}
                         className="h-8 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 text-label font-semibold hover:border-border focus:border-accent focus:outline-none"
                       />
                       <select
                         value={s.policy}
-                        onChange={(e) => setStages(stages.map((x) => (x.key === s.key ? { ...x, policy: e.target.value as 'any' | 'all' } : x)))}
+                        onChange={(e) =>
+                          setStages(
+                            stages.map((x) =>
+                              x.key === s.key
+                                ? { ...x, policy: e.target.value as 'any' | 'all' }
+                                : x,
+                            ),
+                          )
+                        }
                         aria-label={`Who must approve step ${i + 1}`}
                         className="h-8 shrink-0 rounded-md border border-border bg-surface px-2 text-meta"
                       >
@@ -888,7 +1184,9 @@ export function NewApprovalDialog({
                           </span>
                         </>
                       ) : (
-                        <span className="text-meta font-medium text-accent">+ Choose approvers</span>
+                        <span className="text-meta font-medium text-accent">
+                          + Choose approvers
+                        </span>
                       )}
                     </button>
                     {editing === s.key ? (
@@ -896,7 +1194,13 @@ export function NewApprovalDialog({
                         <PeoplePicker
                           candidates={everyone}
                           picked={s.approverIds}
-                          onChange={(ids) => setStages(stages.map((x) => (x.key === s.key ? { ...x, approverIds: ids.slice(0, 10) } : x)))}
+                          onChange={(ids) =>
+                            setStages(
+                              stages.map((x) =>
+                                x.key === s.key ? { ...x, approverIds: ids.slice(0, 10) } : x,
+                              ),
+                            )
+                          }
                           directory={directory}
                           label={`Approvers for step ${i + 1}`}
                         />
@@ -914,7 +1218,15 @@ export function NewApprovalDialog({
                   onClick={() => {
                     const key = crypto.randomUUID();
                     const names = ['Manager', 'Finance', 'Director', 'Legal', 'CEO', 'Final'];
-                    setStages([...stages, { key, name: names[stages.length] ?? 'Next step', approverIds: [], policy: 'any' }]);
+                    setStages([
+                      ...stages,
+                      {
+                        key,
+                        name: names[stages.length] ?? 'Next step',
+                        approverIds: [],
+                        policy: 'any',
+                      },
+                    ]);
                     setEditing(key);
                   }}
                 >
@@ -924,10 +1236,21 @@ export function NewApprovalDialog({
             </div>
             <div>
               <p className="mb-2 text-label text-text">Keep informed (optional)</p>
-              <PeoplePicker candidates={everyone} picked={watchers} onChange={setWatchers} directory={directory} label="Keep informed" />
+              <PeoplePicker
+                candidates={everyone}
+                picked={watchers}
+                onChange={setWatchers}
+                directory={directory}
+                label="Keep informed"
+              />
             </div>
             <label className="flex items-center gap-2 text-meta text-text-muted">
-              <input type="checkbox" checked={saveTpl} onChange={(e) => setSaveTpl(e.target.checked)} className="size-4 accent-[var(--sc-color-accent)]" />
+              <input
+                type="checkbox"
+                checked={saveTpl}
+                onChange={(e) => setSaveTpl(e.target.checked)}
+                className="size-4 accent-[var(--sc-color-accent)]"
+              />
               <Save className="size-3.5" /> Save this route as a template for next time
             </label>
           </div>

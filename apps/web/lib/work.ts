@@ -106,17 +106,23 @@ export function useWorkApi() {
       deleteComment: (kind: 'task' | 'approval', id: string, commentId: string) =>
         req<WorkComment>('DELETE', `/v1/${kind}s/${id}/comments/${commentId}`),
       /** Uploads a file into a task or approval and returns the updated item. */
-      attachFile: async <T,>(kind: 'task' | 'approval', id: string, file: File): Promise<T> => {
+      attachFile: async <T>(kind: 'task' | 'approval', id: string, file: File): Promise<T> => {
         const t = await req<UploadTicket>('POST', `/v1/${kind}s/${id}/attachments/upload`, {
           fileName: file.name,
           mimeType: file.type || 'application/octet-stream',
           sizeBytes: file.size,
         });
-        await putBytes(t.uploadUrl, file, (await getAccessToken()) ?? "", () => undefined, new AbortController().signal);
+        await putBytes(
+          t.uploadUrl,
+          file,
+          (await getAccessToken()) ?? '',
+          () => undefined,
+          new AbortController().signal,
+        );
         await req('POST', `/v1/uploads/${t.uploadId}/complete`);
         return req<T>('POST', `/v1/${kind}s/${id}/attachments`, { attachmentId: t.uploadId });
       },
-      removeFile: <T,>(kind: 'task' | 'approval', id: string, attachmentId: string) =>
+      removeFile: <T>(kind: 'task' | 'approval', id: string, attachmentId: string) =>
         req<T>('DELETE', `/v1/${kind}s/${id}/attachments/${attachmentId}`),
       updateApproval: (id: string, b: UpdateApprovalRequest) =>
         req<Approval>('PATCH', `/v1/approvals/${id}`, b),
@@ -130,9 +136,11 @@ export function useWorkApi() {
       createTemplate: (b: CreateApprovalTemplateRequest) =>
         req<ApprovalTemplate>('POST', '/v1/approval-templates', b),
       deleteTemplate: (id: string) => req('DELETE', `/v1/approval-templates/${id}`),
-      boards: (archived = false) => req<Board[]>('GET', `/v1/boards${archived ? '?archived=true' : ''}`),
+      boards: (archived = false) =>
+        req<Board[]>('GET', `/v1/boards${archived ? '?archived=true' : ''}`),
       createBoard: (b: CreateBoardRequest) => req<Board>('POST', '/v1/boards', b),
-      updateBoard: (id: string, b: UpdateBoardRequest) => req<Board>('PATCH', `/v1/boards/${id}`, b),
+      updateBoard: (id: string, b: UpdateBoardRequest) =>
+        req<Board>('PATCH', `/v1/boards/${id}`, b),
       deleteBoard: (id: string) => req('DELETE', `/v1/boards/${id}`),
       setBoardMember: (id: string, userId: string, role: BoardRole) =>
         req<Board>('PUT', `/v1/boards/${id}/members/${userId}`, { role }),
@@ -259,12 +267,15 @@ export function useTasks(scope: TaskScope, me: string, conversationId?: string, 
                   : t.conversationId === conversationId);
       const had = prev.some((x) => x.taskId === t.taskId);
       if (!had) return belongs ? [t, ...prev] : prev;
-      return belongs ? prev.map((x) => (x.taskId === t.taskId ? t : x)) : prev.filter((x) => x.taskId !== t.taskId);
+      return belongs
+        ? prev.map((x) => (x.taskId === t.taskId ? t : x))
+        : prev.filter((x) => x.taskId !== t.taskId);
     },
   );
 }
 
-export type ApprovalScope = 'to_decide' | 'requested' | 'watching' | 'decided_by_me' | 'conversation';
+export type ApprovalScope =
+  'to_decide' | 'requested' | 'watching' | 'decided_by_me' | 'conversation';
 
 export function useApprovals(scope: ApprovalScope, me: string, conversationId?: string) {
   const api = useWorkApi();
@@ -338,10 +349,19 @@ export function useWorkThread(kind: 'task' | 'approval', id: string | null) {
             const rest = (cur ?? []).filter((c) => c.commentId !== e.comment.commentId);
             return [...rest, e.comment].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
           });
-          void api.activity(kind, id).then(setActivity).catch(() => undefined);
+          void api
+            .activity(kind, id)
+            .then(setActivity)
+            .catch(() => undefined);
         }
-        if ((e.type === 'task' && e.task.taskId === id) || (e.type === 'approval' && e.approval.approvalId === id))
-          void api.activity(kind, id).then(setActivity).catch(() => undefined);
+        if (
+          (e.type === 'task' && e.task.taskId === id) ||
+          (e.type === 'approval' && e.approval.approvalId === id)
+        )
+          void api
+            .activity(kind, id)
+            .then(setActivity)
+            .catch(() => undefined);
       }),
     [engine, api, kind, id],
   );

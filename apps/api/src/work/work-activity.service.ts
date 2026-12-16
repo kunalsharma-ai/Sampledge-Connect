@@ -167,10 +167,9 @@ export class WorkActivityService {
       'work:comment',
       dto,
     );
-    const author = await this.db.for(ctx.tenantId).users.findOne(
-      { _id: ctx.userId },
-      { projection: { displayName: 1 } },
-    );
+    const author = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
     const who = author?.displayName ?? 'Someone';
     const ref = target.kind === 'task' ? { taskId: target.id } : { approvalId: target.id };
     if (mentionIds.length)
