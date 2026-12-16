@@ -57,6 +57,16 @@ export class StreaksController {
     return this.streaks.friendsOf(ctx);
   }
 
+  /** Rewards locker: frames, flair and celebration effects (cosmetic only). */
+  @Get('locker')
+  locker(@Ctx() ctx: TenantContext) {
+    return this.streaks.locker(ctx);
+  }
+  @Put('locker')
+  equip(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.streaks.equip(ctx, body);
+  }
+
   /** A community's weekly challenge and community streak (members only). */
   @Get('communities/:communityId')
   community(@Ctx() ctx: TenantContext, @Param('communityId') communityId: string) {

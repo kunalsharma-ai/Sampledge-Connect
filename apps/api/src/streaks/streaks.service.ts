@@ -19,6 +19,9 @@ import {
   STREAK_KINDS,
   STREAK_MILESTONES,
   ShareStreakSchema,
+  EquipLockerSchema,
+  lockerFor,
+  type LockerView,
   communityChallenge,
   type CommunityChallenge,
   shareText,
@@ -872,6 +875,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       bestWinRun: p.bestWinRun,
       prefs,
       flame: Math.max(0, ...streaks.map((s) => s.current), ...friends.map((f) => f.current)),
+      equipped: this.lockerOf(p).equipped,
     };
   }
 
@@ -1033,6 +1037,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       badges: [],
       totalCompleted: 0,
       withYou: 0,
+      frame: null,
+      flair: null,
     };
     const p = await this.db.for(them.tenantId).reward_profiles.findOne({ userId: them.userId });
     const fs = await this.db
@@ -1081,6 +1087,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         : [],
       totalCompleted: docs.reduce((n, d) => n + d.completedRuns, 0),
       withYou,
+      frame: this.lockerOf(p).equipped.frame,
+      flair: this.lockerOf(p).equipped.flair,
     };
   }
 
@@ -1109,6 +1117,39 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
 
   // ─── changes ─────────────────────────────────────────────────────────────────
+
+  private lockerOf(p: RewardProfileDoc): LockerView {
+    return lockerFor(
+      p.level,
+      p.badges.map((b) => b.id),
+      p.equipped,
+    );
+  }
+
+  /** Rewards locker: every frame, flair and effect, which are unlocked, and what's on. */
+  async locker(ctx: TenantContext): Promise<LockerView> {
+    const o = await this.ownerOf(ctx.tenantId, ctx.userId);
+    return this.lockerOf(await this.profile(o));
+  }
+
+  /** Put on (or take off, with null) a frame, flair or effect. Only unlocked ones. */
+  async equip(ctx: TenantContext, body: unknown): Promise<LockerView> {
+    const req = parse(EquipLockerSchema, body);
+    const o = await this.ownerOf(ctx.tenantId, ctx.userId);
+    const cur = this.lockerOf(await this.profile(o));
+    for (const [kind, id] of Object.entries(req) as [string, string | null | undefined][]) {
+      if (id === null || id === undefined) continue;
+      const it = cur.items.find((i) => i.id === id && i.kind === kind);
+      if (!it) throw new AppError('VALIDATION_FAILED', 'Unknown item', { reason: 'unknown_item' });
+      if (!it.unlocked)
+        throw new AppError('CONFLICT', `Locked: ${it.how}`, { reason: 'locked', how: it.how });
+    }
+    const p = await this.updateProfile(o, (p) => ({
+      set: { equipped: { ...(p.equipped ?? {}), ...req } },
+    }));
+    await this.ping(o);
+    return this.lockerOf(p ?? (await this.profile(o)));
+  }
 
   async setPrefs(ctx: TenantContext, body: unknown): Promise<StreakPrefs> {
     const patch = parse(UpdateStreakPrefsSchema, body);

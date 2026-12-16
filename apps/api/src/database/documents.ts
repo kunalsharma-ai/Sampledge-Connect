@@ -1774,6 +1774,8 @@ export interface RewardProfileDoc extends TenantOwned {
   celebrations: import('@sampledge/contracts').StreakCelebration[];
   /** When the next streak reminder may go out (null = none planned). */
   nextReminderAt: Date | null;
+  /** Rewards locker choices (ids from LOCKER_ITEMS; absent on older rows). */
+  equipped?: Partial<import('@sampledge/contracts').LockerEquipped>;
   v: number;
   updatedAt: Date;
 }

@@ -75,6 +75,8 @@ import { NetworkBits, type NetworkInfo } from './profile-network';
 import { IdentityToggle, lookStyle } from './identity-toggle';
 import { CareerSpace, type CareerTab } from './career-space';
 import { useProfileMode } from '@/lib/identity';
+import { usePublicStreaks } from '@/lib/streaks';
+import { FlairChip, frameGradient } from '../streaks/locker';
 
 export { bannerGradient } from './profile-cover';
 
@@ -230,6 +232,8 @@ function ProfileBody({
   const bannerFraming = modeBanner?.framing ?? p.bannerFraming;
   const modeLink = showModes ? p.identity?.links?.[mode] : null;
   const photo = avatarUrl((showModes ? p.identity?.photos[mode] : null) ?? p.avatarUrl);
+  // Rewards locker (docs/streaks.md): their frame around the photo and flair beside the name.
+  const streaks = usePublicStreaks(p.userId);
   const days = p.birthday ? daysUntilBirthday(p.birthday) : null;
   const first = p.displayName.split(' ')[0] ?? p.displayName;
   const copy = (v: string, what: string) =>
@@ -377,6 +381,7 @@ function ProfileBody({
                 statuses.length && onOpenStatus ? `View ${first}’s status` : 'View profile photo'
               }
               birthday={days === 0}
+              frame={frameGradient(streaks?.frame)}
             />
             <div className="flex flex-wrap items-center gap-2 pb-1">
               {days === 0 && !p.isSelf ? (
@@ -452,6 +457,7 @@ function ProfileBody({
               {p.isConnection && !p.isSelf ? (
                 <BadgeCheck className="size-6 text-accent" aria-label="Connected" />
               ) : null}
+              <FlairChip id={streaks?.flair} />
               {p.mood ? (
                 <span
                   className="rounded-full border border-border bg-surface-raised px-3 py-1 text-label font-normal text-text-muted"
@@ -683,7 +689,7 @@ function ProfileBody({
                 </div>
                 <div className="flex min-w-0 flex-col gap-4">
                   <ContactCard p={p} />
-                  <ProfileStreaks userId={p.userId} isSelf={!!p.isSelf} />
+                  <ProfileStreaks userId={p.userId} isSelf={!!p.isSelf} data={streaks} />
                   <ProfileSectionsSide p={p} />
                   {p.timeZone ? (
                     <SectionCard title="Local time" icon={<Clock />} tone="personal">
@@ -793,7 +799,10 @@ function TiltPhoto({
   onClick,
   clickLabel,
   birthday,
+  frame,
 }: {
+  /** Rewards locker frame (shown when there's no status ring). */
+  frame?: string | null;
   name: string;
   src: string | null;
   ring: 'unseen' | 'seen' | 'none';
@@ -846,7 +855,8 @@ function TiltPhoto({
                 ? 'conic-gradient(#9ca3af, #d1d5db, #9ca3af)'
                 : ring === 'unseen'
                   ? 'conic-gradient(from 0deg, #f9ce34, #ee2a7b, #6228d7, #22c55e, #f9ce34)'
-                  : 'conic-gradient(from 0deg, var(--sc-color-accent), var(--sc-color-accent-2, #f5b700), #ec4899, var(--sc-color-accent))',
+                  : (frame ??
+                    'conic-gradient(from 0deg, var(--sc-color-accent), var(--sc-color-accent-2, #f5b700), #ec4899, var(--sc-color-accent))'),
             boxShadow:
               ring === 'unseen' ? '0 0 28px rgba(238,42,123,.45)' : '0 12px 40px rgba(0,0,0,.25)',
           }}

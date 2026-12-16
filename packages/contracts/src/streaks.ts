@@ -680,6 +680,8 @@ export interface StreaksOverview {
   prefs: StreakPrefs;
   /** Sum of the best current streak days across kinds (the big flame number). */
   flame: number;
+  /** Rewards locker choices (frame, flair, celebration effect). */
+  equipped: LockerEquipped;
 }
 
 export interface PublicStreaks {
@@ -699,6 +701,9 @@ export interface PublicStreaks {
   }[];
   badges: EarnedBadge[];
   totalCompleted: number;
+  /** Their profile frame and flair (rewards locker), when their streaks are visible to you. */
+  frame: string | null;
+  flair: string | null;
   /** Your friend streak with them, if any. */
   withYou: number;
 }
@@ -756,6 +761,165 @@ export function periodKey(period: StreakBoardPeriod, at = new Date()): string {
   const x = new Date(`${d}T00:00:00Z`);
   x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7));
   return `w${x.toISOString().slice(0, 10)}`;
+}
+
+// ─── rewards locker ───────────────────────────────────────────────────────────
+
+/**
+ * Cosmetic rewards (docs/streaks.md → Rewards locker): profile frames around your photo,
+ * a flair chip beside your name and the confetti of your celebrations. Earned with levels and
+ * badges, checked on the server, never bought, never lost (a lost streak keeps its badge).
+ */
+export const LOCKER_KINDS = ['frame', 'flair', 'effect'] as const;
+export type LockerKind = (typeof LOCKER_KINDS)[number];
+export type LockerUnlock = { level: number } | { badge: string };
+
+export interface LockerItem {
+  id: string;
+  kind: LockerKind;
+  title: string;
+  emoji: string;
+  /** frame: CSS conic/linear gradient stops; flair: chip colour; effect: confetti colours. */
+  colors: readonly string[];
+  unlock: LockerUnlock;
+}
+
+const item = (
+  id: string,
+  kind: LockerKind,
+  title: string,
+  emoji: string,
+  colors: readonly string[],
+  unlock: LockerUnlock,
+): LockerItem => ({ id, kind, title, emoji, colors, unlock });
+
+export const LOCKER_ITEMS: readonly LockerItem[] = [
+  // Frames: an animated ring around your profile photo.
+  item('frame-spark', 'frame', 'Spark ring', '✨', ['#fde68a', '#fbbf24', '#f59e0b'], { level: 2 }),
+  item('frame-flame', 'frame', 'Flame ring', '🔥', ['#fb923c', '#f97316', '#ef4444'], { level: 5 }),
+  item('frame-blaze', 'frame', 'Blaze ring', '☄️', ['#f43f5e', '#ef4444', '#f59e0b'], {
+    level: 10,
+  }),
+  item('frame-inferno', 'frame', 'Inferno ring', '🌋', ['#db2777', '#9333ea', '#f97316'], {
+    level: 20,
+  }),
+  item('frame-legend', 'frame', 'Legend crown', '👑', ['#a855f7', '#fbbf24', '#22d3ee'], {
+    level: 35,
+  }),
+  item('frame-ice', 'frame', 'Ice ring', '❄️', ['#e0f2fe', '#38bdf8', '#6366f1'], {
+    badge: 'restored',
+  }),
+  item('frame-bestie', 'frame', 'Bestie hearts', '💞', ['#f9a8d4', '#ec4899', '#f43f5e'], {
+    badge: 'friend-30',
+  }),
+  item('frame-gamer', 'frame', 'Arcade neon', '🎮', ['#22c55e', '#06b6d4', '#a855f7'], {
+    badge: 'games-wins-10',
+  }),
+  item('frame-month', 'frame', 'Golden month', '🏆', ['#fef3c7', '#f59e0b', '#b45309'], {
+    badge: 'streak-status-30',
+  }),
+  // Flair: a chip beside your name.
+  item('flair-on-fire', 'flair', 'On fire', '🔥', ['#f97316'], { badge: 'streak-status-7' }),
+  item('flair-creator', 'flair', 'Creator', '✍️', ['#8b5cf6'], { badge: 'streak-content-7' }),
+  item('flair-gamer', 'flair', 'Gamer', '🎮', ['#f59e0b'], { badge: 'streak-games-7' }),
+  item('flair-brainiac', 'flair', 'Brainiac', '🧠', ['#0ea5e9'], { badge: 'streak-learning-7' }),
+  item('flair-hype', 'flair', 'Hype squad', '🙌', ['#10b981'], { badge: 'streak-engagement-7' }),
+  item('flair-community', 'flair', 'Community hero', '🤝', ['#06b6d4'], {
+    badge: 'streak-community-7',
+  }),
+  item('flair-bestie', 'flair', 'Best friends', '💞', ['#ec4899'], { badge: 'friend-7' }),
+  item('flair-champion', 'flair', 'Champion', '🏅', ['#eab308'], { badge: 'games-wins-5' }),
+  item('flair-legend', 'flair', 'Legend', '👑', ['#a855f7'], { level: 35 }),
+  // Celebration effects: the confetti of your milestone moments.
+  item(
+    'effect-classic',
+    'effect',
+    'Classic confetti',
+    '🎉',
+    ['#f97316', '#ec4899', '#8b5cf6', '#22c55e', '#facc15'],
+    { level: 1 },
+  ),
+  item('effect-gold', 'effect', 'Gold rush', '🪙', ['#fde68a', '#facc15', '#f59e0b', '#fff7ed'], {
+    level: 10,
+  }),
+  item(
+    'effect-hearts',
+    'effect',
+    'Love burst',
+    '💖',
+    ['#fda4af', '#f43f5e', '#ec4899', '#fbcfe8'],
+    { badge: 'friend-3' },
+  ),
+  item('effect-aurora', 'effect', 'Aurora', '🌌', ['#22d3ee', '#818cf8', '#a855f7', '#34d399'], {
+    level: 20,
+  }),
+  item('effect-neon', 'effect', 'Neon night', '⚡', ['#22c55e', '#06b6d4', '#e879f9', '#facc15'], {
+    badge: 'streak-games-30',
+  }),
+];
+
+export const DEFAULT_EFFECT = 'effect-classic';
+
+export function lockerItem(id: string | null | undefined): LockerItem | null {
+  return (id && LOCKER_ITEMS.find((i) => i.id === id)) || null;
+}
+
+/** Pure: is this item unlocked for someone with this level and these badge ids? */
+export function isUnlocked(i: LockerItem, level: number, badges: readonly string[]): boolean {
+  return 'level' in i.unlock ? level >= i.unlock.level : badges.includes(i.unlock.badge);
+}
+
+/** How to unlock an item, in plain words. */
+export function unlockText(i: LockerItem): string {
+  if ('level' in i.unlock) return `Reach level ${i.unlock.level}`;
+  const b = badgeInfo(i.unlock.badge);
+  return b ? `Earn the “${b.title}” badge` : 'Keep your streaks going';
+}
+
+export interface LockerEquipped {
+  frame: string | null;
+  flair: string | null;
+  effect: string;
+}
+export const EquipLockerSchema = z
+  .object({
+    frame: z.string().max(40).nullable().optional(),
+    flair: z.string().max(40).nullable().optional(),
+    effect: z.string().max(40).optional(),
+  })
+  .strict();
+export type EquipLocker = z.input<typeof EquipLockerSchema>;
+
+export interface LockerView {
+  items: (LockerItem & { unlocked: boolean; how: string })[];
+  equipped: LockerEquipped;
+  unlockedCount: number;
+}
+
+/** Pure: the locker for someone (unlocked flags, and only unlocked items stay equipped). */
+export function lockerFor(
+  level: number,
+  badges: readonly string[],
+  equipped: Partial<LockerEquipped> | null | undefined,
+): LockerView {
+  const items = LOCKER_ITEMS.map((i) => ({
+    ...i,
+    unlocked: isUnlocked(i, level, badges),
+    how: unlockText(i),
+  }));
+  const ok = (id: string | null | undefined, kind: LockerKind) => {
+    const it = items.find((x) => x.id === id && x.kind === kind);
+    return it?.unlocked ? it.id : null;
+  };
+  return {
+    items,
+    equipped: {
+      frame: ok(equipped?.frame, 'frame'),
+      flair: ok(equipped?.flair, 'flair'),
+      effect: ok(equipped?.effect, 'effect') ?? DEFAULT_EFFECT,
+    },
+    unlockedCount: items.filter((i) => i.unlocked).length,
+  };
 }
 
 // ─── community challenges ─────────────────────────────────────────────────────
