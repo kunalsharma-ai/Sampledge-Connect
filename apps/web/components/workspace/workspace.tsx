@@ -303,8 +303,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [startPlace] = React.useState(() => readPlace());
   const [module, setModule] = React.useState<ModuleId>(() => {
     const s = startPlace.section;
-    if (s && MODULES.some((m) => m.id === s)) return s as ModuleId;
-    if (startPlace.chat) return 'messages';
+    // A section of the other account opens there (see the start effect below), not here.
+    const theirs = s && MODULES.some((m) => m.id === s) ? accountOf(s as ModuleId) : null;
+    if (s && theirs && (theirs === 'current' || theirs === (network ? 'network' : 'work')))
+      return s as ModuleId;
+    if (startPlace.chat && !s) return 'messages';
     return network ? 'network-home' : 'home';
   });
   const sectionBodyRef = React.useRef<HTMLDivElement>(null);
@@ -871,6 +874,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Forward move between sections (docs/navigation.md → "Refresh keeps your place").
   const lastSection = React.useRef<string>(module);
   React.useEffect(() => {
+    // Both accounts are loaded (docs/unified-app.md); only the one on screen owns the address.
+    if (!view.visible) return;
     const chat = module === 'messages' || module === 'channels' ? activeId : null;
     // Links that open a section while the page loads, and redirects, add no Back step.
     const push =
@@ -880,10 +885,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
     replaceNextPlace.current = false;
     lastSection.current = module;
     showPlace({ section: module, chat }, push);
-  }, [module, activeId]);
+  }, [module, activeId, view.visible]);
   React.useEffect(() => {
     const onPop = () => {
+      if (!visibleRef.current) return;
       const p = readPlace();
+      // A section of the other account (Back from People to Integrations): show that account.
+      if (p.section && MODULES.some((m) => m.id === p.section)) {
+        const owner = accountOf(p.section as ModuleId);
+        if (owner !== 'current' && owner !== here)
+          return void selectModuleRef.current(p.section as ModuleId);
+      }
       const next = (
         p.section && MODULES.some((m) => m.id === p.section)
           ? p.section
@@ -897,7 +909,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [network]);
+  }, [network, here]);
 
   // "Test calls" from a failed call: open Settings at the call test.
   const [callTest, setCallTest] = React.useState(false);
@@ -1059,6 +1071,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (m === 'settings') return setDialog('settings');
     setModule(m);
   };
+  const selectModuleRef = React.useRef(selectModule);
+  selectModuleRef.current = selectModule;
+  // A refresh or link on a section of the other account (/app?s=integrations while Network was
+  // on screen): bring that account on screen with the section open, once.
+  const startHandled = React.useRef(false);
+  React.useEffect(() => {
+    if (startHandled.current || !view.visible) return;
+    startHandled.current = true;
+    const s = startPlace.section;
+    if (!s || !MODULES.some((m) => m.id === s)) return;
+    const owner = accountOf(s as ModuleId);
+    if (owner !== 'current' && owner !== here) selectModuleRef.current(s as ModuleId);
+  }, [view.visible, here, startPlace.section]);
   // Home's stat cards and shortcuts open your People tabs. Your followers, following and
   // connections live in your personal space (the profile list is empty in a work account), so
   // the work Home switches there and opens the tab.
