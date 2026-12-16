@@ -1,0 +1,1099 @@
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationShutdown,
+  type OnModuleInit,
+} from '@nestjs/common';
+import { randomInt } from 'node:crypto';
+import { MongoServerError } from 'mongodb';
+import type { Redis } from 'ioredis';
+import {
+  ACHIEVEMENTS,
+  CreateRoomRequestSchema,
+  DAILY_DIFFICULTY,
+  DEFAULT_GAMES_SETTINGS,
+  DrawRequestSchema,
+  GameMoveError,
+  GamePrefsSchema,
+  GamesSettingsSchema,
+  HUB_GAME_BY_ID,
+  LeaderboardQuerySchema,
+  ROOM_RULES,
+  RoomActionRequestSchema,
+  RoomReportRequestSchema,
+  SoloFinishRequestSchema,
+  SoloProgressRequestSchema,
+  StartSoloRequestSchema,
+  applyRoomAction,
+  dailySeed,
+  dayKey,
+  enabledHubGames,
+  hubGameTitle,
+  newRoom,
+  pointsFor,
+  replaySolo,
+  roomView,
+  tenantCan,
+  type AchievementFacts,
+  type GamePrefs,
+  type GamesActivity,
+  type GamesHub,
+  type GamesSettings,
+  type HubMode,
+  type LeaderboardRow,
+  type MyGames,
+  type RoomEvent,
+  type RoomRecord,
+  type RoomView,
+  type SoloSession,
+  type Stroke,
+} from '@sampledge/contracts';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { AppError, forbidden, notFound, parse } from '../common/errors.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import type { GameRoomDoc, GameScoreDoc, GameSoloDoc } from '../database/documents.js';
+import { TenantDb, newId } from '../database/tenant-db.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { NetworkTenant } from '../network/network-tenant.js';
+import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { REDIS, RateLimitService } from '../redis/redis.module.js';
+
+const SWEEP_MS = 10_000;
+const SEEN_EVERY_MS = 20_000;
+const DAY_MS = 86_400_000;
+const PUZZLES = new Set(['sudoku', 'mines', 'merge', 'slide', 'lights', 'wordsearch', 'crossword', 'memory', 'solitaire']);
+const sketchKey = (tenantId: string, roomId: string, round: number) => `gsk:${tenantId}:${roomId}:${round}`;
+
+/**
+ * Games hub (docs/games-hub.md). Built to stay light on the server:
+ * - single-player and computer games run on the device; the server stores the seed, an
+ *   occasional progress save, and replays the compact action log once when the game ends;
+ * - a multiplayer room is one small document, changed with a version check (no locks, no
+ *   in-memory game state, nothing kept per room between requests);
+ * - Sketch strokes live in Redis for a few hours, never in the database;
+ * - leaderboards read one small row per finished game.
+ */
+@Injectable()
+export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
+  private readonly log = new Logger('GamesHub');
+  private timer: NodeJS.Timeout | null = null;
+
+  constructor(
+    private readonly db: TenantDb,
+    private readonly realtime: RealtimePublisher,
+    private readonly notifications: NotificationsService,
+    private readonly rateLimit: RateLimitService,
+    private readonly network: NetworkTenant,
+    @Inject(REDIS) private readonly redis: Redis,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+  ) {}
+
+  onModuleInit() {
+    if (this.cfg.NODE_ENV === 'test') return; // tests call sweep() directly
+    this.timer = setInterval(() => void this.sweep().catch((e) => this.log.warn(String(e))), SWEEP_MS);
+    this.timer.unref();
+  }
+  onApplicationShutdown() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  // ---------------------------------------------------------------- settings and prefs
+
+  async settings(tenantId: string): Promise<GamesSettings> {
+    const row = await this.db.for(tenantId).tenant_settings.findOne({}, { projection: { games: 1 } });
+    return GamesSettingsSchema.safeParse(row?.games ?? {}).data ?? DEFAULT_GAMES_SETTINGS;
+  }
+
+  private async assertGame(ctx: TenantContext, gameId: string) {
+    const s = await this.settings(ctx.tenantId);
+    if (!s.enabled) throw forbidden('Games are switched off in this workspace');
+    const game = enabledHubGames(s).find((g) => g.id === gameId);
+    if (!game) throw forbidden('This game isn’t available here');
+    return { settings: s, game };
+  }
+
+  async prefs(tenantId: string, userId: string): Promise<GamePrefs> {
+    const row = await this.db.for(tenantId).game_prefs.findOne({ userId });
+    return GamePrefsSchema.parse(row?.prefs ?? {});
+  }
+
+  async setPrefs(ctx: TenantContext, body: unknown): Promise<GamePrefs> {
+    const prefs = parse(GamePrefsSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    await t.game_prefs.updateOne({ userId: ctx.userId }, { $set: { prefs, updatedAt: new Date() } }, { upsert: true });
+    await t.game_scores.updateMany({ userId: ctx.userId }, { $set: { hidden: !prefs.leaderboards } });
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
+    return prefs;
+  }
+
+  async adminSettings(ctx: TenantContext): Promise<GamesSettings> {
+    this.assertAdmin(ctx);
+    return this.settings(ctx.tenantId);
+  }
+
+  async setAdminSettings(ctx: TenantContext, body: unknown): Promise<GamesSettings> {
+    this.assertAdmin(ctx);
+    const s = parse(GamesSettingsSchema, body);
+    s.disabledGames = s.disabledGames.filter((id) => HUB_GAME_BY_ID[id]);
+    s.maxPlayers = Object.fromEntries(Object.entries(s.maxPlayers).filter(([id]) => HUB_GAME_BY_ID[id]));
+    await this.db
+      .for(ctx.tenantId)
+      .tenant_settings.updateOne({}, { $set: { games: s, updatedAt: new Date(), updatedBy: ctx.userId } }, { upsert: true });
+    this.realtime.toTenant(ctx.tenantId, 'games:changed', { scope: 'settings' });
+    return s;
+  }
+
+  private assertAdmin(ctx: TenantContext) {
+    // Workspace rules are the owner's (docs/navigation.md: owner-only admin).
+    if (!tenantCan(ctx, 'tenant.manage')) throw forbidden('Only the workspace owner can change game settings');
+  }
+
+  // ---------------------------------------------------------------- people
+
+  private async names(tenantId: string, ids: string[]): Promise<Map<string, string>> {
+    if (!ids.length) return new Map();
+    const rows = await this.db
+      .for(tenantId)
+      .users.find({ _id: { $in: [...new Set(ids)] } }, { projection: { displayName: 1 } })
+      .toArray();
+    return new Map(rows.map((u) => [u._id, (u.displayName ?? '').split(' ')[0] || 'Someone']));
+  }
+
+  /** People you may invite: active members (work) or your connections (personal account). */
+  private async assertInvitable(ctx: TenantContext, ids: string[]) {
+    if (!ids.length) return;
+    const t = this.db.for(ctx.tenantId);
+    const users = await t.users.find({ _id: { $in: ids }, status: 'active' }, { projection: { _id: 1 } }).toArray();
+    if (users.length !== new Set(ids).size) throw new AppError('VALIDATION_FAILED', 'Someone you picked can’t be invited');
+    if (await this.network.isNetwork(ctx.tenantId)) {
+      const links = await t.network_connections
+        .find({ userId: ctx.userId, otherUserId: { $in: ids } }, { projection: { otherUserId: 1 } })
+        .toArray();
+      if (links.length !== new Set(ids).size) throw new AppError('VALIDATION_FAILED', 'You can invite your connections only');
+    }
+    const closed = await t.game_prefs
+      .find({ userId: { $in: ids }, 'prefs.invites': 'nobody' }, { projection: { userId: 1 } })
+      .toArray();
+    if (closed.length) throw forbidden('Someone you picked isn’t taking game invites');
+  }
+
+  // ---------------------------------------------------------------- rooms
+
+  private view(doc: GameRoomDoc, viewer: string): RoomView {
+    return roomView(doc._id, doc, viewer, new Date());
+  }
+
+  /** Each member gets their own view (hidden hands stay hidden). */
+  private broadcast(tenantId: string, doc: GameRoomDoc, extra: string[] = []) {
+    const who = new Set([...doc.members.filter((m) => m.status === 'joined' || m.status === 'invited').map((m) => m.userId), ...extra]);
+    for (const u of who) this.realtime.toUser(tenantId, u, 'game-room:updated', this.view(doc, u));
+  }
+
+  async createRoom(ctx: TenantContext, body: unknown): Promise<RoomView> {
+    const req = parse(CreateRoomRequestSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    const again = await t.game_rooms.findOne({ clientId: req.clientId, hostId: ctx.userId });
+    if (again) return this.view(again, ctx.userId);
+    await this.rateLimit.consume('game_create', `${ctx.tenantId}:${ctx.userId}`);
+    const { settings, game } = await this.assertGame(ctx, req.game);
+    if (!game.room || !game.modes.includes(req.mode)) throw new AppError('VALIDATION_FAILED', `${game.title} can’t be played that way`);
+    if (req.visibility === 'public' && (!settings.publicRooms || (await this.network.isNetwork(ctx.tenantId))))
+      throw new AppError('VALIDATION_FAILED', 'Open rooms are off here: invite people instead');
+    const invite = [...new Set(req.invite)].filter((u) => u !== ctx.userId);
+    await this.assertInvitable(ctx, invite);
+    const max = req.mode === 'two' ? 2 : Math.min(game.players.max, req.maxPlayers ?? game.players.max);
+    if (invite.length + 1 > max) throw new AppError('VALIDATION_FAILED', `${game.title} is for up to ${max} players`);
+    if (req.mode === 'two' && !invite.length && req.visibility === 'private') throw new AppError('VALIDATION_FAILED', 'Pick who to play with');
+    const now = new Date();
+    const record = newRoom({
+      game,
+      mode: req.mode,
+      hostId: ctx.userId,
+      hostTeam: req.hostTeam,
+      visibility: req.visibility,
+      invite: invite.map((userId, i) => ({ userId, team: req.teams?.[i] ?? (i % 2 === 0 ? 1 : 0) })),
+      settings: Object.fromEntries(Object.entries(req.settings).filter(([k]) => ['category', 'count', 'seconds', 'rounds', 'difficulty', 'prompt'].includes(k))),
+      max,
+      teamNames: req.teamNames ?? ['Team Blue', 'Team Orange'],
+      title: req.title ?? null,
+      seed: randomInt(2 ** 31),
+      now,
+    });
+    let doc: GameRoomDoc;
+    try {
+      doc = await t.game_rooms.insertOne({
+        ...record,
+        clientId: req.clientId,
+        memberIds: record.members.map((m) => m.userId),
+        open: record.visibility === 'public',
+        endedDate: null,
+      });
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) {
+        const won = await t.game_rooms.findOne({ clientId: req.clientId, hostId: ctx.userId });
+        if (won) return this.view(won, ctx.userId);
+      }
+      throw e;
+    }
+    this.broadcast(ctx.tenantId, doc);
+    if (doc.open) this.realtime.toTenant(ctx.tenantId, 'games:changed', { scope: 'settings' });
+    void this.notifyInvites(ctx, doc, invite).catch((e) => this.log.warn(`invite notify failed: ${String(e)}`));
+    return this.view(doc, ctx.userId);
+  }
+
+  private async notifyInvites(ctx: TenantContext, doc: GameRoomDoc, ids: string[]) {
+    if (!ids.length) return;
+    const names = await this.names(ctx.tenantId, [ctx.userId]);
+    const who = names.get(ctx.userId) ?? 'Someone';
+    const title = hubGameTitle(doc.game);
+    await this.notifications.notifyGame(ctx.tenantId, ids, {
+      kind: 'game_invite',
+      roomId: doc._id,
+      actorId: ctx.userId,
+      actorName: who,
+      title: `🎮 ${who} invited you to play`,
+      preview: `${title}${doc.mode === 'teams' ? ' (team vs team)' : ''}: tap to join`,
+    });
+  }
+
+  async listRooms(ctx: TenantContext): Promise<{ rooms: RoomView[]; open: RoomView[] }> {
+    const t = this.db.for(ctx.tenantId);
+    const since = new Date(Date.now() - 7 * DAY_MS).toISOString();
+    const [mine, open] = await Promise.all([
+      t.game_rooms.find({ memberIds: ctx.userId, activityAt: { $gte: since } }, { sort: { activityAt: -1 }, limit: 40 }).toArray(),
+      t.game_rooms.find({ open: true, status: 'lobby' }, { sort: { createdAt: -1 }, limit: 20 }).toArray(),
+    ]);
+    const visible = mine.filter((d) => {
+      const m = d.members.find((x) => x.userId === ctx.userId);
+      return m && m.status !== 'removed' && !(m.status === 'declined' && d.status !== 'lobby');
+    });
+    return {
+      rooms: visible.map((d) => this.view(d, ctx.userId)),
+      open: open.filter((d) => !d.memberIds.includes(ctx.userId)).map((d) => this.view(d, ctx.userId)),
+    };
+  }
+
+  private async load(ctx: TenantContext, roomId: string): Promise<GameRoomDoc> {
+    const doc = await this.db.for(ctx.tenantId).game_rooms.findOne({ _id: roomId });
+    if (!doc) throw notFound('Game room');
+    const m = doc.members.find((x) => x.userId === ctx.userId);
+    if (!m && !(doc.open && doc.status === 'lobby')) throw notFound('Game room');
+    return doc;
+  }
+
+  /** Marks you as here (reconnection), at most every 20 seconds. */
+  private async seen(tenantId: string, doc: GameRoomDoc, userId: string) {
+    const m = doc.members.find((x) => x.userId === userId && x.status === 'joined');
+    if (!m || (m.seenAt && Date.now() - Date.parse(m.seenAt) < SEEN_EVERY_MS)) return;
+    const at = new Date().toISOString();
+    m.seenAt = at;
+    await this.db
+      .for(tenantId)
+      .game_rooms.updateOne({ _id: doc._id }, { $set: { 'members.$[m].seenAt': at } } as never, { arrayFilters: [{ 'm.userId': userId }] });
+  }
+
+  async getRoom(ctx: TenantContext, roomId: string): Promise<RoomView> {
+    let doc = await this.load(ctx, roomId);
+    // A timer that ran out while nobody was looking.
+    if ((doc.status === 'active' || doc.status === 'lobby') && doc.deadlineAt !== null && doc.deadlineAt <= Date.now())
+      doc = (await this.apply(ctx.tenantId, roomId, ctx.userId, { action: 'tick' }, true)) ?? doc;
+    await this.seen(ctx.tenantId, doc, ctx.userId);
+    return this.view(doc, ctx.userId);
+  }
+
+  async act(ctx: TenantContext, roomId: string, body: unknown): Promise<RoomView> {
+    const req = parse(RoomActionRequestSchema, body);
+    await this.rateLimit.consume('game_action', `${ctx.tenantId}:${ctx.userId}`);
+    const doc = await this.load(ctx, roomId);
+    if (req.action === 'invite') await this.assertInvitable(ctx, (req.userIds ?? []).filter((u) => u !== ctx.userId));
+    if (req.action === 'rematch') return this.rematch(ctx, doc);
+    const out = await this.apply(ctx.tenantId, roomId, ctx.userId, req, false);
+    const fresh = out ?? doc;
+    await this.seen(ctx.tenantId, fresh, ctx.userId);
+    return this.view(fresh, ctx.userId);
+  }
+
+  /**
+   * Applies an action with a version check, retrying a few times when someone else changed
+   * the room at the same moment (simultaneous answers). No locks, nothing held in memory.
+   */
+  private async apply(
+    tenantId: string,
+    roomId: string,
+    actorId: string,
+    req: Parameters<typeof applyRoomAction>[2],
+    quiet: boolean,
+  ): Promise<GameRoomDoc | null> {
+    const t = this.db.for(tenantId);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const cur = await t.game_rooms.findOne({ _id: roomId });
+      if (!cur) throw notFound('Game room');
+      let out: ReturnType<typeof applyRoomAction>;
+      try {
+        out = applyRoomAction(cur, actorId, req, new Date());
+      } catch (e) {
+        if (e instanceof GameMoveError) {
+          if (quiet) return null;
+          throw new AppError('CONFLICT', e.message);
+        }
+        throw e;
+      }
+      if (out.room === cur) return cur;
+      const { _id: _drop, tenantId: _t, ...r } = out.room as GameRoomDoc;
+      const set: Partial<GameRoomDoc> = {
+        ...r,
+        memberIds: r.members.map((m) => m.userId),
+        open: r.visibility === 'public' && r.status === 'lobby',
+        endedDate: r.endedAt ? new Date(r.endedAt) : null,
+      };
+      const doc = await t.game_rooms.findOneAndUpdate({ _id: roomId, version: cur.version }, { $set: set }, { returnDocument: 'after' });
+      if (!doc) continue; // someone else moved first: try again on the new state
+      this.broadcast(tenantId, doc, out.touched);
+      void this.afterAction(tenantId, cur, doc, actorId, out.events, out.touched).catch((e) =>
+        this.log.warn(`game follow-up failed for ${roomId}: ${String(e)}`),
+      );
+      return doc;
+    }
+    if (quiet) return null;
+    throw new AppError('CONFLICT', 'The game is busy. Try again');
+  }
+
+  private async afterAction(
+    tenantId: string,
+    before: GameRoomDoc,
+    doc: GameRoomDoc,
+    actorId: string,
+    events: RoomEvent[],
+    touched: string[],
+  ) {
+    const title = hubGameTitle(doc.game);
+    const names = await this.names(tenantId, [actorId]);
+    const who = names.get(actorId) ?? 'Someone';
+    const n = this.notifications;
+    if (events.includes('invited')) {
+      const ctx = { tenantId, userId: actorId } as TenantContext;
+      await this.notifyInvites(ctx, doc, touched);
+    }
+    if (events.includes('joined')) {
+      await n.markGameDone(tenantId, doc._id, [actorId], 'Accepted');
+      if (actorId !== doc.hostId)
+        await n.notifyGame(tenantId, [doc.hostId], {
+          kind: 'game_joined',
+          roomId: doc._id,
+          actorId,
+          actorName: who,
+          title: `${who} accepted your invite`,
+          preview: `${title}: ${doc.members.filter((m) => m.status === 'joined').length} of ${doc.max} in the room`,
+          push: doc.status === 'lobby',
+        });
+    }
+    if (events.includes('declined')) {
+      await n.markGameDone(tenantId, doc._id, [actorId], 'Declined');
+      await n.notifyGame(tenantId, [doc.hostId], {
+        kind: 'game_declined',
+        roomId: doc._id,
+        actorId,
+        actorName: who,
+        title: `${who} can’t play now`,
+        preview: `${title}: invite declined`,
+        push: false,
+        done: 'Declined',
+      });
+    }
+    if (events.includes('removed')) for (const u of touched) await n.markGameDone(tenantId, doc._id, [u], 'Removed');
+    if (events.includes('left')) await n.markGameDone(tenantId, doc._id, [actorId], 'Left');
+    if (events.includes('started')) {
+      const players = doc.seats.filter((u) => u !== actorId);
+      await n.notifyGame(tenantId, players, {
+        kind: 'game_start',
+        roomId: doc._id,
+        actorId,
+        actorName: who,
+        title: `🎮 ${title} is starting`,
+        preview: `${doc.seats.length} players. Jump in!`,
+      });
+      const waiting = doc.members.filter((m) => m.status === 'invited').map((m) => m.userId);
+      if (waiting.length) await n.markGameDone(tenantId, doc._id, waiting, 'Started without you');
+    }
+    if (events.includes('moved') && doc.status === 'active') await this.turnReminders(tenantId, doc, actorId, title);
+    if (events.includes('cancelled') || events.includes('expired'))
+      await n.markGameDone(tenantId, doc._id, null, events.includes('expired') ? 'Expired' : 'Cancelled');
+    if (events.includes('finished') && before.status !== 'finished') await this.recordRoom(tenantId, doc);
+  }
+
+  /**
+   * "It's your move" only for games that wait for you (turn by turn), only when you aren't
+   * looking at the game, and only once until you play.
+   */
+  private async turnReminders(tenantId: string, doc: GameRoomDoc, actorId: string, title: string) {
+    await this.notifications.markGameDone(tenantId, doc._id, [actorId], 'Played');
+    const rules = ROOM_RULES[doc.kind]!;
+    if (rules.deadline?.(doc.state as never)) return; // timed games: everyone is in the room
+    const toMove = rules.toMove(doc.state as never).map((s) => doc.seats[s]!).filter((u) => u && u !== actorId);
+    const away = toMove.filter((u) => {
+      const m = doc.members.find((x) => x.userId === u);
+      return !m?.seenAt || Date.now() - Date.parse(m.seenAt) > 45_000;
+    });
+    if (!away.length) return;
+    const t = this.db.for(tenantId);
+    const pending = await t.notifications
+      .find({ userId: { $in: away }, messageId: doc._id, kind: 'game_turn', readAt: null }, { projection: { userId: 1 } })
+      .toArray();
+    const fresh = away.filter((u) => !pending.some((p) => p.userId === u));
+    if (!fresh.length) return;
+    const names = await this.names(tenantId, [actorId]);
+    await this.notifications.notifyGame(tenantId, fresh, {
+      kind: 'game_turn',
+      roomId: doc._id,
+      actorId,
+      actorName: names.get(actorId),
+      title: `Your move in ${title}`,
+      preview: `${names.get(actorId) ?? 'Someone'} ${doc.lastMove?.text ?? 'played'}. Your turn!`,
+    });
+  }
+
+  private async rematch(ctx: TenantContext, doc: GameRoomDoc): Promise<RoomView> {
+    if (doc.status !== 'finished' && doc.status !== 'expired') throw new AppError('CONFLICT', 'Finish this game first');
+    if (!doc.seats.includes(ctx.userId)) throw forbidden('Only the players can ask for a rematch');
+    const others = doc.seats.filter((u) => u !== ctx.userId);
+    const teamOf = (u: string) => doc.members.find((m) => m.userId === u)?.team ?? 0;
+    return this.createRoom(ctx, {
+      clientId: deterministicUuid(`${doc._id}:${ctx.userId}`),
+      game: doc.game,
+      mode: doc.mode,
+      visibility: 'private',
+      invite: others,
+      teams: others.map(teamOf),
+      hostTeam: teamOf(ctx.userId),
+      teamNames: doc.teamNames,
+      settings: doc.settings,
+      maxPlayers: doc.max,
+      title: doc.title,
+    });
+  }
+
+  // ---------------------------------------------------------------- Sketch strokes (Redis)
+
+  async draw(ctx: TenantContext, roomId: string, body: unknown): Promise<{ ok: true }> {
+    const req = parse(DrawRequestSchema, body);
+    await this.rateLimit.consume('game_draw', `${ctx.tenantId}:${ctx.userId}`);
+    const doc = await this.load(ctx, roomId);
+    const s = doc.state as { order?: number[]; round?: number; phase?: string } | null;
+    if (doc.kind !== 'sketch' || doc.status !== 'active' || !s) throw new AppError('CONFLICT', 'Nothing to draw on');
+    if (s.round !== req.round || s.phase !== 'draw' || doc.seats[s.order![s.round!]!] !== ctx.userId)
+      throw new AppError('CONFLICT', 'It’s not your turn to draw');
+    const key = sketchKey(ctx.tenantId, roomId, req.round);
+    if (req.clear) await this.redis.del(key);
+    if (req.strokes.length) {
+      await this.redis.rpush(key, ...req.strokes.map((x) => JSON.stringify(x)));
+      await this.redis.ltrim(key, -3000, -1);
+    }
+    await this.redis.expire(key, 3 * 3600);
+    for (const m of doc.members)
+      if (m.status === 'joined' && m.userId !== ctx.userId)
+        this.realtime.toUser(ctx.tenantId, m.userId, 'game-room:draw', { roomId, round: req.round, strokes: req.strokes, clear: req.clear });
+    return { ok: true };
+  }
+
+  async strokes(ctx: TenantContext, roomId: string, round: number): Promise<{ strokes: Stroke[] }> {
+    const doc = await this.load(ctx, roomId);
+    if (doc.kind !== 'sketch') return { strokes: [] };
+    const rows = await this.redis.lrange(sketchKey(ctx.tenantId, roomId, round), 0, -1);
+    return { strokes: rows.map((r) => JSON.parse(r) as Stroke) };
+  }
+
+  async report(ctx: TenantContext, roomId: string, body: unknown): Promise<{ ok: true }> {
+    const req = parse(RoomReportRequestSchema, body);
+    await this.rateLimit.consume('game_create', `${ctx.tenantId}:${ctx.userId}`);
+    const doc = await this.load(ctx, roomId);
+    await this.db.for(ctx.tenantId).game_reports.insertOne({
+      roomId,
+      game: doc.game,
+      reporterId: ctx.userId,
+      userId: req.userId ?? null,
+      reason: req.reason,
+      details: req.details ?? null,
+      status: 'open',
+      createdAt: new Date(),
+      handledBy: null,
+    });
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- single-player sessions
+
+  private soloOut(d: GameSoloDoc): SoloSession {
+    return {
+      sessionId: d._id,
+      game: d.game,
+      rules: d.rules,
+      mode: d.mode,
+      difficulty: d.difficulty,
+      seed: d.seed,
+      daily: d.daily,
+      status: d.status,
+      log: d.status === 'playing' ? d.log : [],
+      elapsedMs: d.elapsedMs,
+      result: d.result,
+      startedAt: d.startedAt.toISOString(),
+      updatedAt: d.updatedAt.toISOString(),
+    };
+  }
+
+  async startSolo(ctx: TenantContext, body: unknown): Promise<SoloSession> {
+    const req = parse(StartSoloRequestSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    const again = await t.game_solo.findOne({ userId: ctx.userId, clientId: req.clientId });
+    if (again) return this.soloOut(again);
+    const { settings, game } = await this.assertGame(ctx, req.game);
+    if (!game.modes.includes(req.mode)) throw new AppError('VALIDATION_FAILED', `${game.title} can’t be played that way`);
+    let daily: string | null = null;
+    let seed = randomInt(2 ** 31);
+    let difficulty = req.difficulty;
+    if (req.daily) {
+      if (!game.daily || !settings.dailyChallenges) throw new AppError('VALIDATION_FAILED', 'No daily challenge for this game');
+      daily = this.acceptDay(req.day);
+      seed = dailySeed(ctx.tenantId, daily, game.id);
+      difficulty = DAILY_DIFFICULTY;
+      const played = await t.game_solo.findOne({ userId: ctx.userId, daily, game: game.id });
+      if (played) return this.soloOut(played);
+    }
+    await this.rateLimit.consume('game_create', `${ctx.tenantId}:${ctx.userId}`);
+    const now = new Date();
+    try {
+      const doc = await t.game_solo.insertOne({
+        userId: ctx.userId,
+        clientId: req.clientId,
+        game: game.id,
+        rules: req.mode === 'computer' ? `vs:${game.id}` : game.solo!,
+        mode: req.mode,
+        difficulty,
+        seed,
+        daily,
+        status: 'playing',
+        log: [],
+        elapsedMs: 0,
+        summary: '',
+        result: null,
+        startedAt: now,
+        updatedAt: now,
+      });
+      return this.soloOut(doc);
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) {
+        const won = (await t.game_solo.findOne({ userId: ctx.userId, clientId: req.clientId })) ?? (daily ? await t.game_solo.findOne({ userId: ctx.userId, daily, game: game.id }) : null);
+        if (won) return this.soloOut(won);
+      }
+      throw e;
+    }
+  }
+
+  private acceptDay(day: string | undefined): string {
+    const today = dayKey(new Date());
+    if (!day) return today;
+    const diff = Math.abs(Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`));
+    if (!Number.isFinite(diff) || diff > DAY_MS) throw new AppError('VALIDATION_FAILED', 'That day’s challenge isn’t open');
+    return day;
+  }
+
+  private async mySolo(ctx: TenantContext, id: string): Promise<GameSoloDoc> {
+    const d = await this.db.for(ctx.tenantId).game_solo.findOne({ _id: id, userId: ctx.userId });
+    if (!d) throw notFound('Game');
+    return d;
+  }
+
+  async getSolo(ctx: TenantContext, id: string): Promise<SoloSession> {
+    return this.soloOut(await this.mySolo(ctx, id));
+  }
+
+  /** Progress save (resume later or on another device). Not replayed until the end. */
+  async saveSolo(ctx: TenantContext, id: string, body: unknown): Promise<{ ok: true }> {
+    const req = parse(SoloProgressRequestSchema, body);
+    const d = await this.mySolo(ctx, id);
+    if (d.status !== 'playing') throw new AppError('CONFLICT', 'This game is over');
+    await this.db
+      .for(ctx.tenantId)
+      .game_solo.updateOne({ _id: id, status: 'playing' }, { $set: { log: req.log, elapsedMs: req.elapsedMs, updatedAt: new Date() } });
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
+    return { ok: true };
+  }
+
+  async finishSolo(ctx: TenantContext, id: string, body: unknown): Promise<SoloSession> {
+    const req = parse(SoloFinishRequestSchema, body);
+    const d = await this.mySolo(ctx, id);
+    if (d.status !== 'playing') return this.soloOut(d);
+    let replay: ReturnType<typeof replaySolo>;
+    try {
+      replay = replaySolo(d.rules, d.seed, d.difficulty, req.log);
+    } catch (e) {
+      if (e instanceof GameMoveError) throw new AppError('VALIDATION_FAILED', `This game can’t be scored: ${e.message}`);
+      throw e;
+    }
+    // Play time can't be longer than the time since the game started (plus a little slack).
+    const lastT = req.log.reduce<number>((x, a) => Math.max(x, typeof (a as { t?: unknown })?.t === 'number' ? ((a as { t: number }).t) : 0), 0);
+    if (lastT > Date.now() - d.startedAt.getTime() + 10_000) throw new AppError('VALIDATION_FAILED', 'This game can’t be scored: the clock doesn’t add up');
+    const st = replay.status;
+    if (!st.done && !req.abandon) throw new AppError('CONFLICT', 'Finish the game first');
+    const won = st.done && st.won;
+    const draw = d.mode === 'computer' && st.done && !st.won && st.score > 0;
+    const mode: HubMode | 'daily' = d.daily ? 'daily' : d.mode;
+    const points = req.abandon && !st.done ? 0 : pointsFor({ mode, won, draw, difficulty: d.difficulty });
+    const perfect = d.rules.startsWith('trivia-') && ((replay.state as { correct?: number; qs?: unknown[] }).correct ?? 0) === ((replay.state as { qs?: unknown[] }).qs?.length ?? -1);
+    const t = this.db.for(ctx.tenantId);
+    const prefs = await this.prefs(ctx.tenantId, ctx.userId);
+    const now = new Date();
+    if (!req.abandon || st.done)
+      await this.addScore(ctx.tenantId, {
+        userId: ctx.userId,
+        game: d.game,
+        mode,
+        difficulty: d.difficulty,
+        score: req.abandon && !st.done ? 0 : st.score,
+        won,
+        draw,
+        points,
+        team: null,
+        daily: d.daily,
+        with: [],
+        sourceId: d._id,
+        summary: st.summary,
+        perfect,
+        hidden: !prefs.leaderboards,
+        at: now,
+      });
+    let rank: number | null = null;
+    if (d.daily) rank = (await t.game_scores.countDocuments({ daily: d.daily, game: d.game, score: { $gt: st.score } })) + 1;
+    const result = { ...st, points, rank };
+    const updated = await t.game_solo.findOneAndUpdate(
+      { _id: id, status: 'playing' },
+      // The log isn't needed any more once the score is in.
+      { $set: { status: req.abandon && !st.done ? 'abandoned' : 'finished', result, summary: st.summary, elapsedMs: req.elapsedMs, updatedAt: now, log: [] } },
+      { returnDocument: 'after' },
+    );
+    await this.checkAchievements(ctx.tenantId, ctx.userId);
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
+    return this.soloOut(updated ?? d);
+  }
+
+  // ---------------------------------------------------------------- scores and badges
+
+  private async addScore(tenantId: string, row: Omit<GameScoreDoc, '_id' | 'tenantId'>) {
+    try {
+      await this.db.for(tenantId).game_scores.insertOne(row);
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) return; // already recorded
+      throw e;
+    }
+  }
+
+  private async recordRoom(tenantId: string, doc: GameRoomDoc) {
+    const r = doc.result;
+    if (!r) return;
+    const title = hubGameTitle(doc.game);
+    const t = this.db.for(tenantId);
+    const hidden = new Set(
+      (await t.game_prefs.find({ userId: { $in: doc.seats }, 'prefs.leaderboards': false }, { projection: { userId: 1 } }).toArray()).map((p) => p.userId),
+    );
+    const names = await this.names(tenantId, doc.seats);
+    const now = new Date();
+    for (const u of doc.seats) {
+      const won = r.winners.includes(u);
+      const team = doc.mode === 'teams' ? (doc.teamNames[doc.members.find((m) => m.userId === u)?.team ?? 0] ?? null) : null;
+      await this.addScore(tenantId, {
+        userId: u,
+        game: doc.game,
+        mode: doc.mode,
+        difficulty: null,
+        score: r.scores?.[u] ?? (won ? 1 : 0),
+        won,
+        draw: r.draw,
+        points: r.leftBy === u ? 0 : pointsFor({ mode: doc.mode, won, draw: r.draw, team: doc.mode === 'teams' }),
+        team,
+        daily: null,
+        with: doc.seats.filter((x) => x !== u),
+        sourceId: doc._id,
+        summary: r.reason,
+        perfect: false,
+        hidden: hidden.has(u),
+        at: now,
+      });
+    }
+    const winnerNames = r.winners.map((u) => names.get(u) ?? 'Someone');
+    for (const u of doc.seats) {
+      const won = r.winners.includes(u);
+      const line =
+        doc.mode === 'teams' && r.winningTeams.length
+          ? `${r.winningTeams.map((k) => doc.teamNames[k]).join(' & ')} won ${title}`
+          : won
+            ? `You won ${title}! (${r.reason})`
+            : r.draw || !r.winners.length
+              ? `${title} ended in a draw (${r.reason})`
+              : `${winnerNames.join(' & ')} won ${title} (${r.reason})`;
+      await this.notifications.notifyGame(tenantId, [u], {
+        kind: 'game_result',
+        roomId: doc._id,
+        actorId: doc.lastMove?.by && doc.lastMove.by !== u ? doc.lastMove.by : (doc.seats.find((x) => x !== u) ?? doc.hostId),
+        title: won ? `🏆 You won ${title}` : `🎮 ${title} is over`,
+        preview: line,
+        push: false,
+        done: 'Finished',
+      });
+      await this.checkAchievements(tenantId, u);
+    }
+    this.realtime.toUsers(tenantId, doc.seats, 'games:changed', { scope: 'me' });
+  }
+
+  private async facts(tenantId: string, userId: string): Promise<AchievementFacts> {
+    const t = this.db.for(tenantId);
+    const [agg] = await t.game_scores
+      .aggregate<{
+        played: number;
+        wins: number;
+        soloWins: number;
+        hardComputerWins: number;
+        multiWins: number;
+        multiPlayed: number;
+        teamWins: number;
+        perfect: number;
+        puzzleWins: number;
+        dailyDone: number;
+        games: string[];
+        opponents: string[][];
+        days: (string | null)[];
+      }>([
+        { $match: { userId } },
+        {
+          $group: {
+            _id: null,
+            played: { $sum: 1 },
+            wins: { $sum: { $cond: ['$won', 1, 0] } },
+            soloWins: { $sum: { $cond: [{ $and: ['$won', { $in: ['$mode', ['solo', 'daily']] }] }, 1, 0] } },
+            hardComputerWins: { $sum: { $cond: [{ $and: ['$won', { $eq: ['$mode', 'computer'] }, { $eq: ['$difficulty', 'hard'] }] }, 1, 0] } },
+            multiWins: { $sum: { $cond: [{ $and: ['$won', { $in: ['$mode', ['two', 'group', 'teams']] }] }, 1, 0] } },
+            multiPlayed: { $sum: { $cond: [{ $in: ['$mode', ['two', 'group', 'teams']] }, 1, 0] } },
+            teamWins: { $sum: { $cond: [{ $and: ['$won', { $eq: ['$mode', 'teams'] }] }, 1, 0] } },
+            perfect: { $sum: { $cond: ['$perfect', 1, 0] } },
+            puzzleWins: { $sum: { $cond: [{ $and: ['$won', { $in: ['$game', [...PUZZLES]] }] }, 1, 0] } },
+            dailyDone: { $sum: { $cond: [{ $ne: ['$daily', null] }, 1, 0] } },
+            games: { $addToSet: '$game' },
+            opponents: { $push: '$with' },
+            days: { $addToSet: '$daily' },
+          },
+        },
+      ])
+      .toArray();
+    if (!agg) return { played: 0, wins: 0, soloWins: 0, hardComputerWins: 0, multiWins: 0, multiPlayed: 0, teamWins: 0, opponents: 0, games: 0, dailyDone: 0, bestStreak: 0, perfectQuiz: false, puzzleWins: 0, weekTop: false };
+    const streaks = streakOf(agg.days.filter((x): x is string => !!x));
+    return {
+      played: agg.played,
+      wins: agg.wins,
+      soloWins: agg.soloWins,
+      hardComputerWins: agg.hardComputerWins,
+      multiWins: agg.multiWins,
+      multiPlayed: agg.multiPlayed,
+      teamWins: agg.teamWins,
+      opponents: new Set(agg.opponents.flat()).size,
+      games: agg.games.length,
+      dailyDone: agg.dailyDone,
+      bestStreak: streaks.best,
+      perfectQuiz: agg.perfect > 0,
+      puzzleWins: agg.puzzleWins,
+      weekTop: false,
+    };
+  }
+
+  private async checkAchievements(tenantId: string, userId: string) {
+    const t = this.db.for(tenantId);
+    const have = new Set((await t.game_achievements.find({ userId }, { projection: { achievementId: 1 } }).toArray()).map((a) => a.achievementId));
+    const pending = ACHIEVEMENTS.filter((a) => !have.has(a.id));
+    if (!pending.length) return;
+    const f = await this.facts(tenantId, userId);
+    for (const a of pending.filter((x) => x.test(f))) {
+      try {
+        const row = await t.game_achievements.insertOne({ userId, achievementId: a.id, at: new Date() });
+        await this.notifications.notifyGame(tenantId, [userId], {
+          kind: 'game_achievement',
+          roomId: `ach-${row._id}`,
+          actorId: 'sampconnect',
+          title: `${a.emoji} New badge: ${a.title}`,
+          preview: a.description,
+          push: false,
+        });
+      } catch (e) {
+        if (e instanceof MongoServerError && e.code === 11000) continue;
+        throw e;
+      }
+    }
+  }
+
+  async me(ctx: TenantContext): Promise<MyGames> {
+    const t = this.db.for(ctx.tenantId);
+    const weekStart = startOfWeek(new Date());
+    const [stats, perGame, week, earned, history, saved, prefs, days] = await Promise.all([
+      t.game_scores.aggregate<{ played: number; wins: number; draws: number; points: number }>([
+        { $match: { userId: ctx.userId } },
+        { $group: { _id: null, played: { $sum: 1 }, wins: { $sum: { $cond: ['$won', 1, 0] } }, draws: { $sum: { $cond: ['$draw', 1, 0] } }, points: { $sum: '$points' } } },
+      ]).toArray(),
+      t.game_scores.aggregate<{ _id: string; played: number; wins: number; best: number }>([
+        { $match: { userId: ctx.userId } },
+        { $group: { _id: '$game', played: { $sum: 1 }, wins: { $sum: { $cond: ['$won', 1, 0] } }, best: { $max: '$score' } } },
+        { $sort: { played: -1 } },
+        { $limit: 60 },
+      ]).toArray(),
+      this.weekBoard(ctx, weekStart),
+      t.game_achievements.find({ userId: ctx.userId }).toArray(),
+      t.game_scores.find({ userId: ctx.userId }, { sort: { at: -1 }, limit: 40 }).toArray(),
+      t.game_solo.find({ userId: ctx.userId, status: 'playing', mode: 'solo', daily: null }, { sort: { updatedAt: -1 }, limit: 12, projection: { log: 0 } }).toArray(),
+      this.prefs(ctx.tenantId, ctx.userId),
+      t.game_scores.distinct('daily', { userId: ctx.userId, daily: { $ne: null } }),
+    ]);
+    const s = stats[0] ?? { played: 0, wins: 0, draws: 0, points: 0 };
+    const mine = week.find((r) => r.me);
+    const streaks = streakOf((days as (string | null)[]).filter((x): x is string => !!x));
+    const today = dayKey(new Date());
+    const earnedMap = new Map(earned.map((e) => [e.achievementId, e.at.toISOString()]));
+    return {
+      stats: {
+        played: s.played,
+        wins: s.wins,
+        draws: s.draws,
+        points: s.points,
+        pointsThisWeek: mine?.points ?? 0,
+        rankThisWeek: mine?.rank ?? null,
+        streak: streaks.current,
+        bestStreak: streaks.best,
+        dailyToday: history.filter((h) => h.daily === today).map((h) => h.game),
+        favourite: perGame[0]?._id ?? null,
+        perGame: perGame.map((p) => ({ game: p._id, played: p.played, wins: p.wins, best: p.best })),
+      },
+      achievements: ACHIEVEMENTS.map(({ test: _test, ...a }) => ({ ...a, earnedAt: earnedMap.get(a.id) ?? null })),
+      history: history.map((h) => ({ id: h._id, game: h.game, mode: h.mode, won: h.won, draw: h.draw, score: h.score, points: h.points, summary: h.summary, with: h.with, at: h.at.toISOString() })),
+      saved: saved
+        .filter((x) => HUB_GAME_BY_ID[x.game]?.resumable)
+        .map((x) => ({ sessionId: x._id, game: x.game, difficulty: x.difficulty, updatedAt: x.updatedAt.toISOString(), summary: x.summary })),
+      prefs,
+    };
+  }
+
+  private async hiddenPlayers(tenantId: string): Promise<string[]> {
+    return (await this.db.for(tenantId).game_prefs.find({ 'prefs.leaderboards': false }, { projection: { userId: 1 } }).toArray()).map((p) => p.userId);
+  }
+
+  private async weekBoard(ctx: TenantContext, since: Date): Promise<LeaderboardRow[]> {
+    return this.board(ctx, { at: { $gte: since } }, 'points', 50);
+  }
+
+  private async board(
+    ctx: TenantContext,
+    match: Record<string, unknown>,
+    sortBy: 'points' | 'best',
+    limit: number,
+    by: '$userId' | '$team' = '$userId',
+  ): Promise<LeaderboardRow[]> {
+    const t = this.db.for(ctx.tenantId);
+    const hidden = await this.hiddenPlayers(ctx.tenantId);
+    const rows = await t.game_scores
+      .aggregate<{ _id: string; points: number; wins: number; played: number; best: number }>([
+        { $match: { ...match, hidden: { $ne: true }, ...(hidden.length ? { userId: { $nin: hidden } } : {}), ...(by === '$team' ? { team: { $ne: null } } : {}) } },
+        { $group: { _id: by, points: { $sum: '$points' }, wins: { $sum: { $cond: ['$won', 1, 0] } }, played: { $sum: 1 }, best: { $max: '$score' } } },
+        { $sort: sortBy === 'best' ? { best: -1, points: -1 } : { points: -1, wins: -1 } },
+        { $limit: limit },
+      ])
+      .toArray();
+    let rank = 0;
+    let prev: number | null = null;
+    return rows.map((r, i) => {
+      const key = sortBy === 'best' ? r.best : r.points;
+      if (key !== prev) rank = i + 1;
+      prev = key;
+      return { rank, id: r._id, points: r.points, wins: r.wins, played: r.played, best: r.best ?? null, me: by === '$userId' && r._id === ctx.userId };
+    });
+  }
+
+  async leaderboard(ctx: TenantContext, query: unknown): Promise<{ rows: LeaderboardRow[]; enabled: boolean }> {
+    const q = parse(LeaderboardQuerySchema, query);
+    const settings = await this.settings(ctx.tenantId);
+    if (!settings.leaderboards) return { rows: [], enabled: false };
+    if (q.day && q.game) return { rows: await this.board(ctx, { daily: q.day, game: q.game }, 'best', 100), enabled: true };
+    const since = q.period === 'week' ? startOfWeek(new Date()) : q.period === 'month' ? startOfMonth(new Date()) : new Date(0);
+    const match: Record<string, unknown> = { at: { $gte: since }, ...(q.game ? { game: q.game } : {}) };
+    const solo = q.game ? HUB_GAME_BY_ID[q.game]?.modes.every((m) => m === 'solo') : false;
+    const rows = await this.board(ctx, match, solo ? 'best' : 'points', 100, q.scope === 'teams' ? '$team' : '$userId');
+    return { rows, enabled: true };
+  }
+
+  async hub(ctx: TenantContext, dayParam?: string): Promise<GamesHub> {
+    const settings = await this.settings(ctx.tenantId);
+    const games = enabledHubGames(settings);
+    const day = dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? this.acceptDayLoose(dayParam) : dayKey(new Date());
+    const t = this.db.for(ctx.tenantId);
+    const dailyGames = settings.dailyChallenges ? games.filter((g) => g.daily) : [];
+    const weekStart = startOfWeek(new Date());
+    const [rooms, mine, todays, counts, week, totals, days, active] = await Promise.all([
+      this.listRooms(ctx),
+      t.game_solo.find({ userId: ctx.userId, daily: day }, { projection: { game: 1, result: 1, status: 1 } }).toArray(),
+      t.game_scores.find({ userId: ctx.userId, daily: day }, { projection: { game: 1, score: 1 } }).toArray(),
+      t.game_scores.aggregate<{ _id: string; n: number }>([{ $match: { daily: day } }, { $group: { _id: '$game', n: { $sum: 1 } } }]).toArray(),
+      settings.leaderboards ? this.weekBoard(ctx, weekStart) : Promise.resolve([] as LeaderboardRow[]),
+      t.game_scores.aggregate<{ points: number; wins: number; played: number }>([
+        { $match: { userId: ctx.userId } },
+        { $group: { _id: null, points: { $sum: '$points' }, wins: { $sum: { $cond: ['$won', 1, 0] } }, played: { $sum: 1 } } },
+      ]).toArray(),
+      t.game_scores.distinct('daily', { userId: ctx.userId, daily: { $ne: null } }),
+      t.game_scores.distinct('userId', { at: { $gte: weekStart } }),
+    ]);
+    const daily = await Promise.all(
+      dailyGames.map(async (g) => {
+        const sc = todays.find((x) => x.game === g.id);
+        const rank = sc ? (await t.game_scores.countDocuments({ daily: day, game: g.id, score: { $gt: sc.score } })) + 1 : null;
+        return {
+          game: g.id,
+          done: !!mine.find((x) => x.game === g.id && x.status !== 'playing'),
+          score: sc?.score ?? null,
+          rank,
+          players: counts.find((c) => c._id === g.id)?.n ?? 0,
+        };
+      }),
+    );
+    const me = week.find((r) => r.me);
+    const total = totals[0] ?? { points: 0, wins: 0, played: 0 };
+    const streak = streakOf((days as (string | null)[]).filter((x): x is string => !!x), day).current;
+    return {
+      settings,
+      games,
+      daily: { day, games: daily, streak },
+      rooms: rooms.rooms,
+      openRooms: settings.publicRooms ? rooms.open : [],
+      me: { points: total.points, pointsThisWeek: me?.points ?? 0, rankThisWeek: me?.rank ?? null, wins: total.wins, played: total.played, streak },
+      top: week.slice(0, 5),
+      activePlayers: active.length,
+    };
+  }
+
+  private acceptDayLoose(day: string): string {
+    try {
+      return this.acceptDay(day);
+    } catch {
+      return dayKey(new Date());
+    }
+  }
+
+  // ---------------------------------------------------------------- admin
+
+  async activity(ctx: TenantContext): Promise<GamesActivity> {
+    this.assertAdmin(ctx);
+    const t = this.db.for(ctx.tenantId);
+    const since = new Date(Date.now() - 14 * DAY_MS);
+    // Aggregate counts only: no one's individual games are listed here.
+    const [days, perGame, open, active, reports] = await Promise.all([
+      t.game_scores.aggregate<{ _id: string; games: number; players: string[] }>([
+        { $match: { at: { $gte: since } } },
+        { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$at' } }, games: { $sum: 1 }, players: { $addToSet: '$userId' } } },
+        { $sort: { _id: 1 } },
+      ]).toArray(),
+      t.game_scores.aggregate<{ _id: string; plays: number; players: string[] }>([
+        { $match: { at: { $gte: since } } },
+        { $group: { _id: '$game', plays: { $sum: 1 }, players: { $addToSet: '$userId' } } },
+        { $sort: { plays: -1 } },
+      ]).toArray(),
+      t.game_rooms.countDocuments({ status: 'lobby' }),
+      t.game_rooms.countDocuments({ status: 'active' }),
+      t.game_reports.find({}, { sort: { createdAt: -1 }, limit: 50 }).toArray(),
+    ]);
+    return {
+      days: days.map((d) => ({ day: d._id, games: d.games, players: d.players.length })),
+      perGame: perGame.map((g) => ({ game: g._id, plays: g.plays, players: g.players.length })),
+      rooms: { open, active },
+      reports: reports.map((r) => ({ id: r._id, roomId: r.roomId, game: r.game, reason: r.reason, details: r.details, reporterId: r.reporterId, userId: r.userId, status: r.status, createdAt: r.createdAt.toISOString() })),
+    };
+  }
+
+  async handleReport(ctx: TenantContext, reportId: string, body: unknown): Promise<{ ok: true }> {
+    this.assertAdmin(ctx);
+    const action = (body as { action?: unknown })?.action;
+    if (action !== 'dismiss' && action !== 'close-room') throw new AppError('VALIDATION_FAILED', 'Pick dismiss or close-room');
+    const t = this.db.for(ctx.tenantId);
+    const r = await t.game_reports.findOne({ _id: reportId });
+    if (!r) throw notFound('Report');
+    if (action === 'close-room') {
+      const room = await t.game_rooms.findOne({ _id: r.roomId });
+      if (room && (room.status === 'lobby' || room.status === 'active')) {
+        const at = new Date();
+        const doc = await t.game_rooms.findOneAndUpdate(
+          { _id: room._id },
+          { $set: { status: 'cancelled', endedAt: at.toISOString(), endedDate: at, deadlineAt: null, open: false }, $inc: { version: 1 } },
+          { returnDocument: 'after' },
+        );
+        if (doc) {
+          this.broadcast(ctx.tenantId, doc);
+          await this.notifications.markGameDone(ctx.tenantId, doc._id, null, 'Closed by an admin');
+        }
+      }
+    }
+    await t.game_reports.updateOne({ _id: reportId }, { $set: { status: action === 'dismiss' ? 'dismissed' : 'closed', handledBy: ctx.userId } });
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- sweep
+
+  /** Moves on timed games nobody ticked and closes expired lobbies (one replica at a time). */
+  async sweep(now = Date.now()): Promise<number> {
+    const got = await this.redis.set('games:sweep', '1', 'PX', SWEEP_MS - 500, 'NX');
+    if (got !== 'OK' && this.cfg.NODE_ENV !== 'test') return 0;
+    const due = await this.db.gameRoomsDue
+      .find({ status: { $in: ['lobby', 'active'] }, deadlineAt: { $lte: now } }, { projection: { _id: 1, tenantId: 1, hostId: 1 }, limit: 200 })
+      .toArray();
+    for (const r of due) await this.apply(r.tenantId, r._id, r.hostId, { action: 'tick' }, true).catch(() => null);
+    return due.length;
+  }
+}
+
+/** Monday 00:00 UTC of this week. */
+export function startOfWeek(d: Date): Date {
+  const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7));
+  return x;
+}
+export function startOfMonth(d: Date): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+}
+/** Current and best runs of consecutive days (YYYY-MM-DD). */
+export function streakOf(days: string[], today = new Date().toISOString().slice(0, 10)): { current: number; best: number } {
+  const set = new Set(days);
+  const sorted = [...set].sort();
+  let best = 0;
+  let run = 0;
+  let prev: number | null = null;
+  for (const d of sorted) {
+    const t = Date.parse(`${d}T00:00:00Z`);
+    run = prev !== null && t - prev === DAY_MS ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = t;
+  }
+  let current = 0;
+  let cursor = Date.parse(`${today}T00:00:00Z`);
+  if (!set.has(today)) cursor -= DAY_MS; // today not played yet: yesterday's run still counts
+  while (set.has(new Date(cursor).toISOString().slice(0, 10))) {
+    current++;
+    cursor -= DAY_MS;
+  }
+  return { current, best };
+}
+
+/** A stable UUID from a string (idempotent rematches). */
+function deterministicUuid(s: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  const hex: string[] = [];
+  for (let k = 0; k < 4; k++) {
+    for (const ch of `${k}:${s}`) {
+      h1 = Math.imul(h1 ^ ch.charCodeAt(0), 16777619);
+      h2 = Math.imul(h2 + ch.charCodeAt(0), 2246822519);
+    }
+    hex.push(((h1 ^ h2) >>> 0).toString(16).padStart(8, '0'));
+  }
+  const x = hex.join('');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-8${x.slice(17, 20)}-${x.slice(20, 32)}`;
+}
+export const _newId = newId;

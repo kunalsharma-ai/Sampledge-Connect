@@ -50,6 +50,7 @@ import { entitlementsMigration } from './090-entitlements.js';
 import { consoleMigration } from './091-console.js';
 import { liveCalendarMigration } from './095-live-calendar.js';
 import { complianceMigration } from './095-compliance.js';
+import { gamesHubMigration } from './096-games-hub.js';
 
 export interface Migration {
   id: string;
@@ -111,6 +112,7 @@ export const MIGRATIONS: Migration[] = [
   consoleMigration,
   liveCalendarMigration,
   complianceMigration,
+  gamesHubMigration,
 ];
 
 /**

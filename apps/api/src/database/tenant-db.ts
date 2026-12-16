@@ -95,6 +95,9 @@ export class TenantCollection<T extends Owned> {
   deleteMany(filter: Filter<T>) {
     return this.col.deleteMany(this.scope(filter));
   }
+  distinct(key: string, filter: Filter<T> = {}) {
+    return this.col.distinct(key, this.scope(filter));
+  }
   aggregate<R extends Document>(pipeline: Document[], options?: AggregateOptions) {
     return this.col.aggregate<R>([{ $match: { tenantId: this.tenantId } }, ...pipeline], options);
   }
@@ -139,6 +142,11 @@ export class TenantDb {
   /** Help center queries across organizations: only the super admin console's support queue. */
   get supportQueriesAllTenants(): Collection<TenantCollections['support_queries']> {
     return this.db.collection<TenantCollections['support_queries']>('support_queries');
+  }
+
+  /** Games hub sweep: rooms whose timer ran out, across tenants; then use `for(tenantId)`. */
+  get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
+    return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
   }
 
   /** Scan Profile: find a card by its public code (any tenant), then use `for(tenantId)`. */
@@ -307,6 +315,12 @@ export class TenantDb {
       entitlement_overrides: c('entitlement_overrides'),
       usage_counters: c('usage_counters'),
       personal_plans: c('personal_plans'),
+      game_rooms: c('game_rooms'),
+      game_solo: c('game_solo'),
+      game_scores: c('game_scores'),
+      game_achievements: c('game_achievements'),
+      game_prefs: c('game_prefs'),
+      game_reports: c('game_reports'),
     };
   }
 }

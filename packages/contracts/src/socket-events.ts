@@ -22,6 +22,7 @@ import type {
 import type { Notification } from './notifications.js';
 import type { AckReceiptRequest, Receipt } from './receipts.js';
 import type { Approval, Task } from './work.js';
+import type { RoomView, Stroke } from './games-hub.js';
 import type { ModerationChangedEvent, NetworkChangedEvent } from './network.js';
 import type { AiProposal, AiSuggestionEvent, TranscriptChangedEvent } from './ai.js';
 import type { MinutesChangedEvent } from './minutes.js';
@@ -105,6 +106,14 @@ export interface ServerToClientEvents {
   'approval:upsert': (approval: Approval) => void;
   /** SampConnect Network: requests, follows, statuses or communities changed; refetch that scope. */
   'network:changed': (e: NetworkChangedEvent) => void;
+  /** A game room you're in or invited to changed (your own view: hidden hands stay hidden). */
+  'game-room:updated': (room: RoomView) => void;
+  /** Sketch and guess: new strokes (or a cleared canvas) from the drawer. */
+  'game-room:draw': (e: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean }) => void;
+  /** A notification about this thing was dealt with (game invite answered, game over). */
+  'notification:done': (e: { messageId: string; doneLabel: string }) => void;
+  /** Your scores, saved games, prefs or the workspace's game settings changed: refetch the hub. */
+  'games:changed': (e: { scope: 'me' | 'settings' }) => void;
   /** Platform operators: SampConnect Network reports or suspensions changed; refetch. */
   'moderation:changed': (e: ModerationChangedEvent) => void;
   /**

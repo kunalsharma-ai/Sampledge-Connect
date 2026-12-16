@@ -190,6 +190,22 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
   }),
   f({
+    key: 'games.hub',
+    label: 'Games hub',
+    category: 'social',
+    description: 'Solo puzzles, games against the computer and daily challenges',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'games.rooms',
+    label: 'Multiplayer game rooms',
+    category: 'social',
+    description: 'Invite colleagues or connections to play together, teams included',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
     key: 'messaging.scheduled',
     label: 'Scheduled messages',
     category: 'messaging',

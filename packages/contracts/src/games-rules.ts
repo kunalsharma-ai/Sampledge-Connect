@@ -20,14 +20,22 @@ export interface GameOutcome {
   reason: string;
 }
 
+/** Extra set-up for hub rooms (docs/games-hub.md). */
+export interface GameSetup {
+  /** Server time (epoch ms) when the game starts. */
+  now?: number;
+  /** Game settings chosen in the room (category, rounds…). */
+  settings?: Record<string, unknown>;
+}
+
 export interface GameRules<S = any> {
-  setup(seats: number, rand: () => number): S;
+  setup(seats: number, rand: () => number, opts?: GameSetup): S;
   /** Seats that may act now (several at once in simultaneous games). */
   toMove(s: S): number[];
   /** Applies a move by a seat; throws GameMoveError when it isn't allowed. Must not mutate. */
   play(s: S, seat: number, move: any): S;
-  /** What players may see. */
-  view(s: S): unknown;
+  /** What players may see; `seat` = whose screen (games with hidden hands or fleets). */
+  view(s: S, seat?: number): unknown;
   outcome(s: S): GameOutcome | null;
   /** Overrides the turn check (e.g. the quiz host skipping ahead). */
   mayAct?(s: S, seat: number, move: any): boolean;
@@ -35,6 +43,12 @@ export interface GameRules<S = any> {
   scores?(s: S): number[];
   /** A few words about the latest move, for the chat card ("dropped in column 4"). */
   describe?(s: S): string | null;
+  /** When the current timer runs out (epoch ms), for timed hub games. */
+  deadline?(s: S): number | null;
+  /** Moves the game on once `deadline` has passed. */
+  tick?(s: S, now: number): S;
+  /** A player left mid-game: carry on without them (games for 3+). */
+  drop?(s: S, seat: number): S;
 }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;

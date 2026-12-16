@@ -247,6 +247,18 @@ export class GamesService {
   private async afterAction(ctx: TenantContext, doc: MessageDoc, events: string[]) {
     const g = doc.game!;
     const info = GAME_CATALOG[g.kind];
+    // Notification lifecycle: an answered invite, or a game that is over, stops being active.
+    if (events.includes('joined'))
+      await this.notifications.markGameDone(ctx.tenantId, doc._id, [ctx.userId], 'Accepted');
+    if (events.includes('declined'))
+      await this.notifications.markGameDone(ctx.tenantId, doc._id, [ctx.userId], 'Declined');
+    if (events.includes('finished') || events.includes('cancelled') || g.status === 'declined')
+      await this.notifications.markGameDone(
+        ctx.tenantId,
+        doc._id,
+        null,
+        events.includes('finished') ? 'Game over' : 'Cancelled',
+      );
     if (events.includes('started')) {
       // Tell the other players (the host above all) that the game is on.
       const names = await this.names(ctx.tenantId, [ctx.userId]);

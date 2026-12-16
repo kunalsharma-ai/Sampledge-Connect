@@ -48,6 +48,9 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/greetings/policy', methods: ['GET'] },
   // Help center: your own questions (they go to SampConnect support, docs/help-center.md).
   { prefix: '/v1/support/queries' },
+  // Games hub with connections (docs/games-hub.md). Admin settings are refused in the
+  // service (no network member can manage the tenant).
+  { prefix: '/v1/games' },
 ];
 
 const TTL_MS = 15_000;

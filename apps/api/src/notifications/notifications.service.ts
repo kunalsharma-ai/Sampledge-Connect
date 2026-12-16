@@ -50,6 +50,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
+  ...(n.doneAt ? { doneAt: n.doneAt.toISOString(), doneLabel: n.doneLabel ?? null } : {}),
 });
 
 export function previewOf(
@@ -768,6 +769,86 @@ export class NotificationsService {
     );
   }
 
+  /**
+   * Games hub (docs/games-hub.md): one notification per person per room, replaced as the game
+   * moves on (invited → game on → your turn → result), so it never piles up. Newest first:
+   * a new active event takes a fresh id. Push goes out in the Games category.
+   */
+  async notifyGame(
+    tenantId: string,
+    userIds: string[],
+    e: {
+      kind: import('@sampledge/contracts').NotificationKind;
+      roomId: string;
+      actorId: string;
+      actorName?: string | null;
+      title: string;
+      preview: string;
+      push?: boolean;
+      /** Already dealt with when it lands (a result): read and done. */
+      done?: string | null;
+    },
+  ): Promise<void> {
+    const targets = [...new Set(userIds)].filter((u) => u && u !== e.actorId);
+    if (!targets.length) return;
+    const t = this.db.for(tenantId);
+    const now = new Date();
+    for (const userId of targets) {
+      await t.notifications.deleteMany({ userId, messageId: e.roomId });
+      let d: NotificationDoc;
+      try {
+        d = await t.notifications.insertOne({
+          userId,
+          kind: e.kind,
+          conversationId: null,
+          messageId: e.roomId,
+          actorId: e.actorId,
+          actorName: e.actorName ?? null,
+          preview: e.preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
+          createdAt: now,
+          readAt: e.done ? now : null,
+          doneAt: e.done ? now : null,
+          doneLabel: e.done ?? null,
+        });
+      } catch (err) {
+        if (err instanceof MongoServerError && err.code === 11000) continue;
+        throw err;
+      }
+      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      if (e.done) {
+        const unreadCount = await this.unreadCount({ tenantId, userId } as TenantContext);
+        this.realtime.toUser(tenantId, userId, 'notification:read', { unreadCount });
+      }
+    }
+    if (e.push === false) return;
+    void this.pushToUsers(
+      tenantId,
+      targets,
+      e.title,
+      e.preview,
+      { type: 'game', kind: e.kind, roomId: e.roomId, actorId: e.actorId },
+      { actorId: e.actorId },
+    ).catch((err) => this.log.warn(`game push failed for ${e.roomId}: ${String(err)}`));
+  }
+
+  /**
+   * A game notification was dealt with (invite answered, your move made, game over or
+   * cancelled): it stops being active. Kept as read history with a label.
+   */
+  async markGameDone(tenantId: string, roomId: string, userIds: string[] | null, label: string): Promise<void> {
+    const t = this.db.for(tenantId);
+    const filter = { messageId: roomId, doneAt: null, ...(userIds ? { userId: { $in: userIds } } : {}) } as never;
+    const rows = await t.notifications.find(filter, { projection: { userId: 1, readAt: 1 } }).toArray();
+    if (!rows.length) return;
+    const now = new Date();
+    await t.notifications.updateMany(filter, { $set: { doneAt: now, doneLabel: label, readAt: now } } as never);
+    for (const r of rows) {
+      const unreadCount = await this.unreadCount({ tenantId, userId: r.userId } as TenantContext);
+      this.realtime.toUser(tenantId, r.userId, 'notification:read', { unreadCount });
+      this.realtime.toUser(tenantId, r.userId, 'notification:done', { messageId: roomId, doneLabel: label });
+    }
+  }
+
   /** A deleted message no longer notifies anyone. */
   async onMessageDeleted(tenantId: string, messageId: string): Promise<void> {
     await this.db.for(tenantId).notifications.deleteMany({ messageId });
@@ -883,6 +964,7 @@ const TEST_TEXT: Record<NotificationCategory, string> = {
   celebrations: 'a birthday today',
   reminders: 'a reminder',
   online: 'a colleague or friend is online now',
+  games: 'a game invite',
 };
 const TEST_KIND: Partial<Record<NotificationCategory, NotificationSubject['kind']>> = {
   messages: 'dm',
