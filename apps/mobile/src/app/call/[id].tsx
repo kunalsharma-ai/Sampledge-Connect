@@ -1,5 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { JITSI_PRESENCE_EVERY_SECONDS, guestIdentity, isGuestIdentity } from '@sampledge/contracts';
+import {
+  CALL_VIDEO_PRESETS,
+  JITSI_PRESENCE_EVERY_SECONDS,
+  guestIdentity,
+  isGuestIdentity,
+  resolutionLabel,
+} from '@sampledge/contracts';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -17,6 +23,7 @@ import { AddPeoplePanel, BurstsRow, KeypadPanel, ReactionsPanel } from '../../ca
 import { CameraEffects } from '../../calls/CameraEffects';
 import { JitsiCallView } from '../../calls/JitsiCallView';
 import { useCallMedia, type CallTile } from '../../calls/useCallMedia';
+import { nextVideoQuality } from '../../calls/videoQuality';
 import { playOnce, startLoop, stopLoop } from '../../lib/ringtone';
 import { useCallSounds } from '../../state/useCallSounds';
 import { useLiveCaptions } from '../../calls/useLiveCaptions';
@@ -58,6 +65,12 @@ export default function CallScreen() {
   const isJitsi = call?.join.engine === 'jitsi';
   const media = useCallMedia(isJitsi ? null : (call?.join ?? null), call?.media ?? 'audio', {
     onTokenExpired: () => engine.calls.rejoin(),
+    call: call?.call ?? null,
+    // One-to-one: the other person hung up, so this side closes now (the server ends it too).
+    onPeerHungUp: () => {
+      leaving.current = true;
+      void engine.calls.leave();
+    },
   });
   const captions = useLiveCaptions(media.room, {
     enabled: !!config?.captionsEnabled,
@@ -126,6 +139,8 @@ export default function CallScreen() {
         handUp: media.handUp,
         onHold: media.onHold,
         video: null,
+        weak: false,
+        videoHeight: null,
         ringing: false,
       });
     const ringing = (call?.call.participants ?? [])
@@ -139,6 +154,8 @@ export default function CallScreen() {
         handUp: false,
         onHold: false,
         video: null,
+        weak: false,
+        videoHeight: null,
         ringing: true,
       }));
     return [...inRoom, ...ringing];
@@ -398,6 +415,30 @@ export default function CallScreen() {
         >
           {voice ? 'Voice call · audio only' : `Video call · ${status}`}
         </Text>
+        {!voice ? (
+          <Pressable
+            onPress={() => void media.setQuality(nextVideoQuality(media.quality))}
+            accessibilityRole="button"
+            accessibilityLabel={`Video quality: ${CALL_VIDEO_PRESETS[media.quality].label}. Tap to change.`}
+            accessibilityHint={CALL_VIDEO_PRESETS[nextVideoQuality(media.quality)].hint}
+            style={styles.qualityPill}
+            testID="call-quality-chip"
+          >
+            <Ionicons name="sparkles" size={12} color="#C4B5FD" />
+            <Text variant="meta" style={{ color: '#FFFFFF', fontWeight: '600' }}>
+              {CALL_VIDEO_PRESETS[media.quality].label}
+            </Text>
+            <Ionicons name="chevron-forward" size={12} color="rgba(255,255,255,0.6)" />
+          </Pressable>
+        ) : null}
+        {media.status === 'reconnecting' ? (
+          <View style={styles.reconnecting} accessibilityLiveRegion="polite">
+            <Ionicons name="wifi-outline" size={14} color="#FCD58A" />
+            <Text variant="meta" style={{ color: '#FCD58A' }}>
+              Connection lost. Reconnecting you… the call carries on for everyone else.
+            </Text>
+          </View>
+        ) : null}
         {rec ? (
           <View
             style={[styles.recPill, { backgroundColor: alpha('#EF4444', 0.18) }]}
@@ -488,6 +529,18 @@ export default function CallScreen() {
                   {t.ringing ? ' · Ringing' : ''}
                 </Text>
               </View>
+              {t.weak && !t.ringing ? (
+                <View style={styles.weak} accessibilityLabel="Weak connection">
+                  <Ionicons name="cellular-outline" size={12} color="#1F2937" />
+                  <Text variant="meta" style={{ color: '#1F2937', fontWeight: '600' }}>
+                    {t.isLocal ? 'Your connection is weak' : 'Weak connection'}
+                  </Text>
+                </View>
+              ) : t.videoHeight && t.videoHeight >= 700 && !t.handUp ? (
+                <View style={styles.hdChip}>
+                  <Text style={styles.hdText}>{resolutionLabel(t.videoHeight)}</Text>
+                </View>
+              ) : null}
               {t.handUp ? (
                 <View style={[styles.hand, { backgroundColor: c.warning }]}>
                   <Text style={{ fontSize: 16 }}>✋</Text>
@@ -865,6 +918,52 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radius.pill,
+  },
+  weak: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(251,191,36,0.92)',
+  },
+  hdChip: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  hdText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  qualityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'center',
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(196,181,253,0.45)',
+    backgroundColor: 'rgba(139,92,246,0.18)',
+  },
+  reconnecting: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'center',
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(245,184,61,0.16)',
   },
   recDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#EF4444' },
   controls: {

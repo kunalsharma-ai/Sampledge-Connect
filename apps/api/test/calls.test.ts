@@ -275,6 +275,43 @@ describe('calls', () => {
     expect((await cardOf(owner, dm.conversationId)).content.text).toBe('Voice call declined');
   });
 
+  it('a 1:1 call ends for both people when either one hangs up', async () => {
+    // The person who answered hangs up: the caller's screen gets call:ended at once.
+    const first = (await callOf(owner, dm.conversationId, 'video')).body.call;
+    await post(ravi, `/v1/calls/${first.callId}/join`);
+    const endedForOwner = nextEvent(ownerSocket, 'call:ended', (c) => c.callId === first.callId);
+    const res = await post(ravi, `/v1/calls/${first.callId}/leave`);
+    expect(res.body.status).toBe('ended');
+    expect((await endedForOwner).status).toBe('ended');
+    const meta = (await cardOf(owner, dm.conversationId)).metadata.call as CallSystemMetadata;
+    expect(meta.status).toBe('ended');
+
+    // The caller hangs up: the other person's call ends too.
+    const second = (await callOf(owner, dm.conversationId, 'audio')).body.call;
+    await post(ravi, `/v1/calls/${second.callId}/join`);
+    const endedForRavi = nextEvent(raviSocket, 'call:ended', (c) => c.callId === second.callId);
+    expect((await post(owner, `/v1/calls/${second.callId}/leave`)).body.status).toBe('ended');
+    expect((await endedForRavi).participants.every((p) => p.state !== 'joined')).toBe(true);
+
+    // A phone that dropped off without saying goodbye (the SFU stopped seeing it) ends it too.
+    const third = (await callOf(owner, dm.conversationId, 'video')).body.call;
+    await post(ravi, `/v1/calls/${third.callId}/join`);
+    sfu.rooms.get(roomOf(third.callId))!.add(owner.user.userId); // only the caller is still connected
+    await sweep(new Date(Date.now() + 40_000));
+    expect(
+      (await api<Call>(h, 'GET', `/v1/calls/${third.callId}`, { token: owner.accessToken })).body
+        .status,
+    ).toBe('ended');
+  });
+
+  it('a group call stays open when one person leaves and two are still in it', async () => {
+    const { call } = (await callOf(owner, group.conversationId)).body;
+    await post(ravi, `/v1/calls/${call.callId}/join`);
+    await post(mia, `/v1/calls/${call.callId}/join`);
+    expect((await post(ravi, `/v1/calls/${call.callId}/leave`)).body.status).toBe('live');
+    await post(owner, `/v1/calls/${call.callId}/end`);
+  });
+
   it('unanswered invites turn into a missed call when the ring times out', async () => {
     const { call } = (await callOf(owner, dm.conversationId, 'video')).body;
     sfu.rooms.get(roomOf(call.callId))!.add(owner.user.userId); // the caller is connected

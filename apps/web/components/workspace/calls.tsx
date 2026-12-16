@@ -37,6 +37,7 @@ import {
 import { ConnectionQuality, Track, type Participant } from 'livekit-client';
 import {
   formatCallDuration,
+  resolutionLabel,
   isJitsiLeftEvent,
   readJitsiMessage,
   type Call,
@@ -299,7 +300,62 @@ export function Tile({
           <Hand className="size-3" /> Hand raised
         </span>
       ) : null}
+      <TileSignal
+        p={p}
+        isLocal={isLocal}
+        height={(cam as { dimensions?: { height: number } } | null)?.dimensions?.height ?? null}
+        compact={compact}
+      />
     </div>
+  );
+}
+
+/**
+ * Top-right of a tile: an HD / Full HD chip while that person's video arrives sharp, and a
+ * "Weak connection" warning when their link is struggling (so nobody wonders why they froze).
+ */
+function TileSignal({
+  p,
+  isLocal,
+  height,
+  compact,
+}: {
+  p: Participant;
+  isLocal: boolean;
+  height: number | null;
+  compact?: boolean;
+}) {
+  const q = p.connectionQuality;
+  if (q === ConnectionQuality.Poor || q === ConnectionQuality.Lost) {
+    const lost = q === ConnectionQuality.Lost;
+    return (
+      <span
+        className={cn(
+          'absolute right-2 top-2 flex items-center gap-1 rounded-md px-2 py-1 text-meta font-semibold backdrop-blur',
+          lost ? 'bg-danger/85 text-white' : 'bg-warning/90 text-bg',
+        )}
+        data-testid="tile-weak"
+      >
+        {lost ? <WifiOff className="size-3" /> : <SignalLow className="size-3" />}
+        {compact
+          ? null
+          : isLocal
+            ? 'Your connection is weak'
+            : lost
+              ? 'Reconnecting'
+              : 'Weak connection'}
+      </span>
+    );
+  }
+  const label = resolutionLabel(height);
+  if (!height || height < 700 || compact) return null;
+  return (
+    <span
+      className="absolute right-2 top-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/90 backdrop-blur"
+      data-testid="tile-hd"
+    >
+      {label}
+    </span>
   );
 }
 
@@ -586,6 +642,16 @@ export function CallStage({
           </button>
         </Tooltip>
       </header>
+      {cur.phase === 'reconnecting' ? (
+        <div
+          role="status"
+          data-testid="call-reconnecting"
+          className="mx-4 mb-2 flex items-center justify-center gap-2 rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-meta text-[#FCD58A] sm:mx-6"
+        >
+          <WifiOff className="size-4 animate-pulse motion-reduce:animate-none" />
+          Connection lost. Reconnecting you to the call… it carries on for everyone else.
+        </div>
+      ) : null}
 
       {cur.error ? (
         <p className="mx-4 rounded-md border border-warning/40 bg-warning/15 px-3 py-2 text-meta text-warning sm:mx-6">

@@ -109,6 +109,22 @@ export const JITSI_VOICE_TOOLBAR = [
   'stats',
 ];
 
+/** Hash overrides for sharp video on Jitsi calls (also set server-wide in custom-config.js). */
+export const JITSI_HD_CONFIG: Record<string, unknown> = {
+  'config.resolution': 720,
+  'config.constraints': {
+    video: { height: { ideal: 720, max: 1080, min: 240 }, frameRate: { ideal: 30, max: 30 } },
+  },
+  'config.maxFullResolutionParticipants': -1,
+  'config.videoQuality': {
+    maxBitratesVideo: {
+      VP8: { low: 200000, standard: 600000, high: 2500000, fullHd: 4500000 },
+      VP9: { low: 100000, standard: 300000, high: 1500000, fullHd: 3000000 },
+    },
+    minHeightForQualityLvl: { 360: 'standard', 720: 'high', 1080: 'fullHd' },
+  },
+};
+
 /**
  * The page the app opens. Overrides go in the hash (Jitsi only accepts whitelisted keys there);
  * `jitsi_meet_external_api_id` makes the page post its events (left the call, ready to close)
@@ -132,6 +148,9 @@ export function jitsiEmbedUrl(
     ...(o.media === 'audio'
       ? { 'config.startAudioOnly': true, 'config.toolbarButtons': JITSI_VOICE_TOOLBAR }
       : {}),
+    // HD video (docs/calls.md → Call quality): 720p cameras that may go up to 1080p, every
+    // tile at full resolution in small calls, and the videobridge steps down on weak links.
+    ...(o.media === 'video' ? JITSI_HD_CONFIG : {}),
     'config.prejoinConfig.enabled': false,
     'config.disableDeepLinking': true,
     'config.disableInviteFunctions': true,

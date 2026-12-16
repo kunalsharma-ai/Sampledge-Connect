@@ -24,6 +24,7 @@ import {
   type CallJoinResponse,
   type CallSystemMetadata,
   type CallsConfig,
+  callShouldEnd,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -1337,19 +1338,14 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * A call ends when nobody is left in it, or when the caller is alone and every invitee
-   * has declined or missed it (an unanswered call should not stay open forever).
+   * A call ends when nobody is left in it, when one person hangs up a one-to-one call (it
+   * ends for the other person too, like a phone call), or when the caller is alone and every
+   * invitee has declined or missed it (an unanswered call should not stay open forever).
+   * Group calls and meetings stay open while two or more people are in them.
    */
   private async maybeFinish(tenantId: string, call: CallDoc): Promise<CallDoc | null> {
     if (call.status !== 'live') return null;
-    const guestsIn = (call.guests ?? []).filter((g) => g.state === 'joined').length;
-    const guestsEver = (call.guests ?? []).filter((g) => g.joinedAt).length;
-    const joined = call.participants.filter((p) => p.state === 'joined').length + guestsIn;
-    const ringing = call.participants.some((p) => p.state === 'ringing');
-    const everJoined = call.participants.filter((p) => p.joinedAt).length + guestsEver;
-    if (joined === 0 || (joined === 1 && !ringing && everJoined === 1))
-      return this.finish(tenantId, call._id);
-    return null;
+    return callShouldEnd(call) ? this.finish(tenantId, call._id) : null;
   }
 
   private async finish(tenantId: string, callId: string): Promise<CallDoc | null> {
