@@ -4,6 +4,10 @@ import { MONGO_DB } from '../database/database.module.js';
 import { TenantCollection } from '../database/tenant-db.js';
 import type {
   ApprovalDoc,
+  ApprovalTemplateDoc,
+  BoardDoc,
+  WorkActivityDoc,
+  WorkCommentDoc,
   IdentityLinkDoc,
   IntegrationEventDoc,
   LinkedRecordDoc,
@@ -28,6 +32,10 @@ interface WorkCollections {
   tasks: TaskDoc;
   approvals: ApprovalDoc;
   projects: ProjectDoc;
+  work_boards: BoardDoc;
+  work_comments: WorkCommentDoc;
+  work_activity: WorkActivityDoc;
+  approval_templates: ApprovalTemplateDoc;
 }
 
 export type WorkDb = { [K in keyof WorkCollections]: TenantCollection<WorkCollections[K]> };
@@ -51,6 +59,10 @@ export class WorkStore {
       'tasks',
       'approvals',
       'projects',
+      'work_boards',
+      'work_comments',
+      'work_activity',
+      'approval_templates',
     ];
     return Object.fromEntries(
       names.map((n) => [

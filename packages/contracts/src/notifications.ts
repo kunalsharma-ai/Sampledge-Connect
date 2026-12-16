@@ -86,6 +86,9 @@ export const NotificationSchema = z.object({
   statusId: ServerIdSchema.nullable().optional(),
   /** Post notifications: the post to open. */
   postId: ServerIdSchema.nullable().optional(),
+  /** Task and approval notifications from the Tasks & Approvals hub: the item to open. */
+  taskId: ServerIdSchema.nullable().optional(),
+  approvalId: ServerIdSchema.nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
   createdAt: z.string().datetime(),
