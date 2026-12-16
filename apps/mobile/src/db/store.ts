@@ -1662,7 +1662,11 @@ export class LocalStore {
     const out: { conversationId: string; flag: ChatFlag; on: boolean }[] = [];
     for (const r of rows) {
       if (r.pending_archive != null)
-        out.push({ conversationId: r.conversation_id, flag: 'archive', on: r.pending_archive === 1 });
+        out.push({
+          conversationId: r.conversation_id,
+          flag: 'archive',
+          on: r.pending_archive === 1,
+        });
       if (r.pending_favourite != null)
         out.push({
           conversationId: r.conversation_id,

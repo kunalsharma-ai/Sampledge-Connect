@@ -1,14 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
@@ -82,30 +75,31 @@ export default function More() {
   };
 
   // Client Inbox is no longer in the menus (its data stays; docs/unified-app.md).
-  const groups: { title: string; keys: string[] }[] = !work && network
-    ? [{ title: 'Collaborate', keys: ['saved'] }]
-    : [
-        {
-          title: 'Collaborate',
-          keys: [
-            'channels',
-            'projects',
-            'meetings',
-            'saved',
-            'scheduled',
-            'recordings',
-            'files',
-            'tasks',
-          ],
-        },
-        { title: 'Discover', keys: ['search', ...(owner ? ['ai'] : []), 'insights'] },
-        // Admin areas are the workspace owner's only (the server refuses everyone else too).
-        // The SampConnect console (Super admin) is a separate app, not part of a workspace.
-        ...(owner
-          ? [{ title: 'Workspace admin', keys: ['admin', 'integrations', 'branding'] }]
-          : []),
-        ...(compliance ? [{ title: 'Compliance', keys: ['compliance'] }] : []),
-      ];
+  const groups: { title: string; keys: string[] }[] =
+    !work && network
+      ? [{ title: 'Collaborate', keys: ['saved'] }]
+      : [
+          {
+            title: 'Collaborate',
+            keys: [
+              'channels',
+              'projects',
+              'meetings',
+              'saved',
+              'scheduled',
+              'recordings',
+              'files',
+              'tasks',
+            ],
+          },
+          { title: 'Discover', keys: ['search', ...(owner ? ['ai'] : []), 'insights'] },
+          // Admin areas are the workspace owner's only (the server refuses everyone else too).
+          // The SampConnect console (Super admin) is a separate app, not part of a workspace.
+          ...(owner
+            ? [{ title: 'Workspace admin', keys: ['admin', 'integrations', 'branding'] }]
+            : []),
+          ...(compliance ? [{ title: 'Compliance', keys: ['compliance'] }] : []),
+        ];
 
   return (
     <Screen>
@@ -170,7 +164,11 @@ export default function More() {
               People and communities
             </Text>
             <Glass>
-              <Row icon="people-outline" title="People: find and connect with people outside your company" onPress={() => void go('network', '/people')} />
+              <Row
+                icon="people-outline"
+                title="People: find and connect with people outside your company"
+                onPress={() => void go('network', '/people')}
+              />
               <Row
                 icon="trending-up-outline"
                 title="Insights"

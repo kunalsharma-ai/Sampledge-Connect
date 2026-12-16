@@ -2843,7 +2843,11 @@ export class ConnectEngine {
     return this.setFlag(ids, 'pin', pinned);
   }
 
-  private async setFlag(ids: readonly string[], flag: 'archive' | 'favourite' | 'pin', on: boolean) {
+  private async setFlag(
+    ids: readonly string[],
+    flag: 'archive' | 'favourite' | 'pin',
+    on: boolean,
+  ) {
     if (this.session.state === 'demo') return this.store.applyFlagLocally(ids, flag, on);
     await this.store.setFlagLocally(ids, flag, on);
     await this.flushFlags();

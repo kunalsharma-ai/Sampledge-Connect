@@ -218,9 +218,7 @@ export default function Messages() {
     const q = query.trim().toLowerCase();
     const list = rows
       .filter((r) => inInboxFilter(asShared(r.c), r.origin, filter, r.c.unread))
-      .filter(
-        (r) => !q || conversationTitle(r.c, nameFor(r), meFor(r)).toLowerCase().includes(q),
-      )
+      .filter((r) => !q || conversationTitle(r.c, nameFor(r), meFor(r)).toLowerCase().includes(q))
       .sort((a, b) => compareInbox(asShared(a.c), asShared(b.c)));
     // My Personal Space stays at the top, like a pinned chat.
     return [
@@ -230,9 +228,7 @@ export default function Messages() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, filter, query, nameOf, selfId, other]);
   const showOrigin = !!other || counts.external > 0;
-  const chips = INBOX_FILTERS.filter(
-    (f) => (f !== 'internal' && f !== 'external') || showOrigin,
-  );
+  const chips = INBOX_FILTERS.filter((f) => (f !== 'internal' && f !== 'external') || showOrigin);
   const openRow = (r: Row) =>
     r.own
       ? router.push({ pathname: '/conversation/[id]', params: { id: r.c.conversationId } })
@@ -819,41 +815,41 @@ export default function Messages() {
           menuFor && !menuFor.own
             ? [{ key: 'open', label: 'Open chat', icon: 'chatbubble-outline' }]
             : menuFor
-            ? [
-                { key: 'open', label: 'Open chat', icon: 'chatbubble-outline' },
-                menuFor.c.myPinned
-                  ? { key: 'unpin', label: 'Unpin chat', icon: 'pin' }
-                  : { key: 'pin', label: 'Pin to top', icon: 'pin-outline' },
-                menuFor.c.myFavourite
-                  ? { key: 'unfavourite', label: 'Remove from Favourites', icon: 'star' }
-                  : { key: 'favourite', label: 'Add to Favourites', icon: 'star-outline' },
-                ...(menuFor.c.kind === 'personal'
-                  ? []
-                  : [
-                      menuFor.c.myArchived
-                        ? {
-                            key: 'unarchive' as const,
-                            label: 'Unarchive chat',
-                            icon: 'arrow-undo-outline' as const,
-                          }
-                        : {
-                            key: 'archive' as const,
-                            label: 'Archive chat',
-                            icon: 'archive-outline' as const,
-                          },
-                    ]),
-                { key: 'select', label: 'Select chats', icon: 'checkmark-circle-outline' },
-                ...(menuFor.c.kind === 'personal'
-                  ? []
-                  : [
-                      {
-                        key: 'deleteChat' as const,
-                        label: 'Delete chat',
-                        icon: 'trash-outline' as const,
-                      },
-                    ]),
-              ]
-            : []
+              ? [
+                  { key: 'open', label: 'Open chat', icon: 'chatbubble-outline' },
+                  menuFor.c.myPinned
+                    ? { key: 'unpin', label: 'Unpin chat', icon: 'pin' }
+                    : { key: 'pin', label: 'Pin to top', icon: 'pin-outline' },
+                  menuFor.c.myFavourite
+                    ? { key: 'unfavourite', label: 'Remove from Favourites', icon: 'star' }
+                    : { key: 'favourite', label: 'Add to Favourites', icon: 'star-outline' },
+                  ...(menuFor.c.kind === 'personal'
+                    ? []
+                    : [
+                        menuFor.c.myArchived
+                          ? {
+                              key: 'unarchive' as const,
+                              label: 'Unarchive chat',
+                              icon: 'arrow-undo-outline' as const,
+                            }
+                          : {
+                              key: 'archive' as const,
+                              label: 'Archive chat',
+                              icon: 'archive-outline' as const,
+                            },
+                      ]),
+                  { key: 'select', label: 'Select chats', icon: 'checkmark-circle-outline' },
+                  ...(menuFor.c.kind === 'personal'
+                    ? []
+                    : [
+                        {
+                          key: 'deleteChat' as const,
+                          label: 'Delete chat',
+                          icon: 'trash-outline' as const,
+                        },
+                      ]),
+                ]
+              : []
         }
         onPick={(k) => {
           const r = menuFor!;

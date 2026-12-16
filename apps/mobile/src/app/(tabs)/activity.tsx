@@ -34,7 +34,8 @@ function hrefOf(n: LocalNotification, selfId: string): Href {
       pathname: '/network/status/[userId]',
       params: { userId: n.kind === 'status' ? n.actorId : 'me' },
     };
-  if (n.kind === 'achievement') return { pathname: '/celebrations', params: { tab: 'achievements' } };
+  if (n.kind === 'achievement')
+    return { pathname: '/celebrations', params: { tab: 'achievements' } };
   if (n.kind.startsWith('birthday'))
     return {
       pathname: '/birthday/[id]',
