@@ -339,6 +339,38 @@ export interface CalendarSyncSummary {
   failed: number;
 }
 
+/**
+ * GET /v1/schedule/sampforce: one person's SampForce sync, shown in their Calendar.
+ * `available` is false when the organization hasn't connected SampForce (or the person has no
+ * access to it); the rest is then empty.
+ */
+export interface MySampforceSync {
+  available: boolean;
+  /** The person sends their meetings to SampForce (they can turn it off for themselves). */
+  enabled: boolean;
+  /** Which of their meetings go: every one, or only meetings with clients. */
+  scope: 'all' | 'clients';
+  /** Their meetings and blocks SampForce has accepted. */
+  synced: number;
+  pending: number;
+  failed: number;
+  /** Last time SampForce accepted one of their changes. */
+  lastSuccessAt: string | null;
+  /** Last delivery that failed for good, with SampForce's answer. */
+  lastError: { at: string; message: string; meetingId: string | null; title: string | null } | null;
+}
+
+export const UpdateMySampforceSyncSchema = z.object({ enabled: z.boolean() });
+
+/** POST /v1/schedule/sampforce/sync answer. */
+export interface SampforceSyncNowResult {
+  /** Meetings and blocks queued (each one is sent once; SampForce updates by id, no duplicates). */
+  queued: number;
+  /** Failed deliveries retried. */
+  retried: number;
+  status: MySampforceSync;
+}
+
 /** GET /v1/schedule/history?email= : earlier meetings with this client. */
 export interface CalendarHistoryItem {
   meetingId: string;
@@ -432,12 +464,12 @@ export const SAMPFORCE_PROVIDER: IntegrationProviderDef = {
       key: 'syncScope',
       label: 'Meetings sent to SampForce',
       type: 'select',
-      default: 'clients',
+      default: 'all',
       options: [
-        { value: 'clients', label: 'Client meetings (with a guest or a client set)' },
-        { value: 'all', label: 'Every meeting' },
+        { value: 'all', label: 'Every meeting and busy block' },
+        { value: 'clients', label: 'Client meetings only (with a guest or a client set)' },
       ],
-      help: 'Other meetings still close slots in SampForce as busy times.',
+      help: 'Every meeting: internal, client and recurring meetings and your busy blocks appear in SampForce. Client meetings only: the rest still close slots as busy times. People can also turn sending off for themselves in Calendar.',
     },
     {
       key: 'shareBusyTitles',

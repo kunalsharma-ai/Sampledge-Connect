@@ -39,6 +39,7 @@ export * from './network.js';
 export * from './network-status.js';
 export * from './booking.js';
 export * from './calendar.js';
+export * from './calendar-links.js';
 export * from './search.js';
 export * from './files.js';
 export * from './status.js';

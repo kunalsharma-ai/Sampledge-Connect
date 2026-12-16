@@ -9,6 +9,7 @@ import {
   GUEST_LATE_JOIN_MINUTES,
   GuestLobbyRequestSchema,
   GuestRsvpRequestSchema,
+  type GuestAccessProblem,
   type GuestInput,
   type GuestJoinState,
   type GuestMeetingView,
@@ -36,6 +37,7 @@ import { buildCalendar, buildIcs, type IcsVEvent } from './ics.js';
 import { toRRule } from './recurrence.js';
 import { guestEmail, hostBookingEmail, type GuestEmailKind } from './guest-email.js';
 import { BrandingService } from '../branding/branding.service.js';
+import { linkSettings } from './guest-access.js';
 
 /** What a meeting:upsert broadcast needs (MeetingsService owns the mapping). */
 type ToMeeting = (m: MeetingDoc) => Meeting;
@@ -69,6 +71,52 @@ export class GuestsService {
     this.secret = cfg.FILES_URL_SECRET
       ? createHmac('sha256', cfg.FILES_URL_SECRET).update('guest-links').digest()
       : randomBytes(32);
+  }
+
+  /**
+   * What on this server stops people outside the organization from joining: an address they
+   * can't open (unset, localhost, a private network address) or that isn't HTTPS (browsers
+   * only give camera and microphone to HTTPS pages), or no call server.
+   */
+  async accessProblems(tenantId: string): Promise<GuestAccessProblem[]> {
+    const out: GuestAccessProblem[] = [];
+    const raw = this.cfg.PUBLIC_WEB_URL?.trim();
+    const fixAddress =
+      'Set PUBLIC_WEB_URL in environment/api.env to the https:// address people open (your domain), then restart the api container.';
+    if (!raw)
+      out.push({
+        code: 'address_missing',
+        message:
+          'This server doesn’t know its public address, so links point to localhost and nobody outside can open them.',
+        fix: fixAddress,
+      });
+    else {
+      let url: URL | null = null;
+      try {
+        url = new URL(raw);
+      } catch {
+        url = null;
+      }
+      if (url && isPrivateHost(url.hostname))
+        out.push({
+          code: 'address_local',
+          message: `Links start with ${url.origin}, which only works inside your own network. People outside can’t open them.`,
+          fix: fixAddress,
+        });
+      else if (url?.protocol === 'http:')
+        out.push({
+          code: 'address_http',
+          message: `Links start with ${url.origin} (not https). Outside browsers block camera and microphone there, so guests can open the page but not talk or be seen.`,
+          fix: 'Put HTTPS in front (Nginx Proxy Manager or similar with a certificate) and set PUBLIC_WEB_URL to the https:// address.',
+        });
+    }
+    if (!(await this.calls.engineFor(tenantId).catch(() => null)))
+      out.push({
+        code: 'no_call_server',
+        message: 'No call server is set up, so guests can never get into the call.',
+        fix: 'Set up Integrations → Calls (LiveKit) or Calls (Jitsi Meet), then use Test calls.',
+      });
+    return out;
   }
 
   /** Whether this organization can send email (its own SMTP, the platform's, or env). */
@@ -523,6 +571,8 @@ export class GuestsService {
       guest: { guestId: g.guestId, name: g.name, email: g.email, response: g.response },
       joinOpensAt: w.opens.toISOString(),
       joinClosesAt: w.closes.toISOString(),
+      admission: linkSettings(series ?? m).admission,
+      place: placeOf(m),
     };
   }
 
@@ -593,6 +643,7 @@ export class GuestsService {
     const w = this.window(m);
     if (now < w.opens.getTime()) return none('too_early');
     if (now > w.closes.getTime()) return none('ended');
+    const access = await this.access(m);
 
     let call = await this.calls.liveCall(m.tenantId, m.conversationId);
     if (!call) return none('not_started');
@@ -608,6 +659,8 @@ export class GuestsService {
         join: await this.calls.guestJoinToken(call, { guestId: g.guestId, name: decided.name }),
       };
     const waiting = call.lobby?.some((l) => l.guestId === g.guestId);
+    // Locked: nobody new gets in (people already waiting stay in the lobby).
+    if (access.locked && !waiting) return none('locked', call);
     if (!waiting && name === null) return none('ready', call);
     call = await this.calls.enterLobby(m.tenantId, call, {
       guestId: g.guestId,
@@ -615,6 +668,9 @@ export class GuestsService {
       name: name ?? call.lobby?.find((l) => l.guestId === g.guestId)?.name ?? g.name,
       email: g.email,
     });
+    // "Let guests in automatically": straight from the lobby into the call.
+    if (access.admission === 'auto' && !access.locked)
+      call = await this.calls.admitFromLobby(m.tenantId, call, g.guestId, m.organizerId);
     // Admitted between our read and the push (or by a racing request).
     const now2 = call.guests?.find((x) => x.guestId === g.guestId);
     if (now2?.state === 'denied') return none('denied', call);
@@ -628,6 +684,19 @@ export class GuestsService {
         join: await this.calls.guestJoinToken(call, { guestId: g.guestId, name: now2.name }),
       };
     return none('waiting', call);
+  }
+
+  /** The meeting's guest access settings (a recurring meeting: its series'). */
+  async access(m: MeetingDoc) {
+    if (!m.series) return linkSettings(m);
+    return linkSettings(await this.loadSeries(m.tenantId, m.series.seriesId));
+  }
+
+  /** Lets everyone waiting in the meeting's lobby in (after "Let guests in automatically"). */
+  async admitWaiting(tenantId: string, m: MeetingDoc) {
+    let call = await this.calls.liveCall(tenantId, m.conversationId);
+    for (const l of call?.lobby ?? [])
+      if (call) call = await this.calls.admitFromLobby(tenantId, call, l.guestId, m.organizerId);
   }
 
   /**
@@ -738,4 +807,23 @@ export function placeOf(m: Pick<MeetingDoc, 'cal'>): string | null {
   if (m.cal?.format === 'external' && m.cal.externalUrl)
     return `Meeting link: ${m.cal.externalUrl}`;
   return null;
+}
+
+/** localhost, loopback, private IPv4 ranges, link-local and .local names. */
+export function isPrivateHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h === '::1')
+    return true;
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
+  if (!m)
+    return h.includes(':') && (h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80:'));
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return (
+    a === 127 ||
+    a === 10 ||
+    a === 0 ||
+    (a === 192 && b === 168) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 169 && b === 254)
+  );
 }

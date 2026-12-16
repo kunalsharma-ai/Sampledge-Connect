@@ -19,12 +19,15 @@ import {
   SampforceAvailabilityQuerySchema,
   SampforceBusyQuerySchema,
   SampforceEventPutSchema,
+  UpdateMySampforceSyncSchema,
   calendarCategories,
   type CalendarAdminOverview,
   type CalendarApiKey,
   type CalendarApiKeyIssued,
   type CalendarPrefs,
   type CalendarSyncSummary,
+  type MySampforceSync,
+  type SampforceSyncNowResult,
   type IntegrationValues,
   type SampforceAvailability,
   type SampforceBusyItem,
@@ -34,6 +37,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type {
+  CalendarBlockDoc,
   CalendarKeyDoc,
   CalendarWebhookDoc,
   MeetingCalDoc,
@@ -148,8 +152,10 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
           : { ok: false, message: r.error ?? `SampForce answered ${r.status}` };
       },
     });
-    this.bus.onMeeting((c) => this.onMeeting(c));
+    // Tracked, so flush() (tests, Sync now) also waits for changes still being queued.
+    this.bus.onMeeting((c) => this.track(this.onMeeting(c)));
     this.bus.onBusy((tenantId) => void this.busyChanged(tenantId));
+    this.bus.onBlock((tenantId, kind, block) => this.track(this.onBlock(tenantId, kind, block)));
     if (this.cfg.NODE_ENV === 'test') return;
     this.timer = setInterval(() => void this.deliverDue(), WORKER_MS);
     this.timer.unref();
@@ -182,7 +188,8 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       secret: String(v.signingSecret ?? ''),
       calendarOwner: v.calendarOwner ? String(v.calendarOwner).toLowerCase() : null,
       invitations: v.invitations === 'sampconnect' ? 'sampconnect' : 'sampforce',
-      syncScope: v.syncScope === 'all' ? 'all' : 'clients',
+      // Unset = every meeting (Kunal, 2026-12-16: all SampConnect meetings show in SampForce).
+      syncScope: v.syncScope === 'clients' ? 'clients' : 'all',
       shareBusyTitles: v.shareBusyTitles === true,
     };
   }
@@ -809,7 +816,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
   // ---------- we tell SampForce (webhooks) ----------
 
   private relevant(m: MeetingDoc, cfg: SampforceConfig) {
-    if (m.series) return false;
+    // Recurring meetings go one meeting at a time (each has its own id, so no duplicates).
     if (m.cal?.sampforce?.id) return true;
     if (cfg.syncScope === 'all') return true;
     return (m.guests?.length ?? 0) > 0 || !!m.cal?.client?.email || !!m.cal?.client?.company;
@@ -848,7 +855,11 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     const m = c.meeting;
     await this.busyChanged(c.tenantId, m.startsAt, m.endsAt);
     if (!this.relevant(m, cfg)) return;
-    const sent = !!m.cal?.sampforce?.id || (m.cal?.sync?.state ?? 'off') !== 'off';
+    if (!(await this.personOn(c.tenantId, m.organizerId))) return;
+    const sent =
+      !!m.cal?.sampforce?.id ||
+      (m.cal?.sync?.state ?? 'off') !== 'off' ||
+      (await this.wasSent(c.tenantId, { meetingId: m._id }));
     const base = {
       eventId: m._id,
       ...(m.cal?.sampforce?.id ? { sampforceId: m.cal.sampforce.id } : {}),
@@ -886,6 +897,221 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     );
   }
 
+  /** The person sends their meetings to SampForce (on unless they turned it off). */
+  private async personOn(tenantId: string, userId: string | null) {
+    if (!userId) return true;
+    const s = await this.db
+      .for(tenantId)
+      .user_settings.findOne({ userId }, { projection: { sampforceSync: 1 } });
+    return s?.sampforceSync !== false;
+  }
+
+  /** SampForce was already told about this meeting or block (so the next change is an update). */
+  private async wasSent(tenantId: string, ref: { meetingId?: string; blockId?: string }) {
+    const hit = await this.db.for(tenantId).calendar_webhooks.findOne(
+      {
+        ...(ref.meetingId ? { meetingId: ref.meetingId } : { blockId: ref.blockId }),
+        event: { $in: ['calendar.event.created', 'calendar.event.updated'] },
+        status: { $ne: 'failed' },
+      },
+      { projection: { _id: 1 } },
+    );
+    if (hit) return true;
+    // Created but failed for good: SampForce may still have it if a later retry worked.
+    const delivered = await this.db.for(tenantId).calendar_webhooks.findOne(
+      {
+        ...(ref.meetingId ? { meetingId: ref.meetingId } : { blockId: ref.blockId }),
+        status: 'delivered',
+      },
+      { projection: { _id: 1 } },
+    );
+    return !!delivered;
+  }
+
+  /**
+   * A busy block made in SampConnect (a person's own, or the company's) goes to SampForce as
+   * an event with `type: "block"`, so it shows in the SampForce calendar too. SampForce's own
+   * blocks and busy times read from outside calendars are never sent.
+   */
+  private async onBlock(tenantId: string, kind: 'saved' | 'deleted', b: CalendarBlockDoc) {
+    if (b.source !== 'manual') return;
+    const cfg = await this.config(tenantId);
+    if (!cfg?.enabled || cfg.syncScope !== 'all') return;
+    const ownerId = b.userId ?? null;
+    if (!(await this.personOn(tenantId, ownerId ?? b.createdBy))) return;
+    const sent = await this.wasSent(tenantId, { blockId: b._id });
+    const base = { eventId: b._id, type: 'block', changedBy: 'sampconnect' };
+    if (kind === 'deleted') {
+      if (sent)
+        await this.enqueue(
+          tenantId,
+          'calendar.event.deleted',
+          { ...base, status: 'cancelled' },
+          null,
+          b,
+        );
+      return;
+    }
+    const owner = ownerId
+      ? await this.db
+          .for(tenantId)
+          .users.findOne({ _id: ownerId }, { projection: { email: 1, displayName: 1 } })
+      : null;
+    await this.enqueue(
+      tenantId,
+      sent ? 'calendar.event.updated' : 'calendar.event.created',
+      {
+        ...base,
+        revision: Math.floor(b.updatedAt.getTime() / 1000),
+        title: cfg.shareBusyTitles ? b.title || 'Busy' : 'Busy',
+        start: b.startsAt.toISOString(),
+        end: b.endsAt.toISOString(),
+        allDay: b.allDay,
+        status: 'confirmed',
+        category: 'busy',
+        /** null = the whole company is busy. */
+        calendar: owner?.email ?? null,
+        attendees: owner
+          ? [{ name: owner.displayName, email: owner.email, role: 'organizer' }]
+          : [],
+      },
+      null,
+      b,
+    );
+  }
+
+  // ---------- one person's sync (Calendar → SampForce) ----------
+
+  /** What the person sees in their Calendar: on/off, last sync, waiting, failed. */
+  async mine(ctx: TenantContext): Promise<MySampforceSync> {
+    const cfg = await this.config(ctx.tenantId);
+    const enabled = await this.personOn(ctx.tenantId, ctx.userId);
+    const empty: MySampforceSync = {
+      available: false,
+      enabled,
+      scope: cfg?.syncScope ?? 'all',
+      synced: 0,
+      pending: 0,
+      failed: 0,
+      lastSuccessAt: null,
+      lastError: null,
+    };
+    if (!cfg?.enabled) return empty;
+    const t = this.db.for(ctx.tenantId);
+    const mineQ = { userId: ctx.userId, event: { $ne: 'calendar.busy.changed' } };
+    const [synced, pending, failed, last, lastFail] = await Promise.all([
+      t.calendar_webhooks.countDocuments({ ...mineQ, status: 'delivered' }),
+      t.calendar_webhooks.countDocuments({ ...mineQ, status: 'pending' }),
+      t.calendar_webhooks.countDocuments({ ...mineQ, status: 'failed' }),
+      t.calendar_webhooks.findOne(
+        { ...mineQ, status: 'delivered' },
+        { sort: { deliveredAt: -1 }, projection: { deliveredAt: 1 } },
+      ),
+      t.calendar_webhooks.findOne({ ...mineQ, status: 'failed' }, { sort: { createdAt: -1 } }),
+    ]);
+    let lastError: MySampforceSync['lastError'] = null;
+    if (lastFail) {
+      const m = lastFail.meetingId
+        ? await t.meetings.findOne({ _id: lastFail.meetingId }, { projection: { title: 1 } })
+        : null;
+      lastError = {
+        at: lastFail.createdAt.toISOString(),
+        message: lastFail.lastError ?? 'SampForce did not accept it',
+        meetingId: lastFail.meetingId,
+        title: m?.title ?? (lastFail.blockId ? 'Busy block' : null),
+      };
+    }
+    return {
+      ...empty,
+      available: true,
+      synced,
+      pending,
+      failed,
+      lastSuccessAt: last?.deliveredAt?.toISOString() ?? null,
+      lastError,
+    };
+  }
+
+  /** Turns sending this person's meetings to SampForce on or off (their own choice). */
+  async setMine(ctx: TenantContext, input: unknown): Promise<MySampforceSync> {
+    const { enabled } = parse(UpdateMySampforceSyncSchema, input);
+    const t = this.db.for(ctx.tenantId);
+    const existing = await t.user_settings.findOne({ userId: ctx.userId });
+    await t.user_settings.updateOne(
+      { userId: ctx.userId },
+      {
+        $set: { sampforceSync: enabled, updatedAt: new Date() },
+        ...(existing ? {} : { $setOnInsert: { workingHours: DEFAULT_WORKING_HOURS } }),
+      },
+      { upsert: true },
+    );
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'calendar:changed', { area: 'sync' });
+    if (enabled) await this.syncNow(ctx);
+    return this.mine(ctx);
+  }
+
+  /**
+   * Sync now: retries the person's failed deliveries and sends every meeting they organize and
+   * every block of theirs from yesterday to 90 days ahead as it is now. SampForce updates by
+   * `eventId`, so sending again never makes a duplicate.
+   */
+  async syncNow(ctx: TenantContext): Promise<SampforceSyncNowResult> {
+    const cfg = await this.config(ctx.tenantId);
+    if (!cfg?.enabled)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'SampForce isn’t connected yet. Ask an admin to connect it in Integrations.',
+      );
+    if (!(await this.personOn(ctx.tenantId, ctx.userId)))
+      throw new AppError('VALIDATION_FAILED', 'Turn on “Send my meetings to SampForce” first');
+    await this.rateLimit.consume('calendar_sync_now', `${ctx.tenantId}:${ctx.userId}`);
+    const t = this.db.for(ctx.tenantId);
+    const retried = await t.calendar_webhooks.updateMany(
+      { userId: ctx.userId, status: 'failed' },
+      { $set: { status: 'pending', attempts: 0, nextAttemptAt: new Date(), lastError: null } },
+    );
+    // Drop older waiting copies: only the newest state of each meeting needs to go.
+    const from = new Date(Date.now() - 86_400_000);
+    const to = new Date(Date.now() + 90 * 86_400_000);
+    const meetings = await t.meetings
+      .find({ organizerId: ctx.userId, startsAt: { $lt: to }, endsAt: { $gt: from } })
+      .limit(1000)
+      .toArray();
+    let queued = 0;
+    for (const m of meetings) {
+      const kind = m.status === 'cancelled' ? 'cancelled' : 'updated';
+      if (kind === 'cancelled' && !(await this.wasSent(ctx.tenantId, { meetingId: m._id })))
+        continue;
+      const n = await t.calendar_webhooks.countDocuments({ meetingId: m._id });
+      await this.onMeeting({ tenantId: ctx.tenantId, kind, meeting: m, changedBy: 'sampconnect' });
+      if ((await t.calendar_webhooks.countDocuments({ meetingId: m._id })) > n) queued++;
+    }
+    if (cfg.syncScope === 'all') {
+      const blocks = await t.calendar_blocks
+        .find({
+          userId: ctx.userId,
+          source: 'manual',
+          startsAt: { $lt: to },
+          endsAt: { $gt: from },
+        })
+        .limit(500)
+        .toArray();
+      for (const b of blocks) {
+        await this.onBlock(ctx.tenantId, 'saved', b);
+        queued++;
+      }
+    }
+    this.kick();
+    await this.flushSoon();
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'calendar:changed', { area: 'sync' });
+    return { queued, retried: retried.modifiedCount, status: await this.mine(ctx) };
+  }
+
+  /** Gives the first deliveries a moment, so "Sync now" can show the result right away. */
+  private async flushSoon() {
+    await Promise.race([this.flush(), new Promise((r) => setTimeout(r, 4_000))]);
+  }
+
   /**
    * Tells SampForce to re-read busy times. Collapsed: while one such delivery is still
    * waiting for its first try, no second one is queued.
@@ -915,6 +1141,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     event: SampforceWebhookEvent,
     data: Record<string, unknown>,
     m: MeetingDoc | null,
+    block?: CalendarBlockDoc,
   ) {
     const id = `scd_${newId()}`;
     const body = JSON.stringify({ id, event, createdAt: new Date().toISOString(), data });
@@ -928,6 +1155,8 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       lastError: null,
       lastStatus: null,
       meetingId: m?._id ?? null,
+      blockId: block?._id ?? null,
+      userId: m?.organizerId ?? block?.userId ?? block?.createdBy ?? null,
       createdAt: new Date(),
       deliveredAt: null,
     });

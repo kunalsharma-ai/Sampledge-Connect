@@ -1,3 +1,5 @@
+import { addToCalendarLinks } from '@sampledge/contracts';
+
 /**
  * Invite, update and cancellation emails for external guests. Plain, table-based HTML that
  * renders in every mail client, plus a text version. All user text is escaped.
@@ -24,6 +26,11 @@ export interface GuestEmailInput {
   place?: string | null;
   /** Reminders: minutes left before the start. */
   minutesBefore?: number;
+}
+
+/** The guest page with a one-click answer: the page records it and shows the meeting. */
+export function rsvpUrl(url: string, response: 'accepted' | 'tentative' | 'declined') {
+  return `${url}${url.includes('?') ? '&' : '?'}rsvp=${response}`;
 }
 
 /** "24 hours", "1 hour", "15 minutes". */
@@ -86,7 +93,17 @@ export function guestEmail(kind: GuestEmailKind, i: GuestEmailInput) {
   const repeats = i.recurrence ? `Repeats: ${i.recurrence}` : null;
   const whenLabel = i.recurrence && !one && !cancelled ? `Next: ${when}` : when;
   const how =
-    'No account or app needed: open the link in Chrome, Edge, Firefox or Safari. You will wait in the lobby until someone in the meeting lets you in.';
+    'No account or app needed, whatever email you use (Gmail, Outlook, Zoho or any other): open the link in Chrome, Edge, Firefox or Safari on a computer or phone. The host lets you in when the meeting starts.';
+  const answer = kind === 'invite' || kind === 'updated';
+  const cal = !cancelled
+    ? addToCalendarLinks({
+        title: i.title,
+        startsAt: i.startsAt,
+        endsAt: i.endsAt,
+        details: [i.agenda, i.place, `Join: ${i.url}`].filter(Boolean).join('\n\n'),
+        location: i.url,
+      })
+    : null;
 
   const text = [
     `Hi ${i.guestName},`,
@@ -98,16 +115,43 @@ export function guestEmail(kind: GuestEmailKind, i: GuestEmailInput) {
     ...(repeats ? [repeats] : []),
     ...(i.place && !cancelled ? [i.place] : []),
     ...(i.agenda && !cancelled ? ['', i.agenda] : []),
+    ...(answer
+      ? [
+          '',
+          `Going: ${rsvpUrl(i.url, 'accepted')}`,
+          `Maybe: ${rsvpUrl(i.url, 'tentative')}`,
+          `Not going: ${rsvpUrl(i.url, 'declined')}`,
+        ]
+      : []),
     ...(cancelled ? [] : ['', `Join the meeting: ${i.url}`, '', how]),
+    ...(cal
+      ? [
+          '',
+          'Add to your calendar (or open the attached invite.ics in Apple Calendar, Zoho and others):',
+          `Google: ${cal.google}`,
+          `Outlook: ${cal.outlook}`,
+          `Microsoft 365: ${cal.office365}`,
+        ]
+      : []),
     '',
     i.poweredBy
       ? `Sent by ${i.organizationName} with ${i.poweredBy}.`
       : `Sent by ${i.organizationName}.`,
   ].join('\n');
 
+  const pill = (href: string, label: string, bg: string, fg: string) =>
+    `<a href="${esc(href)}" style="display:inline-block;background:${bg};color:${fg};text-decoration:none;font-weight:600;font-size:14px;padding:9px 16px;border-radius:999px;margin:0 6px 6px 0;border:1px solid #d1d5db">${label}</a>`;
+  const rsvpRow = answer
+    ? `<tr><td style="padding:16px 0 2px;color:#111827;font-size:14px;font-weight:600">Will you join?</td></tr>
+       <tr><td style="padding:6px 0 4px">${pill(rsvpUrl(i.url, 'accepted'), '✓ Accept', '#16a34a', '#ffffff')}${pill(rsvpUrl(i.url, 'tentative'), 'Maybe', '#ffffff', '#374151')}${pill(rsvpUrl(i.url, 'declined'), '✕ Decline', '#ffffff', '#b91c1c')}</td></tr>`
+    : '';
+  const calRow = cal
+    ? `<tr><td style="padding:14px 0 2px;color:#6b7280;font-size:13px">Add to calendar: <a href="${esc(cal.google)}" style="color:#2563eb">Google</a> · <a href="${esc(cal.outlook)}" style="color:#2563eb">Outlook</a> · <a href="${esc(cal.office365)}" style="color:#2563eb">Microsoft 365</a> · Apple, Zoho and others: open the attached invite.ics</td></tr>`
+    : '';
   const button = cancelled
     ? ''
-    : `<tr><td style="padding:8px 0 4px"><a href="${esc(i.url)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:8px">Join meeting</a></td></tr>
+    : `${rsvpRow}<tr><td style="padding:12px 0 4px"><a href="${esc(i.url)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:8px">Join meeting</a></td></tr>
+       ${calRow}
        <tr><td style="padding:8px 0 0;color:#6b7280;font-size:13px;line-height:19px">${esc(how)}</td></tr>
        <tr><td style="padding:12px 0 0;color:#6b7280;font-size:12px;word-break:break-all">Or paste this link into your browser: ${esc(i.url)}</td></tr>`;
   const agenda =

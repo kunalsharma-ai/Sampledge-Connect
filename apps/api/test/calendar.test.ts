@@ -13,6 +13,8 @@ import type {
   CalendarStats,
   ManagedBooking,
   Meeting,
+  MySampforceSync,
+  SampforceSyncNowResult,
   Session,
 } from '@sampledge/contracts';
 import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
@@ -716,5 +718,133 @@ describe('availability, booking links and the calendar', () => {
     m = (await feed(owner)).events.find((e) => e.meetingId === res.body.meetingId)!;
     expect(m.calendar?.state).toBe('completed');
     await h.app.get(GuestsService).flush();
+  });
+});
+
+describe('every SampConnect meeting and block reaches SampForce (Kunal 2026-12-16)', () => {
+  it('internal meetings (no client) go too, because the default is every meeting', async () => {
+    received.length = 0;
+    const start = at(9, 9);
+    const res = await api<Meeting>(h, 'POST', '/v1/meetings', {
+      token: owner.accessToken,
+      body: {
+        title: 'Team stand-up',
+        startsAt: start,
+        endsAt: plus(start, 15),
+        attendeeIds: [ravi.user.userId],
+      },
+    });
+    expect(res.status).toBe(201);
+    await deliver();
+    const created = received.find(
+      (r) =>
+        r.json.event === 'calendar.event.created' && r.json.data.eventId === res.body.meetingId,
+    );
+    expect(created?.json.data).toMatchObject({ title: 'Team stand-up', status: 'confirmed' });
+  });
+
+  it('each meeting of a recurring series goes as its own event; cancelling the series deletes them', async () => {
+    received.length = 0;
+    const start = at(10, 11);
+    const res = await api<Meeting>(h, 'POST', '/v1/meetings', {
+      token: owner.accessToken,
+      body: {
+        title: 'Weekly pipeline',
+        startsAt: start,
+        endsAt: plus(start, 30),
+        attendeeIds: [ravi.user.userId],
+        recurrence: { frequency: 'weekly', endsAfter: 3 },
+      },
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    await deliver();
+    const made = received.filter(
+      (r) => r.json.event === 'calendar.event.created' && r.json.data.title === 'Weekly pipeline',
+    );
+    expect(made).toHaveLength(3);
+    expect(new Set(made.map((r) => r.json.data.eventId)).size).toBe(3);
+
+    received.length = 0;
+    await api(h, 'POST', `/v1/meetings/${res.body.meetingId}/cancel`, {
+      token: owner.accessToken,
+      body: { scope: 'series' },
+    });
+    await deliver();
+    const gone = received.filter((r) => r.json.event === 'calendar.event.deleted');
+    expect(gone.length).toBe(3);
+  });
+
+  it('busy blocks made here appear in SampForce as "Busy" events and follow changes', async () => {
+    received.length = 0;
+    const start = at(11, 13);
+    const b = await api<{ blockId: string }>(h, 'POST', '/v1/schedule/blocks', {
+      token: owner.accessToken,
+      body: { startsAt: start, endsAt: plus(start, 120), title: 'Dentist' },
+    });
+    expect(b.status).toBe(201);
+    await deliver();
+    const made = received.find(
+      (r) => r.json.event === 'calendar.event.created' && r.json.data.type === 'block',
+    )!;
+    expect(made.json.data).toMatchObject({
+      eventId: b.body.blockId,
+      title: 'Busy', // titles stay private unless "Show meeting titles in busy times" is on
+      start,
+      calendar: owner.user.email,
+      category: 'busy',
+    });
+    received.length = 0;
+    await api(h, 'DELETE', `/v1/schedule/blocks/${b.body.blockId}`, { token: owner.accessToken });
+    await deliver();
+    expect(
+      received.find(
+        (r) => r.json.event === 'calendar.event.deleted' && r.json.data.eventId === b.body.blockId,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('each person sees their own sync, can Sync now (no duplicates) and turn it off', async () => {
+    const mine = await api<MySampforceSync>(h, 'GET', '/v1/schedule/sampforce', {
+      token: owner.accessToken,
+    });
+    expect(mine.body).toMatchObject({ available: true, enabled: true, scope: 'all' });
+    expect(mine.body.synced).toBeGreaterThan(0);
+    expect(mine.body.lastSuccessAt).toBeTruthy();
+
+    received.length = 0;
+    const now = await api<SampforceSyncNowResult>(h, 'POST', '/v1/schedule/sampforce/sync', {
+      token: owner.accessToken,
+    });
+    expect(now.status).toBe(200);
+    expect(now.body.queued).toBeGreaterThan(0);
+    await deliver();
+    // Already-sent meetings go again as updates with the same eventId, never as new events.
+    const again = received.filter((r) => r.json.data?.title === 'Team stand-up');
+    expect(again.length).toBeGreaterThan(0);
+    expect(again.every((r) => r.json.event === 'calendar.event.updated')).toBe(true);
+
+    const off = await api<MySampforceSync>(h, 'PATCH', '/v1/schedule/sampforce', {
+      token: ravi.accessToken,
+      body: { enabled: false },
+    });
+    expect(off.body.enabled).toBe(false);
+    received.length = 0;
+    const start = at(12, 15);
+    const r = await api<Meeting>(h, 'POST', '/v1/meetings', {
+      token: ravi.accessToken,
+      body: {
+        title: 'Ravi private prep',
+        startsAt: start,
+        endsAt: plus(start, 30),
+        attendeeIds: [owner.user.userId],
+      },
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    await deliver();
+    expect(received.some((x) => x.json.data?.title === 'Ravi private prep')).toBe(false);
+    const refused = await api(h, 'POST', '/v1/schedule/sampforce/sync', {
+      token: ravi.accessToken,
+    });
+    expect(refused.status).toBe(400);
   });
 });

@@ -2,11 +2,11 @@
 import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
-  CalendarPlus,
   Check,
   Clock,
   DoorOpen,
   HelpCircle,
+  Lock,
   Mic,
   MessageSquare,
   MicOff,
@@ -42,6 +42,7 @@ import { deviceOptions } from '@/lib/call-devices';
 import { ApiFailure, apiRequest, postCaptionClip } from '@/lib/api';
 import { API_URL } from '@/lib/config';
 import { screenTrackOf } from '@/lib/calls';
+import { AddToCalendar } from './add-to-calendar';
 import {
   JITSI_PRESENCE_EVERY_SECONDS,
   isJitsiLeftEvent,
@@ -108,15 +109,32 @@ export function GuestJoin({ token }: { token: string }) {
   const [mic, setMic] = React.useState(true);
   const [cam, setCam] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [answered, setAnswered] = React.useState<GuestMeetingView['guest']['response'] | null>(
+    null,
+  );
   const nameRef = React.useRef('');
   nameRef.current = name;
 
   React.useEffect(() => {
     let live = true;
+    // Accept / Maybe / Decline buttons in the invitation email open this page with ?rsvp=.
+    const asked = new URLSearchParams(window.location.search).get('rsvp');
+    const rsvp =
+      asked === 'accepted' || asked === 'tentative' || asked === 'declined' ? asked : null;
+    if (asked) {
+      const u = new URL(window.location.href);
+      u.searchParams.delete('rsvp');
+      window.history.replaceState(null, '', u.pathname + u.search);
+    }
     api
       .view()
-      .then((v) => {
+      .then(async (v) => {
         if (!live) return;
+        if (rsvp && v.status !== 'cancelled') {
+          v = await api.rsvp(rsvp).catch(() => v);
+          if (!live) return;
+          setAnswered(rsvp);
+        }
         setView(v);
         setName(v.guest.name);
         setCam(v.media === 'video');
@@ -284,6 +302,7 @@ export function GuestJoin({ token }: { token: string }) {
 
   return (
     <Shell>
+      {answered ? <RsvpBanner response={answered} organizer={view.organizerName} /> : null}
       <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
         <MeetingCard view={view} api={api} onChange={setView} />
         <div className="rounded-2xl border border-border bg-surface/80 p-5 shadow-sm backdrop-blur">
@@ -342,6 +361,44 @@ export function Shell({ children }: { children: React.ReactNode }) {
 }
 
 const responseText = { accepted: 'Going', tentative: 'Maybe', declined: 'Not going' } as const;
+
+/** After Accept / Maybe / Decline in the invitation email. */
+function RsvpBanner({
+  response,
+  organizer,
+}: {
+  response: GuestMeetingView['guest']['response'];
+  organizer: string;
+}) {
+  const tone =
+    response === 'accepted'
+      ? 'border-success/40 bg-success/10 text-success'
+      : response === 'declined'
+        ? 'border-danger/30 bg-danger/10 text-danger'
+        : 'border-warning/40 bg-warning/10 text-warning';
+  return (
+    <motion.p
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      className={cn('flex items-center gap-2 rounded-xl border px-4 py-3 text-label', tone)}
+      role="status"
+      data-testid="guest-rsvp-banner"
+    >
+      {response === 'accepted' ? (
+        <Check className="size-4" />
+      ) : response === 'declined' ? (
+        <X className="size-4" />
+      ) : (
+        <HelpCircle className="size-4" />
+      )}
+      {response === 'accepted'
+        ? `You accepted. ${organizer} can see you’re coming. Add it to your calendar below.`
+        : response === 'declined'
+          ? `You declined. ${organizer} can see you can’t make it. You can change your answer below.`
+          : `You answered Maybe. ${organizer} can see it. You can change your answer below.`}
+    </motion.p>
+  );
+}
 
 function MeetingCard({
   view: v,
@@ -448,13 +505,20 @@ function MeetingCard({
                 {responseText[r]}
               </Button>
             ))}
-            <a
-              href={api.icsUrl}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-label text-accent hover:bg-accent-soft [&_svg]:size-4"
-            >
-              <CalendarPlus /> Add to calendar
-            </a>
           </div>
+          <AddToCalendar
+            className="mt-4"
+            icsUrl={api.icsUrl}
+            event={{
+              title: v.title,
+              startsAt: v.startsAt,
+              endsAt: v.endsAt,
+              details: [v.agenda, v.place, `Join: ${location.href.split('?')[0]}`]
+                .filter(Boolean)
+                .join('\n\n'),
+              location: location.href.split('?')[0],
+            }}
+          />
         </div>
       ) : null}
     </section>
@@ -530,16 +594,37 @@ function JoinPanel({
 }) {
   const reduce = useReducedMotion();
   const s = state?.state;
-  const closed = s === 'cancelled' || s === 'ended' || s === 'too_early';
+  const closed = s === 'cancelled' || s === 'ended' || s === 'too_early' || s === 'locked';
+  const auto = view.admission === 'auto';
+  const secure = typeof window === 'undefined' || window.isSecureContext;
 
-  if (asking && (s === 'waiting' || s === 'not_started' || s === 'admitted' || s === 'denied'))
+  if (
+    asking &&
+    (s === 'waiting' || s === 'not_started' || s === 'admitted' || s === 'denied' || s === 'locked')
+  )
     return (
       <div
         className="flex flex-col items-center gap-4 py-8 text-center"
         aria-live="polite"
         data-testid="guest-lobby"
       >
-        {s === 'denied' ? (
+        {s === 'locked' ? (
+          <>
+            <span className="flex size-14 items-center justify-center rounded-full bg-warning/15 text-warning">
+              <Lock className="size-6" />
+            </span>
+            <div>
+              <p className="font-display text-h3 text-text">The meeting is locked</p>
+              <p className="mt-1 text-label font-normal text-text-muted">
+                {view.organizerName} locked it, so nobody new can come in right now. Keep this page
+                open: you’ll get in as soon as they unlock it.
+              </p>
+            </div>
+            <Button variant="ghost" onClick={onCancel}>
+              Stop waiting
+            </Button>
+          </>
+        ) : s === 'denied' ? (
           <>
             <span className="flex size-14 items-center justify-center rounded-full bg-danger/10 text-danger">
               <X className="size-6" />
@@ -567,7 +652,9 @@ function JoinPanel({
               </p>
               <p className="mt-1 text-label font-normal text-text-muted">
                 {s === 'not_started'
-                  ? 'Nobody has started it yet. As soon as someone does, we’ll ask them to let you in.'
+                  ? auto
+                    ? 'Nobody has started it yet. You’ll go straight in as soon as someone does.'
+                    : 'Nobody has started it yet. As soon as someone does, we’ll ask them to let you in.'
                   : 'Someone in the meeting will let you in soon. Keep this page open.'}
               </p>
             </div>
@@ -626,6 +713,15 @@ function JoinPanel({
           placeholder="How others will see you"
         />
       </label>
+      {!secure ? (
+        <p
+          className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-meta text-warning"
+          data-testid="guest-insecure"
+        >
+          This page isn’t on a secure (https) address, so your browser won’t share your camera or
+          microphone. Let {view.organizerName} know: their server needs an https address.
+        </p>
+      ) : null}
       {error ? <p className="text-meta text-danger">{error}</p> : null}
       <Button
         className="w-full"
@@ -634,7 +730,7 @@ function JoinPanel({
         onClick={onJoin}
         data-testid="guest-join"
       >
-        <DoorOpen /> Ask to join
+        <DoorOpen /> {auto ? 'Join now' : 'Ask to join'}
       </Button>
       <p className="text-meta text-text-subtle">
         {s === 'too_early'
@@ -643,7 +739,11 @@ function JoinPanel({
             ? 'This meeting is over.'
             : s === 'cancelled'
               ? 'This meeting was cancelled.'
-              : 'You’ll wait in the lobby until someone in the meeting lets you in. Everyone will see you as a guest.'}
+              : s === 'locked'
+                ? `${view.organizerName} locked this meeting. Nobody new can join until they unlock it.`
+                : auto
+                  ? 'You’ll go straight in once the meeting has started. Everyone will see you as a guest.'
+                  : 'You’ll wait in the lobby until someone in the meeting lets you in. Everyone will see you as a guest.'}
       </p>
     </div>
   );

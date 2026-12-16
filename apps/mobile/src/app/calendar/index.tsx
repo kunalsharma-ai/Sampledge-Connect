@@ -10,6 +10,7 @@ import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { ConnectivityBanner } from '../../components/Connectivity';
+import { SampforceSyncStrip } from '../../components/SampforceSyncStrip';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import {
@@ -146,7 +147,6 @@ function Calendar() {
   );
 
   const offline = engineState?.connectivity === 'offline';
-  const sync = stats?.sync;
 
   return (
     <Screen edges={['bottom']}>
@@ -192,40 +192,7 @@ function Calendar() {
           <ConnectivityBanner />
         </View>
 
-        {sync?.connected ? (
-          <View
-            style={[
-              styles.sync,
-              {
-                backgroundColor: alpha(sync.failed ? c.warning : c.success, 0.12),
-                borderColor: alpha(sync.failed ? c.warning : c.success, 0.4),
-              },
-            ]}
-            accessibilityLabel="SampForce sync"
-          >
-            <Ionicons
-              name={sync.failed ? 'warning-outline' : 'sync-outline'}
-              size={16}
-              color={sync.failed ? c.warning : c.success}
-            />
-            <Text variant="label" style={{ flex: 1 }}>
-              SampForce{' '}
-              {sync.failed
-                ? `· ${sync.failed} update${sync.failed === 1 ? '' : 's'} failed`
-                : sync.pending
-                  ? `· ${sync.pending} waiting`
-                  : '· synced'}
-            </Text>
-            <Text variant="meta" tone="subtle">
-              {sync.lastSuccessAt
-                ? new Date(sync.lastSuccessAt).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })
-                : 'never'}
-            </Text>
-          </View>
-        ) : null}
+        <SampforceSyncStrip />
 
         <ScrollView
           horizontal
@@ -495,16 +462,6 @@ function EventRow({ m }: { m: Meeting }) {
 }
 
 const styles = StyleSheet.create({
-  sync: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    marginHorizontal: space.lg,
-    marginTop: space.sm,
-    padding: space.sm,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   stats: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md },
   stat: {
     width: 112,

@@ -769,6 +769,10 @@ export interface CalendarWebhookDoc extends TenantOwned {
   lastError: string | null;
   lastStatus: number | null;
   meetingId: string | null;
+  /** A busy block sent as an event (type "block"). */
+  blockId?: string | null;
+  /** Whose meeting or block it is (the organizer), for their own sync status. */
+  userId?: string | null;
   createdAt: Date;
   deliveredAt: Date | null;
 }
@@ -825,6 +829,12 @@ export interface MeetingGuestLinkDoc {
   nonce: string;
   enabled: boolean;
   verifyEmail: boolean;
+  /** Absent = lobby (someone in the call lets each guest in). */
+  admission?: 'lobby' | 'auto';
+  /** Typed by guests on the guest link page. Absent/null = none. */
+  passcode?: string | null;
+  /** Nobody new gets in while locked. */
+  locked?: boolean;
   updatedAt: Date;
 }
 
@@ -853,6 +863,8 @@ export interface UserSettingsDoc extends TenantOwned {
   workingHours: { timeZone: string; days: { day: number; start: string; end: string }[] };
   /** Breaks, holidays, overrides, limits, reminders, own categories (CalendarPrefs). */
   calendar?: CalendarPrefs;
+  /** false: this person's meetings and blocks are not sent to SampForce. Absent = on. */
+  sampforceSync?: boolean;
   updatedAt: Date;
 }
 
