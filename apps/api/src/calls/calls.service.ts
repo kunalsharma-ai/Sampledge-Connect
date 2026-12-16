@@ -24,6 +24,7 @@ import {
   type CallJoinResponse,
   type CallSystemMetadata,
   type CallsConfig,
+  callShouldEnd,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -998,6 +999,42 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     return toCall(updated);
   }
 
+  /**
+   * Admits a guest waiting in the lobby without anyone in the call deciding (the meeting lets
+   * guests in automatically). `decidedBy` is the organizer. Returns the call as it now stands.
+   */
+  async admitFromLobby(
+    tenantId: string,
+    call: CallDoc,
+    guestId: string,
+    decidedBy: string,
+  ): Promise<CallDoc> {
+    const waiting = call.lobby?.find((l) => l.guestId === guestId);
+    if (!waiting) return call;
+    const guest: CallGuestDoc = {
+      guestId,
+      meetingId: waiting.meetingId,
+      name: waiting.name,
+      email: waiting.email,
+      state: 'admitted',
+      decidedBy,
+      joinedAt: null,
+      leftAt: null,
+    };
+    const updated = await this.db.for(tenantId).calls.findOneAndUpdate(
+      { _id: call._id, status: 'live', 'lobby.guestId': guestId },
+      {
+        $pull: { lobby: { guestId } },
+        $push: { guests: guest },
+        $set: { lastActivityAt: new Date() },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!updated) return (await this.db.for(tenantId).calls.findOne({ _id: call._id })) ?? call;
+    this.broadcast(tenantId, updated);
+    return updated;
+  }
+
   /** SFU token for an admitted guest. Identity `guest:<id>` keeps them apart from members. */
   async guestJoinToken(call: CallDoc, guest: { guestId: string; name: string }): Promise<CallJoin> {
     if (call.engine === 'jitsi')
@@ -1235,8 +1272,17 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     this.requireJoined(call, ctx.userId);
     if (userId === ctx.userId) throw new AppError('VALIDATION_FAILED', 'Use your own controls');
     await this.assertCanModerate(ctx, call);
+    // An outside guest (identity guest:<id>): remove takes them out of this call for good.
+    if (isGuestIdentity(userId)) {
+      const guestId = userId.slice(GUEST_IDENTITY_PREFIX.length);
+      if (!call.guests?.some((g) => g.guestId === guestId)) throw notFound('Participant');
+      if (action === 'remove') {
+        await this.removeGuest(ctx.tenantId, call.conversationId, guestId);
+        return toCall((await this.db.for(ctx.tenantId).calls.findOne({ _id: call._id })) ?? call);
+      }
+    }
     const target = call.participants.find((p) => p.userId === userId);
-    if (!target) throw notFound('Participant');
+    if (!target && !isGuestIdentity(userId)) throw notFound('Participant');
     if (call.engine === 'jitsi')
       throw new AppError('VALIDATION_FAILED', 'Use the Jitsi Meet controls for this call');
     const lk = await this.requireSfu(ctx.tenantId);
@@ -1337,19 +1383,14 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * A call ends when nobody is left in it, or when the caller is alone and every invitee
-   * has declined or missed it (an unanswered call should not stay open forever).
+   * A call ends when nobody is left in it, when one person hangs up a one-to-one call (it
+   * ends for the other person too, like a phone call), or when the caller is alone and every
+   * invitee has declined or missed it (an unanswered call should not stay open forever).
+   * Group calls and meetings stay open while two or more people are in them.
    */
   private async maybeFinish(tenantId: string, call: CallDoc): Promise<CallDoc | null> {
     if (call.status !== 'live') return null;
-    const guestsIn = (call.guests ?? []).filter((g) => g.state === 'joined').length;
-    const guestsEver = (call.guests ?? []).filter((g) => g.joinedAt).length;
-    const joined = call.participants.filter((p) => p.state === 'joined').length + guestsIn;
-    const ringing = call.participants.some((p) => p.state === 'ringing');
-    const everJoined = call.participants.filter((p) => p.joinedAt).length + guestsEver;
-    if (joined === 0 || (joined === 1 && !ringing && everJoined === 1))
-      return this.finish(tenantId, call._id);
-    return null;
+    return callShouldEnd(call) ? this.finish(tenantId, call._id) : null;
   }
 
   private async finish(tenantId: string, callId: string): Promise<CallDoc | null> {

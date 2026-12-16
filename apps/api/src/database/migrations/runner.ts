@@ -51,6 +51,9 @@ import { consoleMigration } from './091-console.js';
 import { liveCalendarMigration } from './095-live-calendar.js';
 import { complianceMigration } from './095-compliance.js';
 import { gamesHubMigration } from './096-games-hub.js';
+import { workHubMigration } from './096-work-hub.js';
+import { workspaceAdminsMigration } from './100-workspace-admins.js';
+import { storageQuotasMigration } from './101-storage-quotas.js';
 
 export interface Migration {
   id: string;
@@ -113,6 +116,9 @@ export const MIGRATIONS: Migration[] = [
   liveCalendarMigration,
   complianceMigration,
   gamesHubMigration,
+  workHubMigration,
+  workspaceAdminsMigration,
+  storageQuotasMigration,
 ];
 
 /**

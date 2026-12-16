@@ -92,6 +92,31 @@ export async function jitsiJoin(s: JitsiSettings, input: JitsiJoinInput) {
   };
 }
 
+/**
+ * Jitsi toolbar for a video call (kept in step with deploy/jitsi/custom-config.js): the usual
+ * controls plus Share screen (desktop, with tab or system sound in Chrome and Edge) and Share
+ * video (sharedvideo: a YouTube or direct video link that plays in sync for everyone).
+ */
+export const JITSI_VIDEO_TOOLBAR = [
+  'microphone',
+  'camera',
+  'desktop',
+  'sharedvideo',
+  'chat',
+  'raisehand',
+  'reactions',
+  'participants-pane',
+  'tileview',
+  'select-background',
+  'noisesuppression',
+  'videoquality',
+  'fullscreen',
+  'toggle-camera',
+  'settings',
+  'shortcuts',
+  'hangup',
+];
+
 /** Jitsi toolbar for a voice call: everything a phone call needs, nothing that sends video. */
 export const JITSI_VOICE_TOOLBAR = [
   'microphone',
@@ -108,6 +133,22 @@ export const JITSI_VOICE_TOOLBAR = [
   'noisesuppression',
   'stats',
 ];
+
+/** Hash overrides for sharp video on Jitsi calls (also set server-wide in custom-config.js). */
+export const JITSI_HD_CONFIG: Record<string, unknown> = {
+  'config.resolution': 720,
+  'config.constraints': {
+    video: { height: { ideal: 720, max: 1080, min: 240 }, frameRate: { ideal: 30, max: 30 } },
+  },
+  'config.maxFullResolutionParticipants': -1,
+  'config.videoQuality': {
+    maxBitratesVideo: {
+      VP8: { low: 200000, standard: 600000, high: 2500000, fullHd: 4500000 },
+      VP9: { low: 100000, standard: 300000, high: 1500000, fullHd: 3000000 },
+    },
+    minHeightForQualityLvl: { 360: 'standard', 720: 'high', 1080: 'fullHd' },
+  },
+};
 
 /**
  * The page the app opens. Overrides go in the hash (Jitsi only accepts whitelisted keys there);
@@ -132,6 +173,11 @@ export function jitsiEmbedUrl(
     ...(o.media === 'audio'
       ? { 'config.startAudioOnly': true, 'config.toolbarButtons': JITSI_VOICE_TOOLBAR }
       : {}),
+    // HD video (docs/calls.md → Call quality): 720p cameras that may go up to 1080p, every
+    // tile at full resolution in small calls, and the videobridge steps down on weak links.
+    ...(o.media === 'video' ? JITSI_HD_CONFIG : {}),
+    // Share screen and Share video (docs/calls.md → Share your screen or play a video).
+    ...(o.media === 'video' ? { 'config.toolbarButtons': JITSI_VIDEO_TOOLBAR } : {}),
     'config.prejoinConfig.enabled': false,
     'config.disableDeepLinking': true,
     'config.disableInviteFunctions': true,

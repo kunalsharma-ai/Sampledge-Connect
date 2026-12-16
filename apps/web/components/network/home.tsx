@@ -1,57 +1,51 @@
 'use client';
-import { useI18n, useT } from '@sampledge/i18n/react';
-import { TeamPulse } from '../team-status/team-pulse';
 import * as React from 'react';
 import {
   CloudOff,
   Copy,
+  MessagesSquare,
   Newspaper,
   RotateCcw,
   Sparkles,
   Trash2,
   UserPlus,
   Users,
-  Radar,
 } from 'lucide-react';
-import type {
-  Community,
-  ConnectionRequest,
-  MyNetworkProfile,
-  Notification,
-  StatusFeed,
-} from '@sampledge/contracts';
-import { Badge, Button, useToast } from '@sampledge/ui';
+import type { MyNetworkProfile, Notification, StatusFeed } from '@sampledge/contracts';
+import { Button, useToast } from '@sampledge/ui';
 import { useNet, useNetwork, useNetworkOutbox } from '@/lib/network';
+import type { NotificationsApi } from '@/lib/notifications';
 import { StatusComposer, StatusViewer, onOpenStatus } from './status';
-import { PersonLine, Section } from './ui';
-import { DashPanel, EmptyLine, Rise, Stagger } from '../home/dashboard';
+import { Section } from './ui';
+import { SectionIcon } from '../home/dashboard';
 import { HeroButton, MoodHero, moodVars, useHomeLook } from '../home/mood-hero';
-import { WhatsNew } from '../home/whats-new';
+import { useHomeSummary, type PeopleListKind, type QuickTarget } from '../home/social-overview';
 import {
-  FeedSection,
-  GrowthTeaser,
-  QuickNav,
-  SocialStats,
-  useHomeSummary,
-  type PeopleListKind,
-  type QuickTarget,
-} from '../home/social-overview';
+  AttentionCard,
+  CatchUpCard,
+  HomeBlock,
+  HomeGrid,
+  NetworkCard,
+  UpcomingCard,
+  notificationItems,
+  requestItems,
+  scrollToAttention,
+  upcomingFrom,
+  useBirthdayItems,
+} from '../home/home-dashboard';
 import { FeatureHelp } from '../feature-help';
-import { BirthdayTakeover } from '../celebrations/birthday-page';
-import { BirthdaysTodayCard } from '../celebrations/celebrations-screen';
 
 /**
- * Personal home (SampConnect Network): the mood hero (live clock, greeting, your photo and
- * mood), connection and follower cards that open the right lists, status and stories, the
- * newest posts with Explore Feed, a short growth teaser and shortcuts. No activity timeline
- * (Kunal: it made Home messy); notifications keep their own screen. Same design as the work
- * Home so both accounts feel like one app (docs/home.md).
+ * Personal home (SampConnect Network), same layout as the work Home (docs/home.md): welcome,
+ * Needs you (birthdays, requests, mentions; done items leave on their own), Catch up (new
+ * statuses and posts), Coming up (birthdays) and Your network. No activity timeline (Kunal).
  */
 export function NetworkHome({
   onGo,
   onMessage,
   unreadTotal = 0,
   notifications = null,
+  onOpenNotification,
   onOpenMessages,
   onOpenBirthday,
   onOpenList,
@@ -60,7 +54,7 @@ export function NetworkHome({
   onGo: (m: 'people' | 'communities') => void;
   onMessage: (userId: string) => void;
   unreadTotal?: number;
-  notifications?: Notification[] | null;
+  notifications?: NotificationsApi | null;
   onOpenNotification?: (n: Notification) => void;
   onOpenMessages?: () => void;
   onOpenBirthday?: (userId: string) => void;
@@ -87,38 +81,89 @@ export function NetworkHome({
     [],
   );
   const { data: me } = useNet<MyNetworkProfile>('/v1/network/me', ['profile']);
-  const { data: req } = useNet<{ incoming: ConnectionRequest[] }>('/v1/network/requests', [
-    'requests',
-  ]);
-  const { data: communities } = useNet<Community[]>('/v1/network/communities', ['communities']);
   const { data: feed } = useNet<StatusFeed>('/v1/network/statuses', ['statuses']);
   const { data: summary } = useHomeSummary();
   feedRef.current = feed;
-  const t = useT();
-  const { fmt } = useI18n();
   const net = useNetwork();
   const look = useHomeLook();
   const { toast } = useToast();
+  const myId = me?.userId ?? summary?.profile?.userId ?? '';
 
-  const newStatuses = feed ? feed.people.reduce((n, p) => n + p.unseen, 0) : null;
-  const unreadNotes = (notifications ?? []).filter((n) => !n.readAt).length;
-  const chips = [
-    unreadTotal ? { label: `💬 ${unreadTotal} unread`, onClick: onOpenMessages } : null,
-    newStatuses
-      ? {
-          label: `⭕ ${newStatuses} new status${newStatuses === 1 ? '' : 'es'}`,
-          onClick: () => {
-            const first = feed?.people.find((p) => p.unseen);
-            if (first) setViewing(first.person.userId);
+  const birthdays = useBirthdayItems({
+    me: myId,
+    look,
+    notifications,
+    onOpenBirthday,
+  });
+  const attention = [
+    ...birthdays.items,
+    ...requestItems(summary, onOpenList),
+    ...notificationItems(notifications, {
+      me: myId,
+      nameOf: (n) => ({ name: n.actorName ?? 'Someone', src: n.actorAvatarUrl }),
+      onOpen: (n) => onOpenNotification?.(n),
+    }),
+  ];
+  const upcoming = upcomingFrom({
+    birthdays: birthdays.soon,
+    formatTime: (iso) =>
+      new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+    onOpenBirthday,
+  });
+
+  const statuses = summary?.updates?.statuses;
+  const posts = summary?.updates?.posts;
+  const extras = [
+    ...(statuses?.unseen
+      ? [
+          {
+            key: 'statuses',
+            icon: <SectionIcon section="statuses" icon={Sparkles} />,
+            title: `${statuses.unseen} new status${statuses.unseen === 1 ? '' : 'es'}`,
+            detail: statuses.people
+              .filter((x) => x.unseen)
+              .slice(0, 3)
+              .map((x) => x.displayName)
+              .join(', '),
+            run: () => {
+              const first = feed?.people.find((x) => x.unseen);
+              if (first) setViewing(first.person.userId);
+            },
           },
-        }
-      : null,
-    unreadNotes
-      ? {
-          label: `🔔 ${unreadNotes} notification${unreadNotes === 1 ? '' : 's'}`,
-          onClick: () => onNavigate('notifications'),
-        }
-      : null,
+        ]
+      : []),
+    ...(posts?.count
+      ? [
+          {
+            key: 'posts',
+            icon: <SectionIcon section="statuses" icon={Newspaper} />,
+            title: `${posts.count} new post${posts.count === 1 ? '' : 's'} in your feed`,
+            detail: posts.people
+              .slice(0, 3)
+              .map((x) => x.displayName)
+              .join(', '),
+            run: () => onNavigate('feed'),
+          },
+        ]
+      : []),
+    ...(unreadTotal
+      ? [
+          {
+            key: 'chats',
+            icon: <SectionIcon section="messages" icon={MessagesSquare} />,
+            title: `${unreadTotal} unread message${unreadTotal === 1 ? '' : 's'}`,
+            detail: 'Open Messages to catch up',
+            run: () => onOpenMessages?.(),
+          },
+        ]
+      : []),
+  ];
+  const needs = attention.length;
+  const chips = [
+    needs
+      ? { label: `🎯 ${needs} need${needs === 1 ? 's' : ''} you`, onClick: scrollToAttention }
+      : { label: '✅ All caught up' },
+    unreadTotal ? { label: `💬 ${unreadTotal} unread`, onClick: onOpenMessages } : null,
   ].filter((x): x is { label: string; onClick: () => void } => !!x);
   const copyId = () =>
     me &&
@@ -132,15 +177,13 @@ export function NetworkHome({
       data-testid="network-home"
       style={moodVars(look.theme)}
     >
-      <Stagger className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
-        <BirthdayTakeover />
-        {onOpenBirthday ? <BirthdaysTodayCard onOpen={onOpenBirthday} /> : null}
-        <Rise>
+      <HomeGrid className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-5 sm:gap-5 sm:px-6 sm:py-7 lg:px-8">
+        <HomeBlock>
           <MoodHero
             look={look}
             name={look.profile.data?.displayName ?? me?.displayName ?? 'there'}
             avatarSrc={look.profile.data?.avatarUrl ?? me?.avatarUrl ?? summary?.profile?.avatarUrl}
-            context={me ? `@${me.handle}${me.headline ? ` · ${me.headline}` : ''}` : 'SampConnect'}
+            context={me ? `@${me.handle}` : 'SampConnect'}
             summary={chips}
             offline={!net.online}
             help={<FeatureHelp id="network" />}
@@ -151,13 +194,13 @@ export function NetworkHome({
                   <Sparkles /> New status
                 </HeroButton>
                 <HeroButton onClick={() => onNavigate('feed')}>
-                  <Newspaper /> Explore Feed
-                </HeroButton>
-                <HeroButton onClick={() => onNavigate('team-status')}>
-                  <Radar /> Team status
+                  <Newspaper /> Feed
                 </HeroButton>
                 <HeroButton onClick={() => onGo('people')}>
                   <UserPlus /> Find people
+                </HeroButton>
+                <HeroButton onClick={() => onGo('communities')}>
+                  <Users /> Communities
                 </HeroButton>
                 {me ? (
                   <HeroButton onClick={copyId} aria-label="Copy Connect ID">
@@ -167,93 +210,32 @@ export function NetworkHome({
               </>
             }
           />
-        </Rise>
+        </HomeBlock>
 
-        <SocialStats
-          summary={summary}
-          onOpenList={onOpenList}
-          onOpenInsights={() => onNavigate('insights')}
-        />
-
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-5">
-            <Rise>
-              <WhatsNew
-                summary={summary}
-                look={look}
-                name={look.profile.data?.displayName ?? me?.displayName ?? 'You'}
-                onOpenList={onOpenList}
-                onOpenStatus={(id) => setViewing(id ?? me?.userId ?? null)}
-                onComposeStatus={() => setComposing(true)}
-                onExploreFeed={() => onNavigate('feed')}
-              />
-            </Rise>
-            <FeedSection onExplore={() => onNavigate('feed')} meId={summary?.profile?.userId} />
+        <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+            <HomeBlock>
+              <AttentionCard items={attention} loading={birthdays.loading && !summary} />
+            </HomeBlock>
+            <HomeBlock>
+              <CatchUpCard chats={[]} extras={extras} onOpenMessages={onOpenMessages} />
+            </HomeBlock>
           </div>
-          <div className="flex min-w-0 flex-col gap-5">
-            <TeamPulse onOpen={() => onNavigate('team-status')} />
-            <GrowthTeaser summary={summary} onOpenInsights={() => onNavigate('insights')} />
-            {req?.incoming.length ? (
-              <DashPanel
-                section="network"
-                icon={UserPlus}
-                title="Requests waiting for you"
-                count={req.incoming.length}
-                action={{ label: 'See all', run: () => onOpenList('requests') }}
-              >
-                {req.incoming.slice(0, 4).map((r) => (
-                  <div key={r.requestId} className="flex items-center gap-3 rounded-md px-2 py-2">
-                    <div className="min-w-0 flex-1">
-                      <PersonLine person={r.person} />
-                    </div>
-                    <Button size="sm" onClick={() => onOpenList('requests')}>
-                      Review
-                    </Button>
-                  </div>
-                ))}
-              </DashPanel>
-            ) : null}
-            <QuickNav
-              onGo={onNavigate}
-              hide={['meetings']}
-              counts={{ messages: unreadTotal, notifications: unreadNotes }}
-            />
-            <DashPanel
-              section="communities"
-              icon={Users}
-              title="Your communities"
-              action={{ label: 'Open', run: () => onGo('communities') }}
-            >
-              {communities?.length ? (
-                communities.slice(0, 5).map((c) => (
-                  <button
-                    key={c.communityId}
-                    onClick={() => onGo('communities')}
-                    className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-surface-raised"
-                  >
-                    <span
-                      className="grid size-9 place-items-center rounded-xl text-label text-white"
-                      style={{ background: c.avatarColor }}
-                    >
-                      {c.name.slice(0, 1)}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-label text-text">{c.name}</span>
-                    <Badge>
-                      <Users className="size-3" /> {c.memberCount}
-                    </Badge>
-                  </button>
-                ))
-              ) : (
-                <EmptyLine
-                  text="Join or create a community for your industry, clients or friends."
-                  icon={Sparkles}
-                />
-              )}
-            </DashPanel>
+          <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+            <HomeBlock>
+              <UpcomingCard entries={upcoming} emptyText="No birthdays in the next 7 days." />
+            </HomeBlock>
+            <HomeBlock>
+              <NetworkCard
+                summary={summary}
+                onOpenList={onOpenList}
+                onOpenInsights={() => onNavigate('insights')}
+              />
+            </HomeBlock>
             <PendingActions />
           </div>
         </div>
-      </Stagger>
+      </HomeGrid>
       <StatusComposer open={composing} onOpenChange={setComposing} />
       <StatusViewer authorId={viewing} onClose={() => setViewing(null)} onReplied={onMessage} />
     </main>

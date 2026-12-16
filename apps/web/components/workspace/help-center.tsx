@@ -160,7 +160,7 @@ export function HelpCenter({
         aria-label="Help center sections"
         className="sticky top-0 z-10 shrink-0 border-b border-border bg-surface/85 px-4 backdrop-blur-xl sm:px-8"
       >
-        <div className="mx-auto flex max-w-5xl gap-1 overflow-x-auto py-2">
+        <div className="mx-auto flex max-w-5xl gap-1 overflow-x-auto py-2 scroll-fade-x">
           {tabs.map((t) => (
             <button
               key={t.id}

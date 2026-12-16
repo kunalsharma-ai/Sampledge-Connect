@@ -210,7 +210,7 @@ export function Timeline({
           const el = e.currentTarget;
           atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
-        className="relative flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+        className="relative flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6"
         role="log"
         aria-live="polite"
         aria-label="Messages"

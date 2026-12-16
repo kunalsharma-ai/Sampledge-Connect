@@ -3,6 +3,7 @@ import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Bell,
+  BellOff,
   Check,
   CheckCheck,
   ChevronRight,
@@ -32,6 +33,7 @@ import { SectionIcon, SectionTitle } from '../section/section-identity';
 import { SectionAmbientArt } from '../section/section-ambient';
 import { sectionKeyFor } from '@sampledge/design-tokens';
 import type { LucideIcon } from 'lucide-react';
+import { useWebPush } from '@/lib/web-push';
 
 /** A small anchored panel: closes on outside click and Escape, and returns focus. */
 function Popover({
@@ -327,6 +329,9 @@ function NotificationBell({
   const t = useT();
   const [open, setOpen] = React.useState(false);
   const [filter, setFilter] = React.useState<'all' | 'unread'>('all');
+  // Notifications outside the app are off on this browser: say so where people look for them.
+  const push = useWebPush();
+  const outsideOff = push.state === 'off' || push.state === 'blocked';
   const anchor = React.useRef<HTMLButtonElement>(null);
   const reduce = useReducedMotion();
   const close = React.useCallback(() => setOpen(false), []);
@@ -394,6 +399,13 @@ function NotificationBell({
           >
             <Bell className="size-[18px]" />
           </motion.span>
+          {outsideOff && count === 0 ? (
+            <span
+              className="absolute end-1 top-1 size-2.5 rounded-full border-2 border-bg bg-warning"
+              aria-hidden
+              data-testid="bell-outside-off"
+            />
+          ) : null}
           {count > 0 ? (
             <motion.span
               key={`b${count}`}
@@ -430,6 +442,30 @@ function NotificationBell({
             <CheckCheck className="size-3.5" /> {t('Mark all read')}
           </button>
         </div>
+        {outsideOff ? (
+          <div
+            className="mx-3 mt-2 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2"
+            data-testid="bell-push-off"
+          >
+            <BellOff className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+            <p className="min-w-0 flex-1 text-meta text-text-muted">
+              {push.state === 'blocked'
+                ? t(
+                    'Notifications are blocked for this site, so you won’t hear SampConnect when it’s closed. Allow them from the lock icon next to the address.',
+                  )
+                : t('You won’t hear SampConnect when it’s closed or you’re in another app.')}
+            </p>
+            {push.state === 'off' ? (
+              <button
+                type="button"
+                onClick={() => void push.enable()}
+                className="shrink-0 rounded-md bg-accent px-2 py-1 text-meta font-semibold text-accent-fg"
+              >
+                {t('Turn on')}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <div role="tablist" aria-label={t('Filter')} className="flex gap-1 px-3 pt-2">
           {(['all', 'unread'] as const).map((f) => (
             <button

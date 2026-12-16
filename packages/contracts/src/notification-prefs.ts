@@ -316,6 +316,8 @@ export interface NotificationSubject {
   kind?: NotificationKind | 'dm' | 'group' | 'group_added' | null;
   /** Push `data.type` (message, call, call.missed, meeting, network, support, ...). */
   type?: string | null;
+  /** Wins over kind and type (a game card uses the in-app kind `alert` but is a game). */
+  category?: NotificationCategory | null;
 }
 
 const KIND_CATEGORY: Partial<
@@ -373,10 +375,13 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   celebration: 'celebrations',
   'presence.online': 'online',
   game: 'games',
+  reaction: 'reactions',
 };
 
 /** The settings category a notification belongs to. Unknown kinds count as work alerts. */
 export function notificationCategoryOf(s: NotificationSubject): NotificationCategory {
+  if (s.category && (NOTIFICATION_CATEGORY_IDS as readonly string[]).includes(s.category))
+    return s.category;
   if (s.kind && KIND_CATEGORY[s.kind]) return KIND_CATEGORY[s.kind]!;
   if (s.type && TYPE_CATEGORY[s.type]) return TYPE_CATEGORY[s.type]!;
   return s.type === 'network' ? 'connections' : 'work';
@@ -413,4 +418,48 @@ export function toneSoundFile(tone: NotificationToneId): string {
  */
 export function pushChannelFor(tone: NotificationToneId | null): string {
   return tone ? `notify-${tone.slice('tone-'.length)}` : 'notify-silent';
+}
+
+/** One of your devices that can get notifications (Settings → Notifications health). */
+export interface NotificationHealthDevice {
+  deviceId: string;
+  name: string;
+  /** web, ios, android. */
+  platform: string;
+  /** webpush, fcm or expo. */
+  provider: string;
+  /** The browser or phone asking. */
+  thisDevice: boolean;
+  /** When the subscription was last registered. */
+  registeredAt: string;
+  /** Last notification the push service accepted for this device. */
+  lastSentAt: string | null;
+  /** Last failure reaching it (cleared by the next success). */
+  lastError: string | null;
+  lastErrorAt: string | null;
+}
+
+/** GET /v1/me/notification-health: why notifications would or wouldn't reach you. */
+export interface NotificationHealth {
+  /** What the server can send through for this account. */
+  server: { browsers: boolean; firebase: boolean; phones: boolean };
+  /** Devices signed in to this account that can get notifications. */
+  devices: NotificationHealthDevice[];
+  /** Do not disturb or quiet hours are holding notifications right now. */
+  dnd: boolean;
+  /** Kinds whose notifications outside the app you switched off. */
+  pushOff: NotificationCategory[];
+  /** Notification sounds are off (or the volume is 0). */
+  soundsOff: boolean;
+}
+
+/** POST /v1/me/notification-prefs/test answer. */
+export interface TestNotificationResult {
+  sent: number;
+  devices: number;
+  /** no-provider, no-device or failed. */
+  error?: string;
+  reason?: string;
+  /** For a delayed test (or every type): when it goes out. */
+  scheduled?: string;
 }

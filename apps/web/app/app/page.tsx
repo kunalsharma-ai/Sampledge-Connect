@@ -12,16 +12,22 @@ import { PresenceLayer } from '@/lib/presence';
 import { CallsProvider } from '@/lib/calls';
 import { OrgBrandingProvider } from '@/lib/org-branding';
 import { browserSessionEnded } from '@/lib/remember-me';
+import { clearReturnTo, rememberReturnTo } from '@/lib/section-url';
 
 export default function AppPage() {
   const auth = useAuth();
   const router = useRouter();
   const endedChecked = React.useRef(false);
   React.useEffect(() => {
-    if (auth.status === 'signed-out') router.replace('/login');
+    // Signed out on /app?s=calls: come back to Calls after signing in.
+    if (auth.status === 'signed-out') {
+      rememberReturnTo();
+      router.replace('/login');
+    }
     // "Remember me" was off and the browser has been closed since: sign out.
     if (auth.status === 'signed-in' && !endedChecked.current) {
       endedChecked.current = true;
+      clearReturnTo();
       if (browserSessionEnded()) void auth.logout();
     }
   }, [auth, router]);

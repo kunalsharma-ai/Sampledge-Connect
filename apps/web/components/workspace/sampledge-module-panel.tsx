@@ -137,7 +137,7 @@ export function SampledgeModulePanel({
       <div
         role="tablist"
         aria-label={`${def.name} tools`}
-        className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface-sunken p-1"
+        className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface-sunken p-1 scroll-fade-x"
       >
         {TABS.map((t) => (
           <button

@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
 /** Owner only: members and admins can't open it by a link either. */
 function OrgDevices() {
   return (
-    <OwnerOnly>
+    <OwnerOnly needs={['devices.revoke.any', 'members.manage']}>
       <OrgDevicesScreen />
     </OwnerOnly>
   );

@@ -4,6 +4,8 @@ import {
   stripFormatting,
   ListNotificationsQuerySchema,
   MarkNotificationsReadRequestSchema,
+  MarkNotificationsDoneRequestSchema,
+  type NotificationKind,
   NOTIFICATION_PREVIEW_LENGTH,
   type Notification,
   type NotificationPage,
@@ -33,7 +35,7 @@ import type {
   NotificationDoc,
 } from '../database/documents.js';
 import { isDnd } from '../auth/auth.service.js';
-import { TenantDb } from '../database/tenant-db.js';
+import { TenantDb, newId } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 
@@ -47,10 +49,13 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.actorAvatarUrl !== undefined ? { actorAvatarUrl: n.actorAvatarUrl } : {}),
   ...(n.statusId ? { statusId: n.statusId } : {}),
   ...(n.postId ? { postId: n.postId } : {}),
+  ...(n.taskId ? { taskId: n.taskId } : {}),
+  ...(n.approvalId ? { approvalId: n.approvalId } : {}),
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
-  ...(n.doneAt ? { doneAt: n.doneAt.toISOString(), doneLabel: n.doneLabel ?? null } : {}),
+  doneAt: n.doneAt?.toISOString() ?? null,
+  ...(n.doneLabel ? { doneLabel: n.doneLabel } : {}),
 });
 
 export function previewOf(
@@ -72,6 +77,16 @@ export function previewOf(
   }
   const n = m.attachments?.length ?? 0;
   return n ? `${n} attachment${n > 1 ? 's' : ''}` : '';
+}
+
+/** What a fan-out did: pushes accepted, devices found, and why nothing went (if so). */
+export interface DeliverResult {
+  sent: number;
+  devices: number;
+  /** no-provider: push isn't set up; no-device: nothing subscribed; failed: every send failed. */
+  error?: string;
+  /** For `failed`: the first reason, readable. */
+  reason?: string;
 }
 
 /** How one person wants a push of this kind, worked out once per fan-out. */
@@ -277,7 +292,7 @@ export class NotificationsService {
     subject: NotificationSubject & { actorId?: string | null },
     build: PushBuild,
     opts: { force?: boolean; onlySessionId?: string } = {},
-  ): Promise<{ sent: number; devices: number; error?: string }> {
+  ): Promise<DeliverResult> {
     if (userIds.length === 0) return { sent: 0, devices: 0 };
     const provider = await this.pushProviders.forTenant(tenantId);
     if (provider.name === null) return { sent: 0, devices: 0, error: 'no-provider' };
@@ -340,6 +355,7 @@ export class NotificationsService {
               ...(c.priority ? { priority: true } : {}),
               ...(prefs.vibrate ? {} : { vibrate: false }),
             },
+            urgent: !LOW_URGENCY.has(c.category),
             ...(m.call
               ? {}
               : {
@@ -355,13 +371,32 @@ export class NotificationsService {
       );
     }
     if (!messages.length) return { sent: 0, devices: devices.length };
-    const { invalidTokens } = await provider.send(messages);
+    const { invalidTokens, failed = [] } = await provider.send(messages);
     if (invalidTokens.length)
       await t.devices.updateMany(
         { 'push.token': { $in: invalidTokens } },
         { $set: { push: null } },
       );
-    return { sent: messages.length - invalidTokens.length, devices: devices.length };
+    // Remember how each device fared, so Settings → Notifications can say "last delivered 2 min
+    // ago" or why it failed.
+    const now = new Date();
+    const bad = new Set([...invalidTokens, ...failed.map((f) => f.token)]);
+    const ok = messages.map((m) => m.token).filter((tk) => !bad.has(tk));
+    if (ok.length)
+      await t.devices.updateMany(
+        { 'push.token': { $in: ok } },
+        { $set: { 'push.lastSentAt': now, 'push.lastError': null } },
+      );
+    for (const f of failed)
+      await t.devices.updateMany(
+        { 'push.token': f.token },
+        { $set: { 'push.lastError': f.error.slice(0, 300), 'push.lastErrorAt': now } },
+      );
+    return {
+      sent: ok.length,
+      devices: devices.length,
+      ...(ok.length === 0 && failed.length ? { error: 'failed', reason: failed[0]!.error } : {}),
+    };
   }
 
   /**
@@ -446,12 +481,13 @@ export class NotificationsService {
     title: string,
     body: string,
     data: Record<string, unknown>,
-    opts: { actorId?: string | null } = {},
+    opts: { actorId?: string | null; category?: NotificationCategory } = {},
   ): Promise<void> {
     await this.deliver(
       tenantId,
       userIds,
       {
+        category: opts.category ?? null,
         type: typeof data.type === 'string' ? data.type : null,
         kind: typeof data.kind === 'string' ? (data.kind as NotificationSubject['kind']) : null,
         actorId: opts.actorId ?? (typeof data.actorId === 'string' ? data.actorId : null),
@@ -474,18 +510,59 @@ export class NotificationsService {
     ctx: TenantContext,
     category: NotificationCategory,
     allDevices: boolean,
-  ): Promise<{ sent: number; devices: number; error?: string }> {
+  ): Promise<DeliverResult> {
     return this.deliver(
       ctx.tenantId,
       [ctx.userId],
-      { kind: TEST_KIND[category] ?? null, type: TEST_TYPE[category] ?? null },
+      { category },
       () => ({
-        title: 'SampConnect',
-        body: `Test notification: ${TEST_TEXT[category]}`,
-        data: { type: 'test', test: true, category },
+        title: TEST_TITLE[category],
+        body: `Test: ${TEST_TEXT[category]}. Notifications reach you even when SampConnect is closed.`,
+        // A tag per category, so testing every type shows each one instead of replacing it.
+        data: { type: 'test', test: true, category, tag: `test-${category}` },
       }),
       { force: true, ...(allDevices ? {} : { onlySessionId: ctx.sessionId }) },
     );
+  }
+
+  /**
+   * Tests for Settings → Notifications: one category or every one (a second apart), now or
+   * after a delay so people can close SampConnect or lock their phone first. Checks there is
+   * something to send to before scheduling, and answers at once.
+   */
+  async scheduleTest(
+    ctx: TenantContext,
+    categories: NotificationCategory[],
+    allDevices: boolean,
+    delaySeconds: number,
+  ): Promise<DeliverResult & { scheduled?: string }> {
+    if (delaySeconds === 0 && categories.length === 1)
+      return this.testPush(ctx, categories[0]!, allDevices);
+    const provider = await this.pushProviders.forTenant(ctx.tenantId);
+    if (provider.name === null) return { sent: 0, devices: 0, error: 'no-provider' };
+    const devices = (
+      await this.db
+        .for(ctx.tenantId)
+        .devices.find({
+          userId: ctx.userId,
+          revokedAt: null,
+          'push.token': { $exists: true },
+          ...(allDevices ? {} : { _id: ctx.sessionId }),
+        })
+        .toArray()
+    ).filter((d) => d.push && provider.accepts(d.push.provider)).length;
+    if (!devices) return { sent: 0, devices: 0, error: 'no-device' };
+    const at = new Date(Date.now() + delaySeconds * 1000);
+    const run = async () => {
+      for (const [i, c] of categories.entries()) {
+        if (i) await new Promise((r) => setTimeout(r, TEST_GAP_MS));
+        await this.testPush(ctx, c, allDevices).catch((e) =>
+          this.log.warn(`test push failed: ${String(e)}`),
+        );
+      }
+    };
+    setTimeout(() => void run(), delaySeconds * 1000).unref?.();
+    return { sent: 0, devices, scheduled: at.toISOString() };
   }
 
   /**
@@ -500,6 +577,7 @@ export class NotificationsService {
     userIds: string[],
     kind: 'alert' | 'task' | 'approval',
     pushTitle: string,
+    opts: { category?: NotificationCategory } = {},
   ): Promise<void> {
     const t = this.db.for(tenantId);
     const members = await t.conversation_members
@@ -550,9 +628,68 @@ export class NotificationsService {
           notificationId: d._id,
           unreadCount,
         };
-        await this.pushToUsers(tenantId, [d.userId], pushTitle, preview, { ...data });
+        await this.pushToUsers(tenantId, [d.userId], pushTitle, preview, { ...data }, opts);
       }
     })().catch((e) => this.log.warn(`push failed for ${message._id}: ${String(e)}`));
+  }
+
+  /**
+   * Tasks & Approvals hub (docs/work.md): an assignment, comment, mention, decision or due
+   * reminder about a task or approval, for people who may not share a conversation with it.
+   * In-app notification (opens the item), live event and push. Never notifies the actor.
+   */
+  async notifyWork(
+    tenantId: string,
+    input: {
+      userIds: string[];
+      actorId: string;
+      kind: 'task' | 'approval' | 'mention' | 'reminder';
+      taskId?: string;
+      approvalId?: string;
+      conversationId?: string | null;
+      pushTitle: string;
+      preview: string;
+    },
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const targets = [...new Set(input.userIds)].filter(
+      (u) => u !== input.actorId || input.kind === 'reminder',
+    );
+    if (!targets.length) return;
+    const preview = input.preview.replace(/\s+/g, ' ').trim().slice(0, NOTIFICATION_PREVIEW_LENGTH);
+    const now = new Date();
+    for (const userId of targets) {
+      const d = await t.notifications.insertOne({
+        userId,
+        kind: input.kind,
+        conversationId: input.conversationId ?? null,
+        // No message: a fresh id keeps the (user, message) uniqueness of other kinds intact.
+        messageId: newId(),
+        actorId: input.actorId,
+        ...(input.taskId ? { taskId: input.taskId } : {}),
+        ...(input.approvalId ? { approvalId: input.approvalId } : {}),
+        preview,
+        createdAt: now,
+        readAt: null,
+      });
+      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      void this.pushToUsers(
+        tenantId,
+        [userId],
+        input.pushTitle,
+        preview,
+        {
+          type: 'work',
+          kind: input.kind,
+          notificationId: d._id,
+          messageId: d.messageId,
+          actorId: input.actorId,
+          ...(input.taskId ? { taskId: input.taskId } : {}),
+          ...(input.approvalId ? { approvalId: input.approvalId } : {}),
+        },
+        { actorId: input.actorId },
+      ).catch((e) => this.log.warn(`work push failed: ${String(e)}`));
+    }
   }
 
   /**
@@ -726,18 +863,62 @@ export class NotificationsService {
     }
   }
 
-  /** A network request was answered: its "wants to connect" notification is no longer new. */
+  /**
+   * A network request was answered: its "wants to connect" notification is no longer new, and
+   * no longer asks anything of you (it leaves Home and the active list).
+   */
   async markNetworkTargetRead(userId: string, targetId: string): Promise<void> {
     const tenantId = await this.network.id();
+    await this.complete(tenantId, { userId, messageId: targetId, conversationId: null });
+  }
+
+  /**
+   * The notifications matching `filter` were dealt with: you did what they asked (wished the
+   * birthday, finished the task, decided the approval, answered the request). They become read
+   * and done, so they leave Home and the active list on every device, and stay in history.
+   * Every owner's devices refresh through `notification:read`. Idempotent.
+   */
+  async complete(
+    tenantId: string,
+    filter: {
+      userId?: string | { $in: string[] };
+      messageId?: string;
+      /** Tasks & Approvals notifications without a chat card (docs/work.md). */
+      taskId?: string;
+      approvalId?: string;
+      actorId?: string;
+      conversationId?: null;
+      kind?: NotificationKind | { $in: NotificationKind[] };
+      _id?: { $in: string[] };
+    },
+    now = new Date(),
+  ): Promise<number> {
     const t = this.db.for(tenantId);
-    const r = await t.notifications.updateMany(
-      { userId, messageId: targetId, conversationId: null, readAt: null },
-      { $set: { readAt: new Date() } },
+    const q = { ...filter, doneAt: { $in: [null, undefined] } } as never;
+    const rows = await t.notifications.find(q, { projection: { userId: 1 } }).toArray();
+    if (rows.length === 0) return 0;
+    await t.notifications.updateMany({ _id: { $in: rows.map((r) => r._id) } } as never, {
+      $set: { doneAt: now },
+    });
+    await t.notifications.updateMany(
+      { _id: { $in: rows.map((r) => r._id) }, readAt: null } as never,
+      { $set: { readAt: now } },
     );
-    if (r.modifiedCount) {
+    for (const userId of new Set(rows.map((r) => r.userId))) {
       const unreadCount = await this.unreadCount({ tenantId, userId } as TenantContext);
       this.realtime.toUser(tenantId, userId, 'notification:read', { unreadCount });
     }
+    return rows.length;
+  }
+
+  /** POST /v1/notifications/done: you dealt with these yourself, or dismissed them. */
+  async markDone(ctx: TenantContext, body: unknown): Promise<{ unreadCount: number }> {
+    const req = parse(MarkNotificationsDoneRequestSchema, body);
+    await this.complete(ctx.tenantId, {
+      userId: ctx.userId,
+      _id: { $in: req.notificationIds },
+    });
+    return { unreadCount: await this.unreadCount(ctx) };
   }
 
   /**
@@ -865,6 +1046,53 @@ export class NotificationsService {
     }
   }
 
+  /**
+   * Someone reacted to your chat message: a push in the Likes and reactions category (the
+   * message itself shows the reaction in the app). Muted chats ('none') stay quiet. One
+   * notification per message: a later reaction replaces the earlier one.
+   */
+  async onMessageReaction(
+    tenantId: string,
+    message: MessageDoc,
+    reactorId: string,
+    emoji: string,
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const [member, conversation, reactor] = await Promise.all([
+      t.conversation_members.findOne(
+        { conversationId: message.conversationId, userId: message.senderId },
+        { projection: { notifyLevel: 1 } },
+      ),
+      t.conversations.findOne(
+        { _id: message.conversationId },
+        { projection: { kind: 1, name: 1 } },
+      ),
+      t.users.findOne({ _id: reactorId }, { projection: { displayName: 1 } }),
+    ]);
+    if (!member || member.notifyLevel === 'none' || !conversation) return;
+    const who = reactor?.displayName ?? 'Someone';
+    const where =
+      conversation.kind === 'dm'
+        ? ''
+        : ` in ${conversation.kind === 'group' ? (conversation.name ?? 'a group') : `#${conversation.name ?? 'channel'}`}`;
+    const preview = previewOf(message);
+    await this.pushToUsers(
+      tenantId,
+      [message.senderId],
+      `${who}${where}`,
+      preview ? `Reacted ${emoji} to: ${preview}` : `Reacted ${emoji} to your message`,
+      {
+        type: 'message',
+        kind: 'message_reaction',
+        conversationId: message.conversationId,
+        messageId: message._id,
+        actorId: reactorId,
+        tag: `reaction-${message._id}`,
+      },
+      { category: 'reactions' },
+    );
+  }
+
   /** A deleted message no longer notifies anyone. */
   async onMessageDeleted(tenantId: string, messageId: string): Promise<void> {
     await this.db.for(tenantId).notifications.deleteMany({ messageId });
@@ -979,24 +1207,27 @@ const TEST_TEXT: Record<NotificationCategory, string> = {
   work: 'a task for you',
   celebrations: 'a birthday today',
   reminders: 'a reminder',
+  games: 'it’s your move in a game',
   online: 'a colleague or friend is online now',
-  games: 'a game invite',
 };
-const TEST_KIND: Partial<Record<NotificationCategory, NotificationSubject['kind']>> = {
-  messages: 'dm',
-  groups: 'group',
-  mentions: 'mention',
-  connections: 'request',
-  reactions: 'post_reaction',
-  comments: 'post_comment',
-  shares: 'post_repost',
-  posts: 'post_new',
-  work: 'task',
-  celebrations: 'birthday_today',
-  reminders: 'reminder',
+const TEST_TITLE: Record<NotificationCategory, string> = {
+  messages: 'Direct message',
+  groups: 'Group message',
+  mentions: 'Mention',
+  calls: 'Incoming call',
+  missed_calls: 'Missed call',
+  connections: 'Connection request',
+  reactions: 'New like',
+  comments: 'New comment',
+  shares: 'New repost',
+  posts: 'New post',
+  meetings: 'Meeting invitation',
+  work: 'Task for you',
+  celebrations: 'Birthday today',
+  reminders: 'Reminder',
+  games: 'Your move',
+  online: 'Online now',
 };
-const TEST_TYPE: Partial<Record<NotificationCategory, string>> = {
-  calls: 'call',
-  missed_calls: 'call.missed',
-  meetings: 'meeting',
-};
+/** Pushes that can wait for a phone to wake up (everything else is sent high priority). */
+const TEST_GAP_MS = 1500;
+const LOW_URGENCY = new Set<NotificationCategory>(['online', 'posts']);

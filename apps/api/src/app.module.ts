@@ -80,7 +80,23 @@ import { Metrics } from './health/metrics.js';
 import { AttachmentsController } from './attachments/attachments.controller.js';
 import { AttachmentsService } from './attachments/attachments.service.js';
 import { FILE_STORAGE, GridFsStorage } from './attachments/file-storage.js';
+import { DiskStorage, filesDir } from './attachments/disk-storage.js';
 import { COMPLIANCE_CONTROLLERS, COMPLIANCE_PROVIDERS } from './compliance/index.js';
+import { STORAGE_CONTROLLERS, STORAGE_PROVIDERS } from './storage/index.js';
+import {
+  PlatformLimitsController,
+  SuperAdminsController,
+  WorkspaceAccessController,
+} from './workspace-admins/workspace-admins.controller.js';
+import { WorkspaceAdminsService } from './workspace-admins/workspace-admins.service.js';
+import { WorkspaceLimitsService } from './workspace-admins/workspace-limits.service.js';
+import {
+  IntegrationHubController,
+  MemberGroupsController,
+  MyIntegrationsController,
+} from './integration-hub/integration-hub.controller.js';
+import { IntegrationHubService } from './integration-hub/integration-hub.service.js';
+import { IntegrationAccessService } from './integration-hub/integration-access.service.js';
 import { NextcloudIntegration } from './attachments/nextcloud-integration.js';
 import { RoutingStorage } from './attachments/routing-storage.js';
 import { IntegrationSettingsService } from './integration-settings/integration-settings.service.js';
@@ -187,6 +203,10 @@ import { TasksService } from './work/tasks.service.js';
 import { ApprovalsService } from './work/approvals.service.js';
 import { ProjectsService } from './work/projects.service.js';
 import { WorkController } from './work/work.controller.js';
+import { BoardsService } from './work/boards.service.js';
+import { WorkActivityService } from './work/work-activity.service.js';
+import { WorkReportService } from './work/work-report.service.js';
+import { WorkRemindersService } from './work/work-reminders.service.js';
 import { AiController } from './ai/ai.controller.js';
 import { AiService } from './ai/ai.service.js';
 import { AiIntegration } from './ai/ai-integration.js';
@@ -330,6 +350,13 @@ export class AppModule {
         PlatformEntitlementsController,
         PlatformDirectoryController,
         ...COMPLIANCE_CONTROLLERS,
+        ...STORAGE_CONTROLLERS,
+        WorkspaceAccessController,
+        SuperAdminsController,
+        PlatformLimitsController,
+        IntegrationHubController,
+        MemberGroupsController,
+        MyIntegrationsController,
       ],
       providers: [
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
@@ -361,6 +388,11 @@ export class AppModule {
         PlatformAdminsService,
         OrgPurgeWorker,
         ...COMPLIANCE_PROVIDERS,
+        ...STORAGE_PROVIDERS,
+        WorkspaceLimitsService,
+        WorkspaceAdminsService,
+        IntegrationAccessService,
+        IntegrationHubService,
         ConversationsService,
         MessagesService,
         MessageEditingService,
@@ -420,6 +452,10 @@ export class AppModule {
         TasksService,
         ApprovalsService,
         ProjectsService,
+        BoardsService,
+        WorkActivityService,
+        WorkReportService,
+        WorkRemindersService,
         AiService,
         AiIntegration,
         TranscriptsService,
@@ -449,8 +485,14 @@ export class AppModule {
         {
           provide: FILE_STORAGE,
           inject: [MONGO_DB, IntegrationSettingsService],
+          // Folder store on disk by default (docs/storage-quotas.md); GridFS stays readable
+          // for files stored before, which the mover job relocates in the background.
           useFactory: (db: Db, settings: IntegrationSettingsService) =>
-            new RoutingStorage(new GridFsStorage(db), settings),
+            new RoutingStorage(
+              new GridFsStorage(db),
+              settings,
+              cfg.FILE_STORAGE === 'disk' ? new DiskStorage(filesDir(cfg)) : null,
+            ),
         },
       ],
     };

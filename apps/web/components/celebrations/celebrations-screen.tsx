@@ -397,7 +397,7 @@ export function CelebrationsScreen({
         </div>
         {!person ? (
           <nav
-            className="ml-2 flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] sm:ml-4"
+            className="ml-2 flex min-w-0 gap-1 overflow-x-auto scrollbar-none scroll-fade-x sm:ml-4"
             aria-label="Celebrations sections"
           >
             {tabs.map((t) => (

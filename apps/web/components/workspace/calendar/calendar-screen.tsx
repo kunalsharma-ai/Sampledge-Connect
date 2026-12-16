@@ -16,7 +16,6 @@ import {
   Download,
   Hourglass,
   Link2,
-  RefreshCw,
   Repeat2,
   Search,
   Settings2,
@@ -50,6 +49,7 @@ import {
   viewRange,
   type CalendarView,
 } from '@/lib/calendar';
+import { MySampforceSyncButton } from './sampforce-mine';
 import { FeatureHelp } from '../../feature-help';
 import { NewMeetingDialog } from '../meetings';
 import { BookingPagesDialog } from '../booking-pages';
@@ -66,15 +66,6 @@ const VIEWS: { id: CalendarView; label: string }[] = [
   { id: 'agenda', label: 'Agenda' },
   { id: 'upcoming', label: 'Upcoming' },
 ];
-
-function ago(iso: string | null) {
-  if (!iso) return 'never';
-  const min = Math.round((Date.now() - Date.parse(iso)) / 60_000);
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
-  const h = Math.round(min / 60);
-  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
-}
 
 /**
  * Calendar & Meetings: every meeting (made here, booked on a link, or from SampForce), busy
@@ -218,29 +209,7 @@ export function CalendarScreen({
         <SectionIcon section="meetings" icon={CalendarCheck2} size={36} interactive />
         <h1 className="mr-1 font-display text-h3 text-text">Calendar & Meetings</h1>
         <FeatureHelp id="meetings" />
-        {stats?.sync.connected ? (
-          <span
-            data-testid="sync-chip"
-            className={cn(
-              'hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-meta font-medium ring-1 lg:flex',
-              stats.sync.failed
-                ? 'text-danger ring-danger/40'
-                : stats.sync.pending
-                  ? 'text-warning ring-warning/40'
-                  : 'text-success ring-success/40',
-            )}
-            title="SampForce calendar sync"
-          >
-            <RefreshCw className="size-3.5" />
-            SampForce ·{' '}
-            {stats.sync.failed
-              ? `${stats.sync.failed} failed`
-              : stats.sync.pending
-                ? 'syncing'
-                : 'synced'}{' '}
-            · {ago(stats.sync.lastSuccessAt)}
-          </span>
-        ) : null}
+        <MySampforceSyncButton online={online} />
         <div className="flex-1" />
         {!online ? <Badge tone="warning">Offline</Badge> : null}
         <Button
@@ -329,7 +298,7 @@ export function CalendarScreen({
             data-testid="cal-stats"
           >
             <div
-              className="flex gap-2 overflow-x-auto pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex gap-2 overflow-x-auto pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent scroll-fade-x"
               tabIndex={0}
               role="group"
               aria-label="Statistics"

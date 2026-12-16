@@ -15,6 +15,7 @@ import {
   MessageSquare,
   PictureInPicture2,
   Expand,
+  Film,
   Shrink,
   Signal,
   SignalLow,
@@ -36,7 +37,9 @@ import {
 } from 'lucide-react';
 import { ConnectionQuality, Track, type Participant } from 'livekit-client';
 import {
+  callShareLabel,
   formatCallDuration,
+  resolutionLabel,
   isJitsiLeftEvent,
   readJitsiMessage,
   type Call,
@@ -69,6 +72,8 @@ import {
   VideoMoreMenu,
   VoiceCallStage,
 } from './call-controls';
+import { SharePanel, ShareNotice, VideoShareControls } from './call-share';
+import { shareInfoOf } from '@/lib/call-share';
 
 const iconBtn =
   'rounded-sm p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:pointer-events-none disabled:opacity-40';
@@ -299,7 +304,62 @@ export function Tile({
           <Hand className="size-3" /> Hand raised
         </span>
       ) : null}
+      <TileSignal
+        p={p}
+        isLocal={isLocal}
+        height={(cam as { dimensions?: { height: number } } | null)?.dimensions?.height ?? null}
+        compact={compact}
+      />
     </div>
+  );
+}
+
+/**
+ * Top-right of a tile: an HD / Full HD chip while that person's video arrives sharp, and a
+ * "Weak connection" warning when their link is struggling (so nobody wonders why they froze).
+ */
+function TileSignal({
+  p,
+  isLocal,
+  height,
+  compact,
+}: {
+  p: Participant;
+  isLocal: boolean;
+  height: number | null;
+  compact?: boolean;
+}) {
+  const q = p.connectionQuality;
+  if (q === ConnectionQuality.Poor || q === ConnectionQuality.Lost) {
+    const lost = q === ConnectionQuality.Lost;
+    return (
+      <span
+        className={cn(
+          'absolute right-2 top-2 flex items-center gap-1 rounded-md px-2 py-1 text-meta font-semibold backdrop-blur',
+          lost ? 'bg-danger/85 text-white' : 'bg-warning/90 text-bg',
+        )}
+        data-testid="tile-weak"
+      >
+        {lost ? <WifiOff className="size-3" /> : <SignalLow className="size-3" />}
+        {compact
+          ? null
+          : isLocal
+            ? 'Your connection is weak'
+            : lost
+              ? 'Reconnecting'
+              : 'Weak connection'}
+      </span>
+    );
+  }
+  const label = resolutionLabel(height);
+  if (!height || height < 700 || compact) return null;
+  return (
+    <span
+      className="absolute right-2 top-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/90 backdrop-blur"
+      data-testid="tile-hd"
+    >
+      {label}
+    </span>
   );
 }
 
@@ -586,6 +646,16 @@ export function CallStage({
           </button>
         </Tooltip>
       </header>
+      {cur.phase === 'reconnecting' ? (
+        <div
+          role="status"
+          data-testid="call-reconnecting"
+          className="mx-4 mb-2 flex items-center justify-center gap-2 rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-meta text-[#FCD58A] sm:mx-6"
+        >
+          <WifiOff className="size-4 animate-pulse motion-reduce:animate-none" />
+          Connection lost. Reconnecting you to the call… it carries on for everyone else.
+        </div>
+      ) : null}
 
       {cur.error ? (
         <p className="mx-4 rounded-md border border-warning/40 bg-warning/15 px-3 py-2 text-meta text-warning sm:mx-6">
@@ -593,6 +663,7 @@ export function CallStage({
         </p>
       ) : null}
       <LobbyPanel call={call} onDecide={(id, allow) => void calls.decideGuest(id, allow)} />
+      <ShareNotice text={cur.shareNotice} />
       <SwitchedNotice cur={cur} me={me} directory={directory} />
 
       <div className="relative flex min-h-0 flex-1 gap-3 p-3 sm:p-4">
@@ -600,11 +671,23 @@ export function CallStage({
           <>
             <div className="relative min-w-0 flex-[3] overflow-hidden rounded-xl border border-white/10 bg-black">
               <TrackVideo track={share} contain />
-              <span className="absolute left-3 top-3 rounded-md bg-black/60 px-2 py-1 text-meta">
-                {sharer === lp
-                  ? 'You are presenting'
-                  : `${sharer.name || nameOf(sharer.identity, directory)} is presenting`}
+              <span
+                className="absolute left-3 top-3 flex max-w-[80%] items-center gap-1.5 truncate rounded-md bg-black/60 px-2 py-1 text-meta"
+                data-testid="call-share-label"
+              >
+                {callShareLabel(
+                  sharer === lp ? null : sharer.name || nameOf(sharer.identity, directory),
+                  shareInfoOf(sharer),
+                )}
+                {shareInfoOf(sharer)?.sound ? (
+                  <span className="text-white/60" aria-label="with sound">
+                    · with sound
+                  </span>
+                ) : null}
               </span>
+              {sharer === lp && cur.videoShare ? (
+                <VideoShareControls share={cur.videoShare} />
+              ) : null}
             </div>
             <div className="hidden w-56 flex-col gap-3 overflow-y-auto md:flex">
               {everyone.map((p) => (
@@ -760,13 +843,25 @@ export function CallStage({
         >
           {lp.isCameraEnabled ? <Video /> : <VideoOff />}
         </ControlButton>
-        <ControlButton
-          label={lp.isScreenShareEnabled ? 'Stop presenting' : 'Share your screen'}
-          onClick={() => void calls.toggleScreenShare()}
-          disabled={!!sharer && sharer !== lp}
+        <ControlPopover
+          label={
+            lp.isScreenShareEnabled ? 'Sharing: stop or change' : 'Share screen or play a video'
+          }
+          on={lp.isScreenShareEnabled}
+          testId="share-menu"
+          width={340}
+          icon={lp.isScreenShareEnabled ? <ScreenShareOff /> : <MonitorUp />}
         >
-          {lp.isScreenShareEnabled ? <ScreenShareOff /> : <MonitorUp />}
-        </ControlButton>
+          {(close) => (
+            <SharePanel
+              cur={cur}
+              otherSharer={
+                sharer && sharer !== lp ? sharer.name || nameOf(sharer.identity, directory) : null
+              }
+              close={close}
+            />
+          )}
+        </ControlPopover>
         <ControlButton
           label={handRaisedAt(lp) ? 'Lower your hand' : 'Raise your hand'}
           onClick={() => void calls.toggleHand()}
@@ -1000,6 +1095,20 @@ export function JitsiCallStage({
           <span className="hidden rounded-full border border-white/15 px-2.5 py-1 text-meta text-white/70 sm:inline">
             Jitsi Meet · your own server
           </span>
+          {call.media !== 'audio' ? (
+            <Tooltip content="Opens a player tab. Then press Share screen in the call, pick that tab and keep “Also share tab audio” on. Jitsi’s More menu also has Share video for YouTube links.">
+              <a
+                href="/play"
+                target="_blank"
+                rel="noopener"
+                className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-meta text-white/85 hover:bg-white/10"
+                data-testid="jitsi-play-video"
+              >
+                <Film className="size-4" />
+                <span className="hidden md:inline">Play a video</span>
+              </a>
+            </Tooltip>
+          ) : null}
           <Tooltip content={chatOpen ? 'Hide chat' : 'Chat with the conversation'}>
             <button
               onClick={() => setChatOpen((o) => !o)}

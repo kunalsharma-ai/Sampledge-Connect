@@ -5,6 +5,11 @@ Two-way sync between SampConnect meetings and SampForce appointments, following 
 
 ## Connect (admin, all in the database)
 
+Since the integrations hub (docs/integration-hub.md) this is a guided flow: Workspace admin →
+Integrations → SampForce → Connect, then People access to choose who uses SampForce. People given
+access can also create a **personal key** in My integrations that only reaches their own calendar.
+The steps below are the same details.
+
 1. Admin → Integrations → **SampForce calendar**: under "Give SampForce these details" copy the
    **API base URL** (`https://<your SampConnect address>/api`) and create an **API key**
    (`sck_…`, shown once, stored as a SHA-256 hash; several keys per organization, revocable).
@@ -55,6 +60,37 @@ Example answer:
 or cancelled (in SampConnect, on a booking link, or by a client), a busy block, a holiday, a
 change to working hours or availability settings, and busy times read from a connected Google,
 Outlook or Apple calendar.
+
+## What goes to SampForce
+
+Since 2026-12-16 the default scope (**Meetings sent to SampForce**) is **Every meeting and busy
+block**: internal, client and recurring meetings and the busy blocks people make in SampConnect all
+appear in SampForce, with changes and cancellations. _Client meetings only_ still exists for
+organizations that want less. SampForce's own meetings and blocks, and busy times read from outside
+calendars, are never sent back.
+
+- **Recurring meetings** go one meeting at a time, each with its own `eventId` (about 90 days ahead,
+  more as time passes). Changing the series sends updates; moving it or cancelling it sends
+  `calendar.event.deleted` for the meetings that went away and `created` for the new ones.
+- **Busy blocks** go as `calendar.event.created|updated|deleted` with `type: "block"`,
+  `category: "busy"`, `calendar` (the person's email, or `null` for a company-wide block),
+  `allDay`, and the title `Busy` (the real title only with _Show meeting titles in busy times_).
+- No duplicates: every change carries the same `eventId`; SampForce updates the event it already has.
+
+## Each person's sync (Calendar)
+
+Everyone sees **SampForce · synced 2 min ago** in their Calendar header (web) or at the top of
+Calendar (phone) once SampForce is connected. Tapping it shows:
+
+- **Send my meetings to SampForce** (on by default; turning it off stops sending that person's
+  meetings and blocks; nothing already in SampForce is deleted),
+- synced / waiting / failed counts and the **last successful sync**, the last error in plain words,
+- **Sync now**: retries the person's failed deliveries and sends their meetings and blocks from
+  yesterday to 90 days ahead as they are now (6 a minute per person).
+
+API (signed in): `GET /v1/schedule/sampforce` (`MySampforceSync`), `PATCH /v1/schedule/sampforce`
+`{ enabled }`, `POST /v1/schedule/sampforce/sync` → `{ queued, retried, status }`.
+Per-person access to SampForce itself (who may use it, personal keys) is in Integrations.
 
 ## SampConnect → SampForce (webhooks)
 

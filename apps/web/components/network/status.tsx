@@ -189,7 +189,7 @@ export function StatusRail({
   const mine = data?.mine ?? [];
   const myPhoto = me?.avatarUrl ?? session!.user.avatarUrl;
   return (
-    <div className="flex gap-3 overflow-x-auto px-0.5 pb-1 pt-1">
+    <div className="flex gap-3 overflow-x-auto px-0.5 pb-1 pt-1 scroll-fade-x">
       <div className="flex w-[76px] shrink-0 flex-col items-center gap-1.5">
         <span className="relative">
           <button

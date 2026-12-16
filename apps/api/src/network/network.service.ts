@@ -625,6 +625,10 @@ export class NetworkService {
         await this.approve(net, ctx.userId, r.followerId);
       }
       if (waiting.length)
+        await this.notifications
+          .complete(net.notifications.tenantId, { userId: ctx.userId, kind: 'follow_request' })
+          .catch(() => undefined);
+      if (waiting.length)
         await this.changed([ctx.userId, ...waiting.map((r) => r.followerId)], { scope: 'follows' });
     }
     if (req.handle && req.handle !== p.handle)
@@ -1332,6 +1336,14 @@ export class NetworkService {
   async answerFollowRequest(ctx: TenantContext, followerId: string, accept: boolean) {
     const net = await this.assertNetwork(ctx);
     const gone = await net.network_follow_requests.deleteMany({ followerId, targetId: ctx.userId });
+    // Answered (now or on another device): "asked to follow you" no longer waits on you.
+    await this.notifications
+      .complete(net.notifications.tenantId, {
+        userId: ctx.userId,
+        actorId: followerId,
+        kind: 'follow_request',
+      })
+      .catch(() => undefined);
     if (!gone.deletedCount) return;
     if (accept && !(await this.hiddenFor(ctx.userId)).has(followerId))
       await this.approve(net, ctx.userId, followerId);

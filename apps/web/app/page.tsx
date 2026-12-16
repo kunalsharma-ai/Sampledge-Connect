@@ -187,7 +187,7 @@ export default function Home() {
   return (
     <main className="sc-noise relative min-h-dvh overflow-hidden">
       <div className="pointer-events-none absolute -left-40 -top-40 size-[620px] rounded-full bg-accent/20 blur-[140px]" />
-      <div className="pointer-events-none absolute -right-40 top-40 size-[520px] rounded-full bg-accent2/15 blur-[140px]" />
+      <div className="pointer-events-none absolute -right-40 top-40 size-[520px] rounded-full bg-accent-2/15 blur-[140px]" />
       <header className="relative mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
         <Wordmark />
         <nav className="flex items-center gap-2">

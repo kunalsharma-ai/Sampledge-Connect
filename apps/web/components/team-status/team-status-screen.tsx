@@ -278,7 +278,7 @@ export function TeamStatusScreen(p: TeamStatusScreenProps) {
                   className="h-9 w-full rounded-md border border-border bg-surface pl-8 pr-2 text-meta text-text"
                 />
               </label>
-              <div role="tablist" className="flex gap-1.5 overflow-x-auto pb-1">
+              <div role="tablist" className="flex gap-1.5 overflow-x-auto pb-1 scroll-fade-x">
                 {TEAM_FILTERS.map((f) => {
                   const n =
                     f === 'all'

@@ -1,4 +1,5 @@
 'use client';
+import { StorageDefaultsTab } from './storage-console';
 import * as React from 'react';
 import {
   Activity,
@@ -89,6 +90,7 @@ type Tab =
   | 'audit'
   | 'support'
   | 'signup'
+  | 'storage'
   | 'system'
   | 'f-social'
   | 'f-communication'
@@ -102,6 +104,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'overview', label: 'Command centre', needs: 'overview.view' },
   { id: 'orgs', label: 'Client workspaces', needs: 'orgs.view' },
   { id: 'signup', label: 'Who creates workspaces', needs: 'orgs.view' },
+  { id: 'storage', label: 'Storage', needs: 'orgs.view' },
   { id: 'system', label: 'System health', needs: 'overview.view' },
   { id: 'users', label: 'Users & identity', needs: 'support.view' },
   { id: 'activity', label: 'Activity', needs: 'activity.view' },
@@ -163,7 +166,7 @@ const GROUPS: {
     hint: 'Clients and their workspaces',
     icon: Building2,
     color: '#3b82f6',
-    tabs: ['orgs', 'signup'],
+    tabs: ['orgs', 'signup', 'storage'],
   },
   {
     id: 'users',
@@ -405,7 +408,7 @@ export function PlatformConsole({
               <div
                 role="tablist"
                 aria-label={group.label}
-                className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1"
+                className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1 scroll-fade-x"
               >
                 {group.visible.map((t) => (
                   <button
@@ -494,6 +497,8 @@ export function PlatformConsole({
               <LegalTab me={me} online={online} />
             ) : current === 'admins' ? (
               <AdminsTab me={me} online={online} />
+            ) : current === 'storage' ? (
+              <StorageDefaultsTab canEdit={platformCan(me.role, 'orgs.manage') && online} />
             ) : current === 'signup' ? (
               <SignupTab me={me} online={online} />
             ) : current === 'system' ? (
@@ -526,7 +531,7 @@ function PlansAndBilling({ canEdit }: { canEdit: boolean }) {
       <div
         role="tablist"
         aria-label="Plans and billing"
-        className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1"
+        className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1 scroll-fade-x"
       >
         {views.map((x) => (
           <button

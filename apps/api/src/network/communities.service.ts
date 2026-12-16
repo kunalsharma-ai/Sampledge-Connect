@@ -413,7 +413,18 @@ export class CommunitiesService {
         { sort: { name: 1 } },
       )
       .toArray();
-    return Promise.all(cs.map((c) => this.toDto(net, c, ctx.userId)));
+    const list = await Promise.all(cs.map((c) => this.toDto(net, c, ctx.userId)));
+    // Communities the person created come first (newest first), then the rest by name.
+    const created = (x: Community) => x.myRole === 'owner';
+    return list.sort((a, b) =>
+      created(a) !== created(b)
+        ? created(a)
+          ? -1
+          : 1
+        : created(a)
+          ? b.createdAt.localeCompare(a.createdAt)
+          : a.name.localeCompare(b.name),
+    );
   }
 
   async discover(ctx: TenantContext, q: string | undefined): Promise<Community[]> {

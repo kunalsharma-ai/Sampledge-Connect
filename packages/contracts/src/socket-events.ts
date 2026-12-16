@@ -104,6 +104,12 @@ export interface ServerToClientEvents {
   'task:upsert': (task: Task) => void;
   /** An approval you requested or must decide was created or decided. */
   'approval:upsert': (approval: Approval) => void;
+  /** A board you're on was created, changed, archived, or you were added (docs/work.md). */
+  'board:upsert': (board: import('./work.js').Board) => void;
+  /** You were removed from a board, or it was deleted. */
+  'board:removed': (e: { boardId: string }) => void;
+  /** A comment on a task or approval you can see was added, edited or deleted. */
+  'work:comment': (comment: import('./work.js').WorkComment) => void;
   /** SampConnect Network: requests, follows, statuses or communities changed; refetch that scope. */
   'network:changed': (e: NetworkChangedEvent) => void;
   /** A game room you're in or invited to changed (your own view: hidden hands stay hidden). */
@@ -179,6 +185,8 @@ export interface ServerToClientEvents {
    * insights changed. Sent to all of your devices.
    */
   'scan-profile:changed': (e: { area: 'card' | 'scanned' | 'insights' }) => void;
+  /** Your storage use or share changed (an upload, a delete on another device, a new share). */
+  'storage:changed': (e: { usedBytes: number; limitBytes: number | null }) => void;
   /**
    * A booking page you host (or hosted until now) was created, changed or deleted, by you on
    * another device or by a co-host. `page` is null when it was deleted; a page whose hostIds no
@@ -251,6 +259,13 @@ export const TENANT_AREAS = [
   'greetings',
   /** Birthday and achievement rules (Administration → Celebrations). */
   'celebrations',
+  /**
+   * Who administers the workspace changed: super admins, their powers, console limits, member
+   * groups or who may use an integration. Refetch /v1/workspace/access and open admin screens.
+   */
+  'access',
+  /** Storage capacity, shares or retention changed (docs/storage-quotas.md). */
+  'storage',
 ] as const;
 export type TenantArea = (typeof TENANT_AREAS)[number];
 

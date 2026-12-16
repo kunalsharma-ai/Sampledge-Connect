@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   CONNECTOR_CATALOG,
   CONNECTOR_MODES,
+  tenantCan,
   type Connector,
   type ConnectorProvider,
 } from '@sampledge/contracts';
@@ -23,6 +24,7 @@ import { Pill, ProviderMark } from '../../../components/InboxBits';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
 import { useWorkspace } from '../../../state/AppProvider';
+import { useTenantRole } from '../../../state/hooks';
 import { useInboxSettings } from '../../../state/useInbox';
 import { alpha, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
@@ -30,6 +32,18 @@ import { useTheme } from '../../../theme/ThemeProvider';
 /** Pick a provider, then connect it in test mode (no real traffic) or live with real credentials. */
 export default function AddChannelScreen() {
   const [provider, setProvider] = useState<ConnectorProvider | null>(null);
+  // Connecting a channel is owner-only on the server (issue #210): never start a flow that
+  // can't finish, even when this screen is opened from a link.
+  const manage = tenantCan(useTenantRole(), 'connectors.manage');
+  if (!manage)
+    return (
+      <Screen edges={['bottom']}>
+        <Stack.Screen options={{ title: 'Add channel' }} />
+        <View style={{ padding: space.lg }}>
+          <Notice tone="warning" text="Only the workspace owner connects and manages channels." />
+        </View>
+      </Screen>
+    );
   return (
     <Screen edges={['bottom']}>
       <Stack.Screen

@@ -1,3 +1,4 @@
+import type { TenantPermission } from '@sampledge/contracts';
 import {
   Bell,
   BookUser,
@@ -22,6 +23,7 @@ import {
   Plug,
   Search,
   Settings,
+  HardDrive,
   ShieldCheck,
   Crown,
   TrendingUp,
@@ -31,8 +33,12 @@ import {
   CircleUserRound,
   QrCode,
   SlidersHorizontal,
+  Stamp,
   Radar,
   ShieldEllipsis,
+  EyeOff,
+  KeyRound,
+  Link2,
   type LucideIcon,
   Gamepad2,
 } from 'lucide-react';
@@ -50,9 +56,11 @@ export type ModuleId =
   | 'recordings'
   | 'files'
   | 'tasks'
+  | 'approvals'
   | 'notifications'
   | 'saved'
   | 'chat-management'
+  | 'storage'
   | 'search'
   | 'ai'
   | 'analytics'
@@ -66,6 +74,7 @@ export type ModuleId =
   | 'network-home'
   | 'people'
   | 'communities'
+  | 'games'
   | 'celebrations'
   | 'help'
   | 'profile'
@@ -74,7 +83,21 @@ export type ModuleId =
   | 'feed'
   | 'content'
   | 'compliance'
-  | 'games';
+  | 'settings-appearance'
+  | 'settings-notifications'
+  | 'settings-calls'
+  | 'settings-privacy'
+  | 'settings-security'
+  | 'settings-apps';
+
+/** The groups of the one Settings area (docs/settings.md). */
+export type SettingsGroup = 'account' | 'app' | 'workspace' | 'support';
+export const SETTINGS_GROUPS: { id: SettingsGroup; label: string }[] = [
+  { id: 'account', label: 'Your account' },
+  { id: 'app', label: 'App and communication' },
+  { id: 'workspace', label: 'Workspace' },
+  { id: 'support', label: 'Help' },
+];
 
 export interface ModuleDef {
   id: ModuleId;
@@ -83,8 +106,13 @@ export interface ModuleDef {
   /** false = shown as Planned, not presented as functional. */
   built: boolean;
   phase?: string;
-  /** Workspace governance: only the workspace owner sees it (and the API refuses everyone else). */
+  /**
+   * Workspace governance: the primary super admin sees it, and anyone they delegated one of
+   * `needs` to (docs/workspace-admins.md). The API refuses everyone else too.
+   */
   ownerOnly?: boolean;
+  /** Admin powers that open an `ownerOnly` entry for an extra super admin (any of them). */
+  needs?: TenantPermission[];
   /** Only platform admins (the super admin console). */
   platformOnly?: boolean;
   /** Only the owner and people given a compliance role (docs/compliance.md). */
@@ -101,9 +129,162 @@ export interface ModuleDef {
    * Recordings inside Files, Billing inside Workspace admin...). The menu highlights the parent.
    */
   parent?: ModuleId;
-  /** The entry's own tab name when it has tabs (e.g. "Overview" for Workspace admin). */
+  /** The entry's own tab name when it has tabs (e.g. "Account" for Settings). */
   tabLabel?: string;
+  /** A tab of Settings: which group of the Settings side list it sits in. */
+  settingsGroup?: SettingsGroup;
+  /** One line under the tab name in Settings. */
+  hint?: string;
 }
+
+/**
+ * One Settings area (Kunal 2026-12-16, docs/settings.md): everything that sets the app up rather
+ * than being used every day sits here, in groups, instead of in the Work or Social menu. Each tab
+ * is its own section id, so links (/app?s=billing), notifications, Back and refresh open the
+ * right tab. Who sees a tab is unchanged: workspace tabs keep `ownerOnly` + `needs` (owner and
+ * delegated super admins, docs/workspace-admins.md) and `complianceOnly`; the API refuses
+ * everyone else too.
+ */
+const tab = (
+  d: Omit<ModuleDef, 'built' | 'hidden' | 'parent'> & { group: SettingsGroup },
+): ModuleDef => {
+  const { group, ...rest } = d;
+  return { ...rest, built: true, hidden: true, parent: 'settings', settingsGroup: group };
+};
+export const PERSONAL_SETTINGS: ModuleDef[] = [
+  {
+    id: 'settings',
+    label: 'Settings',
+    tabLabel: 'Account and profile',
+    hint: 'Your details, plan and usage',
+    icon: Settings,
+    built: true,
+    hidden: true,
+    settingsGroup: 'account',
+  },
+  tab({
+    id: 'settings-privacy',
+    label: 'Status and privacy',
+    hint: 'Status, quiet hours, who sees you online',
+    icon: EyeOff,
+    group: 'account',
+  }),
+  tab({
+    id: 'settings-security',
+    label: 'Sign-in and security',
+    hint: 'Password, sign-in methods, 2-step',
+    icon: KeyRound,
+    group: 'account',
+  }),
+  tab({
+    id: 'settings-appearance',
+    label: 'Appearance and language',
+    hint: 'Themes, chat looks, language',
+    icon: Palette,
+    group: 'app',
+  }),
+  tab({
+    id: 'settings-notifications',
+    label: 'Notifications and sounds',
+    hint: 'Alerts, pop-ups, tones',
+    icon: Bell,
+    group: 'app',
+  }),
+  tab({
+    id: 'settings-calls',
+    label: 'Calls',
+    hint: 'Ringtones and call test',
+    icon: Phone,
+    group: 'app',
+  }),
+  tab({
+    id: 'chat-management',
+    label: 'Chats',
+    hint: 'Archive, backups, chat tools',
+    icon: SlidersHorizontal,
+    group: 'app',
+  }),
+  tab({
+    id: 'storage',
+    label: 'Storage',
+    hint: 'What uses your space',
+    icon: HardDrive,
+    group: 'app',
+  }),
+  tab({
+    id: 'settings-apps',
+    label: 'Connected apps',
+    hint: 'Apps your admin gave you',
+    icon: Link2,
+    group: 'app',
+  }),
+  tab({
+    id: 'help',
+    label: 'Help and guides',
+    hint: 'Feature guides, FAQs, support',
+    icon: LifeBuoy,
+    group: 'support',
+  }),
+];
+export const WORKSPACE_SETTINGS: ModuleDef[] = [
+  tab({
+    id: 'admin',
+    label: 'Workspace admin',
+    hint: 'Members, admins, devices, audit',
+    icon: ShieldCheck,
+    group: 'workspace',
+    ownerOnly: true,
+    needs: [
+      'members.invite',
+      'members.manage',
+      'admins.delegate',
+      'storage.manage',
+      'devices.revoke.any',
+      'audit.read',
+      'analytics.org',
+      'tenant.manage',
+      'themes.manage',
+      'messages.manage',
+      'integrations.manage',
+      'connectors.manage',
+    ],
+  }),
+  tab({
+    id: 'integrations',
+    label: 'Integrations',
+    hint: 'Email, calls, push, AI, SampForce',
+    icon: Plug,
+    group: 'workspace',
+    ownerOnly: true,
+    needs: ['integrations.manage'],
+  }),
+  tab({
+    id: 'billing',
+    label: 'Billing and plans',
+    hint: 'Plan, seats, payments',
+    icon: CreditCard,
+    group: 'workspace',
+    ownerOnly: true,
+    needs: ['tenant.manage'],
+  }),
+  tab({
+    id: 'branding',
+    label: 'Branding',
+    hint: 'Name, logo, colours',
+    icon: Palette,
+    group: 'workspace',
+    ownerOnly: true,
+    needs: ['tenant.manage'],
+  }),
+  tab({
+    id: 'compliance',
+    label: 'Security and compliance',
+    hint: 'Archive, legal holds, exports',
+    icon: ShieldEllipsis,
+    group: 'workspace',
+    complianceOnly: true,
+  }),
+];
 
 /**
  * Work space navigation (docs/navigation.md). Everyday places only; the rest is one tap away:
@@ -121,7 +302,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'channels', label: 'Teams & Channels', icon: Hash, built: true },
   { id: 'meetings', label: 'Calendar & Meetings', icon: CalendarClock, built: true },
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
-  { id: 'tasks', label: 'Tasks & Approvals', icon: CheckSquare, built: true },
+  { id: 'tasks', label: 'Tasks', icon: CheckSquare, built: true },
+  { id: 'approvals', label: 'Approvals', icon: Stamp, built: true },
   // Client Inbox left the menu (Kunal 2026-12-16). Its data stays; old links go Home.
   { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true, hidden: true },
   { id: 'files', label: 'Files', icon: FolderOpen, built: true },
@@ -129,21 +311,13 @@ export const MODULES: ModuleDef[] = [
   // Games hub (docs/games-hub.md): on the Social side of the menu.
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
   { id: 'insights', label: 'Insights', tabLabel: 'Your insights', icon: TrendingUp, built: true },
-  { id: 'ai', label: 'AI Assistant', icon: Bot, built: true, ownerOnly: true },
   {
-    id: 'admin',
-    label: 'Workspace admin',
-    tabLabel: 'Overview',
-    icon: ShieldCheck,
+    id: 'ai',
+    label: 'AI Assistant',
+    icon: Bot,
     built: true,
     ownerOnly: true,
-  },
-  {
-    id: 'compliance',
-    label: 'Security & Compliance',
-    icon: ShieldEllipsis,
-    built: true,
-    complianceOnly: true,
+    needs: ['ai.use', 'ai.manage'],
   },
   // Tabs of the entries above.
   {
@@ -170,33 +344,6 @@ export const MODULES: ModuleDef[] = [
     hidden: true,
     parent: 'insights',
   },
-  {
-    id: 'integrations',
-    label: 'Integrations',
-    icon: Plug,
-    built: true,
-    ownerOnly: true,
-    hidden: true,
-    parent: 'admin',
-  },
-  {
-    id: 'branding',
-    label: 'Branding',
-    icon: Palette,
-    built: true,
-    ownerOnly: true,
-    hidden: true,
-    parent: 'admin',
-  },
-  {
-    id: 'billing',
-    label: 'Billing',
-    icon: CreditCard,
-    built: true,
-    ownerOnly: true,
-    hidden: true,
-    parent: 'admin',
-  },
   // Reached from the account menu or the header, not listed.
   // The SampConnect console (Super admin) is its own app at its own address, never part of a
   // workspace menu (Kunal 2026-12-10); this id only keeps old links working until it moves.
@@ -213,16 +360,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'notifications', label: 'Notifications', icon: Bell, built: true, hidden: true },
   { id: 'search', label: 'Search', icon: Search, built: true, hidden: true },
   { id: 'saved', label: 'Saved', icon: Bookmark, built: true, hidden: true },
-  { id: 'help', label: 'Help', icon: LifeBuoy, built: true, hidden: true },
-  { id: 'settings', label: 'Settings', icon: Settings, built: true, hidden: true },
-  {
-    id: 'chat-management',
-    label: 'Chat management',
-    icon: SlidersHorizontal,
-    built: true,
-    hidden: true,
-    parent: 'settings',
-  },
+  ...PERSONAL_SETTINGS,
+  ...WORKSPACE_SETTINGS,
 ];
 
 /**
@@ -253,16 +392,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
   { id: 'notifications', label: 'Notifications', icon: Bell, built: true, hidden: true },
   { id: 'saved', label: 'Saved', icon: Bookmark, built: true, hidden: true },
-  { id: 'help', label: 'Help', icon: LifeBuoy, built: true, hidden: true },
-  { id: 'settings', label: 'Settings', icon: Settings, built: true, hidden: true },
-  {
-    id: 'chat-management',
-    label: 'Chat management',
-    icon: SlidersHorizontal,
-    built: true,
-    hidden: true,
-    parent: 'settings',
-  },
+  ...PERSONAL_SETTINGS,
 ];
 
 /** The menu entry a screen belongs to (a tab's parent, else itself). */
@@ -317,7 +447,14 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'saved',
       'help',
       'settings',
+      'settings-appearance',
+      'settings-notifications',
+      'settings-calls',
+      'settings-privacy',
+      'settings-security',
+      'settings-apps',
       'chat-management',
+      'storage',
       'profile',
       'scan-profile',
       'games',
@@ -325,4 +462,83 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
   )
     return 'current';
   return 'work';
+}
+
+// ── Work | Social (docs/navigation.md → "Work and Social") ──
+// Two groupings of the one menu. Navigation only: one inbox, one notification centre and one
+// People model keep running whichever side is open.
+
+export type MenuSide = 'work' | 'social';
+
+/** Work: communication and productivity, like Teams. Messages is where Work opens. */
+export const WORK_ENTRIES: ModuleId[] = [
+  'messages',
+  'calls',
+  'contacts',
+  'channels',
+  'meetings',
+  'projects',
+  'tasks',
+  'approvals',
+];
+/** Workspace tools for the owner and delegated admins: listed after Work's eight. */
+const WORK_ADMIN: ModuleId[] = ['ai', 'platform'];
+/** Social: engagement, recognition and community. Home is where Social opens. */
+export const SOCIAL_ENTRIES: ModuleId[] = [
+  'home',
+  'network-home',
+  'feed',
+  'team-status',
+  'celebrations',
+  'insights',
+  'communities',
+  // The Games hub (docs/games-hub.md).
+  'games',
+  'people',
+  'files',
+];
+
+export const SIDE_HOME: Record<MenuSide, ModuleId> = { work: 'messages', social: 'home' };
+
+/**
+ * The menu for one side. Same module definitions, only grouped: Files is a Social entry, and in
+ * Work it (with call Recordings) is a tab of Teams & Channels, like a channel's Files tab in
+ * Teams, so company documents are one tap away without a second Files entry in the Work menu.
+ */
+export function menuForSide(list: ModuleDef[], side: MenuSide): ModuleDef[] {
+  const order = side === 'work' ? [...WORK_ENTRIES, ...WORK_ADMIN] : SOCIAL_ENTRIES;
+  const entries = order
+    .map((id) => list.find((m) => m.id === id && !m.hidden))
+    .filter((m): m is ModuleDef => !!m);
+  const tabs = list.filter(
+    (m) => m.hidden || (!order.includes(m.id) && m.parent) || (side === 'work' && m.id === 'files'),
+  );
+  const out = [...entries, ...tabs.filter((m) => !entries.includes(m))];
+  if (side !== 'work' || !entries.some((m) => m.id === 'channels')) return out;
+  return out.map((m) =>
+    m.id === 'channels'
+      ? { ...m, tabLabel: 'Channels' }
+      : m.id === 'files' || m.id === 'recordings'
+        ? { ...m, hidden: true, parent: 'channels' as ModuleId }
+        : m,
+  );
+}
+
+/** The tabs of the one Settings area a person may open, in their groups (docs/settings.md). */
+export function settingsTabs(
+  list: ModuleDef[],
+): { group: (typeof SETTINGS_GROUPS)[number]; tabs: ModuleDef[] }[] {
+  return SETTINGS_GROUPS.map((group) => ({
+    group,
+    tabs: list.filter((m) => m.settingsGroup === group.id),
+  })).filter((g) => g.tabs.length > 0);
+}
+
+/** Where a screen lives: one side, or both (Files; your own pages, Settings, Search...). */
+export function sideOf(id: ModuleId, list: ModuleDef[] = MODULES): MenuSide | 'both' {
+  if (id === 'files' || id === 'recordings') return 'both';
+  const entry = navEntryOf(id, list);
+  if (WORK_ENTRIES.includes(entry) || WORK_ADMIN.includes(entry)) return 'work';
+  if (SOCIAL_ENTRIES.includes(entry)) return 'social';
+  return 'both';
 }

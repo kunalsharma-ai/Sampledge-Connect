@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import type {
+  MarkNotificationsDoneRequest,
   MarkNotificationsReadRequest,
   Notification,
   NotificationPage,
@@ -136,6 +137,51 @@ export function useNotifications() {
     [db, engine, getAccessToken],
   );
 
+  /**
+   * You dealt with these, or dismissed them: they leave Home and the active list here at once
+   * (and on your other devices when the server confirms). Queued while offline.
+   */
+  const markDone = React.useCallback(
+    async (notificationIds: string[]) => {
+      if (notificationIds.length === 0) return;
+      const now = new Date().toISOString();
+      const ids = new Set(notificationIds);
+      setSnap((s) => {
+        if (!s) return s;
+        const changed = s.items.filter((n) => ids.has(n.notificationId) && !n.readAt).length;
+        const next = {
+          ...s,
+          items: s.items.map((n) =>
+            ids.has(n.notificationId) ? { ...n, doneAt: now, readAt: n.readAt ?? now } : n,
+          ),
+          unreadCount: Math.max(0, s.unreadCount - changed),
+        };
+        void db.meta.put({ key: CACHE_KEY, value: next });
+        return next;
+      });
+      const body: MarkNotificationsDoneRequest = { notificationIds: [...ids] };
+      if (engine.getState().connectivity !== 'online') {
+        await engine.queueAction({
+          key: `notif-read|done|${notificationIds.join(',')}`,
+          method: 'POST',
+          path: '/v1/notifications/done',
+          body,
+          label: 'Clear notifications',
+        });
+        return;
+      }
+      try {
+        await apiRequest<{ unreadCount: number }>('POST', '/v1/notifications/done', {
+          token: await getAccessToken(),
+          body,
+        });
+      } catch {
+        // Not saved (offline): the next refresh restores the true state.
+      }
+    },
+    [db, engine, getAccessToken],
+  );
+
   const loadMore = React.useCallback(async () => {
     if (!snap?.nextBefore || loadingMore) return;
     setLoadingMore(true);
@@ -164,6 +210,7 @@ export function useNotifications() {
     loadingMore,
     online,
     markRead,
+    markDone,
     loadMore,
     refresh,
   };

@@ -546,7 +546,7 @@ function ProfileBody({
         {!p.limited ? (
           <nav
             ref={tabsRef}
-            className="relative flex scroll-mt-4 gap-1 overflow-x-auto border-t border-border px-3 sm:px-6"
+            className="relative flex scroll-mt-4 gap-1 overflow-x-auto border-t border-border px-3 sm:px-6 scroll-fade-x"
             role="tablist"
             aria-label="Profile sections"
           >

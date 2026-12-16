@@ -92,7 +92,8 @@ describe('QR templates', () => {
         JSON.stringify([d.moduleStyle, d.eyeFrame, d.eyeBall, d.frame, d.center]),
       ).toBe(URL_LONG);
     }
-  });
+    // ~30 full card renders + pixel decodes: about 3 s locally, over 5 s on CI runners.
+  }, 30_000);
 });
 
 describe('checkScannability', () => {

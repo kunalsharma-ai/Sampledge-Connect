@@ -139,6 +139,8 @@ export const UserSummarySchema = z.object({
    * null = hidden from you.
    */
   presence: PresenceViewSchema.nullable().optional(),
+  /** An extra super admin (docs/workspace-admins.md); directory only, for admins' screens. */
+  superAdmin: z.boolean().optional(),
 });
 export type UserSummary = z.infer<typeof UserSummarySchema>;
 

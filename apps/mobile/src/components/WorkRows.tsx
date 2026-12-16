@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { Approval, Task } from '@sampledge/contracts';
+import { taskProgress, type Approval, type Task } from '@sampledge/contracts';
 import type { LocalWork } from '../db/work';
 import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
@@ -54,7 +54,11 @@ export function useStatusColor() {
           ? c.textSubtle
           : status === 'in_progress'
             ? c.accent
-            : c.warning;
+            : status === 'review'
+              ? '#8B5CF6'
+              : status === 'open'
+                ? c.textMuted
+                : c.warning;
 }
 
 /**
@@ -154,9 +158,38 @@ export function TaskRow({
               </Text>
             ) : null}
           </View>
+          {(t.labels ?? []).length || (t.checklist ?? []).length || t.commentCount ? (
+            <View style={styles.pills}>
+              {(t.labels ?? []).slice(0, 3).map((l) => (
+                <Pill key={l} label={l} color={labelHue(l)} />
+              ))}
+              {(t.checklist ?? []).length ? (
+                <Text variant="meta" tone="muted">
+                  ☑ {t.checklist.filter((i) => i.done).length}/{t.checklist.length}
+                </Text>
+              ) : null}
+              {t.commentCount ? (
+                <Text variant="meta" tone="muted">
+                  💬 {t.commentCount}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           <Text variant="meta" tone="muted" numberOfLines={1}>
             {context}
           </Text>
+          {!done && taskProgress(t) > 0 ? (
+            <View style={[styles.track, { backgroundColor: alpha(c.text, 0.08) }]}>
+              <View
+                style={{
+                  width: `${taskProgress(t)}%`,
+                  height: '100%',
+                  borderRadius: 2,
+                  backgroundColor: color(t.status),
+                }}
+              />
+            </View>
+          ) : null}
           <SyncTag item={t} />
         </View>
         <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
@@ -276,7 +309,26 @@ export function WorkCard({ work: w, time }: { work: WorkCardMeta; time: string }
   );
 }
 
+const LABEL_HUES = ['#0EA5E9', '#8B5CF6', '#10B981', '#F59E0B', '#F43F5E', '#14B8A6', '#6366F1'];
+export const BOARD_HEX: Record<string, string> = {
+  emerald: '#10B981',
+  teal: '#14B8A6',
+  sky: '#0EA5E9',
+  indigo: '#6366F1',
+  violet: '#8B5CF6',
+  rose: '#F43F5E',
+  amber: '#F59E0B',
+  slate: '#64748B',
+};
+/** A steady colour per label name (the same one on web and phone). */
+export function labelHue(name: string): string {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return LABEL_HUES[h % LABEL_HUES.length]!;
+}
+
 const styles = StyleSheet.create({
+  track: { height: 4, borderRadius: 2, overflow: 'hidden', marginTop: 2 },
   card: {
     flexDirection: 'row',
     alignItems: 'center',

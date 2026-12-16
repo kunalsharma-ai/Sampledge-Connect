@@ -25,7 +25,7 @@ export function SectionTabs({
       role="tablist"
       aria-label={t('Sections')}
       data-testid="section-tabs"
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-surface-glass px-4 backdrop-blur-xl"
+      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-surface-glass px-4 backdrop-blur-xl scroll-fade-x"
     >
       {tabs.map((m) => {
         const on = m.id === active;

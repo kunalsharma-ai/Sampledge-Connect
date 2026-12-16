@@ -9,6 +9,8 @@ export interface DevicePrefs {
   audioinput?: string;
   videoinput?: string;
   audiooutput?: string;
+  /** Video quality for my camera on this device (docs/calls.md → Call quality). */
+  videoQuality?: string;
   /** Old versions saved blur here; it is moved to the account once. */
   blur?: boolean;
 }

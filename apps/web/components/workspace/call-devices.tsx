@@ -16,6 +16,7 @@ import {
 } from '@/lib/call-backgrounds';
 import { AppearancePicker } from './call-appearance-picker';
 import { BackgroundPicker } from './call-background-picker';
+import { CallQualityPanel } from './call-quality-panel';
 import { ControlButton } from './calls';
 
 type Kind = 'audioinput' | 'videoinput' | 'audiooutput';
@@ -26,6 +27,7 @@ const KINDS: { kind: Kind; label: string; id: string }[] = [
 ];
 const TABS = [
   { id: 'devices', label: 'Devices' },
+  { id: 'quality', label: 'Quality' },
   { id: 'background', label: 'Background' },
   { id: 'appearance', label: 'Appearance' },
 ] as const;
@@ -34,7 +36,8 @@ const select =
   'h-10 w-full rounded-md border border-white/15 bg-black/40 px-2 text-body text-white disabled:opacity-50';
 
 /**
- * In-call settings: pick the microphone, camera and speaker (saved on this device), the
+ * In-call settings: pick the microphone, camera and speaker (saved on this device), video
+ * quality with live connection numbers, the
  * background (blur, a prebuilt image, your own image or the company logo) and how you look
  * (looks, light and colour, touch-up, face shaping). Members and guests.
  */
@@ -161,7 +164,7 @@ export function CallDeviceSettings({
             role="tablist"
             aria-label="Settings"
             className={cn(
-              'grid grid-cols-3 gap-1 rounded-lg bg-white/5 p-1',
+              'grid grid-cols-4 gap-1 rounded-lg bg-white/5 p-1',
               audioOnly && 'hidden',
             )}
           >
@@ -214,6 +217,12 @@ export function CallDeviceSettings({
             <p className="text-meta text-white/50">
               This browser plays sound on the system’s speaker.
             </p>
+          ) : null}
+          {tab === 'quality' && !audioOnly ? (
+            <CallQualityPanel
+              room={room}
+              nameOf={(id) => room.remoteParticipants.get(id)?.name || 'Someone'}
+            />
           ) : null}
           {tab === 'background' ? (
             <BackgroundPicker

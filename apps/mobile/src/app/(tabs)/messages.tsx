@@ -220,10 +220,17 @@ export default function Messages() {
       .filter((r) => inInboxFilter(asShared(r.c), r.origin, filter, r.c.unread))
       .filter((r) => !q || conversationTitle(r.c, nameFor(r), meFor(r)).toLowerCase().includes(q))
       .sort((a, b) => compareInbox(asShared(a.c), asShared(b.c)));
-    // My Personal Space stays at the top, like a pinned chat.
+    // My Personal Space stays at the top, like a pinned chat, then pinned chats, then groups
+    // (Kunal, Dec 2026: created groups sit at the top for easy access), then the rest newest first.
+    const rest = list.filter((r) => r.c.kind !== 'personal');
+    const groupsFirst = filter === 'all' && !q;
+    const pinned = groupsFirst ? rest.filter((r) => !!asShared(r.c).myPinnedAt) : [];
+    const unpinned = groupsFirst ? rest.filter((r) => !asShared(r.c).myPinnedAt) : rest;
     return [
       ...list.filter((r) => r.c.kind === 'personal'),
-      ...list.filter((r) => r.c.kind !== 'personal'),
+      ...pinned,
+      ...(groupsFirst ? unpinned.filter((r) => r.c.kind === 'group') : []),
+      ...(groupsFirst ? unpinned.filter((r) => r.c.kind !== 'group') : unpinned),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, filter, query, nameOf, selfId, other]);

@@ -178,7 +178,7 @@ export function ContactsScreen({
 
       <div
         role="tablist"
-        className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 sm:px-6"
+        className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 sm:px-6 scroll-fade-x"
       >
         {filters.map((f) => (
           <button
@@ -252,7 +252,7 @@ export function ContactsScreen({
                     <Star className="size-3.5 fill-amber-400 text-amber-400" aria-hidden />
                     Favourites
                   </h2>
-                  <div className="flex gap-4 overflow-x-auto pb-1">
+                  <div className="flex gap-4 overflow-x-auto pb-1 scroll-fade-x">
                     {favourites.map((x) => (
                       <div
                         key={x.userId}

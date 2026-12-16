@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ringtoneFor, type CallRingingEvent, type Conversation } from '@sampledge/contracts';
 import { Avatar, Button, Tooltip, cn } from '@sampledge/ui';
+import { loadDevicePrefs } from '@/lib/call-devices';
 import { useCalls } from '@/lib/calls';
 import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
 import type { DirectoryEntry } from '@/lib/engine';
@@ -150,6 +151,8 @@ export function IncomingCall({
                 </Tooltip>
               </div>
             </div>
+
+            {ring.media === 'video' ? <SelfPreview /> : null}
 
             {/* Middle: who is calling */}
             <div className="relative z-10 flex flex-col items-center text-center">
@@ -335,6 +338,82 @@ export function IncomingCall({
 
       <MissedCallNotice directory={directory} />
     </>
+  );
+}
+
+/**
+ * Your own camera while a video call rings (like FaceTime), so you can check how you look
+ * before answering. Starts by itself when the browser already allows the camera; otherwise a
+ * tap asks for it. Uses the camera picked in call settings and stops when the ring ends.
+ */
+function SelfPreview() {
+  const ref = React.useRef<HTMLVideoElement>(null);
+  const [state, setState] = React.useState<'idle' | 'on' | 'blocked'>('idle');
+  const streamRef = React.useRef<MediaStream | null>(null);
+
+  const start = React.useCallback(async () => {
+    try {
+      const { videoinput } = loadDevicePrefs();
+      const s = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          ...(videoinput ? { deviceId: { ideal: videoinput } } : {}),
+        },
+        audio: false,
+      });
+      streamRef.current = s;
+      if (ref.current) ref.current.srcObject = s;
+      setState('on');
+    } catch {
+      setState('blocked');
+    }
+  }, []);
+
+  React.useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const p = await navigator.permissions?.query({ name: 'camera' as PermissionName });
+        if (alive && p?.state === 'granted') void start();
+      } catch {
+        /* Permissions API not available: wait for a tap */
+      }
+    })();
+    return () => {
+      alive = false;
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    };
+  }, [start]);
+
+  return (
+    <div
+      className="absolute right-4 top-20 z-20 aspect-video w-36 overflow-hidden rounded-xl border border-white/20 bg-black/40 shadow-2xl backdrop-blur sm:right-8 sm:w-56"
+      data-testid="incoming-self-preview"
+    >
+      <video
+        ref={ref}
+        autoPlay
+        playsInline
+        muted
+        className={cn('size-full -scale-x-100 object-cover', state !== 'on' && 'hidden')}
+      />
+      {state !== 'on' ? (
+        <button
+          type="button"
+          onClick={() => void start()}
+          className="flex size-full flex-col items-center justify-center gap-1 text-meta text-white/80 hover:bg-white/10"
+        >
+          <Video className="size-5" />
+          {state === 'blocked' ? 'Camera blocked' : 'Preview my camera'}
+        </button>
+      ) : (
+        <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] text-white">
+          You
+        </span>
+      )}
+    </div>
   );
 }
 

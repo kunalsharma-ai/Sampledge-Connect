@@ -215,19 +215,26 @@ export function ConversationList({
   // Pinned chats on top under their own heading, then every chat by its latest message.
   const pinnedItems = view === 'main' ? list.filter((i) => !!i.c.myPinnedAt) : [];
   const restItems = view === 'main' ? list.filter((i) => !i.c.myPinnedAt) : list;
+  // Groups first (Kunal, Dec 2026): in the All view the groups people create sit right under the
+  // pinned chats, newest first; everything else follows by its latest message.
+  const groupsFirst = view === 'main' && chipOn === 'all' && !q;
+  const groupItems = groupsFirst ? restItems.filter((i) => i.c.kind === 'group') : [];
+  const otherItems = groupsFirst ? restItems.filter((i) => i.c.kind !== 'group') : restItems;
   const sections: { key: string; title: string | null; items: Item[] }[] =
     view === 'archived'
       ? [{ key: 'archived', title: 'Archived chats', items: list }]
       : [
           { key: 'pinned', title: 'Pinned', items: pinnedItems },
+          { key: 'groups', title: 'Groups', items: groupItems },
           {
             key: 'rest',
-            title: pinnedItems.length
-              ? 'All chats'
-              : chipOn === 'unread'
-                ? `${counts.unread} unread chats · ${counts.unreadMessages} messages`
-                : null,
-            items: restItems,
+            title:
+              pinnedItems.length || groupItems.length
+                ? 'All chats'
+                : chipOn === 'unread'
+                  ? `${counts.unread} unread chats · ${counts.unreadMessages} messages`
+                  : null,
+            items: otherItems,
           },
         ];
   const shownSections = sections.filter((s) => s.items.length > 0);
@@ -396,11 +403,7 @@ export function ConversationList({
         </div>
       </div>
       {view === 'main' && filter === 'all' ? (
-        <div
-          role="tablist"
-          aria-label="Filter chats"
-          className="flex gap-1.5 overflow-x-auto px-4 pb-3 [scrollbar-width:none]"
-        >
+        <div role="tablist" aria-label="Filter chats" className="flex flex-wrap gap-1.5 px-4 pb-3">
           {(
             [
               'all',

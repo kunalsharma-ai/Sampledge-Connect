@@ -207,7 +207,7 @@ function Content(openProps: OpenPostProps) {
                 </TabChip>
               ))}
             </div>
-            <div className="flex gap-1 overflow-x-auto">
+            <div className="flex gap-1 overflow-x-auto scroll-fade-x">
               {POST_FORMATS.map((f) => {
                 const Icon = FORMAT_ICON[f];
                 return (

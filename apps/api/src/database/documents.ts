@@ -18,6 +18,8 @@ import type {
   CalendarPrefs,
   Recurrence,
   TenantRole,
+  TenantPermission,
+  WorkspaceLimits,
 } from '@sampledge/contracts';
 
 /**
@@ -70,6 +72,8 @@ export interface TenantDoc {
   kind?: 'organization' | 'network' | 'console';
   /** Set by a super admin (docs/super-admin.md); nobody in it can sign in meanwhile. */
   suspension?: { at: Date; reason: string; byName: string } | null;
+  /** Limits SampConnect's console set (docs/workspace-admins.md). Missing = no limits. */
+  limits?: Partial<WorkspaceLimits> | null;
   /** Deletion requested by a super admin: erased at `scheduledFor` unless cancelled. */
   deletion?: {
     scheduledFor: Date;
@@ -132,7 +136,9 @@ export interface SocialPrefsDoc {
 
 /** Global: platform-wide settings kept by super admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
-  _id: 'permissions' | 'activity' | 'content' | 'signup';
+  _id: 'permissions' | 'activity' | 'content' | 'signup' | 'storage';
+  /** storage: default workspace capacity and personal-account size (docs/storage-quotas.md). */
+  storage?: import('@sampledge/contracts').StorageDefaults | null;
   /** signup: may companies create their own workspace at /register (absent = env default). */
   workspaceSignup?: boolean;
   /** permissions: the default policy for every organization. */
@@ -289,6 +295,37 @@ export interface MembershipDoc extends TenantOwned {
   workspaceId: string;
   role: TenantRole;
   createdAt: Date;
+  /**
+   * Extra super admin (docs/workspace-admins.md): admin powers the primary super admin gave this
+   * person. Absent for everyone else. `full` follows whatever the owner role may do.
+   */
+  adminAccess?: {
+    level: 'full' | 'custom';
+    permissions: TenantPermission[];
+    grantedBy: string;
+    grantedAt: Date;
+  } | null;
+}
+
+export interface MemberGroupDoc extends TenantOwned {
+  name: string;
+  description: string;
+  color: string;
+  memberIds: string[];
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface IntegrationAccessDoc extends TenantOwned {
+  integrationId: string;
+  enabled: boolean;
+  mode: 'everyone' | 'selected' | 'admins';
+  userIds: string[];
+  groupIds: string[];
+  disabledFeatures: string[];
+  updatedBy: string;
+  updatedAt: Date;
 }
 
 export interface WorkspaceDoc extends TenantOwned {
@@ -483,6 +520,11 @@ export interface DeviceDoc extends TenantOwned {
     token: string;
     platform: string;
     updatedAt: Date;
+    /** Last push the provider accepted for this device (Settings → Notifications health). */
+    lastSentAt?: Date | null;
+    /** Last failure reaching this device, cleared by the next success. */
+    lastError?: string | null;
+    lastErrorAt?: Date | null;
   } | null;
 }
 
@@ -532,7 +574,7 @@ export interface AttachmentDoc extends TenantOwned {
   copyOf?: string | null;
   /** Where the bytes live. Absent on older rows (GridFS). */
   storage?: {
-    backend: 'gridfs' | 'nextcloud';
+    backend: 'disk' | 'gridfs' | 'nextcloud';
     /** Nextcloud test-mode copy, or a live-mode upload that fell back to Connect storage. */
     mirror?: { status: 'copying' | 'copied' | 'failed'; at: Date; error: string | null } | null;
   };
@@ -553,11 +595,15 @@ export interface NotificationDoc extends TenantOwned {
   statusId?: string | null;
   /** Post notifications: the post the reaction, comment or repost is on. */
   postId?: string | null;
+  /** Tasks & Approvals hub notifications: the item to open. */
+  taskId?: string | null;
+  approvalId?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
-  /** Dealt with (game invite answered, game over): history, not waiting for you. */
+  /** Dealt with (acted on or dismissed): leaves the active list, stays in history. */
   doneAt?: Date | null;
+  /** Why it's done, shown as a chip (game invites: Accepted, Declined, Game over). */
   doneLabel?: string | null;
 }
 
@@ -839,6 +885,8 @@ export interface CalendarBlockDoc extends TenantOwned {
 }
 
 export interface CalendarKeyDoc extends TenantOwned {
+  /** A personal key from My integrations: it only reaches this person's calendar. */
+  userId?: string | null;
   name: string;
   prefix: string;
   hash: string;
@@ -858,6 +906,10 @@ export interface CalendarWebhookDoc extends TenantOwned {
   lastError: string | null;
   lastStatus: number | null;
   meetingId: string | null;
+  /** A busy block sent as an event (type "block"). */
+  blockId?: string | null;
+  /** Whose meeting or block it is (the organizer), for their own sync status. */
+  userId?: string | null;
   createdAt: Date;
   deliveredAt: Date | null;
 }
@@ -914,6 +966,12 @@ export interface MeetingGuestLinkDoc {
   nonce: string;
   enabled: boolean;
   verifyEmail: boolean;
+  /** Absent = lobby (someone in the call lets each guest in). */
+  admission?: 'lobby' | 'auto';
+  /** Typed by guests on the guest link page. Absent/null = none. */
+  passcode?: string | null;
+  /** Nobody new gets in while locked. */
+  locked?: boolean;
   updatedAt: Date;
 }
 
@@ -942,6 +1000,8 @@ export interface UserSettingsDoc extends TenantOwned {
   workingHours: { timeZone: string; days: { day: number; start: string; end: string }[] };
   /** Breaks, holidays, overrides, limits, reminders, own categories (CalendarPrefs). */
   calendar?: CalendarPrefs;
+  /** false: this person's meetings and blocks are not sent to SampForce. Absent = on. */
+  sampforceSync?: boolean;
   updatedAt: Date;
 }
 
@@ -1520,7 +1580,41 @@ export interface AchievementDoc extends TenantOwned {
   deletedAt?: Date;
 }
 
+/** One per workspace (docs/storage-quotas.md). */
+export interface StoragePolicyDoc extends TenantOwned {
+  /** Set by SampConnect's console. Absent = the console default. null = no limit. */
+  capacityBytes?: number | null;
+  /** Everyone's share unless they have their own. null = no per-person limit. */
+  memberDefaultBytes: number | null;
+  retention: {
+    enabled: boolean;
+    days: number;
+    kinds: import('@sampledge/contracts').StorageKind[];
+  };
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
+/** A person's own storage share (set by the workspace owner, or the console for personal accounts). */
+export interface StorageAllocationDoc extends TenantOwned {
+  userId: string;
+  bytes: number;
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
+/** Running total of what a person stores (original files they uploaded, not forwarded copies). */
+export interface StorageUsageDoc extends TenantOwned {
+  userId: string;
+  bytes: number;
+  files: number;
+  updatedAt: Date;
+}
+
 export interface TenantCollections {
+  storage_policies: StoragePolicyDoc;
+  storage_allocations: StorageAllocationDoc;
+  storage_usage: StorageUsageDoc;
   birthday_notices: BirthdayNoticeDoc;
   birthday_wishes: BirthdayWishDoc;
   wish_reports: WishReportDoc;
@@ -1557,6 +1651,8 @@ export interface TenantCollections {
   calendar_feeds: CalendarFeedDoc;
   calendar_blocks: CalendarBlockDoc;
   calendar_keys: CalendarKeyDoc;
+  member_groups: MemberGroupDoc;
+  integration_access: IntegrationAccessDoc;
   calendar_webhooks: CalendarWebhookDoc;
   calendar_sync_log: CalendarSyncLogDoc;
   user_settings: UserSettingsDoc;

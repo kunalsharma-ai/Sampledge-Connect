@@ -170,7 +170,7 @@ export function AppearanceStudioHost({
           <div className="flex min-h-0 flex-1 flex-col md:flex-row">
             <nav
               aria-label="Appearance sections"
-              className="flex shrink-0 gap-1 overflow-x-auto border-b border-border p-2 md:w-60 md:flex-col md:overflow-y-auto md:border-b-0 md:border-r md:p-3"
+              className="flex shrink-0 gap-1 overflow-x-auto border-b border-border p-2 md:w-60 md:flex-col md:overflow-y-auto md:border-b-0 md:border-r md:p-3 scroll-fade-x"
             >
               {NAV.map((g) => (
                 <div key={g.title} className="flex shrink-0 gap-1 md:mb-3 md:flex-col">

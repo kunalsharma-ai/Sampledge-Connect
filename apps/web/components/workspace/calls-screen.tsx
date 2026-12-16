@@ -224,7 +224,7 @@ export function CallsScreen({
         </div>
       </header>
 
-      <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 sm:px-6">
+      <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 sm:px-6 scroll-fade-x">
         {FILTERS.map((f) => (
           <button
             key={f.id}
@@ -274,7 +274,7 @@ export function CallsScreen({
             {filter === 'all' && !q && quick.length > 1 ? (
               <section aria-label="Call again" className="mb-4 px-3">
                 <h2 className="pb-2 text-overline uppercase text-text-subtle">Call again</h2>
-                <div className="flex gap-3 overflow-x-auto pb-1">
+                <div className="flex gap-3 overflow-x-auto pb-1 scroll-fade-x">
                   {quick.map((e) => (
                     <div
                       key={e.conversationId}

@@ -29,15 +29,10 @@ import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { GuestsService } from './guests.service.js';
 import { MeetingsService } from './meetings.service.js';
 import { guestCodeEmail } from './guest-email.js';
+import { linkSettings, type LinkSettings } from './guest-access.js';
 
 /** Wrong codes allowed before the code is dropped and a new one must be asked for. */
 const MAX_CODE_TRIES = 5;
-
-const DEFAULT_LINK: Omit<MeetingGuestLinkDoc, 'updatedAt'> = {
-  nonce: '',
-  enabled: true,
-  verifyEmail: true,
-};
 
 interface Resolved {
   /** Meeting id (one-off) or series id: what the link is signed over. */
@@ -46,7 +41,7 @@ interface Resolved {
   /** The meeting the link points at now (a series: the next one that can still be joined). */
   meeting: MeetingDoc;
   series: MeetingSeriesDoc | null;
-  settings: Omit<MeetingGuestLinkDoc, 'updatedAt'>;
+  settings: LinkSettings;
 }
 
 /**
@@ -88,9 +83,8 @@ export class GuestLinksService {
     return `${base}/join/m/${key}.${this.signature(tenantId, key, nonce)}`;
   }
 
-  private settingsOf(doc: { guestLink?: MeetingGuestLinkDoc } | null | undefined) {
-    const g = doc?.guestLink;
-    return g ? { nonce: g.nonce, enabled: g.enabled, verifyEmail: g.verifyEmail } : DEFAULT_LINK;
+  settingsOf(doc: { guestLink?: MeetingGuestLinkDoc } | null | undefined): LinkSettings {
+    return linkSettings(doc);
   }
 
   // ---------- organizer and attendees ----------
@@ -112,6 +106,10 @@ export class GuestLinksService {
       verifyEmail: settings.verifyEmail,
       emailEnabled: await this.mailer.enabled(ctx.tenantId),
       canManage,
+      admission: settings.admission,
+      passcode: settings.passcode,
+      locked: settings.locked,
+      problems: await this.guests.accessProblems(ctx.tenantId),
     };
   }
 
@@ -124,12 +122,18 @@ export class GuestLinksService {
       nonce: req.reset ? randomBytes(9).toString('base64url') : settings.nonce,
       enabled: req.enabled ?? settings.enabled,
       verifyEmail: req.verifyEmail ?? settings.verifyEmail,
+      admission: req.admission ?? settings.admission,
+      passcode: req.passcode === undefined ? settings.passcode : req.passcode,
+      locked: req.locked ?? settings.locked,
       updatedAt: new Date(),
     };
     const t = this.db.for(ctx.tenantId);
     if (series)
       await t.meeting_series.updateOne({ _id: series._id }, { $set: { guestLink: next } });
     else await t.meetings.updateOne({ _id: m._id }, { $set: { guestLink: next } });
+    // Unlocking or letting guests in automatically: people already waiting go in now.
+    if (next.admission === 'auto' && !next.locked)
+      await this.guests.admitWaiting(ctx.tenantId, m).catch(() => undefined);
     // Every device of everyone in the meeting refreshes it (meeting:upsert).
     this.meetings.broadcast(ctx.tenantId, m);
     return this.get(ctx, meetingId);
@@ -196,6 +200,9 @@ export class GuestLinksService {
       organizerName: organizer.name,
       organizationName: organizer.organization,
       verifyEmail: await this.verifying(r),
+      passcodeRequired: !!r.settings.passcode,
+      locked: r.settings.locked,
+      admission: r.settings.admission,
       joinOpensAt: w.opens.toISOString(),
       joinClosesAt: w.closes.toISOString(),
     };
@@ -205,6 +212,11 @@ export class GuestLinksService {
   private async assertOpen(r: Resolved, email: string) {
     if (r.meeting.status === 'cancelled' || r.series?.status === 'cancelled')
       throw new AppError('CONFLICT', 'This meeting was cancelled');
+    if (r.settings.locked)
+      throw new AppError(
+        'CONFLICT',
+        'The host locked this meeting, so nobody new can join right now. Ask them to unlock it.',
+      );
     if (Date.now() > this.guests.window(r.meeting).closes.getTime())
       throw new AppError('CONFLICT', 'This meeting has ended');
     const member = await this.db
@@ -217,6 +229,21 @@ export class GuestLinksService {
       );
   }
 
+  /** Checks the meeting passcode (when there is one). Wrong tries are limited per IP. */
+  private async checkPasscode(r: Resolved, given: string | undefined, ip: string) {
+    const want = r.settings.passcode;
+    if (!want) return;
+    if (!given?.trim()) throw new AppError('VALIDATION_FAILED', 'Enter the meeting passcode');
+    const a = Buffer.from(this.hash(given.trim().toUpperCase()));
+    const b = Buffer.from(this.hash(want.toUpperCase()));
+    if (timingSafeEqual(a, b)) return;
+    await this.rateLimit.consume('guest_passcode', `${r.key}:${ip}`);
+    throw new AppError(
+      'VALIDATION_FAILED',
+      "That passcode isn't right. Check the invitation or ask the host.",
+    );
+  }
+
   private codeKey(r: Resolved, email: string) {
     return `guestcode:${r.key}:${email}`;
   }
@@ -226,11 +253,12 @@ export class GuestLinksService {
   }
 
   async sendCode(token: string, input: unknown, ip: string): Promise<OpenInviteCodeResponse> {
-    const { name, email } = parse(OpenInviteCodeRequestSchema, input);
+    const { name, email, passcode } = parse(OpenInviteCodeRequestSchema, input);
     const r = await this.resolve(token);
     if (!(await this.verifying(r)))
       throw new AppError('CONFLICT', 'No code is needed for this meeting');
     await this.assertOpen(r, email);
+    await this.checkPasscode(r, passcode, ip);
     await this.rateLimit.consume('guest_code_ip', ip);
     await this.rateLimit.consume('guest_code_email', `${r.key}:${email}`);
     const code = String(randomInt(0, 10 ** GUEST_CODE_LENGTH)).padStart(GUEST_CODE_LENGTH, '0');
@@ -280,10 +308,11 @@ export class GuestLinksService {
   }
 
   async join(token: string, input: unknown, ip: string): Promise<OpenInviteJoinResponse> {
-    const { name, email, code } = parse(OpenInviteJoinRequestSchema, input);
+    const { name, email, code, passcode } = parse(OpenInviteJoinRequestSchema, input);
     await this.rateLimit.consume('guest_code_ip', ip);
     const r = await this.resolve(token);
     await this.assertOpen(r, email);
+    await this.checkPasscode(r, passcode, ip);
     const verified = await this.verifying(r);
     if (verified) await this.checkCode(r, email, code);
 

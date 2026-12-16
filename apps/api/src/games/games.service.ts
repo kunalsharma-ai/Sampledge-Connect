@@ -12,6 +12,7 @@ import {
   gameOf,
   gameStandings,
   newGameRecord,
+  publicGame,
   type GameRecord,
   type GameStanding,
   type Message,
@@ -39,6 +40,9 @@ export interface ChatGames {
  * runs under the conversation lock, bumps changeSequence and broadcasts `message:updated`, so
  * moves reach every device live and offline devices catch up through sync.
  */
+/** Seconds between two "your move" notifications for the same player and game. */
+const TURN_PUSH_EVERY_S = 60;
+
 @Injectable()
 export class GamesService {
   private readonly log = new Logger(GamesService.name);
@@ -278,7 +282,44 @@ export class GamesService {
         others,
         'alert',
         `${info.title}: game on`,
+        { category: 'games' },
       );
+    }
+    // Your move: whoever is up next hears about it outside the app too (at most once a
+    // minute per game, so a fast game doesn't buzz on every move).
+    if (events.includes('moved') && !events.includes('finished') && g.status === 'active') {
+      const next = publicGame(g).toMove.filter((u) => u !== ctx.userId);
+      const due: string[] = [];
+      for (const u of next) {
+        const fresh = await this.redis.set(
+          `game:turn-push:${ctx.tenantId}:${doc._id}:${u}`,
+          '1',
+          'EX',
+          TURN_PUSH_EVERY_S,
+          'NX',
+        );
+        if (fresh) due.push(u);
+      }
+      if (due.length) {
+        const names = await this.names(ctx.tenantId, [ctx.userId]);
+        await this.notifications.pushToUsers(
+          ctx.tenantId,
+          due,
+          `Your move in ${info.title}`,
+          g.lastMove?.text
+            ? `${names.get(ctx.userId) ?? 'Someone'}: ${g.lastMove.text}`
+            : `${names.get(ctx.userId) ?? 'Someone'} played. It’s your turn.`,
+          {
+            type: 'game',
+            kind: 'game_turn',
+            conversationId: doc.conversationId,
+            messageId: doc._id,
+            actorId: ctx.userId,
+            tag: `game-${doc._id}`,
+          },
+          { category: 'games' },
+        );
+      }
     }
     if (events.includes('finished') && g.result) {
       const names = await this.names(ctx.tenantId, g.players);
@@ -290,6 +331,24 @@ export class GamesService {
         : r.winners.length
           ? `🏆 ${r.winners.map(name).join(' and ')} beat ${losers.map(name).join(', ')} at ${info.title} (${r.reason})`
           : `🎮 ${info.title} is over (${r.reason})`;
+      // The result reaches the other players outside the app too (the line below doesn't push).
+      void this.notifications
+        .pushToUsers(
+          ctx.tenantId,
+          g.players.filter((u) => u !== ctx.userId),
+          `${info.title}: game over`,
+          text,
+          {
+            type: 'game',
+            kind: 'game_over',
+            conversationId: doc.conversationId,
+            messageId: doc._id,
+            actorId: ctx.userId,
+            tag: `game-${doc._id}`,
+          },
+          { category: 'games' },
+        )
+        .catch((e) => this.log.warn(`game result push failed for ${doc._id}: ${String(e)}`));
       await this.messages.postSystem(ctx.tenantId, doc.conversationId, ctx.userId, text, {
         gameResult: {
           gameMessageId: doc._id,

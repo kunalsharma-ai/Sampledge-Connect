@@ -143,7 +143,9 @@ import {
   type ChatBackgroundAdjust,
   type CallSoundPrefs,
   type NotificationPrefsPatch,
+  type NotificationHealth,
   type NotificationPrefsState,
+  type TestNotificationResult,
   type CallServerDiagnostics,
   type CallDiagnosticSession,
   type RecentlyDeletedAction,
@@ -235,6 +237,9 @@ export interface PostMediaMeta extends StatusMediaMeta {
   width?: number;
   height?: number;
 }
+const WORKSPACE_ADMIN_PATH =
+  /^\/v1\/(workspace\/access|admin\/super-admins|admin\/integration-hub|admin\/groups|admin\/calendar\/keys|me\/integrations)(\/|$|\?)/;
+
 export type NetworkMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface DeviceRegistration {
   deviceId: string;
@@ -259,6 +264,8 @@ export interface ApiTransport {
   network<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Any Client Inbox call (`/v1/inbox/...`, `/v1/connectors...`). */
   inbox<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Tasks & Approvals hub (`/v1/tasks`, `/v1/approvals`, `/v1/boards`, `/v1/work/...`). */
+  work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Help center queries (`/v1/support/...`). */
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
@@ -278,6 +285,11 @@ export interface ApiTransport {
   chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Manage storage and Administration → Storage (docs/storage-quotas.md). */
+  storage<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Makes a server path (like an export link) absolute for this server. */
+  absoluteUrl(path: string): string;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
   uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string>;
   /** Uploads a post's photo, video, audio or document (works from a work session too). */
@@ -324,6 +336,10 @@ export interface ApiTransport {
   changeEmail(email: string, currentPassword: string): Promise<MyRichProfile>;
   listNotifications(q?: ListNotificationsQuery): Promise<ListNotificationsResponse>;
   markNotificationsRead(req: MarkNotificationsReadRequest): Promise<MarkNotificationsReadResponse>;
+  /** POST /v1/notifications/done: dealt with (or cleared); leaves Home, stays in history. */
+  markNotificationsDone?(req: {
+    notificationIds: string[];
+  }): Promise<MarkNotificationsReadResponse>;
   setNotifyLevel(conversationId: string, level: NotifyLevel): Promise<Conversation>;
   pushStatus(): Promise<PushStatus>;
   registerPushToken(req: RegisterPushTokenRequest): Promise<PushStatus>;
@@ -368,11 +384,14 @@ export interface ApiTransport {
   /** My notification settings: categories, tones, volume, priority people (docs/notifications.md). */
   getNotificationPrefs(): Promise<NotificationPrefsState>;
   setNotificationPrefs(prefs: NotificationPrefsPatch): Promise<NotificationPrefsState>;
-  /** Sends a test notification to this phone (or all my devices). */
+  /** Sends a test notification to this phone (or all my devices), now or after a delay. */
   testNotification(
     category: string,
     allDevices?: boolean,
-  ): Promise<{ sent: number; devices: number; error?: string }>;
+    delaySeconds?: number,
+  ): Promise<TestNotificationResult>;
+  /** Why notifications would or wouldn't reach me outside the app (Settings → Notifications). */
+  notificationHealth(): Promise<NotificationHealth>;
   /** My ringtones and call sound settings (same on every device). */
   getCallSounds(): Promise<CallSoundPrefs>;
   setCallSounds(prefs: CallSoundPrefs): Promise<CallSoundPrefs>;
@@ -682,6 +701,12 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
+  work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/(tasks|approvals|boards|approval-templates|work)(\/|\?|$)/.test(path))
+      throw new Error(`Not a work path: ${path}`);
+    return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
   /** Client Inbox and its channels (`/v1/inbox/...`, `/v1/connectors...`). */
   inbox<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!path.startsWith('/v1/inbox/') && !path.startsWith('/v1/connectors'))
@@ -752,7 +777,23 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body).then((r) => abs(r) as T);
   }
 
-  /** Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md). */
+  /** Super admins, integration hub, groups and My integrations (docs/workspace-admins.md). */
+  workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!WORKSPACE_ADMIN_PATH.test(path)) throw new Error(`Not a workspace admin path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  storage<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/(storage\/me|admin\/storage)(\/|$|\?)/.test(path))
+      throw new Error(`Not a storage path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  absoluteUrl(path: string): string {
+    return apiUrl(this.base, path);
+  }
+
+  /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     // Games in chats, and the Games hub (docs/games-hub.md).
     if (
@@ -764,6 +805,7 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body);
   }
 
+  /** Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md). */
   chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!CHAT_SPACES_PATH.test(path)) throw new Error(`Not a chat spaces path: ${path}`);
     return this.request<T>(method, path, body);
@@ -1035,6 +1077,12 @@ export class HttpTransport implements ApiTransport {
   }
 
   /** Idempotent; returns your unread count after the change. */
+  markNotificationsDone(req: {
+    notificationIds: string[];
+  }): Promise<MarkNotificationsReadResponse> {
+    return this.request('POST', '/v1/notifications/done', req);
+  }
+
   markNotificationsRead(req: MarkNotificationsReadRequest): Promise<MarkNotificationsReadResponse> {
     return this.request('POST', '/v1/notifications/read', req);
   }
@@ -1168,12 +1216,16 @@ export class HttpTransport implements ApiTransport {
     return this.request('PUT', '/v1/me/notification-prefs', prefs);
   }
 
-  testNotification(category: string, allDevices = false) {
-    return this.request<{ sent: number; devices: number; error?: string }>(
-      'POST',
-      '/v1/me/notification-prefs/test',
-      { category, allDevices },
-    );
+  testNotification(category: string, allDevices = false, delaySeconds = 0) {
+    return this.request<TestNotificationResult>('POST', '/v1/me/notification-prefs/test', {
+      category,
+      allDevices,
+      delaySeconds,
+    });
+  }
+
+  notificationHealth(): Promise<NotificationHealth> {
+    return this.request('GET', '/v1/me/notification-health', undefined);
   }
 
   getCallSounds(): Promise<CallSoundPrefs> {
@@ -2097,6 +2149,7 @@ export class NoServerTransport implements ApiTransport {
   signUpPersonal = async (): Promise<Session> => this.fail();
   network = async <T>(): Promise<T> => this.fail();
   inbox = async <T>(): Promise<T> => this.fail();
+  work = async <T>(): Promise<T> => this.fail();
   support = async <T>(): Promise<T> => this.fail();
   scan = async <T>(): Promise<T> => this.fail();
   scanVcard = async (): Promise<string> => this.fail();
@@ -2105,6 +2158,9 @@ export class NoServerTransport implements ApiTransport {
   contacts = async <T>(): Promise<T> => this.fail();
   chatSpaces = async <T>(): Promise<T> => this.fail();
   games = async <T>(): Promise<T> => this.fail();
+  workspaceAdmin = async <T>(): Promise<T> => this.fail();
+  storage = async <T>(): Promise<T> => this.fail();
+  absoluteUrl = (path: string) => path;
   uploadStatusMedia = async (): Promise<string> => this.fail();
   uploadPostMedia = async (): Promise<string> => this.fail();
   sendMessage = async (): Promise<SendMessageAck> => this.fail();
@@ -2254,7 +2310,8 @@ export class NoServerTransport implements ApiTransport {
   setCallAppearance = async (): Promise<CallBackgroundState> => this.fail();
   getNotificationPrefs = async (): Promise<NotificationPrefsState> => this.fail();
   setNotificationPrefs = async (): Promise<NotificationPrefsState> => this.fail();
-  testNotification = async (): Promise<{ sent: number; devices: number }> => this.fail();
+  testNotification = async (): Promise<TestNotificationResult> => this.fail();
+  notificationHealth = async (): Promise<NotificationHealth> => this.fail();
   getCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
   setCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
   callDiagnostics = async (): Promise<CallServerDiagnostics> => this.fail();

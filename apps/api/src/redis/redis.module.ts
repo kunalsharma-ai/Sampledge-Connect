@@ -31,6 +31,10 @@ const POLICIES = {
   /** Guest link one-time codes: emails per address and link, and per IP (no inbox flooding). */
   guest_code_email: { points: 5, duration: 3600 },
   guest_code_ip: { points: 30, duration: 3600 },
+  /** Calendar → SampForce "Sync now": a few a minute per person. */
+  calendar_sync_now: { points: 6, duration: 60 },
+  /** Wrong meeting passcodes on a guest link, per IP and link. */
+  guest_passcode: { points: 10, duration: 600 },
   /** Inbound provider webhooks, per connector. Providers burst; this stops floods, not traffic. */
   connector_webhook: { points: 1200, duration: 60 },
   inbox_reply: { points: 60, duration: 60 },

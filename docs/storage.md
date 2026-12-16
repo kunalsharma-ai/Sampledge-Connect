@@ -1,7 +1,10 @@
 # File storage and Nextcloud
 
-Chat files and recordings are stored behind one `FileStorage` interface. MongoDB GridFS is
-always available. An organization can also keep its files in its own Nextcloud, set up from
+Chat files and recordings are stored behind one `FileStorage` interface. Since PR 101-storage-quotas
+the default store is a **folder store on disk** (`fs:` keys), not the database: one folder per
+workspace, then per person, then per type of file (see [storage-quotas.md](storage-quotas.md)).
+Files already in MongoDB GridFS are moved into the folders by a background job and keep working
+while they wait. `FILE_STORAGE=gridfs` keeps the old in-database store. An organization can also keep its files in its own Nextcloud, set up from
 **Admin → Integrations → Files & storage → Nextcloud**. Nothing is configured through env.
 
 ## Settings
@@ -22,10 +25,10 @@ settings inherits.
 
 ## Modes
 
-Every upload is written to GridFS first, so size and checksum checks always run the same way.
+Every upload is written to the folder store (or GridFS with `FILE_STORAGE=gridfs`) first, so size and checksum checks always run the same way.
 Once a file is complete:
 
-- **Off:** it stays in GridFS. Nextcloud is never called.
+- **Off:** it stays in the folder store. Nextcloud is never called.
 - **Test mode:** it stays in GridFS and is copied to Nextcloud in the background. Downloads are
   always served from GridFS, so a Nextcloud outage or a wrong password cannot break chat. Each
   copy's outcome (`copied` or `failed`, with the reason) is recorded on the attachment.
@@ -46,9 +49,29 @@ saved credentials even after the integration is turned off.
 File names are attachment ids. The original names, types, sizes, checksums and access rules stay
 in Connect, and downloads always go through Connect's signed links.
 
+## Downloads
+
+- File links are stable for 5 minutes at a time (`stableExpiry`), so the browser and phone caches
+  keep photos across chat switches and refreshes instead of downloading them again.
+- A chat asks for all its file links in one request: `POST /v1/attachments/urls`
+  `{ attachmentIds }` → `{ items }` (files you can't read are left out). The web client batches
+  requests made within ~12 ms (`attachmentUrl` in `lib/uploads.ts`).
+- Download all: `POST /v1/attachments/bundle` `{ attachmentIds }` (up to 200) returns one signed
+  link, `GET /v1/file-bundles/<tenant>?ids=…&exp&sig[&name]`, that streams a ZIP. Files are
+  stored, not recompressed, so it starts at once; duplicate names become "name (2).ext".
+  Shown under a message with several files and as "Download N as ZIP" on the Files screen.
+- Web: file cards download in the app with a progress bar and the Downloads tray (percentage,
+  speed, Cancel). Files over 300 MB go to the browser's downloader, which can pause and resume
+  (the server supports byte ranges). Code: `apps/web/lib/downloads.ts`, `download-tray.tsx`.
+- Phone: tapping a file downloads it with progress into the app cache, tap again to pause and
+  again to resume; a saved file opens instantly, also offline, through the system sheet.
+  Code: `apps/mobile/src/lib/fileDownloads.ts`.
+- Photos in chat keep their shape with a shimmer while loading and fade in, so the chat doesn't
+  jump.
+
 ## Planned
 
-- Moving files that are already in GridFS into Nextcloud (today only new files move).
+- Moving files that are already stored into Nextcloud (today only new files move).
 - Sharing links and opening files inside Nextcloud.
 
 ## Files screen

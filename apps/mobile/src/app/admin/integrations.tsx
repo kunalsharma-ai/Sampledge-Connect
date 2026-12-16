@@ -3,9 +3,10 @@ import {
   INTEGRATION_CATEGORIES,
   INTEGRATION_CATEGORY_LABELS,
   type IntegrationFieldDef,
+  type IntegrationHub,
   type IntegrationView,
 } from '@sampledge/contracts';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   RefreshControl,
@@ -20,7 +21,6 @@ import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { canInWorkspace } from '../../lib/access';
 import { confirmThen } from '../../lib/confirm';
 import {
   draftFrom,
@@ -31,6 +31,8 @@ import {
 } from '../../lib/integrations';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useTenantRole } from '../../state/hooks';
+import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
+import { HubStatusPill } from './integration-access';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { OwnerOnly } from '../../components/OwnerOnly';
@@ -47,8 +49,10 @@ function IntegrationsScreen() {
   const { engine } = useWorkspace();
   const { engineState } = useApp();
   const role = useTenantRole();
-  const allowed = canInWorkspace(role, 'integrations.manage');
+  const access = useWorkspaceAccess();
+  const allowed = role === 'admin' || canAdmin(access, role, ['integrations.manage']);
   const [views, setViews] = useState<IntegrationView[] | null>(null);
+  const [hub, setHub] = useState<IntegrationHub | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +63,7 @@ function IntegrationsScreen() {
     setLoading(true);
     try {
       setViews(await engine.listIntegrations());
+      setHub((await engine.adminLoad<IntegrationHub>('/v1/admin/integration-hub')) ?? null);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -72,7 +77,11 @@ function IntegrationsScreen() {
   }, [load, engineState?.networkUp]);
   // Another admin saved a setting elsewhere: show it here (unless a form is open).
   useEffect(
-    () => engine.events.on('tenant', (e) => e.area === 'integrations' && !open && void load()),
+    () =>
+      engine.events.on(
+        'tenant',
+        (e) => (e.area === 'integrations' || e.area === 'access') && !open && void load(),
+      ),
     [engine, load, open],
   );
 
@@ -98,9 +107,62 @@ function IntegrationsScreen() {
           straight away. Passwords and keys are stored encrypted and are never shown again.
         </Text>
         {!allowed ? (
-          <Note color={c.warning}>Only owners and admins can change integrations.</Note>
+          <Note color={c.warning}>
+            Only the owner and super admins with integrations access can change integrations.
+          </Note>
         ) : blocked || error ? (
           <Note color={error ? c.danger : c.warning}>{error ?? blocked}</Note>
+        ) : null}
+        {allowed && hub ? (
+          <View style={{ gap: space.sm }} testID="integration-hub">
+            <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
+              Apps people use
+            </Text>
+            {hub.cards
+              .filter((x) => x.entry.assignable)
+              .map((x) => (
+                <Pressable
+                  key={x.entry.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${x.entry.name}, manage`}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/admin/integration-access',
+                      params: { id: x.entry.id },
+                    })
+                  }
+                >
+                  <Glass style={styles.hubCard}>
+                    <View style={[styles.hubTile, { backgroundColor: x.entry.brand.color }]}>
+                      <Text variant="label" style={{ color: '#fff' }}>
+                        {x.entry.brand.mark}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text variant="bodyStrong" numberOfLines={1}>
+                        {x.entry.name}
+                      </Text>
+                      <Text variant="meta" tone="muted" numberOfLines={2}>
+                        {x.statusText}
+                      </Text>
+                      <Text variant="meta" tone="subtle">
+                        {x.assignedCount === null
+                          ? 'Everyone can use it'
+                          : `${x.assignedCount} ${x.assignedCount === 1 ? 'person' : 'people'}`}
+                      </Text>
+                    </View>
+                    <HubStatusPill status={x.status} />
+                  </Glass>
+                </Pressable>
+              ))}
+            <Text
+              variant="overline"
+              tone="subtle"
+              style={{ marginLeft: space.xs, marginTop: space.md }}
+            >
+              Server connections
+            </Text>
+          </View>
         ) : null}
         {allowed && views
           ? INTEGRATION_CATEGORIES.map((cat) => {
@@ -494,6 +556,20 @@ function ProviderCard({
 }
 
 const styles = StyleSheet.create({
+  hubCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.md,
+    borderRadius: radius.lg,
+  },
+  hubTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   note: { padding: space.md, borderRadius: radius.md },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
   pill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill },
@@ -526,7 +602,7 @@ const styles = StyleSheet.create({
 /** Owner only: members and admins can't open it by a link either. */
 function Integrations() {
   return (
-    <OwnerOnly>
+    <OwnerOnly needs={['integrations.manage', 'connectors.manage']}>
       <IntegrationsScreen />
     </OwnerOnly>
   );

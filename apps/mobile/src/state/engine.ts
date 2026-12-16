@@ -320,7 +320,7 @@ export class ConnectEngine {
     /** One of your scheduled messages changed here, on another device or by being sent. */
     scheduled: ScheduledMessage | null;
     /** A task or approval you are involved in was created or changed (here or live). */
-    work: { kind: 'task' | 'approval' } | null;
+    work: { kind: 'task' | 'approval' | 'board' | 'comment' } | null;
     /** The server refused a change made on this device (shown briefly; server state wins). */
     actionRefused: { kind: ActionKind; reason: string; label?: string };
     /**
@@ -354,6 +354,8 @@ export class ConnectEngine {
     profile: null;
     /** Scan Profile: your card, scanned cards or insights changed (null: re-read everything). */
     scanProfile: { area: 'card' | 'scanned' | 'insights' | null };
+    /** Storage use or share changed (docs/storage-quotas.md); null after a reconnect. */
+    storage: { usedBytes: number; limitBytes: number | null } | null;
     /** Your recent searches changed here or on another of your devices. */
     recentSearches: string[];
     /** Your working hours changed here or on another device. */
@@ -546,6 +548,7 @@ export class ConnectEngine {
               : this.store.work.upsert('approval', [w.approval])
           ).then(() => this.events.emit('work', { kind: w.kind }));
         }),
+        this.realtime.events.on('workHub', (w) => this.events.emit('work', { kind: w.kind })),
         this.realtime.events.on('bookmark', (b) => void this.receiveBookmark(b)),
         // Names and the people picker follow profile and membership changes made anywhere.
         this.realtime.events.on('directory', () => void this.sync.refreshDirectory()),
@@ -558,6 +561,7 @@ export class ConnectEngine {
         ),
         this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e.recent)),
         this.realtime.events.on('scanProfile', (e) => this.events.emit('scanProfile', e)),
+        this.realtime.events.on('storage', (e) => this.events.emit('storage', e)),
         this.realtime.events.on(
           'state',
           (st) => st === 'connected' && this.events.emit('scanProfile', { area: null }),
@@ -765,6 +769,17 @@ export class ConnectEngine {
     if (changed > 0 || 'all' in target) void this.refreshNotifications();
   }
 
+  /**
+   * You dealt with these notifications (or cleared them): they leave Home here at once, and on
+   * your other devices once the queued mark reaches the server.
+   */
+  async markNotificationsDone(ids: string[]): Promise<void> {
+    const changed = await this.store.markNotificationsDoneLocally(ids, {
+      queue: this.session.state !== 'demo',
+    });
+    if (changed > 0) void this.refreshNotifications();
+  }
+
   /** Server push availability and whether this device session has a token (null without a server). */
   async pushStatus(): Promise<PushStatus | null> {
     if (this.session.state !== 'active' || !this._state.networkUp) return null;
@@ -865,7 +880,13 @@ export class ConnectEngine {
       const next = await this.store.nextNotificationRead();
       if (!next) return true;
       try {
-        const { unreadCount } = await this.api.markNotificationsRead(next.body);
+        const body = next.body;
+        const { unreadCount } =
+          'done' in body
+            ? this.api.markNotificationsDone
+              ? await this.api.markNotificationsDone({ notificationIds: body.notificationIds })
+              : { unreadCount: await this.store.notificationUnread() }
+            : await this.api.markNotificationsRead(body);
         await this.store.settleNotificationRead(next.id);
         if ((await this.store.pendingNotificationReads()) === 0)
           await this.store.setNotificationUnread(unreadCount);
@@ -2412,6 +2433,53 @@ export class ConnectEngine {
   }
 
   /**
+   * Tasks & Approvals hub reads (boards, comments, history, reports): from the server when
+   * online, cached on this phone for offline viewing. Throws when the server refuses.
+   */
+  async workLoad<T>(path: string): Promise<T | undefined> {
+    const key = `work.hub:${path}`;
+    if (this.online) {
+      try {
+        const value = await this.api.work<T>('GET', path);
+        await this.store.setSetting(key, JSON.stringify(value));
+        return value;
+      } catch (err) {
+        if (err instanceof TransportError) {
+          if (err.isAuth) void this.handleAuthError(err);
+          if (err.kind !== 'network' && !err.retryable) throw err;
+        }
+      }
+    }
+    const raw = await this.store.getSetting(key);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /**
+   * A hub change that needs a connection (comments, boards, hand on, remind, resubmit, files).
+   * A task or approval it returns replaces the copy on this phone, so every screen updates.
+   */
+  workServer<T>(
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    return this.serverAction(async () => {
+      const r = await this.api.work<T>(method, path, body);
+      const o = r as unknown as Record<string, unknown> | null;
+      if (o && typeof o === 'object') {
+        if (typeof o.taskId === 'string' && typeof o.title === 'string') {
+          await this.store.work.upsert('task', [o as unknown as Task]);
+          this.events.emit('work', { kind: 'task' });
+        } else if (typeof o.approvalId === 'string' && typeof o.title === 'string') {
+          await this.store.work.upsert('approval', [o as unknown as Approval]);
+          this.events.emit('work', { kind: 'approval' });
+        }
+      }
+      return r;
+    });
+  }
+
+  /**
    * Reads an inbox path from the server and caches it; offline it keeps the cached copy.
    * Throws when the server refuses (no access, gone), so the screen can say why.
    */
@@ -2598,6 +2666,54 @@ export class ConnectEngine {
     this.events.emit('calendar', { area: 'meetings' });
     void this.refreshMeetings().catch(() => undefined);
     return r;
+  }
+
+  // ------------------------------------------------------------ Super admins + integrations hub
+
+  /** Reads a workspace admin path (access, super admins, hub, groups, My integrations) and
+   * caches it; offline it shows the cached copy. */
+  async adminLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      const value = await this.api.workspaceAdmin<T>('GET', path);
+      await this.store.setSetting(`wsadmin:${path}`, JSON.stringify(value));
+      return value;
+    }
+    const raw = await this.store.getSetting(`wsadmin:${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** A super admin / integration access change. Needs a connection; every device follows live
+   * through `tenant:updated` (area `access` or `integrations`). */
+  async adminAct<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
+    if (!this.online) throw new Error('You’re offline. Admin changes need a connection.');
+    const r = await this.api.workspaceAdmin<T>(method, path, body);
+    this.events.emit('tenant', { area: 'access' });
+    return r;
+  }
+
+  // ------------------------------------------------------------ Storage (docs/storage-quotas.md)
+
+  /** Manage storage reads (cached for offline viewing) and admin storage. */
+  async storageLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      const value = await this.api.storage<T>('GET', path);
+      await this.store.setSetting(`storage:${path}`, JSON.stringify(value));
+      return value;
+    }
+    const raw = await this.store.getSetting(`storage:${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  async storageAct<T>(method: 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+    if (!this.online) throw new Error('You’re offline. Freeing up space needs a connection.');
+    const r = await this.api.storage<T>(method, path, body);
+    this.events.emit('storage', null);
+    return r;
+  }
+
+  /** An export link made absolute for this server. */
+  absoluteUrl(path: string): string {
+    return this.api.absoluteUrl(path);
   }
 
   // ------------------------------------------------------------ Personal booking link
@@ -4265,9 +4381,14 @@ export class ConnectEngine {
     this.events.emit('notificationPrefs', await this.getNotificationPrefs());
   }
 
-  /** "Send a test notification" to this phone (needs a connection). */
-  testNotification(category: string) {
-    return this.api.testNotification(category);
+  /** "Send a test notification" to this phone (needs a connection), now or after a delay. */
+  testNotification(category: string, delaySeconds = 0) {
+    return this.api.testNotification(category, false, delaySeconds);
+  }
+
+  /** Server side of Settings → Notifications health (needs a connection). */
+  notificationHealth() {
+    return this.api.notificationHealth();
   }
 
   private async refreshNotificationPrefs(): Promise<void> {

@@ -17,6 +17,8 @@ import {
   type CalendarPrefsInput,
   type CalendarStats,
   type CalendarSyncSummary,
+  type MySampforceSync,
+  type SampforceSyncNowResult,
   type ConnectCalendarRequest,
   type ConnectedCalendar,
   type CreateCalendarBlockRequest,
@@ -94,6 +96,11 @@ export function useCalendarApi() {
         req<CalendarBlock>('POST', '/v1/schedule/blocks', b),
       deleteBlock: (id: string) => req<{ deleted: true }>('DELETE', `/v1/schedule/blocks/${id}`),
       sync: () => req<CalendarSyncSummary>('GET', '/v1/schedule/sync'),
+      /** My own SampForce sync (Calendar header). */
+      mySampforce: () => req<MySampforceSync>('GET', '/v1/schedule/sampforce'),
+      setMySampforce: (enabled: boolean) =>
+        req<MySampforceSync>('PATCH', '/v1/schedule/sampforce', { enabled }),
+      syncNow: () => req<SampforceSyncNowResult>('POST', '/v1/schedule/sampforce/sync'),
       /** Outside calendars read by their private iCal address. */
       calendars: () => req<ConnectedCalendar[]>('GET', '/v1/schedule/calendars'),
       connectCalendar: (b: ConnectCalendarRequest) =>

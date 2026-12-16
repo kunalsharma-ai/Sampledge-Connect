@@ -327,3 +327,120 @@ live call.
 The phone app has the same voice screen and controls (mute, speaker, keypad, hold, add, react,
 record on the server, switch to video, chat). Recording on the phone itself is not available;
 use server recording.
+
+## Call quality and hanging up
+
+### Hanging up a one-to-one call ends it for both people
+
+A call between two people (a direct chat, or any call with only two participants and no
+guests) ends for both the moment either person hangs up, like a phone call. Before, the call
+only ended when nobody was left, so the other person stayed in an empty call.
+
+- Server rule: `callShouldEnd()` in `packages/contracts/src/call-quality.ts`, used by
+  `CallsService.maybeFinish()` on every leave, decline, LiveKit `participant_left` webhook and
+  sweep. Both engines (LiveKit and Jitsi) go through it. The ended call is sent to everyone as
+  `call:ended`, which closes the call screen on every device.
+- The apps don't wait for that event: when the other person of a one-to-one LiveKit call hangs
+  up (`DisconnectReason.CLIENT_INITIATED`), the web and phone app close their side at once.
+- Closing the browser tab sends "I left" with `fetch(..., { keepalive: true })`, so the other
+  person's call ends straight away instead of after the media server notices (about 20 s).
+- A dropped phone (no goodbye) ends a one-to-one call once the media server or the sweeper
+  sees it gone.
+- Group calls and meetings stay open while two or more people are in them. "Add people" turns a
+  one-to-one call into a group call. "End for all" still ends any call for everyone.
+
+### HD video
+
+Every camera sends HD by default, and each viewer gets the best size their screen and
+connection can take:
+
+| Quality (per device) | Camera       | Max bitrate | Smaller copies sent |
+| -------------------- | ------------ | ----------- | ------------------- |
+| Auto (HD), default   | 720p 30 fps  | 2.5 Mbps    | 180p, 360p          |
+| Full HD (1080p)      | 1080p 30 fps | 4.5 Mbps    | 360p, 720p          |
+| HD (720p)            | 720p 30 fps  | 2.5 Mbps    | 360p                |
+| Data saver (360p)    | 360p 24 fps  | 0.6 Mbps    | 180p                |
+
+Screen sharing sends up to 1080p at 15 fps (3 Mbps) so text stays readable. Incoming video is
+sized in real screen pixels (`adaptiveStream.pixelDensity = 'screen'`), so a Retina or phone
+screen gets the HD layer instead of a blurry half-size one. Presets live in
+`CALL_VIDEO_PRESETS` (contracts), shared by web (`apps/web/lib/call-quality.ts`) and the phone
+(`apps/mobile/src/calls/videoQuality.ts`).
+
+- Web: call settings (gear) → **Quality** tab: pick the quality (applies at once, saved on this
+  device) and see live numbers: connection, round trip, what you send (e.g. `720p · 30 fps ·
+2.4 Mbps`), what arrives from each person, and a plain-words note when the browser lowers
+  your video because the computer is busy or the connection is slow.
+- Phone: the quality chip under the call title cycles Auto (HD) → Full HD → HD → Data saver.
+- Tiles show an **HD** / **Full HD** chip while that person's video arrives sharp, and **Weak
+  connection** when their link is struggling.
+- Incoming video calls show your own camera in a corner (web) so you can check how you look
+  before answering; it starts by itself when the browser already allows the camera.
+- Guests joining from a meeting link get the same HD settings.
+- Jitsi Meet calls: 720p cameras that may go up to 1080p, full resolution for every tile in
+  small calls, bitrate ladder up to 4.5 Mbps (`JITSI_HD_CONFIG` in `apps/api/src/calls/jitsi.ts`
+  and `deploy/jitsi/custom-config.js`; restart the Jitsi web container after updating).
+
+Each Full HD camera needs about 4.5 Mbps up and the media server's bandwidth to match. The
+server's own link is usually the limit when many people send HD at once.
+
+### Reconnecting
+
+Short network blips are handled by the media connection itself (status shows "Reconnecting…").
+If the connection is lost for longer (laptop sleep, Wi-Fi to mobile data), the app now rejoins
+the same call up to 4 times, a few seconds apart, with a "Connection lost. Reconnecting you…"
+banner, instead of silently closing the call screen. If the call ended meanwhile, the screen
+closes.
+
+## Share your screen or play a video
+
+In a video call the **Share** button (monitor icon) opens a menu. One person shares at a time;
+everyone else sees the shared picture big, with a label such as "Asha is playing launch.mp4 ·
+with sound".
+
+| Option                        | What everyone gets                                         | Where                               |
+| ----------------------------- | ---------------------------------------------------------- | ----------------------------------- |
+| Share your screen or a window | The screen, plus system sound where the browser offers it  | Web (Chrome, Edge, Firefox, Safari) |
+| Share a tab with sound        | A browser tab (YouTube, a web video, slides) and its sound | Web (Chrome, Edge)                  |
+| Play a video file             | A video from this computer, picture and soundtrack         | Web (Chrome, Edge, Firefox)         |
+| Share screen                  | The phone's screen                                         | Android app                         |
+
+**Play a video file** plays the file on the presenter's computer and sends what plays as the
+screen-share tracks (picture at up to 30 fps / 4 Mbps, sound as 128 kbps stereo with echo
+cancelling and noise suppression off, so music stays intact). The file never leaves the
+device: nothing is uploaded or stored on the server. The presenter gets player controls on the
+shared picture: play/pause for everyone, back and forward 10 s, seek, repeat, and a volume
+that only changes what the presenter hears. Stop ends it; leaving the call or switching to voice
+stops it too. MP4 (H.264/AAC), WebM and MOV that the browser can play are accepted. A file
+with no sound track is shared as picture only, with a note saying so.
+
+**Sound with screen sharing** depends on the browser: Chrome and Edge share a tab's sound ("Also
+share tab audio") everywhere, and the whole system's sound on Windows and ChromeOS. macOS
+browsers can't share system sound, so to show a video with sound on a Mac use "Share a tab with
+sound" or "Play a video file". When a share starts without sound SampConnect says so and how to
+fix it.
+
+How it works: both kinds use LiveKit's `screen_share` and `screen_share_audio` sources, which the
+join token of every video call allows (voice calls still allow only the microphone). The
+presenter sets the participant attribute `share` (`CALL_ATTR_SHARE`, JSON `{kind, title, sound}`
+from `packages/contracts/src/call-share.ts`) so web and the phone app show the same label.
+Code: web `apps/web/lib/call-share.ts` (capture options, `VideoFileShare`),
+`apps/web/components/workspace/call-share.tsx` (menu, player controls); phone
+`apps/mobile/src/calls/useCallMedia.ts` (`share`, `toggleScreenShare`) and
+`apps/mobile/src/app/call/[id].tsx`. External guests on `/join` can share their screen with sound
+too.
+
+**Phone app.** Everyone on a phone sees and hears what is shared (shown above the tiles). Android
+can share its screen (the `@livekit/react-native-expo-plugin` screen-share foreground service and
+the `FOREGROUND_SERVICE_MEDIA_PROJECTION` permission are in `app.json`, so a new build is needed).
+iPhone sharing needs a ReplayKit broadcast extension, which the app doesn't ship yet, so the Share
+screen button is hidden on iPhone.
+
+**Jitsi Meet calls.** Video calls on Jitsi get Jitsi's own **Share screen** (with tab or system
+sound in Chrome and Edge) and **Share video** (More menu: a YouTube link, or a direct video link,
+played in sync for everyone) buttons. To play a file from the computer, the call header has
+**Play a video**: it opens SampConnect's player page (`/play`) in a new tab; pick the file there,
+then press Share screen in the call and choose that tab with "Also share tab audio" on. The
+toolbar is set per call (`JITSI_VIDEO_TOOLBAR` in `apps/api/src/calls/jitsi.ts`) and in
+`deploy/jitsi/custom-config.js`. Shared-video links from other sites are accepted only for the
+hosts in `config.sharedVideoAllowedURLDomains`; add your own file server's host there.

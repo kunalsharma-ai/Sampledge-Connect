@@ -258,7 +258,7 @@ export function WhatsNew({
 
       {/* Stories: you first, then people with statuses. */}
       <div
-        className="relative flex gap-4 overflow-x-auto px-5 pb-1 pt-4 [scrollbar-width:none]"
+        className="relative flex gap-4 overflow-x-auto px-5 pb-1 pt-4 scrollbar-none scroll-fade-x"
         data-testid="home-story-bubbles"
       >
         <button

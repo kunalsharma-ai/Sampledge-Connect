@@ -42,6 +42,10 @@ import { sectionColors, type SectionKey } from '@sampledge/design-tokens';
 
 void SplashScreen.preventAutoHideAsync();
 
+// A screen opened straight from its address (a refresh on the web, a link or a notification)
+// keeps the tabs underneath it, so Back returns to the app instead of leaving nothing behind.
+export const unstable_settings = { anchor: '(tabs)' };
+
 function RootStack() {
   const { theme, motion, appearance } = useTheme();
   const t = useT();
@@ -120,6 +124,7 @@ function RootStack() {
               <Stack.Screen name="conversation/[id]" options={{ title: '' }} />
               <Stack.Screen name="search" options={{ title: 'Search', presentation: 'modal' }} />
               <Stack.Screen name="your-day" options={{ title: 'Your day' }} />
+              <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
               <Stack.Screen name="settings/security" options={{ title: 'Privacy and security' }} />
               <Stack.Screen
                 name="settings/sign-in-methods"
@@ -133,6 +138,7 @@ function RootStack() {
               <Stack.Screen name="settings/app-icon" options={{ title: 'App icon' }} />
               <Stack.Screen name="settings/language" options={{ title: t('Language') }} />
               <Stack.Screen name="settings/storage" options={{ title: 'Offline & storage' }} />
+              <Stack.Screen name="manage-storage" options={{ title: 'Manage storage' }} />
               <Stack.Screen name="settings/plan" options={{ title: 'Plan & usage' }} />
               <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
               <Stack.Screen name="settings/devices" options={{ title: 'Devices' }} />
@@ -222,6 +228,7 @@ function RootStack() {
               <Stack.Screen name="admin/audit" options={{ title: 'Audit log' }} />
               <Stack.Screen name="admin/moderation" options={{ title: 'Reported content' }} />
               <Stack.Screen name="admin/devices" options={{ title: 'Devices' }} />
+              <Stack.Screen name="admin/storage" options={{ title: 'Storage' }} />
               <Stack.Screen name="platform/index" options={{ title: 'Super admin' }} />
               <Stack.Screen name="platform/orgs" options={{ title: 'Organizations' }} />
               <Stack.Screen name="platform/org/[id]" options={{ title: 'Organization' }} />
@@ -275,6 +282,7 @@ function RootStack() {
                 options={{ title: 'New task', presentation: 'modal' }}
               />
               <Stack.Screen name="approval/[id]" options={{ title: 'Approval' }} />
+              <Stack.Screen name="board/[id]" options={{ title: 'Board' }} />
               <Stack.Screen
                 name="approval/new"
                 options={{ title: 'Request approval', presentation: 'modal' }}

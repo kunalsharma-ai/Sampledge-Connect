@@ -55,11 +55,14 @@ export function ChannelsPanel({
   api,
   online,
   settings,
+  canManage,
   onOpenConversation,
 }: {
   api: InboxApi;
   online: boolean;
   settings: InboxSettings | null;
+  /** Only the workspace owner may connect, test, change or remove channels (connectors.manage). */
+  canManage: boolean;
   onOpenConversation: (id: string) => void;
 }) {
   const { toast } = useToast();
@@ -121,21 +124,41 @@ export function ChannelsPanel({
           </p>
         </div>
         <div className="flex-1" />
-        <Button onClick={() => setAdding('catalog')} disabled={!online}>
-          <Plus /> Add channel
-        </Button>
+        {canManage ? (
+          <Button onClick={() => setAdding('catalog')} disabled={!online}>
+            <Plus /> Add channel
+          </Button>
+        ) : null}
       </div>
+      {!canManage ? (
+        <div
+          className="flex items-start gap-2 rounded-lg border border-border bg-surface-sunken px-4 py-3 text-label"
+          data-testid="channels-owner-only"
+        >
+          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-accent" />
+          <span className="font-normal text-text">
+            Only the workspace owner can connect, test or change channels. You can see each
+            channel&apos;s status here; ask the owner to add a new one.
+          </span>
+        </div>
+      ) : null}
 
       {items.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border-strong p-8">
           <StateView
             state="empty"
             title="No channels yet"
-            description="Start with any channel in test mode: the inbox generates credentials, signs simulated messages and captures replies, so nothing reaches a real provider."
+            description={
+              canManage
+                ? 'Start with any channel in test mode: the inbox generates credentials, signs simulated messages and captures replies, so nothing reaches a real provider.'
+                : 'The workspace owner has not connected a client channel yet.'
+            }
             action={
-              <Button onClick={() => setAdding('catalog')}>
-                <Plus /> Add a channel
-              </Button>
+              canManage ? (
+                <Button onClick={() => setAdding('catalog')}>
+                  <Plus /> Add a channel
+                </Button>
+              ) : undefined
             }
           />
         </div>
@@ -195,12 +218,14 @@ export function ChannelsPanel({
                         .map((k) => d.credentialFields.find((f) => f.key === k)?.label ?? k)
                         .join(', ')}
                       .{' '}
-                      <button
-                        className="font-medium text-accent hover:underline"
-                        onClick={() => setRotating(c)}
-                      >
-                        Add credentials
-                      </button>
+                      {canManage ? (
+                        <button
+                          className="font-medium text-accent hover:underline"
+                          onClick={() => setRotating(c)}
+                        >
+                          Add credentials
+                        </button>
+                      ) : null}
                     </span>
                   </div>
                 ) : null}
@@ -274,110 +299,112 @@ export function ChannelsPanel({
                   </div>
                 ) : null}
 
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={!online}
-                    onClick={() =>
-                      void api.testConnector(c.connectorId).then((r) =>
-                        toast({
-                          title: r.ok ? 'Connection works' : 'Connection failed',
-                          description: r.message,
-                          tone: r.ok ? 'success' : 'danger',
-                        }),
-                      )
-                    }
-                  >
-                    <Activity /> Test connection
-                  </Button>
-                  {c.environment === 'test' && c.webhookPath ? (
+                {canManage ? (
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
                     <Button
                       size="sm"
                       variant="secondary"
                       disabled={!online}
-                      onClick={() => setSimulating(c)}
+                      onClick={() =>
+                        void api.testConnector(c.connectorId).then((r) =>
+                          toast({
+                            title: r.ok ? 'Connection works' : 'Connection failed',
+                            description: r.message,
+                            tone: r.ok ? 'success' : 'danger',
+                          }),
+                        )
+                      }
                     >
-                      <Send /> Simulate client message
+                      <Activity /> Test connection
                     </Button>
-                  ) : null}
-                  {c.environment === 'live' ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={!online}
-                      onClick={() => setRotating(c)}
-                    >
-                      <KeyRound />{' '}
-                      {c.missingCredentials.length ? 'Credentials' : 'Rotate credentials'}
-                    </Button>
-                  ) : null}
-                  {c.webhookPath ? (
+                    {c.environment === 'test' && c.webhookPath ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={!online}
+                        onClick={() => setSimulating(c)}
+                      >
+                        <Send /> Simulate client message
+                      </Button>
+                    ) : null}
+                    {c.environment === 'live' ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={!online}
+                        onClick={() => setRotating(c)}
+                      >
+                        <KeyRound />{' '}
+                        {c.missingCredentials.length ? 'Credentials' : 'Rotate credentials'}
+                      </Button>
+                    ) : null}
+                    {c.webhookPath ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={!online}
+                        onClick={() =>
+                          void act(
+                            () => api.rotateWebhookUrl(c.connectorId),
+                            'New webhook URL issued. Update it in the provider.',
+                          )
+                        }
+                      >
+                        <RefreshCw /> New URL
+                      </Button>
+                    ) : null}
                     <Button
                       size="sm"
                       variant="ghost"
                       disabled={!online}
                       onClick={() =>
                         void act(
-                          () => api.rotateWebhookUrl(c.connectorId),
-                          'New webhook URL issued. Update it in the provider.',
+                          () =>
+                            api.updateConnector(c.connectorId, {
+                              status: c.status === 'paused' ? 'active' : 'paused',
+                            }),
+                          c.status === 'paused' ? 'Channel resumed' : 'Channel paused',
                         )
                       }
                     >
-                      <RefreshCw /> New URL
+                      {c.status === 'paused' ? <Play /> : <Pause />}{' '}
+                      {c.status === 'paused' ? 'Resume' : 'Pause'}
                     </Button>
-                  ) : null}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!online}
-                    onClick={() =>
-                      void act(
-                        () =>
-                          api.updateConnector(c.connectorId, {
-                            status: c.status === 'paused' ? 'active' : 'paused',
-                          }),
-                        c.status === 'paused' ? 'Channel resumed' : 'Channel paused',
-                      )
-                    }
-                  >
-                    {c.status === 'paused' ? <Play /> : <Pause />}{' '}
-                    {c.status === 'paused' ? 'Resume' : 'Pause'}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!online}
-                    onClick={() =>
-                      void act(
-                        () =>
-                          api.updateConnector(c.connectorId, {
-                            environment: c.environment === 'test' ? 'live' : 'test',
-                          }),
-                        c.environment === 'test'
-                          ? 'Switched to live. Enter the real credentials next.'
-                          : 'Switched to test mode',
-                      )
-                    }
-                  >
-                    {c.environment === 'test' ? <ShieldCheck /> : <FlaskConical />}{' '}
-                    {c.environment === 'test' ? 'Go live' : 'Use test mode'}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-danger"
-                    disabled={!online}
-                    onClick={() =>
-                      void act(
-                        () => api.removeConnector(c.connectorId),
-                        'Channel removed. Its conversations stay in the inbox.',
-                      )
-                    }
-                  >
-                    <Trash2 /> Remove
-                  </Button>
-                </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={!online}
+                      onClick={() =>
+                        void act(
+                          () =>
+                            api.updateConnector(c.connectorId, {
+                              environment: c.environment === 'test' ? 'live' : 'test',
+                            }),
+                          c.environment === 'test'
+                            ? 'Switched to live. Enter the real credentials next.'
+                            : 'Switched to test mode',
+                        )
+                      }
+                    >
+                      {c.environment === 'test' ? <ShieldCheck /> : <FlaskConical />}{' '}
+                      {c.environment === 'test' ? 'Go live' : 'Use test mode'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-danger"
+                      disabled={!online}
+                      onClick={() =>
+                        void act(
+                          () => api.removeConnector(c.connectorId),
+                          'Channel removed. Its conversations stay in the inbox.',
+                        )
+                      }
+                    >
+                      <Trash2 /> Remove
+                    </Button>
+                  </div>
+                ) : null}
               </li>
             );
           })}
@@ -385,11 +412,11 @@ export function ChannelsPanel({
       )}
 
       <CatalogDialog
-        open={adding === 'catalog'}
+        open={canManage && adding === 'catalog'}
         onClose={() => setAdding(null)}
         onPick={(p) => setAdding(p)}
       />
-      {adding && adding !== 'catalog' ? (
+      {canManage && adding && adding !== 'catalog' ? (
         <ConnectDialog
           provider={adding}
           settings={settings}

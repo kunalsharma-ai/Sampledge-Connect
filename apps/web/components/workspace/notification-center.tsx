@@ -8,6 +8,7 @@ import {
   Cake,
   CalendarDays,
   CheckSquare,
+  Gamepad2,
   Heart,
   MessageCircle,
   MessageSquare,
@@ -19,7 +20,6 @@ import {
   Users,
   X,
   Radar,
-  Gamepad2,
 } from 'lucide-react';
 import {
   notificationCategoryOf,
@@ -61,8 +61,8 @@ const META: Record<NotificationCategory, { icon: typeof Bell; tint: string }> = 
   work: { icon: CheckSquare, tint: 'from-lime-500 to-green-600' },
   celebrations: { icon: Cake, tint: 'from-yellow-400 to-amber-500' },
   reminders: { icon: AlarmClock, tint: 'from-orange-400 to-amber-500' },
+  games: { icon: Gamepad2, tint: 'from-fuchsia-500 to-violet-600' },
   online: { icon: Radar, tint: 'from-emerald-400 to-sky-500' },
-  games: { icon: Gamepad2, tint: 'from-violet-500 to-fuchsia-500' },
 };
 
 interface Banner {
@@ -178,6 +178,19 @@ export function NotificationCenter({
       const { prefs: p } = live.current;
       const cat = p.categories[b.category];
       const front = visible();
+      // About the chat you're looking at (your move, a reaction): you can already see it.
+      const L0 = live.current;
+      if (
+        front &&
+        L0.messagesOpen &&
+        typeof b.target.conversationId === 'string' &&
+        b.target.conversationId === L0.activeConversationId &&
+        b.target.type !== 'test' &&
+        !b.otherSpace
+      ) {
+        ids.forEach((k) => firstTime(k, 'seen'));
+        return 'shown';
+      }
       const fresh = ids.every((k) => firstTime(k, 'seen'));
       ids.forEach((k) => firstTime(k, 'seen'));
       if (opts.fromPush) ids.forEach((k) => firstTime(k, 'os'));
@@ -223,8 +236,10 @@ export function NotificationCenter({
             body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
             avatar: actor.avatar,
             target: {
-              type: n.conversationId ? 'message' : 'network',
+              type: n.taskId || n.approvalId ? 'work' : n.conversationId ? 'message' : 'network',
               kind: n.kind,
+              taskId: n.taskId ?? undefined,
+              approvalId: n.approvalId ?? undefined,
               notificationId: n.notificationId,
               conversationId: n.conversationId,
               messageId: n.messageId,
@@ -438,11 +453,21 @@ function BannerCard({
   const meta = META[banner.category];
   const Icon = meta.icon;
   const [paused, setPaused] = React.useState(false);
+  // Closes by itself after a few seconds. The parent hands a new onClose on every render (and it
+  // re-renders on every live update), so the timer must not restart with it: that kept pop-ups
+  // up until the X was pressed. Hovering pauses the countdown; leaving resumes what was left.
+  const closeRef = React.useRef(onClose);
+  closeRef.current = onClose;
+  const left = React.useRef(banner.category === 'calls' ? 30_000 : BANNER_MS);
   React.useEffect(() => {
     if (paused) return;
-    const t = setTimeout(onClose, banner.category === 'calls' ? 30_000 : BANNER_MS);
-    return () => clearTimeout(t);
-  }, [paused, onClose, banner.category]);
+    const started = Date.now();
+    const t = setTimeout(() => closeRef.current(), left.current);
+    return () => {
+      clearTimeout(t);
+      left.current = Math.max(1500, left.current - (Date.now() - started));
+    };
+  }, [paused]);
   return (
     <motion.div
       layout
@@ -523,6 +548,8 @@ export function targetUrl(t: PushTarget): string {
   if (str('postId')) q.set('post', str('postId')!);
   if (str('statusId')) q.set('status', str('statusId')!);
   if (str('meetingId')) q.set('meeting', str('meetingId')!);
+  if (str('taskId')) q.set('task', str('taskId')!);
+  if (str('approvalId')) q.set('approval', str('approvalId')!);
   if (t.type === 'network' && str('actorId') && !t.postId && !t.statusId)
     q.set('person', str('actorId')!);
   if (t.type === 'call.missed') q.set('open', 'calls');
@@ -542,6 +569,8 @@ export function targetFromQuery(q: URLSearchParams): PushTarget | null {
     ['post', 'postId'],
     ['status', 'statusId'],
     ['meeting', 'meetingId'],
+    ['task', 'taskId'],
+    ['approval', 'approvalId'],
     ['person', 'actorId'],
     ['n', 'notificationId'],
     ['k', 'kind'],
@@ -556,6 +585,7 @@ export function targetFromQuery(q: URLSearchParams): PushTarget | null {
   else if (t.callId) t.type = 'call';
   else if (t.conversationId) t.type = 'message';
   else if (t.meetingId) t.type = 'meeting';
+  else if (t.taskId || t.approvalId) t.type = 'work';
   else if (t.actorId || t.postId || t.statusId) t.type = 'network';
   return Object.keys(t).length ? t : null;
 }

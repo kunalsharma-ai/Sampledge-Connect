@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { dropQueryKeys } from '@/lib/section-url';
 import { CreditCard, ExternalLink, Pencil, Plus, Receipt } from 'lucide-react';
 import {
   formatMoney,
@@ -123,7 +124,7 @@ export function BillingScreen() {
     const q = new URLSearchParams(window.location.search);
     const r = q.get('billing');
     if (!r) return;
-    window.history.replaceState(null, '', window.location.pathname);
+    dropQueryKeys('billing');
     if (r === 'success')
       toast({
         title: 'Thanks, your plan is being set up',

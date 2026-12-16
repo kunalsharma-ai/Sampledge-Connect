@@ -245,6 +245,16 @@ export function Composer({
     if (replyTo) ref.current?.focus();
   }, [replyTo]);
 
+  // Opening a chat (one-to-one, group or channel) puts the caret in the message box, so people
+  // can type straight away. Skipped on touch screens, where focusing would pop the keyboard up
+  // over the conversation they just opened.
+  React.useEffect(() => {
+    if (disabled) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return;
+    const id = requestAnimationFrame(() => ref.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(id);
+  }, [conversationId, disabled]);
+
   const [emojiOpen, setEmojiOpen] = React.useState(false);
   // Where the caret goes after a programmatic edit; applied right after React renders the new
   // text (before the next keystroke), so fast typing can't land in the wrong place.
@@ -407,6 +417,7 @@ export function Composer({
           if (offline || e.dataTransfer.files.length === 0) return;
           e.preventDefault();
           addFiles(e.dataTransfer.files);
+          requestAnimationFrame(() => ref.current?.focus());
         }}
         className={cn(
           'relative rounded-xl border border-border bg-surface-raised shadow-md transition-[border-color,box-shadow] duration-[var(--sc-duration-fast)] focus-within:border-accent focus-within:shadow-lg',
@@ -452,6 +463,9 @@ export function Composer({
           onChange={(e) => {
             if (e.target.files) addFiles(e.target.files);
             e.target.value = '';
+            // Back to the message box, so Enter sends the file instead of pressing the
+            // paperclip (which still has focus after the file picker closes) again.
+            requestAnimationFrame(() => ref.current?.focus());
           }}
         />
         <textarea
@@ -511,13 +525,17 @@ export function Composer({
             }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              void submit();
+              // Still uploading: send as soon as the files are ready.
+              if (uploading && !failed && !tooLong) setSendWhenReady(true);
+              else void submit();
             }
           }}
           className="block max-h-[200px] w-full resize-none bg-transparent px-4 pt-3.5 text-message text-text outline-none placeholder:text-text-subtle"
         />
-        <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-1">
-          <div className="flex min-w-0 items-center gap-0.5 overflow-hidden [&>*]:shrink-0">
+        {/* The tools wrap onto a second line when the chat is narrow, instead of being cut off
+            or scrolled sideways inside the box (issue #203). */}
+        <div className="flex items-end justify-between gap-2 px-2 pb-2 pt-1">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 [&>*]:shrink-0">
             {mentionsEnabled ? (
               <Tooltip content="Mention someone" side="top">
                 <button
@@ -639,7 +657,7 @@ export function Composer({
           <div className="flex shrink-0 items-center gap-3">
             <span
               className={cn(
-                'hidden whitespace-nowrap text-meta xl:inline',
+                'hidden whitespace-nowrap text-meta 2xl:inline',
                 tooLong ? 'text-danger' : offline ? 'text-warning' : 'text-text-subtle',
               )}
             >

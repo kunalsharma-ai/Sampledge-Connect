@@ -1326,7 +1326,7 @@ function MediaDrop({
           axis="x"
           values={items}
           onReorder={setItems}
-          className="flex gap-2 overflow-x-auto pb-1"
+          className="flex gap-2 overflow-x-auto pb-1 scroll-fade-x"
         >
           {items.map((it, i) => (
             <Reorder.Item

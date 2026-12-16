@@ -273,7 +273,10 @@ export function SearchScreen(props: SearchScreenProps) {
             ) : null}
           </div>
 
-          <nav aria-label="Result types" className="-mb-px mt-3 flex gap-1 overflow-x-auto">
+          <nav
+            aria-label="Result types"
+            className="-mb-px mt-3 flex gap-1 overflow-x-auto scroll-fade-x"
+          >
             {TABS.map((t) => {
               const n = t.id === 'all' ? total : count(t.id);
               const active = tab === t.id;

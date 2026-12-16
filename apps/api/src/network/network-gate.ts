@@ -51,6 +51,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   // Games hub with connections (docs/games-hub.md). Admin settings are refused in the
   // service (no network member can manage the tenant).
   { prefix: '/v1/games' },
+  // Manage storage: your own files, quota, downloads and clean-up (docs/storage-quotas.md).
+  { prefix: '/v1/storage/me' },
 ];
 
 const TTL_MS = 15_000;

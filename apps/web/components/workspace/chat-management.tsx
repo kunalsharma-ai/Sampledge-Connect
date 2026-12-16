@@ -7,6 +7,7 @@ import {
   Bookmark,
   ChevronRight,
   FolderOpen,
+  HardDrive,
   Lock,
   Palette,
   RotateCcw,
@@ -50,7 +51,7 @@ export function ChatManagementScreen({
   directory: Map<string, DirectoryEntry>;
   bookmarks: BookmarksApi;
   onOpenChat: (conversationId: string) => void;
-  onOpenModule: (m: 'saved' | 'files' | 'settings') => void;
+  onOpenModule: (m: 'saved' | 'files' | 'settings' | 'storage') => void;
 }) {
   const t = useT();
   const reduce = useReducedMotion();
@@ -156,6 +157,15 @@ export function ChatManagementScreen({
       icon: FolderOpen,
       tone: 'from-blue-500 to-indigo-400',
       onClick: () => onOpenModule('files'),
+    },
+    {
+      key: 'storage',
+      label: t('Manage storage'),
+      hint: t('Free up space, download, clear chats'),
+      value: null,
+      icon: HardDrive,
+      tone: 'from-emerald-500 to-teal-400',
+      onClick: () => onOpenModule('storage'),
     },
     {
       key: 'privacy',

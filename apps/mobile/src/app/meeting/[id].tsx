@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { PersonAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { CalendarCard } from '../../components/CalendarCard';
+import { GuestAccessCard } from '../../components/GuestAccessCard';
 import { Glass } from '../../components/Glass';
 import { RSVP_ICON, RSVP_LABEL, useJoinMeeting, useRsvpColor } from '../../components/MeetingBits';
 import { Screen } from '../../components/Screen';
@@ -253,6 +254,8 @@ function MeetingDetail() {
             </Glass>
           </View>
         ) : null}
+
+        <GuestAccessCard m={m} />
 
         <CalendarCard m={m} organizer={organizer} />
 

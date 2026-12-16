@@ -23,9 +23,9 @@ import { forbidden } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { CalendarFeedsService } from './calendar-feeds.service.js';
 import { CalendarService } from './calendar.service.js';
-import { SampforceSyncService } from './sampforce-sync.service.js';
+import { SampforceSyncService, type CalendarCaller } from './sampforce-sync.service.js';
 
-type CalendarRequest = Request & { calendarCaller?: { tenantId: string; keyId: string } };
+type CalendarRequest = Request & { calendarCaller?: CalendarCaller };
 
 /** SampForce's Bearer API key (issued in Admin → Integrations → SampForce calendar). */
 @Injectable()
@@ -53,51 +53,47 @@ export class SampforceCalendarController {
   constructor(private readonly sync: SampforceSyncService) {}
 
   @Get('health')
-  health(@Caller() c: { tenantId: string }) {
-    return this.sync.health(c.tenantId);
+  health(@Caller() c: CalendarCaller) {
+    return this.sync.health(c);
   }
 
   /** Free times only (no meeting details), for SampForce's calendar views. */
   @Get('availability')
-  availability(@Caller() c: { tenantId: string }, @Query() q: Record<string, string>) {
-    return this.sync.availability(c.tenantId, q);
+  availability(@Caller() c: CalendarCaller, @Query() q: Record<string, string>) {
+    return this.sync.availability(c, q);
   }
 
   @Get('busy')
-  busy(@Caller() c: { tenantId: string }, @Query() query: Record<string, string>) {
-    return this.sync.busy(c.tenantId, query);
+  busy(@Caller() c: CalendarCaller, @Query() query: Record<string, string>) {
+    return this.sync.busy(c, query);
   }
 
   @Put('events/:sampforceId')
   @HttpCode(200)
-  putEvent(
-    @Caller() c: { tenantId: string },
-    @Param('sampforceId') id: string,
-    @Body() body: unknown,
-  ) {
-    return this.sync.putEvent(c.tenantId, id, body);
+  putEvent(@Caller() c: CalendarCaller, @Param('sampforceId') id: string, @Body() body: unknown) {
+    return this.sync.putEvent(c, id, body);
   }
 
   @Delete('events/:sampforceId')
   @HttpCode(204)
   async deleteEvent(
-    @Caller() c: { tenantId: string },
+    @Caller() c: CalendarCaller,
     @Param('sampforceId') id: string,
     @Query('eventId') eventId?: string,
   ) {
-    await this.sync.deleteEvent(c.tenantId, id, eventId);
+    await this.sync.deleteEvent(c, id, eventId);
   }
 
   @Put('blocks/:blockId')
   @HttpCode(200)
-  putBlock(@Caller() c: { tenantId: string }, @Param('blockId') id: string, @Body() body: unknown) {
-    return this.sync.putBlock(c.tenantId, id, body);
+  putBlock(@Caller() c: CalendarCaller, @Param('blockId') id: string, @Body() body: unknown) {
+    return this.sync.putBlock(c, id, body);
   }
 
   @Delete('blocks/:blockId')
   @HttpCode(204)
-  async deleteBlock(@Caller() c: { tenantId: string }, @Param('blockId') id: string) {
-    await this.sync.deleteBlock(c.tenantId, id);
+  async deleteBlock(@Caller() c: CalendarCaller, @Param('blockId') id: string) {
+    await this.sync.deleteBlock(c, id);
   }
 }
 
@@ -201,6 +197,24 @@ export class ScheduleController {
   @Get('sync')
   syncStatus(@Ctx() ctx: TenantContext) {
     return this.sync.summary(ctx.tenantId);
+  }
+
+  /** My own SampForce sync: on/off, last sync, waiting and failed (Calendar header). */
+  @Get('sampforce')
+  mySampforce(@Ctx() ctx: TenantContext) {
+    return this.sync.mine(ctx);
+  }
+
+  @Patch('sampforce')
+  setMySampforce(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.sync.setMine(ctx, body);
+  }
+
+  /** Sync now: send all my meetings and blocks (yesterday to 90 days ahead) again. */
+  @Post('sampforce/sync')
+  @HttpCode(200)
+  syncMySampforce(@Ctx() ctx: TenantContext) {
+    return this.sync.syncNow(ctx);
   }
 
   /** Retry sending one of my meetings to SampForce. */

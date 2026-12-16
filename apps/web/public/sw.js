@@ -3,7 +3,7 @@
  * Message data is never cached here; it lives in IndexedDB and is managed by the offline engine.
  * API requests always go to the network (no stale auth or data responses from cache).
  */
-const VERSION = 'sc-shell-v2';
+const VERSION = 'sc-shell-v3';
 // The manifest and /app-icon/* follow your chosen app icon, so they are never cached here.
 const SHELL = ['/app', '/login', '/register', '/icon.svg'];
 
@@ -129,8 +129,10 @@ async function handlePush(p) {
   const answers = await Promise.all(tabs.map((t) => ask(t, p)));
   if (typeof p.badge === 'number' && self.navigator.setAppBadge)
     self.navigator.setAppBadge(p.badge).catch(() => undefined);
-  if (answers.includes('shown')) return undefined;
-  const sounded = answers.includes('sound');
+  // A test from Settings always shows the system notification, so you see what one looks
+  // like (silent if the tab already played the tone).
+  if (answers.includes('shown') && !data.test) return undefined;
+  const sounded = answers.includes('sound') || (!!data.test && answers.includes('shown'));
   const vibrate = data.vibrate === false ? undefined : isCall ? CALL_VIBRATION : [200, 100, 200];
   return self.registration.showNotification(p.title || 'SampConnect', {
     body: p.body || '',

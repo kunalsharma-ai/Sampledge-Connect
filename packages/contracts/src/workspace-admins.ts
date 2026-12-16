@@ -1,0 +1,214 @@
+import { z } from 'zod';
+import {
+  OWNER_ONLY_PERMISSIONS,
+  TENANT_PERMISSIONS,
+  type TenantPermission,
+  type TenantRole,
+} from './permissions.js';
+
+/**
+ * Workspace administration hierarchy (docs/workspace-admins.md).
+ *
+ * SampConnect's console creates a client's "super workspace" and sets its limits. The person the
+ * console created it for is the primary super admin (role `owner`). They can make other members
+ * super admins, with full access or a custom set of admin powers, within those limits. Every
+ * check runs on the server; hiding a menu is never the control.
+ */
+
+/** Admin powers the primary super admin can hand out (owner-only by default). */
+export const DELEGABLE_PERMISSIONS: readonly TenantPermission[] = OWNER_ONLY_PERMISSIONS;
+
+export interface AdminPermissionGroup {
+  id: 'members' | 'admins' | 'integrations' | 'settings' | 'reports';
+  label: string;
+  description: string;
+  permissions: TenantPermission[];
+}
+
+/** How the custom-access screen groups the toggles (every delegable permission is in one group). */
+export const ADMIN_PERMISSION_GROUPS: AdminPermissionGroup[] = [
+  {
+    id: 'members',
+    label: 'Members & invitations',
+    description: 'Add, invite, deactivate and reset members, sign their devices out.',
+    permissions: ['members.invite', 'members.manage', 'devices.revoke.any'],
+  },
+  {
+    id: 'admins',
+    label: 'Make other admins',
+    description: 'Promote members to super admin, never with more power than they have.',
+    permissions: ['admins.delegate'],
+  },
+  {
+    id: 'integrations',
+    label: 'Integrations & connected apps',
+    description: 'Connect SampForce, calendars and other apps, and decide who can use them.',
+    permissions: ['integrations.manage', 'connectors.manage'],
+  },
+  {
+    id: 'settings',
+    label: 'Workspace settings',
+    description:
+      'Branding, plan, retention, storage shares, AI on or off, chat themes and message rules.',
+    permissions: [
+      'tenant.manage',
+      'ai.manage',
+      'themes.manage',
+      'messages.manage',
+      'storage.manage',
+    ],
+  },
+  {
+    id: 'reports',
+    label: 'Dashboards, reports & audit log',
+    description: 'Organization-wide analytics and the audit log.',
+    permissions: ['analytics.org', 'audit.read'],
+  },
+];
+
+export const ADMIN_ACCESS_LEVELS = ['full', 'custom'] as const;
+export type AdminAccessLevel = (typeof ADMIN_ACCESS_LEVELS)[number];
+
+/** Ready-made custom sets, matching the examples Kunal gave (Admin B, C, D). */
+export const ADMIN_ACCESS_PRESETS: {
+  id: string;
+  label: string;
+  permissions: TenantPermission[];
+}[] = [
+  {
+    id: 'members',
+    label: 'Member management',
+    permissions: ['members.invite', 'members.manage', 'devices.revoke.any'],
+  },
+  {
+    id: 'integrations',
+    label: 'Integration management',
+    permissions: ['integrations.manage', 'connectors.manage'],
+  },
+  {
+    id: 'settings-reports',
+    label: 'Settings & reporting',
+    permissions: [
+      'tenant.manage',
+      'themes.manage',
+      'messages.manage',
+      'ai.manage',
+      'analytics.org',
+      'audit.read',
+      'storage.manage',
+    ],
+  },
+];
+
+/** Limits SampConnect's console sets for one workspace. null = no limit. */
+export interface WorkspaceLimits {
+  /** Super admins including the primary one. 1 = only the primary super admin. */
+  maxSuperAdmins: number | null;
+  /** Regular admins (moderation only, no admin powers). */
+  maxAdmins: number | null;
+  /** Active members (guests not counted). Billing seats still apply too. */
+  maxMembers: number | null;
+  /** Integrations switched on at the same time. */
+  maxIntegrations: number | null;
+  /** Integration ids the workspace may use. null = all of them. */
+  allowedIntegrations: string[] | null;
+  /** Off: only the primary super admin manages the workspace. */
+  allowDelegation: boolean;
+}
+
+export const DEFAULT_WORKSPACE_LIMITS: WorkspaceLimits = {
+  maxSuperAdmins: null,
+  maxAdmins: null,
+  maxMembers: null,
+  maxIntegrations: null,
+  allowedIntegrations: null,
+  allowDelegation: true,
+};
+
+const limit = (max: number) => z.number().int().min(1).max(max).nullable();
+export const WorkspaceLimitsSchema = z.object({
+  maxSuperAdmins: limit(1000),
+  maxAdmins: z.number().int().min(0).max(10_000).nullable(),
+  maxMembers: limit(1_000_000),
+  maxIntegrations: z.number().int().min(0).max(1000).nullable(),
+  allowedIntegrations: z.array(z.string().min(1).max(80)).max(500).nullable(),
+  allowDelegation: z.boolean(),
+});
+
+export interface WorkspaceUsage {
+  superAdmins: number;
+  admins: number;
+  members: number;
+  integrations: number;
+}
+
+/** PUT /v1/admin/super-admins/:userId */
+export const SetSuperAdminSchema = z
+  .object({
+    level: z.enum(ADMIN_ACCESS_LEVELS),
+    /** For `custom`; ignored for `full`. */
+    permissions: z.array(z.enum(TENANT_PERMISSIONS)).max(TENANT_PERMISSIONS.length).default([]),
+  })
+  .refine(
+    (v) =>
+      v.level === 'full' ||
+      (v.permissions.length > 0 && v.permissions.every((p) => DELEGABLE_PERMISSIONS.includes(p))),
+    { message: 'Choose at least one admin power', path: ['permissions'] },
+  );
+export type SetSuperAdminRequest = z.input<typeof SetSuperAdminSchema>;
+
+export interface SuperAdminRow {
+  userId: string;
+  displayName: string;
+  email: string;
+  avatarUrl: string | null;
+  title: string | null;
+  /** The primary super admin (the workspace owner). */
+  primary: boolean;
+  level: AdminAccessLevel;
+  /** What they can manage (for full access: everything the workspace may delegate). */
+  permissions: TenantPermission[];
+  grantedByName: string | null;
+  grantedAt: string | null;
+  status: 'active' | 'deactivated';
+  /** Whether the person asking can change or remove this super admin. */
+  editable: boolean;
+}
+
+/** GET /v1/admin/super-admins */
+export interface SuperAdminsOverview {
+  admins: SuperAdminRow[];
+  limits: WorkspaceLimits;
+  usage: WorkspaceUsage;
+  /** Whether the person asking can promote anyone right now (permission, switch and limit). */
+  canPromote: boolean;
+  /** Why not, in plain words, when `canPromote` is false. */
+  blockedReason: string | null;
+  /** What the person asking holds (they can only hand out these). */
+  myPermissions: TenantPermission[];
+  isPrimary: boolean;
+}
+
+/** GET /v1/workspace/access — what I can do in this workspace, for menus on web and phone. */
+export interface WorkspaceAccess {
+  role: TenantRole;
+  isPrimary: boolean;
+  superAdmin: { level: AdminAccessLevel; permissions: TenantPermission[] } | null;
+  /** Everything this person may do (role grants plus delegated admin powers). */
+  permissions: TenantPermission[];
+  limits: WorkspaceLimits;
+}
+
+/** Plain-language label for a member's admin standing. */
+export function adminLabel(a: { role: TenantRole; superAdmin?: unknown | null }): string {
+  if (a.role === 'owner') return 'Primary super admin';
+  if (a.superAdmin) return 'Super admin';
+  if (a.role === 'admin') return 'Admin';
+  if (a.role === 'guest') return 'Guest';
+  return 'Member';
+}
+
+/** "3 of 5" / "3 (no limit)". */
+export function limitText(used: number, max: number | null): string {
+  return max === null ? `${used} · no limit` : `${used} of ${max}`;
+}
