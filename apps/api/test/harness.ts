@@ -1,6 +1,9 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
+import { rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { io, type Socket } from 'socket.io-client';
 import {
   DEFAULT_TENANT_POLICY,
@@ -35,6 +38,8 @@ export async function startHarness(
     MONGO_DB: dbName,
     RATE_LIMIT_DISABLED: 'true',
     LOG_LEVEL: 'error',
+    // A throwaway folder store per run (docs/storage-quotas.md).
+    FILES_DIR: join(tmpdir(), `sc-files-${dbName}`),
     ...overrides,
   });
   const app = await createApp(cfg);
@@ -50,6 +55,7 @@ export async function startHarness(
     async close(drop = true) {
       await app.close();
       if (!drop) return;
+      if (cfg.FILES_DIR) await rm(cfg.FILES_DIR, { recursive: true, force: true });
       const c = await MongoClient.connect(cfg.MONGO_URL);
       await c.db(dbName).dropDatabase();
       // The compliance key store (docs/compliance.md) lives in its own database.

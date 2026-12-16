@@ -387,6 +387,12 @@ export default function More() {
               divider
             />
             <Row
+              icon="server-outline"
+              title="Manage storage"
+              onPress={() => router.push('/manage-storage')}
+              divider
+            />
+            <Row
               icon="cloud-offline-outline"
               title="Offline & storage"
               onPress={() => router.push('/settings/storage')}

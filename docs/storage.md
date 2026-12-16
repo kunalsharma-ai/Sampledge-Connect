@@ -1,7 +1,10 @@
 # File storage and Nextcloud
 
-Chat files and recordings are stored behind one `FileStorage` interface. MongoDB GridFS is
-always available. An organization can also keep its files in its own Nextcloud, set up from
+Chat files and recordings are stored behind one `FileStorage` interface. Since PR 101-storage-quotas
+the default store is a **folder store on disk** (`fs:` keys), not the database: one folder per
+workspace, then per person, then per type of file (see [storage-quotas.md](storage-quotas.md)).
+Files already in MongoDB GridFS are moved into the folders by a background job and keep working
+while they wait. `FILE_STORAGE=gridfs` keeps the old in-database store. An organization can also keep its files in its own Nextcloud, set up from
 **Admin → Integrations → Files & storage → Nextcloud**. Nothing is configured through env.
 
 ## Settings
@@ -22,10 +25,10 @@ settings inherits.
 
 ## Modes
 
-Every upload is written to GridFS first, so size and checksum checks always run the same way.
+Every upload is written to the folder store (or GridFS with `FILE_STORAGE=gridfs`) first, so size and checksum checks always run the same way.
 Once a file is complete:
 
-- **Off:** it stays in GridFS. Nextcloud is never called.
+- **Off:** it stays in the folder store. Nextcloud is never called.
 - **Test mode:** it stays in GridFS and is copied to Nextcloud in the background. Downloads are
   always served from GridFS, so a Nextcloud outage or a wrong password cannot break chat. Each
   copy's outcome (`copied` or `failed`, with the reason) is recorded on the attachment.
@@ -68,7 +71,7 @@ in Connect, and downloads always go through Connect's signed links.
 
 ## Planned
 
-- Moving files that are already in GridFS into Nextcloud (today only new files move).
+- Moving files that are already stored into Nextcloud (today only new files move).
 - Sharing links and opening files inside Nextcloud.
 
 ## Files screen

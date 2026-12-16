@@ -48,8 +48,15 @@ export const ADMIN_PERMISSION_GROUPS: AdminPermissionGroup[] = [
   {
     id: 'settings',
     label: 'Workspace settings',
-    description: 'Branding, plan, retention, AI on or off, chat themes and message rules.',
-    permissions: ['tenant.manage', 'ai.manage', 'themes.manage', 'messages.manage'],
+    description:
+      'Branding, plan, retention, storage shares, AI on or off, chat themes and message rules.',
+    permissions: [
+      'tenant.manage',
+      'ai.manage',
+      'themes.manage',
+      'messages.manage',
+      'storage.manage',
+    ],
   },
   {
     id: 'reports',
@@ -88,6 +95,7 @@ export const ADMIN_ACCESS_PRESETS: {
       'ai.manage',
       'analytics.org',
       'audit.read',
+      'storage.manage',
     ],
   },
 ];

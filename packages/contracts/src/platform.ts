@@ -373,6 +373,10 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.org_renamed': 'Renamed an organization',
   'platform.org_limits_changed':
     'Changed an organization’s limits (super admins, members, integrations)',
+  'platform.org_storage_changed': 'Changed an organization’s storage capacity',
+  'platform.storage_defaults_changed':
+    'Changed the default storage for workspaces and personal accounts',
+  'platform.personal_storage_changed': 'Changed a personal account’s storage',
   'platform.org_suspended': 'Suspended an organization',
   'platform.org_reactivated': 'Reactivated an organization',
   'platform.org_deletion_scheduled': 'Scheduled an organization for deletion',
@@ -448,7 +452,8 @@ export interface PlatformChangedEvent {
     | 'permissions'
     | 'activity'
     | 'content'
-    | 'entitlements';
+    | 'entitlements'
+    | 'storage';
   tenantId?: string;
 }
 

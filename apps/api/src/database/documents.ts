@@ -135,7 +135,9 @@ export interface SocialPrefsDoc {
 
 /** Global: platform-wide settings kept by super admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
-  _id: 'permissions' | 'activity' | 'content' | 'signup';
+  _id: 'permissions' | 'activity' | 'content' | 'signup' | 'storage';
+  /** storage: default workspace capacity and personal-account size (docs/storage-quotas.md). */
+  storage?: import('@sampledge/contracts').StorageDefaults | null;
   /** signup: may companies create their own workspace at /register (absent = env default). */
   workspaceSignup?: boolean;
   /** permissions: the default policy for every organization. */
@@ -571,7 +573,7 @@ export interface AttachmentDoc extends TenantOwned {
   copyOf?: string | null;
   /** Where the bytes live. Absent on older rows (GridFS). */
   storage?: {
-    backend: 'gridfs' | 'nextcloud';
+    backend: 'disk' | 'gridfs' | 'nextcloud';
     /** Nextcloud test-mode copy, or a live-mode upload that fell back to Connect storage. */
     mirror?: { status: 'copying' | 'copied' | 'failed'; at: Date; error: string | null } | null;
   };
@@ -1495,7 +1497,41 @@ export interface AchievementDoc extends TenantOwned {
   deletedAt?: Date;
 }
 
+/** One per workspace (docs/storage-quotas.md). */
+export interface StoragePolicyDoc extends TenantOwned {
+  /** Set by SampConnect's console. Absent = the console default. null = no limit. */
+  capacityBytes?: number | null;
+  /** Everyone's share unless they have their own. null = no per-person limit. */
+  memberDefaultBytes: number | null;
+  retention: {
+    enabled: boolean;
+    days: number;
+    kinds: import('@sampledge/contracts').StorageKind[];
+  };
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
+/** A person's own storage share (set by the workspace owner, or the console for personal accounts). */
+export interface StorageAllocationDoc extends TenantOwned {
+  userId: string;
+  bytes: number;
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
+/** Running total of what a person stores (original files they uploaded, not forwarded copies). */
+export interface StorageUsageDoc extends TenantOwned {
+  userId: string;
+  bytes: number;
+  files: number;
+  updatedAt: Date;
+}
+
 export interface TenantCollections {
+  storage_policies: StoragePolicyDoc;
+  storage_allocations: StorageAllocationDoc;
+  storage_usage: StorageUsageDoc;
   birthday_notices: BirthdayNoticeDoc;
   birthday_wishes: BirthdayWishDoc;
   wish_reports: WishReportDoc;
