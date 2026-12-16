@@ -49,6 +49,7 @@ import {
   Mic,
   Smile,
   Megaphone,
+  Target,
   Workflow,
 } from 'lucide-react';
 
@@ -105,6 +106,7 @@ export type ModuleId =
   | 'crm'
   | 'broadcasts'
   | 'automation'
+  | 'campaigns'
   | 'business-profile'
   | 'business-access'
   | 'call-records'
@@ -384,6 +386,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'crm', label: 'CRM & Leads', icon: Handshake, built: true, business: 'crm' },
   { id: 'broadcasts', label: 'Broadcasts', icon: Megaphone, built: true, business: 'broadcasts' },
   { id: 'automation', label: 'Automation', icon: Workflow, built: true, business: 'automation' },
+  { id: 'campaigns', label: 'Campaigns', icon: Target, built: true, business: 'campaigns' },
   {
     id: 'business-profile',
     label: 'Business profile',
@@ -618,6 +621,7 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
 export const BUSINESS_ENTRIES: ModuleId[] = [
   'business-inbox',
   'crm',
+  'campaigns',
   'broadcasts',
   'automation',
   'business-profile',

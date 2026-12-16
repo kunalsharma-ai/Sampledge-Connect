@@ -273,8 +273,13 @@ function newStep(type: StepType, id: string): WorkflowStep {
  */
 export function AutomationScreen({
   onOpenCrmContact,
+  focusId,
+  onFocusHandled,
 }: {
   onOpenCrmContact?: (id: string) => void;
+  /** Opens this workflow (e.g. from a campaign). */
+  focusId?: string | null;
+  onFocusHandled?: () => void;
 }) {
   const api = useAutomationApi();
   const [tick, setTick] = React.useState(0);
@@ -283,6 +288,11 @@ export function AutomationScreen({
   const { data: options } = useLoad<AutomationOptions>(() => api.options(), [api, tick]);
   const [open, setOpen] = React.useState<{ id: string | null; draft?: Draft } | null>(null);
   const [picking, setPicking] = React.useState(false);
+  React.useEffect(() => {
+    if (!focusId) return;
+    setOpen({ id: focusId });
+    onFocusHandled?.();
+  }, [focusId, onFocusHandled]);
 
   return (
     <main

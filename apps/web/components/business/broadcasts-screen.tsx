@@ -120,10 +120,15 @@ export function BroadcastsScreen({
   canManage,
   onOpenCrmContact,
   onOpenIntegrations,
+  focusId,
+  onFocusHandled,
 }: {
   canManage: boolean;
   onOpenCrmContact?: (id: string) => void;
   onOpenIntegrations?: () => void;
+  /** Opens this broadcast (e.g. from a campaign). */
+  focusId?: string | null;
+  onFocusHandled?: () => void;
 }) {
   const api = useBroadcastsApi();
   const [tab, setTab] = React.useState<Tab>('overview');
@@ -132,6 +137,12 @@ export function BroadcastsScreen({
   useBusinessChange(['broadcasts', 'audiences', 'templates', 'marketing', 'contacts'], refresh);
   const [compose, setCompose] = React.useState<Broadcast | 'new' | null>(null);
   const [openId, setOpenId] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!focusId) return;
+    setTab('broadcasts');
+    setOpenId(focusId);
+    onFocusHandled?.();
+  }, [focusId, onFocusHandled]);
 
   const tabs: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },

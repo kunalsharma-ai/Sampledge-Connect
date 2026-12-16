@@ -68,6 +68,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
     expect(entries('business')).toEqual([
       'business-inbox',
       'crm',
+      'campaigns',
       'broadcasts',
       'automation',
       'business-profile',
