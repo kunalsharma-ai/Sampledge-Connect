@@ -54,6 +54,8 @@ export function SideSwitcher({
     >
       {items.map((it) => {
         const on = side === it.id;
+        // Three sides don't fit with labels in the side bar: only the open one shows its name.
+        const label = expanded && (items.length < 3 || on);
         const waiting = on ? 0 : it.badge;
         const btn = (
           <button
@@ -66,7 +68,8 @@ export function SideSwitcher({
             data-testid={`side-${it.id}`}
             data-side={it.id}
             className={cn(
-              'relative flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-label font-semibold transition-[background-color,color,box-shadow] duration-[var(--sc-duration-fast)]',
+              'relative flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-label font-semibold transition-[background-color,color,box-shadow] duration-[var(--sc-duration-fast)]',
+              items.length > 2 && expanded && on ? 'flex-[2.4]' : 'flex-1',
               on
                 ? it.id === 'work'
                   ? 'bg-accent text-accent-fg shadow-md'
@@ -77,7 +80,7 @@ export function SideSwitcher({
             )}
           >
             <it.icon className="size-4 shrink-0" aria-hidden />
-            {expanded ? <span className="truncate">{it.label}</span> : null}
+            {label ? <span className="truncate">{it.label}</span> : null}
             {waiting ? (
               <span
                 aria-hidden
@@ -89,7 +92,7 @@ export function SideSwitcher({
             ) : null}
           </button>
         );
-        return expanded ? (
+        return label ? (
           btn
         ) : (
           <Tooltip key={it.id} content={it.label}>

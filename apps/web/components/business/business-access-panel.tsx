@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Search } from 'lucide-react';
+import { Check, Search } from 'lucide-react';
 import {
   BUSINESS_MODULES,
   type BusinessAccessView,
@@ -162,12 +162,13 @@ function Body({
                         )
                       }
                       className={cn(
-                        'h-7 rounded-full border px-2.5 text-meta transition-colors',
+                        'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-meta transition-colors',
                         on
                           ? 'border-accent bg-accent-soft text-accent'
-                          : 'border-border text-text-muted',
+                          : 'border-dashed border-border text-text-subtle line-through',
                       )}
                     >
+                      {on ? <Check className="size-3" aria-hidden /> : null}
                       {m.label}
                     </button>
                   );

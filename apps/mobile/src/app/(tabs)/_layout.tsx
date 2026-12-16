@@ -69,7 +69,7 @@ export default function TabsLayout() {
           options={{ title: t('People'), tabBarBadge: badge(requests.data?.incoming.length ?? 0) }}
         />
         <Tabs.Screen name="more" options={{ title: 'More' }} />
-        <Tabs.Screen name="business" options={{ title: t('Business') }} />
+        <Tabs.Screen name="business" options={{ title: t('CRM') }} />
       </Tabs>
       <CreateSheet />
       <SideFollowsRoute />

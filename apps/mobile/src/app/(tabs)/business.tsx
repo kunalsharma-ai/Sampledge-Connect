@@ -123,11 +123,14 @@ function Pipeline() {
           <Stat label="Won this month" value={dealTotals(p.data.wonThisMonth)} />
         </View>
       ) : null}
-      <Pill label="Only my deals" on={mine} onPress={() => setMine(!mine)} />
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Pill label="Only my deals" on={mine} onPress={() => setMine(!mine)} />
+      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: space.sm }}
+        style={{ flexGrow: 0 }}
+        contentContainerStyle={{ gap: space.sm, alignItems: 'center' }}
       >
         {stages.map((s) => (
           <Pill
@@ -261,7 +264,8 @@ function Contacts() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: space.sm }}
+        style={{ flexGrow: 0 }}
+        contentContainerStyle={{ gap: space.sm, alignItems: 'center' }}
       >
         {CRM_LIST_FILTERS.map((f) => (
           <Pill

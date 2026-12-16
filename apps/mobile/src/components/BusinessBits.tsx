@@ -65,6 +65,7 @@ export function PillRow({ children, label }: { children: ReactNode; label: strin
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      style={{ flexGrow: 0, flexShrink: 0 }}
       contentContainerStyle={styles.row}
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
@@ -207,7 +208,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  row: { paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.sm },
+  row: {
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    gap: space.sm,
+    alignItems: 'center',
+  },
   card: {
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,

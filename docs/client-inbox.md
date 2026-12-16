@@ -1,5 +1,9 @@
 # Client Inbox and external messaging connectors
 
+> Since 2026-12-16 this engine is shown to people as **Business Inbox**, only on the Business
+> side and only for people given Business ([business.md](business.md)). The rest of this page
+> still describes how channels and connectors work.
+
 Clients write to you from the apps they already use. Each message lands in one Client Inbox where agents reply, add internal notes, and track service levels. Connectors live in their own module (`apps/api/src/connectors`) and run their own outbound queue, so a provider outage never touches internal chat.
 
 ## Setting up a channel
