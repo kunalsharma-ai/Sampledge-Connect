@@ -65,7 +65,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
   });
 
   it('Business is its own side, never inside Work (docs/business.md)', () => {
-    expect(entries('business')).toEqual(['business-inbox', 'crm', 'business-profile']);
+    expect(entries('business')).toEqual(['business-inbox', 'crm', 'broadcasts', 'business-profile']);
     for (const id of entries('business')) {
       expect(entries('work')).not.toContain(id);
       expect(sideOf(id)).toBe('business');

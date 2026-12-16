@@ -91,12 +91,13 @@ export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
   },
   {
     key: 'broadcasts',
-    label: 'Customer Broadcasts',
+    label: 'Broadcasts',
     feature: 'business.broadcasts',
     group: 'growth',
-    description: 'Approved-template broadcasts to opted-in customers',
-    built: false,
-    phase: 3,
+    description:
+      'Messages to opted-in customers on WhatsApp, email and SMS: audiences, templates, approvals, scheduling and delivery tracking',
+    built: true,
+    phase: 2,
   },
   {
     key: 'catalog',
@@ -383,6 +384,19 @@ const contactFields = {
   website: text(300),
   city: text(80),
   country: text(80),
+  /** IANA time zone (Asia/Kolkata) for broadcasts sent at each contact's local time. */
+  timezone: text(64).refine(
+    (v) => {
+      if (!v) return true;
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: v });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Use a time zone like Asia/Kolkata' },
+  ),
   source: z.enum(LEAD_SOURCES),
   sourceDetail: text(160),
   lifecycle: z.enum(LIFECYCLE_STAGES),
@@ -405,6 +419,7 @@ export const CrmContactInputSchema = z.object({
   website: contactFields.website.default(null),
   city: contactFields.city.default(null),
   country: contactFields.country.default(null),
+  timezone: contactFields.timezone.default(null),
   source: contactFields.source.default('manual'),
   sourceDetail: contactFields.sourceDetail.default(null),
   lifecycle: contactFields.lifecycle.default('lead'),
@@ -437,6 +452,7 @@ export interface CrmContact {
   website: string | null;
   city: string | null;
   country: string | null;
+  timezone: string | null;
   source: LeadSource;
   sourceDetail: string | null;
   lifecycle: LifecycleStage;
@@ -739,6 +755,16 @@ export interface CrmFollowUps {
 
 /** Realtime: something in Business changed; devices refetch what they show. */
 export interface BusinessChangedEvent {
-  area: 'access' | 'profile' | 'contacts' | 'pipeline' | 'deals' | 'activities';
+  area:
+    | 'access'
+    | 'profile'
+    | 'contacts'
+    | 'pipeline'
+    | 'deals'
+    | 'activities'
+    | 'broadcasts'
+    | 'audiences'
+    | 'templates'
+    | 'marketing';
   id?: string;
 }

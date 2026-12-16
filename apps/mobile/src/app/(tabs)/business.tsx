@@ -48,6 +48,13 @@ function BusinessHome() {
       <View style={bs.header}>
         <Text variant="title">{crm ? 'CRM' : 'Business'}</Text>
         <View style={{ flexDirection: 'row', gap: space.xs }}>
+          {me.modules.includes('broadcasts') ? (
+            <IconButton
+              icon="megaphone-outline"
+              label="Broadcasts"
+              onPress={() => router.push('/business/broadcasts')}
+            />
+          ) : null}
           {me.modules.includes('profile') ? (
             <IconButton
               icon="storefront-outline"

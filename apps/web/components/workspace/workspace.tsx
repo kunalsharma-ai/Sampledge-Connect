@@ -182,6 +182,7 @@ import { useCalls } from '@/lib/calls';
 import { ClientInboxScreen } from './inbox/inbox-screen';
 import { CrmScreen } from '@/components/business/crm-screen';
 import { BusinessProfileScreen } from '@/components/business/business-profile-screen';
+import { BroadcastsScreen } from '@/components/business/broadcasts-screen';
 import { BusinessAccessPanel } from '@/components/business/business-access-panel';
 import { AiScreen } from './ai-screen';
 import { AiSummaryCard } from './ai-summary-card';
@@ -1785,6 +1786,23 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         focusContactId={crmFocus}
                         onFocusHandled={() => setCrmFocus(null)}
                       />
+                    ) : module === 'broadcasts' && navModules.some((m) => m.id === module) ? (
+                      <BroadcastsScreen
+                        canManage={business.canManage}
+                        onOpenIntegrations={
+                          navModules.some((m) => m.id === 'integrations')
+                            ? () => setModule('integrations')
+                            : undefined
+                        }
+                        onOpenCrmContact={
+                          business.modules.includes('crm')
+                            ? (id) => {
+                                setCrmFocus(id);
+                                setModule('crm');
+                              }
+                            : undefined
+                        }
+                      />
                     ) : module === 'business-profile' && navModules.some((m) => m.id === module) ? (
                       <BusinessProfileScreen />
                     ) : module === 'business-access' && navModules.some((m) => m.id === module) ? (
@@ -2977,7 +2995,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
 const MOBILE_WORK: ModuleId[] = ['messages', 'calls', 'contacts', 'notifications'];
 const MOBILE_SOCIAL: ModuleId[] = ['home', 'feed', 'people', 'notifications'];
 const MOBILE_SOCIAL_NETWORK: ModuleId[] = ['network-home', 'feed', 'people', 'notifications'];
-const MOBILE_BUSINESS: ModuleId[] = ['business-inbox', 'crm', 'business-profile', 'notifications'];
+const MOBILE_BUSINESS: ModuleId[] = ['business-inbox', 'crm', 'broadcasts', 'notifications'];
 
 /**
  * Phone layout: four main tabs of the open side and a More sheet: the Work | Social switch

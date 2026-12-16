@@ -48,6 +48,7 @@ import {
   BriefcaseBusiness,
   Mic,
   Smile,
+  Megaphone,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -101,6 +102,7 @@ export type ModuleId =
   | 'settings-apps'
   | 'business-inbox'
   | 'crm'
+  | 'broadcasts'
   | 'business-profile'
   | 'business-access'
   | 'call-records'
@@ -378,6 +380,7 @@ export const MODULES: ModuleDef[] = [
     business: 'inbox',
   },
   { id: 'crm', label: 'CRM & Leads', icon: Handshake, built: true, business: 'crm' },
+  { id: 'broadcasts', label: 'Broadcasts', icon: Megaphone, built: true, business: 'broadcasts' },
   {
     id: 'business-profile',
     label: 'Business profile',
@@ -609,7 +612,12 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
  * Business (docs/business.md): customer-facing work, only for people given a Business seat.
  * Business Inbox is where it opens. Later modules join this list once they are built.
  */
-export const BUSINESS_ENTRIES: ModuleId[] = ['business-inbox', 'crm', 'business-profile'];
+export const BUSINESS_ENTRIES: ModuleId[] = [
+  'business-inbox',
+  'crm',
+  'broadcasts',
+  'business-profile',
+];
 export const SIDE_HOME: Record<MenuSide, ModuleId> = {
   work: 'messages',
   social: 'home',
