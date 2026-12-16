@@ -162,6 +162,11 @@ import { AutomationBus } from './business/marketing/automation.bus.js';
 import { AutomationEngine } from './business/marketing/automation.engine.js';
 import { AutomationService } from './business/marketing/automation.service.js';
 import { AutomationController } from './business/marketing/automation.controller.js';
+import { CampaignsService } from './business/marketing/campaigns.service.js';
+import {
+  CampaignsController,
+  TrackedLinkPublicController,
+} from './business/marketing/campaigns.controller.js';
 import { StreaksService } from './streaks/streaks.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
@@ -362,6 +367,8 @@ export class AppModule {
         BroadcastsController,
         MarketingPublicController,
         AutomationController,
+        CampaignsController,
+        TrackedLinkPublicController,
         ConsoleBusinessController,
         AvatarStudioController,
         SocialSphereController,
@@ -486,6 +493,7 @@ export class AppModule {
         AutomationBus,
         AutomationEngine,
         AutomationService,
+        CampaignsService,
         AvatarStudioService,
         SocialSphereService,
         SocialPublishingService,

@@ -92,10 +92,10 @@ describe('Business is off until SampConnect turns it on', () => {
   it('the console turns it on with modules and seats', async () => {
     const r = await api<ConsoleBusinessView>(h, 'PUT', `/v1/platform/orgs/${tenantId}/business`, {
       ...as(consoleAdmin),
-      body: { enabled: true, modules: ['crm', 'profile', 'campaigns'], maxSeats: 2 },
+      body: { enabled: true, modules: ['crm', 'profile', 'ads'], maxSeats: 2 },
     });
     expect(r.status).toBe(200);
-    // Campaigns isn't built yet: it can't be offered as working.
+    // The Advertisement Manager isn't built yet: it can't be offered as working.
     expect(r.body).toMatchObject({ enabled: true, modules: ['crm', 'profile'], maxSeats: 2 });
     expect(r.body.seatsUsed).toBe(1);
     const got = await api<ConsoleBusinessView>(

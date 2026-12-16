@@ -73,11 +73,12 @@ export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
   },
   {
     key: 'campaigns',
-    label: 'Marketing Campaigns',
+    label: 'Campaigns',
     feature: 'business.campaigns',
     group: 'growth',
-    description: 'Plan, approve, schedule and measure campaigns',
-    built: false,
+    description:
+      'Group broadcasts and workflows under one goal: calendar, results, comparison, tracked links and QR codes',
+    built: true,
     phase: 3,
   },
   {
@@ -767,6 +768,8 @@ export interface BusinessChangedEvent {
     | 'audiences'
     | 'templates'
     | 'marketing'
-    | 'workflows';
+    | 'workflows'
+    | 'campaigns'
+    | 'links';
   id?: string;
 }

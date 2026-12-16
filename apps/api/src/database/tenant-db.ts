@@ -190,6 +190,7 @@ export class TenantDb {
         this.db.collection<TenantCollections['marketing_workflows']>('marketing_workflows'),
       enrollments:
         this.db.collection<TenantCollections['marketing_enrollments']>('marketing_enrollments'),
+      links: this.db.collection<TenantCollections['marketing_links']>('marketing_links'),
     };
   }
 
@@ -408,6 +409,8 @@ export class TenantDb {
       marketing_workflows: c('marketing_workflows'),
       marketing_enrollments: c('marketing_enrollments'),
       marketing_workflow_logs: c('marketing_workflow_logs'),
+      marketing_campaigns: c('marketing_campaigns'),
+      marketing_links: c('marketing_links'),
       avatar_studios: c('avatar_studios'),
     };
   }

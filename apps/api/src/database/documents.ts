@@ -2019,6 +2019,8 @@ export interface BroadcastDoc extends TenantOwned {
   rejectedNote: string | null;
   /** Why a run could not start (a channel was disconnected...): paused until fixed. */
   problem?: string | null;
+  /** Business → Campaigns: the campaign it belongs to. */
+  campaignId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -2084,6 +2086,8 @@ export interface MarketingWorkflowDoc extends TenantOwned {
   turns?: Record<string, number>;
   /** Last pass of the hourly "goes quiet" check. */
   scannedAt?: Date | null;
+  /** Business → Campaigns: the campaign it belongs to. */
+  campaignId?: string | null;
   createdBy: string;
   activatedAt: Date | null;
   createdAt: Date;
@@ -2102,6 +2106,43 @@ export interface MarketingEnrollmentDoc extends TenantOwned {
   note: string | null;
   startedAt: Date;
   endedAt: Date | null;
+  updatedAt: Date;
+}
+
+/** Business → Campaigns (docs/campaigns.md). Broadcasts and workflows point to it by `campaignId`. */
+export interface MarketingCampaignDoc extends TenantOwned {
+  name: string;
+  kind: import('@sampledge/contracts').CampaignKind;
+  description: string;
+  startDate: string | null;
+  endDate: string | null;
+  goal: { metric: import('@sampledge/contracts').CampaignGoal; target: number };
+  utmCampaign: string;
+  budget: { amount: number; currency: string } | null;
+  color: import('@sampledge/contracts').CampaignColor;
+  ownerId: string | null;
+  isTemplate: boolean;
+  archived: boolean;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A tracked short link (`/v1/m/l/<code>`): counts visits and QR scans per day, nobody's identity. */
+export interface MarketingLinkDoc extends TenantOwned {
+  name: string;
+  url: string;
+  utm: import('@sampledge/contracts').Utm;
+  campaignId: string | null;
+  /** Unique across all workspaces (the public route finds the link by it). */
+  code: string;
+  visits: number;
+  scans: number;
+  /** Per day (YYYY-MM-DD, UTC): v = visits, s = scans. */
+  days: Record<string, { v?: number; s?: number }>;
+  lastAt: Date | null;
+  createdBy: string;
+  createdAt: Date;
   updatedAt: Date;
 }
 
@@ -2177,6 +2218,8 @@ export interface TenantCollections {
   marketing_suppressions: MarketingSuppressionDoc;
   marketing_settings: MarketingSettingsDoc;
   marketing_workflows: MarketingWorkflowDoc;
+  marketing_campaigns: MarketingCampaignDoc;
+  marketing_links: MarketingLinkDoc;
   marketing_enrollments: MarketingEnrollmentDoc;
   marketing_workflow_logs: MarketingWorkflowLogDoc;
   avatar_studios: AvatarStudioDoc;
