@@ -151,6 +151,8 @@ for (const theme of THEMES) {
         'channels',
         'files',
         'recordings',
+        'call-records',
+        'settings-recording',
         'insights',
         'analytics',
         'tasks',

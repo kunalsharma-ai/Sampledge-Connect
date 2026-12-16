@@ -155,6 +155,8 @@ import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
 import { MeetingReminderToast, NewMeetingDialog } from './meetings';
 import { CalendarScreen } from './calendar/calendar-screen';
 import { RecordingsScreen } from './recordings-screen';
+import { CallRecordsScreen } from './call-records-screen';
+import { CallRecordingSettings } from './call-recording-settings';
 import { CallsScreen } from './calls-screen';
 import { ContactsScreen } from './contacts-screen';
 import { useMissedCalls } from '@/lib/call-log';
@@ -683,6 +685,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
   );
   const clearCelebrationFocus = React.useCallback(() => setCelebrationFocus(null), []);
   const [gameRoomId, setGameRoomId] = React.useState<string | null>(null);
+  // A call recording to open in Recordings & transcripts (a note reminder, a link).
+  const [callRecordId, setCallRecordId] = React.useState<string | null>(null);
+  const openCallRecord = (id: string) => {
+    setCallRecordId(id);
+    setModule('call-records');
+  };
   const clearGameRoom = React.useCallback(() => setGameRoomId(null), []);
   const [socialPostId, setSocialPostId] = React.useState<string | null>(null);
   const clearSocialPost = React.useCallback(() => setSocialPostId(null), []);
@@ -806,6 +814,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
       else void callsApi.start(cid, media);
       return;
     }
+    const recordId = str('callRecordId');
+    if (recordId) return openCallRecord(recordId);
     const taskId = str('taskId');
     const approvalId = str('approvalId');
     if (taskId || approvalId) {
@@ -1397,6 +1407,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   onOpenNotification={(n) => {
                     if (!n.readAt)
                       void notifications.markRead({ notificationIds: [n.notificationId] });
+                    if (n.callRecordId) return openCallRecord(n.callRecordId);
                     if (!n.conversationId) return openNetworkNotification(n);
                     setModule('messages');
                     setActiveId(n.conversationId);
@@ -1453,6 +1464,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         onOpenNotification={(n) => {
                           if (!n.readAt)
                             void notifications.markRead({ notificationIds: [n.notificationId] });
+                          if (n.callRecordId) return openCallRecord(n.callRecordId);
                           if (n.conversationId) {
                             setModule('messages');
                             setActiveId(n.conversationId);
@@ -1576,6 +1588,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           onOpenNotification={(n) => {
                             if (!n.readAt)
                               void notifications.markRead({ notificationIds: [n.notificationId] });
+                            if (n.callRecordId) return openCallRecord(n.callRecordId);
                             if (!n.conversationId) return openNetworkNotification(n);
                             setModule('messages');
                             setActiveId(n.conversationId);
@@ -1633,6 +1646,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         onSeen={missedCalls.markSeen}
                         missedCount={missedCalls.count}
                       />
+                    ) : module === 'call-records' ? (
+                      <CallRecordsScreen
+                        me={me}
+                        directory={directory}
+                        online={state.connectivity === 'online'}
+                        initialRecordId={callRecordId}
+                        onOpenConversation={openConversation}
+                      />
+                    ) : module === 'settings-recording' ? (
+                      <CallRecordingSettings onOpenModule={(m) => setModule(m)} />
                     ) : module === 'recordings' ? (
                       <RecordingsScreen
                         me={me}
@@ -1790,6 +1813,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         onOpen={(n) => {
                           if (!n.readAt)
                             void notifications.markRead({ notificationIds: [n.notificationId] });
+                          if (n.callRecordId) return openCallRecord(n.callRecordId);
                           if (n.taskId || n.approvalId) {
                             setModule('tasks');
                             return openWorkItem({

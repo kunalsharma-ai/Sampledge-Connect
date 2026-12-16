@@ -1,0 +1,479 @@
+'use client';
+import { Room, RoomEvent, Track, type Participant, type RemoteTrack } from 'livekit-client';
+import { RECORD_CHUNK_EVERY_MS, type RecordingOptions } from '@sampledge/contracts';
+import type { CallRecordsApi } from './call-records';
+
+/**
+ * The recorder (docs/call-records.md → How recording works). Runs in the app of the person who
+ * pressed Record, only after everyone allowed it:
+ *
+ * - Audio: every voice in the call (my microphone, everyone I hear, shared screen sound) mixed
+ *   into one track, recorded as Opus. Also made when only a transcript was asked for (the server
+ *   deletes it after transcribing).
+ * - Video: the call drawn into one 1280×720 picture (screen share large, cameras beside it, or a
+ *   grid of cameras; name tiles for cameras that are off), with the same mixed sound.
+ * - Every 5 seconds a piece of each file is uploaded. Pieces wait in memory and are retried with
+ *   backoff until the server has them, so a dropped connection loses nothing; if this tab dies,
+ *   the server keeps everything that arrived (a "partly saved" recording).
+ * - Who is talking (the media server's active speakers) is sent as speaker turns, so the
+ *   transcript can name each speaker.
+ *
+ * Nothing heavy runs on the server: it appends pieces to a file and stores it once.
+ */
+export interface RecorderStatus {
+  startedAt: number;
+  uploadedBytes: number;
+  waitingPieces: number;
+  /** Retrying after a failed upload (network). */
+  retrying: boolean;
+  error: string | null;
+  finished: boolean;
+}
+
+function pick(types: string[]): string {
+  return (
+    types.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) ??
+    ''
+  );
+}
+
+export function appRecordingSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof MediaRecorder !== 'undefined' &&
+    typeof AudioContext !== 'undefined' &&
+    typeof HTMLCanvasElement !== 'undefined' &&
+    'captureStream' in HTMLCanvasElement.prototype
+  );
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Sends one file's pieces in order, retrying until the server has each. */
+class PieceUploader {
+  private queue: { seq: number; blob: Blob }[] = [];
+  private seq = 0;
+  private acked = 0;
+  private running = false;
+  private closed = false;
+  private idle: (() => void)[] = [];
+  bytes = 0;
+  retrying = false;
+  error: string | null = null;
+
+  constructor(
+    private readonly api: CallRecordsApi,
+    private readonly recordId: string,
+    readonly fileId: string,
+    private readonly onChange: () => void,
+  ) {}
+
+  get waiting() {
+    return this.queue.length;
+  }
+  get sent() {
+    return this.acked;
+  }
+
+  push(blob: Blob) {
+    if (!blob.size) return;
+    this.queue.push({ seq: this.seq++, blob });
+    void this.pump();
+  }
+
+  close() {
+    this.closed = true;
+  }
+
+  /** Resolves once every piece pushed so far is on the server. */
+  drained(): Promise<void> {
+    if (!this.queue.length && !this.running) return Promise.resolve();
+    return new Promise((r) => this.idle.push(r));
+  }
+
+  private async pump() {
+    if (this.running) return;
+    this.running = true;
+    let delay = 1000;
+    while (this.queue.length) {
+      const next = this.queue[0]!;
+      try {
+        const r = await this.api.putChunk(this.recordId, this.fileId, next.seq, next.blob);
+        // The server already has up to r.nextSeq (a retry of a piece that did arrive).
+        while (this.queue.length && this.queue[0]!.seq < r.nextSeq) {
+          this.bytes += this.queue[0]!.blob.size;
+          this.queue.shift();
+        }
+        this.acked = r.nextSeq;
+        if (r.gap && r.nextSeq < next.seq) {
+          this.error = 'Some of the recording could not be sent.';
+          this.queue = [];
+        }
+        this.retrying = false;
+        delay = 1000;
+      } catch (e) {
+        const status = (e as { status?: number }).status ?? 0;
+        if (status === 413 || status === 404 || status === 403) {
+          this.error =
+            status === 413
+              ? 'Storage is full: the recording stopped saving.'
+              : 'The recording ended on the server.';
+          this.queue = [];
+          break;
+        }
+        this.retrying = true;
+        this.onChange();
+        await sleep(delay);
+        delay = Math.min(delay * 2, 30_000);
+      }
+      this.onChange();
+    }
+    this.running = false;
+    for (const r of this.idle.splice(0)) r();
+  }
+}
+
+export class CallRecorder {
+  private ctx: AudioContext;
+  private mix: MediaStreamAudioDestinationNode;
+  private sources = new Map<string, MediaStreamAudioSourceNode>();
+  private recorders: { rec: MediaRecorder; up: PieceUploader; kind: 'audio' | 'video' }[] = [];
+  private canvas: HTMLCanvasElement | null = null;
+  private drawTimer: ReturnType<typeof setInterval> | null = null;
+  private videos = new Map<string, HTMLVideoElement>();
+  private turns: { identity: string; name: string; startMs: number; endMs: number }[] = [];
+  private open = new Map<string, number>();
+  private turnTimer: ReturnType<typeof setInterval> | null = null;
+  private startedAt = 0;
+  private stopping: Promise<void> | null = null;
+  status: RecorderStatus;
+
+  constructor(
+    private readonly room: Room,
+    private readonly api: CallRecordsApi,
+    private readonly recordId: string,
+    private readonly sessionId: string,
+    private readonly options: RecordingOptions,
+    private readonly nameOf: (identity: string) => string,
+    private readonly onStatus: (s: RecorderStatus) => void,
+  ) {
+    this.ctx = new AudioContext();
+    this.mix = this.ctx.createMediaStreamDestination();
+    this.status = {
+      startedAt: Date.now(),
+      uploadedBytes: 0,
+      waitingPieces: 0,
+      retrying: false,
+      error: null,
+      finished: false,
+    };
+  }
+
+  private emit() {
+    this.status = {
+      ...this.status,
+      uploadedBytes: this.recorders.reduce((n, r) => n + r.up.bytes, 0),
+      waitingPieces: this.recorders.reduce((n, r) => n + r.up.waiting, 0),
+      retrying: this.recorders.some((r) => r.up.retrying),
+      error: this.recorders.find((r) => r.up.error)?.up.error ?? this.status.error,
+    };
+    this.onStatus(this.status);
+  }
+
+  private addAudio(id: string, track: MediaStreamTrack | undefined) {
+    if (!track || this.sources.has(id) || track.kind !== 'audio') return;
+    const src = this.ctx.createMediaStreamSource(new MediaStream([track]));
+    src.connect(this.mix);
+    this.sources.set(id, src);
+  }
+
+  private addAllAudio = () => {
+    const lp = this.room.localParticipant;
+    this.addAudio('me', lp.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack);
+    this.addAudio(
+      'me:screen',
+      lp.getTrackPublication(Track.Source.ScreenShareAudio)?.track?.mediaStreamTrack,
+    );
+    for (const p of this.room.remoteParticipants.values())
+      for (const src of [Track.Source.Microphone, Track.Source.ScreenShareAudio])
+        this.addAudio(`${p.identity}:${src}`, p.getTrackPublication(src)?.track?.mediaStreamTrack);
+  };
+
+  private onTrack = (t: RemoteTrack) => {
+    if (t.kind === Track.Kind.Audio) this.addAllAudio();
+  };
+
+  private onSpeakers = (speakers: Participant[]) => {
+    const now = Date.now() - this.startedAt;
+    const ids = new Set(speakers.map((p) => p.identity));
+    for (const [id, since] of this.open)
+      if (!ids.has(id)) {
+        this.turns.push({ identity: id, name: this.nameOf(id), startMs: since, endMs: now });
+        this.open.delete(id);
+      }
+    for (const p of speakers) if (!this.open.has(p.identity)) this.open.set(p.identity, now);
+  };
+
+  private onDisconnected = () => {
+    void this.stop();
+  };
+
+  async start(): Promise<void> {
+    if (this.ctx.state === 'suspended') await this.ctx.resume().catch(() => undefined);
+    this.addAllAudio();
+    this.room.on(RoomEvent.TrackSubscribed, this.onTrack);
+    this.room.on(RoomEvent.LocalTrackPublished, this.addAllAudio);
+    this.room.on(RoomEvent.ActiveSpeakersChanged, this.onSpeakers);
+    this.room.on(RoomEvent.Disconnected, this.onDisconnected);
+    const audio = this.mix.stream.getAudioTracks()[0]!;
+    const plans: { kind: 'audio' | 'video'; stream: MediaStream; mime: string; bits: number }[] =
+      [];
+    if (this.options.audio || this.options.transcript)
+      plans.push({
+        kind: 'audio',
+        stream: new MediaStream([audio]),
+        mime: pick(['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm']),
+        bits: 64_000,
+      });
+    if (this.options.video) {
+      const v = this.startCanvas();
+      plans.push({
+        kind: 'video',
+        stream: new MediaStream([v, audio]),
+        mime: pick([
+          'video/webm;codecs=vp8,opus',
+          'video/webm;codecs=vp9,opus',
+          'video/webm',
+          'video/mp4',
+        ]),
+        bits: 1_500_000,
+      });
+    }
+    this.startedAt = Date.now();
+    this.status.startedAt = this.startedAt;
+    for (const p of plans) {
+      const mimeType = p.mime || (p.kind === 'audio' ? 'audio/webm' : 'video/webm');
+      const { fileId } = await this.api.createFile(this.recordId, {
+        sessionId: this.sessionId,
+        kind: p.kind,
+        mimeType,
+      });
+      const up = new PieceUploader(this.api, this.recordId, fileId, () => this.emit());
+      const rec = new MediaRecorder(p.stream, {
+        ...(p.mime ? { mimeType: p.mime } : {}),
+        ...(p.kind === 'audio' ? { audioBitsPerSecond: p.bits } : { videoBitsPerSecond: p.bits }),
+      });
+      rec.ondataavailable = (e) => up.push(e.data);
+      this.recorders.push({ rec, up, kind: p.kind });
+    }
+    for (const r of this.recorders) r.rec.start(RECORD_CHUNK_EVERY_MS);
+    this.turnTimer = setInterval(() => void this.flushTurns(), 15_000);
+    this.emit();
+  }
+
+  /** Draws the call into one picture: screen share large, else a grid of cameras. */
+  private startCanvas(): MediaStreamTrack {
+    const W = 1280;
+    const H = 720;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    this.canvas = canvas;
+    const g = canvas.getContext('2d')!;
+    const videoFor = (key: string, track: MediaStreamTrack | undefined) => {
+      if (!track) return null;
+      let v = this.videos.get(key);
+      if (!v || (v.srcObject as MediaStream | null)?.getVideoTracks()[0] !== track) {
+        v = document.createElement('video');
+        v.muted = true;
+        v.playsInline = true;
+        v.srcObject = new MediaStream([track]);
+        void v.play().catch(() => undefined);
+        this.videos.set(key, v);
+      }
+      return v.readyState >= 2 ? v : null;
+    };
+    const tile = (
+      p: Participant,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      speaking: boolean,
+    ) => {
+      g.fillStyle = '#111827';
+      g.fillRect(x, y, w, h);
+      const cam = p.getTrackPublication(Track.Source.Camera);
+      const v = cam?.isMuted ? null : videoFor(`${p.identity}:cam`, cam?.track?.mediaStreamTrack);
+      if (v) {
+        const r = Math.max(w / v.videoWidth, h / v.videoHeight);
+        const dw = v.videoWidth * r;
+        const dh = v.videoHeight * r;
+        g.save();
+        g.beginPath();
+        g.rect(x, y, w, h);
+        g.clip();
+        g.drawImage(v, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+        g.restore();
+      } else {
+        const name = this.nameOf(p.identity);
+        const initials = name
+          .split(/\s+/)
+          .map((s) => s[0])
+          .join('')
+          .slice(0, 2)
+          .toUpperCase();
+        const r = Math.min(w, h) * 0.18;
+        g.fillStyle = '#1f6f5c';
+        g.beginPath();
+        g.arc(x + w / 2, y + h / 2 - 8, r, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#fff';
+        g.font = `600 ${Math.round(r * 0.8)}px system-ui, sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(initials, x + w / 2, y + h / 2 - 8);
+      }
+      if (speaking) {
+        g.strokeStyle = '#34d399';
+        g.lineWidth = 4;
+        g.strokeRect(x + 2, y + 2, w - 4, h - 4);
+      }
+      const label = this.nameOf(p.identity);
+      g.font = '500 16px system-ui, sans-serif';
+      g.textAlign = 'left';
+      g.textBaseline = 'alphabetic';
+      const tw = g.measureText(label).width + 16;
+      g.fillStyle = 'rgba(0,0,0,0.55)';
+      g.fillRect(x + 8, y + h - 34, tw, 26);
+      g.fillStyle = '#fff';
+      g.fillText(label, x + 16, y + h - 15);
+    };
+    const draw = () => {
+      const lp = this.room.localParticipant;
+      const everyone: Participant[] = [lp, ...this.room.remoteParticipants.values()];
+      const speaking = new Set(this.room.activeSpeakers.map((s) => s.identity));
+      g.fillStyle = '#070b14';
+      g.fillRect(0, 0, W, H);
+      const sharer = everyone.find((p) => p.getTrackPublication(Track.Source.ScreenShare)?.track);
+      const gap = 8;
+      if (sharer) {
+        const sv = videoFor(
+          `${sharer.identity}:screen`,
+          sharer.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack,
+        );
+        const mainW = W - 260;
+        if (sv) {
+          const r = Math.min(mainW / sv.videoWidth, H / sv.videoHeight);
+          const dw = sv.videoWidth * r;
+          const dh = sv.videoHeight * r;
+          g.drawImage(sv, (mainW - dw) / 2, (H - dh) / 2, dw, dh);
+        }
+        const side = everyone.slice(0, 5);
+        const th = Math.min(140, (H - gap * (side.length + 1)) / side.length);
+        side.forEach((p, i) =>
+          tile(p, mainW + gap, gap + i * (th + gap), 260 - gap * 2, th, speaking.has(p.identity)),
+        );
+      } else {
+        const n = Math.min(everyone.length, 16);
+        const cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+        const rows = Math.ceil(n / cols);
+        const w = (W - gap * (cols + 1)) / cols;
+        const h = (H - gap * (rows + 1)) / rows;
+        everyone.slice(0, 16).forEach((p, i) => {
+          tile(
+            p,
+            gap + (i % cols) * (w + gap),
+            gap + Math.floor(i / cols) * (h + gap),
+            w,
+            h,
+            speaking.has(p.identity),
+          );
+        });
+      }
+      // Recording mark and time, like a camera.
+      const s = Math.floor((Date.now() - this.startedAt) / 1000);
+      g.fillStyle = 'rgba(0,0,0,0.5)';
+      g.fillRect(W - 128, 12, 116, 30);
+      g.fillStyle = '#ff6b6b';
+      g.beginPath();
+      g.arc(W - 112, 27, 6, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#fff';
+      g.font = '600 15px system-ui, sans-serif';
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillText(
+        `REC ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`,
+        W - 100,
+        27,
+      );
+    };
+    draw();
+    // A call tab plays sound, so browsers don't throttle this timer.
+    this.drawTimer = setInterval(draw, 1000 / 15);
+    return canvas.captureStream(15).getVideoTracks()[0]!;
+  }
+
+  private async flushTurns(final = false) {
+    if (final) {
+      const now = Date.now() - this.startedAt;
+      for (const [id, since] of this.open)
+        this.turns.push({ identity: id, name: this.nameOf(id), startMs: since, endMs: now });
+      this.open.clear();
+    }
+    const fileId = (this.recorders.find((r) => r.kind === 'audio') ?? this.recorders[0])?.up.fileId;
+    if (!fileId || !this.turns.length) return;
+    const batch = this.turns.splice(0, 2000);
+    try {
+      await this.api.speakers(this.recordId, { fileId, turns: batch });
+    } catch {
+      this.turns.unshift(...batch); // next time
+    }
+  }
+
+  /** Stops recording, sends what is left and tells the server each file is complete. */
+  stop(): Promise<void> {
+    if (this.stopping) return this.stopping;
+    this.stopping = (async () => {
+      this.room.off(RoomEvent.TrackSubscribed, this.onTrack);
+      this.room.off(RoomEvent.LocalTrackPublished, this.addAllAudio);
+      this.room.off(RoomEvent.ActiveSpeakersChanged, this.onSpeakers);
+      this.room.off(RoomEvent.Disconnected, this.onDisconnected);
+      const durationMs = Date.now() - this.startedAt;
+      await Promise.all(
+        this.recorders.map(
+          (r) =>
+            new Promise<void>((res) => {
+              if (r.rec.state === 'inactive') return res();
+              r.rec.addEventListener('stop', () => res(), { once: true });
+              r.rec.stop();
+            }),
+        ),
+      );
+      if (this.drawTimer) clearInterval(this.drawTimer);
+      if (this.turnTimer) clearInterval(this.turnTimer);
+      for (const v of this.videos.values()) v.srcObject = null;
+      void this.ctx.close().catch(() => undefined);
+      await this.flushTurns(true);
+      for (const r of this.recorders) {
+        r.up.close();
+        await r.up.drained();
+        let tries = 0;
+        while (tries < 8) {
+          try {
+            await this.api.complete(this.recordId, r.up.fileId, { durationMs, chunks: r.up.sent });
+            break;
+          } catch (e) {
+            const status = (e as { status?: number }).status ?? 0;
+            if (status && status < 500 && status !== 429) break;
+            await sleep(Math.min(30_000, 1000 * 2 ** tries++));
+          }
+        }
+      }
+      this.status = { ...this.status, finished: true };
+      this.emit();
+    })();
+    return this.stopping;
+  }
+}
