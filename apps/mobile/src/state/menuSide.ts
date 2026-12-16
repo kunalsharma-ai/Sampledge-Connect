@@ -86,10 +86,7 @@ const WORK_PATHS = [
   '/board',
   '/conversation',
   '/new-conversation',
-  '/admin',
   '/assistant',
-  '/compliance',
-  '/my-integrations',
 ];
 const SOCIAL_PATHS = [
   '/posts',

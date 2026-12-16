@@ -124,6 +124,7 @@ function RootStack() {
               <Stack.Screen name="conversation/[id]" options={{ title: '' }} />
               <Stack.Screen name="search" options={{ title: 'Search', presentation: 'modal' }} />
               <Stack.Screen name="your-day" options={{ title: 'Your day' }} />
+              <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
               <Stack.Screen name="settings/security" options={{ title: 'Privacy and security' }} />
               <Stack.Screen
                 name="settings/sign-in-methods"

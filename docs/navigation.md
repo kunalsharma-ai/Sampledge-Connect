@@ -44,8 +44,9 @@ on the phone.
 | Approvals                               | People                           |
 |                                         | Files                            |
 
-- The owner and delegated admins also see AI Assistant, Workspace admin and Security &
-  Compliance at the end of Work.
+- The owner and people given AI powers also see AI Assistant at the end of Work. Workspace
+  admin, Integrations, Billing, Branding and Security & Compliance are not menu entries: they
+  are tabs of the one **Settings** area ([settings.md](settings.md)).
 - **Files** is its own entry in Social and a tab of Teams & Channels in Work, so company and
   project documents are one tap away without a second Work menu item. It is the same screen.
 - **Team status** is in Social; availability dots stay on every avatar in Work (Messages,
@@ -72,26 +73,25 @@ Code: `WORK_ENTRIES`, `SOCIAL_ENTRIES`, `menuForSide()`, `sideOf()` in
 
 Listed in the order of each side above. Every entry:
 
-| Entry               | Tabs inside it                                                    |
-| ------------------- | ----------------------------------------------------------------- |
-| Home                |                                                                   |
-| Messages            | Chats, filters, archived chats, personal space                    |
-| Calls               |                                                                   |
-| Contacts            | Both accounts, colleagues once                                    |
-| People              | Find and connect with people outside your company (Network)       |
-| Communities         | Network                                                           |
-| Feed                | Feed · My content                                                 |
-| Teams & Channels    |                                                                   |
-| Calendar & Meetings |                                                                   |
-| Projects            |                                                                   |
-| Tasks               | Overview, My tasks, Assigned by me, Watching, Boards, Reports     |
-| Approvals           | Waiting on me, My requests, Watching, Decided                     |
-| Files               | Files · Recordings                                                |
-| Celebrations        |                                                                   |
-| Insights            | Insights · Work analytics                                         |
-| AI Assistant        | Owner, or a super admin with AI powers                            |
-| Workspace admin     | Owner and super admins, per delegated power (workspace-admins.md) |
-| Super admin         | SampConnect console admins only                                   |
+| Entry               | Tabs inside it                                                |
+| ------------------- | ------------------------------------------------------------- |
+| Home                |                                                               |
+| Messages            | Chats, filters, archived chats, personal space                |
+| Calls               |                                                               |
+| Contacts            | Both accounts, colleagues once                                |
+| People              | Find and connect with people outside your company (Network)   |
+| Communities         | Network                                                       |
+| Feed                | Feed · My content                                             |
+| Teams & Channels    |                                                               |
+| Calendar & Meetings |                                                               |
+| Projects            |                                                               |
+| Tasks               | Overview, My tasks, Assigned by me, Watching, Boards, Reports |
+| Approvals           | Waiting on me, My requests, Watching, Decided                 |
+| Files               | Files · Recordings                                            |
+| Celebrations        |                                                               |
+| Insights            | Insights · Work analytics                                     |
+| AI Assistant        | Owner, or a super admin with AI powers                        |
+| Super admin         | SampConnect console admins only                               |
 
 Messages, Calls, Contacts and Notifications merge both accounts, with Internal and External
 labels. A personal account (no organization) sees the Network entries only.
@@ -102,6 +102,9 @@ View profile · Scan Profile · status message · Availability (with "keep it fo
 hours) · Clear status · Saved · Settings · Help & feedback · Sign out.
 
 On a narrow browser window the same items sit at the top of the **More** sheet.
+
+**Settings** opens the one Settings area with every setting in groups (Your account, App and
+communication, Workspace, Help). See [settings.md](settings.md).
 
 ## Phone
 
