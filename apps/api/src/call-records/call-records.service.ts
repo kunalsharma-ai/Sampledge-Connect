@@ -1,0 +1,1682 @@
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationShutdown,
+  type OnModuleInit,
+} from '@nestjs/common';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, open, rm, truncate } from 'node:fs/promises';
+import { join } from 'node:path';
+import { PassThrough, Transform, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { Request } from 'express';
+import type { Redis } from 'ioredis';
+import {
+  CONSENT_WAIT_MS,
+  CallRecordExportRequestSchema,
+  CallRecordingRulesSchema,
+  CompleteRecordFileSchema,
+  ConsentAnswerSchema,
+  CreateRecordFileSchema,
+  DEFAULT_CALL_RECORDING_RULES,
+  ListCallRecordsQuerySchema,
+  RECORDER_SILENT_MS,
+  RECORD_CHUNK_MAX_BYTES,
+  SpeakerTurnsSchema,
+  StartCallRecordingSchema,
+  CALL_NOTE_KIND_LABEL,
+  formatTimestamp,
+  tenantCan,
+  transcriptAs,
+  type CallRecord,
+  type CallRecordExport,
+  type CallRecordExportLink,
+  type CallRecordList,
+  type CallRecordState,
+  type CallRecordStatus,
+  type CallRecordingRules,
+  type CallRecordingRulesView,
+  type CallTranscriptSegment,
+} from '@sampledge/contracts';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { AppError, forbidden, notFound, parse } from '../common/errors.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import type {
+  AttachmentDoc,
+  CallDoc,
+  CallNoteDoc,
+  CallRecordDoc,
+  CallRecordFileDoc,
+  CallRecordSessionDoc,
+  CallTranscriptDoc,
+} from '../database/documents.js';
+import { TenantDb, newId } from '../database/tenant-db.js';
+import { filesDir } from '../attachments/disk-storage.js';
+import { AttachmentsService } from '../attachments/attachments.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { CallsService } from '../calls/calls.service.js';
+import { LegalHoldsService } from '../compliance/holds.service.js';
+import { RecordingsService } from '../recordings/recordings.service.js';
+import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { REDIS } from '../redis/redis.module.js';
+import { StorageQuotaService } from '../storage/storage-quota.service.js';
+import { TranscriptsService } from '../ai/transcripts.service.js';
+import { ZipWriter, safeName } from '../recordings/zip.js';
+
+const SWEEP_EVERY_MS = 20_000;
+const EXPORT_TTL_S = 10 * 60;
+const FILE_URL_TTL_S = 6 * 3600;
+const MODERATOR_ROLES = new Set(['owner', 'moderator']);
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Call Recordings & Transcripts (docs/call-records.md): one record per call with its audio and
+ * video files, a speaker-labelled transcript and notes. This service owns records, recording
+ * sessions (consent, start, stop), the recorder's resumable uploads, access, downloads and the
+ * sweeper that saves recordings whose recorder vanished. Transcription runs in
+ * CallTranscriptsService; notes in CallNotesService.
+ */
+@Injectable()
+export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
+  private readonly log = new Logger('CallRecords');
+  private timer: NodeJS.Timeout | null = null;
+  private offCall: (() => void) | null = null;
+  /** Set by CallTranscriptsService: a stored file may be transcribed now. */
+  onFileStored:
+    ((tenantId: string, record: CallRecordDoc, file: CallRecordFileDoc) => Promise<void>) | null =
+    null;
+
+  constructor(
+    private readonly db: TenantDb,
+    private readonly attachments: AttachmentsService,
+    private readonly audit: AuditService,
+    private readonly calls: CallsService,
+    private readonly recordings: RecordingsService,
+    private readonly holds: LegalHoldsService,
+    private readonly realtime: RealtimePublisher,
+    private readonly quota: StorageQuotaService,
+    private readonly transcripts: TranscriptsService,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    @Inject(REDIS) private readonly redis: Redis,
+  ) {}
+
+  onModuleInit() {
+    this.recordings.recordHandler = {
+      claim: (call) => this.claimServerRecording(call),
+      done: (call, a, ms) => this.serverRecordingDone(call, a, ms),
+    };
+    this.offCall = this.realtime.onCallChange((tenantId, call) => {
+      void this.callChanged(tenantId, call.callId).catch((e) =>
+        this.log.warn(`call change for ${call.callId}: ${String(e)}`),
+      );
+    });
+    if (this.cfg.NODE_ENV === 'test') return; // tests call sweep() directly
+    const run = async () => {
+      const ok = await this.redis.set('lock:call-records:sweep', '1', 'PX', SWEEP_EVERY_MS, 'NX');
+      if (ok === 'OK') await this.sweep();
+    };
+    this.timer = setInterval(() => void run().catch(() => undefined), SWEEP_EVERY_MS);
+    this.timer.unref();
+  }
+  onApplicationShutdown() {
+    if (this.timer) clearInterval(this.timer);
+    this.offCall?.();
+  }
+
+  // ---------- rules ----------
+
+  async rules(tenantId: string): Promise<CallRecordingRules> {
+    const s = await this.db
+      .for(tenantId)
+      .tenant_settings.findOne({}, { projection: { callRecordingRules: 1 } });
+    return { ...DEFAULT_CALL_RECORDING_RULES, ...(s?.callRecordingRules ?? {}) };
+  }
+
+  private canManage(ctx: TenantContext) {
+    return tenantCan(ctx, 'tenant.manage') || tenantCan(ctx, 'recordings.manage');
+  }
+
+  async rulesView(ctx: TenantContext): Promise<CallRecordingRulesView> {
+    if (!this.canManage(ctx)) throw forbidden();
+    const [rules, files] = await Promise.all([
+      this.rules(ctx.tenantId),
+      this.recordings.settings(ctx.tenantId),
+    ]);
+    return {
+      rules,
+      fileRetentionDays: files.retentionDays,
+      transcriptionConfigured: !!(await this.transcripts.settings(ctx.tenantId)),
+      serverRecorder: await this.calls.serverRecorderReady(ctx.tenantId),
+    };
+  }
+
+  async setRules(ctx: TenantContext, body: unknown): Promise<CallRecordingRulesView> {
+    if (!this.canManage(ctx)) throw forbidden();
+    const input = (body ?? {}) as { rules?: unknown; fileRetentionDays?: unknown };
+    const rules = parse(CallRecordingRulesSchema, input.rules ?? body);
+    const t = this.db.for(ctx.tenantId);
+    await t.tenant_settings.updateOne(
+      {},
+      { $set: { callRecordingRules: rules, updatedAt: new Date(), updatedBy: ctx.userId } },
+      { upsert: true },
+    );
+    if (input.fileRetentionDays !== undefined) {
+      const cur = await this.recordings.settings(ctx.tenantId);
+      await this.recordings.setSettings(ctx, {
+        ...cur,
+        retentionDays:
+          input.fileRetentionDays === null ? null : Number(input.fileRetentionDays) || null,
+      });
+    }
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'call_records.rules.update',
+      metadata: { ...rules },
+    });
+    this.realtime.toTenant(ctx.tenantId, 'tenant:updated', { area: 'recordings' });
+    return this.rulesView(ctx);
+  }
+
+  // ---------- access ----------
+
+  private async loadCall(tenantId: string, callId: string): Promise<CallDoc> {
+    const call = await this.db.for(tenantId).calls.findOne({ _id: callId });
+    if (!call) throw notFound('Call');
+    return call;
+  }
+
+  /** In the call (invited or joined), or a member of its conversation. */
+  private async callAccess(ctx: TenantContext, call: CallDoc): Promise<void> {
+    if (call.participants.some((p) => p.userId === ctx.userId)) return;
+    const m = await this.db
+      .for(ctx.tenantId)
+      .conversation_members.findOne({ conversationId: call.conversationId, userId: ctx.userId });
+    if (!m) throw notFound('Call');
+  }
+
+  private async memberRole(tenantId: string, conversationId: string, userId: string) {
+    const m = await this.db
+      .for(tenantId)
+      .conversation_members.findOne({ conversationId, userId }, { projection: { role: 1 } });
+    return (m?.role as string | undefined) ?? null;
+  }
+
+  /** May open the record: someone who was in the call, the recorder, a manager, or (when the
+   * workspace allows it) anyone in the conversation. */
+  private async canView(ctx: TenantContext, r: CallRecordDoc, rules?: CallRecordingRules) {
+    if (r.viewerIds.includes(ctx.userId)) return true;
+    if (this.canManage(ctx)) return true;
+    const rr = rules ?? (await this.rules(ctx.tenantId));
+    if (rr.visibility === 'conversation')
+      return !!(await this.memberRole(ctx.tenantId, r.conversationId, ctx.userId));
+    return false;
+  }
+
+  async loadRecord(ctx: TenantContext, recordId: string): Promise<CallRecordDoc> {
+    const r = await this.db.for(ctx.tenantId).call_records.findOne({ _id: recordId });
+    if (!r || r.deletedAt || !(await this.canView(ctx, r))) throw notFound('Recording');
+    return r;
+  }
+
+  private async canDelete(ctx: TenantContext, r: CallRecordDoc) {
+    if (r.recordedBy === ctx.userId || this.canManage(ctx)) return true;
+    const role = await this.memberRole(ctx.tenantId, r.conversationId, ctx.userId);
+    return !!role && MODERATOR_ROLES.has(role);
+  }
+
+  /** People in the call (participants, recorder) may correct the transcript; managers too. */
+  canEditTranscript(ctx: TenantContext, r: CallRecordDoc) {
+    return r.viewerIds.includes(ctx.userId) || this.canManage(ctx);
+  }
+
+  // ---------- records ----------
+
+  /** The record of a call, created the first time someone records or writes a note. */
+  async ensureRecord(tenantId: string, call: CallDoc): Promise<CallRecordDoc> {
+    const t = this.db.for(tenantId);
+    const existing = await t.call_records.findOne({ callId: call._id });
+    if (existing) return existing;
+    const conv = await t.conversations.findOne(
+      { _id: call.conversationId },
+      { projection: { name: 1 } },
+    );
+    const now = new Date();
+    const participants = await this.participantsOf(tenantId, call);
+    try {
+      return await t.call_records.insertOne({
+        callId: call._id,
+        conversationId: call.conversationId,
+        title: conv?.name ?? '',
+        media: call.media,
+        engine: call.engine ?? 'livekit',
+        callStartedAt: call.startedAt,
+        callEndedAt: call.endedAt,
+        participants,
+        viewerIds: [
+          ...new Set([
+            call.startedBy,
+            ...call.participants
+              .filter((p) => p.joinedAt || p.state === 'joined')
+              .map((p) => p.userId),
+          ]),
+        ],
+        session: null,
+        files: [],
+        speakerTurns: [],
+        wantsTranscript: false,
+        recordedBy: null,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      });
+    } catch (e) {
+      const again = await t.call_records.findOne({ callId: call._id });
+      if (again) return again;
+      throw e;
+    }
+  }
+
+  private async participantsOf(tenantId: string, call: CallDoc) {
+    const joined = call.participants.filter((p) => p.joinedAt || p.state === 'joined');
+    const users = joined.length
+      ? await this.db
+          .for(tenantId)
+          .users.find(
+            { _id: { $in: joined.map((p) => p.userId) } },
+            { projection: { displayName: 1 } },
+          )
+          .toArray()
+      : [];
+    const name = new Map(users.map((u) => [u._id, u.displayName]));
+    return [
+      ...joined.map((p) => ({ userId: p.userId, name: name.get(p.userId) ?? 'Someone' })),
+      ...(call.guests ?? [])
+        .filter((g) => g.joinedAt)
+        .map((g) => ({ userId: null, guestId: g.guestId, name: `${g.name} (guest)` })),
+    ];
+  }
+
+  /** Keeps participants, viewers and the call's end time up to date, and handles a recorder
+   * who left or a call that ended while recording. */
+  async callChanged(tenantId: string, callId: string): Promise<void> {
+    const t = this.db.for(tenantId);
+    const r = await t.call_records.findOne({ callId }, { projection: { _id: 1 } });
+    if (!r) return;
+    const call = await t.calls.findOne({ _id: callId });
+    if (!call) return;
+    const participants = await this.participantsOf(tenantId, call);
+    const joinedIds = participants.map((p) => p.userId).filter((x): x is string => !!x);
+    const rec = await t.call_records.findOneAndUpdate(
+      { _id: r._id },
+      {
+        $set: { participants, callEndedAt: call.endedAt, updatedAt: new Date() },
+        $addToSet: { viewerIds: { $each: joinedIds } },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!rec?.session) return;
+    const s = rec.session;
+    // Someone joined while recording: they get the banner (staying in is consent).
+    const known = new Set(s.consent.map((c) => c.userId ?? `guest:${c.guestId}`));
+    const newcomers = participants.filter((p) => {
+      const key = p.userId ?? `guest:${(p as { guestId?: string }).guestId}`;
+      const live = p.userId
+        ? call.participants.find((x) => x.userId === p.userId)?.state === 'joined'
+        : true;
+      return live && !known.has(key) && p.userId !== s.startedBy;
+    });
+    if (newcomers.length) {
+      await t.call_records.updateOne({ _id: rec._id, 'session.sessionId': s.sessionId }, {
+        $push: {
+          'session.consent': {
+            $each: newcomers.map((p) => ({
+              userId: p.userId,
+              guestId: (p as { guestId?: string | null }).guestId ?? null,
+              name: p.name,
+              state:
+                s.state === 'consent' && p.userId ? ('pending' as const) : ('notified' as const),
+              at: null,
+            })),
+          },
+        },
+      } as never);
+    }
+    const recorderGone =
+      s.source === 'app' &&
+      s.recorderId &&
+      call.participants.find((p) => p.userId === s.recorderId)?.state !== 'joined';
+    if (call.status === 'ended' || recorderGone) {
+      if (s.state === 'consent') await this.endSession(tenantId, rec, 'cancelled');
+      else if (s.state === 'live') await this.requestStop(tenantId, rec);
+    }
+    this.changed(tenantId, (await t.call_records.findOne({ _id: rec._id })) ?? rec);
+  }
+
+  private changed(tenantId: string, r: CallRecordDoc, extra: { noteId?: string } = {}) {
+    this.realtime.toUsers(tenantId, r.viewerIds, 'callrecord:changed', {
+      recordId: r._id,
+      callId: r.callId,
+      ...extra,
+    });
+  }
+
+  /** Tell everyone who can see the record (notes use it too). */
+  notifyChanged(tenantId: string, r: CallRecordDoc, extra: { noteId?: string } = {}) {
+    this.changed(tenantId, r, extra);
+  }
+
+  // ---------- recording sessions ----------
+
+  /** What this person may do in the call right now, and the recording in progress. */
+  async state(ctx: TenantContext, callId: string): Promise<CallRecordState> {
+    const call = await this.loadCall(ctx.tenantId, callId);
+    await this.callAccess(ctx, call);
+    const rules = await this.rules(ctx.tenantId);
+    const record = await this.db.for(ctx.tenantId).call_records.findOne({ callId });
+    const why = await this.whyNot(ctx, call, rules);
+    return {
+      record: record ? await this.view(ctx, record, rules) : null,
+      canRecord: !why,
+      reason: why,
+      consentMode: rules.consent,
+      transcriptionConfigured: !!(await this.transcripts.settings(ctx.tenantId)),
+      serverRecorder: await this.calls.serverRecorderReady(ctx.tenantId),
+    };
+  }
+
+  private async whyNot(
+    ctx: TenantContext,
+    call: CallDoc,
+    rules: CallRecordingRules,
+  ): Promise<string | null> {
+    if (!rules.enabled) return 'Recording is turned off for your workspace.';
+    if ((call.engine ?? 'livekit') === 'jitsi')
+      return 'Recording and transcripts work in SampConnect calls. This call runs in Jitsi Meet; notes still work.';
+    if (call.status !== 'live') return 'This call has ended.';
+    if (call.participants.find((p) => p.userId === ctx.userId)?.state !== 'joined')
+      return 'Join the call to record it.';
+    if (rules.whoCanRecord === 'admins' && !this.canManage(ctx))
+      return 'Only workspace admins can record calls.';
+    if (rules.whoCanRecord === 'hosts' && call.startedBy !== ctx.userId && !this.canManage(ctx)) {
+      const role = await this.memberRole(ctx.tenantId, call.conversationId, ctx.userId);
+      if (!role || !MODERATOR_ROLES.has(role))
+        return 'Only the person who started the call or the chat’s owners can record.';
+    }
+    return null;
+  }
+
+  async start(ctx: TenantContext, callId: string, body: unknown): Promise<CallRecord> {
+    const input = parse(StartCallRecordingSchema, body ?? {});
+    const call = await this.loadCall(ctx.tenantId, callId);
+    await this.callAccess(ctx, call);
+    const rules = await this.rules(ctx.tenantId);
+    const why = await this.whyNot(ctx, call, rules);
+    if (why) throw new AppError('FORBIDDEN', why);
+    const options = {
+      audio: input.audio,
+      video: input.video && call.media === 'video',
+      transcript: input.transcript && rules.transcription,
+    };
+    if (!options.audio && !options.video && !options.transcript)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        input.transcript && !rules.transcription
+          ? 'Transcripts are turned off for your workspace. Choose audio or video.'
+          : 'Choose audio, video or a transcript.',
+      );
+    if (input.source === 'server' && !(await this.calls.serverRecorderReady(ctx.tenantId)))
+      throw new AppError(
+        'FORBIDDEN',
+        'This device can’t record calls by itself and your workspace has no server recorder. Start the recording from a computer, or ask your admin to set up the call recorder (docs/calls.md).',
+      );
+    const t = this.db.for(ctx.tenantId);
+    let r = await this.ensureRecord(ctx.tenantId, call);
+    if (r.session) return this.view(ctx, r, rules);
+    const now = new Date();
+    const users = await t.users
+      .find(
+        { _id: { $in: call.participants.map((p) => p.userId) } },
+        { projection: { displayName: 1 } },
+      )
+      .toArray();
+    const name = new Map(users.map((u) => [u._id, u.displayName]));
+    const notify = rules.consent === 'notify';
+    const others = call.participants.filter((p) => p.state === 'joined' && p.userId !== ctx.userId);
+    const consent: CallRecordSessionDoc['consent'] = [
+      ...others.map((p) => ({
+        userId: p.userId,
+        guestId: null,
+        name: name.get(p.userId) ?? 'Someone',
+        state: notify ? ('notified' as const) : ('pending' as const),
+        at: null,
+      })),
+      // Guests can't answer from the guest page; they see the recording notice.
+      ...(call.guests ?? [])
+        .filter((g) => g.state === 'joined')
+        .map((g) => ({
+          userId: null,
+          guestId: g.guestId,
+          name: `${g.name} (guest)`,
+          state: 'notified' as const,
+          at: null,
+        })),
+    ];
+    const part = Math.max(0, ...r.files.map((f) => f.part)) + 1;
+    const session: CallRecordSessionDoc = {
+      sessionId: newId(),
+      state: 'consent',
+      source: input.source,
+      startedBy: ctx.userId,
+      recorderId: input.source === 'app' ? ctx.userId : null,
+      options,
+      requestedAt: now,
+      liveAt: null,
+      consentUntil: new Date(now.getTime() + CONSENT_WAIT_MS),
+      consent,
+      part,
+      lastSeenAt: now,
+    };
+    const claimed = await t.call_records.findOneAndUpdate(
+      { _id: r._id, session: null },
+      {
+        $set: {
+          session,
+          declined: false,
+          wantsTranscript: r.wantsTranscript || options.transcript,
+          updatedAt: now,
+        },
+        $addToSet: { viewerIds: ctx.userId },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!claimed) return this.view(ctx, (await t.call_records.findOne({ _id: r._id }))!, rules);
+    r = claimed;
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'call_record.request',
+      target: { type: 'call_record', id: r._id },
+      metadata: { callId, ...options, source: input.source, consent: rules.consent },
+    });
+    if (!consent.some((c) => c.state === 'pending')) r = await this.goLive(ctx.tenantId, r);
+    this.changed(ctx.tenantId, r);
+    return this.view(ctx, r, rules);
+  }
+
+  async answerConsent(ctx: TenantContext, recordId: string, body: unknown): Promise<CallRecord> {
+    const { accept } = parse(ConsentAnswerSchema, body ?? {});
+    const t = this.db.for(ctx.tenantId);
+    const r = await t.call_records.findOne({ _id: recordId });
+    if (!r?.session) throw new AppError('CONFLICT', 'Nobody is asking to record right now');
+    const s = r.session;
+    const mine = s.consent.find((c) => c.userId === ctx.userId);
+    if (!mine) throw forbidden('You are not in this call');
+    const now = new Date();
+    const updated = await t.call_records.findOneAndUpdate(
+      { _id: r._id, 'session.sessionId': s.sessionId, 'session.consent.userId': ctx.userId },
+      {
+        $set: {
+          'session.consent.$.state':
+            mine.state === 'notified' ? 'notified' : accept ? 'accepted' : 'declined',
+          'session.consent.$.at': now,
+          updatedAt: now,
+        },
+      } as never,
+      { returnDocument: 'after' },
+    );
+    if (!updated?.session) throw new AppError('CONFLICT', 'The request ended');
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: accept ? 'call_record.consent.accept' : 'call_record.consent.decline',
+      target: { type: 'call_record', id: r._id },
+      metadata: { sessionId: s.sessionId, during: s.state },
+    });
+    let out = updated;
+    if (updated.session.state === 'consent') {
+      if (!accept) out = await this.endSession(ctx.tenantId, updated, 'declined');
+      else if (!updated.session.consent.some((c) => c.state === 'pending'))
+        out = await this.goLive(ctx.tenantId, updated);
+    }
+    this.changed(ctx.tenantId, out);
+    return this.view(ctx, out);
+  }
+
+  private async goLive(tenantId: string, r: CallRecordDoc): Promise<CallRecordDoc> {
+    const t = this.db.for(tenantId);
+    const s = r.session!;
+    const now = new Date();
+    let live = await t.call_records.findOneAndUpdate(
+      { _id: r._id, 'session.sessionId': s.sessionId, 'session.state': 'consent' },
+      {
+        $set: {
+          'session.state': 'live',
+          'session.liveAt': now,
+          'session.lastSeenAt': now,
+          'session.consentUntil': null,
+          recordedBy: s.startedBy,
+          updatedAt: now,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!live) return (await t.call_records.findOne({ _id: r._id })) ?? r;
+    await this.audit.record({
+      tenantId,
+      actorId: s.startedBy,
+      action: 'call_record.start',
+      target: { type: 'call_record', id: r._id },
+      metadata: { callId: r.callId, ...s.options, source: s.source, part: s.part },
+    });
+    if (s.source === 'server') {
+      const call = await t.calls.findOne({ _id: r.callId });
+      const kind = r.media === 'video' && s.options.video ? 'video' : 'audio';
+      const file: CallRecordFileDoc = {
+        fileId: newId(),
+        sessionId: s.sessionId,
+        kind,
+        part: s.part,
+        source: 'server',
+        status: 'recording',
+        mimeType: kind === 'video' ? 'video/mp4' : 'audio/mp4',
+        sizeBytes: 0,
+        durationMs: null,
+        offsetMs: this.offsetFor(live, now),
+        startedAt: now,
+        attachmentId: null,
+        error: null,
+        hidden: kind === 'audio' && !s.options.audio,
+        recordedBy: s.startedBy,
+      };
+      live =
+        (await t.call_records.findOneAndUpdate(
+          { _id: r._id },
+          { $push: { files: file } },
+          { returnDocument: 'after' },
+        )) ?? live;
+      try {
+        if (!call || call.status !== 'live') throw new Error('call ended');
+        await this.calls.beginEgress(tenantId, call, s.startedBy);
+      } catch (e) {
+        this.log.warn(`server recording for ${r.callId} did not start: ${String(e)}`);
+        await this.setFile(tenantId, r._id, file.fileId, {
+          status: 'failed',
+          error: 'The server recorder could not start. Try again, or record from a computer.',
+        });
+        return this.endSession(tenantId, live, 'failed');
+      }
+    }
+    return live;
+  }
+
+  /** Where a new part starts on the record's timeline: after the parts before it. */
+  private offsetFor(r: CallRecordDoc, at: Date): number {
+    const kept = r.files.filter((f) => f.status !== 'failed');
+    const first = [...kept].sort((a, b) => a.offsetMs - b.offsetMs)[0];
+    if (!first) return 0;
+    const wall = first.offsetMs + (at.getTime() - first.startedAt.getTime());
+    const after = Math.max(...kept.map((f) => f.offsetMs + (f.durationMs ?? 0)));
+    return Math.max(0, wall, after);
+  }
+
+  async stop(ctx: TenantContext, recordId: string): Promise<CallRecord> {
+    const t = this.db.for(ctx.tenantId);
+    const r = await t.call_records.findOne({ _id: recordId });
+    if (!r) throw notFound('Recording');
+    if (!r.session) return this.view(ctx, r);
+    const call = await this.loadCall(ctx.tenantId, r.callId);
+    const inCall = call.participants.find((p) => p.userId === ctx.userId)?.state === 'joined';
+    if (!inCall && r.session.startedBy !== ctx.userId && !this.canManage(ctx))
+      throw forbidden('Join the call to stop the recording');
+    let out: CallRecordDoc;
+    if (r.session.state === 'consent') out = await this.endSession(ctx.tenantId, r, 'cancelled');
+    else out = await this.requestStop(ctx.tenantId, r);
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'call_record.stop',
+      target: { type: 'call_record', id: r._id },
+    });
+    this.changed(ctx.tenantId, out);
+    return this.view(ctx, out);
+  }
+
+  private async requestStop(tenantId: string, r: CallRecordDoc): Promise<CallRecordDoc> {
+    const t = this.db.for(tenantId);
+    const s = r.session!;
+    const now = new Date();
+    const stopping =
+      (await t.call_records.findOneAndUpdate(
+        { _id: r._id, 'session.sessionId': s.sessionId, 'session.state': 'live' },
+        { $set: { 'session.state': 'stopping', 'session.lastSeenAt': now, updatedAt: now } },
+        { returnDocument: 'after' },
+      )) ?? r;
+    if (s.source === 'server')
+      await this.calls.endEgress(tenantId, r.callId).catch(() => undefined);
+    return this.maybeFinishSession(tenantId, stopping);
+  }
+
+  /** A stopping session ends once none of its files is still arriving. */
+  private async maybeFinishSession(tenantId: string, r: CallRecordDoc): Promise<CallRecordDoc> {
+    const s = r.session;
+    if (!s || s.state !== 'stopping') return r;
+    const open = r.files.some((f) => f.sessionId === s.sessionId && f.status === 'recording');
+    if (open) return r;
+    return this.endSession(tenantId, r, 'done');
+  }
+
+  private async endSession(
+    tenantId: string,
+    r: CallRecordDoc,
+    why: 'done' | 'declined' | 'cancelled' | 'failed',
+  ): Promise<CallRecordDoc> {
+    const t = this.db.for(tenantId);
+    const s = r.session;
+    if (!s) return r;
+    const out =
+      (await t.call_records.findOneAndUpdate(
+        { _id: r._id, 'session.sessionId': s.sessionId },
+        {
+          $set: {
+            session: null,
+            ...(why === 'declined' ? { declined: true } : {}),
+            updatedAt: new Date(),
+          },
+        },
+        { returnDocument: 'after' },
+      )) ?? r;
+    if (why !== 'done')
+      await this.audit.record({
+        tenantId,
+        actorId: null,
+        action: `call_record.session.${why}`,
+        target: { type: 'call_record', id: r._id },
+        metadata: { sessionId: s.sessionId },
+      });
+    return out;
+  }
+
+  // ---------- the recorder's uploads ----------
+
+  private spoolDir(tenantId: string) {
+    return join(filesDir(this.cfg), '.recording-spool', tenantId);
+  }
+
+  private async recorderRecord(ctx: TenantContext, recordId: string) {
+    const r = await this.db.for(ctx.tenantId).call_records.findOne({ _id: recordId });
+    if (!r) throw notFound('Recording');
+    return r;
+  }
+
+  async createFile(ctx: TenantContext, recordId: string, body: unknown) {
+    const input = parse(CreateRecordFileSchema, body ?? {});
+    const t = this.db.for(ctx.tenantId);
+    const r = await this.recorderRecord(ctx, recordId);
+    const s = r.session;
+    if (!s || s.sessionId !== input.sessionId || s.state !== 'live')
+      throw new AppError('CONFLICT', 'The recording is not running');
+    if (s.source !== 'app' || s.recorderId !== ctx.userId)
+      throw forbidden('Only the recorder’s app uploads this recording');
+    if (input.kind === 'video' && !s.options.video)
+      throw new AppError('VALIDATION_FAILED', 'Video was not chosen for this recording');
+    const existing = r.files.find(
+      (f) => f.sessionId === s.sessionId && f.kind === input.kind && f.status === 'recording',
+    );
+    if (existing)
+      return {
+        fileId: existing.fileId,
+        nextSeq: await this.nextSeq(ctx.tenantId, existing.fileId),
+      };
+    const now = new Date();
+    const file: CallRecordFileDoc = {
+      fileId: newId(),
+      sessionId: s.sessionId,
+      kind: input.kind,
+      part: s.part,
+      source: 'app',
+      status: 'recording',
+      mimeType: input.mimeType.toLowerCase(),
+      sizeBytes: 0,
+      durationMs: null,
+      offsetMs: this.offsetFor(r, s.liveAt ?? now),
+      startedAt: s.liveAt ?? now,
+      attachmentId: null,
+      error: null,
+      // Audio wasn't chosen: this audio only feeds the transcript.
+      hidden: input.kind === 'audio' && !s.options.audio,
+      recordedBy: ctx.userId,
+    };
+    const dir = this.spoolDir(ctx.tenantId);
+    await mkdir(dir, { recursive: true });
+    const spoolPath = join(dir, `${file.fileId}.part`);
+    await (await open(spoolPath, 'w')).close();
+    await t.call_record_uploads.insertOne({
+      recordId: r._id,
+      fileId: file.fileId,
+      userId: ctx.userId,
+      spoolPath,
+      nextSeq: 0,
+      bytes: 0,
+      lastChunkAt: now,
+      createdAt: now,
+    });
+    const upd = await t.call_records.findOneAndUpdate(
+      { _id: r._id, 'session.sessionId': s.sessionId },
+      { $push: { files: file }, $set: { 'session.lastSeenAt': now, updatedAt: now } },
+      { returnDocument: 'after' },
+    );
+    if (upd) this.changed(ctx.tenantId, upd);
+    return { fileId: file.fileId, nextSeq: 0 };
+  }
+
+  private async nextSeq(tenantId: string, fileId: string) {
+    return (await this.db.for(tenantId).call_record_uploads.findOne({ fileId }))?.nextSeq ?? 0;
+  }
+
+  /**
+   * One piece of a recording. Pieces are numbered from 0; a piece already stored answers OK
+   * again (the app retries after a dropped connection), a piece from the future answers 409
+   * with the number the server expects, so the app resends from there.
+   */
+  async putChunk(
+    ctx: TenantContext,
+    recordId: string,
+    fileId: string,
+    seqRaw: string,
+    req: Request,
+  ): Promise<{ nextSeq: number; bytes: number }> {
+    const seq = Number(seqRaw);
+    if (!Number.isInteger(seq) || seq < 0)
+      throw new AppError('VALIDATION_FAILED', 'Bad piece number');
+    const t = this.db.for(ctx.tenantId);
+    const up = await t.call_record_uploads.findOne({ fileId, recordId });
+    if (!up || up.userId !== ctx.userId) {
+      req.resume();
+      throw notFound('Upload');
+    }
+    if (seq < up.nextSeq) {
+      req.resume();
+      return { nextSeq: up.nextSeq, bytes: up.bytes };
+    }
+    if (seq > up.nextSeq) {
+      req.resume();
+      throw new AppError('CONFLICT', 'Missing earlier pieces', { nextSeq: up.nextSeq });
+    }
+    const declared = Number(req.headers['content-length']);
+    if (!Number.isFinite(declared) || declared <= 0 || declared > RECORD_CHUNK_MAX_BYTES) {
+      req.resume();
+      throw new AppError('VALIDATION_FAILED', 'Each piece must be between 1 byte and 8 MB');
+    }
+    const lock = `lock:callrec-chunk:${ctx.tenantId}:${fileId}`;
+    if ((await this.redis.set(lock, '1', 'PX', 60_000, 'NX')) !== 'OK') {
+      req.resume();
+      throw new AppError('RATE_LIMITED', 'A piece is still being stored', undefined, 1000);
+    }
+    try {
+      try {
+        await this.quota.assertCanStore(ctx.tenantId, ctx.userId, up.bytes + declared);
+      } catch (e) {
+        req.resume();
+        throw e;
+      }
+      // Anything after the last stored piece is a half-written retry: cut it off first.
+      let written = 0;
+      await truncate(up.spoolPath, up.bytes);
+      const limit = new Transform({
+        transform(chunk: Buffer, _e, cb) {
+          written += chunk.length;
+          if (written > RECORD_CHUNK_MAX_BYTES) cb(new Error('piece too large'));
+          else cb(null, chunk);
+        },
+      });
+      await pipeline(req, limit, createWriteStream(up.spoolPath, { flags: 'r+', start: up.bytes }));
+      if (!written) throw new AppError('VALIDATION_FAILED', 'Empty piece');
+      const now = new Date();
+      const done = await t.call_record_uploads.findOneAndUpdate(
+        { _id: up._id, nextSeq: seq },
+        { $set: { nextSeq: seq + 1, bytes: up.bytes + written, lastChunkAt: now } },
+        { returnDocument: 'after' },
+      );
+      await t.call_records.updateOne({ _id: recordId, 'files.fileId': fileId }, {
+        $set: {
+          'files.$.sizeBytes': up.bytes + written,
+          'session.lastSeenAt': now,
+        },
+      } as never);
+      return { nextSeq: done?.nextSeq ?? seq + 1, bytes: done?.bytes ?? up.bytes + written };
+    } finally {
+      await this.redis.del(lock).catch(() => undefined);
+    }
+  }
+
+  async completeFile(ctx: TenantContext, recordId: string, fileId: string, body: unknown) {
+    const input = parse(CompleteRecordFileSchema, body ?? {});
+    const t = this.db.for(ctx.tenantId);
+    const up = await t.call_record_uploads.findOne({ fileId, recordId });
+    if (!up || up.userId !== ctx.userId) {
+      const r = await t.call_records.findOne({ _id: recordId });
+      const f = r?.files.find((x) => x.fileId === fileId);
+      if (f && f.status !== 'recording') return this.view(ctx, r!); // already stored (retry)
+      throw notFound('Upload');
+    }
+    if (input.chunks !== up.nextSeq)
+      throw new AppError('CONFLICT', 'Some pieces are missing', { nextSeq: up.nextSeq });
+    const r = await this.storeUpload(ctx.tenantId, up, input.durationMs, false);
+    return this.view(ctx, r);
+  }
+
+  /** Moves a finished (or abandoned) upload from the spool into the file store. */
+  private async storeUpload(
+    tenantId: string,
+    up: {
+      _id: string;
+      recordId: string;
+      fileId: string;
+      spoolPath: string;
+      bytes: number;
+      userId: string;
+    },
+    durationMs: number | null,
+    partial: boolean,
+  ): Promise<CallRecordDoc> {
+    const t = this.db.for(tenantId);
+    const claimed = await t.call_records.findOneAndUpdate(
+      { _id: up.recordId, files: { $elemMatch: { fileId: up.fileId, status: 'recording' } } },
+      { $set: { 'files.$.status': 'processing', updatedAt: new Date() } } as never,
+      { returnDocument: 'after' },
+    );
+    const record = claimed ?? (await t.call_records.findOne({ _id: up.recordId }));
+    if (!claimed || !record) return record!;
+    this.changed(tenantId, record);
+    const file = record.files.find((f) => f.fileId === up.fileId)!;
+    let attachment: AttachmentDoc | null = null;
+    let error: string | null = null;
+    if (up.bytes > 0) {
+      try {
+        const when = file.startedAt.toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
+        const ext = file.mimeType.includes('mp4')
+          ? file.kind === 'audio'
+            ? 'm4a'
+            : 'mp4'
+          : file.mimeType.includes('ogg')
+            ? 'ogg'
+            : 'webm';
+        const label = file.kind === 'audio' ? 'Call audio' : 'Call video';
+        attachment = await this.attachments.ingest(
+          tenantId,
+          {
+            conversationId: record.conversationId,
+            uploaderId: up.userId,
+            fileName: `${label} ${when}${file.part > 1 ? ` part ${file.part}` : ''}.${ext}`,
+            mimeType: file.mimeType.split(';')[0]!,
+            recording: 'call',
+            durationMs,
+            callId: record.callId,
+          },
+          createReadStream(up.spoolPath),
+        );
+        await t.attachments.updateOne(
+          { _id: attachment._id },
+          { $set: { callRecordId: record._id } },
+        );
+      } catch (e) {
+        this.log.warn(`storing ${up.fileId} failed: ${String(e)}`);
+        error =
+          e instanceof AppError && e.code === 'PAYLOAD_TOO_LARGE'
+            ? 'There was not enough storage left to keep this recording.'
+            : 'The recording could not be stored.';
+      }
+    } else error = 'Nothing was recorded (no sound or picture arrived).';
+    await rm(up.spoolPath, { force: true }).catch(() => undefined);
+    await t.call_record_uploads.deleteMany({ _id: up._id });
+    const updated =
+      (await this.setFile(tenantId, record._id, up.fileId, {
+        status: attachment ? (partial ? 'partial' : 'ready') : 'failed',
+        attachmentId: attachment?._id ?? null,
+        sizeBytes: attachment?.sizeBytes ?? up.bytes,
+        durationMs,
+        error: attachment
+          ? partial
+            ? 'The recorder stopped sending (closed or lost connection). Everything that arrived is saved.'
+            : null
+          : error,
+      })) ?? record;
+    await this.audit.record({
+      tenantId,
+      actorId: up.userId,
+      action: attachment ? 'call_record.file.stored' : 'call_record.file.failed',
+      target: { type: 'call_record', id: record._id },
+      metadata: { fileId: up.fileId, kind: file.kind, bytes: up.bytes, partial },
+    });
+    const fresh = updated.files.find((f) => f.fileId === up.fileId)!;
+    if (attachment && this.onFileStored)
+      await this.onFileStored(tenantId, updated, fresh).catch((e) =>
+        this.log.warn(`transcript queue for ${record._id}: ${String(e)}`),
+      );
+    const out = await this.maybeFinishSession(
+      tenantId,
+      (await t.call_records.findOne({ _id: record._id })) ?? updated,
+    );
+    this.changed(tenantId, out);
+    return out;
+  }
+
+  async setFile(
+    tenantId: string,
+    recordId: string,
+    fileId: string,
+    patch: Partial<CallRecordFileDoc>,
+  ): Promise<CallRecordDoc | null> {
+    const $set: Record<string, unknown> = { updatedAt: new Date() };
+    for (const [k, v] of Object.entries(patch)) $set[`files.$.${k}`] = v;
+    return this.db
+      .for(tenantId)
+      .call_records.findOneAndUpdate({ _id: recordId, 'files.fileId': fileId }, { $set } as never, {
+        returnDocument: 'after',
+      });
+  }
+
+  /** The recorder's app reports who talked when (for speaker names in the transcript). */
+  async addSpeakers(ctx: TenantContext, recordId: string, body: unknown) {
+    const input = parse(SpeakerTurnsSchema, body ?? {});
+    const t = this.db.for(ctx.tenantId);
+    const r = await this.recorderRecord(ctx, recordId);
+    const f = r.files.find((x) => x.fileId === input.fileId);
+    if (!f || f.recordedBy !== ctx.userId) throw forbidden();
+    const turns = input.turns
+      .filter((x) => x.endMs > x.startMs)
+      .map((x) => ({
+        identity: x.identity,
+        name: x.name.slice(0, 120) || 'Someone',
+        startMs: x.startMs + f.offsetMs,
+        endMs: x.endMs + f.offsetMs,
+      }));
+    if (turns.length)
+      await t.call_records.updateOne({ _id: r._id }, {
+        $push: { speakerTurns: { $each: turns, $slice: -20_000 } },
+        $set: { 'session.lastSeenAt': new Date() },
+      } as never);
+    return { ok: true };
+  }
+
+  // ---------- server recorder ----------
+
+  private async claimServerRecording(call: CallDoc): Promise<string | null> {
+    const r = await this.db.for(call.tenantId).call_records.findOne({
+      callId: call._id,
+      files: { $elemMatch: { source: 'server', status: 'recording' } },
+    });
+    return r?._id ?? null;
+  }
+
+  private async serverRecordingDone(call: CallDoc, a: AttachmentDoc | null, durationMs: number) {
+    const t = this.db.for(call.tenantId);
+    const r = await t.call_records.findOne({ callId: call._id });
+    const f = r?.files.find((x) => x.source === 'server' && x.status === 'recording');
+    if (!r || !f) return;
+    const updated = await this.setFile(call.tenantId, r._id, f.fileId, {
+      status: a ? 'ready' : 'failed',
+      attachmentId: a?._id ?? null,
+      sizeBytes: a?.sizeBytes ?? 0,
+      durationMs: a ? durationMs : null,
+      error: a ? null : 'The server recorder failed. Nothing could be saved.',
+    });
+    if (!updated) return;
+    if (a && this.onFileStored)
+      await this.onFileStored(
+        call.tenantId,
+        updated,
+        updated.files.find((x) => x.fileId === f.fileId)!,
+      );
+    let out = (await t.call_records.findOne({ _id: r._id })) ?? updated;
+    if (out.session?.source === 'server') {
+      if (out.session.state === 'live')
+        out = await this.endSession(call.tenantId, out, a ? 'done' : 'failed');
+      else out = await this.maybeFinishSession(call.tenantId, out);
+    }
+    this.changed(call.tenantId, out);
+  }
+
+  // ---------- sweeper ----------
+
+  /**
+   * Lapsed consent requests, recorders that went silent (their pieces are saved as a partial
+   * recording), over-long recordings, and transcript retention. Light: indexed queries only.
+   */
+  async sweep(now = new Date()): Promise<void> {
+    const raw = this.db.unscopedCallRecords;
+    const sessions = await raw
+      .find({ session: { $type: 'object' } } as never, { limit: 200 })
+      .toArray();
+    for (const r of sessions) {
+      try {
+        const s = r.session!;
+        const rules = await this.rules(r.tenantId);
+        if (s.state === 'consent' && s.consentUntil && s.consentUntil < now) {
+          this.changed(r.tenantId, await this.endSession(r.tenantId, r, 'cancelled'));
+          continue;
+        }
+        if (
+          s.state === 'live' &&
+          s.liveAt &&
+          now.getTime() - s.liveAt.getTime() > rules.maxMinutes * 60_000
+        ) {
+          this.changed(r.tenantId, await this.requestStop(r.tenantId, r));
+          continue;
+        }
+        if (
+          s.source === 'app' &&
+          s.state !== 'consent' &&
+          now.getTime() - s.lastSeenAt.getTime() > RECORDER_SILENT_MS
+        ) {
+          // The recorder's app is gone: keep what arrived.
+          const ups = await this.db
+            .for(r.tenantId)
+            .call_record_uploads.find({ recordId: r._id })
+            .toArray();
+          for (const up of ups) {
+            const f = r.files.find((x) => x.fileId === up.fileId);
+            const est =
+              f && s.liveAt ? Math.max(0, up.lastChunkAt.getTime() - s.liveAt.getTime()) : null;
+            await this.storeUpload(r.tenantId, up, est, true);
+          }
+          const fresh = await this.db.for(r.tenantId).call_records.findOne({ _id: r._id });
+          if (fresh?.session) {
+            for (const f of fresh.files.filter(
+              (x) => x.sessionId === s.sessionId && x.status === 'recording',
+            ))
+              await this.setFile(r.tenantId, r._id, f.fileId, {
+                status: 'failed',
+                error: 'Nothing arrived from the recorder.',
+              });
+            this.changed(r.tenantId, await this.endSession(r.tenantId, fresh, 'failed'));
+          }
+        }
+      } catch (e) {
+        this.log.warn(`sweep of record ${r._id}: ${String(e)}`);
+      }
+    }
+  }
+
+  // ---------- reading ----------
+
+  private titleFor(ctx: TenantContext, r: CallRecordDoc, names?: Map<string, string>) {
+    if (r.title) return r.title;
+    const others = r.participants.filter((p) => p.userId !== ctx.userId).map((p) => p.name);
+    if (others.length)
+      return others.slice(0, 3).join(', ') + (others.length > 3 ? ` +${others.length - 3}` : '');
+    return names?.get(r.conversationId) ?? 'Call';
+  }
+
+  private overallStatus(
+    r: CallRecordDoc,
+    tr: CallTranscriptDoc | null,
+    notes: number,
+  ): CallRecordStatus {
+    if (r.session?.state === 'consent') return 'consent';
+    if (r.session) return 'recording';
+    const files = r.files.filter((f) => f.status !== 'deleted');
+    if (files.some((f) => f.status === 'processing' || f.status === 'recording'))
+      return 'processing';
+    if (tr && (tr.status === 'queued' || tr.status === 'processing' || tr.status === 'waiting'))
+      return files.length ? 'processing' : 'processing';
+    if (files.some((f) => f.status === 'partial')) return 'partial';
+    if (files.some((f) => f.status === 'ready') || tr?.status === 'ready') return 'ready';
+    if (files.length && files.every((f) => f.status === 'failed')) return 'failed';
+    if (r.declined && !files.length) return 'declined';
+    return notes ? 'notes' : files.length ? 'failed' : r.declined ? 'declined' : 'notes';
+  }
+
+  async view(
+    ctx: TenantContext,
+    r: CallRecordDoc,
+    rules?: CallRecordingRules,
+    pre?: {
+      transcript?: CallTranscriptDoc | null;
+      notes?: { count: number; next: Date | null };
+      deleted?: Set<string>;
+      match?: string | null;
+    },
+  ): Promise<CallRecord> {
+    const t = this.db.for(ctx.tenantId);
+    const rr = rules ?? (await this.rules(ctx.tenantId));
+    const tr =
+      pre?.transcript !== undefined
+        ? pre.transcript
+        : await t.call_transcripts.findOne({ recordId: r._id }, { projection: { segments: 0 } });
+    const notes = pre?.notes ??
+      (await this.noteSummary(ctx, [r._id])).get(r._id) ?? { count: 0, next: null };
+    const deleted =
+      pre?.deleted ??
+      (await this.deletedAttachments(
+        ctx.tenantId,
+        r.files.map((f) => f.attachmentId),
+      ));
+    const files = r.files.map((f) =>
+      f.attachmentId && deleted.has(f.attachmentId) ? { ...f, status: 'deleted' as const } : f,
+    );
+    const fileRetention = (await this.recordings.settings(ctx.tenantId)).retentionDays;
+    const firstReady = files.find((f) => f.status === 'ready' || f.status === 'partial');
+    const lastEnd = r.callEndedAt ?? (r.session ? new Date() : r.updatedAt);
+    const sessionUsers = r.session
+      ? await t.users.findOne({ _id: r.session.startedBy }, { projection: { displayName: 1 } })
+      : null;
+    return {
+      recordId: r._id,
+      callId: r.callId,
+      conversationId: r.conversationId,
+      title: this.titleFor(ctx, r),
+      media: r.media,
+      engine: r.engine,
+      callStartedAt: r.callStartedAt.toISOString(),
+      callEndedAt: r.callEndedAt?.toISOString() ?? null,
+      durationMs: Math.max(0, lastEnd.getTime() - r.callStartedAt.getTime()),
+      participants: r.participants.map((p) => ({
+        userId: p.userId,
+        name: p.name,
+        guest: !p.userId,
+      })),
+      status: this.overallStatus({ ...r, files }, tr, notes.count),
+      session: r.session
+        ? {
+            sessionId: r.session.sessionId,
+            state: r.session.state,
+            source: r.session.source,
+            startedBy: r.session.startedBy,
+            startedByName: sessionUsers?.displayName ?? 'Someone',
+            recorderId: r.session.recorderId,
+            options: r.session.options,
+            requestedAt: r.session.requestedAt.toISOString(),
+            liveAt: r.session.liveAt?.toISOString() ?? null,
+            consentUntil: r.session.consentUntil?.toISOString() ?? null,
+            consent: r.session.consent.map((c) => ({
+              userId: c.userId,
+              guestId: c.guestId,
+              name: c.name,
+              state: c.state,
+              at: c.at?.toISOString() ?? null,
+            })),
+            part: r.session.part,
+          }
+        : null,
+      files: files
+        .filter((f) => !(f.hidden && f.status === 'deleted'))
+        .map((f) => ({
+          fileId: f.fileId,
+          kind: f.kind,
+          part: f.part,
+          source: f.source,
+          status: f.status,
+          mimeType: f.mimeType,
+          sizeBytes: f.sizeBytes,
+          durationMs: f.durationMs,
+          offsetMs: f.offsetMs,
+          startedAt: f.startedAt.toISOString(),
+          attachmentId: f.status === 'deleted' ? null : f.attachmentId,
+          error: f.error,
+          hidden: f.hidden,
+        })),
+      transcript: {
+        status: !tr ? (r.wantsTranscript ? 'waiting' : 'off') : tr.status,
+        language: tr?.language ?? null,
+        segmentCount: tr?.segmentCount ?? 0,
+        preview: tr?.text ? tr.text.slice(0, 180) : null,
+        error: tr?.error ?? null,
+      },
+      notesCount: notes.count,
+      nextFollowUpAt: notes.next?.toISOString() ?? null,
+      recordedBy: r.recordedBy,
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+      expiresAt:
+        fileRetention && firstReady
+          ? new Date(firstReady.startedAt.getTime() + fileRetention * 86_400_000).toISOString()
+          : null,
+      canDelete: await this.canDelete(ctx, r),
+      canEditTranscript: this.canEditTranscript(ctx, r) && rr.transcription !== undefined,
+      match: pre?.match ?? null,
+    };
+  }
+
+  private async deletedAttachments(tenantId: string, ids: (string | null)[]) {
+    const want = ids.filter((x): x is string => !!x);
+    if (!want.length) return new Set<string>();
+    const gone = await this.db
+      .for(tenantId)
+      .attachments.find(
+        { _id: { $in: want }, deletedAt: { $ne: null } },
+        { projection: { _id: 1 } },
+      )
+      .toArray();
+    return new Set(gone.map((a) => a._id));
+  }
+
+  /** Notes I can see per record: mine, and shared ones. */
+  async noteSummary(ctx: TenantContext, recordIds: string[]) {
+    const out = new Map<string, { count: number; next: Date | null }>();
+    if (!recordIds.length) return out;
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .call_notes.find(
+        {
+          recordId: { $in: recordIds },
+          deletedAt: null,
+          $or: [{ authorId: ctx.userId }, { shared: true }],
+        },
+        { projection: { recordId: 1, followUpAt: 1, done: 1 } },
+      )
+      .toArray();
+    for (const n of rows) {
+      const cur = out.get(n.recordId) ?? { count: 0, next: null };
+      cur.count++;
+      if (n.followUpAt && !n.done && (!cur.next || n.followUpAt < cur.next))
+        cur.next = n.followUpAt;
+      out.set(n.recordId, cur);
+    }
+    return out;
+  }
+
+  async get(ctx: TenantContext, recordId: string): Promise<CallRecord> {
+    const r = await this.loadRecord(ctx, recordId);
+    // Opening a record is recorded once an hour per person (access trail).
+    const key = `callrec:seen:${ctx.tenantId}:${r._id}:${ctx.userId}`;
+    if ((await this.redis.set(key, '1', 'EX', 3600, 'NX')) === 'OK')
+      await this.audit.record({
+        tenantId: ctx.tenantId,
+        actorId: ctx.userId,
+        action: 'call_record.open',
+        target: { type: 'call_record', id: r._id },
+      });
+    return this.view(ctx, r);
+  }
+
+  async list(ctx: TenantContext, query: unknown): Promise<CallRecordList> {
+    const q = parse(ListCallRecordsQuerySchema, query ?? {});
+    const t = this.db.for(ctx.tenantId);
+    const rules = await this.rules(ctx.tenantId);
+    const access: Record<string, unknown>[] = [{ viewerIds: ctx.userId }];
+    if (rules.visibility === 'conversation') {
+      const mine = await t.conversation_members
+        .find({ userId: ctx.userId }, { projection: { conversationId: 1 } })
+        .toArray();
+      if (mine.length) access.push({ conversationId: { $in: mine.map((m) => m.conversationId) } });
+    }
+    const filter: Record<string, unknown> = { deletedAt: null, $or: access };
+    if (q.media) filter.media = q.media;
+    if (q.from || q.to || q.before)
+      filter.createdAt = {
+        ...(q.from ? { $gte: new Date(q.from) } : {}),
+        ...(q.to ? { $lt: new Date(q.to) } : {}),
+        ...(q.before ? { $lt: new Date(q.before) } : {}),
+      };
+    if (q.tab === 'audio')
+      filter.files = {
+        $elemMatch: {
+          kind: 'audio',
+          hidden: false,
+          status: { $in: ['ready', 'partial', 'recording', 'processing'] },
+        },
+      };
+    if (q.tab === 'video')
+      filter.files = {
+        $elemMatch: {
+          kind: 'video',
+          status: { $in: ['ready', 'partial', 'recording', 'processing'] },
+        },
+      };
+    const matches = new Map<string, string>();
+    let ids: string[] | null = null;
+    const narrow = (set: string[]) => {
+      ids = ids ? ids.filter((x) => set.includes(x)) : set;
+    };
+    if (q.tab === 'transcripts') {
+      const rows = await t.call_transcripts
+        .find(
+          { status: { $in: ['ready', 'processing', 'queued'] } },
+          { projection: { recordId: 1 }, limit: 5000 },
+        )
+        .toArray();
+      narrow(rows.map((x) => x.recordId));
+    }
+    if (q.tab === 'notes') {
+      const rows = await t.call_notes
+        .find(
+          { deletedAt: null, $or: [{ authorId: ctx.userId }, { shared: true }] },
+          { projection: { recordId: 1 }, limit: 5000 },
+        )
+        .toArray();
+      narrow([...new Set(rows.map((x) => x.recordId))]);
+    }
+    if (q.q) {
+      const re = new RegExp(escapeRe(q.q), 'i');
+      const hits = new Set<string>();
+      const byMeta = await t.call_records
+        .find(
+          { ...filter, $and: [{ $or: [{ title: re }, { 'participants.name': re }] }] } as never,
+          {
+            projection: { _id: 1 },
+            limit: 500,
+          },
+        )
+        .toArray();
+      byMeta.forEach((x) => hits.add(x._id));
+      const byText = await t.call_transcripts
+        .find({ text: re }, { projection: { recordId: 1, text: 1 }, limit: 500 })
+        .toArray();
+      for (const x of byText) {
+        hits.add(x.recordId);
+        const i = x.text.search(re);
+        if (i >= 0) matches.set(x.recordId, snippet(x.text, i, q.q.length));
+      }
+      const byNotes = await t.call_notes
+        .find(
+          {
+            deletedAt: null,
+            text: re,
+            $or: [{ authorId: ctx.userId }, { shared: true }],
+          },
+          { projection: { recordId: 1, text: 1 }, limit: 500 },
+        )
+        .toArray();
+      for (const x of byNotes) {
+        hits.add(x.recordId);
+        if (!matches.has(x.recordId))
+          matches.set(x.recordId, `Note: ${snippet(x.text, x.text.search(re), q.q.length)}`);
+      }
+      narrow([...hits]);
+    }
+    if (ids) filter._id = { $in: ids };
+    const docs = await t.call_records
+      .find(filter as never, { sort: { createdAt: -1 }, limit: q.limit + 20 })
+      .toArray();
+    const recIds = docs.map((d) => d._id);
+    const [transcripts, notes, deleted] = await Promise.all([
+      t.call_transcripts
+        .find({ recordId: { $in: recIds } }, { projection: { segments: 0 } })
+        .toArray(),
+      this.noteSummary(ctx, recIds),
+      this.deletedAttachments(
+        ctx.tenantId,
+        docs.flatMap((d) => d.files.map((f) => f.attachmentId)),
+      ),
+    ]);
+    const trBy = new Map(transcripts.map((x) => [x.recordId, x]));
+    const items: CallRecord[] = [];
+    for (const d of docs) {
+      // A call with nothing for me (someone else's private notes only) stays out of my list.
+      const n = notes.get(d._id);
+      const hasFiles = d.files.some((f) => !f.hidden);
+      const tr = trBy.get(d._id) ?? null;
+      if (!hasFiles && !n?.count && !d.session && !tr && !d.declined) continue;
+      items.push(
+        await this.view(ctx, d, rules, {
+          transcript: tr,
+          notes: n ?? { count: 0, next: null },
+          deleted,
+          match: matches.get(d._id) ?? null,
+        }),
+      );
+      if (items.length >= q.limit) break;
+    }
+    return {
+      items,
+      nextBefore: docs.length >= q.limit && items.length ? items.at(-1)!.createdAt : null,
+      transcriptionConfigured: !!(await this.transcripts.settings(ctx.tenantId)),
+    };
+  }
+
+  /** A playable / downloadable link to one file of a record. */
+  async fileUrl(ctx: TenantContext, recordId: string, fileId: string, download: boolean) {
+    const r = await this.loadRecord(ctx, recordId);
+    const f = r.files.find((x) => x.fileId === fileId);
+    if (!f?.attachmentId) throw notFound('Recording file');
+    const a = await this.db.for(ctx.tenantId).attachments.findOne({ _id: f.attachmentId });
+    if (!a || a.deletedAt) throw new AppError('NOT_FOUND', 'This file was deleted');
+    let url = this.attachments.signedUrlFor(ctx.tenantId, a._id, FILE_URL_TTL_S);
+    if (download) {
+      url += '&download=1';
+      await this.audit.record({
+        tenantId: ctx.tenantId,
+        actorId: ctx.userId,
+        action: 'call_record.download',
+        target: { type: 'call_record', id: r._id },
+        metadata: { fileId, kind: f.kind },
+      });
+    }
+    return {
+      url,
+      expiresAt: new Date(Date.now() + FILE_URL_TTL_S * 1000).toISOString(),
+      fileName: a.fileName,
+      mimeType: a.mimeType,
+    };
+  }
+
+  // ---------- delete ----------
+
+  /** Deletes the recording files and the transcript (notes stay with their authors). */
+  async remove(ctx: TenantContext, recordId: string, fileId?: string) {
+    const r = await this.loadRecord(ctx, recordId);
+    if (!(await this.canDelete(ctx, r)))
+      throw forbidden('Only the person who recorded this, a chat owner or an admin can delete it');
+    if (r.session) throw new AppError('CONFLICT', 'Stop the recording first');
+    if (await this.holds.isHeld(ctx.tenantId, r.conversationId, r.callStartedAt))
+      throw new AppError(
+        'FORBIDDEN',
+        'This conversation is under a legal hold, so its recordings can’t be deleted now.',
+      );
+    const t = this.db.for(ctx.tenantId);
+    const targets = r.files.filter((f) => (!fileId || f.fileId === fileId) && f.attachmentId);
+    for (const f of targets) {
+      const a = await t.attachments.findOne({ _id: f.attachmentId! });
+      if (a && !a.deletedAt) await this.attachments.erase(ctx.tenantId, a, ctx.userId);
+      await this.setFile(ctx.tenantId, r._id, f.fileId, { status: 'deleted' });
+    }
+    if (!fileId) {
+      await t.call_transcripts.deleteMany({ recordId: r._id });
+      await t.call_records.updateOne(
+        { _id: r._id },
+        { $set: { speakerTurns: [], wantsTranscript: false, updatedAt: new Date() } },
+      );
+    }
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: fileId ? 'call_record.file.delete' : 'call_record.delete',
+      target: { type: 'call_record', id: r._id },
+      metadata: { files: targets.map((f) => f.kind), callId: r.callId },
+    });
+    const fresh = (await t.call_records.findOne({ _id: r._id })) ?? r;
+    this.changed(ctx.tenantId, fresh);
+    return { deleted: true };
+  }
+
+  /** Access trail of a record (who opened, downloaded, deleted, edited): managers and the recorder. */
+  async activity(ctx: TenantContext, recordId: string) {
+    const r = await this.loadRecord(ctx, recordId);
+    if (!this.canManage(ctx) && r.recordedBy !== ctx.userId) throw forbidden();
+    const t = this.db.for(ctx.tenantId);
+    const rows = await t.audit_logs
+      .find({ 'target.type': 'call_record', 'target.id': r._id } as never, {
+        sort: { at: -1 },
+        limit: 200,
+      })
+      .toArray();
+    const users = await t.users
+      .find(
+        { _id: { $in: [...new Set(rows.map((x) => x.actorId).filter((x): x is string => !!x))] } },
+        { projection: { displayName: 1 } },
+      )
+      .toArray();
+    const name = new Map(users.map((u) => [u._id, u.displayName]));
+    return {
+      items: rows.map((x) => ({
+        action: x.action,
+        actorId: x.actorId,
+        actorName: x.actorId ? (name.get(x.actorId) ?? 'Someone') : 'SampConnect',
+        at: x.at.toISOString(),
+      })),
+    };
+  }
+
+  // ---------- downloads (transcript, notes, everything) ----------
+
+  async exportLink(
+    ctx: TenantContext,
+    recordId: string,
+    body: unknown,
+  ): Promise<CallRecordExportLink> {
+    const { what } = parse(CallRecordExportRequestSchema, body ?? {});
+    const r = await this.loadRecord(ctx, recordId);
+    const exp = Math.floor(Date.now() / 1000) + EXPORT_TTL_S;
+    const sig = this.attachments.signPayload(
+      this.exportPayload(ctx.tenantId, r._id, what, ctx.userId, exp),
+    );
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'call_record.export',
+      target: { type: 'call_record', id: r._id },
+      metadata: { what },
+    });
+    const qs = new URLSearchParams({ what, u: ctx.userId, exp: String(exp), sig });
+    return {
+      url: `${this.cfg.PUBLIC_API_URL ?? ''}/v1/call-records/download/${ctx.tenantId}/${r._id}?${qs}`,
+      fileName: this.exportName(this.titleFor(ctx, r), r, what),
+      expiresAt: new Date(exp * 1000).toISOString(),
+    };
+  }
+
+  private exportPayload(
+    tenantId: string,
+    recordId: string,
+    what: string,
+    userId: string,
+    exp: number,
+  ) {
+    return `callrec.${tenantId}.${recordId}.${what}.${userId}.${exp}`;
+  }
+
+  private exportName(title: string, r: CallRecordDoc, what: CallRecordExport) {
+    const day = r.callStartedAt.toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
+    const base = safeName(`${title} ${day}`);
+    if (what === 'everything.zip') return `${base}.zip`;
+    if (what === 'notes.md') return `${base} notes.md`;
+    return `${base} transcript.${what.split('.')[1]}`;
+  }
+
+  async openExport(
+    tenantId: string,
+    recordId: string,
+    q: Record<string, string | undefined>,
+  ): Promise<{ fileName: string; contentType: string; body: Buffer | Readable }> {
+    const exp = Number(q.exp);
+    const what = q.what as CallRecordExport;
+    const userId = String(q.u ?? '');
+    if (!Number.isInteger(exp) || exp < Date.now() / 1000)
+      throw new AppError('FORBIDDEN', 'Link expired');
+    if (!CallRecordExportRequestSchema.safeParse({ what }).success) throw notFound('Download');
+    if (
+      !this.attachments.verifyPayload(
+        this.exportPayload(tenantId, recordId, what, userId, exp),
+        String(q.sig ?? ''),
+      )
+    )
+      throw new AppError('FORBIDDEN', 'Invalid link');
+    const t = this.db.for(tenantId);
+    const r = await t.call_records.findOne({ _id: recordId });
+    if (!r || r.deletedAt) throw notFound('Recording');
+    const ctx = { tenantId, userId } as TenantContext;
+    const title = this.titleFor(ctx, r);
+    const tr = await t.call_transcripts.findOne({ recordId });
+    const segments = (tr?.status === 'ready' ? tr.segments : []) as CallTranscriptSegment[];
+    const heading = `${title}\n${r.media === 'video' ? 'Video call' : 'Voice call'} · ${r.callStartedAt.toISOString().replace('T', ' ').slice(0, 16)} UTC\nParticipants: ${r.participants.map((p) => p.name).join(', ')}`;
+    const notes = await t.call_notes
+      .find(
+        { recordId, deletedAt: null, $or: [{ authorId: userId }, { shared: true }] },
+        { sort: { createdAt: 1 } },
+      )
+      .toArray();
+    const notesMd = await this.notesMarkdown(tenantId, title, notes);
+    const fileName = this.exportName(title, r, what);
+    if (what === 'notes.md')
+      return { fileName, contentType: 'text/markdown; charset=utf-8', body: Buffer.from(notesMd) };
+    if (what === 'transcript.json')
+      return {
+        fileName,
+        contentType: 'application/json',
+        body: Buffer.from(
+          JSON.stringify({ title, language: tr?.language ?? null, segments }, null, 2),
+        ),
+      };
+    if (what !== 'everything.zip') {
+      const fmt = what.split('.')[1] as 'txt' | 'srt' | 'vtt';
+      return {
+        fileName,
+        contentType: fmt === 'vtt' ? 'text/vtt; charset=utf-8' : 'text/plain; charset=utf-8',
+        body: Buffer.from(transcriptAs(segments, fmt, fmt === 'txt' ? heading : undefined)),
+      };
+    }
+    const out = new PassThrough();
+    const zip = new ZipWriter(out);
+    void (async () => {
+      for (const f of r.files) {
+        if (!f.attachmentId || f.hidden) continue;
+        const a = await t.attachments.findOne({ _id: f.attachmentId, deletedAt: null });
+        if (!a?.storageKey) continue;
+        await zip.add(safeName(a.fileName), this.attachments.openStored(a), a.createdAt);
+      }
+      if (segments.length) {
+        await zip.add('transcript.txt', Buffer.from(transcriptAs(segments, 'txt', heading)));
+        await zip.add('transcript.srt', Buffer.from(transcriptAs(segments, 'srt')));
+        await zip.add('transcript.vtt', Buffer.from(transcriptAs(segments, 'vtt')));
+      }
+      if (notes.length) await zip.add('notes.md', Buffer.from(notesMd));
+      await zip.add('about.txt', Buffer.from(`${heading}\n`));
+      await zip.finish();
+    })().catch((e) => {
+      this.log.warn(`export of ${recordId} failed: ${String(e)}`);
+      out.destroy(e as Error);
+    });
+    return { fileName, contentType: 'application/zip', body: out };
+  }
+
+  private async notesMarkdown(tenantId: string, title: string, notes: CallNoteDoc[]) {
+    const users = await this.db
+      .for(tenantId)
+      .users.find(
+        { _id: { $in: [...new Set(notes.map((n) => n.authorId))] } },
+        { projection: { displayName: 1 } },
+      )
+      .toArray();
+    const name = new Map(users.map((u) => [u._id, u.displayName]));
+    const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
+    return (
+      `# Notes · ${title}\n\n` +
+      notes
+        .map(
+          (n) =>
+            `## ${CALL_NOTE_KIND_LABEL[n.kind]}${n.atMs !== null ? ` · at ${formatTimestamp(n.atMs)}` : ''}\n\n${n.text}\n\n` +
+            [
+              `- By ${name.get(n.authorId) ?? 'Someone'} on ${day(n.createdAt)}${n.duringCall ? ' (during the call)' : ''}`,
+              n.contact ? `- Contact: ${n.contact.name}` : '',
+              n.followUpAt ? `- Follow up by ${day(n.followUpAt)}${n.done ? ' (done)' : ''}` : '',
+            ]
+              .filter(Boolean)
+              .join('\n') +
+            '\n',
+        )
+        .join('\n')
+    );
+  }
+}
+
+function snippet(text: string, i: number, len: number) {
+  const start = Math.max(0, i - 50);
+  return (
+    (start ? '…' : '') +
+    text.slice(start, i + len + 70).trim() +
+    (i + len + 70 < text.length ? '…' : '')
+  );
+}

@@ -1,0 +1,529 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type {
+  CallJoinResponse,
+  CallNote,
+  CallNoteList,
+  CallRecord,
+  CallRecordExportLink,
+  CallRecordList,
+  CallRecordState,
+  CallRecordingRulesView,
+  CallTranscript,
+  Conversation,
+  Notification,
+  Session,
+} from '@sampledge/contracts';
+import { CallRecordsService } from '../src/call-records/call-records.service.js';
+import { CallTranscriptsService } from '../src/call-records/call-transcripts.service.js';
+import { CallNotesService } from '../src/call-records/call-notes.service.js';
+import { TenantDb } from '../src/database/tenant-db.js';
+import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
+
+const KEY = 'sampledge';
+const SECRET = 'test-secret-test-secret-test-secret-1234';
+
+/** LiveKit RoomService stand-in: accepts every call. */
+function fakeSfu() {
+  const server: Server = createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.setHeader('content-type', 'application/json');
+      const method = req.url!.split('/').pop()!;
+      if (method === 'ListParticipants') return res.end('{"participants":[]}');
+      res.end('{}');
+    });
+  });
+  return server;
+}
+
+let h: Harness;
+let sfu: Server;
+let stt: Server;
+let sttUrl: string;
+let sttHits = 0;
+let owner: Session;
+let ravi: Session;
+let mia: Session;
+let outsider: Session;
+let team: Conversation;
+let tenantId: string;
+
+const req = <T>(s: Session, method: string, path: string, body?: unknown) =>
+  api<T>(h, method, path, { token: s.accessToken, body });
+const records = () => h.app.get(CallRecordsService);
+const transcripts = () => h.app.get(CallTranscriptsService);
+
+async function liveCall(media: 'audio' | 'video' = 'video', conv = team) {
+  const start = await req<CallJoinResponse>(
+    owner,
+    'POST',
+    `/v1/conversations/${conv.conversationId}/calls`,
+    {
+      media,
+    },
+  );
+  expect(start.status).toBe(200);
+  const callId = start.body.call.callId;
+  expect((await req(ravi, 'POST', `/v1/calls/${callId}/join`)).status).toBe(200);
+  return callId;
+}
+
+async function putChunk(s: Session, recordId: string, fileId: string, seq: number, bytes: Buffer) {
+  const res = await fetch(`${h.url}/v1/call-records/${recordId}/files/${fileId}/chunks/${seq}`, {
+    method: 'PUT',
+    headers: {
+      authorization: `Bearer ${s.accessToken}`,
+      'content-type': 'application/octet-stream',
+    },
+    body: bytes,
+  });
+  return {
+    status: res.status,
+    body: (await res.json()) as { nextSeq?: number; error?: { details?: { nextSeq: number } } },
+  };
+}
+
+beforeAll(async () => {
+  sfu = fakeSfu();
+  await new Promise<void>((r) => sfu.listen(0, '127.0.0.1', r));
+  stt = createServer((rq, res) => {
+    const chunks: Buffer[] = [];
+    rq.on('data', (c: Buffer) => chunks.push(c));
+    rq.on('end', () => {
+      sttHits++;
+      const body = Buffer.concat(chunks).toString('latin1');
+      const two = body.includes('PART2');
+      res.writeHead(200, { 'content-type': 'application/json' }).end(
+        JSON.stringify({
+          text: 'x',
+          language: 'english',
+          segments: two
+            ? [{ start: 0, end: 2, text: 'Second part words.' }]
+            : [
+                { start: 0, end: 3, text: 'Thanks for joining, let us start.' },
+                { start: 3.2, end: 6, text: 'We need the sample plan by Monday.' },
+                { start: 6.5, end: 9, text: 'Agreed, I will send it.' },
+              ],
+        }),
+      );
+    });
+  });
+  await new Promise<void>((r) => stt.listen(0, '127.0.0.1', r));
+  sttUrl = `http://127.0.0.1:${(stt.address() as AddressInfo).port}`;
+  h = await startHarness({
+    LIVEKIT_PUBLIC_URL: 'ws://rtc.example.test',
+    LIVEKIT_API_URL: `http://127.0.0.1:${(sfu.address() as AddressInfo).port}`,
+    LIVEKIT_API_KEY: KEY,
+    LIVEKIT_API_SECRET: SECRET,
+  });
+  const t = await registerTenant(h, 'Northwind Calls');
+  owner = t.session;
+  tenantId = owner.tenant.tenantId;
+  ravi = await inviteAndLogin(h, owner, t.slug, 'Ravi Kumar');
+  mia = await inviteAndLogin(h, owner, t.slug, 'Mia Chen');
+  outsider = await inviteAndLogin(h, owner, t.slug, 'Omar Outside');
+  team = (
+    await req<Conversation>(owner, 'POST', '/v1/conversations', {
+      kind: 'group',
+      name: 'Germany bid',
+      memberIds: [ravi.user.userId, mia.user.userId],
+    })
+  ).body;
+});
+afterAll(async () => {
+  await h?.close();
+  sfu?.close();
+  stt?.close();
+});
+
+describe('call recordings, transcripts and notes', () => {
+  let callId: string;
+  let recordId: string;
+  let audioId: string;
+  let videoId: string;
+
+  it('asks everyone before recording, and starts when they allow it', async () => {
+    callId = await liveCall('video');
+    const st = await req<CallRecordState>(owner, 'GET', `/v1/calls/${callId}/record`);
+    expect(st.body).toMatchObject({
+      canRecord: true,
+      consentMode: 'ask',
+      transcriptionConfigured: false,
+    });
+
+    // Not in the call: can't record.
+    const notIn = await req<CallRecordState>(mia, 'GET', `/v1/calls/${callId}/record`);
+    expect(notIn.body.canRecord).toBe(false);
+    expect((await req(outsider, 'GET', `/v1/calls/${callId}/record`)).status).toBe(404);
+
+    const asked = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+      audio: true,
+      video: true,
+      transcript: true,
+    });
+    expect(asked.status).toBe(200);
+    expect(asked.body.status).toBe('consent');
+    expect(asked.body.session?.consent).toEqual([
+      expect.objectContaining({ userId: ravi.user.userId, state: 'pending' }),
+    ]);
+    recordId = asked.body.recordId;
+    // The recorder can't upload before consent.
+    const early = await req(owner, 'POST', `/v1/call-records/${recordId}/files`, {
+      sessionId: asked.body.session!.sessionId,
+      kind: 'audio',
+      mimeType: 'audio/webm;codecs=opus',
+    });
+    expect(early.status).toBe(409);
+
+    const ok = await req<CallRecord>(ravi, 'POST', `/v1/call-records/${recordId}/consent`, {
+      accept: true,
+    });
+    expect(ok.body.status).toBe('recording');
+    expect(ok.body.session?.state).toBe('live');
+  });
+
+  it('uploads pieces resumably: retries are idempotent, gaps are refused with the expected piece', async () => {
+    const rec = (await req<CallRecord>(owner, 'GET', `/v1/call-records/${recordId}`)).body;
+    const sessionId = rec.session!.sessionId;
+    // Only the recorder's app uploads.
+    expect(
+      (
+        await req(ravi, 'POST', `/v1/call-records/${recordId}/files`, {
+          sessionId,
+          kind: 'audio',
+          mimeType: 'audio/webm',
+        })
+      ).status,
+    ).toBe(403);
+    audioId = (
+      await req<{ fileId: string }>(owner, 'POST', `/v1/call-records/${recordId}/files`, {
+        sessionId,
+        kind: 'audio',
+        mimeType: 'audio/webm;codecs=opus',
+      })
+    ).body.fileId;
+    videoId = (
+      await req<{ fileId: string }>(owner, 'POST', `/v1/call-records/${recordId}/files`, {
+        sessionId,
+        kind: 'video',
+        mimeType: 'video/webm;codecs=vp8,opus',
+      })
+    ).body.fileId;
+
+    expect(
+      (await putChunk(owner, recordId, audioId, 0, Buffer.from('AUDIO-0;'))).body.nextSeq,
+    ).toBe(1);
+    // The same piece again (a retry after a dropped connection) is fine and not stored twice.
+    expect(
+      (await putChunk(owner, recordId, audioId, 0, Buffer.from('AUDIO-0;'))).body.nextSeq,
+    ).toBe(1);
+    const gap = await putChunk(owner, recordId, audioId, 3, Buffer.from('later'));
+    expect(gap.status).toBe(409);
+    expect(gap.body.error?.details?.nextSeq).toBe(1);
+    expect(
+      (await putChunk(owner, recordId, audioId, 1, Buffer.from('AUDIO-1;'))).body.nextSeq,
+    ).toBe(2);
+    // Someone else can't push pieces into my upload.
+    expect((await putChunk(ravi, recordId, audioId, 2, Buffer.from('x'))).status).toBe(404);
+    await putChunk(owner, recordId, videoId, 0, Buffer.from('VIDEO-0;'));
+
+    // Who talked when (recorder's clock).
+    await req(owner, 'POST', `/v1/call-records/${recordId}/speakers`, {
+      fileId: audioId,
+      turns: [
+        { identity: owner.user.userId, name: 'Owner', startMs: 0, endMs: 3100 },
+        { identity: ravi.user.userId, name: 'Ravi Kumar', startMs: 3100, endMs: 6300 },
+        { identity: owner.user.userId, name: 'Owner', startMs: 6300, endMs: 9500 },
+      ],
+    });
+
+    // A completion that claims pieces the server doesn't have is refused.
+    expect(
+      (
+        await req(owner, 'POST', `/v1/call-records/${recordId}/files/${audioId}/complete`, {
+          durationMs: 9000,
+          chunks: 5,
+        })
+      ).status,
+    ).toBe(409);
+  });
+
+  it('stores the files when the recording stops; the transcript waits for a speech-to-text server', async () => {
+    const stopped = await req<CallRecord>(ravi, 'POST', `/v1/call-records/${recordId}/stop`);
+    expect(stopped.body.session?.state).toBe('stopping');
+    await req(owner, 'POST', `/v1/call-records/${recordId}/files/${audioId}/complete`, {
+      durationMs: 9000,
+      chunks: 2,
+    });
+    const done = await req<CallRecord>(
+      owner,
+      'POST',
+      `/v1/call-records/${recordId}/files/${videoId}/complete`,
+      {
+        durationMs: 9000,
+        chunks: 1,
+      },
+    );
+    expect(done.body.session).toBeNull();
+    const files = done.body.files;
+    expect(files.map((f) => [f.kind, f.status])).toEqual([
+      ['audio', 'ready'],
+      ['video', 'ready'],
+    ]);
+    expect(files[0]!.sizeBytes).toBe('AUDIO-0;AUDIO-1;'.length);
+    // Not configured yet: said plainly, recording kept.
+    expect(done.body.transcript.status).toBe('not_configured');
+
+    // The bytes are in the folder store and playable through a signed link.
+    const link = await req<{ url: string }>(
+      ravi,
+      'GET',
+      `/v1/call-records/${recordId}/files/${audioId}/url`,
+    );
+    const bytes = await (
+      await fetch(link.body.url.startsWith('http') ? link.body.url : h.url + link.body.url)
+    ).text();
+    expect(bytes).toBe('AUDIO-0;AUDIO-1;');
+    // Files live outside the chat's old recordings library (their own access rules).
+    const lib = await req<{ items: unknown[] }>(mia, 'GET', '/v1/recordings');
+    expect(lib.body.items).toHaveLength(0);
+  });
+
+  it('transcribes once a server is added, with speaker names and timestamps', async () => {
+    await req(owner, 'PUT', '/v1/admin/integrations/ai.transcription', {
+      enabled: true,
+      values: { baseUrl: sttUrl, model: 'whisper-test' },
+    });
+    expect(await transcripts().sweep()).toBe(1);
+    expect(sttHits).toBe(1);
+    const tr = await req<CallTranscript>(ravi, 'GET', `/v1/call-records/${recordId}/transcript`);
+    expect(tr.body.status).toBe('ready');
+    expect(tr.body.segments.map((s) => [s.speakerName, s.startMs, s.text])).toEqual([
+      ['Owner', 0, 'Thanks for joining, let us start.'],
+      ['Ravi Kumar', 3200, 'We need the sample plan by Monday.'],
+      ['Owner', 6500, 'Agreed, I will send it.'],
+    ]);
+    expect(tr.body.canEdit).toBe(true);
+
+    // Corrections, with a revision check.
+    const fixed = await req<CallTranscript>(
+      ravi,
+      'PATCH',
+      `/v1/call-records/${recordId}/transcript`,
+      {
+        revision: tr.body.revision,
+        segments: [{ i: 1, text: 'We need the revised sample plan by Monday.' }],
+        renameSpeaker: { from: 'Owner', to: 'Kunal' },
+      },
+    );
+    expect(fixed.body.segments[1]!.text).toBe('We need the revised sample plan by Monday.');
+    expect(fixed.body.segments[0]!.speakerName).toBe('Kunal');
+    const stale = await req(owner, 'PATCH', `/v1/call-records/${recordId}/transcript`, {
+      revision: tr.body.revision,
+      segments: [{ i: 0, text: 'x' }],
+    });
+    expect(stale.status).toBe(409);
+  });
+
+  it('lists by tab and finds words said in the call', async () => {
+    const all = await req<CallRecordList>(ravi, 'GET', '/v1/call-records');
+    expect(all.body.items.map((r) => r.recordId)).toContain(recordId);
+    expect(all.body.items[0]).toMatchObject({ media: 'video', status: 'ready' });
+    for (const tab of ['audio', 'video', 'transcripts'])
+      expect(
+        (await req<CallRecordList>(ravi, 'GET', `/v1/call-records?tab=${tab}`)).body.items,
+      ).toHaveLength(1);
+    const hit = await req<CallRecordList>(ravi, 'GET', '/v1/call-records?q=revised%20sample');
+    expect(hit.body.items).toHaveLength(1);
+    expect(hit.body.items[0]!.match).toContain('revised sample plan');
+    // Mia is in the chat but wasn't in the call: participants only (default rule).
+    expect((await req<CallRecordList>(mia, 'GET', '/v1/call-records')).body.items).toHaveLength(0);
+    expect((await req(mia, 'GET', `/v1/call-records/${recordId}`)).status).toBe(404);
+  });
+
+  it('keeps notes with follow-ups and reminders; private unless shared', async () => {
+    const n = await req<CallNote>(owner, 'POST', '/v1/call-notes', {
+      callId,
+      kind: 'commitment',
+      text: 'Ravi sends the revised sample plan',
+      atMs: 3200,
+      followUpAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      remindAt: new Date(Date.now() - 1000).toISOString(),
+      contact: { type: 'user', id: ravi.user.userId, name: 'Ravi Kumar' },
+      clientId: 'client-note-0001',
+    });
+    expect(n.status).toBe(200);
+    // Retried with the same client id: saved once.
+    const again = await req<CallNote>(owner, 'POST', '/v1/call-notes', {
+      callId,
+      text: 'Ravi sends the revised sample plan',
+      clientId: 'client-note-0001',
+    });
+    expect(again.body.noteId).toBe(n.body.noteId);
+    expect(
+      (await req<CallNoteList>(ravi, 'GET', `/v1/call-notes?recordId=${recordId}`)).body.items,
+    ).toHaveLength(0);
+    await req(owner, 'PATCH', `/v1/call-notes/${n.body.noteId}`, { shared: true });
+    const shared = await req<CallNoteList>(ravi, 'GET', `/v1/call-notes?recordId=${recordId}`);
+    expect(shared.body.items).toHaveLength(1);
+    expect(shared.body.items[0]!.canEdit).toBe(false);
+    expect(
+      (await req(ravi, 'PATCH', `/v1/call-notes/${n.body.noteId}`, { text: 'mine now' })).status,
+    ).toBe(403);
+    // Follow-ups list and the Notes tab.
+    const fu = await req<CallNoteList>(owner, 'GET', '/v1/call-notes?followUps=1');
+    expect(fu.body.items.map((x) => x.noteId)).toEqual([n.body.noteId]);
+    expect(
+      (await req<CallRecordList>(owner, 'GET', '/v1/call-records?tab=notes')).body.items,
+    ).toHaveLength(1);
+    // The reminder came due: a notification that opens the record.
+    expect(await h.app.get(CallNotesService).sendDueReminders()).toBe(1);
+    expect(await h.app.get(CallNotesService).sendDueReminders()).toBe(0);
+    const notes = await req<{ items: Notification[] }>(owner, 'GET', '/v1/notifications');
+    expect(notes.body.items[0]).toMatchObject({ kind: 'reminder', callRecordId: recordId });
+  });
+
+  it('downloads transcript and notes, and a ZIP of everything', async () => {
+    const link = await req<CallRecordExportLink>(
+      ravi,
+      'POST',
+      `/v1/call-records/${recordId}/export`,
+      {
+        what: 'transcript.srt',
+      },
+    );
+    const url = link.body.url.startsWith('http') ? link.body.url : h.url + link.body.url;
+    const srt = await (await fetch(url)).text();
+    expect(srt).toContain('00:00:03,200 --> 00:00:06,000');
+    expect(srt).toContain('Ravi Kumar: We need the revised sample plan by Monday.');
+    const tampered = await fetch(url.replace('transcript.srt', 'everything.zip'));
+    expect(tampered.status).toBe(403);
+    const zipLink = await req<CallRecordExportLink>(
+      owner,
+      'POST',
+      `/v1/call-records/${recordId}/export`,
+      {
+        what: 'everything.zip',
+      },
+    );
+    const zip = Buffer.from(
+      await (
+        await fetch(
+          zipLink.body.url.startsWith('http') ? zipLink.body.url : h.url + zipLink.body.url,
+        )
+      ).arrayBuffer(),
+    );
+    expect(zip.subarray(0, 2).toString()).toBe('PK');
+    expect(zip.toString('latin1')).toContain('notes.md');
+    // Access trail for the recorder.
+    const act = await req<{ items: { action: string }[] }>(
+      owner,
+      'GET',
+      `/v1/call-records/${recordId}/activity`,
+    );
+    expect(act.body.items.map((x) => x.action)).toEqual(
+      expect.arrayContaining([
+        'call_record.export',
+        'call_record.consent.accept',
+        'call_record.start',
+      ]),
+    );
+  });
+
+  it('cancels when someone declines, and saves what arrived if the recorder vanishes', async () => {
+    const asked = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+      audio: true,
+      video: false,
+      transcript: true,
+    });
+    expect(asked.body.session?.part).toBe(2);
+    const no = await req<CallRecord>(ravi, 'POST', `/v1/call-records/${recordId}/consent`, {
+      accept: false,
+    });
+    expect(no.body.session).toBeNull();
+
+    // Again, Ravi allows; then the recorder's tab dies after one piece.
+    const again = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+      audio: true,
+      video: false,
+      transcript: true,
+    });
+    await req(ravi, 'POST', `/v1/call-records/${recordId}/consent`, { accept: true });
+    const fileId = (
+      await req<{ fileId: string }>(owner, 'POST', `/v1/call-records/${recordId}/files`, {
+        sessionId: again.body.session!.sessionId,
+        kind: 'audio',
+        mimeType: 'audio/webm',
+      })
+    ).body.fileId;
+    await putChunk(owner, recordId, fileId, 0, Buffer.from('PART2-audio'));
+    await records().sweep(new Date(Date.now() + 10 * 60_000));
+    const r = (await req<CallRecord>(owner, 'GET', `/v1/call-records/${recordId}`)).body;
+    expect(r.session).toBeNull();
+    const part2 = r.files.find((f) => f.fileId === fileId)!;
+    expect(part2).toMatchObject({ status: 'partial', part: 2 });
+    expect(part2.error).toMatch(/Everything that arrived is saved/);
+    // Part 2 joins the transcript after part 1.
+    await transcripts().sweep();
+    const tr = await req<CallTranscript>(owner, 'GET', `/v1/call-records/${recordId}/transcript`);
+    expect(tr.body.segments.at(-1)).toMatchObject({ part: 2, text: 'Second part words.' });
+    expect(tr.body.segments.at(-1)!.startMs).toBeGreaterThanOrEqual(part2.offsetMs);
+  });
+
+  it('follows the workspace rules: off, admins only, notify mode', async () => {
+    const view = await req<CallRecordingRulesView>(owner, 'GET', '/v1/admin/call-recording-rules');
+    expect(view.body).toMatchObject({ transcriptionConfigured: true, serverRecorder: false });
+    expect((await req(ravi, 'GET', '/v1/admin/call-recording-rules')).status).toBe(403);
+    await req(owner, 'PUT', '/v1/admin/call-recording-rules', {
+      rules: { ...view.body.rules, whoCanRecord: 'admins', consent: 'notify' },
+    });
+    const dm = (
+      await req<Conversation>(owner, 'POST', '/v1/conversations', {
+        kind: 'dm',
+        memberIds: [ravi.user.userId],
+      })
+    ).body;
+    const c2 = await liveCall('audio', dm);
+    const st = await req<CallRecordState>(ravi, 'GET', `/v1/calls/${c2}/record`);
+    expect(st.body).toMatchObject({
+      canRecord: false,
+      reason: 'Only workspace admins can record calls.',
+    });
+    const r = await req<CallRecord>(owner, 'POST', `/v1/calls/${c2}/record`, {
+      audio: true,
+      video: true,
+      transcript: false,
+    });
+    // Notify mode: live at once, everyone sees the banner; voice calls never record video.
+    expect(r.body.session).toMatchObject({ state: 'live', options: { audio: true, video: false } });
+    expect(r.body.session?.consent[0]?.state).toBe('notified');
+    // A phone without a server recorder gets a clear answer.
+    await req(owner, 'POST', `/v1/call-records/${r.body.recordId}/stop`);
+    const phone = await req<{ error: { message: string } }>(
+      owner,
+      'POST',
+      `/v1/calls/${c2}/record`,
+      {
+        audio: true,
+        source: 'server',
+      },
+    );
+    expect(phone.status).toBe(403);
+    expect(phone.body.error.message).toMatch(/Start the recording from a computer/);
+  });
+
+  it('deletes files and transcript (not under legal hold); the record keeps the notes', async () => {
+    expect((await req(ravi, 'DELETE', `/v1/call-records/${recordId}`)).status).toBe(403);
+    expect((await req(owner, 'DELETE', `/v1/call-records/${recordId}`)).status).toBe(200);
+    const r = (await req<CallRecord>(owner, 'GET', `/v1/call-records/${recordId}`)).body;
+    expect(r.files.every((f) => f.status === 'deleted')).toBe(true);
+    expect(r.transcript.status).toBe('off');
+    expect(r.notesCount).toBe(1);
+    const db = h.app.get(TenantDb).for(tenantId);
+    expect(await db.attachments.countDocuments({ callRecordId: recordId, deletedAt: null })).toBe(
+      0,
+    );
+  });
+});

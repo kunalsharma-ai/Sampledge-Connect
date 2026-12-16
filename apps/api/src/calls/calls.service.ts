@@ -293,7 +293,23 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       );
     const me = call.participants.find((p) => p.userId === ctx.userId);
     if (me?.state !== 'joined') throw forbidden('Join the call to record it');
-    if (call.recording) return toCall(call);
+    return toCall(await this.beginEgress(ctx.tenantId, call, ctx.userId));
+  }
+
+  /** Whether this workspace's calls can be recorded by the server recorder (egress). */
+  async serverRecorderReady(tenantId: string): Promise<boolean> {
+    const sfu = await this.sfu(tenantId);
+    return !!sfu?.shared && !!this.cfg.RECORDINGS_SPOOL_DIR;
+  }
+
+  /**
+   * Starts the server recorder for a call (Call Recordings & Transcripts uses it once everyone
+   * agreed, and for phones, which can't record in the app). The caller checked the rules.
+   */
+  async beginEgress(tenantId: string, call: CallDoc, userId: string): Promise<CallDoc> {
+    const lk = await this.requireSfu(tenantId);
+    const ctx = { tenantId, userId };
+    if (call.recording) return call;
     const now = new Date();
     const audioOnly = call.media === 'audio';
     const rec: CallRecordingDoc = {
@@ -310,7 +326,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       { $set: { recording: rec } },
       { returnDocument: 'after' },
     );
-    if (!claimed) return toCall((await t.calls.findOne({ _id: call._id })) ?? call);
+    if (!claimed) return (await t.calls.findOne({ _id: call._id })) ?? call;
     this.broadcast(ctx.tenantId, claimed);
     let info: EgressInfo;
     try {
@@ -348,7 +364,14 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       action: 'call.recording.start',
       target: { type: 'call', id: call._id },
     });
-    return toCall(active ?? claimed);
+    return active ?? claimed;
+  }
+
+  /** Stops the server recorder of a call, if one runs (Call Recordings & Transcripts). */
+  async endEgress(tenantId: string, callId: string): Promise<void> {
+    const call = await this.db.for(tenantId).calls.findOne({ _id: callId });
+    if (call?.recording && call.recording.status !== 'stopping')
+      await this.requestStop(tenantId, call);
   }
 
   /** Stops the recording; the file arrives in the chat once egress has finished writing it. */

@@ -56,6 +56,14 @@ const MODERATOR_ROLES = new Set(['owner', 'moderator']);
 export class RecordingsService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger(RecordingsService.name);
   private timer: NodeJS.Timeout | null = null;
+  /**
+   * Call Recordings & Transcripts (docs/call-records.md) takes server recordings it started:
+   * they go to the call's record instead of the chat.
+   */
+  recordHandler: {
+    claim(call: CallDoc): Promise<string | null>;
+    done(call: CallDoc, attachment: AttachmentDoc | null, durationMs: number): Promise<void>;
+  } | null = null;
 
   constructor(
     private readonly db: TenantDb,
@@ -153,6 +161,8 @@ export class RecordingsService implements OnModuleInit, OnApplicationShutdown {
           recording: q.kind ? q.kind : { $type: 'string' },
           status: 'ready',
           deletedAt: null,
+          // Call Recordings & Transcripts files follow that section's access rules.
+          callRecordId: null,
           ...(q.before ? { createdAt: { $lt: new Date(q.before) } } : {}),
         } as never,
         { sort: { createdAt: -1 }, limit: q.limit },
@@ -454,6 +464,29 @@ export class RecordingsService implements OnModuleInit, OnApplicationShutdown {
     }
     const when = rec.startedAt.toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
     const ext = rec.audioOnly ? 'm4a' : 'mp4';
+    const recordId = await this.recordHandler?.claim(call).catch(() => null);
+    if (recordId) {
+      const doc = await this.attachments.ingest(
+        call.tenantId,
+        {
+          conversationId: call.conversationId,
+          uploaderId: rec.startedBy,
+          fileName: `Call recording ${when}.${ext}`,
+          mimeType: rec.audioOnly ? 'audio/mp4' : 'video/mp4',
+          recording: 'call',
+          durationMs,
+          callId: call._id,
+        },
+        createReadStream(path),
+      );
+      await this.db
+        .for(call.tenantId)
+        .attachments.updateOne({ _id: doc._id }, { $set: { callRecordId: recordId } });
+      await unlink(path).catch(() => undefined);
+      await this.removeManifest(rec);
+      await this.recordHandler!.done(call, { ...doc, callRecordId: recordId }, durationMs);
+      return doc;
+    }
     const doc = await this.attachments.ingest(
       call.tenantId,
       {
@@ -518,6 +551,10 @@ export class RecordingsService implements OnModuleInit, OnApplicationShutdown {
 
   async postFailed(call: CallDoc, rec: CallRecordingDoc) {
     await this.removeManifest(rec);
+    if (await this.recordHandler?.claim(call).catch(() => null)) {
+      await this.recordHandler!.done(call, null, 0).catch(() => undefined);
+      return;
+    }
     await this.messages
       .postSystem(call.tenantId, call.conversationId, rec.startedBy, 'Call recording failed', {
         recording: {
