@@ -158,6 +158,12 @@ export default function More() {
               divider
             />
             <Row
+              icon="megaphone-outline"
+              title="Publishing: post to Instagram, X, LinkedIn, YouTube and more at once"
+              onPress={() => router.push('/publishing')}
+              divider
+            />
+            <Row
               icon="game-controller-outline"
               title="Games: daily challenges, play with colleagues and friends"
               onPress={() => router.push('/games')}

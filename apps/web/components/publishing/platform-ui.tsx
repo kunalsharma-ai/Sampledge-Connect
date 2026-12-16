@@ -55,7 +55,10 @@ export function SupportBadge({ platform }: { platform: SocialPlatformId }) {
   );
 }
 
-const DELIVERY_TONE: Record<SocialDeliveryStatus, 'neutral' | 'accent' | 'success' | 'warning' | 'danger'> = {
+const DELIVERY_TONE: Record<
+  SocialDeliveryStatus,
+  'neutral' | 'accent' | 'success' | 'warning' | 'danger'
+> = {
   draft: 'neutral',
   scheduled: 'accent',
   queued: 'accent',
@@ -70,7 +73,10 @@ export function DeliveryBadge({ status }: { status: SocialDeliveryStatus }) {
   return <Badge tone={DELIVERY_TONE[status]}>{SOCIAL_DELIVERY_LABELS[status]}</Badge>;
 }
 
-export const POST_STATUS: Record<SocialPostStatus, { label: string; tone: 'neutral' | 'accent' | 'success' | 'warning' | 'danger' }> = {
+export const POST_STATUS: Record<
+  SocialPostStatus,
+  { label: string; tone: 'neutral' | 'accent' | 'success' | 'warning' | 'danger' }
+> = {
   draft: { label: 'Draft', tone: 'neutral' },
   scheduled: { label: 'Scheduled', tone: 'accent' },
   publishing: { label: 'Publishing', tone: 'accent' },

@@ -152,7 +152,11 @@ export function Composer({
         if (format === 'text' || format === 'link')
           setFormat(file.type.startsWith('video/') ? 'short_video' : 'image');
       } catch (e) {
-        toast({ title: `${file.name} didn’t upload`, description: (e as Error).message, tone: 'danger' });
+        toast({
+          title: `${file.name} didn’t upload`,
+          description: (e as Error).message,
+          tone: 'danger',
+        });
       } finally {
         setUploading((u) => u.filter((x) => x.id !== id));
       }
@@ -169,7 +173,10 @@ export function Composer({
   const setVariant = (id: string, patch: Partial<SocialVariant & { mediaItems?: MediaItem[] }>) =>
     setVariants((v) => ({ ...v, [id]: { ...v[id], ...patch } }));
   const setOption = (id: string, key: string, value: string | boolean | string[]) =>
-    setVariants((v) => ({ ...v, [id]: { ...v[id], options: { ...v[id]?.options, [key]: value } } }));
+    setVariants((v) => ({
+      ...v,
+      [id]: { ...v[id], options: { ...v[id]?.options, [key]: value } },
+    }));
 
   /** "Fit for <platform>": crop each photo to the platform's best ratio and use it for that account. */
   const fitFor = async (a: ConnectedSocialAccount) => {
@@ -217,7 +224,9 @@ export function Composer({
           accountId,
           variant: {
             ...rest,
-            ...(mediaItems ? { media: mediaItems.map(({ preview: _p, file: _f, ...m }) => m) } : {}),
+            ...(mediaItems
+              ? { media: mediaItems.map(({ preview: _p, file: _f, ...m }) => m) }
+              : {}),
           },
         };
       }),
@@ -240,7 +249,11 @@ export function Composer({
       });
       onDone(post);
     } catch (e) {
-      const details = e instanceof ApiFailure ? (e.error as { details?: { targets?: { accountId: string; issues: SocialIssue[] }[] } }).details : undefined;
+      const details =
+        e instanceof ApiFailure
+          ? (e.error as { details?: { targets?: { accountId: string; issues: SocialIssue[] }[] } })
+              .details
+          : undefined;
       if (details?.targets)
         setServerIssues(Object.fromEntries(details.targets.map((t) => [t.accountId, t.issues])));
       toast({ title: 'Not published', description: (e as Error).message, tone: 'danger' });
@@ -289,7 +302,10 @@ export function Composer({
               }}
             >
               {media.map((m, i) => (
-                <div key={m.attachmentId} className="group relative aspect-square overflow-hidden rounded-xl border border-border bg-surface-raised">
+                <div
+                  key={m.attachmentId}
+                  className="group relative aspect-square overflow-hidden rounded-xl border border-border bg-surface-raised"
+                >
                   {m.preview ? (
                     m.mimeType.startsWith('video/') ? (
                       <video src={m.preview} className="size-full object-cover" muted />
@@ -315,7 +331,10 @@ export function Composer({
                 </div>
               ))}
               {uploading.map((u) => (
-                <div key={u.id} className="flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface-raised text-meta text-text-muted">
+                <div
+                  key={u.id}
+                  className="flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface-raised text-meta text-text-muted"
+                >
                   <Loader2 className="size-5 animate-spin" />
                   {Math.round(u.progress * 100)}%
                 </div>
@@ -350,8 +369,17 @@ export function Composer({
         {/* Text */}
         <Section title={`${mediaKind !== 'none' ? '3' : '2'}. Caption`}>
           <div className="flex flex-col gap-3">
-            {format === 'long_video' || format === 'live' || chosen.some((a) => ['youtube', 'reddit', 'pinterest', 'twitch'].includes(a.platform)) ? (
-              <Input placeholder="Title (YouTube, Reddit, Pinterest, Twitch stream title…)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} />
+            {format === 'long_video' ||
+            format === 'live' ||
+            chosen.some((a) =>
+              ['youtube', 'reddit', 'pinterest', 'twitch'].includes(a.platform),
+            ) ? (
+              <Input
+                placeholder="Title (YouTube, Reddit, Pinterest, Twitch stream title…)"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={300}
+              />
             ) : null}
             <Textarea
               rows={5}
@@ -364,7 +392,11 @@ export function Composer({
               {hashtags.map((t) => (
                 <Badge key={t} tone="accent" className="gap-1">
                   #{t}
-                  <button type="button" aria-label={`Remove ${t}`} onClick={() => setHashtags((h) => h.filter((x) => x !== t))}>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${t}`}
+                    onClick={() => setHashtags((h) => h.filter((x) => x !== t))}
+                  >
                     <X className="size-3" />
                   </button>
                 </Badge>
@@ -387,10 +419,18 @@ export function Composer({
             {format === 'link' || format === 'live' || link ? (
               <div className="flex items-center gap-2">
                 <Link2 className="size-4 text-text-subtle" />
-                <Input placeholder="https://… (the page to share, or your live stream link)" value={link} onChange={(e) => setLink(e.target.value)} />
+                <Input
+                  placeholder="https://… (the page to share, or your live stream link)"
+                  value={link}
+                  onChange={(e) => setLink(e.target.value)}
+                />
               </div>
             ) : (
-              <button type="button" className="self-start text-meta text-accent hover:underline" onClick={() => setLink('https://')}>
+              <button
+                type="button"
+                className="self-start text-meta text-accent hover:underline"
+                onClick={() => setLink('https://')}
+              >
                 + Add a link
               </button>
             )}
@@ -405,7 +445,9 @@ export function Composer({
               <button
                 type="button"
                 className="text-meta font-semibold text-accent hover:underline"
-                onClick={() => setSelected(selected.length === live.length ? [] : live.map((a) => a.id))}
+                onClick={() =>
+                  setSelected(selected.length === live.length ? [] : live.map((a) => a.id))
+                }
               >
                 {selected.length === live.length ? 'Clear' : 'Select all'}
               </button>
@@ -415,7 +457,11 @@ export function Composer({
           {!live.length ? (
             <div className="rounded-xl border border-dashed border-border p-5 text-center text-label text-text-muted">
               No accounts connected yet.{' '}
-              <button type="button" className="font-semibold text-accent hover:underline" onClick={onConnectMore}>
+              <button
+                type="button"
+                className="font-semibold text-accent hover:underline"
+                onClick={onConnectMore}
+              >
                 Connect your accounts
               </button>
             </div>
@@ -424,7 +470,9 @@ export function Composer({
               {brands.map((brand) => (
                 <div key={brand || '-'} className="flex flex-col gap-2">
                   {brands.length > 1 ? (
-                    <div className="text-meta font-semibold uppercase tracking-wider text-text-subtle">{brand || 'No brand'}</div>
+                    <div className="text-meta font-semibold uppercase tracking-wider text-text-subtle">
+                      {brand || 'No brand'}
+                    </div>
                   ) : null}
                   {live
                     .filter((a) => (a.brand ?? '') === brand)
@@ -439,20 +487,29 @@ export function Composer({
                       return (
                         <div
                           key={a.id}
-                          className={cn('rounded-2xl border bg-surface transition', on ? 'border-accent/50 shadow-sm' : 'border-border')}
+                          className={cn(
+                            'rounded-2xl border bg-surface transition',
+                            on ? 'border-accent/50 shadow-sm' : 'border-border',
+                          )}
                           data-testid={`target-${a.platform}`}
                         >
                           <div className="flex items-center gap-3 p-3">
                             <input
                               type="checkbox"
                               checked={on}
-                              onChange={() => setSelected((s) => (on ? s.filter((x) => x !== a.id) : [...s, a.id]))}
+                              onChange={() =>
+                                setSelected((s) =>
+                                  on ? s.filter((x) => x !== a.id) : [...s, a.id],
+                                )
+                              }
                               className="size-4 accent-[var(--sc-color-accent,#6366f1)]"
                               aria-label={`Publish to ${a.name}`}
                             />
                             <PlatformMark platform={a.platform} />
                             <div className="min-w-0 flex-1">
-                              <div className="truncate text-label font-semibold text-text">{a.name}</div>
+                              <div className="truncate text-label font-semibold text-text">
+                                {a.name}
+                              </div>
                               <div className="truncate text-meta text-text-subtle">
                                 {p.name}
                                 {a.handle ? ` · ${a.handle}` : ''}
@@ -461,7 +518,14 @@ export function Composer({
                             </div>
                             {on ? (
                               <>
-                                <span className={cn('text-meta tabular-nums', len > p.limits.textMax ? 'font-semibold text-danger' : 'text-text-subtle')}>
+                                <span
+                                  className={cn(
+                                    'text-meta tabular-nums',
+                                    len > p.limits.textMax
+                                      ? 'font-semibold text-danger'
+                                      : 'text-text-subtle',
+                                  )}
+                                >
                                   {len}/{p.limits.textMax}
                                 </span>
                                 {errs.length ? (
@@ -478,7 +542,13 @@ export function Composer({
                                   className="rounded-md px-2 py-1 text-meta font-semibold text-accent hover:bg-accent-soft"
                                   onClick={() => setOpen(open === a.id ? null : a.id)}
                                 >
-                                  Customise <ChevronDown className={cn('inline size-3 transition', open === a.id && 'rotate-180')} />
+                                  Customise{' '}
+                                  <ChevronDown
+                                    className={cn(
+                                      'inline size-3 transition',
+                                      open === a.id && 'rotate-180',
+                                    )}
+                                  />
                                 </button>
                               </>
                             ) : null}
@@ -486,8 +556,22 @@ export function Composer({
                           {on && issues.length ? (
                             <ul className="flex flex-col gap-1 border-t border-border px-4 py-2">
                               {issues.map((i, k) => (
-                                <li key={k} className={cn('flex gap-2 text-meta', i.level === 'error' ? 'text-danger' : i.level === 'warning' ? 'text-warning' : 'text-text-subtle')}>
-                                  {i.level === 'info' ? <Info className="mt-0.5 size-3.5 shrink-0" /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />}
+                                <li
+                                  key={k}
+                                  className={cn(
+                                    'flex gap-2 text-meta',
+                                    i.level === 'error'
+                                      ? 'text-danger'
+                                      : i.level === 'warning'
+                                        ? 'text-warning'
+                                        : 'text-text-subtle',
+                                  )}
+                                >
+                                  {i.level === 'info' ? (
+                                    <Info className="mt-0.5 size-3.5 shrink-0" />
+                                  ) : (
+                                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                                  )}
                                   {i.message}
                                 </li>
                               ))}
@@ -499,7 +583,9 @@ export function Composer({
                                 rows={3}
                                 placeholder={`Caption for ${p.name} (empty = main caption)`}
                                 value={v?.caption ?? ''}
-                                onChange={(e) => setVariant(a.id, { caption: e.target.value || undefined })}
+                                onChange={(e) =>
+                                  setVariant(a.id, { caption: e.target.value || undefined })
+                                }
                               />
                               <Input
                                 placeholder={`Hashtags for ${p.name}, separated by spaces (empty = main)`}
@@ -507,7 +593,10 @@ export function Composer({
                                 onChange={(e) =>
                                   setVariant(a.id, {
                                     hashtags: e.target.value.trim()
-                                      ? e.target.value.split(/[\s,]+/).map((t) => t.replace(/^#/, '')).filter(Boolean)
+                                      ? e.target.value
+                                          .split(/[\s,]+/)
+                                          .map((t) => t.replace(/^#/, ''))
+                                          .filter(Boolean)
                                       : undefined,
                                   })
                                 }
@@ -515,21 +604,41 @@ export function Composer({
                               {p.fields.map((f) => {
                                 if (f.formats && !f.formats.includes(format)) return null;
                                 const val = v?.options?.[f.key];
-                                const opts = f.dynamic ? options[a.id]?.fields[f.key] ?? [] : f.options ?? [];
+                                const opts = f.dynamic
+                                  ? (options[a.id]?.fields[f.key] ?? [])
+                                  : (f.options ?? []);
                                 if (f.key === 'title')
                                   return (
-                                    <Input key={f.key} placeholder={`${f.label}${f.required ? ' (required)' : ''}`} value={v?.title ?? ''} maxLength={f.max} onChange={(e) => setVariant(a.id, { title: e.target.value || undefined })} />
+                                    <Input
+                                      key={f.key}
+                                      placeholder={`${f.label}${f.required ? ' (required)' : ''}`}
+                                      value={v?.title ?? ''}
+                                      maxLength={f.max}
+                                      onChange={(e) =>
+                                        setVariant(a.id, { title: e.target.value || undefined })
+                                      }
+                                    />
                                   );
                                 if (f.type === 'boolean')
                                   return (
-                                    <label key={f.key} className="flex items-center gap-2 text-label text-text">
-                                      <input type="checkbox" checked={val === true} onChange={(e) => setOption(a.id, f.key, e.target.checked)} />
+                                    <label
+                                      key={f.key}
+                                      className="flex items-center gap-2 text-label text-text"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={val === true}
+                                        onChange={(e) => setOption(a.id, f.key, e.target.checked)}
+                                      />
                                       {f.label}
                                     </label>
                                   );
                                 if (f.type === 'select')
                                   return (
-                                    <label key={f.key} className="flex flex-col gap-1 text-meta text-text-muted">
+                                    <label
+                                      key={f.key}
+                                      className="flex flex-col gap-1 text-meta text-text-muted"
+                                    >
                                       {f.label}
                                       {f.required ? ' (required)' : ''}
                                       <select
@@ -537,39 +646,84 @@ export function Composer({
                                         value={typeof val === 'string' ? val : ''}
                                         onChange={(e) => setOption(a.id, f.key, e.target.value)}
                                       >
-                                        <option value="">{f.dynamic && !opts.length ? 'Loading choices…' : 'Choose…'}</option>
+                                        <option value="">
+                                          {f.dynamic && !opts.length
+                                            ? 'Loading choices…'
+                                            : 'Choose…'}
+                                        </option>
                                         {opts.map((o) => (
                                           <option key={o.value} value={o.value}>
                                             {o.label}
                                           </option>
                                         ))}
                                       </select>
-                                      {f.help ? <span className="text-text-subtle">{f.help}</span> : null}
+                                      {f.help ? (
+                                        <span className="text-text-subtle">{f.help}</span>
+                                      ) : null}
                                     </label>
                                   );
                                 if (f.type === 'tags')
                                   return (
-                                    <Input key={f.key} placeholder={`${f.label}, separated by commas`} value={Array.isArray(val) ? val.join(', ') : ''} onChange={(e) => setOption(a.id, f.key, e.target.value.split(',').map((x) => x.trim()).filter(Boolean))} />
+                                    <Input
+                                      key={f.key}
+                                      placeholder={`${f.label}, separated by commas`}
+                                      value={Array.isArray(val) ? val.join(', ') : ''}
+                                      onChange={(e) =>
+                                        setOption(
+                                          a.id,
+                                          f.key,
+                                          e.target.value
+                                            .split(',')
+                                            .map((x) => x.trim())
+                                            .filter(Boolean),
+                                        )
+                                      }
+                                    />
                                   );
                                 return (
-                                  <Input key={f.key} placeholder={`${f.label}${f.required ? ' (required)' : ''}`} value={typeof val === 'string' ? val : ''} maxLength={f.max} onChange={(e) => setOption(a.id, f.key, e.target.value)} />
+                                  <Input
+                                    key={f.key}
+                                    placeholder={`${f.label}${f.required ? ' (required)' : ''}`}
+                                    value={typeof val === 'string' ? val : ''}
+                                    maxLength={f.max}
+                                    onChange={(e) => setOption(a.id, f.key, e.target.value)}
+                                  />
                                 );
                               })}
                               {a.platform === 'tiktok' && options[a.id]?.info?.creatorNickname ? (
                                 <p className="text-meta text-text-subtle">
-                                  Posting to TikTok as <b>{String(options[a.id]!.info!.creatorNickname)}</b>. By posting, you agree to TikTok’s Music Usage Confirmation
-                                  {variants[a.id]?.options?.brandContent ? ' and Branded Content Policy' : ''}.
+                                  Posting to TikTok as{' '}
+                                  <b>{String(options[a.id]!.info!.creatorNickname)}</b>. By posting,
+                                  you agree to TikTok’s Music Usage Confirmation
+                                  {variants[a.id]?.options?.brandContent
+                                    ? ' and Branded Content Policy'
+                                    : ''}
+                                  .
                                 </p>
                               ) : null}
-                              {fitRatioFor(a.platform, format) && media.some((m) => m.mimeType.startsWith('image/')) ? (
-                                <Button variant="secondary" size="sm" className="self-start" onClick={() => void fitFor(a)}>
-                                  <Crop /> Fit for {p.name} ({socialRatioLabel(fitRatioFor(a.platform, format)!)})
+                              {fitRatioFor(a.platform, format) &&
+                              media.some((m) => m.mimeType.startsWith('image/')) ? (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  className="self-start"
+                                  onClick={() => void fitFor(a)}
+                                >
+                                  <Crop /> Fit for {p.name} (
+                                  {socialRatioLabel(fitRatioFor(a.platform, format)!)})
                                 </Button>
                               ) : null}
                               {v?.mediaItems ? (
                                 <div className="flex items-center gap-2 text-meta text-text-muted">
-                                  <Sparkles className="size-3.5 text-accent" /> Uses its own cropped photos.
-                                  <button type="button" className="text-accent hover:underline" onClick={() => setVariant(a.id, { mediaItems: undefined, media: undefined })}>
+                                  <Sparkles className="size-3.5 text-accent" /> Uses its own cropped
+                                  photos.
+                                  <button
+                                    type="button"
+                                    className="text-accent hover:underline"
+                                    onClick={() =>
+                                      setVariant(a.id, { mediaItems: undefined, media: undefined })
+                                    }
+                                  >
                                     Use the originals
                                   </button>
                                 </div>
@@ -581,7 +735,11 @@ export function Composer({
                     })}
                 </div>
               ))}
-              <button type="button" className="self-start text-meta font-semibold text-accent hover:underline" onClick={onConnectMore}>
+              <button
+                type="button"
+                className="self-start text-meta font-semibold text-accent hover:underline"
+                onClick={onConnectMore}
+              >
                 + Connect more accounts
               </button>
             </div>
@@ -593,7 +751,11 @@ export function Composer({
       <div className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
         <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
           <div className="flex items-center gap-2">
-            <Button variant={showSchedule ? 'primary' : 'secondary'} size="sm" onClick={() => setShowSchedule((s) => !s)}>
+            <Button
+              variant={showSchedule ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => setShowSchedule((s) => !s)}
+            >
               <CalendarClock /> Schedule
             </Button>
             {showSchedule ? (
@@ -607,17 +769,29 @@ export function Composer({
             ) : null}
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <Button variant="secondary" loading={busy === 'draft'} disabled={!!busy || !!uploading.length} onClick={() => void submit(true)}>
+            <Button
+              variant="secondary"
+              loading={busy === 'draft'}
+              disabled={!!busy || !!uploading.length}
+              onClick={() => void submit(true)}
+            >
               <Save /> Save draft
             </Button>
             <Button
               loading={busy === 'publish'}
-              disabled={!!busy || !!uploading.length || !chosen.length || errorCount > 0 || (showSchedule && !scheduleAt)}
+              disabled={
+                !!busy ||
+                !!uploading.length ||
+                !chosen.length ||
+                errorCount > 0 ||
+                (showSchedule && !scheduleAt)
+              }
               onClick={() => void submit(false)}
               className="bg-gradient-to-r from-[#F43F5E] via-[#D946EF] to-[#8B5CF6] text-white"
               data-testid="social-publish"
             >
-              <Send /> {showSchedule ? 'Schedule' : `Publish${chosen.length ? ` to ${chosen.length}` : ''}`}
+              <Send />{' '}
+              {showSchedule ? 'Schedule' : `Publish${chosen.length ? ` to ${chosen.length}` : ''}`}
             </Button>
           </div>
           <p className="mt-2 text-meta text-text-subtle">
@@ -629,7 +803,9 @@ export function Composer({
           </p>
         </div>
         <div className="flex flex-col gap-3">
-          <div className="text-meta font-semibold uppercase tracking-wider text-text-subtle">Preview</div>
+          <div className="text-meta font-semibold uppercase tracking-wider text-text-subtle">
+            Preview
+          </div>
           {chosen.length ? (
             chosen.map((a) => <Preview key={a.id} account={a} input={targetInput(a.id)} />)
           ) : (
@@ -643,7 +819,15 @@ export function Composer({
   );
 }
 
-function Section({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) {
+function Section({
+  title,
+  right,
+  children,
+}: {
+  title: string;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -656,18 +840,34 @@ function Section({ title, right, children }: { title: string; right?: React.Reac
 }
 
 /** How the post looks on one platform: its frame, the caption cut where the platform cuts it. */
-function Preview({ account, input }: { account: ConnectedSocialAccount; input: ReturnType<typeof mergeSocialVariant> }) {
+function Preview({
+  account,
+  input,
+}: {
+  account: ConnectedSocialAccount;
+  input: ReturnType<typeof mergeSocialVariant>;
+}) {
   const p = SOCIAL_PLATFORM_BY_ID[account.platform];
   const [more, setMore] = React.useState(false);
   const text = socialFullText(input, account.platform);
   const fold = p.limits.foldAt ?? 300;
   const shown = more || text.length <= fold ? text : `${text.slice(0, fold).trimEnd()}… `;
   const m0 = (input.media as MediaItem[])[0];
-  const vertical = ['short_video', 'story'].includes(input.format) && ['instagram', 'tiktok', 'youtube', 'snapchat', 'facebook'].includes(account.platform);
-  const ratio = vertical ? 9 / 16 : (p.limits.ratios?.[input.format]?.[0] ?? (m0?.width && m0.height ? m0.width / m0.height : 1));
+  const vertical =
+    ['short_video', 'story'].includes(input.format) &&
+    ['instagram', 'tiktok', 'youtube', 'snapchat', 'facebook'].includes(account.platform);
+  const ratio = vertical
+    ? 9 / 16
+    : (p.limits.ratios?.[input.format]?.[0] ?? (m0?.width && m0.height ? m0.width / m0.height : 1));
   const dark = ['tiktok', 'x', 'threads', 'snapchat'].includes(account.platform);
   return (
-    <div className={cn('overflow-hidden rounded-2xl border shadow-sm', dark ? 'border-zinc-800 bg-zinc-950 text-zinc-100' : 'border-border bg-white text-zinc-900')} data-testid={`preview-${account.platform}`}>
+    <div
+      className={cn(
+        'overflow-hidden rounded-2xl border shadow-sm',
+        dark ? 'border-zinc-800 bg-zinc-950 text-zinc-100' : 'border-border bg-white text-zinc-900',
+      )}
+      data-testid={`preview-${account.platform}`}
+    >
       <div className="flex items-center gap-2 px-3 py-2">
         {account.avatarUrl ? (
           <img src={account.avatarUrl} alt="" className="size-8 rounded-full object-cover" />
@@ -682,32 +882,60 @@ function Preview({ account, input }: { account: ConnectedSocialAccount; input: R
         </div>
         <PlatformMark platform={account.platform} size="sm" />
       </div>
-      {input.title && ['youtube', 'reddit', 'pinterest', 'linkedin', 'tumblr', 'twitch'].includes(account.platform) ? (
+      {input.title &&
+      ['youtube', 'reddit', 'pinterest', 'linkedin', 'tumblr', 'twitch'].includes(
+        account.platform,
+      ) ? (
         <div className="px-3 pb-1 text-[14px] font-bold">{input.title}</div>
       ) : null}
       {m0?.preview ? (
-        <div className="relative mx-auto w-full overflow-hidden bg-black" style={{ aspectRatio: String(Math.max(0.5, Math.min(2, ratio))), maxHeight: 360 }}>
+        <div
+          className="relative mx-auto w-full overflow-hidden bg-black"
+          style={{ aspectRatio: String(Math.max(0.5, Math.min(2, ratio))), maxHeight: 360 }}
+        >
           {m0.mimeType.startsWith('video/') ? (
             <video src={m0.preview} className="size-full object-cover" muted />
           ) : (
             <img src={m0.preview} alt="" className="size-full object-cover" />
           )}
           {input.media.length > 1 ? (
-            <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 text-[11px] font-semibold text-white">1/{input.media.length}</span>
+            <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 text-[11px] font-semibold text-white">
+              1/{input.media.length}
+            </span>
           ) : null}
         </div>
       ) : null}
       <div className="whitespace-pre-wrap break-words px-3 py-2 text-[13px] leading-snug">
         {shown || <span className="opacity-50">Your caption appears here</span>}
         {!more && text.length > fold ? (
-          <button type="button" className={cn('font-semibold', dark ? 'text-zinc-400' : 'text-zinc-500')} onClick={() => setMore(true)}>
+          <button
+            type="button"
+            className={cn('font-semibold', dark ? 'text-zinc-400' : 'text-zinc-500')}
+            onClick={() => setMore(true)}
+          >
             more
           </button>
         ) : null}
       </div>
-      {input.link && ['facebook', 'linkedin', 'bluesky', 'threads', 'telegram', 'discord', 'mastodon'].includes(account.platform) ? (
-        <div className={cn('mx-3 mb-3 rounded-lg border px-3 py-2 text-[12px]', dark ? 'border-zinc-800' : 'border-zinc-200')}>
-          <div className="truncate font-semibold">{(() => { try { return new URL(input.link).hostname; } catch { return input.link; } })()}</div>
+      {input.link &&
+      ['facebook', 'linkedin', 'bluesky', 'threads', 'telegram', 'discord', 'mastodon'].includes(
+        account.platform,
+      ) ? (
+        <div
+          className={cn(
+            'mx-3 mb-3 rounded-lg border px-3 py-2 text-[12px]',
+            dark ? 'border-zinc-800' : 'border-zinc-200',
+          )}
+        >
+          <div className="truncate font-semibold">
+            {(() => {
+              try {
+                return new URL(input.link).hostname;
+              } catch {
+                return input.link;
+              }
+            })()}
+          </div>
           <div className="truncate opacity-60">{input.link}</div>
         </div>
       ) : null}
