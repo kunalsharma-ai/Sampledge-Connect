@@ -45,24 +45,132 @@ export type MySpaceWidgetId = (typeof MYSPACE_WIDGET_IDS)[number];
 
 /** Default order and placement. */
 export const MYSPACE_WIDGETS: readonly MySpaceWidgetInfo[] = [
-  { id: 'stories', title: 'Stories', emoji: '⭕', hint: 'Your story and your people’s', column: 'main' },
-  { id: 'actions', title: 'Quick actions', emoji: '⚡', hint: 'Post, story, poll, games…', column: 'main' },
-  { id: 'for-you', title: 'For you now', emoji: '🎯', hint: 'Birthdays to wish, requests, mentions', column: 'main' },
-  { id: 'mission', title: 'Today’s Social Mission', emoji: '🚀', hint: 'Small things to do today, with XP', column: 'main' },
-  { id: 'feed', title: 'Your feed', emoji: '📰', hint: 'For You, Friends, Trending, Videos…', column: 'main' },
-  { id: 'radar', title: 'Social Activity Radar', emoji: '📡', hint: 'Who is active and sharing now', column: 'side' },
-  { id: 'friends', title: 'Friends & connections', emoji: '🤝', hint: 'Requests, new followers, suggestions', column: 'side' },
-  { id: 'messages', title: 'Messages', emoji: '💬', hint: 'Recent and unread chats', column: 'side' },
-  { id: 'games', title: 'Games & challenges', emoji: '🎮', hint: 'Daily games, rooms and your rank', column: 'side' },
-  { id: 'streaks', title: 'Streak Centre', emoji: '🔥', hint: 'Your streaks, level and next reward', column: 'side' },
-  { id: 'avatar', title: 'Avatar Studio', emoji: '🧑‍🎨', hint: 'Your avatar, looks and stickers', column: 'side' },
-  { id: 'communities', title: 'Communities', emoji: '👥', hint: 'Yours, busy ones and new ones', column: 'side' },
-  { id: 'discover', title: 'Discover', emoji: '🧭', hint: 'Trending topics and new people', column: 'side' },
-  { id: 'achievements', title: 'Achievements', emoji: '🏆', hint: 'Badges, trophies and profile', column: 'side' },
-  { id: 'insights', title: 'Social Insights', emoji: '📈', hint: 'Followers, views and engagement', column: 'side' },
-  { id: 'circles', title: 'Social Circles', emoji: '💞', hint: 'Close friends, family and your groups', column: 'left' },
-  { id: 'memories', title: 'Memory Lane', emoji: '🕰️', hint: 'Your posts and friendships on this day', column: 'left' },
-  { id: 'events', title: 'Social Calendar', emoji: '📅', hint: 'Birthdays and events coming up', column: 'left' },
+  {
+    id: 'stories',
+    title: 'Stories',
+    emoji: '⭕',
+    hint: 'Your story and your people’s',
+    column: 'main',
+  },
+  {
+    id: 'actions',
+    title: 'Quick actions',
+    emoji: '⚡',
+    hint: 'Post, story, poll, games…',
+    column: 'main',
+  },
+  {
+    id: 'for-you',
+    title: 'For you now',
+    emoji: '🎯',
+    hint: 'Birthdays to wish, requests, mentions',
+    column: 'main',
+  },
+  {
+    id: 'mission',
+    title: 'Today’s Social Mission',
+    emoji: '🚀',
+    hint: 'Small things to do today, with XP',
+    column: 'main',
+  },
+  {
+    id: 'feed',
+    title: 'Your feed',
+    emoji: '📰',
+    hint: 'For You, Friends, Trending, Videos…',
+    column: 'main',
+  },
+  {
+    id: 'radar',
+    title: 'Social Activity Radar',
+    emoji: '📡',
+    hint: 'Who is active and sharing now',
+    column: 'side',
+  },
+  {
+    id: 'friends',
+    title: 'Friends & connections',
+    emoji: '🤝',
+    hint: 'Requests, new followers, suggestions',
+    column: 'side',
+  },
+  {
+    id: 'messages',
+    title: 'Messages',
+    emoji: '💬',
+    hint: 'Recent and unread chats',
+    column: 'side',
+  },
+  {
+    id: 'games',
+    title: 'Games & challenges',
+    emoji: '🎮',
+    hint: 'Daily games, rooms and your rank',
+    column: 'side',
+  },
+  {
+    id: 'streaks',
+    title: 'Streak Centre',
+    emoji: '🔥',
+    hint: 'Your streaks, level and next reward',
+    column: 'side',
+  },
+  {
+    id: 'avatar',
+    title: 'Avatar Studio',
+    emoji: '🧑‍🎨',
+    hint: 'Your avatar, looks and stickers',
+    column: 'side',
+  },
+  {
+    id: 'communities',
+    title: 'Communities',
+    emoji: '👥',
+    hint: 'Yours, busy ones and new ones',
+    column: 'side',
+  },
+  {
+    id: 'discover',
+    title: 'Discover',
+    emoji: '🧭',
+    hint: 'Trending topics and new people',
+    column: 'side',
+  },
+  {
+    id: 'achievements',
+    title: 'Achievements',
+    emoji: '🏆',
+    hint: 'Badges, trophies and profile',
+    column: 'side',
+  },
+  {
+    id: 'insights',
+    title: 'Social Insights',
+    emoji: '📈',
+    hint: 'Followers, views and engagement',
+    column: 'side',
+  },
+  {
+    id: 'circles',
+    title: 'Social Circles',
+    emoji: '💞',
+    hint: 'Close friends, family and your groups',
+    column: 'left',
+  },
+  {
+    id: 'memories',
+    title: 'Memory Lane',
+    emoji: '🕰️',
+    hint: 'Your posts and friendships on this day',
+    column: 'left',
+  },
+  {
+    id: 'events',
+    title: 'Social Calendar',
+    emoji: '📅',
+    hint: 'Birthdays and events coming up',
+    column: 'left',
+  },
 ];
 
 export const MYSPACE_FEED_TABS = [
@@ -127,12 +235,17 @@ export interface MySpaceSlot {
  */
 export function mySpaceLayout(prefs: MySpacePrefs | null | undefined): MySpaceSlot[] {
   const defaults = MYSPACE_WIDGETS.map((w) => w.id);
-  const saved = (prefs?.order ?? []).filter((id, i, a) => defaults.includes(id) && a.indexOf(id) === i);
+  const saved = (prefs?.order ?? []).filter(
+    (id, i, a) => defaults.includes(id) && a.indexOf(id) === i,
+  );
   const order = [...saved];
   for (const id of defaults)
     if (!order.includes(id)) {
       // Insert after the nearest earlier default that is already placed.
-      const before = defaults.slice(0, defaults.indexOf(id)).reverse().find((d) => order.includes(d));
+      const before = defaults
+        .slice(0, defaults.indexOf(id))
+        .reverse()
+        .find((d) => order.includes(d));
       order.splice(before ? order.indexOf(before) + 1 : 0, 0, id);
     }
   const hidden = new Set(prefs?.hidden ?? []);
@@ -148,13 +261,18 @@ export function mySpaceLayout(prefs: MySpacePrefs | null | undefined): MySpaceSl
   ];
 }
 
+/** Every widget in the saved order, hidden and pinned ones included (Customise MySpace). */
+export function mySpaceOrder(prefs: MySpacePrefs | null | undefined): MySpaceWidgetId[] {
+  return mySpaceLayout({ order: prefs?.order }).map((s) => s.id);
+}
+
 /** Moves a widget one place up or down in the full order (hidden ones keep their place). */
 export function moveMySpaceWidget(
   prefs: MySpacePrefs | null | undefined,
   id: MySpaceWidgetId,
   by: -1 | 1,
 ): MySpaceWidgetId[] {
-  const full = mySpaceLayout({ ...prefs, hidden: [], pinned: [] }).map((s) => s.id);
+  const full = mySpaceOrder(prefs);
   const i = full.indexOf(id);
   const j = i + by;
   if (i < 0 || j < 0 || j >= full.length) return full;

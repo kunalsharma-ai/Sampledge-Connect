@@ -46,7 +46,10 @@ describe('MySpace layout', () => {
       }).success,
     ).toBe(true);
     expect(MySpacePrefsSchema.safeParse({ hidden: ['crm'] }).success).toBe(false);
-    expect(MySpacePrefsSchema.safeParse({ pinned: ['feed', 'games', 'radar', 'events', 'memories'] }).success).toBe(false);
+    expect(
+      MySpacePrefsSchema.safeParse({ pinned: ['feed', 'games', 'radar', 'events', 'memories'] })
+        .success,
+    ).toBe(false);
   });
 
   it('maps feed tabs to the posts API', () => {

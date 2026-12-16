@@ -50,9 +50,7 @@ export class MySpaceService {
       net.network_follows
         .find({ followerId: ownerId, targetType: 'user' }, { limit: 5000 })
         .toArray(),
-      net.community_members
-        .find({ userId: ownerId, status: 'active' }, { limit: 500 })
-        .toArray(),
+      net.community_members.find({ userId: ownerId, status: 'active' }, { limit: 500 }).toArray(),
     ]);
     const friends = new Set(connections.map((c) => c.otherUserId).filter((id) => !hidden.has(id)));
     const follows = new Set(following.map((f) => f.targetId).filter((id) => !hidden.has(id)));
@@ -114,7 +112,10 @@ export class MySpaceService {
         )
         .toArray(),
       net.network_connections
-        .find({ userId: me, connectedAt: { $gte: since } }, { sort: { connectedAt: -1 }, limit: 30 })
+        .find(
+          { userId: me, connectedAt: { $gte: since } },
+          { sort: { connectedAt: -1 }, limit: 30 },
+        )
         .toArray(),
       myCommunities.size
         ? net.conversations
@@ -138,7 +139,8 @@ export class MySpaceService {
       if (await this.posts.canSeePost(p, me))
         raw.push({ id: p.authorId, what: 'post', at: p.publishAt ?? now });
     for (const f of followers)
-      if (!hidden.has(f.followerId)) raw.push({ id: f.followerId, what: 'follow', at: f.createdAt });
+      if (!hidden.has(f.followerId))
+        raw.push({ id: f.followerId, what: 'follow', at: f.createdAt });
     for (const c of newConnections)
       if (!hidden.has(c.otherUserId))
         raw.push({ id: c.otherUserId, what: 'connect', at: c.connectedAt });
@@ -146,7 +148,10 @@ export class MySpaceService {
     // One blip per person (their newest), at most 16.
     const seen = new Set<string>();
     const picked = raw.filter((r) => r.id !== me && !seen.has(r.id) && (seen.add(r.id), true));
-    const people = await this.people(net, picked.slice(0, 16).map((r) => r.id));
+    const people = await this.people(
+      net,
+      picked.slice(0, 16).map((r) => r.id),
+    );
     const blips = picked.slice(0, 16).flatMap((r) => {
       const person = people.get(r.id);
       return person
@@ -164,7 +169,10 @@ export class MySpaceService {
     }
     const docs = busy.size
       ? await net.communities
-          .find({ _id: { $in: [...busy.keys()] }, suspendedAt: { $in: [null, undefined] } } as never)
+          .find({
+            _id: { $in: [...busy.keys()] },
+            suspendedAt: { $in: [null, undefined] },
+          } as never)
           .toArray()
       : [];
     const communities = docs
@@ -191,7 +199,8 @@ export class MySpaceService {
   ): Promise<MemoryItem[]> {
     // Only posts from a matching day can match: ask for those days.
     const days: { $gte: Date; $lt: Date }[] = [];
-    const start = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const start = (d: Date) =>
+      new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
     const push = (d: Date) => {
       const s = start(d);
       days.push({ $gte: s, $lt: new Date(s.getTime() + DAY) });
@@ -235,7 +244,10 @@ export class MySpaceService {
       .map((c) => ({ c, when: memoryWhen(c.connectedAt, now) }))
       .filter((x): x is { c: (typeof connections)[number]; when: string } => !!x.when)
       .slice(0, 8);
-    const people = await this.people(net, friendDays.map((x) => x.c.otherUserId));
+    const people = await this.people(
+      net,
+      friendDays.map((x) => x.c.otherUserId),
+    );
     for (const { c, when } of friendDays) {
       const person = people.get(c.otherUserId);
       if (!person) continue;
@@ -290,14 +302,20 @@ export class MySpaceService {
           format: 'event',
           status: 'published',
           archivedAt: null,
-          'event.startsAt': { $gte: new Date(now.getTime() - 2 * 3_600_000), $lte: new Date(now.getTime() + 30 * DAY) },
+          'event.startsAt': {
+            $gte: new Date(now.getTime() - 2 * 3_600_000),
+            $lte: new Date(now.getTime() + 30 * DAY),
+          },
         } as never,
         { sort: { 'event.startsAt': 1 }, limit: 30 },
       )
       .toArray();
     const seen: PostDoc[] = [];
     for (const p of rows) if (p.event && (await this.posts.canSeePost(p, me))) seen.push(p);
-    const hosts = await this.people(net, seen.map((p) => p.authorId));
+    const hosts = await this.people(
+      net,
+      seen.map((p) => p.authorId),
+    );
     return seen.slice(0, 10).flatMap((p) => {
       const host = hosts.get(p.authorId);
       if (!host || !p.event) return [];

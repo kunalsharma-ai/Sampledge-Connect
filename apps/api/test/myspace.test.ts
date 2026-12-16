@@ -1,7 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MongoClient } from 'mongodb';
 import { uuidv7, type FeedPage, type MySpaceSummary, type Session } from '@sampledge/contracts';
-import { api, device, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
+import {
+  api,
+  device,
+  inviteAndLogin,
+  registerTenant,
+  startHarness,
+  type Harness,
+} from './harness.js';
 
 let h: Harness;
 const act = () => ({ clientActionId: uuidv7() });
