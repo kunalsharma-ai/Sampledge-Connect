@@ -643,7 +643,7 @@ export default function Messages() {
       ) : (
         <>
           <AppHeader
-            title={filter === 'archived' ? 'Archived' : 'Connect'}
+            title={filter === 'archived' ? 'Archived' : 'Messages'}
             left={
               filter === 'archived' ? (
                 <Pressable

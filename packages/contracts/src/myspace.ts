@@ -173,6 +173,35 @@ export const MYSPACE_WIDGETS: readonly MySpaceWidgetInfo[] = [
   },
 ];
 
+/** Each widget's two-colour gradient (web and phone). */
+export const MYSPACE_COLORS = {
+  stories: ['#C026D3', '#F59E0B'],
+  actions: ['#7C3AED', '#EC4899'],
+  'for-you': ['#E11D48', '#F97316'],
+  mission: ['#2563EB', '#7C3AED'],
+  feed: ['#0EA5E9', '#6366F1'],
+  radar: ['#059669', '#06B6D4'],
+  friends: ['#DB2777', '#F97316'],
+  messages: ['#2563EB', '#0891B2'],
+  games: ['#7C3AED', '#22C55E'],
+  streaks: ['#F97316', '#EF4444'],
+  avatar: ['#8B5CF6', '#EC4899'],
+  communities: ['#0D9488', '#84CC16'],
+  discover: ['#F59E0B', '#EC4899'],
+  achievements: ['#D97706', '#FACC15'],
+  insights: ['#4F46E5', '#06B6D4'],
+  circles: ['#E11D48', '#A855F7'],
+  memories: ['#9333EA', '#F472B6'],
+  events: ['#0891B2', '#22C55E'],
+} as const satisfies Record<MySpaceWidgetId, readonly [string, string]>;
+/** Social Circles you can start in one tap (they become status lists). */
+export const MYSPACE_CIRCLE_TEMPLATES = [
+  { name: 'Close friends', emoji: '💚' },
+  { name: 'Family', emoji: '🏡' },
+  { name: 'Gaming friends', emoji: '🎮' },
+  { name: 'College friends', emoji: '🎓' },
+] as const;
+
 export const MYSPACE_FEED_TABS = [
   { id: 'for-you', label: 'For You' },
   { id: 'friends', label: 'Friends' },

@@ -37,6 +37,7 @@ import {
   compactCount,
   mySpaceFeedPath,
   profileStrength,
+  MYSPACE_CIRCLE_TEMPLATES,
   type Community,
   type Conversation,
   type DailyMission,
@@ -1388,7 +1389,11 @@ export function CommunitiesWidget({ env }: WidgetProps) {
                         </span>
                       </span>
                       {b ? (
-                        <span className="size-2 rounded-full bg-success" aria-label="Active now" />
+                        <span
+                          className="size-2 rounded-full bg-success"
+                          role="img"
+                          aria-label="Active now"
+                        />
                       ) : null}
                     </button>
                   </li>
@@ -1681,13 +1686,6 @@ export function InsightsWidget({ env }: WidgetProps) {
 
 // ─── Social Circles (your story groups) ─────────────────────────────────────────────────
 
-const CIRCLE_TEMPLATES = [
-  { name: 'Close friends', emoji: '💚' },
-  { name: 'Family', emoji: '🏡' },
-  { name: 'Gaming friends', emoji: '🎮' },
-  { name: 'College friends', emoji: '🎓' },
-];
-
 export function CirclesWidget({ env }: WidgetProps) {
   const { data: lists, loading } = useNet<StatusList[]>(
     env.linked ? '/v1/network/status-lists' : null,
@@ -1695,7 +1693,7 @@ export function CirclesWidget({ env }: WidgetProps) {
   );
   if (!env.linked) return null;
   const have = new Set((lists ?? []).map((l) => l.name.toLowerCase()));
-  const templates = CIRCLE_TEMPLATES.filter((t) => !have.has(t.name.toLowerCase()));
+  const templates = MYSPACE_CIRCLE_TEMPLATES.filter((t) => !have.has(t.name.toLowerCase()));
   return (
     <MyCard
       tone="circles"

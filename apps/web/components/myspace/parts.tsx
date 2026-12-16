@@ -3,29 +3,10 @@ import * as React from 'react';
 import { ArrowRight, type LucideIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { cn } from '@sampledge/ui';
+import { MYSPACE_COLORS, type MySpaceWidgetId } from '@sampledge/contracts';
 
 /** Each MySpace widget's own gradient: social, colourful, readable on light and dark. */
-export const MYSPACE_COLORS = {
-  stories: ['#C026D3', '#F59E0B'],
-  actions: ['#7C3AED', '#EC4899'],
-  'for-you': ['#E11D48', '#F97316'],
-  mission: ['#2563EB', '#7C3AED'],
-  feed: ['#0EA5E9', '#6366F1'],
-  radar: ['#059669', '#06B6D4'],
-  friends: ['#DB2777', '#F97316'],
-  messages: ['#2563EB', '#0891B2'],
-  games: ['#7C3AED', '#22C55E'],
-  streaks: ['#F97316', '#EF4444'],
-  avatar: ['#8B5CF6', '#EC4899'],
-  communities: ['#0D9488', '#84CC16'],
-  discover: ['#F59E0B', '#EC4899'],
-  achievements: ['#D97706', '#FACC15'],
-  insights: ['#4F46E5', '#06B6D4'],
-  circles: ['#E11D48', '#A855F7'],
-  memories: ['#9333EA', '#F472B6'],
-  events: ['#0891B2', '#22C55E'],
-} as const satisfies Record<string, readonly [string, string]>;
-export type MySpaceTone = keyof typeof MYSPACE_COLORS;
+export type MySpaceTone = MySpaceWidgetId;
 
 export const gradientOf = (tone: MySpaceTone, angle = 135) =>
   `linear-gradient(${angle}deg, ${MYSPACE_COLORS[tone][0]}, ${MYSPACE_COLORS[tone][1]})`;
@@ -167,7 +148,7 @@ export function CardEmpty({
 /** Grey shimmer rows while a widget loads. */
 export function CardLoading({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="flex flex-col gap-2" aria-busy="true" aria-label="Loading">
+    <div className="flex flex-col gap-2" role="status" aria-busy="true" aria-label="Loading">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="h-10 animate-pulse rounded-xl bg-surface-sunken/70" />
       ))}
