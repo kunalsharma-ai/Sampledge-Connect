@@ -361,7 +361,7 @@ function SectionTitle({
         {icon}
         {title}
       </h2>
-      {hint ? <span className="text-meta text-text-subtle">{hint}</span> : null}
+      {hint ? <span className="text-meta text-text-muted">{hint}</span> : null}
     </div>
   );
 }
@@ -394,7 +394,7 @@ function MissionCard({
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-3xl">{m.emoji}</span>
-        <span className="rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[11px] font-bold text-[#b45309]">
+        <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-bold text-text">
           +{m.xp} XP
         </span>
       </div>
@@ -413,7 +413,7 @@ function MissionCard({
           {m.progress}/{m.goal}
         </span>
         {m.done ? (
-          <span className="flex items-center gap-1 font-semibold text-[#059669]">
+          <span className="flex items-center gap-1 font-semibold text-success">
             <Check className="size-4" /> Done
           </span>
         ) : onOpen ? (
@@ -434,11 +434,19 @@ const STATUS_LOOK: Record<
   StreakView['status'],
   { label: string; cls: string; icon: React.ReactNode }
 > = {
-  done: { label: 'Done today', cls: 'bg-[#10b981]/15 text-[#047857]', icon: <Check /> },
-  at_risk: { label: 'Ends tonight', cls: 'bg-[#f59e0b]/15 text-[#b45309]', icon: <Hourglass /> },
+  done: {
+    label: 'Done today',
+    cls: 'bg-success/15 text-text [&_svg]:text-success',
+    icon: <Check />,
+  },
+  at_risk: {
+    label: 'Ends tonight',
+    cls: 'bg-warning/15 text-text [&_svg]:text-warning',
+    icon: <Hourglass />,
+  },
   frozen: {
     label: 'Freeze will cover it',
-    cls: 'bg-[#0ea5e9]/15 text-[#0369a1]',
+    cls: 'bg-[#0ea5e9]/15 text-text [&_svg]:text-[#0ea5e9]',
     icon: <Snowflake />,
   },
   paused: { label: 'Paused', cls: 'bg-surface-raised text-text-muted', icon: <PauseCircle /> },
@@ -507,7 +515,7 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
             {s.current > 0 ? <Flame className="sc-flame size-6 text-[#f97316]" /> : null}
             {s.current}
           </p>
-          <p className="text-[11px] text-text-subtle">best {s.longest}</p>
+          <p className="text-[11px] text-text-muted">best {s.longest}</p>
         </div>
       </div>
       <div className="relative mt-3 flex gap-1" aria-label="Last 14 days">
@@ -533,7 +541,7 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
         )}
       </div>
       {s.perDay > 1 && s.status !== 'done' ? (
-        <p className="relative mt-1 text-meta text-text-subtle">
+        <p className="relative mt-1 text-meta text-text-muted">
           Today {s.todayCount}/{s.perDay}
         </p>
       ) : null}
@@ -554,7 +562,7 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
           ) : null}
         </div>
       ) : null}
-      <p className="relative mt-2 text-[11px] leading-snug text-text-subtle">{s.rule}</p>
+      <p className="relative mt-2 text-[11px] leading-snug text-text-muted">{s.rule}</p>
     </div>
   );
 }
@@ -593,7 +601,7 @@ function FriendList({
                 className={cn(
                   'text-meta',
                   f.status === 'at_risk' || f.status === 'waiting_you'
-                    ? 'text-[#b45309]'
+                    ? 'text-warning'
                     : 'text-text-muted',
                 )}
               >
@@ -757,7 +765,7 @@ function BoardsTab() {
             ]}
           />
         </div>
-        <p className="text-[11px] text-text-subtle">
+        <p className="text-[11px] text-text-muted">
           Only names, photos and verified scores are shown. People choose which boards they appear
           on.
         </p>
@@ -869,7 +877,7 @@ function BadgeTile({ b, earned }: { b: BadgeInfo | EarnedBadge; earned: boolean 
         {b.emoji}
       </span>
       <p className="line-clamp-2 text-[11px] font-semibold leading-tight text-text">{b.title}</p>
-      <p className="text-[10px] capitalize text-text-subtle">
+      <p className="text-[10px] capitalize text-text-muted">
         {earned && 'earnedAt' in b ? fmtDay(b.earnedAt.slice(0, 10)) : b.rarity}
       </p>
     </div>
@@ -976,7 +984,7 @@ function YearTab() {
             />
           ))}
         </div>
-        <p className="mt-2 text-[11px] text-text-subtle">
+        <p className="mt-2 text-[11px] text-text-muted">
           Each square is a day. Darker means more XP.
         </p>
       </div>

@@ -44,7 +44,7 @@ export function ProfileStreaks({ userId, isSelf }: { userId: string; isSelf: boo
                 <p className="text-title font-black text-text">
                   {x.current > 0 ? '🔥' : ''}
                   {x.current}
-                  <span className="ml-1 text-[11px] font-normal text-text-subtle">
+                  <span className="ml-1 text-[11px] font-normal text-text-muted">
                     best {x.longest}
                   </span>
                 </p>
@@ -66,7 +66,7 @@ export function ProfileStreaks({ userId, isSelf }: { userId: string; isSelf: boo
             </div>
           ) : null}
           {s.totalCompleted ? (
-            <p className="mt-2 text-[11px] text-text-subtle">
+            <p className="mt-2 text-[11px] text-text-muted">
               {s.totalCompleted} streaks of 3+ days completed
             </p>
           ) : null}
