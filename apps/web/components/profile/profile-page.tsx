@@ -10,6 +10,9 @@ import {
   useTransform,
 } from 'motion/react';
 import {
+  Award,
+  FolderKanban,
+  Milestone,
   Ban,
   BadgeCheck,
   Briefcase,
@@ -68,13 +71,19 @@ import { ImageLightbox, ProfileCover } from './profile-cover';
 import { profileStrength, type StrengthTab } from './profile-strength';
 import { SocialIcon, socialTint } from './social-icon';
 import { NetworkBits, type NetworkInfo } from './profile-network';
+import { IdentityToggle, MODE_LOOK } from './identity-toggle';
+import { CareerSpace, type CareerTab } from './career-space';
+import { useProfileMode } from '@/lib/identity';
 
 export { bannerGradient } from './profile-cover';
 
 const DEGREE_LABEL = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
 
-export type ProfileTab = 'overview' | 'posts' | 'links' | 'achievements' | 'qr';
+export type ProfileTab =
+  'overview' | 'posts' | 'links' | 'achievements' | 'qr' | 'portfolio' | 'timeline' | 'credentials';
 type Tab = ProfileTab;
+const CAREER_ONLY: Tab[] = ['portfolio', 'timeline', 'credentials'];
+const SOCIAL_ONLY: Tab[] = ['posts', 'achievements'];
 
 const rise = {
   hidden: { opacity: 0, y: 16 },
@@ -202,13 +211,20 @@ function ProfileBody({
   React.useEffect(() => {
     if (initialTab) setTab(initialTab === 'qr' && !qr ? 'overview' : initialTab);
   }, [initialTab, qr]);
+  const [mode, setModeRaw] = useProfileMode(p);
+  const look = MODE_LOOK[mode];
+  const setMode = (m: typeof mode) => {
+    setModeRaw(m);
+    // A tab that only exists in the other mode falls back to Overview.
+    setTab((t) => ((m === 'career' ? SOCIAL_ONLY : CAREER_ONLY).includes(t) ? 'overview' : t));
+  };
   const tabsRef = React.useRef<HTMLElement>(null);
   const showQr = () => {
     setTab('qr');
     tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const banner = avatarUrl(p.bannerUrl);
-  const photo = avatarUrl(p.avatarUrl);
+  const photo = avatarUrl(p.identity?.photos[mode] ?? p.avatarUrl);
   const days = p.birthday ? daysUntilBirthday(p.birthday) : null;
   const first = p.displayName.split(' ')[0] ?? p.displayName;
   const copy = (v: string, what: string) =>
@@ -219,13 +235,23 @@ function ProfileBody({
   const canTalk = !p.isSelf && !p.blockedByMe && (!p.handle || p.isConnection);
   const statuses = net?.statuses ?? [];
   const showPosts = !!p.handle && !p.blockedByMe && !p.limited;
-  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: 'overview', label: 'Overview', icon: <User /> },
-    ...(showPosts ? [{ id: 'posts' as const, label: 'Posts', icon: <LayoutGrid /> }] : []),
-    { id: 'links', label: 'Contact & links', icon: <Link2 /> },
-    { id: 'achievements', label: 'Achievements', icon: <Trophy /> },
-    ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
-  ];
+  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] =
+    mode === 'career'
+      ? [
+          { id: 'overview', label: 'Overview', icon: <User /> },
+          { id: 'portfolio', label: 'Portfolio', icon: <FolderKanban /> },
+          { id: 'timeline', label: 'Career timeline', icon: <Milestone /> },
+          { id: 'credentials', label: 'Credentials', icon: <Award /> },
+          { id: 'links', label: 'Contact & links', icon: <Link2 /> },
+          ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
+        ]
+      : [
+          { id: 'overview', label: 'Overview', icon: <User /> },
+          ...(showPosts ? [{ id: 'posts' as const, label: 'Posts', icon: <LayoutGrid /> }] : []),
+          { id: 'links', label: 'Contact & links', icon: <Link2 /> },
+          { id: 'achievements', label: 'Achievements', icon: <Trophy /> },
+          ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
+        ];
 
   const facts: { icon: React.ReactNode; text: React.ReactNode; key: string }[] = [];
   if (p.title || p.department)
@@ -275,15 +301,14 @@ function ProfileBody({
     <article
       className={cn('relative mx-auto w-full max-w-5xl', compact ? '' : 'p-3 sm:p-6')}
       data-testid="profile-page"
+      data-mode={mode}
       aria-label={`${p.displayName}'s profile`}
     >
       {/* Soft colour wash behind everything, from the cover's palette. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] opacity-30 blur-3xl"
-        style={{
-          background: `radial-gradient(60% 60% at 30% 10%, var(--sc-color-accent) 0%, transparent 70%), radial-gradient(50% 50% at 80% 0%, var(--sc-color-accent-2, #f5b700) 0%, transparent 70%)`,
-        }}
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] opacity-30 blur-3xl transition-[background] duration-700"
+        style={{ background: look.wash }}
       />
       <motion.div
         initial={{ opacity: 0, y: 18, scale: 0.985 }}
@@ -544,6 +569,15 @@ function ProfileBody({
           ) : null}
         </div>
 
+        {!p.limited && !p.blockedByMe ? (
+          <div className="px-4 pb-4 sm:px-8">
+            <IdentityToggle mode={mode} onChange={setMode} id={p.userId} />
+          </div>
+        ) : null}
+        <div
+          aria-hidden
+          className={cn('h-1 bg-gradient-to-r transition-all duration-700', look.bar)}
+        />
         {!p.limited ? (
           <nav
             ref={tabsRef}
@@ -582,14 +616,23 @@ function ProfileBody({
       {!p.limited ? (
         <AnimatePresence mode="wait">
           <motion.div
-            key={tab}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.25 }}
-            className="mt-4"
+            key={`${mode}-${tab}`}
+            initial={{ opacity: 0, y: 10, rotateX: 6, filter: 'blur(4px)' }}
+            animate={{ opacity: 1, y: 0, rotateX: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
+            transition={{ duration: 0.3 }}
+            className="mt-4 [perspective:1200px]"
+            data-testid={`profile-content-${mode}`}
           >
-            {tab === 'overview' ? (
+            {mode === 'career' && tab !== 'links' && tab !== 'qr' ? (
+              <CareerSpace
+                p={p}
+                tab={(CAREER_ONLY.includes(tab) ? tab : 'overview') as CareerTab}
+                onTab={(t) => setTab(t)}
+                onEdit={p.isSelf ? onEdit : undefined}
+                onMessage={canTalk ? onMessage : undefined}
+              />
+            ) : tab === 'overview' ? (
               <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_330px]">
                 <div className="flex min-w-0 flex-col gap-4">
                   {p.bio ? null : (

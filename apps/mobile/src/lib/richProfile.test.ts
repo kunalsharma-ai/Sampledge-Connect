@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_PROFILE_SECTIONS,
   DEFAULT_PROFILE_PRIVACY,
+  DEFAULT_PROFILE_MODES,
   DEFAULT_PROFILE_VISIBILITY,
   type MyRichProfile,
 } from '@sampledge/contracts';
@@ -36,6 +37,7 @@ const base: MyRichProfile = {
   isConnection: true,
   privacy: DEFAULT_PROFILE_PRIVACY,
   visibility: DEFAULT_PROFILE_VISIBILITY,
+  modes: DEFAULT_PROFILE_MODES,
 };
 
 describe('rich profile edits', () => {

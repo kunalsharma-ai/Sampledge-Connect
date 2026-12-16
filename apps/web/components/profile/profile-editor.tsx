@@ -7,6 +7,7 @@ import {
   PROFILE_FIELD_LABELS,
   type MyRichProfile,
   type ProfileAudience,
+  type ProfileEditTab,
   type ProfileField,
   type SocialAccount,
   type UpdateRichProfile,
@@ -39,14 +40,17 @@ import { useMyProfile } from '@/lib/profile';
 import { ProfileCover } from './profile-cover';
 import { useCoverFlow } from './cover-editor';
 import { SocialLinksEditor } from './social-links-editor';
+import { CareerTabEditor, ModesTab } from './career-editor';
 
-type Tab = 'basics' | 'photos' | 'contact' | 'social' | 'work' | 'education' | 'more' | 'privacy';
+type Tab = ProfileEditTab;
 const TABS: { id: Tab; label: string }[] = [
   { id: 'basics', label: 'Basics' },
   { id: 'photos', label: 'Photos' },
+  { id: 'modes', label: 'CareerSpace & SocialSphere' },
   { id: 'contact', label: 'Contact & details' },
   { id: 'social', label: 'Social accounts' },
   { id: 'work', label: 'Work' },
+  { id: 'career', label: 'Portfolio & skills' },
   { id: 'education', label: 'Education' },
   { id: 'more', label: 'More about you' },
   { id: 'privacy', label: 'Privacy' },
@@ -445,6 +449,22 @@ export function ProfileEditor({
                 })()
               : null}
 
+            {tab === 'career' ? (
+              <div className="max-h-[52dvh] overflow-y-auto pr-1">
+                <CareerTabEditor
+                  me={me.data}
+                  value={draft.sections}
+                  onChange={(patch) =>
+                    setDraft((d) => (d ? { ...d, sections: { ...d.sections, ...patch } } : d))
+                  }
+                />
+              </div>
+            ) : null}
+
+            {tab === 'modes' ? (
+              <ModesTab me={me.data} online={online} onSaved={(v) => me.put(v)} />
+            ) : null}
+
             {tab === 'privacy' ? <PrivacyTab me={me} online={online} /> : null}
 
             {error ? (
@@ -461,7 +481,7 @@ export function ProfileEditor({
               <Button variant="ghost" onClick={() => onOpenChange(false)}>
                 {dirty ? 'Cancel' : 'Close'}
               </Button>
-              {tab !== 'photos' && tab !== 'privacy' ? (
+              {tab !== 'photos' && tab !== 'privacy' && tab !== 'modes' ? (
                 <Button
                   onClick={() => void save()}
                   loading={saving}

@@ -102,6 +102,9 @@ import {
   type UpdateBookingPageRequest,
   type UpdateProfileRequest,
   type MyRichProfile,
+  type UploadTicket,
+  type ProfileMode,
+  type SkillEndorsement,
   type ProfilePeopleKind,
   type ProfilePeopleList,
   type RichProfile,
@@ -1625,6 +1628,62 @@ export class ConnectEngine {
   async removeBanner(): Promise<void> {
     await this.queue({ kind: 'banner.remove' });
     this.events.emit('profile', null);
+  }
+
+  // ---- CareerSpace + SocialSphere (docs/identity.md); these need a connection.
+
+  /** Endorse (or take back) one of someone's skills; answers their endorsement list. */
+  async endorseSkill(userId: string, skill: string, on: boolean): Promise<SkillEndorsement[]> {
+    return on
+      ? this.api.identity<SkillEndorsement[]>('PUT', `/v1/me/endorsements/${userId}`, { skill })
+      : this.api.identity<SkillEndorsement[]>(
+          'DELETE',
+          `/v1/me/endorsements/${userId}/${encodeURIComponent(skill)}`,
+        );
+  }
+
+  /** A photo just for CareerSpace or SocialSphere (local JPEG), or null for the main photo. */
+  async setModePhoto(mode: ProfileMode, uri: string | null): Promise<void> {
+    if (uri) await this.api.identityPutFile(`/v1/me/mode-photo/${mode}`, uri, 'image/jpeg');
+    else await this.api.identity('DELETE', `/v1/me/mode-photo/${mode}`);
+    await this.richProfile('me');
+    this.events.emit('profile', null);
+  }
+
+  /** Uploads a portfolio file or company logo; answers its attachment id. */
+  async uploadProfileFile(f: {
+    uri: string;
+    name: string;
+    mimeType: string;
+    size: number;
+  }): Promise<string> {
+    const t = await this.api.identity<UploadTicket>('POST', '/v1/me/profile/uploads', {
+      fileName: f.name,
+      mimeType: f.mimeType,
+      sizeBytes: f.size,
+    });
+    await this.api.identityPutFile(t.uploadUrl, f.uri, f.mimeType);
+    await this.api.identity('POST', `/v1/uploads/${t.uploadId}/complete`);
+    return t.uploadId;
+  }
+
+  /** AI polish for the CareerSpace About (null without an AI model). */
+  async polishProfileText(text: string): Promise<string | null> {
+    const r = await this.api.identity<{ text: string | null }>('POST', '/v1/ai/profile-writer', {
+      kind: 'career_about',
+      text,
+    });
+    return r.text;
+  }
+
+  /** Whether "Polish with AI" can work here (a workspace model you may use). */
+  async canPolishProfile(): Promise<boolean> {
+    try {
+      const s = await this.api.identity<{ enabled: boolean; engine: string }>('GET', '/v1/ai/status');
+      return s.enabled && s.engine === 'model';
+    } catch {
+      return false;
+    }
   }
 
   /** Change your sign-in email. Needs a connection (and your password). */

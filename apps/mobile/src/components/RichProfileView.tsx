@@ -22,10 +22,13 @@ import {
   socialLink,
   type NetworkStatus,
   type ProfileEditTab,
+  type ProfileMode,
   type RichProfile,
   type SocialNetwork,
 } from '@sampledge/contracts';
 import { ImageViewer, ProfileCover } from './profile/ProfileCover';
+import { CareerSpaceView } from './profile/CareerSpaceView';
+import { IdentityToggle, MODE_LOOK } from './profile/IdentityToggle';
 import { StatusRing } from './StatusRing';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -152,6 +155,10 @@ export function RichProfileView({
   const c = theme.colors;
   const [viewing, setViewing] = useState<'cover' | 'photo' | null>(null);
   const [bioOpen, setBioOpen] = useState(false);
+  // CareerSpace | SocialSphere: opens where the owner (or 'auto') says, visitors can switch.
+  const [mode, setMode] = useState<ProfileMode>(p.identity?.landing ?? 'social');
+  useEffect(() => setMode(p.identity?.landing ?? 'social'), [p.userId, p.identity?.landing]);
+  const showModes = !p.limited && !p.blockedByMe;
   const days = p.birthday ? daysUntilBirthday(p.birthday) : null;
   const first = p.displayName.split(' ')[0];
   const hasStatus = !!statuses?.length && !!onOpenStatus;
@@ -236,7 +243,8 @@ export function RichProfileView({
       <Ionicons name={icon} size={19} color={c.text} />
     </Pressable>
   );
-  const photo = <Avatar name={p.displayName} uri={p.avatarUrl} size={104} />;
+  const modePhoto = showModes ? p.identity?.photos[mode] : null;
+  const photo = <Avatar name={p.displayName} uri={modePhoto || p.avatarUrl} size={104} />;
   return (
     <View style={{ gap: space.md }}>
       <Animated.View entering={FadeInDown.duration(400)} style={card}>
@@ -564,9 +572,21 @@ export function RichProfileView({
         </Animated.View>
       ) : null}
 
+      {showModes ? (
+        <View style={{ gap: space.xs }}>
+          <IdentityToggle mode={mode} onChange={setMode} />
+          <LinearGradient
+            colors={MODE_LOOK[mode].colors}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={{ height: 3, borderRadius: 2 }}
+          />
+        </View>
+      ) : null}
+
       {!p.limited ? (
         <>
-          {!p.bio ? (
+          {!p.bio && !(mode === 'career' && showModes) ? (
             <Animated.View entering={FadeInDown.delay(80).duration(350)} style={[card, styles.pad]}>
               <Text variant="heading">✨ About</Text>
               <Text tone="subtle">
@@ -579,7 +599,11 @@ export function RichProfileView({
             </Animated.View>
           ) : null}
 
-          <ProfileSectionsView p={p} />
+          {mode === 'career' && showModes ? (
+            <CareerSpaceView p={p} onEdit={onEdit ? () => onEdit('career') : undefined} />
+          ) : (
+            <ProfileSectionsView p={p} />
+          )}
 
           {rows.length ? (
             <Animated.View
