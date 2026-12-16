@@ -1390,7 +1390,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   section={
                     sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ??
                     mod?.label ??
-                    'Home'
+                    'MySpace'
                   }
                   onSearch={() => setPalette(true)}
                   notifications={notifications}
