@@ -171,6 +171,8 @@ export interface ServerToClientEvents {
    * insights changed. Sent to all of your devices.
    */
   'scan-profile:changed': (e: { area: 'card' | 'scanned' | 'insights' }) => void;
+  /** Your storage use or share changed (an upload, a delete on another device, a new share). */
+  'storage:changed': (e: { usedBytes: number; limitBytes: number | null }) => void;
   /**
    * A booking page you host (or hosted until now) was created, changed or deleted, by you on
    * another device or by a co-host. `page` is null when it was deleted; a page whose hostIds no
@@ -248,6 +250,8 @@ export const TENANT_AREAS = [
    * groups or who may use an integration. Refetch /v1/workspace/access and open admin screens.
    */
   'access',
+  /** Storage capacity, shares or retention changed (docs/storage-quotas.md). */
+  'storage',
 ] as const;
 export type TenantArea = (typeof TENANT_AREAS)[number];
 

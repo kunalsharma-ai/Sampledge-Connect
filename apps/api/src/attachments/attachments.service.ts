@@ -17,6 +17,7 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { FILE_STORAGE, type FileStorage } from './file-storage.js';
+import { StorageQuotaService } from '../storage/storage-quota.service.js';
 
 export function toAttachment(a: AttachmentDoc): Attachment {
   return {
@@ -75,6 +76,7 @@ export class AttachmentsService {
     private readonly rateLimit: RateLimitService,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly quota: StorageQuotaService,
   ) {
     // Dev/test: a per-process key (signed URLs simply expire on restart).
     this.secret = cfg.FILES_URL_SECRET ? Buffer.from(cfg.FILES_URL_SECRET) : randomBytes(32);
@@ -92,6 +94,8 @@ export class AttachmentsService {
       );
     }
     await this.rateLimit.consume('upload', `${ctx.tenantId}:${ctx.userId}`);
+    // Storage quotas (docs/storage-quotas.md): refused before a byte is sent.
+    await this.quota.assertCanStore(ctx.tenantId, ctx.userId, req.sizeBytes);
     const doc = await this.db.for(ctx.tenantId).attachments.insertOne({
       conversationId: req.conversationId,
       uploaderId: ctx.userId,
@@ -155,7 +159,7 @@ export class AttachmentsService {
         cb(null, chunk);
       },
     });
-    const key = `${ctx.tenantId}/${a._id}`;
+    const key = this.keyFor(ctx.tenantId, a);
     try {
       await this.storage.put(key, body.pipe(meter), {
         tenantId: ctx.tenantId,
@@ -195,12 +199,18 @@ export class AttachmentsService {
     const updated = await this.db
       .for(ctx.tenantId)
       .attachments.findOneAndUpdate(
-        { _id: a._id },
+        { _id: a._id, status: 'pending' },
         { $set: { status: 'ready', completedAt: new Date(), ...fields } },
         { returnDocument: 'after' },
       );
+    if (!updated) {
+      // Another request completed it first.
+      const now = await this.db.for(ctx.tenantId).attachments.findOne({ _id: a._id });
+      return toAttachment(now!);
+    }
     saved();
-    return toAttachment(updated!);
+    await this.quota.added(ctx.tenantId, a.uploaderId, a.sizeBytes);
+    return toAttachment(updated);
   }
 
   async get(ctx: TenantContext, attachmentId: string): Promise<AttachmentDoc> {
@@ -244,7 +254,7 @@ export class AttachmentsService {
     const t = this.db.for(tenantId);
     const now = new Date();
     const _id = newId();
-    const key = `${tenantId}/${_id}`;
+    const key = this.keyFor(tenantId, { ...meta, _id });
     const hash = createHash('sha256');
     let bytes = 0;
     const meter = new Transform({
@@ -277,7 +287,27 @@ export class AttachmentsService {
       ...fields,
     });
     saved();
+    await this.quota.added(tenantId, meta.uploaderId, bytes);
     return doc;
+  }
+
+  /** Where a new file goes: the person's folder in the folder store (docs/storage-quotas.md). */
+  private keyFor(
+    tenantId: string,
+    a: Pick<AttachmentDoc, '_id' | 'uploaderId' | 'mimeType' | 'conversationId'> & {
+      recording?: AttachmentDoc['recording'];
+    },
+  ): string {
+    return (
+      this.storage.keyFor?.({
+        tenantId,
+        userId: a.uploaderId,
+        attachmentId: a._id,
+        mimeType: a.mimeType,
+        recording: a.recording ?? null,
+        conversationId: a.conversationId,
+      }) ?? `${tenantId}/${a._id}`
+    );
   }
 
   /**
@@ -344,6 +374,8 @@ export class AttachmentsService {
         { returnDocument: 'after' },
       );
     if (!res) return false;
+    if (a.status === 'ready' && !a.copyOf)
+      await this.quota.removed(tenantId, a.uploaderId, a.sizeBytes);
     // Forwarded copies share bytes: delete them only when no live row still points at them.
     if (a.storageKey) {
       const shared = await this.db
@@ -527,6 +559,7 @@ export class AttachmentsService {
     },
   ): Promise<UploadTicket> {
     await this.rateLimit.consume('upload', `${ctx.tenantId}:${ctx.userId}`);
+    await this.quota.assertCanStore(ctx.tenantId, ctx.userId, req.sizeBytes);
     const doc = await this.db.for(ctx.tenantId).attachments.insertOne({
       conversationId: scope,
       uploaderId: ctx.userId,

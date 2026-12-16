@@ -5,8 +5,9 @@ import { pipeline } from 'node:stream/promises';
 /**
  * Where attachment bytes live. Metadata and access control stay in MongoDB
  * (`attachments`), so a storage backend only ever sees opaque keys.
- * GridFS always takes the upload (so size and checksum checks run in one place);
- * `commit` then decides where the finished file lives (see RoutingStorage).
+ * New uploads go to the folder store on disk (or GridFS on setups without a volume), so size
+ * and checksum checks run in one place; `commit` then decides where the finished file lives
+ * (see RoutingStorage).
  */
 export interface FileStorage {
   /** Streams `body` through `transforms` (e.g. size/hash meters) into storage. */
@@ -25,6 +26,25 @@ export interface FileStorage {
    * that settles with the copy's outcome.
    */
   commit?(key: string, meta: { tenantId: string; size: number }): Promise<StorageCommit>;
+  /** Erases everything a workspace stored (organization purge). */
+  purgeTenant?(tenantId: string): Promise<void>;
+  /** Builds the key for a new file (folder store layout, or the old flat GridFS key). */
+  keyFor?(f: {
+    tenantId: string;
+    userId: string;
+    attachmentId: string;
+    mimeType: string;
+    recording?: import('@sampledge/contracts').RecordingKind | null;
+    conversationId?: string | null;
+  }): string;
+  /**
+   * Copies a file from the old MongoDB store into the folder store (the mover job). Returns
+   * the bytes written; `dropLegacy` then removes the old copy once rows point at the new key.
+   */
+  relocate?(oldKey: string, newKey: string): Promise<number>;
+  dropLegacy?(oldKey: string): Promise<void>;
+  /** Which store new files go to (Manage storage says so). */
+  readonly primary?: 'disk' | 'gridfs';
 }
 
 export interface StorageCommit {
@@ -36,7 +56,7 @@ export interface StorageCommit {
   fallbackError?: string;
 }
 
-export type StorageBackend = 'gridfs' | 'nextcloud';
+export type StorageBackend = 'disk' | 'gridfs' | 'nextcloud';
 
 export const FILE_STORAGE = Symbol('FILE_STORAGE');
 

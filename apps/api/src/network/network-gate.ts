@@ -48,6 +48,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/greetings/policy', methods: ['GET'] },
   // Help center: your own questions (they go to SampConnect support, docs/help-center.md).
   { prefix: '/v1/support/queries' },
+  // Manage storage: your own files, quota, downloads and clean-up (docs/storage-quotas.md).
+  { prefix: '/v1/storage/me' },
 ];
 
 const TTL_MS = 15_000;

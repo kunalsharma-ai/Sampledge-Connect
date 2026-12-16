@@ -80,7 +80,9 @@ import { Metrics } from './health/metrics.js';
 import { AttachmentsController } from './attachments/attachments.controller.js';
 import { AttachmentsService } from './attachments/attachments.service.js';
 import { FILE_STORAGE, GridFsStorage } from './attachments/file-storage.js';
+import { DiskStorage, filesDir } from './attachments/disk-storage.js';
 import { COMPLIANCE_CONTROLLERS, COMPLIANCE_PROVIDERS } from './compliance/index.js';
+import { STORAGE_CONTROLLERS, STORAGE_PROVIDERS } from './storage/index.js';
 import {
   PlatformLimitsController,
   SuperAdminsController,
@@ -345,6 +347,7 @@ export class AppModule {
         PlatformEntitlementsController,
         PlatformDirectoryController,
         ...COMPLIANCE_CONTROLLERS,
+        ...STORAGE_CONTROLLERS,
         WorkspaceAccessController,
         SuperAdminsController,
         PlatformLimitsController,
@@ -382,6 +385,7 @@ export class AppModule {
         PlatformAdminsService,
         OrgPurgeWorker,
         ...COMPLIANCE_PROVIDERS,
+        ...STORAGE_PROVIDERS,
         WorkspaceLimitsService,
         WorkspaceAdminsService,
         IntegrationAccessService,
@@ -477,8 +481,14 @@ export class AppModule {
         {
           provide: FILE_STORAGE,
           inject: [MONGO_DB, IntegrationSettingsService],
+          // Folder store on disk by default (docs/storage-quotas.md); GridFS stays readable
+          // for files stored before, which the mover job relocates in the background.
           useFactory: (db: Db, settings: IntegrationSettingsService) =>
-            new RoutingStorage(new GridFsStorage(db), settings),
+            new RoutingStorage(
+              new GridFsStorage(db),
+              settings,
+              cfg.FILE_STORAGE === 'disk' ? new DiskStorage(filesDir(cfg)) : null,
+            ),
         },
       ],
     };
