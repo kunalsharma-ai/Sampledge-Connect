@@ -856,6 +856,57 @@ export function isMutedNow(prefs: NotificationPrefs, at: Date = new Date()): boo
   return prefs.quietSchedules.some((q) => q.enabled && inDndSchedule(q, at));
 }
 
+/** Quick mute choices (header mute button and Notification studio, web and phone). */
+export const MUTE_OPTIONS = [
+  { id: '15m', label: '15 minutes' },
+  { id: '1h', label: '1 hour' },
+  { id: '8h', label: '8 hours' },
+  { id: 'tomorrow', label: 'Until tomorrow 8:00' },
+  { id: '1w', label: '1 week' },
+  { id: 'forever', label: 'Until I turn it back on' },
+] as const;
+export type MuteOption = (typeof MUTE_OPTIONS)[number]['id'];
+
+/** "Until I turn it back on" is stored as a far-off date so `mutedUntil` stays one field. */
+const MUTE_FOREVER_MS = 5 * 365 * 86_400_000;
+
+/** The `mutedUntil` (ISO) a quick mute choice gives, counted from `now` in local time. */
+export function muteUntilFor(option: MuteOption, now: Date = new Date()): string {
+  const t = now.getTime();
+  switch (option) {
+    case '15m':
+      return new Date(t + 15 * 60_000).toISOString();
+    case '1h':
+      return new Date(t + 3_600_000).toISOString();
+    case '8h':
+      return new Date(t + 8 * 3_600_000).toISOString();
+    case 'tomorrow': {
+      const d = new Date(t);
+      d.setDate(d.getDate() + 1);
+      d.setHours(8, 0, 0, 0);
+      return d.toISOString();
+    }
+    case '1w':
+      return new Date(t + 7 * 86_400_000).toISOString();
+    case 'forever':
+      return new Date(t + MUTE_FOREVER_MS).toISOString();
+  }
+}
+
+/**
+ * The temporary mute in force at `now`: `null` when not muted, `forever` for "Until I turn it
+ * back on", otherwise the end time. Quiet periods are not counted (they end by themselves).
+ */
+export function activeMute(
+  prefs: Pick<NotificationPrefs, 'mutedUntil'>,
+  now: Date = new Date(),
+): { until: Date; forever: boolean } | null {
+  if (!prefs.mutedUntil) return null;
+  const until = new Date(prefs.mutedUntil);
+  if (until.getTime() <= now.getTime()) return null;
+  return { until, forever: until.getTime() - now.getTime() > 365 * 86_400_000 };
+}
+
 /** The mute applies to this kind (calls only when "Mute calls too" is on). */
 export function muteCovers(prefs: NotificationPrefs, category: NotificationCategory): boolean {
   return category === 'calls' || category === 'missed_calls' ? prefs.muteCalls : true;

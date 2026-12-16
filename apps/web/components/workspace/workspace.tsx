@@ -1479,6 +1479,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       })
                     }
                     onSeeAllNotifications={() => setModule('notifications')}
+                    onOpenNotificationSettings={() => setModule('settings-notifications')}
                     sectionId={navEntryOf(module, sideNav)}
                     sectionIcon={
                       sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.icon ?? mod?.icon
