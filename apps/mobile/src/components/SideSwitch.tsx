@@ -6,6 +6,7 @@ import { Text } from './Text';
 import { chooseSide, useMenuSide, type MenuSide } from '../state/menuSide';
 import { useConversations } from '../state/hooks';
 import { useMissedCalls } from '../state/useCallLog';
+import { useBusinessMe } from '../state/useBusiness';
 import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PressableScale } from '../ui/PressableScale';
@@ -24,14 +25,19 @@ export function SideSwitch() {
   const { conversations } = useConversations();
   const missed = useMissedCalls();
   const unread = conversations.reduce((n, x) => n + x.unread, 0);
+  // Business (docs/business.md) only for people the owner gave it to.
+  const business = useBusinessMe();
   const items: { id: MenuSide; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
     { id: 'work', label: t('Work'), icon: 'briefcase' },
     { id: 'social', label: t('Connect'), icon: 'sparkles' },
+    ...(business.seat && business.modules.length
+      ? [{ id: 'business' as const, label: t('Business'), icon: 'storefront' as const }]
+      : []),
   ];
   return (
     <View
       accessibilityRole="radiogroup"
-      accessibilityLabel={t('Work or Connect')}
+      accessibilityLabel={items.length > 2 ? t('Work, Connect or Business') : t('Work or Connect')}
       testID="side-switch"
       style={[styles.wrap, { backgroundColor: c.surface, borderColor: c.border }]}
     >
@@ -51,7 +57,13 @@ export function SideSwitch() {
           >
             {on ? (
               <LinearGradient
-                colors={it.id === 'work' ? [c.accent, c.accent] : ['#C2410C', '#BE185D']}
+                colors={
+                  it.id === 'work'
+                    ? [c.accent, c.accent]
+                    : it.id === 'business'
+                      ? ['#0F766E', '#1E3A8A']
+                      : ['#C2410C', '#BE185D']
+                }
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={[StyleSheet.absoluteFill, { borderRadius: radius.md }]}

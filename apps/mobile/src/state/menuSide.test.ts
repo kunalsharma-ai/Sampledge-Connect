@@ -20,6 +20,11 @@ describe('Work | Social on the phone (docs/navigation.md)', () => {
     expect(sideOfPath('/celebrations')).toBe('social');
     expect(sideOfPath('/network/communities')).toBe('social');
     expect(sideOfPath('/games')).toBe('social');
+    // Business (docs/business.md): Business Inbox and CRM screens.
+    expect(sideOfPath('/inbox')).toBe('business');
+    expect(sideOfPath('/inbox/abc')).toBe('business');
+    expect(sideOfPath('/business')).toBe('business');
+    expect(sideOfPath('/business/contact/1')).toBe('business');
   });
   it('leaves shared screens on the open side', () => {
     expect(sideOfPath('/files')).toBeNull();

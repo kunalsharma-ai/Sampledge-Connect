@@ -37,6 +37,8 @@ type IconName = keyof typeof Ionicons.glyphMap;
  */
 export const WORK_TABS = ['messages', 'calls', 'create', 'activity', 'profile'] as const;
 export const SOCIAL_TABS = ['index', 'people', 'create', 'activity', 'profile'] as const;
+/** Business (docs/business.md): only for people the owner gave it to. */
+export const BUSINESS_TABS = ['inbox', 'business', 'activity', 'profile'] as const;
 /** Every tab that can be on the bar. */
 export const TAB_ORDER = [
   'index',
@@ -46,6 +48,8 @@ export const TAB_ORDER = [
   'create',
   'activity',
   'profile',
+  'inbox',
+  'business',
 ] as const;
 export type TabName = (typeof TAB_ORDER)[number];
 
@@ -56,6 +60,8 @@ const ICONS: Record<Exclude<TabName, 'create'>, [IconName, IconName]> = {
   people: ['people', 'people-outline'],
   activity: ['notifications', 'notifications-outline'],
   profile: ['person-circle', 'person-circle-outline'],
+  inbox: ['file-tray-full', 'file-tray-full-outline'],
+  business: ['briefcase', 'briefcase-outline'],
 };
 
 export const TAB_BAR_HEIGHT = 58;
@@ -69,6 +75,8 @@ const TAB_SECTION: Record<TabName, string> = {
   create: 'feed',
   activity: 'notifications',
   profile: 'profile',
+  inbox: 'client-inbox',
+  business: 'projects',
 };
 
 /**
@@ -129,7 +137,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
   const insets = useSafeAreaInsets();
   const [width, setWidth] = useState(0);
   const side = useMenuSide();
-  const routes = (side === 'work' ? WORK_TABS : SOCIAL_TABS)
+  const routes = (side === 'work' ? WORK_TABS : side === 'business' ? BUSINESS_TABS : SOCIAL_TABS)
     .map((n) => state.routes.find((r) => r.name === n))
     .filter((r): r is (typeof state.routes)[number] => !!r);
   const focusedName = state.routes[state.index]?.name;

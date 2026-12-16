@@ -43,6 +43,7 @@ const sf = (key: string, method: string, path: string, body?: unknown) =>
   }).then(async (r) => ({ status: r.status, body: (await r.json().catch(() => null)) as never }));
 
 const LIMITS: WorkspaceLimits = {
+  maxBusinessSeats: null,
   maxSuperAdmins: 5,
   maxAdmins: null,
   maxMembers: null,

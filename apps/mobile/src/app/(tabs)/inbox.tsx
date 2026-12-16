@@ -53,13 +53,13 @@ function Inbox() {
     return (
       <Screen>
         <View style={styles.header}>
-          <Text variant="title">Client Inbox</Text>
+          <Text variant="title">Business Inbox</Text>
         </View>
         <View style={styles.empty}>
           <Ionicons name="lock-closed-outline" size={36} color={c.textSubtle} />
-          <Text variant="heading">No access to the Client Inbox</Text>
+          <Text variant="heading">No access to the Business Inbox</Text>
           <Text tone="muted" style={{ textAlign: 'center' }}>
-            The Client Inbox is for members of your organization. Ask an admin for access.
+            Business Inbox is for people your workspace owner gave it to.
           </Text>
         </View>
       </Screen>
@@ -83,7 +83,7 @@ function Inbox() {
     <Screen>
       <View style={styles.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Text variant="title">Client Inbox</Text>
+          <Text variant="title">Business Inbox</Text>
           <FeatureHelp id="client-inbox" />
         </View>
         <View style={{ flexDirection: 'row', gap: space.xs }}>

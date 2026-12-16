@@ -19,6 +19,7 @@ import {
   api,
   connect,
   device,
+  enableBusiness,
   inviteAndLogin,
   nextEvent,
   registerTenant,
@@ -41,6 +42,8 @@ beforeAll(async () => {
   owner = t.session;
   ravi = await inviteAndLogin(h, owner, t.slug, 'Ravi Kumar');
   const ana = await inviteAndLogin(h, owner, t.slug, 'Ana Silva');
+  // Business Inbox (docs/business.md) for the people this file uses.
+  await enableBusiness(h, owner.tenant.tenantId, [ravi.user.userId, ana.user.userId]);
   const second = await api<Session>(h, 'POST', '/v1/auth/login', {
     body: {
       tenantSlug: t.slug,

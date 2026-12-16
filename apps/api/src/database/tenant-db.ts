@@ -379,6 +379,12 @@ export class TenantDb {
       reward_profiles: c('reward_profiles'),
       activity_days: c('activity_days'),
       friend_streaks: c('friend_streaks'),
+      business_access: c('business_access'),
+      business_profiles: c('business_profiles'),
+      crm_contacts: c('crm_contacts'),
+      crm_stages: c('crm_stages'),
+      crm_deals: c('crm_deals'),
+      crm_activities: c('crm_activities'),
       avatar_studios: c('avatar_studios'),
     };
   }

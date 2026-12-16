@@ -1,4 +1,4 @@
-import type { TenantPermission } from '@sampledge/contracts';
+import type { BusinessModuleKey, TenantPermission } from '@sampledge/contracts';
 import {
   Bell,
   BookUser,
@@ -43,6 +43,9 @@ import {
   Gamepad2,
   Send,
   Flame,
+  Handshake,
+  Store,
+  BriefcaseBusiness,
   Mic,
   Smile,
 } from 'lucide-react';
@@ -96,6 +99,10 @@ export type ModuleId =
   | 'settings-privacy'
   | 'settings-security'
   | 'settings-apps'
+  | 'business-inbox'
+  | 'crm'
+  | 'business-profile'
+  | 'business-access'
   | 'call-records'
   | 'settings-recording';
 
@@ -144,6 +151,8 @@ export interface ModuleDef {
   settingsGroup?: SettingsGroup;
   /** One line under the tab name in Settings. */
   hint?: string;
+  /** A Business module (docs/business.md): shown only to people given it. */
+  business?: BusinessModuleKey;
 }
 
 /**
@@ -296,6 +305,16 @@ export const WORKSPACE_SETTINGS: ModuleDef[] = [
     ownerOnly: true,
     needs: ['tenant.manage'],
   }),
+  // Who gets the Business side (docs/business.md). Hidden unless SampConnect turned it on.
+  tab({
+    id: 'business-access',
+    label: 'Business access',
+    hint: 'Who gets Business and its modules',
+    icon: BriefcaseBusiness,
+    group: 'workspace',
+    ownerOnly: true,
+    needs: ['business.manage'],
+  }),
   tab({
     id: 'settings-recording',
     label: 'Call recording',
@@ -350,6 +369,22 @@ export const MODULES: ModuleDef[] = [
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare, built: true },
   { id: 'approvals', label: 'Approvals', icon: Stamp, built: true },
+  // Business (docs/business.md): the third side, only for people the owner gave it to.
+  {
+    id: 'business-inbox',
+    label: 'Business Inbox',
+    icon: Inbox,
+    built: true,
+    business: 'inbox',
+  },
+  { id: 'crm', label: 'CRM & Leads', icon: Handshake, built: true, business: 'crm' },
+  {
+    id: 'business-profile',
+    label: 'Business profile',
+    icon: Store,
+    built: true,
+    business: 'profile',
+  },
   // Client Inbox left the menu (Kunal 2026-12-16). Its data stays; old links go Home.
   { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true, hidden: true },
   { id: 'files', label: 'Files', icon: FolderOpen, built: true },
@@ -534,7 +569,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
 // Two groupings of the one menu. Navigation only: one inbox, one notification centre and one
 // People model keep running whichever side is open.
 
-export type MenuSide = 'work' | 'social';
+export type MenuSide = 'work' | 'social' | 'business';
 
 /** Work: communication and productivity, like Teams. Messages is where Work opens. */
 export const WORK_ENTRIES: ModuleId[] = [
@@ -570,7 +605,16 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'files',
 ];
 
-export const SIDE_HOME: Record<MenuSide, ModuleId> = { work: 'messages', social: 'home' };
+/**
+ * Business (docs/business.md): customer-facing work, only for people given a Business seat.
+ * Business Inbox is where it opens. Later modules join this list once they are built.
+ */
+export const BUSINESS_ENTRIES: ModuleId[] = ['business-inbox', 'crm', 'business-profile'];
+export const SIDE_HOME: Record<MenuSide, ModuleId> = {
+  work: 'messages',
+  social: 'home',
+  business: 'business-inbox',
+};
 
 /**
  * The menu for one side. Same module definitions, only grouped: Files is a Social entry, and in
@@ -578,7 +622,12 @@ export const SIDE_HOME: Record<MenuSide, ModuleId> = { work: 'messages', social:
  * Teams, so company documents are one tap away without a second Files entry in the Work menu.
  */
 export function menuForSide(list: ModuleDef[], side: MenuSide): ModuleDef[] {
-  const order = side === 'work' ? [...WORK_ENTRIES, ...WORK_ADMIN] : SOCIAL_ENTRIES;
+  const order =
+    side === 'work'
+      ? [...WORK_ENTRIES, ...WORK_ADMIN]
+      : side === 'business'
+        ? BUSINESS_ENTRIES
+        : SOCIAL_ENTRIES;
   const entries = order
     .map((id) => list.find((m) => m.id === id && !m.hidden))
     .filter((m): m is ModuleDef => !!m);
@@ -612,5 +661,6 @@ export function sideOf(id: ModuleId, list: ModuleDef[] = MODULES): MenuSide | 'b
   const entry = navEntryOf(id, list);
   if (WORK_ENTRIES.includes(entry) || WORK_ADMIN.includes(entry)) return 'work';
   if (SOCIAL_ENTRIES.includes(entry)) return 'social';
+  if (BUSINESS_ENTRIES.includes(entry)) return 'business';
   return 'both';
 }

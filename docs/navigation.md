@@ -67,7 +67,12 @@ on the phone.
   `sideOfPath()`). Shared screens (Files, Settings, profiles, Notifications) keep the open side.
 - Pressing **Work** always opens Messages; pressing **Connect** always opens MySpace.
 
-Code: `WORK_ENTRIES`, `SOCIAL_ENTRIES`, `menuForSide()`, `sideOf()` in
+**Business** is a third button on the same switch, shown only to people the workspace owner
+gave Business to (after SampConnect turned it on for the workspace). It opens on Business Inbox
+and holds Business Inbox, CRM and Business profile. Business entries never appear in Work. See
+[business.md](business.md).
+
+Code: `WORK_ENTRIES`, `SOCIAL_ENTRIES`, `BUSINESS_ENTRIES`, `menuForSide()`, `sideOf()` in
 `apps/web/components/workspace/modules.ts` (tests next to it); the switch is
 `components/workspace/side-switcher.tsx`. Phone: `state/menuSide.ts`, `components/SideSwitch.tsx`,
 `WORK_TABS`/`SOCIAL_TABS` in `ui/TabBar.tsx`.

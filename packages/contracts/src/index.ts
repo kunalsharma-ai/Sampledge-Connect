@@ -28,6 +28,7 @@ export * from './guests.js';
 export * from './connectors.js';
 export * from './connector-catalog.js';
 export * from './client-inbox.js';
+export * from './business.js';
 export * from './recurrence.js';
 export * from './ai.js';
 export * from './minutes.js';

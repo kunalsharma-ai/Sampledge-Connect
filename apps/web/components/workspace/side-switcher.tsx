@@ -1,5 +1,5 @@
 'use client';
-import { BriefcaseBusiness, PartyPopper } from 'lucide-react';
+import { BriefcaseBusiness, PartyPopper, Store } from 'lucide-react';
 import { Tooltip, cn } from '@sampledge/ui';
 import { useT } from '@sampledge/i18n/react';
 import type { MenuSide } from './modules';
@@ -16,6 +16,7 @@ export function SideSwitcher({
   expanded,
   workBadge = 0,
   socialBadge = 0,
+  showBusiness = false,
   className,
 }: {
   side: MenuSide;
@@ -25,17 +26,25 @@ export function SideSwitcher({
   workBadge?: number;
   /** New social things (requests...), shown on Social while Work is open. */
   socialBadge?: number;
+  /**
+   * Business (docs/business.md): a third option only for people the workspace owner gave a
+   * Business seat. Everyone else sees Work | Social as before.
+   */
+  showBusiness?: boolean;
   className?: string;
 }) {
   const t = useT();
   const items = [
     { id: 'work' as const, label: t('Work'), icon: BriefcaseBusiness, badge: workBadge },
     { id: 'social' as const, label: t('Connect'), icon: PartyPopper, badge: socialBadge },
+    ...(showBusiness
+      ? [{ id: 'business' as const, label: t('Business'), icon: Store, badge: 0 }]
+      : []),
   ];
   return (
     <div
       role="radiogroup"
-      aria-label={t('Work or Connect')}
+      aria-label={showBusiness ? t('Work, Connect or Business') : t('Work or Connect')}
       data-testid="side-switcher"
       className={cn(
         'sc-side-switch relative flex gap-0.5 rounded-xl border border-border bg-surface p-1 shadow-sm',
@@ -45,6 +54,8 @@ export function SideSwitcher({
     >
       {items.map((it) => {
         const on = side === it.id;
+        // Three sides don't fit with labels in the side bar: only the open one shows its name.
+        const label = expanded && (items.length < 3 || on);
         const waiting = on ? 0 : it.badge;
         const btn = (
           <button
@@ -57,16 +68,19 @@ export function SideSwitcher({
             data-testid={`side-${it.id}`}
             data-side={it.id}
             className={cn(
-              'relative flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-label font-semibold transition-[background-color,color,box-shadow] duration-[var(--sc-duration-fast)]',
+              'relative flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-label font-semibold transition-[background-color,color,box-shadow] duration-[var(--sc-duration-fast)]',
+              items.length > 2 && expanded && on ? 'flex-[2.4]' : 'flex-1',
               on
                 ? it.id === 'work'
                   ? 'bg-accent text-accent-fg shadow-md'
-                  : 'sc-side-social-on text-white shadow-md'
+                  : it.id === 'business'
+                    ? 'sc-side-business-on text-white shadow-md'
+                    : 'sc-side-social-on text-white shadow-md'
                 : 'text-text-muted hover:bg-surface-raised hover:text-text',
             )}
           >
             <it.icon className="size-4 shrink-0" aria-hidden />
-            {expanded ? <span className="truncate">{it.label}</span> : null}
+            {label ? <span className="truncate">{it.label}</span> : null}
             {waiting ? (
               <span
                 aria-hidden
@@ -78,7 +92,7 @@ export function SideSwitcher({
             ) : null}
           </button>
         );
-        return expanded ? (
+        return label ? (
           btn
         ) : (
           <Tooltip key={it.id} content={it.label}>

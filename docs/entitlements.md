@@ -48,7 +48,8 @@ One plan per audience can be the **default**: everyone of that audience without 
 
 For each feature, in order:
 
-1. The plan's rule (absent: on, unlimited).
+1. The plan's rule (absent: the feature's default, which is on and unlimited for everything
+   except the Business features, which default off; see [business.md](business.md)).
 2. Add-ons: unlock, add to matching limits, widen choice lists.
 3. Super admin overrides (workspace, then person): replace the rule.
 4. Workspace owner restrictions (role, then member): can only narrow (stricter access, extra

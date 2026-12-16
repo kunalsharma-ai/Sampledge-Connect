@@ -10,6 +10,7 @@ import type {
   GameStanding,
   RoomView,
   Stroke,
+  BusinessChangedEvent,
   GroupInvitePreview,
   GroupSettings,
   MessageSeenBy,
@@ -375,6 +376,8 @@ export class ConnectEngine {
     scanProfile: { area: 'card' | 'scanned' | 'insights' | null };
     /** Storage use or share changed (docs/storage-quotas.md); null after a reconnect. */
     storage: { usedBytes: number; limitBytes: number | null } | null;
+    /** Business access, profile or CRM changed (docs/business.md); null after a reconnect. */
+    business: { area: BusinessChangedEvent['area'] } | null;
     /** Your recent searches changed here or on another of your devices. */
     recentSearches: string[];
     /** Your working hours changed here or on another device. */
@@ -586,10 +589,12 @@ export class ConnectEngine {
         this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e.recent)),
         this.realtime.events.on('scanProfile', (e) => this.events.emit('scanProfile', e)),
         this.realtime.events.on('storage', (e) => this.events.emit('storage', e)),
-        this.realtime.events.on(
-          'state',
-          (st) => st === 'connected' && this.events.emit('scanProfile', { area: null }),
-        ),
+        this.realtime.events.on('business', (e) => this.events.emit('business', { area: e.area })),
+        this.realtime.events.on('state', (st) => {
+          if (st !== 'connected') return;
+          this.events.emit('scanProfile', { area: null });
+          this.events.emit('business', null);
+        }),
         this.realtime.events.on(
           'chatTheme',
           () => void this.refreshChatTheme().catch(() => undefined),
@@ -2881,6 +2886,29 @@ export class ConnectEngine {
     const r = await this.api.storage<T>(method, path, body);
     this.events.emit('storage', null);
     return r;
+  }
+
+  // ------------------------------------------------------------ Business (docs/business.md)
+
+  /** Business reads (access, profile, CRM), cached so they show offline. */
+  async businessLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      const value = await this.api.business<T>('GET', path);
+      await this.store.setSetting(`business:${path}`, JSON.stringify(value));
+      return value;
+    }
+    const raw = await this.store.getSetting(`business:${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** A Business change. Needs a connection; every device follows through `business:changed`. */
+  async businessAct<T>(
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    if (!this.online) throw new Error('You’re offline. Business changes need a connection.');
+    return this.api.business<T>(method, path, body);
   }
 
   /** An export link made absolute for this server. */

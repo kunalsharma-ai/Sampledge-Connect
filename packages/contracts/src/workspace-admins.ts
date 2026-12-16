@@ -19,7 +19,7 @@ import {
 export const DELEGABLE_PERMISSIONS: readonly TenantPermission[] = OWNER_ONLY_PERMISSIONS;
 
 export interface AdminPermissionGroup {
-  id: 'members' | 'admins' | 'integrations' | 'settings' | 'reports';
+  id: 'members' | 'admins' | 'integrations' | 'business' | 'settings' | 'reports';
   label: string;
   description: string;
   permissions: TenantPermission[];
@@ -44,6 +44,13 @@ export const ADMIN_PERMISSION_GROUPS: AdminPermissionGroup[] = [
     label: 'Integrations & connected apps',
     description: 'Connect SampForce, calendars and other apps, and decide who can use them.',
     permissions: ['integrations.manage', 'connectors.manage'],
+  },
+  {
+    id: 'business',
+    label: 'Business access',
+    description:
+      'Give people the Business side and its modules, within what SampConnect allows this workspace.',
+    permissions: ['business.manage'],
   },
   {
     id: 'settings',
@@ -114,6 +121,8 @@ export interface WorkspaceLimits {
   allowedIntegrations: string[] | null;
   /** Off: only the primary super admin manages the workspace. */
   allowDelegation: boolean;
+  /** People who may have the Business side, owner included (docs/business.md). */
+  maxBusinessSeats: number | null;
 }
 
 export const DEFAULT_WORKSPACE_LIMITS: WorkspaceLimits = {
@@ -123,6 +132,7 @@ export const DEFAULT_WORKSPACE_LIMITS: WorkspaceLimits = {
   maxIntegrations: null,
   allowedIntegrations: null,
   allowDelegation: true,
+  maxBusinessSeats: null,
 };
 
 const limit = (max: number) => z.number().int().min(1).max(max).nullable();
@@ -133,6 +143,7 @@ export const WorkspaceLimitsSchema = z.object({
   maxIntegrations: z.number().int().min(0).max(1000).nullable(),
   allowedIntegrations: z.array(z.string().min(1).max(80)).max(500).nullable(),
   allowDelegation: z.boolean(),
+  maxBusinessSeats: z.number().int().min(1).max(100_000).nullable().default(null),
 });
 
 export interface WorkspaceUsage {

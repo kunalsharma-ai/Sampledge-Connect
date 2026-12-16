@@ -1,0 +1,744 @@
+import { z } from 'zod';
+
+/**
+ * SampConnect Business (docs/business.md): the third side of the menu, next to Work and Connect,
+ * for customer-facing work (Business Inbox, CRM & Leads, campaigns...).
+ *
+ * Three levels decide who sees it, each only narrowing the one above:
+ *  1. SampConnect's console turns Business on for a workspace, picks its modules (feature
+ *     catalogue `business.*`, OFF unless a plan or the console turns them on) and sets how many
+ *     people may have it (`maxBusinessSeats` in the workspace limits).
+ *  2. The workspace owner (or a super admin given `business.manage`) gives seats to selected
+ *     people and picks which of the allowed modules each one sees.
+ *  3. Only those people see the Business switch; the API refuses everyone else.
+ */
+
+export const BUSINESS_MODULE_KEYS = [
+  'inbox',
+  'crm',
+  'campaigns',
+  'ads',
+  'broadcasts',
+  'automation',
+  'catalog',
+  'orders',
+  'support',
+  'analytics',
+  'profile',
+] as const;
+export type BusinessModuleKey = (typeof BUSINESS_MODULE_KEYS)[number];
+export const BusinessModuleKeySchema = z.enum(BUSINESS_MODULE_KEYS);
+
+export type BusinessGroup = 'customers' | 'growth' | 'operations' | 'intelligence' | 'setup';
+export const BUSINESS_GROUPS: { id: BusinessGroup; label: string }[] = [
+  { id: 'customers', label: 'Customers' },
+  { id: 'growth', label: 'Growth' },
+  { id: 'operations', label: 'Operations' },
+  { id: 'intelligence', label: 'Intelligence' },
+  { id: 'setup', label: 'Setup' },
+];
+
+export interface BusinessModuleInfo {
+  key: BusinessModuleKey;
+  label: string;
+  /** Feature catalogue key (docs/entitlements.md). */
+  feature: string;
+  group: BusinessGroup;
+  description: string;
+  /** false = not built yet: never shown as a menu item, only listed as coming in the console. */
+  built: boolean;
+  phase: number;
+}
+
+export const BUSINESS_HUB_FEATURE = 'business.hub';
+
+export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
+  {
+    key: 'inbox',
+    label: 'Business Inbox',
+    feature: 'business.inbox',
+    group: 'customers',
+    description: 'Customer conversations from connected channels, shared by your team',
+    built: true,
+    phase: 1,
+  },
+  {
+    key: 'crm',
+    label: 'CRM & Leads',
+    feature: 'business.crm',
+    group: 'customers',
+    description: 'Leads, contacts, companies, deals and the sales pipeline',
+    built: true,
+    phase: 1,
+  },
+  {
+    key: 'campaigns',
+    label: 'Marketing Campaigns',
+    feature: 'business.campaigns',
+    group: 'growth',
+    description: 'Plan, approve, schedule and measure campaigns',
+    built: false,
+    phase: 3,
+  },
+  {
+    key: 'ads',
+    label: 'Advertisement Manager',
+    feature: 'business.ads',
+    group: 'growth',
+    description: 'Meta and Google ad accounts, budgets and results',
+    built: false,
+    phase: 3,
+  },
+  {
+    key: 'broadcasts',
+    label: 'Customer Broadcasts',
+    feature: 'business.broadcasts',
+    group: 'growth',
+    description: 'Approved-template broadcasts to opted-in customers',
+    built: false,
+    phase: 3,
+  },
+  {
+    key: 'catalog',
+    label: 'Product & Service Catalog',
+    feature: 'business.catalog',
+    group: 'operations',
+    description: 'Products, services, prices and enquiries',
+    built: false,
+    phase: 3,
+  },
+  {
+    key: 'orders',
+    label: 'Orders & Payments',
+    feature: 'business.orders',
+    group: 'operations',
+    description: 'Orders, invoices and payment status',
+    built: false,
+    phase: 4,
+  },
+  {
+    key: 'support',
+    label: 'Customer Support',
+    feature: 'business.support',
+    group: 'operations',
+    description: 'Tickets, SLAs and a knowledge base',
+    built: false,
+    phase: 4,
+  },
+  {
+    key: 'automation',
+    label: 'Automation & AI Agents',
+    feature: 'business.automation',
+    group: 'intelligence',
+    description: 'Trigger, condition, action workflows with human oversight',
+    built: false,
+    phase: 5,
+  },
+  {
+    key: 'analytics',
+    label: 'Analytics & Reports',
+    feature: 'business.analytics',
+    group: 'intelligence',
+    description: 'Leads, conversion, response times and revenue',
+    built: false,
+    phase: 4,
+  },
+  {
+    key: 'profile',
+    label: 'Business profile',
+    feature: 'business.profile',
+    group: 'setup',
+    description: 'Your business details for customers',
+    built: true,
+    phase: 1,
+  },
+];
+
+export const businessModule = (key: BusinessModuleKey): BusinessModuleInfo =>
+  BUSINESS_MODULES.find((m) => m.key === key)!;
+export const BUILT_BUSINESS_MODULES = BUSINESS_MODULES.filter((m) => m.built).map((m) => m.key);
+
+/** GET /v1/business/me: whether to show the Business switch, and with which entries. */
+export interface BusinessMe {
+  /** SampConnect turned Business on for this workspace. */
+  enabled: boolean;
+  /** This person has a Business seat (the owner always does while Business is on). */
+  seat: boolean;
+  /** Modules this person may open: built, allowed for the workspace and given to them. */
+  modules: BusinessModuleKey[];
+  /** May give seats and modules to people (owner, or `business.manage`). */
+  canManage: boolean;
+}
+
+/** Refusal details on 403 from a Business route. */
+export interface BusinessBlockDetails {
+  reason: 'business';
+  module: BusinessModuleKey | null;
+  why: 'off' | 'module_off' | 'no_seat' | 'not_given';
+}
+
+// ─── console ───────────────────────────────────────────────────────────────
+
+/** Console → organization → Business (GET/PUT /v1/platform/orgs/:tenantId/business). */
+export const ConsoleBusinessSchema = z.object({
+  enabled: z.boolean(),
+  modules: z.array(BusinessModuleKeySchema).max(BUSINESS_MODULE_KEYS.length),
+  /** People who may have Business, the owner included. null = no limit. */
+  maxSeats: z.number().int().min(1).max(100_000).nullable(),
+});
+export type ConsoleBusinessInput = z.input<typeof ConsoleBusinessSchema>;
+export interface ConsoleBusinessView extends z.output<typeof ConsoleBusinessSchema> {
+  seatsUsed: number;
+  /** Turned on by the workspace's plan rather than a console override. */
+  fromPlan: boolean;
+}
+
+// ─── owner: who gets Business ─────────────────────────────────────────────
+
+export interface BusinessPerson {
+  userId: string;
+  displayName: string;
+  email: string;
+  avatarUrl: string | null;
+  title: string | null;
+  role: string;
+  seat: boolean;
+  /** Modules given to this person (always within the workspace's allowed modules). */
+  modules: BusinessModuleKey[];
+  owner: boolean;
+}
+
+export interface BusinessAccessView {
+  enabled: boolean;
+  /** Modules SampConnect allows this workspace (built ones only). */
+  allowed: BusinessModuleKey[];
+  maxSeats: number | null;
+  seatsUsed: number;
+  people: BusinessPerson[];
+}
+
+export const SetBusinessPersonSchema = z.object({
+  seat: z.boolean(),
+  modules: z.array(BusinessModuleKeySchema).max(BUSINESS_MODULE_KEYS.length).default([]),
+});
+export type SetBusinessPersonRequest = z.input<typeof SetBusinessPersonSchema>;
+
+// ─── business profile ─────────────────────────────────────────────────────
+
+const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
+export const BusinessHoursSchema = z.object({
+  day: z.number().int().min(0).max(6),
+  closed: z.boolean(),
+  open: HHMM,
+  close: HHMM,
+});
+export type BusinessHours = z.infer<typeof BusinessHoursSchema>;
+
+export const BUSINESS_CATEGORIES = [
+  'Retail',
+  'Professional services',
+  'Education',
+  'Healthcare',
+  'Finance',
+  'Real estate',
+  'Travel and hospitality',
+  'Food and restaurants',
+  'Manufacturing',
+  'Technology',
+  'Market research',
+  'Non-profit',
+  'Other',
+] as const;
+
+const optText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .default(null);
+
+export const BusinessProfileSchema = z.object({
+  name: z.string().trim().min(1, 'Enter the business name').max(120),
+  category: optText(60),
+  description: optText(512),
+  email: z
+    .string()
+    .trim()
+    .max(254)
+    .transform((v) => (v === '' ? null : v.toLowerCase()))
+    .nullable()
+    .default(null)
+    .refine((v) => v === null || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Enter a valid email'),
+  phone: optText(32),
+  website: z
+    .string()
+    .trim()
+    .max(300)
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .default(null)
+    .refine((v) => v === null || /^https?:\/\/\S+\.\S+/.test(v), 'Start the website with https://'),
+  address: optText(300),
+  timezone: optText(64),
+  hours: z.array(BusinessHoursSchema).max(7).default([]),
+});
+export type BusinessProfileInput = z.input<typeof BusinessProfileSchema>;
+export interface BusinessProfile extends z.output<typeof BusinessProfileSchema> {
+  updatedAt: string | null;
+  updatedByName: string | null;
+}
+
+export const DAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+
+/** Open now? `now` is read in the profile's time zone by the caller (web/phone pass local). */
+export function isOpenAt(hours: BusinessHours[], day: number, hhmm: string): boolean | null {
+  if (!hours.length) return null;
+  const h = hours.find((x) => x.day === day);
+  if (!h || h.closed) return false;
+  return h.open <= hhmm && hhmm < h.close;
+}
+
+// ─── CRM ──────────────────────────────────────────────────────────────────
+
+export const CRM_KINDS = ['person', 'company'] as const;
+export type CrmKind = (typeof CRM_KINDS)[number];
+
+/** Where a lead came from. */
+export const LEAD_SOURCES = [
+  'inbox',
+  'website',
+  'referral',
+  'event',
+  'ads',
+  'campaign',
+  'phone',
+  'email',
+  'partner',
+  'manual',
+  'other',
+] as const;
+export type LeadSource = (typeof LEAD_SOURCES)[number];
+export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
+  inbox: 'Business Inbox',
+  website: 'Website',
+  referral: 'Referral',
+  event: 'Event',
+  ads: 'Advertising',
+  campaign: 'Campaign',
+  phone: 'Phone call',
+  email: 'Email',
+  partner: 'Partner',
+  manual: 'Added by hand',
+  other: 'Other',
+};
+
+/** Where a contact is in its life with you. */
+export const LIFECYCLE_STAGES = ['lead', 'qualified', 'customer', 'inactive', 'lost'] as const;
+export type LifecycleStage = (typeof LIFECYCLE_STAGES)[number];
+export const LIFECYCLE_LABELS: Record<LifecycleStage, string> = {
+  lead: 'Lead',
+  qualified: 'Qualified',
+  customer: 'Customer',
+  inactive: 'Inactive',
+  lost: 'Lost',
+};
+
+export const MARKETING_CONSENT_STATES = ['unknown', 'opted_in', 'opted_out'] as const;
+export type MarketingConsentState = (typeof MARKETING_CONSENT_STATES)[number];
+export const CONSENT_CHANNELS = ['whatsapp', 'email', 'sms'] as const;
+export type ConsentChannel = (typeof CONSENT_CHANNELS)[number];
+
+const tag = z.string().trim().min(1).max(40);
+const customFields = z
+  .record(z.string().trim().min(1).max(40), z.string().max(500))
+  .refine((r) => Object.keys(r).length <= 30, 'Up to 30 custom fields');
+
+/** Optional text without a default, for patches (`undefined` = leave as it is). */
+const text = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => (v === '' ? null : v))
+    .nullable();
+
+/** Contact fields with no defaults: a patch only changes what it names. */
+const contactFields = {
+  kind: z.enum(CRM_KINDS),
+  name: z.string().trim().min(1, 'Enter a name').max(160),
+  title: text(120),
+  companyId: z.string().max(64).nullable(),
+  emails: z.array(z.string().trim().toLowerCase().email('Enter a valid email').max(254)).max(5),
+  phones: z.array(z.string().trim().min(3).max(32)).max(5),
+  website: text(300),
+  city: text(80),
+  country: text(80),
+  source: z.enum(LEAD_SOURCES),
+  sourceDetail: text(160),
+  lifecycle: z.enum(LIFECYCLE_STAGES),
+  ownerId: z.string().max(64).nullable(),
+  tags: z.array(tag).max(20),
+  customFields,
+  consent: z.partialRecord(z.enum(CONSENT_CHANNELS), z.enum(MARKETING_CONSENT_STATES)),
+  notes: text(4000),
+  /** Link to a Business Inbox customer (creating a lead from a conversation). */
+  inboxClientId: z.string().max(64).nullable(),
+};
+
+export const CrmContactInputSchema = z.object({
+  ...contactFields,
+  kind: contactFields.kind.default('person'),
+  title: contactFields.title.default(null),
+  companyId: contactFields.companyId.default(null),
+  emails: contactFields.emails.default([]),
+  phones: contactFields.phones.default([]),
+  website: contactFields.website.default(null),
+  city: contactFields.city.default(null),
+  country: contactFields.country.default(null),
+  source: contactFields.source.default('manual'),
+  sourceDetail: contactFields.sourceDetail.default(null),
+  lifecycle: contactFields.lifecycle.default('lead'),
+  ownerId: contactFields.ownerId.default(null),
+  tags: contactFields.tags.default([]),
+  customFields: contactFields.customFields.default({}),
+  consent: contactFields.consent.default({}),
+  notes: contactFields.notes.default(null),
+  inboxClientId: contactFields.inboxClientId.default(null),
+});
+export type CrmContactInput = z.input<typeof CrmContactInputSchema>;
+export const CrmContactPatchSchema = z.object(contactFields).partial();
+export type CrmContactPatch = z.input<typeof CrmContactPatchSchema>;
+
+export interface CrmPersonRef {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+export interface CrmContact {
+  id: string;
+  kind: CrmKind;
+  name: string;
+  title: string | null;
+  companyId: string | null;
+  companyName: string | null;
+  emails: string[];
+  phones: string[];
+  website: string | null;
+  city: string | null;
+  country: string | null;
+  source: LeadSource;
+  sourceDetail: string | null;
+  lifecycle: LifecycleStage;
+  owner: CrmPersonRef | null;
+  tags: string[];
+  customFields: Record<string, string>;
+  consent: Partial<Record<ConsentChannel, MarketingConsentState>>;
+  inboxClientId: string | null;
+  score: LeadScore;
+  openDeals: number;
+  openValue: number;
+  nextFollowUpAt: string | null;
+  lastActivityAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdByName: string | null;
+}
+
+export interface CrmContactDetail extends CrmContact {
+  notes: string | null;
+  people: Pick<CrmContact, 'id' | 'name' | 'title' | 'emails' | 'phones'>[];
+  deals: CrmDeal[];
+  activities: CrmActivity[];
+}
+
+export const CRM_LIST_FILTERS = [
+  'all',
+  'mine',
+  'leads',
+  'qualified',
+  'customers',
+  'unassigned',
+  'follow_up_due',
+  'companies',
+] as const;
+export type CrmListFilter = (typeof CRM_LIST_FILTERS)[number];
+export const CRM_FILTER_LABELS: Record<CrmListFilter, string> = {
+  all: 'All',
+  mine: 'Mine',
+  leads: 'Leads',
+  qualified: 'Qualified',
+  customers: 'Customers',
+  unassigned: 'Unassigned',
+  follow_up_due: 'Follow-up due',
+  companies: 'Companies',
+};
+
+/** "₹2,50,000" style money in the deal's currency (web and phone). */
+export function dealMoney(value: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : undefined, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 0,
+    }).format(value);
+  } catch {
+    return `${currency} ${Math.round(value).toLocaleString()}`;
+  }
+}
+
+/** Per-currency totals in one line ("₹2,50,000 · $1,200"). */
+export function dealTotals(t: Record<string, number>): string {
+  const parts = Object.entries(t).filter(([, v]) => v > 0);
+  return parts.length ? parts.map(([c, v]) => dealMoney(v, c)).join(' · ') : dealMoney(0, 'INR');
+}
+
+export interface CrmContactList {
+  items: CrmContact[];
+  total: number;
+  counts: Record<CrmListFilter, number>;
+}
+
+/**
+ * Lead score 0-100 with the reasons, so a person can see why (no hidden model). Deterministic
+ * from the record: reachable, owned, engaged, progressing.
+ */
+export interface LeadScore {
+  value: number;
+  reasons: { label: string; points: number }[];
+}
+export interface LeadScoreFacts {
+  emails: number;
+  phones: number;
+  hasCompany: boolean;
+  hasOwner: boolean;
+  lifecycle: LifecycleStage;
+  openDeals: number;
+  openValue: number;
+  lastActivityAt: Date | null;
+  now?: Date;
+}
+export function leadScore(f: LeadScoreFacts): LeadScore {
+  const reasons: LeadScore['reasons'] = [];
+  const add = (label: string, points: number) => reasons.push({ label, points });
+  if (f.lifecycle === 'lost' || f.lifecycle === 'inactive') return { value: 0, reasons: [] };
+  if (f.emails > 0) add('Has an email', 10);
+  if (f.phones > 0) add('Has a phone number', 10);
+  if (f.hasCompany) add('Company known', 10);
+  if (f.hasOwner) add('Has an owner', 5);
+  if (f.lifecycle === 'qualified') add('Qualified', 20);
+  if (f.lifecycle === 'customer') add('Already a customer', 25);
+  if (f.openDeals > 0) add('Open deal', 20);
+  if (f.openValue > 0) add('Deal has a value', 5);
+  const now = (f.now ?? new Date()).getTime();
+  if (f.lastActivityAt) {
+    const days = (now - f.lastActivityAt.getTime()) / 86_400_000;
+    if (days <= 7) add('Active in the last 7 days', 15);
+    else if (days <= 30) add('Active in the last 30 days', 5);
+  }
+  const value = Math.min(
+    100,
+    reasons.reduce((s, r) => s + r.points, 0),
+  );
+  return { value, reasons };
+}
+
+// Pipeline
+
+export const STAGE_KINDS = ['open', 'won', 'lost'] as const;
+export type StageKind = (typeof STAGE_KINDS)[number];
+export const STAGE_COLORS = [
+  '#64748b',
+  '#0ea5e9',
+  '#6366f1',
+  '#8b5cf6',
+  '#f59e0b',
+  '#f97316',
+  '#10b981',
+  '#ef4444',
+  '#ec4899',
+  '#14b8a6',
+] as const;
+
+export interface CrmStage {
+  id: string;
+  name: string;
+  color: string;
+  kind: StageKind;
+  order: number;
+}
+
+/** The recommended pipeline (Kunal's brief): New Lead → … → Won / Lost. Admins can change it. */
+export const DEFAULT_STAGES: Omit<CrmStage, 'id'>[] = [
+  { name: 'New Lead', color: '#64748b', kind: 'open', order: 0 },
+  { name: 'Contacted', color: '#0ea5e9', kind: 'open', order: 1 },
+  { name: 'Qualified', color: '#6366f1', kind: 'open', order: 2 },
+  { name: 'Proposal Sent', color: '#8b5cf6', kind: 'open', order: 3 },
+  { name: 'Negotiation', color: '#f59e0b', kind: 'open', order: 4 },
+  { name: 'Won', color: '#10b981', kind: 'won', order: 5 },
+  { name: 'Lost', color: '#ef4444', kind: 'lost', order: 6 },
+];
+
+export const PipelineStagesSchema = z
+  .array(
+    z.object({
+      /** Existing stage id; absent for a new stage. */
+      id: z.string().max(64).optional(),
+      name: z.string().trim().min(1, 'Name every stage').max(40),
+      color: z.string().regex(/^#[0-9a-f]{6}$/i),
+      kind: z.enum(STAGE_KINDS),
+    }),
+  )
+  .min(2)
+  .max(15)
+  .refine((s) => s.some((x) => x.kind === 'open'), 'Keep at least one open stage')
+  .refine((s) => s.filter((x) => x.kind === 'won').length === 1, 'Keep exactly one Won stage')
+  .refine((s) => s.filter((x) => x.kind === 'lost').length === 1, 'Keep exactly one Lost stage')
+  .refine(
+    (s) => new Set(s.map((x) => x.name.toLowerCase())).size === s.length,
+    'Stage names must be different',
+  );
+export const SetPipelineSchema = z.object({
+  stages: PipelineStagesSchema,
+  /** Where deals in a removed stage go (required when a stage with deals is removed). */
+  moveTo: z.string().max(64).nullable().default(null),
+});
+export type SetPipelineRequest = z.input<typeof SetPipelineSchema>;
+
+export const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'AUD', 'CAD'] as const;
+
+const dealFields = {
+  title: z.string().trim().min(1, 'Name the deal').max(160),
+  contactId: z.string().max(64).nullable(),
+  companyId: z.string().max(64).nullable(),
+  value: z.number().min(0).max(1e12),
+  currency: z.enum(CURRENCIES),
+  stageId: z.string().max(64).nullable(),
+  ownerId: z.string().max(64).nullable(),
+  expectedCloseAt: z.iso.datetime().nullable(),
+  source: z.enum(LEAD_SOURCES).nullable(),
+};
+export const CrmDealInputSchema = z.object({
+  ...dealFields,
+  contactId: dealFields.contactId.default(null),
+  companyId: dealFields.companyId.default(null),
+  value: dealFields.value.default(0),
+  currency: dealFields.currency.default('INR'),
+  stageId: dealFields.stageId.default(null),
+  ownerId: dealFields.ownerId.default(null),
+  expectedCloseAt: dealFields.expectedCloseAt.default(null),
+  source: dealFields.source.default(null),
+});
+export type CrmDealInput = z.input<typeof CrmDealInputSchema>;
+export const CrmDealPatchSchema = z
+  .object(dealFields)
+  .partial()
+  .extend({
+    lostReason: z.string().trim().max(300).nullable().optional(),
+    /** Position in its stage column (Kanban order). */
+    order: z.number().optional(),
+  });
+export type CrmDealPatch = z.input<typeof CrmDealPatchSchema>;
+
+export type DealStatus = 'open' | 'won' | 'lost';
+export interface CrmDeal {
+  id: string;
+  title: string;
+  contactId: string | null;
+  contactName: string | null;
+  companyId: string | null;
+  companyName: string | null;
+  value: number;
+  currency: string;
+  stageId: string;
+  status: DealStatus;
+  owner: CrmPersonRef | null;
+  expectedCloseAt: string | null;
+  closedAt: string | null;
+  lostReason: string | null;
+  source: LeadSource | null;
+  order: number;
+  nextFollowUpAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PipelineView {
+  stages: (CrmStage & { count: number; total: Record<string, number> })[];
+  deals: CrmDeal[];
+  canEditStages: boolean;
+  /** Totals of open deals, per currency. */
+  openTotal: Record<string, number>;
+  wonThisMonth: Record<string, number>;
+}
+
+// Activities (the customer timeline)
+
+export const ACTIVITY_KINDS = [
+  'note',
+  'follow_up',
+  'call',
+  'meeting',
+  'email',
+  'created',
+  'stage',
+  'won',
+  'lost',
+  'assigned',
+  'conversation',
+  'lifecycle',
+] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+
+export const CrmActivityInputSchema = z
+  .object({
+    kind: z.enum(['note', 'follow_up', 'call', 'meeting', 'email']),
+    text: z.string().trim().min(1, 'Write something').max(4000),
+    contactId: z.string().max(64).nullable().default(null),
+    dealId: z.string().max(64).nullable().default(null),
+    dueAt: z.iso.datetime().nullable().default(null),
+    assigneeId: z.string().max(64).nullable().default(null),
+  })
+  .refine((v) => v.contactId || v.dealId, 'Pick a contact or a deal')
+  .refine((v) => v.kind !== 'follow_up' || !!v.dueAt, {
+    message: 'Pick when to follow up',
+    path: ['dueAt'],
+  });
+export type CrmActivityInput = z.input<typeof CrmActivityInputSchema>;
+
+export interface CrmActivity {
+  id: string;
+  kind: ActivityKind;
+  text: string;
+  contactId: string | null;
+  dealId: string | null;
+  dueAt: string | null;
+  done: boolean;
+  doneAt: string | null;
+  assignee: CrmPersonRef | null;
+  actorName: string | null;
+  at: string;
+}
+
+/** Follow-ups due (today strip in CRM). */
+export interface CrmFollowUps {
+  overdue: CrmActivity[];
+  today: CrmActivity[];
+  upcoming: CrmActivity[];
+}
+
+/** Realtime: something in Business changed; devices refetch what they show. */
+export interface BusinessChangedEvent {
+  area: 'access' | 'profile' | 'contacts' | 'pipeline' | 'deals' | 'activities';
+  id?: string;
+}
