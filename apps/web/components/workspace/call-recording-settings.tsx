@@ -280,7 +280,7 @@ function Toggle({
         role="switch"
         checked={on}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-1 size-5 shrink-0 accent-[rgb(var(--sc-accent))]"
+        className="mt-1 size-5 shrink-0 accent-[var(--sc-color-accent)]"
         data-testid={testId}
       />
     </label>
@@ -299,15 +299,18 @@ function Choice<T extends string>({
   options: [T, string][];
 }) {
   return (
-    <fieldset className="flex flex-col gap-1.5">
+    <fieldset className="flex flex-col gap-1">
       <legend className="mb-1 text-label text-text">{label}</legend>
       {options.map(([v, text]) => (
-        <label key={v} className="flex cursor-pointer items-start gap-2 text-meta text-text-muted">
+        <label
+          key={v}
+          className="flex min-h-7 cursor-pointer items-center gap-2.5 text-meta text-text-muted"
+        >
           <input
             type="radio"
             checked={value === v}
             onChange={() => onChange(v)}
-            className="mt-0.5 accent-[rgb(var(--sc-accent))]"
+            className="size-5 shrink-0 accent-[var(--sc-color-accent)]"
           />
           <span className={cn(value === v && 'text-text')}>{text}</span>
         </label>

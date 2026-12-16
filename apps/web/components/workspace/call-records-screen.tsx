@@ -185,27 +185,26 @@ export function CallRecordsScreen({
           />
         </label>
       </header>
-      <div
-        className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 scroll-fade-x sm:px-6"
-        role="tablist"
-      >
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={cn(
-              'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1 text-meta font-medium transition-colors',
-              tab === t.id
-                ? 'border-accent bg-accent text-accent-fg'
-                : 'border-border bg-surface text-text-muted hover:text-text',
-            )}
-          >
-            <t.icon className="size-3.5" />
-            {t.label}
-          </button>
-        ))}
+      <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 scroll-fade-x sm:px-6">
+        <div role="tablist" aria-label="Record type" className="flex shrink-0 items-center gap-1.5">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1 text-meta font-medium transition-colors',
+                tab === t.id
+                  ? 'border-accent bg-accent text-accent-fg'
+                  : 'border-border bg-surface text-text-muted hover:text-text',
+              )}
+            >
+              <t.icon className="size-3.5" />
+              {t.label}
+            </button>
+          ))}
+        </div>
         <span className="mx-1 h-5 w-px shrink-0 bg-border" />
         {(
           [
