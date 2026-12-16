@@ -18,6 +18,7 @@ export function useStreaksApi() {
   return useMemo(
     () => ({
       me: () => engine.streaks<StreaksOverview>('GET', '/v1/streaks/me'),
+      flames: () => engine.streaks<Record<string, FriendFlame>>('GET', '/v1/streaks/flames'),
       user: (id: string) => engine.streaks<PublicStreaks>('GET', `/v1/streaks/users/${id}`),
       leaderboard: (q: {
         board: StreakBoard;
@@ -66,4 +67,30 @@ export function useStreaks() {
     return () => offs.forEach((off) => off());
   }, [engine, load]);
   return { data, error, reload: load, setData };
+}
+
+export type FriendFlame = { days: number; atRisk: boolean };
+
+/** Friend-streak flames for the chat list (conversation id → days), live on changes. */
+export function useFriendFlames(): Map<string, FriendFlame> {
+  const { engine } = useWorkspace();
+  const api = useStreaksApi();
+  const [map, setMap] = useState<Map<string, FriendFlame>>(() => new Map());
+  const load = useCallback(async () => {
+    try {
+      setMap(new Map(Object.entries(await api.flames())));
+    } catch {
+      // Offline or streaks off: no flames.
+    }
+  }, [api]);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    void load();
+    const off = engine.events.on('streaks', () => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => void load(), 500);
+    });
+    return () => off();
+  }, [engine, load]);
+  return map;
 }

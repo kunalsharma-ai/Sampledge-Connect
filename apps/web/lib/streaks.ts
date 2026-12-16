@@ -85,3 +85,29 @@ export function usePublicStreaks(userId: string | null) {
   }, [api, userId]);
   return data;
 }
+
+export type FriendFlame = { days: number; atRisk: boolean };
+
+/**
+ * Friend-streak flames for the chat list: conversation id → days (and whether today still
+ * needs a message). One small request, refreshed when streaks change.
+ */
+export function useFriendFlames(enabled = true): Map<string, FriendFlame> {
+  const api = useStreaksApi();
+  const [map, setMap] = React.useState<Map<string, FriendFlame>>(() => new Map());
+  const load = React.useCallback(async () => {
+    if (!enabled) return;
+    try {
+      setMap(new Map(Object.entries(await api.flames())));
+    } catch {
+      // Offline or streaks off: the list simply shows no flames.
+    }
+  }, [api, enabled]);
+  React.useEffect(() => void load(), [load]);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEngineChange(['streaks'], () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void load(), 500);
+  });
+  return map;
+}

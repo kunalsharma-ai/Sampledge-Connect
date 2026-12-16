@@ -54,6 +54,7 @@ import { useAccountView } from '@/lib/auth';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { openLifecycle } from '@/lib/message-lifecycle';
 import { avatarOf, conversationTitle, relativeShort } from './helpers';
+import { useFriendFlames, type FriendFlame } from '@/lib/streaks';
 import { FeatureHelp } from '../feature-help';
 import { ArchiveSettingsDialog, PersonalSpaceIcon } from './chat-spaces';
 
@@ -100,6 +101,8 @@ export function ConversationList({
   const other = useAccountEntry(account.dual ? otherSpaceOf(here) : null);
   const networkEntry = useAccountEntry(account.dual ? 'network' : null);
   const colleagues = networkEntry?.colleagues;
+  // Friend streaks (docs/streaks.md): a flame beside 1:1 chats you keep going together.
+  const flames = useFriendFlames();
 
   React.useEffect(() => {
     setSelecting(false);
@@ -555,6 +558,7 @@ export function ConversationList({
                         origin={i.origin}
                         showOrigin={account.dual || i.origin === 'external'}
                         active={i.own && i.c.conversationId === activeId}
+                        flame={i.c.kind === 'dm' ? flames.get(i.c.conversationId) : undefined}
                         count={i.count}
                         selecting={selecting}
                         selected={selected.has(keyOf(i))}
@@ -664,6 +668,7 @@ function Row({
   onArchive,
   onFavourite,
   onSelectMode,
+  flame,
 }: {
   c: Conversation;
   me: string;
@@ -681,6 +686,8 @@ function Row({
   /** Label the row Internal / External (when both accounts share the inbox). */
   showOrigin?: boolean;
   onPin?: (on: boolean) => void;
+  /** Friend streak with this person (1:1 chats only). */
+  flame?: FriendFlame;
 }) {
   const [menu, setMenu] = React.useState(false);
   const ref = React.useRef<HTMLLIElement>(null);
@@ -795,7 +802,7 @@ function Row({
           )}
         </span>
         <span className="relative min-w-0 flex-1">
-          <span className="flex items-baseline justify-between gap-2">
+          <span className="flex items-baseline gap-1.5">
             <span
               className={cn(
                 'truncate text-label',
@@ -805,7 +812,29 @@ function Row({
             >
               {title}
             </span>
-            <span className="flex shrink-0 items-center gap-1 text-meta text-text-subtle">
+            {flame && flame.days > 0 ? (
+              <span
+                data-testid="chat-flame"
+                title={
+                  flame.atRisk
+                    ? `${flame.days}-day streak: message each other today to keep it`
+                    : `${flame.days}-day streak together`
+                }
+                className={cn(
+                  'flex shrink-0 items-center gap-0.5 text-meta font-semibold text-text',
+                  flame.atRisk && 'animate-pulse',
+                )}
+              >
+                <span aria-hidden className={flame.atRisk ? undefined : 'sc-flame'}>
+                  {flame.atRisk ? '⏳' : '🔥'}
+                </span>
+                {flame.days}
+                <span className="sr-only">
+                  {flame.atRisk ? 'day streak, ends today' : 'day streak'}
+                </span>
+              </span>
+            ) : null}
+            <span className="ml-auto flex shrink-0 items-center gap-1 text-meta text-text-subtle">
               {c.myNotifyLevel === 'none' ? (
                 <BellOff aria-label="Muted" className="size-3" />
               ) : c.myNotifyLevel === 'mentions' ? (
