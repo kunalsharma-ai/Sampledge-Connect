@@ -11,6 +11,7 @@ import { TabBar } from '../../ui/TabBar';
 import { useT } from '@sampledge/i18n/react';
 import { useMissedCalls } from '../../state/useCallLog';
 import { loadMenuSide, SideFollowsRoute } from '../../state/menuSide';
+import { BusinessSideGuard } from '../../state/useBusiness';
 
 /**
  * Mobile-first navigation: five destinations on a custom bar, per Work | Social side
@@ -62,15 +63,17 @@ export default function TabsLayout() {
         />
         <Tabs.Screen name="profile" options={{ title: t('Me') }} />
         <Tabs.Screen name="calls" options={{ title: t('Calls'), tabBarBadge: badge(missed) }} />
-        <Tabs.Screen name="inbox" options={{ title: 'Client Inbox' }} />
+        <Tabs.Screen name="inbox" options={{ title: 'Business Inbox' }} />
         <Tabs.Screen
           name="people"
           options={{ title: t('People'), tabBarBadge: badge(requests.data?.incoming.length ?? 0) }}
         />
         <Tabs.Screen name="more" options={{ title: 'More' }} />
+        <Tabs.Screen name="business" options={{ title: t('Business') }} />
       </Tabs>
       <CreateSheet />
       <SideFollowsRoute />
+      <BusinessSideGuard />
     </View>
   );
 }

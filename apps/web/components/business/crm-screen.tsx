@@ -18,6 +18,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import {
+  CRM_FILTER_LABELS,
   CRM_LIST_FILTERS,
   CURRENCIES,
   LEAD_SOURCE_LABELS,
@@ -56,16 +57,7 @@ import { avatarUrl } from '@/components/workspace/helpers';
 
 type Tab = 'pipeline' | 'contacts' | 'companies' | 'follow-ups';
 
-const FILTER_LABELS: Record<CrmListFilter, string> = {
-  all: 'All',
-  mine: 'Mine',
-  leads: 'Leads',
-  qualified: 'Qualified',
-  customers: 'Customers',
-  unassigned: 'Unassigned',
-  follow_up_due: 'Follow-up due',
-  companies: 'Companies',
-};
+const FILTER_LABELS = CRM_FILTER_LABELS;
 
 const LIFECYCLE_TONE: Record<
   LifecycleStage,

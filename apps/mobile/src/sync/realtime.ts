@@ -45,6 +45,7 @@ import type {
   BookingProfile,
   ChatThemeId,
   MeetingsArea,
+  BusinessChangedEvent,
 } from '@sampledge/contracts';
 import type { LocalStore } from '../db/store';
 import { Emitter } from '../lib/emitter';
@@ -108,6 +109,8 @@ type RealtimeEvents = {
   /** Scan Profile: your card, the cards you scanned or your card's insights changed. */
   scanProfile: { area: 'card' | 'scanned' | 'insights' };
   storage: { usedBytes: number; limitBytes: number | null };
+  /** Business access, profile or CRM changed (docs/business.md). */
+  business: BusinessChangedEvent;
   /** You picked an app language on one of your devices (null: follow each device). */
   language: { language: LanguageCode | null };
   /** Your recent searches changed on one of your devices. */
@@ -250,6 +253,7 @@ export class RealtimeClient {
     socket.on('team-status:favourites', (e) => this.events.emit('teamFavourites', e));
     socket.on('scan-profile:changed', (e) => this.events.emit('scanProfile', e));
     socket.on('storage:changed', (e) => this.events.emit('storage', e));
+    socket.on('business:changed', (e) => this.events.emit('business', e));
     socket.on('language:changed', (e) => this.events.emit('language', e));
     socket.on('meetings:changed', (e) => this.events.emit('meetingsChanged', e));
     socket.on('calendar:changed', (e) => this.events.emit('calendar', e));

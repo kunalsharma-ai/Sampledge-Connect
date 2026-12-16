@@ -473,6 +473,35 @@ export const CRM_LIST_FILTERS = [
   'companies',
 ] as const;
 export type CrmListFilter = (typeof CRM_LIST_FILTERS)[number];
+export const CRM_FILTER_LABELS: Record<CrmListFilter, string> = {
+  all: 'All',
+  mine: 'Mine',
+  leads: 'Leads',
+  qualified: 'Qualified',
+  customers: 'Customers',
+  unassigned: 'Unassigned',
+  follow_up_due: 'Follow-up due',
+  companies: 'Companies',
+};
+
+/** "₹2,50,000" style money in the deal's currency (web and phone). */
+export function dealMoney(value: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : undefined, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 0,
+    }).format(value);
+  } catch {
+    return `${currency} ${Math.round(value).toLocaleString()}`;
+  }
+}
+
+/** Per-currency totals in one line ("₹2,50,000 · $1,200"). */
+export function dealTotals(t: Record<string, number>): string {
+  const parts = Object.entries(t).filter(([, v]) => v > 0);
+  return parts.length ? parts.map(([c, v]) => dealMoney(v, c)).join(' · ') : dealMoney(0, 'INR');
+}
 
 export interface CrmContactList {
   items: CrmContact[];

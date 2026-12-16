@@ -136,20 +136,5 @@ export function useBusinessChange(areas: BusinessChangedEvent['area'][], fn: () 
   });
 }
 
-/** "₹2,50,000" style money in the deal's currency. */
-export function money(value: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : undefined, {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 0,
-    }).format(value);
-  } catch {
-    return `${currency} ${Math.round(value).toLocaleString()}`;
-  }
-}
-
-export function totals(t: Record<string, number>): string {
-  const parts = Object.entries(t).filter(([, v]) => v > 0);
-  return parts.length ? parts.map(([c, v]) => money(v, c)).join(' · ') : money(0, 'INR');
-}
+/** Money helpers live in contracts so the phone shows the same. */
+export { dealMoney as money, dealTotals as totals } from '@sampledge/contracts';

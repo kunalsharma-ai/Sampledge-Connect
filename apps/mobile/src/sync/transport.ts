@@ -304,6 +304,8 @@ export interface ApiTransport {
   workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Manage storage and Administration → Storage (docs/storage-quotas.md). */
   storage<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Business side: access, business profile and CRM (docs/business.md). */
+  business<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Makes a server path (like an export link) absolute for this server. */
   absoluteUrl(path: string): string;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
@@ -810,6 +812,11 @@ export class HttpTransport implements ApiTransport {
   storage<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!/^\/v1\/(storage\/me|admin\/storage)(\/|$|\?)/.test(path))
       throw new Error(`Not a storage path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  business<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/business(\/|$|\?)/.test(path)) throw new Error(`Not a Business path: ${path}`);
     return this.request<T>(method, path, body);
   }
 
@@ -2234,6 +2241,7 @@ export class NoServerTransport implements ApiTransport {
   games = async <T>(): Promise<T> => this.fail();
   workspaceAdmin = async <T>(): Promise<T> => this.fail();
   storage = async <T>(): Promise<T> => this.fail();
+  business = async <T>(): Promise<T> => this.fail();
   absoluteUrl = (path: string) => path;
   uploadStatusMedia = async (): Promise<string> => this.fail();
   uploadPostMedia = async (): Promise<string> => this.fail();
