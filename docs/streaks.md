@@ -53,6 +53,15 @@ Settings → visibility (everyone / connections / only me), show badges, appear 
 - **Community challenge**: `GET /v1/streaks/communities/:id` (members only). Weekly goal `clamp(members × 2, 10, 70)` member-days; a day keeps the community streak with 2+ (small) or 3+ active members. Counts come from the `scomm:<communityId>` Redis hash (one per member per group per day, real messages of 15+ characters). Shown above Groups on web and phone.
 - Only the account on screen shows celebrations (both accounts stay mounted).
 
+## Rewards locker
+
+Cosmetic rewards in `LOCKER_ITEMS` (contracts): 9 profile frames (an animated ring around your profile photo, shown when you have no unseen status), 9 name flairs (a chip beside your name on your profile) and 5 celebration effects (the confetti colours of your milestone pop-ups on web). Each unlocks with a level or a badge (`isUnlocked`), so nothing is bought and a lost streak never takes one away.
+
+- `GET /v1/streaks/locker` lists every item with `unlocked` and `how`; `PUT /v1/streaks/locker {frame?, flair?, effect?}` wears one (null takes a frame or flair off). The server refuses a locked item (409, `reason: locked`).
+- Choices live on `reward_profiles.equipped`. `lockerFor` drops anything no longer unlocked, so a stale choice never shows.
+- `GET /v1/streaks/users/:id` returns `frame` and `flair` under the same privacy as the rest of someone's streaks.
+- Web: Streaks & Rewards → Locker tab; profile photo ring and flair chip (`components/streaks/locker.tsx`). Phone: Locker tab; person profile frame and flair (`components/streaks/Locker.tsx`).
+
 ## Apps
 
 - Web: Social → Streaks & Rewards (`components/streaks/*`), profile card "Streaks & badges".

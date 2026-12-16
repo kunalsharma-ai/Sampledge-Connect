@@ -12,6 +12,8 @@ import { useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar, PersonAvatar } from '../../../components/Avatar';
+import { FlairChip, FrameRing } from '../../../components/streaks/Locker';
+import { usePublicStreaks } from '../../../lib/streaks';
 import { Button } from '../../../components/Button';
 import { Chips } from '../../../components/Chips';
 import { Glass } from '../../../components/Glass';
@@ -55,6 +57,7 @@ const REASON_LABEL: Record<(typeof REPORT_REASONS)[number], string> = {
 /** Someone in SampConnect Network: connect, follow, message, block or report. */
 export default function NetworkPerson() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const streaks = usePublicStreaks(id ?? null);
   const { engine } = useWorkspace();
   const { theme } = useTheme();
   const { data, loading } = useNet<{ profile: NetworkProfile; relationship: Relationship }>(
@@ -156,10 +159,13 @@ export default function NetworkPerson() {
         ) : (
           <>
             <View style={styles.hero}>
-              <PersonAvatar userId={p.userId} name={p.displayName} size={104} />
+              <FrameRing id={streaks?.frame} size={104}>
+                <PersonAvatar userId={p.userId} name={p.displayName} size={104} />
+              </FrameRing>
               <Text variant="title" style={{ textAlign: 'center' }}>
                 {p.displayName}
               </Text>
+              <FlairChip id={streaks?.flair} />
               <StatusLine userId={p.userId} status={null} schedule={null} center />
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 {personLine(p)}

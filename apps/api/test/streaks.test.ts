@@ -5,6 +5,7 @@ import {
   uuidv7,
   type CommunityChallenge,
   type Conversation,
+  type LockerView,
   type NetworkStatus,
   type NotificationPage,
   type PublicStreaks,
@@ -292,6 +293,37 @@ describe('streaks', () => {
       404,
     );
     expect((await me(raviNet)).streaks.find((s) => s.kind === 'community')?.current).toBe(1);
+  });
+
+  it('rewards locker: only unlocked items can be worn, and others see frame and flair', async () => {
+    const l = (await call<LockerView>(owner, 'GET', '/v1/streaks/locker')).body;
+    expect(l.equipped).toEqual({ frame: null, flair: null, effect: 'effect-classic' });
+    const locked = await call<{ error: { details?: { reason?: string } } }>(
+      owner,
+      'PUT',
+      '/v1/streaks/locker',
+      { frame: 'frame-legend' },
+    );
+    expect(locked.status).toBe(409);
+    expect(locked.body.error.details?.reason).toBe('locked');
+    expect((await call(owner, 'PUT', '/v1/streaks/locker', { frame: 'nope' })).status).toBe(400);
+    // Level 2 unlocks the Spark ring (seeded XP: 100 = level 2).
+    const db = (await MongoClient.connect(h.mongoUrl)).db(h.dbName);
+    await db
+      .collection('reward_profiles')
+      .updateOne({ userId: owner.user.userId }, { $set: { xp: 100, level: 2 } });
+    const worn = await call<LockerView>(owner, 'PUT', '/v1/streaks/locker', {
+      frame: 'frame-spark',
+    });
+    expect(worn.body.equipped.frame).toBe('frame-spark');
+    expect((await me(owner)).equipped.frame).toBe('frame-spark');
+    // A colleague sees it on the profile card once streaks are visible to connections again.
+    await call(owner, 'PUT', '/v1/streaks/prefs', { visibility: 'connections' });
+    const seen = await call<PublicStreaks>(ravi, 'GET', `/v1/streaks/users/${owner.user.userId}`);
+    expect(seen.body.frame).toBe('frame-spark');
+    // Taking it off.
+    await call(owner, 'PUT', '/v1/streaks/locker', { frame: null });
+    expect((await me(owner)).equipped.frame).toBeNull();
   });
 
   it('celebrations can be dismissed', async () => {

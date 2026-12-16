@@ -1,5 +1,7 @@
 import type {
   CommunityChallenge,
+  EquipLocker,
+  LockerView,
   NetworkStatus,
   ShareStreakInput,
   PublicStreaks,
@@ -39,6 +41,8 @@ export function useStreaksApi() {
       startBreak: (days: number) =>
         engine.streaks<StreaksOverview>('POST', '/v1/streaks/break', { days }),
       endBreak: () => engine.streaks<StreaksOverview>('DELETE', '/v1/streaks/break'),
+      locker: () => engine.streaks<LockerView>('GET', '/v1/streaks/locker'),
+      equip: (body: EquipLocker) => engine.streaks<LockerView>('PUT', '/v1/streaks/locker', body),
       community: (id: string) =>
         engine.streaks<CommunityChallenge>('GET', `/v1/streaks/communities/${id}`),
       share: (input: ShareStreakInput) =>
@@ -122,4 +126,22 @@ export function useShareAchievement() {
     [api],
   );
   return { share, busy };
+}
+
+/** Someone's public streaks (frame, flair, level), as you may see them. */
+export function usePublicStreaks(userId: string | null): PublicStreaks | null {
+  const api = useStreaksApi();
+  const [data, setData] = useState<PublicStreaks | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    api
+      .user(userId)
+      .then((d) => live && setData(d))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [api, userId]);
+  return data;
 }

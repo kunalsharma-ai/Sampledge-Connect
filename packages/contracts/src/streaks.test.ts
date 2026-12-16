@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from './insights.js';
 import {
+  REWARD_BADGES,
+  lockerFor,
+  LOCKER_ITEMS,
+  DEFAULT_EFFECT,
   shareText,
   communityChallenge,
   EMPTY_STREAK,
@@ -151,5 +155,24 @@ describe('communityChallenge', () => {
     // Today isn't there yet (1 < 3), so the streak counts back from yesterday: 15, 14, 13.
     expect(c.streak).toBe(3);
     expect(communityChallenge('c1', {}, 2, '2026-12-16').goal).toBe(10);
+  });
+});
+
+describe('rewards locker', () => {
+  it('unlocks by level and badges, and keeps only unlocked items equipped', () => {
+    const l = lockerFor(5, ['friend-7'], {
+      frame: 'frame-flame',
+      flair: 'flair-legend',
+      effect: 'effect-gold',
+    });
+    expect(l.equipped).toEqual({ frame: 'frame-flame', flair: null, effect: DEFAULT_EFFECT });
+    expect(l.items.find((i) => i.id === 'flair-bestie')?.unlocked).toBe(true);
+    expect(l.items.find((i) => i.id === 'frame-legend')?.how).toBe('Reach level 35');
+    // Every badge-gated item points at a badge that exists.
+    for (const i of LOCKER_ITEMS)
+      if ('badge' in i.unlock)
+        expect(REWARD_BADGES.some((b) => 'badge' in i.unlock && b.id === i.unlock.badge)).toBe(
+          true,
+        );
   });
 });
