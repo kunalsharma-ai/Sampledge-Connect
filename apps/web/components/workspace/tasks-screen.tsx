@@ -130,22 +130,46 @@ function useSaved() {
   return [s, update] as const;
 }
 
-/** The Tasks & Approvals hub (docs/work.md). */
+/**
+ * The Tasks and Approvals hub (docs/work.md). The Work menu lists them as two entries
+ * (docs/navigation.md → "Work and Social"): `mode` picks which one this screen is.
+ */
 export function TasksScreen({
   me,
   directory,
   conversations,
   onOpenConversation,
+  mode = 'tasks',
+  onOpenApprovals,
 }: {
   me: string;
   directory: Map<string, DirectoryEntry>;
   conversations: Conversation[];
   onOpenConversation: (id: string) => void;
+  /** Tasks (overview, lists, boards, reports) or Approvals on its own. */
+  mode?: 'tasks' | 'approvals';
+  /** From Tasks: open the Approvals entry (its own menu item). */
+  onOpenApprovals?: () => void;
 }) {
   const api = useWorkApi();
   const { toast } = useToast();
-  const [saved, save] = useSaved();
-  const { section, boardId, groupBy, approvalTab } = saved;
+  const [saved, saveRaw] = useSaved();
+  const { boardId, groupBy, approvalTab } = saved;
+  const section: Section =
+    mode === 'approvals' ? 'approvals' : saved.section === 'approvals' ? 'overview' : saved.section;
+  const save = React.useCallback(
+    (p: Partial<Saved>) => {
+      // Approvals is its own entry: Tasks never shows it inside, it opens Approvals instead.
+      if (mode === 'tasks' && p.section === 'approvals') {
+        saveRaw({ ...p, section: saved.section === 'approvals' ? 'overview' : saved.section });
+        onOpenApprovals?.();
+        return;
+      }
+      if (mode === 'approvals' && p.section && p.section !== 'approvals') return saveRaw(p);
+      saveRaw(mode === 'approvals' ? { ...p, section: saved.section } : p);
+    },
+    [mode, saveRaw, onOpenApprovals, saved.section],
+  );
 
   const mine = useTasks('mine', me);
   const created = useTasks('created', me);
@@ -390,6 +414,7 @@ export function TasksScreen({
     { id: 'boards', label: 'Boards', icon: LayoutGrid, count: boards.length || undefined },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
   ];
+  const sectionNav = mode === 'approvals' ? [] : nav.filter((n) => n.id !== 'approvals');
   const isTaskSection =
     section === 'mine' || section === 'created' || section === 'watching' || section === 'board';
   const head = section === 'board' ? null : SECTION_TITLE[section];
@@ -415,9 +440,16 @@ export function TasksScreen({
     >
       {/* Header */}
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-4 py-3 backdrop-blur sm:px-6">
-        <SectionIcon section="tasks" icon={CheckSquare} size={34} interactive />
+        <SectionIcon
+          section={mode === 'approvals' ? 'approvals' : 'tasks'}
+          icon={mode === 'approvals' ? Stamp : CheckSquare}
+          size={34}
+          interactive
+        />
         <div className="flex min-w-0 items-center gap-2">
-          <h1 className="truncate font-display text-h3 text-text">Tasks & Approvals</h1>
+          <h1 className="truncate font-display text-h3 text-text">
+            {mode === 'approvals' ? 'Approvals' : 'Tasks'}
+          </h1>
           <FeatureHelp id="tasks" />
         </div>
         <div className="relative order-last w-full sm:order-none sm:ml-auto sm:w-64 lg:w-80">
@@ -441,39 +473,44 @@ export function TasksScreen({
           ) : null}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:ml-0">
+          {mode === 'tasks' ? (
+            <Button
+              size="sm"
+              onClick={() => setCompose({ boardId: board?.boardId ?? null })}
+              data-testid="hub-new-task"
+            >
+              <Plus /> <span className="hidden sm:inline">New task</span>
+            </Button>
+          ) : null}
           <Button
             size="sm"
-            onClick={() => setCompose({ boardId: board?.boardId ?? null })}
-            data-testid="hub-new-task"
-          >
-            <Plus /> <span className="hidden sm:inline">New task</span>
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
+            variant={mode === 'approvals' ? 'primary' : 'secondary'}
             onClick={() => setNewApproval(true)}
             aria-label="Request approval"
           >
             <Stamp /> <span className="hidden lg:inline">Request approval</span>
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setNewBoard(true)}
-            aria-label="New board"
-            className="hidden md:inline-flex"
-          >
-            <Columns3 /> <span className="hidden xl:inline">New board</span>
-          </Button>
+          {mode === 'tasks' ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setNewBoard(true)}
+              aria-label="New board"
+              className="hidden md:inline-flex"
+            >
+              <Columns3 /> <span className="hidden xl:inline">New board</span>
+            </Button>
+          ) : null}
         </div>
       </header>
 
       {/* Phone/tablet section chips */}
       <nav
+        hidden={mode === 'approvals'}
         aria-label="Work sections"
         className="scroll-fade-x flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2 md:hidden"
       >
-        {nav.map((n) => {
+        {sectionNav.map((n) => {
           const on = section === n.id || (n.id === 'boards' && section === 'board');
           return (
             <button
@@ -508,10 +545,11 @@ export function TasksScreen({
       <div className="flex min-h-0 min-w-0 flex-1">
         {/* Desktop rail */}
         <aside
+          hidden={mode === 'approvals'}
           className="hidden w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface/50 p-3 md:flex"
           aria-label="Work sections"
         >
-          {nav.map((n) => {
+          {sectionNav.map((n) => {
             const on = section === n.id || (n.id === 'boards' && section === 'board' && !board);
             return (
               <button

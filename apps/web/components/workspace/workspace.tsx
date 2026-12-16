@@ -86,13 +86,18 @@ import { CommandPalette } from './command-palette';
 import { Composer } from './composer';
 import { ContextPanel } from './context-panel';
 import { ConversationList } from './conversation-list';
+import { SideSwitcher } from './side-switcher';
+import { getMenuSide, initMenuSide, setMenuSide, useMenuSide } from '@/lib/menu-side';
 import { NewConversationDialog, SettingsDialog, SyncCenterDialog } from './dialogs';
 import { AdminScreen } from './admin-screen';
 import { avatarOf, conversationTitle, nameOf, senderNameOf } from './helpers';
 import {
   MODULES,
   NETWORK_MODULES,
+  SIDE_HOME,
   accountOf,
+  menuForSide,
+  sideOf,
   unifiedMenu,
   navEntryOf,
   tabsOf,
@@ -304,6 +309,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const unread = useUnreadCounts(me);
   // The section and conversation come from the address bar, so a refresh stays where you were.
   const [startPlace] = React.useState(() => readPlace());
+  // Work | Social (docs/navigation.md): a link or refresh on a section opens its side; otherwise
+  // the side this person chose last on this device. One value for both mounted accounts.
+  const sidePerson = primary?.user.userId ?? session!.user.userId;
+  React.useState(() => {
+    const s = startPlace.section as ModuleId | null;
+    const fromLink = s ? sideOf(s) : null;
+    initMenuSide(
+      sidePerson,
+      fromLink && fromLink !== 'both' ? fromLink : startPlace.chat ? 'work' : null,
+    );
+    return null;
+  });
+  const side = useMenuSide();
   const [module, setModule] = React.useState<ModuleId>(() => {
     const s = startPlace.section;
     // A section of the other account opens there (see the start effect below), not here.
@@ -311,6 +329,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (s && theirs && (theirs === 'current' || theirs === (network ? 'network' : 'work')))
       return s as ModuleId;
     if (startPlace.chat && !s) return 'messages';
+    // Work opens on Messages, Social on Home.
+    if (getMenuSide() === 'work') return 'messages';
     return network ? 'network-home' : 'home';
   });
   const sectionBodyRef = React.useRef<HTMLDivElement>(null);
@@ -392,8 +412,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
     replaceNextPlace.current = true;
     setModule(network ? 'network-home' : 'home');
   }, [module, navModules, network, platformRole, complianceMe]);
-  const allowedTab = React.useCallback((m: ModuleDef) => navModules.includes(m), [navModules]);
-  const sectionTabs = tabsOf(module, navModules, allowedTab);
+  // The menu of the open side; tabs and the highlighted entry follow it (Files is a tab of
+  // Teams & Channels in Work, its own entry in Social).
+  const sideNav = React.useMemo(() => menuForSide(navModules, side), [navModules, side]);
+  const sideMenu = React.useMemo(() => menuForSide(menuModules, side), [menuModules, side]);
+  const allowedTab = React.useCallback(
+    (m: ModuleDef) => navModules.some((x) => x.id === m.id),
+    [navModules],
+  );
+  const sectionTabs = tabsOf(module, sideNav, allowedTab);
   const [activeId, setActiveId] = React.useState<string | null>(startPlace.chat);
   const [railExpanded, setRailExpanded] = useStoredBool(LS_RAIL, true);
   const [panelOpen, setPanelOpen] = useStoredBool(LS_PANEL, true);
@@ -1087,6 +1114,35 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
   const selectModuleRef = React.useRef(selectModule);
   selectModuleRef.current = selectModule;
+  // Work | Social: a link, notification, Back or a shortcut that opens a section of the other
+  // side switches the menu to it, so the open screen is always in the menu you see.
+  React.useEffect(() => {
+    if (!view.visible) return;
+    const s = sideOf(module);
+    if (s !== 'both' && s !== getMenuSide()) setMenuSide(s);
+  }, [module, view.visible]);
+  /** The toggle: Work opens on Messages, Social on Home. */
+  const chooseSide = (to: typeof side) => {
+    setMenuSide(to);
+    const home: ModuleId =
+      to === 'social' && network && !view.dual ? 'network-home' : SIDE_HOME[to];
+    selectModule(home);
+  };
+  const sideSwitcher = (expanded: boolean, className?: string) => (
+    <SideSwitcher
+      side={side}
+      onChange={chooseSide}
+      expanded={expanded}
+      className={className}
+      workBadge={
+        unreadTotal +
+        (otherAccount ? sumUnread(otherAccount.unread) : 0) +
+        missedCalls.count +
+        (otherAccount?.missedCalls ?? 0)
+      }
+      socialBadge={requestCount}
+    />
+  );
   // A refresh or link on a section of the other account (/app?s=integrations while Network was
   // on screen): bring that account on screen with the section open, once.
   const startHandled = React.useRef(false);
@@ -1252,7 +1308,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
           <AiTaskContext.Provider value={aiTasks}>
             <div className="flex h-dvh overflow-hidden">
               <NavRail
-                active={navEntryOf(module, navModules)}
+                active={navEntryOf(module, sideNav)}
                 onSelect={selectModule}
                 expanded={railExpanded}
                 onToggle={() => setRailExpanded(!railExpanded)}
@@ -1267,7 +1323,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
                 }
                 onSignOut={() => void signOut()}
-                modules={menuModules}
+                modules={sideMenu}
+                spaceSwitcher={sideSwitcher(railExpanded)}
                 space={view.dual || !network ? 'work' : 'network'}
                 networkBadge={requestCount}
                 missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
@@ -1279,7 +1336,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
               <SectionFrame section={module} className="flex min-w-0 flex-1 flex-col">
                 <TopBar
                   section={
-                    navModules.find((m) => m.id === navEntryOf(module, navModules))?.label ??
+                    sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ??
                     mod?.label ??
                     'Home'
                   }
@@ -1310,10 +1367,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     })
                   }
                   onSeeAllNotifications={() => setModule('notifications')}
-                  sectionId={navEntryOf(module, navModules)}
+                  sectionId={navEntryOf(module, sideNav)}
                   sectionIcon={
-                    navModules.find((m) => m.id === navEntryOf(module, navModules))?.icon ??
-                    mod?.icon
+                    sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.icon ?? mod?.icon
                   }
                 />
                 {sectionTabs.length ? (
@@ -1498,12 +1554,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     />
                   ) : module === 'client-inbox' ? (
                     <ClientInboxScreen me={me} directory={directory} role={session!.user.role} />
-                  ) : module === 'tasks' ? (
+                  ) : module === 'tasks' || module === 'approvals' ? (
                     <TasksScreen
+                      key={module}
+                      mode={module}
                       me={me}
                       directory={directory}
                       conversations={conversations ?? []}
                       onOpenConversation={openConversation}
+                      onOpenApprovals={() => setModule('approvals')}
                     />
                   ) : module === 'projects' ? (
                     <ProjectsScreen
@@ -2337,7 +2396,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 userName={directory.get(me)?.displayName ?? session!.user.displayName}
                 userAvatar={avatarOf(me, directory) ?? undefined}
                 network={network && !view.dual}
-                modules={menuModules}
+                modules={sideMenu}
+                side={side}
+                switcher={sideSwitcher(true, 'py-0.5')}
                 active={module}
                 onSelect={selectModule}
                 unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
@@ -2544,12 +2605,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
   );
 }
 
-const MOBILE: ModuleId[] = ['messages', 'calls', 'people', 'notifications'];
-const MOBILE_NETWORK: ModuleId[] = ['network-home', 'messages', 'calls', 'people'];
+/** The phone-size bar per side (docs/navigation.md → "Work and Social"); the rest is in More. */
+const MOBILE_WORK: ModuleId[] = ['messages', 'calls', 'contacts', 'notifications'];
+const MOBILE_SOCIAL: ModuleId[] = ['home', 'feed', 'people', 'notifications'];
+const MOBILE_SOCIAL_NETWORK: ModuleId[] = ['network-home', 'feed', 'people', 'notifications'];
 
-/** Phone layout: four main tabs and a More sheet: your account first, then every other entry. */
+/**
+ * Phone layout: four main tabs of the open side and a More sheet: the Work | Social switch
+ * first (where the Work ⇄ Network switch was), your account, then the side's other entries.
+ */
 function MobileNav({
   network,
+  side,
+  switcher,
   active,
   onSelect,
   unreadTotal,
@@ -2566,7 +2634,10 @@ function MobileNav({
   userName: string;
   userAvatar?: string;
   network: boolean;
-  /** The unified menu (docs/unified-app.md). */
+  side: 'work' | 'social';
+  /** The Work | Social switch, drawn at the top of More. */
+  switcher: React.ReactNode;
+  /** The unified menu (docs/unified-app.md), already filtered to the open side. */
   modules: ModuleDef[];
   active: ModuleId;
   onSelect: (m: ModuleId) => void;
@@ -2585,7 +2656,9 @@ function MobileNav({
     ...modules,
     ...(network ? NETWORK_MODULES : MODULES).filter((m) => !modules.some((x) => x.id === m.id)),
   ];
-  const ids = (network ? MOBILE_NETWORK : MOBILE).filter((id) => all.some((m) => m.id === id));
+  const ids = (
+    side === 'work' ? MOBILE_WORK : network ? MOBILE_SOCIAL_NETWORK : MOBILE_SOCIAL
+  ).filter((id) => all.some((m) => m.id === id));
 
   const rest = modules.filter(
     (m) =>
@@ -2617,6 +2690,13 @@ function MobileNav({
             className="absolute inset-x-2 bottom-[72px] grid max-h-[70dvh] grid-cols-3 gap-1 overflow-y-auto rounded-xl border border-border bg-surface-raised p-2 shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
+            <div
+              className="col-span-3 mb-1"
+              data-testid="mobile-side-switcher"
+              onClick={() => setMore(false)}
+            >
+              {switcher}
+            </div>
             <button
               onClick={() => {
                 setMore(false);

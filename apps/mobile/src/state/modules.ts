@@ -70,6 +70,14 @@ export const MODULES: ModuleEntry[] = [
       'Your calendar with client meetings from SampForce and booking links, colour-coded statuses, stats, blocked time, RSVP, reminders and Join.',
   },
   {
+    key: 'approvals',
+    title: 'Approvals',
+    icon: 'shield-checkmark-outline',
+    status: 'available',
+    href: '/approvals',
+    summary: 'Pending and completed approvals: decide, ask for changes, hand on or remind.',
+  },
+  {
     key: 'saved',
     title: 'Saved messages',
     icon: 'bookmark-outline',
@@ -107,7 +115,7 @@ export const MODULES: ModuleEntry[] = [
   },
   {
     key: 'tasks',
-    title: 'Tasks & Approvals',
+    title: 'Tasks',
     icon: 'checkbox-outline',
     status: 'available',
     href: '/tasks',
