@@ -220,7 +220,8 @@ export const MODULES: ModuleEntry[] = [
     title: 'Settings',
     icon: 'settings-outline',
     status: 'available',
-    href: '/settings/appearance',
-    summary: 'Themes, offline storage and account.',
+    href: '/settings',
+    summary:
+      'One place for your account, privacy, appearance, notifications, calls, storage, connected apps and (for admins) the workspace.',
   },
 ];

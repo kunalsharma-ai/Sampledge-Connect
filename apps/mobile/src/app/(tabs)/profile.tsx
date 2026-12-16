@@ -121,7 +121,6 @@ export default function ProfileTab() {
       : list.flatMap(([key, title, icon, section]): Tile[] => {
           // AI and admin: the owner, or a super admin given those powers (server enforces).
           if (key === 'ai' && !(owner || aiAdmin)) return [];
-          if (key === 'admin' && !(owner || superAdmin)) return [];
           const href = moduleHref(key) ?? (`/planned/${key}` as Href);
           return [{ key, title, icon, section, href, account: 'work' }];
         });
@@ -155,7 +154,6 @@ export default function ProfileTab() {
       ['files', 'Files', 'folder', 'files'],
       ['recordings', 'Recordings', 'recording', 'calls'],
       ['ai', 'Assistant', 'sparkles', 'ai'],
-      ['admin', 'Admin', 'shield-checkmark', 'settings'],
     ] as const),
   ];
   const socialTiles: Tile[] = [
@@ -202,13 +200,14 @@ export default function ProfileTab() {
           },
         ]
       : []),
-    { icon: 'color-palette-outline', title: 'Appearance and theme', href: '/settings/appearance' },
-    { icon: 'chatbubbles-outline', title: 'Chat theme', href: '/settings/chat-theme' },
+    // Everything else (and, for admins, the workspace) is in the one Settings area.
+    {
+      icon: 'settings-outline',
+      title: owner || superAdmin ? 'Settings and workspace admin' : 'All settings',
+      href: '/settings',
+    },
     { icon: 'notifications-outline', title: 'Notifications', href: '/settings/notifications' },
     { icon: 'lock-closed-outline', title: 'Privacy and security', href: '/settings/security' },
-    { icon: 'server-outline', title: 'Manage storage', href: '/manage-storage' },
-    { icon: 'cloud-offline-outline', title: 'Offline and storage', href: '/settings/storage' },
-    { icon: 'diamond-outline', title: 'Plan and usage', href: '/settings/plan' },
   ];
 
   const share = async () => {
@@ -267,9 +266,9 @@ export default function ProfileTab() {
               />
               <HeaderButton
                 icon="settings-outline"
-                label="All settings and tools"
+                label="Settings"
                 onDark
-                onPress={() => router.push('/more')}
+                onPress={() => router.push('/settings')}
               />
             </View>
           </View>
@@ -304,9 +303,9 @@ export default function ProfileTab() {
             />
             <HeaderButton
               icon="settings-outline"
-              label="All settings and tools"
+              label="Settings"
               onDark
-              onPress={() => router.push('/more')}
+              onPress={() => router.push('/settings')}
             />
           </View>
         </LinearGradient>
@@ -500,7 +499,7 @@ export default function ProfileTab() {
           >
             <Ionicons name="apps-outline" size={20} color={c.accent} />
             <Text variant="bodyStrong" style={{ flex: 1 }}>
-              All settings and tools
+              More tools
             </Text>
             <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
           </PressableScale>
