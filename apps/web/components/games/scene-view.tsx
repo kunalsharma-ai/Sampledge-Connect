@@ -199,7 +199,11 @@ function Grid({
   const gap = grid.gap ?? 4;
   // Fit the board: at most 56px cells, at least 18px, never wider than the screen.
   const max = Math.min(560, w || 480);
-  const cell = Math.max(18, Math.min(56, Math.floor((max - gap * (grid.cols + 1)) / grid.cols)));
+  // Tall boards (falling blocks) also fit the window's height.
+  const tall = typeof window === 'undefined' ? 900 : window.innerHeight;
+  const byHeight = grid.rows > 10 ? Math.floor((tall * 0.62 - gap * (grid.rows + 1)) / grid.rows) : 56;
+  const cell = Math.max(14, Math.min(56, byHeight, Math.floor((max - gap * (grid.cols + 1)) / grid.cols)));
+  const radius = gap <= 2 ? 2 : cell < 28 ? 4 : 8;
   return (
     <div className="flex flex-col items-center gap-1.5">
       {grid.label ? <div className="text-label font-semibold text-text-muted">{grid.label}</div> : null}
@@ -216,7 +220,7 @@ function Grid({
         onContextMenu={(e) => e.preventDefault()}
       >
         {grid.cells.map((c, i) => (
-          <Cell key={i} c={c} size={cell} font={grid.fontScale ?? 0.5} onAction={onAction} disabled={disabled} />
+          <Cell key={i} c={c} size={cell} radius={radius} font={grid.fontScale ?? 0.5} onAction={onAction} disabled={disabled} />
         ))}
       </div>
     </div>
@@ -226,12 +230,14 @@ function Grid({
 function Cell({
   c,
   size,
+  radius,
   font,
   onAction,
   disabled,
 }: {
   c: SceneCell;
   size: number;
+  radius: number;
   font: number;
   onAction: (a: unknown) => void;
   disabled?: boolean;
@@ -250,7 +256,7 @@ function Cell({
       }}
       className={cn(
         'relative flex items-center justify-center overflow-hidden leading-none transition',
-        c.round ? 'rounded-full' : 'rounded-md',
+        c.round && 'rounded-full',
         tappable && 'cursor-pointer hover:brightness-110 active:scale-95',
         c.dim && 'opacity-40',
         c.bold && 'font-bold',
@@ -258,6 +264,7 @@ function Cell({
       style={{
         width: size,
         height: size,
+        borderRadius: c.round ? undefined : radius,
         fontSize: Math.round(size * font),
         background: c.bg ?? 'transparent',
         color: c.fg,

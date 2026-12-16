@@ -982,6 +982,34 @@ function MeTab({ onResume }: { onResume: (s: MyGames['saved'][number]) => void }
   );
 }
 
+/** Games per day for the last 30 days (days without games show as empty). */
+function ActivityBars({ days }: { days: GamesActivity['days'] }) {
+  const by = new Map(days.map((d) => [d.day, d]));
+  const list = Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10);
+    return by.get(d) ?? { day: d, games: 0, players: 0 };
+  });
+  const max = Math.max(1, ...list.map((x) => x.games));
+  return (
+    <div>
+      <div className="flex h-24 items-end gap-[3px]">
+        {list.map((d) => (
+          <div
+            key={d.day}
+            title={`${d.day}: ${d.games} games, ${d.players} players`}
+            className={cn('flex-1 rounded-t', d.games ? 'bg-accent' : 'bg-surface-raised')}
+            style={{ height: `${Math.max(4, (d.games / max) * 100)}%` }}
+          />
+        ))}
+      </div>
+      <div className="mt-1 flex justify-between text-[11px] text-text-subtle">
+        <span>30 days ago</span>
+        <span>Today</span>
+      </div>
+    </div>
+  );
+}
+
 function BigStat({ label, value, accent, suffix = '' }: { label: string; value: number; accent: string; suffix?: string }) {
   return (
     <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-4">
@@ -1061,12 +1089,7 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
               <BigStat label="Games now" value={activity.rooms.active} accent="#16A34A" />
               <BigStat label="Waiting" value={activity.rooms.open} accent="#F59E0B" />
             </div>
-            <div className="flex h-24 items-end gap-1">
-              {activity.days.map((d) => {
-                const max = Math.max(1, ...activity.days.map((x) => x.games));
-                return <div key={d.day} title={`${d.day}: ${d.games} games, ${d.players} players`} className="flex-1 rounded-t bg-accent/70" style={{ height: `${(d.games / max) * 100}%`, minHeight: 2 }} />;
-              })}
-            </div>
+            <ActivityBars days={activity.days} />
             <div className="mt-3 space-y-1">
               {activity.perGame.slice(0, 6).map((p) => (
                 <div key={p.game} className="flex items-center justify-between text-meta">

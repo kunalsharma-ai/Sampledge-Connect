@@ -781,7 +781,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const target = targetFromQuery(q);
     if (
       target &&
-      (target.space || target.notificationId || target.statusId || target.type === 'call.missed')
+      (target.space ||
+        target.notificationId ||
+        target.statusId ||
+        target.type === 'call.missed' ||
+        target.type === 'game')
     ) {
       window.history.replaceState(null, '', window.location.pathname);
       setTimeout(() => openTargetRef.current(target), 300);
