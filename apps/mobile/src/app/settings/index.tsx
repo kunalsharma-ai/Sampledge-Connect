@@ -11,6 +11,7 @@ import { useApp } from '../../state/AppProvider';
 import { useInNetwork } from '../../state/useNetwork';
 import { useComplianceMe } from '../../components/ComplianceBits';
 import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
+import { useBusinessMe } from '../../state/useBusiness';
 import { openInAccount } from '../../lib/accountSwitch';
 import { netErrorText } from '../../components/NetworkBits';
 import { radius, space } from '../../theme/themes';
@@ -49,6 +50,8 @@ export default function SettingsHome() {
   const can = (needs?: Parameters<typeof canAdmin>[2]) =>
     owner || (!!work && canAdmin(access, work.user.role, needs));
   const compliance = useComplianceMe(!network && sessionState !== 'demo');
+  // Business access: only when SampConnect turned Business on for this workspace.
+  const business = useBusinessMe();
   const [q, setQ] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -277,6 +280,17 @@ export default function SettingsHome() {
                 title: 'Branding',
                 hint: 'Name, logo, colours',
                 href: '/admin/branding' as Href,
+                account: 'work' as const,
+              },
+            ]
+          : []),
+        ...(business.enabled && business.canManage && can(['business.manage'])
+          ? [
+              {
+                icon: 'storefront-outline' as IconName,
+                title: 'Business access',
+                hint: 'Who gets Business and its modules',
+                href: '/settings/business-access' as Href,
                 account: 'work' as const,
               },
             ]

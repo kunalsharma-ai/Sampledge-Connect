@@ -57,7 +57,7 @@ import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profil
 import { ChatPersonAvatar } from './chat-person-avatar';
 import { ChatSearchBar } from './chat-search';
 import { ScanProfileScreen } from '../scan-profile/scan-profile-screen';
-import { NetworkHome } from '../network/home';
+import { MySpaceScreen, type MySpaceProps } from '../myspace/myspace-screen';
 import { openStatus } from '../network/status';
 import { CelebrationsScreen } from '../celebrations/celebrations-screen';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
@@ -99,7 +99,14 @@ import { MessageInfoDialog } from './groups/message-info';
 import { JoinGroupHost } from './groups/join-group';
 import { ConversationList } from './conversation-list';
 import { SideSwitcher } from './side-switcher';
-import { getMenuSide, initMenuSide, setMenuSide, useMenuSide } from '@/lib/menu-side';
+import {
+  type MenuSide,
+  getMenuSide,
+  initMenuSide,
+  setMenuSide,
+  useMenuSide,
+} from '@/lib/menu-side';
+import { useLoadBusinessMe } from '@/lib/business';
 import { NewConversationDialog, SyncCenterDialog } from './dialogs';
 import { SettingsFrame, SettingsPanel, isPersonalPanel } from './settings-screen';
 import { AdminScreen } from './admin-screen';
@@ -173,6 +180,10 @@ import { ContactsScreen } from './contacts-screen';
 import { useMissedCalls } from '@/lib/call-log';
 import { useCalls } from '@/lib/calls';
 import { ClientInboxScreen } from './inbox/inbox-screen';
+import { CrmScreen } from '@/components/business/crm-screen';
+import { BusinessProfileScreen } from '@/components/business/business-profile-screen';
+import { BroadcastsScreen } from '@/components/business/broadcasts-screen';
+import { BusinessAccessPanel } from '@/components/business/business-access-panel';
 import { AiScreen } from './ai-screen';
 import { AiSummaryCard } from './ai-summary-card';
 import {
@@ -212,8 +223,7 @@ import { ProjectsScreen } from './projects-screen';
 import { TasksScreen } from './tasks-screen';
 import { openWorkItem } from '@/lib/work';
 import { SearchScreen } from './search-screen';
-import { HomeScreen } from './home-screen';
-import type { PeopleListKind, QuickTarget } from '../home/social-overview';
+import type { PeopleListKind } from '../home/social-overview';
 import { TeamStatusScreen } from '../team-status/team-status-screen';
 import { OnlineAlerts } from '../team-status/online-alerts';
 import { FilesScreen } from './files-screen';
@@ -359,6 +369,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (startPlace.chat && !s) return 'messages';
     // Work opens on Messages, Social on Home.
     if (getMenuSide() === 'work') return 'messages';
+    if (getMenuSide() === 'business') return 'business-inbox';
     return network ? 'network-home' : 'home';
   });
   const sectionBodyRef = React.useRef<HTMLDivElement>(null);
@@ -382,13 +393,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [openPostId, setOpenPostId] = React.useState<string | null>(null);
   const platformRole = usePlatformRole(!network);
   const complianceMe = useComplianceMe(!network);
+  // Business (docs/business.md): only people the owner gave a seat see its entries.
+  const business = useLoadBusinessMe(!network);
+  // CRM contact to open after "Open in CRM" in the Business Inbox.
+  const [crmFocus, setCrmFocus] = React.useState<string | null>(null);
   const orgModules = React.useMemo(
     () =>
       MODULES.filter(
         (m) =>
-          (!m.platformOnly || !!platformRole) && canSee(m) && (!m.complianceOnly || !!complianceMe),
+          (!m.platformOnly || !!platformRole) &&
+          canSee(m) &&
+          (!m.complianceOnly || !!complianceMe) &&
+          (!m.business || business.modules.includes(m.business)) &&
+          (m.id !== 'business-access' || business.enabled),
       ),
-    [platformRole, canSee, complianceMe],
+    [platformRole, canSee, complianceMe, business],
   );
   const navModules = network ? NETWORK_MODULES : orgModules;
   // ── One app, both accounts (docs/unified-app.md) ──
@@ -439,13 +458,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const mountedAt = React.useRef(Date.now());
   // After a refresh, wait for the answers about console and compliance access first.
   React.useEffect(() => {
+    // Old Client Inbox links open the Business Inbox (or Home, if this person has no Business).
+    if (module === 'client-inbox' && !network) {
+      replaceNextPlace.current = true;
+      return setModule('business-inbox');
+    }
     if (navModules.some((m) => m.id === module)) return;
     const def = MODULES.find((m) => m.id === module);
     if (!network && def?.platformOnly && platformRole === undefined) return;
     if (!network && def?.complianceOnly && complianceMe === undefined) return;
+    if (!network && (def?.business || def?.id === 'business-access') && !business.loaded) return;
     replaceNextPlace.current = true;
     setModule(network ? 'network-home' : 'home');
-  }, [module, navModules, network, platformRole, complianceMe]);
+  }, [module, navModules, network, platformRole, complianceMe, business.loaded]);
   // The menu of the open side; tabs and the highlighted entry follow it (Files is a tab of
   // Teams & Channels in Work, its own entry in Social).
   const sideNav = React.useMemo(() => menuForSide(navModules, side), [navModules, side]);
@@ -735,6 +760,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule('call-records');
   };
   const clearGameRoom = React.useCallback(() => setGameRoomId(null), []);
+  // MySpace's shortcuts into a game (or today's daily challenge) and a trending hashtag.
+  const [gameOpen, setGameOpen] = React.useState<{ gameId: string | null; daily: boolean } | null>(
+    null,
+  );
+  const clearGameOpen = React.useCallback(() => setGameOpen(null), []);
+  const [feedTag, setFeedTag] = React.useState<string | null>(null);
+  const clearFeedTag = React.useCallback(() => setFeedTag(null), []);
   const [socialPostId, setSocialPostId] = React.useState<string | null>(null);
   const clearSocialPost = React.useCallback(() => setSocialPostId(null), []);
   const openBirthday = (userId: string) => {
@@ -1209,7 +1241,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
       });
     }
   };
-  const selectModule = (m: ModuleId) => {
+  const selectModule = (to: ModuleId) => {
+    // MySpace belongs to the network identity whenever there is one (docs/home.md → MySpace).
+    const m: ModuleId = to === 'home' && (network || view.dual) ? 'network-home' : to;
     if (m === 'network') return void openNetwork();
     // One menu for both accounts: an entry that belongs to the other one opens there.
     const owner = accountOf(m);
@@ -1223,6 +1257,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
   const selectModuleRef = React.useRef(selectModule);
   selectModuleRef.current = selectModule;
+  // MySpace opens in the network account when both are loaded (old ?s=home links, a remembered
+  // Connect side, Back): the work account hands it over instead of showing a second copy.
+  React.useEffect(() => {
+    if (module === 'home' && view.dual && view.visible) selectModuleRef.current('network-home');
+  }, [module, view.dual, view.visible]);
   // Work | Social: a link, notification, Back or a shortcut that opens a section of the other
   // side switches the menu to it, so the open screen is always in the menu you see.
   React.useEffect(() => {
@@ -1237,9 +1276,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
       to === 'social' && network && !view.dual ? 'network-home' : SIDE_HOME[to];
     selectModule(home);
   };
+  // The Business switch shows only for people with a Business seat (docs/business.md).
+  const hasBusiness = menuModules.some((m) => !!m.business);
+  React.useEffect(() => {
+    if (side !== 'business' || hasBusiness || !view.visible) return;
+    if (!network && !business.loaded) return;
+    // Business was taken away (or never given on this device's account): back to Work.
+    setMenuSide('work');
+    if (sideOf(module) === 'business') selectModuleRef.current('messages');
+  }, [side, hasBusiness, view.visible, network, business.loaded, module]);
   const sideSwitcher = (expanded: boolean, className?: string) => (
     <SideSwitcher
       side={side}
+      showBusiness={hasBusiness}
       onChange={chooseSide}
       expanded={expanded}
       className={className}
@@ -1275,10 +1324,42 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setPeopleTab(tab);
     setModule('people');
   };
-  const navigateFromHome = (to: QuickTarget) => {
-    if (to === 'connections' || to === 'followers' || to === 'following') return openPeopleList(to);
-    if (to === 'network') return network ? setModule('communities') : void openNetwork();
-    selectModule(to);
+
+  // MySpace, the Connect side's social dashboard (docs/home.md → MySpace).
+  const mySpaceProps: Omit<MySpaceProps, 'network'> = {
+    me,
+    conversations: conversations ?? [],
+    unread,
+    directory,
+    notifications,
+    onOpenModule: selectModule,
+    onOpenList: openPeopleList,
+    onMessage: (id) => void messagePerson(id),
+    onOpenConversation: openConversation,
+    onNewConversation: () => setDialog('new'),
+    onOpenBirthday: openBirthday,
+    onOpenNotification: (n) => {
+      if (!n.readAt) void notifications.markRead({ notificationIds: [n.notificationId] });
+      if (n.callRecordId) return openCallRecord(n.callRecordId);
+      if (!n.conversationId) return openNetworkNotification(n);
+      setModule('messages');
+      setActiveId(n.conversationId);
+      if (n.messageId) setTimeout(() => setHighlightId(n.messageId), 300);
+    },
+    onOpenGame: (gameId, daily = false) => {
+      setGameOpen(gameId || daily ? { gameId, daily } : null);
+      selectModule('games');
+    },
+    onOpenPost: (postId) => {
+      setOpenPostId(postId);
+      selectModule('feed');
+    },
+    onOpenTag: (tag) => {
+      setFeedTag(tag);
+      selectModule('feed');
+    },
+    onSearch: () => setPalette(true),
+    onJoinNetwork: network ? undefined : () => void openNetwork(),
   };
 
   const mod = navModules.find((m) => m.id === module) ?? MODULES.find((m) => m.id === module)!;
@@ -1456,7 +1537,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     section={
                       sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ??
                       mod?.label ??
-                      'Home'
+                      'MySpace'
                     }
                     onSearch={() => setPalette(true)}
                     notifications={notifications}
@@ -1517,25 +1598,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         />
                       </main>
                     ) : module === 'network-home' && network ? (
-                      <NetworkHome
-                        onGo={setModule}
-                        onMessage={(id) => void messagePerson(id)}
-                        unreadTotal={unreadTotal}
-                        notifications={notifications}
-                        onOpenNotification={(n) => {
-                          if (!n.readAt)
-                            void notifications.markRead({ notificationIds: [n.notificationId] });
-                          if (n.callRecordId) return openCallRecord(n.callRecordId);
-                          if (n.conversationId) {
-                            setModule('messages');
-                            setActiveId(n.conversationId);
-                          } else openNetworkNotification(n);
-                        }}
-                        onOpenMessages={() => setModule('messages')}
-                        onOpenBirthday={openBirthday}
-                        onOpenList={openPeopleList}
-                        onNavigate={navigateFromHome}
-                      />
+                      <MySpaceScreen {...mySpaceProps} network />
                     ) : module === 'people' && network ? (
                       <PeopleScreen
                         key={peopleTab}
@@ -1590,6 +1653,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       <GamesHubScreen
                         openRoomId={gameRoomId}
                         onRoomOpened={clearGameRoom}
+                        openGame={gameOpen}
+                        onGameOpened={clearGameOpen}
                         isOwner={isOwner}
                       />
                     ) : module === 'communities' && network ? (
@@ -1600,6 +1665,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           <FeedScreen
                             openPostId={openPostId}
                             onPostOpened={() => setOpenPostId(null)}
+                            openTag={feedTag}
+                            onTagOpened={clearFeedTag}
                           />
                         ) : (
                           <ContentScreen
@@ -1636,39 +1703,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         </NetworkProvider>
                       )
                     ) : module === 'home' ? (
-                      // Network provider: the social overview reads the linked network profile.
+                      // A work account: MySpace reads the linked network profile when there is
+                      // one (in the two-account app it opens in the network account instead).
                       <NetworkProvider>
-                        <HomeScreen
-                          me={me}
-                          myName={session!.user.displayName}
-                          tenantName={session!.tenant.name}
-                          role={session!.user.role}
-                          directory={directory}
-                          conversations={conversations ?? []}
-                          unread={unread}
-                          notifications={notifications}
-                          onOpenConversation={openConversation}
-                          onOpenNotification={(n) => {
-                            if (!n.readAt)
-                              void notifications.markRead({ notificationIds: [n.notificationId] });
-                            if (n.callRecordId) return openCallRecord(n.callRecordId);
-                            if (!n.conversationId) return openNetworkNotification(n);
-                            setModule('messages');
-                            setActiveId(n.conversationId);
-                            setTimeout(() => setHighlightId(n.messageId), 300);
-                          }}
-                          onOpenMeeting={(m) => {
-                            setFocusMeeting(m);
-                            setModule('meetings');
-                          }}
-                          onOpenModule={(m) => setModule(m)}
-                          onOpenBirthday={openBirthday}
-                          onNewConversation={() => setDialog('new')}
-                          onNewMeeting={() => setScheduleIn('')}
-                          onNewTask={() => setWorkDialog({ kind: 'task', source: null })}
-                          onOpenList={openPeopleList}
-                          onNavigate={navigateFromHome}
-                        />
+                        <MySpaceScreen {...mySpaceProps} network={false} />
                       </NetworkProvider>
                     ) : module === 'meetings' ? (
                       <CalendarScreen
@@ -1728,8 +1766,47 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         online={state.connectivity === 'online'}
                         onOpenConversation={openConversation}
                       />
-                    ) : module === 'client-inbox' ? (
-                      <ClientInboxScreen me={me} directory={directory} role={session!.user.role} />
+                    ) : module === 'business-inbox' && navModules.some((m) => m.id === module) ? (
+                      <ClientInboxScreen
+                        me={me}
+                        directory={directory}
+                        role={session!.user.role}
+                        onOpenCrmContact={
+                          business.modules.includes('crm')
+                            ? (id) => {
+                                setCrmFocus(id);
+                                setModule('crm');
+                              }
+                            : undefined
+                        }
+                      />
+                    ) : module === 'crm' && navModules.some((m) => m.id === module) ? (
+                      <CrmScreen
+                        me={me}
+                        focusContactId={crmFocus}
+                        onFocusHandled={() => setCrmFocus(null)}
+                      />
+                    ) : module === 'broadcasts' && navModules.some((m) => m.id === module) ? (
+                      <BroadcastsScreen
+                        canManage={business.canManage}
+                        onOpenIntegrations={
+                          navModules.some((m) => m.id === 'integrations')
+                            ? () => setModule('integrations')
+                            : undefined
+                        }
+                        onOpenCrmContact={
+                          business.modules.includes('crm')
+                            ? (id) => {
+                                setCrmFocus(id);
+                                setModule('crm');
+                              }
+                            : undefined
+                        }
+                      />
+                    ) : module === 'business-profile' && navModules.some((m) => m.id === module) ? (
+                      <BusinessProfileScreen />
+                    ) : module === 'business-access' && navModules.some((m) => m.id === module) ? (
+                      <BusinessAccessPanel />
                     ) : module === 'tasks' || module === 'approvals' ? (
                       <TasksScreen
                         key={module}
@@ -2918,6 +2995,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
 const MOBILE_WORK: ModuleId[] = ['messages', 'calls', 'contacts', 'notifications'];
 const MOBILE_SOCIAL: ModuleId[] = ['home', 'feed', 'people', 'notifications'];
 const MOBILE_SOCIAL_NETWORK: ModuleId[] = ['network-home', 'feed', 'people', 'notifications'];
+const MOBILE_BUSINESS: ModuleId[] = ['business-inbox', 'crm', 'broadcasts', 'notifications'];
 
 /**
  * Phone layout: four main tabs of the open side and a More sheet: the Work | Social switch
@@ -2943,8 +3021,8 @@ function MobileNav({
   userName: string;
   userAvatar?: string;
   network: boolean;
-  side: 'work' | 'social';
-  /** The Work | Social switch, drawn at the top of More. */
+  side: MenuSide;
+  /** The Work | Connect | Business switch, drawn at the top of More. */
   switcher: React.ReactNode;
   /** The unified menu (docs/unified-app.md), already filtered to the open side. */
   modules: ModuleDef[];
@@ -2965,9 +3043,13 @@ function MobileNav({
     ...modules,
     ...(network ? NETWORK_MODULES : MODULES).filter((m) => !modules.some((x) => x.id === m.id)),
   ];
-  const ids = (
-    side === 'work' ? MOBILE_WORK : network ? MOBILE_SOCIAL_NETWORK : MOBILE_SOCIAL
-  ).filter((id) => all.some((m) => m.id === id));
+  const ids =
+    side === 'business'
+      ? // Only the Business entries this person was given.
+        MOBILE_BUSINESS.filter((id) => id === 'notifications' || modules.some((m) => m.id === id))
+      : (side === 'work' ? MOBILE_WORK : network ? MOBILE_SOCIAL_NETWORK : MOBILE_SOCIAL).filter(
+          (id) => all.some((m) => m.id === id),
+        );
 
   const rest = modules.filter(
     (m) =>

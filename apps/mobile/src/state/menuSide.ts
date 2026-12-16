@@ -7,7 +7,7 @@ import { secureStorage } from '../db/secureStorage';
  * inbox, notification list and calls keep running whichever side is open. It decides the bottom
  * bar and the sections listed in the Work / Social tab. Remembered per person on this phone.
  */
-export type MenuSide = 'work' | 'social';
+export type MenuSide = 'work' | 'social' | 'business';
 
 let current: MenuSide = 'work';
 let person: string | null = null;
@@ -38,13 +38,14 @@ export async function loadMenuSide(who: string | null, path: string) {
   if (who === person && ready) return;
   person = who;
   const v = await secureStorage.get(keyFor(who)).catch(() => null);
-  const next: MenuSide = v === 'social' ? 'social' : 'work';
+  // Business is only restored for people who still have it: BusinessSideGuard moves them back.
+  const next: MenuSide = v === 'social' || v === 'business' ? v : 'work';
   ready = true;
   if (next !== current) {
     current = next;
     emit();
   }
-  if (next === 'work' && (path === '/' || path === '')) router.navigate(SIDE_HOME.work);
+  if (next !== 'social' && (path === '/' || path === '')) router.navigate(SIDE_HOME[next]);
 }
 
 export function useMenuSide(): MenuSide {
@@ -62,6 +63,7 @@ export function useMenuSide(): MenuSide {
 export const SIDE_HOME: Record<MenuSide, Href> = {
   work: '/(tabs)/messages',
   social: '/(tabs)',
+  business: '/(tabs)/inbox',
 };
 
 /** The toggle: switch and open the side's first page. */
@@ -104,6 +106,7 @@ const SOCIAL_PATHS = [
   '/social',
   '/your-day',
 ];
+const BUSINESS_PATHS = ['/inbox', '/business'];
 
 /** The side a screen belongs to, or null when it is on both (Files, Settings, profiles...). */
 export function sideOfPath(path: string): MenuSide | null {
@@ -111,6 +114,7 @@ export function sideOfPath(path: string): MenuSide | null {
   const hit = (list: string[]) => list.some((p) => path === p || path.startsWith(`${p}/`));
   // In-chat games (/games/new) open from a chat: they stay on Work.
   if (path.startsWith('/games/new')) return null;
+  if (hit(BUSINESS_PATHS)) return 'business';
   if (hit(WORK_PATHS)) return 'work';
   if (hit(SOCIAL_PATHS)) return 'social';
   return null;

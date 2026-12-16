@@ -73,7 +73,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'photos', label: 'Photos' },
   { id: 'modes', label: 'CareerSpace & SocialSphere' },
   { id: 'contact', label: 'Contact' },
-  { id: 'social', label: 'Social' },
+  { id: 'social', label: 'External accounts' },
   { id: 'privacy', label: 'Privacy' },
 ];
 
@@ -613,12 +613,22 @@ export default function EditProfile() {
           ) : null}
 
           {tab === 'social' ? (
-            <Section title="Social accounts">
-              <SocialLinksEditor
-                value={draft.socials}
-                onChange={(socials) => setDraft((d) => (d ? { ...d, socials } : d))}
-              />
-            </Section>
+            <>
+              <Section title="Professional Networks & External Profiles">
+                <SocialLinksEditor
+                  side="career"
+                  value={draft.socials}
+                  onChange={(socials) => setDraft((d) => (d ? { ...d, socials } : d))}
+                />
+              </Section>
+              <Section title="Social Media & Social Handles">
+                <SocialLinksEditor
+                  side="social"
+                  value={draft.socials}
+                  onChange={(socials) => setDraft((d) => (d ? { ...d, socials } : d))}
+                />
+              </Section>
+            </>
           ) : null}
 
           {tab === 'modes' ? (

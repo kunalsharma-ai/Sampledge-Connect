@@ -277,6 +277,15 @@ function RootStack() {
                 options={{ title: 'Log a conversation', presentation: 'modal' }}
               />
               <Stack.Screen name="inbox/dashboard" options={{ title: 'Inbox dashboard' }} />
+              <Stack.Screen name="business/contact/[id]" options={{ title: 'Contact' }} />
+              <Stack.Screen name="business/contact/new" options={{ title: 'New contact' }} />
+              <Stack.Screen name="business/deal/[id]" options={{ title: 'Deal' }} />
+              <Stack.Screen name="business/deal/new" options={{ title: 'New deal' }} />
+              <Stack.Screen name="business/profile" options={{ title: 'Business profile' }} />
+              <Stack.Screen
+                name="settings/business-access"
+                options={{ title: 'Business access' }}
+              />
               <Stack.Screen name="inbox/settings" options={{ title: 'Inbox settings' }} />
               <Stack.Screen name="inbox/channels/index" options={{ title: 'Channels' }} />
               <Stack.Screen name="inbox/channels/add" options={{ title: 'Add channel' }} />

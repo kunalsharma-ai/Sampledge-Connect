@@ -52,8 +52,22 @@ describe('rich profile edits', () => {
       headline: 'Lead designer',
       mood: { emoji: '🚀', text: 'Productive' },
       socials: [
-        { network: 'instagram', value: '@ava' },
-        { network: 'github', value: 'ava' },
+        {
+          network: 'instagram',
+          value: '@ava',
+          side: 'social',
+          audience: 'everyone',
+          label: null,
+          description: null,
+        },
+        {
+          network: 'github',
+          value: 'ava',
+          side: 'career',
+          audience: 'everyone',
+          label: null,
+          description: null,
+        },
       ],
     });
   });
@@ -80,8 +94,22 @@ describe('rich profile edits', () => {
       ),
     ).toEqual({
       socials: [
-        { network: 'x', value: '@ava' },
-        { network: 'github', value: 'ava' },
+        {
+          network: 'x',
+          value: '@ava',
+          side: 'social',
+          audience: 'everyone',
+          label: null,
+          description: null,
+        },
+        {
+          network: 'github',
+          value: 'ava',
+          side: 'career',
+          audience: 'everyone',
+          label: null,
+          description: null,
+        },
       ],
     });
   });

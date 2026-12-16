@@ -1,5 +1,4 @@
 'use client';
-import { ProfileStreaks } from '../streaks/profile-streaks';
 import * as React from 'react';
 import {
   AnimatePresence,
@@ -21,9 +20,9 @@ import {
   CalendarDays,
   Camera,
   Check,
-  Clock,
   Copy,
   Expand,
+  Eye,
   Globe2,
   Images,
   LayoutGrid,
@@ -36,8 +35,6 @@ import {
   Phone,
   QrCode,
   Share2,
-  Sparkles,
-  Trophy,
   User,
   UserPlus,
   Video,
@@ -48,43 +45,55 @@ import {
   companyHost,
   daysUntilBirthday,
   socialLink,
+  socialSide,
   type CallMedia,
   type ProfilePeopleKind,
   type ProfileStats,
   type RichProfile,
+  type SocialAccount,
   type SocialNetwork,
+  type SocialSphere,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, Skeleton, cn, useToast } from '@sampledge/ui';
-import { AchievementsTimeline } from '../celebrations/achievements';
 import { BirthdayPage } from '../celebrations/birthday-page';
 import { BirthdayBadge } from '../celebrations/effects';
 import { CountUp } from '../home/dashboard';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { ProfilePostsSection } from '@/components/posts/feed-screen';
 import { birthdayText } from '@/lib/profile';
-import {
-  ProfileBadges,
-  ProfileSectionsMain,
-  ProfileSectionsSide,
-  SectionCard,
-} from './profile-sections-view';
+import { ProfileBadges, SectionCard } from './profile-sections-view';
 import { ImageLightbox, ProfileCover } from './profile-cover';
 import { profileStrength, type StrengthTab } from './profile-strength';
 import { SocialIcon, socialTint } from './social-icon';
 import { NetworkBits, type NetworkInfo } from './profile-network';
 import { IdentityToggle, lookStyle } from './identity-toggle';
 import { CareerSpace, type CareerTab } from './career-space';
+import { SOCIAL_TABS, SOCIAL_TAB_META, SocialSphereView, type SocialTab } from './social-sphere';
+import { SIDE_LINKS } from './social-links-editor';
+import { useSocialSphere } from '@/lib/social-sphere';
 import { useProfileMode } from '@/lib/identity';
+import { usePublicStreaks } from '@/lib/streaks';
+import { FlairChip, frameGradient } from '../streaks/locker';
 
 export { bannerGradient } from './profile-cover';
 
 const DEGREE_LABEL = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
 
 export type ProfileTab =
-  'overview' | 'posts' | 'links' | 'achievements' | 'qr' | 'portfolio' | 'timeline' | 'credentials';
+  | 'overview'
+  | 'posts'
+  | 'links'
+  | 'achievements'
+  | 'qr'
+  | 'portfolio'
+  | 'timeline'
+  | 'credentials'
+  | SocialTab;
 type Tab = ProfileTab;
 const CAREER_ONLY: Tab[] = ['portfolio', 'timeline', 'credentials'];
-const SOCIAL_ONLY: Tab[] = ['posts', 'achievements'];
+const SOCIAL_ONLY: Tab[] = ['posts', 'achievements', ...SOCIAL_TABS];
+/** Older links to the Achievements tab open Streaks & badges (social achievements live there). */
+const tabOf = (t: Tab): Tab => (t === 'achievements' ? 'streaks' : t);
 
 const rise = {
   hidden: { opacity: 0, y: 16 },
@@ -206,14 +215,25 @@ function ProfileBody({
   const [celebrating, setCelebrating] = React.useState(false);
   const [viewing, setViewing] = React.useState<'cover' | 'photo' | null>(null);
   const qr = p.isSelf && !!scanProfile;
-  const [tab, setTab] = React.useState<Tab>(
-    initialTab === 'qr' && !qr ? 'overview' : (initialTab ?? 'overview'),
+  const [tab, setTabRaw] = React.useState<Tab>(
+    initialTab === 'qr' && !qr ? 'overview' : tabOf(initialTab ?? 'overview'),
   );
+  const setTab: React.Dispatch<React.SetStateAction<Tab>> = (v) =>
+    setTabRaw((t) => tabOf(typeof v === 'function' ? v(t) : v));
   React.useEffect(() => {
-    if (initialTab) setTab(initialTab === 'qr' && !qr ? 'overview' : initialTab);
+    if (initialTab) setTabRaw(initialTab === 'qr' && !qr ? 'overview' : tabOf(initialTab));
   }, [initialTab, qr]);
   const [mode, setModeRaw] = useProfileMode(p);
   const showModes = !p.limited && !p.blockedByMe;
+  const social = mode === 'social';
+  // "Preview as visitor": your SocialSphere as someone with no tie to you sees it.
+  const [preview, setPreview] = React.useState(false);
+  const previewing = preview && !!p.isSelf && social;
+  const sphere = useSocialSphere(showModes && social ? p.userId : null, previewing);
+  const sideOf = mode === 'career' ? 'career' : 'social';
+  const socials = p.socials.filter(
+    (a) => socialSide(a) === sideOf && (!previewing || !a.audience || a.audience === 'everyone'),
+  );
   const look = lookStyle(p.identity?.looks?.[mode], mode);
   const setMode = (m: typeof mode) => {
     setModeRaw(m);
@@ -230,6 +250,8 @@ function ProfileBody({
   const bannerFraming = modeBanner?.framing ?? p.bannerFraming;
   const modeLink = showModes ? p.identity?.links?.[mode] : null;
   const photo = avatarUrl((showModes ? p.identity?.photos[mode] : null) ?? p.avatarUrl);
+  // Rewards locker (docs/streaks.md): their frame around the photo and flair beside the name.
+  const streaks = usePublicStreaks(p.userId);
   const days = p.birthday ? daysUntilBirthday(p.birthday) : null;
   const first = p.displayName.split(' ')[0] ?? p.displayName;
   const copy = (v: string, what: string) =>
@@ -240,34 +262,36 @@ function ProfileBody({
   const canTalk = !p.isSelf && !p.blockedByMe && (!p.handle || p.isConnection);
   const statuses = net?.statuses ?? [];
   const showPosts = !!p.handle && !p.blockedByMe && !p.limited;
-  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] =
-    mode === 'career'
-      ? [
-          { id: 'overview', label: 'Overview', icon: <User /> },
-          { id: 'portfolio', label: 'Portfolio', icon: <FolderKanban /> },
-          { id: 'timeline', label: 'Career timeline', icon: <Milestone /> },
-          { id: 'credentials', label: 'Credentials', icon: <Award /> },
-          { id: 'links', label: 'Contact & links', icon: <Link2 /> },
-          ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
-        ]
-      : [
-          { id: 'overview', label: 'Overview', icon: <User /> },
-          ...(showPosts ? [{ id: 'posts' as const, label: 'Posts', icon: <LayoutGrid /> }] : []),
-          { id: 'links', label: 'Contact & links', icon: <Link2 /> },
-          { id: 'achievements', label: 'Achievements', icon: <Trophy /> },
-          ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
-        ];
+  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = !social
+    ? [
+        { id: 'overview', label: 'Overview', icon: <User /> },
+        { id: 'portfolio', label: 'Portfolio', icon: <FolderKanban /> },
+        { id: 'timeline', label: 'Career timeline', icon: <Milestone /> },
+        { id: 'credentials', label: 'Credentials', icon: <Award /> },
+        { id: 'links', label: 'Contact & links', icon: <Link2 /> },
+        ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
+      ]
+    : [
+        { id: 'overview', label: 'Overview', icon: <User /> },
+        ...(showPosts ? [{ id: 'posts' as const, label: 'Posts', icon: <LayoutGrid /> }] : []),
+        ...SOCIAL_TABS.map((id) => ({ id, ...SOCIAL_TAB_META[id] })),
+        { id: 'links', label: 'Social handles', icon: <Link2 /> },
+        ...(qr && !previewing
+          ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }]
+          : []),
+      ];
 
   const facts: { icon: React.ReactNode; text: React.ReactNode; key: string }[] = [];
-  if (p.title || p.department)
+  if (!social && (p.title || p.department))
     facts.push({
       key: 'role',
       icon: <Briefcase />,
       text: [p.title, p.department].filter(Boolean).join(' · '),
     });
-  if (p.organizationName) facts.push({ key: 'org', icon: <Building2 />, text: p.organizationName });
+  if (!social && p.organizationName)
+    facts.push({ key: 'org', icon: <Building2 />, text: p.organizationName });
   if (p.location) facts.push({ key: 'loc', icon: <MapPin />, text: p.location });
-  if (p.sections?.websites[0] && !p.hidden.includes('websites')) {
+  if (!social && p.sections?.websites[0] && !p.hidden.includes('websites')) {
     const w = p.sections.websites[0];
     facts.push({
       key: 'web',
@@ -284,7 +308,7 @@ function ProfileBody({
       ),
     });
   }
-  if (p.birthday)
+  if (social && p.birthday)
     facts.push({
       key: 'bday',
       icon: <Cake />,
@@ -377,6 +401,7 @@ function ProfileBody({
                 statuses.length && onOpenStatus ? `View ${first}’s status` : 'View profile photo'
               }
               birthday={days === 0}
+              frame={frameGradient(streaks?.frame)}
             />
             <div className="flex flex-wrap items-center gap-2 pb-1">
               {days === 0 && !p.isSelf ? (
@@ -452,7 +477,8 @@ function ProfileBody({
               {p.isConnection && !p.isSelf ? (
                 <BadgeCheck className="size-6 text-accent" aria-label="Connected" />
               ) : null}
-              {p.mood ? (
+              <FlairChip id={streaks?.flair} />
+              {p.mood && social ? (
                 <span
                   className="rounded-full border border-border bg-surface-raised px-3 py-1 text-label font-normal text-text-muted"
                   data-testid="profile-mood-chip"
@@ -491,7 +517,7 @@ function ProfileBody({
               ) : null}
               <ProfileBadges p={p} />
             </p>
-            {p.headline ? (
+            {p.headline && !social ? (
               <p
                 className="mt-2 max-w-3xl text-body font-medium text-text"
                 data-testid="profile-headline"
@@ -499,7 +525,7 @@ function ProfileBody({
                 {p.headline}
               </p>
             ) : null}
-            {p.bio && !p.limited ? <BioText text={p.bio} /> : null}
+            {p.bio && !p.limited && social ? <BioText text={p.bio} /> : null}
             {modeLink ? (
               <a
                 href={modeLink.url}
@@ -540,16 +566,23 @@ function ProfileBody({
             <motion.div variants={rise} initial="hidden" animate="show" custom={3}>
               <StatsRow
                 p={p}
+                social={social ? sphere.data : undefined}
                 stats={p.stats ?? null}
-                onOpen={(k) => (k === 'posts' ? setTab('posts') : onOpenList?.(k))}
+                onOpen={(k) =>
+                  k === 'posts'
+                    ? setTab('posts')
+                    : k === 'friends' || k === 'mutual'
+                      ? setTab('friends')
+                      : onOpenList?.(k)
+                }
                 canOpen={!!onOpenList}
               />
             </motion.div>
           ) : null}
 
-          {p.socials.length && !p.limited ? (
+          {socials.length && !p.limited ? (
             <motion.div variants={rise} initial="hidden" animate="show" custom={4} className="mt-4">
-              <SocialStrip p={p} />
+              <SocialStrip p={p} socials={socials} side={sideOf} />
             </motion.div>
           ) : null}
 
@@ -599,6 +632,24 @@ function ProfileBody({
               id={p.userId}
               looks={p.identity?.looks}
             />
+            {p.isSelf && social ? (
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  size="sm"
+                  variant={previewing ? 'primary' : 'secondary'}
+                  onClick={() => setPreview((v) => !v)}
+                  data-testid="social-preview"
+                  aria-pressed={previewing}
+                >
+                  <Eye /> {previewing ? 'Exit visitor preview' : 'Preview as visitor'}
+                </Button>
+                {previewing ? (
+                  <span className="text-meta text-text-muted" data-testid="social-preview-note">
+                    This is what someone with no tie to you sees on your SocialSphere.
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : null}
         <div
@@ -639,7 +690,9 @@ function ProfileBody({
         ) : null}
       </motion.div>
 
-      {p.isSelf && onEdit && tab !== 'qr' ? <StrengthCard p={p} onEdit={onEdit} /> : null}
+      {p.isSelf && onEdit && tab !== 'qr' && !previewing ? (
+        <StrengthCard p={p} onEdit={onEdit} />
+      ) : null}
 
       {!p.limited ? (
         <AnimatePresence mode="wait">
@@ -660,61 +713,30 @@ function ProfileBody({
                 onEdit={p.isSelf ? onEdit : undefined}
                 onMessage={canTalk ? onMessage : undefined}
               />
-            ) : tab === 'overview' ? (
-              <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_330px]">
-                <div className="flex min-w-0 flex-col gap-4">
-                  {p.bio ? null : (
-                    <SectionCard
-                      title="About"
-                      icon={<Sparkles />}
-                      tone="featured"
-                      testId="profile-about"
-                    >
-                      <p className="text-label font-normal text-text-subtle">
-                        {p.hidden.includes('about')
-                          ? `${first} keeps this private.`
-                          : p.isSelf
-                            ? 'Add a bio so people know what you do.'
-                            : 'No bio yet.'}
-                      </p>
-                    </SectionCard>
-                  )}
-                  <ProfileSectionsMain p={p} />
-                </div>
-                <div className="flex min-w-0 flex-col gap-4">
-                  <ContactCard p={p} />
-                  <ProfileStreaks userId={p.userId} isSelf={!!p.isSelf} />
-                  <ProfileSectionsSide p={p} />
-                  {p.timeZone ? (
-                    <SectionCard title="Local time" icon={<Clock />} tone="personal">
-                      <p className="font-display text-h2 tabular-nums text-text">
-                        {new Date().toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          timeZone: p.timeZone,
-                        })}
-                      </p>
-                      <p className="text-meta text-text-muted">{p.timeZone.replace(/_/g, ' ')}</p>
-                    </SectionCard>
-                  ) : null}
-                </div>
-              </div>
+            ) : tab === 'overview' || (SOCIAL_TABS as readonly Tab[]).includes(tab) ? (
+              <SocialSphereView
+                p={p}
+                tab={tab as SocialTab}
+                onTab={(t) => setTab(t)}
+                onOpenList={onOpenList}
+                preview={previewing}
+                sphere={sphere}
+                streaks={streaks}
+              />
             ) : tab === 'posts' ? (
               <ProfilePostsSection userId={p.userId} />
             ) : tab === 'qr' && qr ? (
               <div data-testid="profile-scan-profile">{scanProfile}</div>
             ) : tab === 'links' ? (
               <div className="grid gap-4 lg:grid-cols-2">
-                <SocialCard p={p} />
-                <div className="flex flex-col gap-4">
-                  <ContactCard p={p} />
-                </div>
+                <SocialCard p={p} socials={socials} side={sideOf} />
+                {previewing ? null : (
+                  <div className="flex flex-col gap-4">
+                    <ContactCard p={p} />
+                  </div>
+                )}
               </div>
-            ) : (
-              <SectionCard title="Achievements" icon={<Trophy />} tone="award">
-                <AchievementsTimeline userId={p.userId} compact />
-              </SectionCard>
-            )}
+            ) : null}
           </motion.div>
         </AnimatePresence>
       ) : null}
@@ -793,7 +815,10 @@ function TiltPhoto({
   onClick,
   clickLabel,
   birthday,
+  frame,
 }: {
+  /** Rewards locker frame (shown when there's no status ring). */
+  frame?: string | null;
   name: string;
   src: string | null;
   ring: 'unseen' | 'seen' | 'none';
@@ -846,7 +871,8 @@ function TiltPhoto({
                 ? 'conic-gradient(#9ca3af, #d1d5db, #9ca3af)'
                 : ring === 'unseen'
                   ? 'conic-gradient(from 0deg, #f9ce34, #ee2a7b, #6228d7, #22c55e, #f9ce34)'
-                  : 'conic-gradient(from 0deg, var(--sc-color-accent), var(--sc-color-accent-2, #f5b700), #ec4899, var(--sc-color-accent))',
+                  : (frame ??
+                    'conic-gradient(from 0deg, var(--sc-color-accent), var(--sc-color-accent-2, #f5b700), #ec4899, var(--sc-color-accent))'),
             boxShadow:
               ring === 'unseen' ? '0 0 28px rgba(238,42,123,.45)' : '0 12px 40px rgba(0,0,0,.25)',
           }}
@@ -902,13 +928,16 @@ function TiltPhoto({
 /** Counts (Network: posts, followers, following, connections; work: experience at a glance). */
 function StatsRow({
   p,
+  social,
   stats,
   onOpen,
   canOpen,
 }: {
   p: RichProfile;
+  /** SocialSphere counts (followers, following, friends, mutual) on the social side. */
+  social?: SocialSphere | null;
   stats: ProfileStats | null;
-  onOpen: (k: 'posts' | ProfilePeopleKind) => void;
+  onOpen: (k: 'posts' | 'friends' | 'mutual' | ProfilePeopleKind) => void;
   canOpen: boolean;
 }) {
   const s = p.sections;
@@ -917,28 +946,42 @@ function StatsRow({
     const start = Math.min(...s.experience.map((e) => e.start.year));
     return Math.max(0, new Date().getFullYear() - start);
   }, [s]);
-  const items: { label: string; value: number; key: string }[] = stats
+  const items: { label: string; value: number; key: string }[] = social
     ? [
-        { key: 'posts', label: 'Posts', value: stats.posts },
-        { key: 'followers', label: 'Followers', value: stats.followers },
-        { key: 'following', label: 'Following', value: stats.following },
-        { key: 'connections', label: 'Connections', value: stats.connections },
+        { key: 'followers', label: 'Followers', value: social.followers },
+        { key: 'following', label: 'Following', value: social.following },
+        { key: 'friends', label: 'Friends', value: social.friends.count },
+        social.isSelf
+          ? { key: 'stories', label: 'Live stories', value: social.activeStories }
+          : { key: 'mutual', label: 'Mutual friends', value: social.mutual.count },
       ]
-    : [
-        { key: 'years', label: 'Years of experience', value: years },
-        { key: 'skills', label: 'Skills', value: s?.skills.length ?? 0 },
-        { key: 'certs', label: 'Certifications', value: s?.certifications.length ?? 0 },
-        { key: 'langs', label: 'Languages', value: s?.languages.length ?? 0 },
-      ];
+    : stats
+      ? [
+          { key: 'posts', label: 'Posts', value: stats.posts },
+          { key: 'followers', label: 'Followers', value: stats.followers },
+          { key: 'following', label: 'Following', value: stats.following },
+          { key: 'connections', label: 'Connections', value: stats.connections },
+        ]
+      : [
+          { key: 'years', label: 'Years of experience', value: years },
+          { key: 'skills', label: 'Skills', value: s?.skills.length ?? 0 },
+          { key: 'certs', label: 'Certifications', value: s?.certifications.length ?? 0 },
+          { key: 'langs', label: 'Languages', value: s?.languages.length ?? 0 },
+        ];
   return (
     <div className="mt-4 grid grid-cols-4 gap-2 sm:max-w-2xl" data-testid="profile-stats">
       {items.map((i, n) => {
-        const opens = !!stats && (i.key === 'posts' || canOpen);
+        const opens =
+          (!!stats || !!social) &&
+          (['posts', 'friends', 'mutual'].includes(i.key) ||
+            (canOpen && ['followers', 'following', 'connections'].includes(i.key)));
         return (
           <motion.button
             type="button"
             disabled={!opens}
-            onClick={() => opens && onOpen(i.key as 'posts' | ProfilePeopleKind)}
+            onClick={() =>
+              opens && onOpen(i.key as 'posts' | 'friends' | 'mutual' | ProfilePeopleKind)
+            }
             aria-label={opens ? `${i.value} ${i.label}, open the list` : undefined}
             key={i.key}
             initial={{ opacity: 0, y: 10, rotateX: -40 }}
@@ -962,16 +1005,24 @@ function StatsRow({
 }
 
 /** Round brand-coloured buttons for each social account (one tap opens it). */
-function SocialStrip({ p }: { p: RichProfile }) {
+function SocialStrip({
+  socials,
+  side,
+}: {
+  p: RichProfile;
+  socials: SocialAccount[];
+  side: 'career' | 'social';
+}) {
   return (
     <ul
       className="flex flex-wrap gap-2"
       data-testid="profile-social-strip"
-      aria-label="Social accounts"
+      aria-label={SIDE_LINKS[side].title}
     >
-      {p.socials.map((s, i) => {
+      {socials.map((s, i) => {
         const href = socialLink(s.network, s.value);
-        const label = `${SOCIAL_LABELS[s.network].label}: ${s.value}`;
+        const name = s.network === 'custom' && s.label ? s.label : SOCIAL_LABELS[s.network].label;
+        const label = `${name}: ${s.value}${s.description ? ` (${s.description})` : ''}`;
         const icon = (
           <motion.span
             initial={{ opacity: 0, scale: 0.4, rotate: -20 }}
@@ -985,7 +1036,7 @@ function SocialStrip({ p }: { p: RichProfile }) {
           </motion.span>
         );
         return (
-          <li key={s.network}>
+          <li key={`${s.network}-${i}`}>
             {href ? (
               <a
                 href={href}
@@ -1051,12 +1102,25 @@ function ContactCard({ p }: { p: RichProfile }) {
 }
 
 /** Every social account as a big tile (the Links tab). */
-function SocialCard({ p }: { p: RichProfile }) {
+function SocialCard({
+  p,
+  socials,
+  side,
+}: {
+  p: RichProfile;
+  socials: SocialAccount[];
+  side: 'career' | 'social';
+}) {
   return (
-    <SectionCard title="Social accounts" icon={<Images />} tone="featured" testId="profile-socials">
-      {p.socials.length ? (
+    <SectionCard
+      title={SIDE_LINKS[side].title}
+      icon={<Images />}
+      tone={side === 'career' ? 'links' : 'featured'}
+      testId="profile-socials"
+    >
+      {socials.length ? (
         <ul className="grid gap-2 sm:grid-cols-2">
-          {p.socials.map((s) => {
+          {socials.map((s, i) => {
             const href = socialLink(s.network, s.value);
             const inner = (
               <>
@@ -1068,14 +1132,19 @@ function SocialCard({ p }: { p: RichProfile }) {
                 </span>
                 <span className="min-w-0">
                   <span className="block text-meta text-text-muted">
-                    {SOCIAL_LABELS[s.network].label}
+                    {s.network === 'custom' && s.label ? s.label : SOCIAL_LABELS[s.network].label}
                   </span>
                   <span className="block truncate text-label text-text">{s.value}</span>
+                  {s.description ? (
+                    <span className="block truncate text-meta text-text-subtle">
+                      {s.description}
+                    </span>
+                  ) : null}
                 </span>
               </>
             );
             return (
-              <li key={s.network}>
+              <li key={`${s.network}-${i}`}>
                 {href ? (
                   <a
                     href={href}
@@ -1102,13 +1171,13 @@ function SocialCard({ p }: { p: RichProfile }) {
               Social accounts are private
             </>
           ) : p.isSelf ? (
-            'Add Instagram, LinkedIn, X, Facebook, YouTube and more.'
+            SIDE_LINKS[side].empty
           ) : (
-            'No social accounts added.'
+            'Nothing added here yet.'
           )}
         </p>
       )}
-      {p.sections?.websites.length ? (
+      {side === 'career' && p.sections?.websites.length ? (
         <ul className="mt-3 flex flex-col gap-1.5">
           {p.sections.websites.map((w) => (
             <li key={w.url}>

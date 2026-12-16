@@ -516,9 +516,10 @@ function CompareMatrix({
                     <td className="px-4 py-2 text-text">{f.label}</td>
                     {plans.map((p) => {
                       const r = p.rules[f.key];
+                      const on = r ? r.access === 'on' : (f.defaultAccess ?? 'on') === 'on';
                       return (
                         <td key={p.planId} className="px-3 py-2 align-top">
-                          {!r || r.access === 'on' ? (
+                          {on ? (
                             r?.limits.length ? (
                               <span className="flex flex-col gap-0.5 text-text">
                                 {r.limits.map((l, i) => (
@@ -531,7 +532,7 @@ function CompareMatrix({
                                 {r?.allow ? `${r.allow.length} allowed` : 'Unlimited'}
                               </span>
                             )
-                          ) : r.access === 'locked' ? (
+                          ) : r?.access === 'locked' ? (
                             <span className="flex items-center gap-1 text-warning">
                               <Lock className="size-3.5" /> Locked
                             </span>

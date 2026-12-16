@@ -138,7 +138,26 @@ import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
+import { SocialSphereController } from './social-sphere/social-sphere.controller.js';
+import { SocialSphereService } from './social-sphere/social-sphere.service.js';
 import { StreaksController } from './streaks/streaks.controller.js';
+import {
+  BusinessAccessController,
+  BusinessMeController,
+  BusinessProfileController,
+  ConsoleBusinessController,
+  CrmController,
+} from './business/business.controller.js';
+import { BusinessAccessService } from './business/business-access.service.js';
+import { BusinessProfileService } from './business/business-profile.service.js';
+import { BusinessGuard } from './business/business.guard.js';
+import { CrmService } from './business/crm.service.js';
+import {
+  BroadcastsController,
+  MarketingPublicController,
+} from './business/marketing/marketing.controller.js';
+import { MarketingService } from './business/marketing/marketing.service.js';
+import { MarketingSender } from './business/marketing/marketing.sender.js';
 import { StreaksService } from './streaks/streaks.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
@@ -246,6 +265,7 @@ import { NetworkService } from './network/network.service.js';
 import { InsightsService } from './insights/insights.service.js';
 import { InsightsController } from './insights/insights.controller.js';
 import { HomeSummaryController, HomeSummaryService } from './insights/home.controller.js';
+import { MySpaceController, MySpaceService } from './insights/myspace.controller.js';
 import { PostsService } from './posts/posts.service.js';
 import { PostsController } from './posts/posts.controller.js';
 import { ContentPolicyController } from './posts/content-policy.controller.js';
@@ -331,7 +351,15 @@ export class AppModule {
         GamesController,
         GamesHubController,
         StreaksController,
+        BusinessMeController,
+        BusinessAccessController,
+        BusinessProfileController,
+        CrmController,
+        BroadcastsController,
+        MarketingPublicController,
+        ConsoleBusinessController,
         AvatarStudioController,
+        SocialSphereController,
         SocialPublishingController,
         SocialPublishingCallbackController,
         CelebrationsController,
@@ -368,6 +396,7 @@ export class AppModule {
         NetworkModerationController,
         InsightsController,
         HomeSummaryController,
+        MySpaceController,
         PostsController,
         ContentPolicyController,
         MinutesController,
@@ -443,7 +472,14 @@ export class AppModule {
         GamesService,
         GamesHubService,
         StreaksService,
+        BusinessAccessService,
+        BusinessProfileService,
+        BusinessGuard,
+        CrmService,
+        MarketingService,
+        MarketingSender,
         AvatarStudioService,
+        SocialSphereService,
         SocialPublishingService,
         GreetingsService,
         CelebrationsService,
@@ -504,6 +540,7 @@ export class AppModule {
         ContactsService,
         InsightsService,
         HomeSummaryService,
+        MySpaceService,
         PostsService,
         ContentPolicyService,
         StatusService,

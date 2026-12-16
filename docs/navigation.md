@@ -18,13 +18,19 @@ else lives, and which areas only the workspace owner can open.
 - **One app, no Work ⇄ Network switch.** Your organization's tools and the people outside it
   sit in one menu. People and Communities open your SampConnect Network identity, and work tools
   open your organization, with no switch to press. See [unified-app.md](unified-app.md).
-- **Work | Social.** One switch groups the menu into two sides (see
+- **Work | Connect.** One switch groups the menu into two sides (see
   [Work and Social](#work-and-social)). It is navigation only: one inbox, one notification
   centre, one Contacts/People model and calls keep running whichever side is open.
 - **Client Inbox is not in the menus.** Its data and screens stay.
 - **Admin areas are the workspace owner's.** See [Who sees what](#who-sees-what).
 
-## Work and Social
+## Work and Connect (Social)
+
+Kunal 2026-12-16 (evening): the switch reads **Work | Connect** and the Connect side's Home is
+**MySpace** ([home.md → MySpace](home.md#myspace)). Only the labels changed: internal ids stay
+`social`, `home` and `network-home`, so saved sides, `/app?s=home` links and notifications keep
+working (`/app?s=myspace` and `/app?s=connect` also open it). SocialSphere/CareerSpace (profile
+modes) are unrelated names.
 
 Kunal (2026-12-16): Work is a calm, Teams-like place to talk and get work done; Social is for
 engagement, recognition and community. The switch sits where the Work ⇄ Network switch used to
@@ -32,9 +38,9 @@ be: under the side bar's header on the web (stacked icons when the bar is collap
 of the **More** sheet on a narrow window, and at the top of **Me** and **All settings and tools**
 on the phone.
 
-| Work (opens on Messages)                | Social (opens on Home)           |
+| Work (opens on Messages)                | Connect (opens on MySpace)       |
 | --------------------------------------- | -------------------------------- |
-| Messages                                | Home                             |
+| Messages                                | MySpace                          |
 | Calls                                   | Feed (· My content)              |
 | Contacts                                | Team status                      |
 | Teams & Channels (· Files · Recordings) | Celebrations                     |
@@ -59,9 +65,14 @@ on the phone.
 - **Links follow the side.** A refresh, a copied `/app?s=` link, a notification or Back that
   opens a section of the other side switches the menu to it (`sideOf()` in `modules.ts`, phone
   `sideOfPath()`). Shared screens (Files, Settings, profiles, Notifications) keep the open side.
-- Pressing **Work** always opens Messages; pressing **Social** always opens Home.
+- Pressing **Work** always opens Messages; pressing **Connect** always opens MySpace.
 
-Code: `WORK_ENTRIES`, `SOCIAL_ENTRIES`, `menuForSide()`, `sideOf()` in
+**Business** is a third button on the same switch, shown only to people the workspace owner
+gave Business to (after SampConnect turned it on for the workspace). It opens on Business Inbox
+and holds Business Inbox, CRM and Business profile. Business entries never appear in Work. See
+[business.md](business.md).
+
+Code: `WORK_ENTRIES`, `SOCIAL_ENTRIES`, `BUSINESS_ENTRIES`, `menuForSide()`, `sideOf()` in
 `apps/web/components/workspace/modules.ts` (tests next to it); the switch is
 `components/workspace/side-switcher.tsx`. Phone: `state/menuSide.ts`, `components/SideSwitch.tsx`,
 `WORK_TABS`/`SOCIAL_TABS` in `ui/TabBar.tsx`.
@@ -108,13 +119,13 @@ communication, Workspace, Help). See [settings.md](settings.md).
 ## Phone
 
 Bottom bar per side: **Work: Messages · Calls · Create (+) · Notifications · Me**;
-**Social: Home · People · Create (+) · Notifications · Me**. Narrow web windows: Work = Messages,
-Calls, Contacts, Notifications, More; Social = Home, Feed, People, Notifications, More. The Me tab shows your own photo
+**Connect: MySpace · People · Create (+) · Notifications · Me**. Narrow web windows: Work = Messages,
+Calls, Contacts, Notifications, More; Connect = MySpace, Feed, People, Notifications, More. The Me tab shows your own photo
 with your availability dot. It opens your account hub:
 
 - **View profile**, **Scan Profile** and **Availability** buttons under your name, and an Edit
   button on the cover.
-- The **Work | Social** switch, then the open side's sections as tiles. Work: Contacts,
+- The **Work | Connect** switch, then the open side's sections as tiles. Work: Contacts,
   Channels, Calendar, Projects, Tasks, Approvals, Files, Recordings (owner: Assistant, Admin).
   Social: Feed, Team status, Celebrations, Insights, People, Communities, Invite, Files, Your day.
   Saved and Help on both. People tiles open in Network, work tiles in your organization.

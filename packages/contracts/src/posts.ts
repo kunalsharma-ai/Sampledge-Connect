@@ -611,7 +611,19 @@ export const FeedQuerySchema = z.object({
   format: z.enum(POST_FORMATS).optional(),
   /** A group of formats (POST_TABS); ignored when `format` is given. */
   tab: z.enum(POST_TAB_IDS).optional(),
+  /**
+   * Whose posts (feed only): everyone you follow or are connected with, only connections
+   * ("Friends") or only people you follow. MySpace's feed tabs (docs/home.md).
+   */
+  who: z.enum(['all', 'friends', 'following']).optional(),
+  /** Talking points: text, polls, articles and links. Ignored with `format` or `tab`. */
+  mix: z.enum(['discussions']).optional(),
+  /** Discover only: `trending` = the most engaged public posts of the last 7 days (one page). */
+  sort: z.enum(['newest', 'trending']).optional(),
 });
+
+/** Formats of the `discussions` feed mix. */
+export const DISCUSSION_FORMATS: readonly PostFormat[] = ['text', 'poll', 'article', 'link'];
 
 /** GET /v1/network/posts/calendar?from&to: everything you planned or posted in a range. */
 export const CalendarQuerySchema = z.object({

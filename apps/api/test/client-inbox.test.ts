@@ -17,6 +17,7 @@ import {
 import {
   api,
   connect,
+  enableBusiness,
   inviteAndLogin,
   nextEvent,
   registerTenant,
@@ -79,6 +80,8 @@ beforeAll(async () => {
   agent = await inviteAndLogin(h, owner, slug, 'Ravi Agent');
   other = await inviteAndLogin(h, owner, slug, 'Mia Other');
   guest = await inviteAndLogin(h, owner, slug, 'Gus Guest', 'guest');
+  // The engine is Business Inbox now (docs/business.md): on for this workspace and its team.
+  await enableBusiness(h, owner.tenant.tenantId, [agent.user.userId, other.user.userId]);
   mongo = await MongoClient.connect(process.env.MONGO_URL ?? 'mongodb://localhost:27017');
 });
 afterAll(async () => {
@@ -778,6 +781,7 @@ describe('teams, SLA, analytics and isolation', () => {
 
   it('another tenant sees nothing', async () => {
     const t2 = await registerTenant(h, 'Other Org');
+    await enableBusiness(h, t2.session.tenant.tenantId);
     const list = await api<InboxList>(
       h,
       'GET',

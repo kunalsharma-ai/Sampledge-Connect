@@ -1226,6 +1226,37 @@ export interface SearchHistoryDoc extends TenantOwned {
 
 /** A profile photo. `_id` is a random key, so its public URL can't be guessed. */
 /** One person's endorsement of one skill on someone's CareerSpace (docs/identity.md). */
+/** SocialSphere settings and interests of a Network identity (docs/identity.md → SocialSphere). */
+export interface SocialSphereDoc extends TenantOwned {
+  userId: string;
+  privacy: Partial<
+    Record<
+      import('@sampledge/contracts').SocialSection,
+      import('@sampledge/contracts').SocialAudience
+    >
+  >;
+  interests: string[];
+  hobbies: string[];
+  topics: string[];
+  /** Highlight ids in the owner's order. */
+  highlightOrder: string[];
+  updatedAt: Date;
+}
+
+/** A SocialSphere highlight: saved photos and videos with a cover. */
+export interface SocialHighlightDoc extends TenantOwned {
+  ownerId: string;
+  title: string;
+  kind: import('@sampledge/contracts').HighlightKind;
+  emoji: string;
+  color: string;
+  coverIndex: number;
+  items: import('@sampledge/contracts').HighlightItem[];
+  audience: import('@sampledge/contracts').SocialAudience;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface ProfileEndorsementDoc extends TenantOwned {
   ownerId: string;
   /** Lower-case skill name (the key). */
@@ -1775,6 +1806,8 @@ export interface RewardProfileDoc extends TenantOwned {
   celebrations: import('@sampledge/contracts').StreakCelebration[];
   /** When the next streak reminder may go out (null = none planned). */
   nextReminderAt: Date | null;
+  /** Rewards locker choices (ids from LOCKER_ITEMS; absent on older rows). */
+  equipped?: Partial<import('@sampledge/contracts').LockerEquipped>;
   v: number;
   updatedAt: Date;
 }
@@ -1824,6 +1857,218 @@ export interface FriendStreakDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+// ─── Business (docs/business.md) ───────────────────────────────────────────
+
+/** Who has a Business seat and which modules the owner gave them. */
+export interface BusinessAccessDoc extends TenantOwned {
+  userId: string;
+  modules: string[];
+  grantedBy: string;
+  grantedAt: Date;
+  updatedAt: Date;
+}
+
+export interface BusinessProfileDoc extends TenantOwned {
+  name: string;
+  category: string | null;
+  description: string | null;
+  email: string | null;
+  phone: string | null;
+  website: string | null;
+  address: string | null;
+  timezone: string | null;
+  hours: { day: number; closed: boolean; open: string; close: string }[];
+  updatedAt: Date;
+  updatedBy: string;
+}
+
+export interface CrmContactDoc extends TenantOwned {
+  kind: 'person' | 'company';
+  name: string;
+  /** Lowercase name for search and sorting. */
+  nameLower: string;
+  title: string | null;
+  companyId: string | null;
+  emails: string[];
+  phones: string[];
+  website: string | null;
+  city: string | null;
+  country: string | null;
+  /** IANA zone for local-time broadcasts (missing on contacts made before Broadcasts). */
+  timezone?: string | null;
+  source: string;
+  sourceDetail: string | null;
+  lifecycle: string;
+  ownerId: string | null;
+  tags: string[];
+  customFields: Record<string, string>;
+  consent: Record<string, string>;
+  consentAt: Date | null;
+  notes: string | null;
+  inboxClientId: string | null;
+  lastActivityAt: Date | null;
+  nextFollowUpAt: Date | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CrmStageDoc extends TenantOwned {
+  name: string;
+  color: string;
+  kind: 'open' | 'won' | 'lost';
+  order: number;
+}
+
+export interface CrmDealDoc extends TenantOwned {
+  title: string;
+  contactId: string | null;
+  companyId: string | null;
+  value: number;
+  currency: string;
+  stageId: string;
+  status: 'open' | 'won' | 'lost';
+  ownerId: string | null;
+  expectedCloseAt: Date | null;
+  closedAt: Date | null;
+  lostReason: string | null;
+  source: string | null;
+  order: number;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CrmActivityDoc extends TenantOwned {
+  kind: string;
+  text: string;
+  contactId: string | null;
+  dealId: string | null;
+  dueAt: Date | null;
+  done: boolean;
+  doneAt: Date | null;
+  assigneeId: string | null;
+  actorId: string | null;
+  at: Date;
+}
+
+// ─── Business → Broadcasts (docs/broadcasts.md) ─────────────────────────────
+
+export interface MarketingAudienceDoc extends TenantOwned {
+  name: string;
+  description: string | null;
+  kind: 'list' | 'segment';
+  rules: import('@sampledge/contracts').AudienceRules;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MarketingAudienceMemberDoc extends TenantOwned {
+  audienceId: string;
+  contactId: string;
+  addedAt: Date;
+}
+
+export interface MarketingTemplateDoc extends TenantOwned {
+  name: string;
+  channel: 'whatsapp' | 'email' | 'sms';
+  language: string;
+  category: 'marketing' | 'utility';
+  subject: string;
+  body: string;
+  footer: string;
+  imageUrl: string;
+  buttons: { kind: 'url' | 'quick_reply' | 'phone'; label: string; value: string }[];
+  whatsapp: {
+    status: import('@sampledge/contracts').WaTemplateStatus;
+    metaName: string;
+    metaId: string | null;
+    /** Variable order behind {{1}}, {{2}}… at Meta. */
+    order: string[];
+    reason: string | null;
+    checkedAt: Date | null;
+  } | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface BroadcastDoc extends TenantOwned {
+  name: string;
+  audienceIds: string[];
+  excludeAudienceIds: string[];
+  content: { channel: 'whatsapp' | 'email' | 'sms'; templateId: string }[];
+  schedule: import('@sampledge/contracts').BroadcastSchedule;
+  fallback: string;
+  utmCampaign: string;
+  status: import('@sampledge/contracts').BroadcastStatus;
+  run: number;
+  nextRunAt: Date | null;
+  /** The run's recipients are written (crash-safe: a stale lease is picked up again). */
+  materialized: boolean;
+  leaseUntil: Date | null;
+  /** Templates as they were when the run started, so edits never change a send in flight. */
+  snapshot: Partial<Record<'whatsapp' | 'email' | 'sms', MarketingTemplateDoc>>;
+  stats: import('@sampledge/contracts').BroadcastStats;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  createdBy: string;
+  approvedBy: string | null;
+  approvedAt: Date | null;
+  rejectedNote: string | null;
+  /** Why a run could not start (a channel was disconnected...): paused until fixed. */
+  problem?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MarketingSendDoc extends TenantOwned {
+  broadcastId: string;
+  run: number;
+  contactId: string;
+  contactName: string;
+  channel: 'whatsapp' | 'email' | 'sms';
+  to: string;
+  status: import('@sampledge/contracts').SendStatus;
+  skipReason: import('@sampledge/contracts').SkipReason | null;
+  error: string | null;
+  attempts: number;
+  dueAt: Date;
+  leaseUntil: Date | null;
+  providerMessageId: string | null;
+  /** Links in the message, in order: tracked links point here by index. */
+  links: string[];
+  clicks: number;
+  sentAt: Date | null;
+  deliveredAt: Date | null;
+  readAt: Date | null;
+  clickedAt: Date | null;
+  repliedAt: Date | null;
+  unsubscribedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MarketingSuppressionDoc extends TenantOwned {
+  channel: 'whatsapp' | 'email' | 'sms';
+  /** Lowercase email or E.164 phone. */
+  address: string;
+  reason: import('@sampledge/contracts').SuppressionReason;
+  note: string | null;
+  contactId: string | null;
+  by: string | null;
+  at: Date;
+}
+
+export interface MarketingSettingsDoc extends TenantOwned {
+  settings: import('@sampledge/contracts').MarketingSettings;
+  /** Random key in the WhatsApp webhook address (finds the workspace without exposing its id). */
+  webhookKey: string;
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
 export interface TenantCollections {
   storage_policies: StoragePolicyDoc;
   storage_allocations: StorageAllocationDoc;
@@ -1863,6 +2108,19 @@ export interface TenantCollections {
   reward_profiles: RewardProfileDoc;
   activity_days: ActivityDayDoc;
   friend_streaks: FriendStreakDoc;
+  business_access: BusinessAccessDoc;
+  business_profiles: BusinessProfileDoc;
+  crm_contacts: CrmContactDoc;
+  crm_stages: CrmStageDoc;
+  crm_deals: CrmDealDoc;
+  crm_activities: CrmActivityDoc;
+  marketing_audiences: MarketingAudienceDoc;
+  marketing_audience_members: MarketingAudienceMemberDoc;
+  marketing_templates: MarketingTemplateDoc;
+  broadcasts: BroadcastDoc;
+  marketing_sends: MarketingSendDoc;
+  marketing_suppressions: MarketingSuppressionDoc;
+  marketing_settings: MarketingSettingsDoc;
   avatar_studios: AvatarStudioDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;
@@ -1894,6 +2152,8 @@ export interface TenantCollections {
   search_history: SearchHistoryDoc;
   user_avatars: UserAvatarDoc;
   profile_endorsements: ProfileEndorsementDoc;
+  social_spheres: SocialSphereDoc;
+  social_highlights: SocialHighlightDoc;
   call_background_prefs: CallBackgroundPrefDoc;
   call_background_images: CallBackgroundImageDoc;
   chat_theme_images: ChatThemeImageDoc;

@@ -29,6 +29,7 @@ export const TENANT_PERMISSIONS = [
   'inbox.access', // work client conversations in the Client Inbox
   'inbox.supervise', // all inbox teams, SLA and escalation settings, supervisor dashboard
   'connectors.manage', // connect external messaging channels and manage their credentials
+  'business.manage', // give Business seats and modules to people (docs/business.md)
   'ai.manage', // turn the private AI assistant on or off for the organization
   'ai.use', // use the AI assistant (summaries, replies, ask, digest)
   'analytics.org', // organization-wide analytics
@@ -84,6 +85,7 @@ export const OWNER_ONLY_PERMISSIONS: readonly TenantPermission[] = [
   'messages.manage',
   'admins.delegate',
   'storage.manage',
+  'business.manage',
 ];
 const OWNER_ONLY = new Set<TenantPermission>(OWNER_ONLY_PERMISSIONS);
 export const isOwnerOnlyPermission = (p: TenantPermission): boolean => OWNER_ONLY.has(p);
@@ -209,9 +211,13 @@ export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; g
   'audit.read': { label: 'Read the organization’s audit log', group: 'Organization' },
   'integrations.manage': { label: 'Set up integrations', group: 'Organization' },
   'recordings.manage': { label: 'Manage all recordings and minutes', group: 'Meetings' },
-  'inbox.access': { label: 'Use the Client Inbox', group: 'Client Inbox' },
-  'inbox.supervise': { label: 'Supervise the Client Inbox (teams, SLAs)', group: 'Client Inbox' },
-  'connectors.manage': { label: 'Connect messaging channels', group: 'Client Inbox' },
+  'inbox.access': { label: 'Use the Business Inbox', group: 'Business Inbox' },
+  'inbox.supervise': {
+    label: 'Supervise the Business Inbox (teams, SLAs)',
+    group: 'Business Inbox',
+  },
+  'connectors.manage': { label: 'Connect messaging channels', group: 'Business Inbox' },
+  'business.manage': { label: 'Give people Business and its modules', group: 'Business' },
   'ai.manage': { label: 'Turn the AI assistant on or off', group: 'Organization' },
   'ai.use': { label: 'Use the AI assistant', group: 'Organization' },
   'analytics.org': { label: 'See organization-wide analytics', group: 'Organization' },

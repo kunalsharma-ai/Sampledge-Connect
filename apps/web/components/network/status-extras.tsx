@@ -205,9 +205,12 @@ export function PeoplePicker({
 export function StatusGroupsDialog({
   open,
   onOpenChange,
+  seed,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  /** Open straight on a new group with this name (MySpace's Social Circles templates). */
+  seed?: { name: string; emoji: string } | null;
 }) {
   const net = useNetwork();
   const { toast } = useToast();
@@ -222,6 +225,14 @@ export function StatusGroupsDialog({
     setEmoji(l === 'new' ? '💚' : l.emoji);
     setIds(l === 'new' ? [] : l.members.map((m) => m.userId));
   };
+  React.useEffect(() => {
+    if (!open) return setEditing(null);
+    if (!seed) return;
+    setEditing('new');
+    setName(seed.name);
+    setEmoji(seed.emoji);
+    setIds([]);
+  }, [open, seed]);
   const save = async () => {
     try {
       if (editing === 'new')

@@ -180,6 +180,15 @@ export class TenantDb {
   }
 
   /** Games hub sweep: rooms whose timer ran out, across tenants; then use `for(tenantId)`. */
+  /** Business → Broadcasts worker and public routes (webhooks, tracked links): every tenant. */
+  get marketingDue() {
+    return {
+      broadcasts: this.db.collection<TenantCollections['broadcasts']>('broadcasts'),
+      sends: this.db.collection<TenantCollections['marketing_sends']>('marketing_sends'),
+      settings: this.db.collection<TenantCollections['marketing_settings']>('marketing_settings'),
+    };
+  }
+
   get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
     return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
   }
@@ -305,6 +314,8 @@ export class TenantDb {
       search_history: c('search_history'),
       user_avatars: c('user_avatars'),
       profile_endorsements: c('profile_endorsements'),
+      social_spheres: c('social_spheres'),
+      social_highlights: c('social_highlights'),
       call_background_prefs: c('call_background_prefs'),
       call_background_images: c('call_background_images'),
       chat_theme_images: c('chat_theme_images'),
@@ -377,6 +388,19 @@ export class TenantDb {
       reward_profiles: c('reward_profiles'),
       activity_days: c('activity_days'),
       friend_streaks: c('friend_streaks'),
+      business_access: c('business_access'),
+      business_profiles: c('business_profiles'),
+      crm_contacts: c('crm_contacts'),
+      crm_stages: c('crm_stages'),
+      crm_deals: c('crm_deals'),
+      crm_activities: c('crm_activities'),
+      marketing_audiences: c('marketing_audiences'),
+      marketing_audience_members: c('marketing_audience_members'),
+      marketing_templates: c('marketing_templates'),
+      broadcasts: c('broadcasts'),
+      marketing_sends: c('marketing_sends'),
+      marketing_suppressions: c('marketing_suppressions'),
+      marketing_settings: c('marketing_settings'),
       avatar_studios: c('avatar_studios'),
     };
   }

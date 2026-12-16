@@ -19,9 +19,12 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { ConnectorsService } from './connectors.service.js';
 import { WebhookService } from './webhook.service.js';
 import type { WebhookRequest } from './adapters/index.js';
+import { BusinessGuard, BusinessModule } from '../business/business.guard.js';
 
+/** Business Inbox channels (docs/business.md): only people with Business Inbox reach them. */
 @Controller('v1/connectors')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, BusinessGuard)
+@BusinessModule('inbox')
 export class ConnectorsController {
   constructor(
     private readonly connectors: ConnectorsService,

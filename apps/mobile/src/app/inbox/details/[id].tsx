@@ -14,6 +14,7 @@ import { Chips } from '../../../components/Chips';
 import { Glass } from '../../../components/Glass';
 import { Pill, ProviderMark, SlaPill, TestModeBadge } from '../../../components/InboxBits';
 import { Screen } from '../../../components/Screen';
+import { InboxCrmLink } from '../../../components/BusinessTimeline';
 import { Text } from '../../../components/Text';
 import { PRIORITY_LABEL, PROVIDER_META, snoozeOptions, STATUS_LABEL } from '../../../lib/inbox';
 import { useWorkspace } from '../../../state/AppProvider';
@@ -142,6 +143,8 @@ export default function InboxDetails() {
             this client
           </Text>
         </Glass>
+
+        <InboxCrmLink client={client} />
 
         <Section title="Owner">
           <Pressable

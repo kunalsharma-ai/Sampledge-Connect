@@ -261,3 +261,42 @@ export async function enableTwoStepFor(h: Harness, tenantId: string, userId: str
     );
   h.app.get(PlatformAdmins).forget(tenantId, userId);
 }
+
+/**
+ * Turns SampConnect Business on for a workspace (docs/business.md), as the console's Business
+ * card does, and gives `userIds` a seat with every built module. Tests of the customer
+ * conversation engine (Business Inbox) call this first.
+ */
+export async function enableBusiness(h: Harness, tenantId: string, userIds: string[] = []) {
+  const { TenantDb } = await import('../src/database/tenant-db.js');
+  const { EntitlementsService } = await import('../src/entitlements/entitlements.service.js');
+  const { BUSINESS_HUB_FEATURE, BUSINESS_MODULES, BUILT_BUSINESS_MODULES } =
+    await import('@sampledge/contracts');
+  const t = h.app.get(TenantDb).for(tenantId);
+  const on = { access: 'on', limits: [], allow: null };
+  const rules: Record<string, unknown> = { [BUSINESS_HUB_FEATURE]: on };
+  for (const m of BUSINESS_MODULES) if (m.built) rules[m.feature] = on;
+  await t.entitlement_overrides.updateOne(
+    { subject: 'workspace', subjectId: null, by: 'platform' },
+    {
+      $set: {
+        rules: rules as never,
+        note: 'tests',
+        updatedAt: new Date(),
+        updatedBy: null,
+        updatedByName: 'SampConnect',
+      },
+    },
+    { upsert: true },
+  );
+  for (const userId of userIds)
+    await t.business_access.updateOne(
+      { userId },
+      {
+        $set: { modules: [...BUILT_BUSINESS_MODULES], updatedAt: new Date() },
+        $setOnInsert: { grantedBy: userId, grantedAt: new Date() },
+      },
+      { upsert: true },
+    );
+  await h.app.get(EntitlementsService).bump('override', tenantId);
+}

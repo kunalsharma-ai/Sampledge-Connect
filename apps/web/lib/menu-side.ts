@@ -11,7 +11,7 @@ import * as React from 'react';
  * One value for the whole page (both mounted accounts read the same store), remembered per
  * person on this device.
  */
-export type MenuSide = 'work' | 'social';
+export type MenuSide = 'work' | 'social' | 'business';
 
 const KEY = 'sampconnect.menuSide';
 let current: MenuSide = 'work';
@@ -23,7 +23,7 @@ const keyFor = (person: string | null) => (person ? `${KEY}.${person}` : KEY);
 function read(person: string | null): MenuSide | null {
   try {
     const v = localStorage.getItem(keyFor(person)) ?? localStorage.getItem(KEY);
-    return v === 'work' || v === 'social' ? v : null;
+    return v === 'work' || v === 'social' || v === 'business' ? v : null;
   } catch {
     return null;
   }
