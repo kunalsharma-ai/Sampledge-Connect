@@ -3,6 +3,9 @@ import {
   DEFAULT_NETWORK_POLICY,
   uuidv7,
   type DiscoverPage,
+  MAX_RECENT_PEOPLE_SEARCHES,
+  type PeopleTypeahead,
+  type RecentPeopleSearch,
   type NetworkLinkStatus,
   type Notification,
   type PersonalInvite,
@@ -193,6 +196,96 @@ describe('people search', () => {
     expect(found.items[0]!.card).toMatchObject({ title: 'Revenue Manager', department: 'Sales' });
     expect(found.items[0]!.card.city).toBeNull();
     expect((await discover(ava, 'city=dubai')).body.items).toEqual([]);
+  });
+});
+
+describe('search bar (one box, LinkedIn/Instagram style)', () => {
+  const typeahead = async (s: Session, q: string) =>
+    api<PeopleTypeahead>(h, 'GET', `/v1/network/discover/typeahead?q=${encodeURIComponent(q)}`, {
+      token: s.accessToken,
+    });
+
+  it('matches name, Connect ID, designation, company, skill and city in one box', async () => {
+    const me = (
+      await api<{ handle: string }>(h, 'GET', '/v1/network/me', { token: ava.accessToken })
+    ).body;
+    // Name.
+    const byName = (await typeahead(ben, 'ava')).body;
+    expect(byName.items.map((i) => i.person.displayName)).toEqual(['Ava Patel']);
+    expect(byName.items[0]!.matchedOn).toBe('name');
+    // Connect ID, with or without @.
+    const byHandle = (await typeahead(ben, `@${me.handle}`)).body;
+    expect(byHandle.items[0]!.person.userId).toBe(ava.user.userId);
+    expect(byHandle.items[0]!.matchedOn).toBe('handle');
+    // Company and designation words together ("product globex").
+    const both = (await typeahead(ben, 'product globex')).body;
+    expect(both.items.map((i) => i.person.displayName)).toEqual(['Ava Patel']);
+    // A skill, and a city (Ben searches; Ava and Dev are in Pune but Dev hides from details).
+    expect(names((await discover(ben, 'q=roadmaps')).body)).toEqual(['Ava Patel']);
+    const pune = (await discover(ben, 'q=pune')).body;
+    expect(names(pune)).toEqual(['Ava Patel']);
+    expect(pune.items[0]!.matchedOn).toBe('city');
+  });
+
+  it('keeps per-field privacy, discoverability and blocks', async () => {
+    // Cara's work is for connections only: her company doesn't find her for Ava...
+    expect(names((await discover(ava, 'q=initech')).body)).not.toContain('Cara Iyer');
+    // ...but her name does.
+    expect(names((await discover(ava, 'q=cara')).body)).toEqual(['Cara Iyer']);
+    // Dev hides from details search but can still be found by name.
+    expect(names((await discover(ava, 'q=dev')).body)).toContain('Dev Shah');
+    expect(names((await discover(ava, 'q=initech')).body)).not.toContain('Dev Shah');
+    // Eli blocked Ava: never found by her, by name or detail.
+    expect(names((await discover(ava, 'q=eli')).body)).toEqual([]);
+    // Turning off "Find me by name" hides the name match.
+    await api(h, 'PATCH', '/v1/network/me', {
+      token: fay.accessToken,
+      body: { privacy: { discoverableByName: false } },
+    });
+    expect((await typeahead(ben, 'fay')).body.items).toEqual([]);
+    await api(h, 'PATCH', '/v1/network/me', {
+      token: fay.accessToken,
+      body: { privacy: { discoverableByName: true } },
+    });
+    // One letter suggests nothing.
+    expect((await typeahead(ben, 'a')).body).toMatchObject({ items: [], total: 0 });
+  });
+
+  it('keeps recent searches private, newest first, deduplicated and synced', async () => {
+    const add = (s: Session, body: Record<string, unknown>) =>
+      api<RecentPeopleSearch[]>(h, 'POST', '/v1/network/recent-searches', {
+        token: s.accessToken,
+        body: { ...act(), ...body },
+      });
+    await add(ben, { query: 'product globex' });
+    await add(ben, { userId: ava.user.userId });
+    const again = await add(ben, { query: 'Product  Globex' });
+    expect(again.status).toBe(200);
+    expect(again.body.map((r) => r.kind)).toEqual(['query', 'person']);
+    expect(again.body[1]!.person?.displayName).toBe('Ava Patel');
+    // Bad input and someone else's list.
+    expect((await add(ben, { query: 'x', userId: ava.user.userId })).status).toBe(400);
+    const others = await api<RecentPeopleSearch[]>(h, 'GET', '/v1/network/recent-searches', {
+      token: ava.accessToken,
+    });
+    expect(others.body).toEqual([]);
+    // Keeps only the newest ones.
+    for (let i = 0; i < MAX_RECENT_PEOPLE_SEARCHES + 3; i++) await add(ben, { query: `term ${i}` });
+    const full = await api<RecentPeopleSearch[]>(h, 'GET', '/v1/network/recent-searches', {
+      token: ben.accessToken,
+    });
+    expect(full.body).toHaveLength(MAX_RECENT_PEOPLE_SEARCHES);
+    expect(full.body[0]!.query).toBe(`term ${MAX_RECENT_PEOPLE_SEARCHES + 2}`);
+    // Remove one, then clear.
+    const del = await api(h, 'DELETE', `/v1/network/recent-searches/${full.body[0]!.id}`, {
+      token: ben.accessToken,
+    });
+    expect(del.status).toBe(204);
+    await api(h, 'DELETE', '/v1/network/recent-searches', { token: ben.accessToken });
+    const none = await api<RecentPeopleSearch[]>(h, 'GET', '/v1/network/recent-searches', {
+      token: ben.accessToken,
+    });
+    expect(none.body).toEqual([]);
   });
 });
 

@@ -15,6 +15,10 @@ import {
   type DiscoverPerson,
   type SuggestedPerson,
   type SuggestionReason,
+  type PeopleMatch,
+  type PeopleTypeahead,
+  PeopleTypeaheadQuerySchema,
+  searchWords,
 } from '@sampledge/contracts';
 import { countryByCode } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -32,6 +36,63 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Matches a word that starts with the text ("prod" finds "Senior Product Manager"). */
 const wordStart = (s: string) => new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(s.trim())}`, 'iu');
 const CANDIDATES = 600;
+
+/** Details the search bar's words are matched against (index field), strongest first. */
+const TEXT_FIELDS: [Exclude<PeopleMatch, 'handle' | 'name'>, string][] = [
+  ['title', 'discovery.title'],
+  ['company', 'discovery.company'],
+  ['industry', 'discovery.industry'],
+  ['skill', 'discovery.skills'],
+  ['school', 'discovery.schools'],
+  ['city', 'discovery.city'],
+];
+const CARD_TEXT: Record<Exclude<PeopleMatch, 'handle' | 'name'>, (c: DiscoverCard) => string[]> = {
+  title: (c) => (c.title ? [c.title] : []),
+  company: (c) => (c.company ? [c.company] : []),
+  industry: (c) => (c.industry ? [c.industry] : []),
+  skill: (c) => c.skills,
+  school: (c) => (c.school ? [c.school] : []),
+  city: (c) => [c.city, c.region].filter((x): x is string => !!x),
+};
+const MATCH_RANK: Record<PeopleMatch, number> = {
+  name: 0,
+  handle: 1,
+  title: 2,
+  company: 3,
+  industry: 4,
+  skill: 5,
+  school: 6,
+  city: 7,
+};
+
+/**
+ * What the search words match on this person, using only what the viewer may see: the name and
+ * Connect ID when they allow finding them by name, details on their card when they allow people
+ * search (or you're connected). Every word must match somewhere; null when one doesn't.
+ */
+function textMatch(
+  p: NetworkProfileDoc,
+  card: DiscoverCard,
+  words: string[],
+  whole: string,
+  connected: boolean,
+): PeopleMatch | null {
+  if (whole && p.handle === whole) return 'handle';
+  const byName = p.privacy?.discoverableByName !== false;
+  const bySearch = connected || p.privacy?.discoverableInSearch !== false;
+  let best: PeopleMatch | null = null;
+  for (const w of words) {
+    const re = wordStart(w);
+    let hit: PeopleMatch | null = null;
+    if (byName && re.test(p.displayName)) hit = 'name';
+    else if (byName && p.handle.startsWith(w)) hit = 'handle';
+    else if (bySearch)
+      hit = TEXT_FIELDS.find(([k]) => CARD_TEXT[k](card).some((x) => re.test(x)))?.[0] ?? null;
+    if (!hit) return null;
+    if (!best || MATCH_RANK[hit] < MATCH_RANK[best]) best = hit;
+  }
+  return best;
+}
 const MAX_TOTAL = 500;
 
 /** Which card value each filter is checked against. */
@@ -148,55 +209,91 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
   // ─── people search ──────────────────────────────────────────────────────────
 
   async discover(ctx: TenantContext, query: unknown): Promise<DiscoverPage> {
-    const net = await this.network.assertNetwork(ctx);
+    await this.network.assertNetwork(ctx);
     const q = parse(DiscoverQuerySchema, query);
     await this.rateLimit.consume('network_search', `${ctx.userId}`);
+    return this.search(ctx, q, false);
+  }
+
+  /**
+   * The People search bar's suggestions as you type (docs/discovery.md → Search bar): the same
+   * search and privacy rules as {@link discover}, a few people, no facets. Its own, larger rate
+   * limit (a keystroke or two a second, debounced by the apps).
+   */
+  async typeahead(ctx: TenantContext, query: unknown): Promise<PeopleTypeahead> {
+    await this.network.assertNetwork(ctx);
+    const t = parse(PeopleTypeaheadQuerySchema, query);
+    if (searchWords(t.q).length === 0) return { q: t.q, items: [], total: 0 };
+    await this.rateLimit.consume('network_typeahead', `${ctx.userId}`);
+    const q = parse(DiscoverQuerySchema, { q: t.q, limit: t.limit });
+    const page = await this.search(ctx, q, true);
+    return { q: t.q, items: page.items, total: page.total };
+  }
+
+  private async search(
+    ctx: TenantContext,
+    q: ReturnType<typeof DiscoverQuerySchema.parse>,
+    typeahead: boolean,
+  ): Promise<DiscoverPage> {
+    const net = await this.network.net();
     const filters = DISCOVER_FILTERS.filter((f) => !!q[f]);
     const term = (q.q ?? '').replace(/^@/, '').trim();
+    const lower = term.toLowerCase();
+    const words = searchWords(term);
     const empty: DiscoverPage = {
       items: [],
       total: 0,
       nextPage: null,
       facets: { country: [], industry: [], company: [], city: [] },
     };
-    if (!filters.length && term.length < 2 && !q.degree && !q.openToWork) return empty;
+    if (!filters.length && !words.length && !q.degree && !q.openToWork) return empty;
 
     const v = await this.viewer(ctx.userId);
     const and: object[] = [
       { userId: { $nin: [ctx.userId, ...v.hidden] } },
       { suspendedAt: { $not: { $type: 'date' } } },
     ];
-    if (term.length >= 2) {
-      const lower = term.toLowerCase();
-      and.push({
+    // Details (designation, company, skills…) only find people who allow people search, and
+    // your own connections.
+    const searchAllowed = {
+      $or: [{ 'privacy.discoverableInSearch': { $ne: false } }, { userId: { $in: [...v.conns] } }],
+    };
+    if (words.length) {
+      // Every word has to match somewhere: name, Connect ID, or a shared detail.
+      const perWord = words.map((w) => ({
         $or: [
-          { handle: lower },
-          { displayName: wordStart(term), 'privacy.discoverableByName': true },
-          { handle: new RegExp(`^${escapeRe(lower)}`), 'privacy.discoverableByName': true },
+          { displayName: wordStart(w), 'privacy.discoverableByName': true },
+          { handle: new RegExp(`^${escapeRe(w)}`), 'privacy.discoverableByName': true },
+          {
+            $and: [
+              { $or: TEXT_FIELDS.map(([, field]) => ({ [field]: wordStart(w) })) },
+              searchAllowed,
+            ],
+          },
         ],
-      });
+      }));
+      and.push({ $or: [{ handle: lower }, { $and: perWord }] });
     }
     for (const f of filters) {
       const val = String(q[f]);
       and.push({ [INDEX_FIELD[f]]: f === 'country' ? val : wordStart(val) });
     }
     // Searching by details (not by name): only people who allow it, and your own connections.
-    if (filters.length || q.openToWork || (!term && q.degree))
-      and.push({
-        $or: [
-          { 'privacy.discoverableInSearch': { $ne: false } },
-          { userId: { $in: [...v.conns] } },
-        ],
-      });
+    if (filters.length || q.openToWork || (!words.length && q.degree)) and.push(searchAllowed);
     if (q.degree === '1') and.push({ userId: { $in: [...v.conns] } });
     if (q.openToWork) and.push({ 'discovery.openToWork': true });
     const rows = await net.network_profiles
       .find({ $and: and } as never, { limit: CANDIDATES })
       .toArray();
 
-    // Privacy: re-check every filter against what this viewer may see on the card.
+    // Privacy: re-check every filter and every word against what this viewer may see.
     const orgCache = new Map<string, boolean>();
-    const matches: { p: NetworkProfileDoc; card: DiscoverCard; matched: DiscoverFilter[] }[] = [];
+    const matches: {
+      p: NetworkProfileDoc;
+      card: DiscoverCard;
+      matched: DiscoverFilter[];
+      matchedOn: PeopleMatch | null;
+    }[] = [];
     for (const p of rows) {
       if (!(await this.orgAllows(p, orgCache))) continue;
       const card = visibleCard(p, ctx.userId, this.rel(v, p.userId));
@@ -208,7 +305,12 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
       });
       if (!ok) continue;
       if (q.openToWork && !card.openToWork) continue;
-      matches.push({ p, card, matched: filters });
+      let matchedOn: PeopleMatch | null = null;
+      if (words.length) {
+        matchedOn = textMatch(p, card, words, lower, v.conns.has(p.userId));
+        if (!matchedOn) continue;
+      }
+      matches.push({ p, card, matched: filters, matchedOn });
     }
 
     // Degree, then rank.
@@ -221,7 +323,6 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
     const myCard = mine
       ? visibleCard(mine, ctx.userId, { self: true, connection: true, following: true })
       : null;
-    const lower = term.toLowerCase();
     const ranked = matches
       .map((m) => {
         const d = degrees.get(m.p.userId);
@@ -232,6 +333,7 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
         let score = 0;
         if (lower && m.p.handle === lower) score += 100;
         if (lower && m.p.displayName.toLowerCase().startsWith(lower)) score += 20;
+        if (m.matchedOn === 'name' || m.matchedOn === 'handle') score += 10;
         score +=
           m.degree === 1
             ? 8
@@ -260,7 +362,9 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
       ...withRel[i]!,
       card: m.card,
       matched: m.matched,
+      matchedOn: m.matchedOn,
     }));
+    if (typeahead) return { ...empty, items, total: ranked.length };
     void this.insights.record(page.map((m) => insight.searchAppearance(m.p.userId, ctx.userId)));
     return {
       items,

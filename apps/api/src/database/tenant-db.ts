@@ -310,6 +310,7 @@ export class TenantDb {
       network_invites: c('network_invites'),
       network_prospects: c('network_prospects'),
       network_suggestion_dismissals: c('network_suggestion_dismissals'),
+      network_recent_searches: c('network_recent_searches'),
       network_statuses: c('network_statuses'),
       network_status_views: c('network_status_views'),
       network_status_comments: c('network_status_comments'),
