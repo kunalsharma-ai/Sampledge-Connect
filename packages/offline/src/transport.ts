@@ -109,6 +109,8 @@ export type ChangeEvent =
   | { type: 'teamFavourites'; favourites: string[] }
   /** Scan Profile: your card, the cards you scanned, or your card insights changed. */
   | { type: 'scanProfile'; area: 'card' | 'scanned' | 'insights' }
+  /** Your storage use or share changed (docs/storage-quotas.md). */
+  | { type: 'storage'; usedBytes: number; limitBytes: number | null }
   /** Your app language changed on one of your devices (null: follow each device). */
   | { type: 'language'; language: string | null }
   /** Archived Chats setting changed on one of your devices. */
@@ -405,6 +407,7 @@ export class HttpSocketTransport implements Transport {
     s.on('scan-profile:changed', (e) =>
       this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),
     );
+    s.on('storage:changed', (e) => this.handlers?.onChange?.({ type: 'storage', ...e }));
     s.on('language:changed', (e) => this.handlers?.onChange?.({ type: 'language', ...e }));
     s.on('poll:myVote', (e) => this.handlers?.onChange?.({ type: 'pollVote', ...e }));
     s.on('directory:updated', (e) => this.handlers?.onChange?.({ type: 'directory', ...e }));

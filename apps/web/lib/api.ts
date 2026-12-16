@@ -78,6 +78,13 @@ export async function apiRequest<T>(
   if (!res.ok) {
     if (json?.error && isPlanBlock(json.error.details) && typeof window !== 'undefined')
       window.dispatchEvent(new CustomEvent(PLAN_BLOCK_EVENT, { detail: json.error }));
+    // Storage full (docs/storage-quotas.md): the app offers Manage storage.
+    if (
+      json?.error &&
+      (json.error.details as { reason?: string } | undefined)?.reason === 'storage' &&
+      typeof window !== 'undefined'
+    )
+      window.dispatchEvent(new CustomEvent(STORAGE_FULL_EVENT, { detail: json.error }));
     throw new ApiFailure(
       res.status,
       json?.error ?? {
@@ -91,6 +98,11 @@ export async function apiRequest<T>(
 }
 
 /** POST a caption clip (raw audio) and return the recognized text. */
+/** Fired when an upload is refused because storage is full. */
+export const STORAGE_FULL_EVENT = 'sc:storage-full';
+/** Asks the workspace to open a section (e.g. Manage storage from Settings). */
+export const OPEN_MODULE_EVENT = 'sc:open-module';
+
 export async function postCaptionClip(path: string, clip: Blob, token?: string | null) {
   let res: Response;
   try {

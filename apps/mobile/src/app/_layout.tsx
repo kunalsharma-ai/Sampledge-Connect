@@ -137,6 +137,7 @@ function RootStack() {
               <Stack.Screen name="settings/app-icon" options={{ title: 'App icon' }} />
               <Stack.Screen name="settings/language" options={{ title: t('Language') }} />
               <Stack.Screen name="settings/storage" options={{ title: 'Offline & storage' }} />
+              <Stack.Screen name="manage-storage" options={{ title: 'Manage storage' }} />
               <Stack.Screen name="settings/plan" options={{ title: 'Plan & usage' }} />
               <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
               <Stack.Screen name="settings/devices" options={{ title: 'Devices' }} />
@@ -226,6 +227,7 @@ function RootStack() {
               <Stack.Screen name="admin/audit" options={{ title: 'Audit log' }} />
               <Stack.Screen name="admin/moderation" options={{ title: 'Reported content' }} />
               <Stack.Screen name="admin/devices" options={{ title: 'Devices' }} />
+              <Stack.Screen name="admin/storage" options={{ title: 'Storage' }} />
               <Stack.Screen name="platform/index" options={{ title: 'Super admin' }} />
               <Stack.Screen name="platform/orgs" options={{ title: 'Organizations' }} />
               <Stack.Screen name="platform/org/[id]" options={{ title: 'Organization' }} />

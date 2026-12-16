@@ -156,6 +156,7 @@ export default function ProfileTab() {
     { icon: 'chatbubbles-outline', title: 'Chat theme', href: '/settings/chat-theme' },
     { icon: 'notifications-outline', title: 'Notifications', href: '/settings/notifications' },
     { icon: 'lock-closed-outline', title: 'Privacy and security', href: '/settings/security' },
+    { icon: 'server-outline', title: 'Manage storage', href: '/manage-storage' },
     { icon: 'cloud-offline-outline', title: 'Offline and storage', href: '/settings/storage' },
     { icon: 'diamond-outline', title: 'Plan and usage', href: '/settings/plan' },
   ];

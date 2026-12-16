@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { Button } from '../../components/Button';
 import { relativeTime } from '../../components/ConversationRow';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
@@ -61,6 +63,13 @@ export default function Storage() {
             </Text>
           </Glass>
         ) : null}
+        <Glass style={{ padding: space.lg, gap: space.sm }}>
+          <Text variant="label">Your files on the server</Text>
+          <Text variant="meta" tone="muted">
+            See what uses your storage, download chats and files, and free up space.
+          </Text>
+          <Button title="Manage storage" onPress={() => router.push('/manage-storage')} />
+        </Glass>
         <Glass>
           {rows.map(([k, v], i) => (
             <View

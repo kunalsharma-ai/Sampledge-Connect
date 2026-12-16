@@ -120,6 +120,8 @@ import { ComplianceScreen } from '../compliance/compliance-screen';
 import { useComplianceMe } from '@/lib/compliance';
 import { NotifyLevelMenu } from './notify-level-menu';
 import { ChatManagementScreen } from './chat-management';
+import { StorageFullDialog, StorageScreen } from './storage-screen';
+import { OPEN_MODULE_EVENT } from '@/lib/api';
 import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio';
 import { useAppIconFavicon } from './appearance/icon-section';
 import { useAppBadge } from './appearance/desktop-app';
@@ -309,6 +311,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
   });
   const sectionBodyRef = React.useRef<HTMLDivElement>(null);
   useSectionEnter(sectionBodyRef, module);
+  // Settings and the storage-full prompt open Manage storage (docs/storage-quotas.md).
+  React.useEffect(() => {
+    const on = (e: Event) => setModule((e as CustomEvent<ModuleId>).detail);
+    window.addEventListener(OPEN_MODULE_EVENT, on);
+    return () => window.removeEventListener(OPEN_MODULE_EVENT, on);
+  }, []);
   const [requestCount, setRequestCount] = React.useState(0);
   const missedCalls = useMissedCalls();
   const callsCtx = useCalls();
@@ -1542,6 +1550,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         if (messageId) setTimeout(() => setHighlightId(messageId), 300);
                       }}
                     />
+                  ) : module === 'storage' ? (
+                    <StorageScreen
+                      onOpenChat={(conversationId) => {
+                        setModule('messages');
+                        setActiveId(conversationId);
+                      }}
+                    />
                   ) : module === 'chat-management' ? (
                     <ChatManagementScreen
                       conversations={conversations ?? []}
@@ -2374,6 +2389,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 onConfirm={deleteMessages}
               />
               <MessageLifecycleDialogs me={me} />
+              <StorageFullDialog />
               <SyncCenterDialog
                 open={dialog === 'sync'}
                 onOpenChange={(o) => setDialog(o ? 'sync' : null)}

@@ -114,6 +114,13 @@ function AdminScreen() {
       href: '/admin/celebrations' as Href,
       needs: ['tenant.manage'],
     },
+    {
+      label: 'Storage',
+      icon: 'server-outline',
+      href: '/admin/storage' as Href,
+      hint: 'Share out space, retention',
+      needs: ['storage.manage'],
+    },
     { label: 'Recordings', icon: 'recording-outline', href: '/recordings' },
     ...(canModerate
       ? [

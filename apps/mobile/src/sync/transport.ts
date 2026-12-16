@@ -284,6 +284,10 @@ export interface ApiTransport {
   /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Manage storage and Administration → Storage (docs/storage-quotas.md). */
+  storage<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Makes a server path (like an export link) absolute for this server. */
+  absoluteUrl(path: string): string;
   /** Uploads a status photo or video; returns its attachment id for POST /v1/network/statuses. */
   uploadStatusMedia(meta: StatusMediaMeta, localUri: string): Promise<string>;
   /** Uploads a post's photo, video, audio or document (works from a work session too). */
@@ -768,6 +772,16 @@ export class HttpTransport implements ApiTransport {
   workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!WORKSPACE_ADMIN_PATH.test(path)) throw new Error(`Not a workspace admin path: ${path}`);
     return this.request<T>(method, path, body);
+  }
+
+  storage<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/(storage\/me|admin\/storage)(\/|$|\?)/.test(path))
+      throw new Error(`Not a storage path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  absoluteUrl(path: string): string {
+    return apiUrl(this.base, path);
   }
 
   /** Games in chats (docs/games.md). */
@@ -2121,6 +2135,8 @@ export class NoServerTransport implements ApiTransport {
   chatSpaces = async <T>(): Promise<T> => this.fail();
   games = async <T>(): Promise<T> => this.fail();
   workspaceAdmin = async <T>(): Promise<T> => this.fail();
+  storage = async <T>(): Promise<T> => this.fail();
+  absoluteUrl = (path: string) => path;
   uploadStatusMedia = async (): Promise<string> => this.fail();
   uploadPostMedia = async (): Promise<string> => this.fail();
   sendMessage = async (): Promise<SendMessageAck> => this.fail();
