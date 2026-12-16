@@ -159,27 +159,6 @@ export function NotificationsScreen({
           </span>
         ) : null}
         <div className="ml-auto flex items-center gap-2">
-          <div
-            role="tablist"
-            aria-label="Filter"
-            className="flex rounded-md border border-border bg-surface p-0.5"
-          >
-            {(['active', 'unread', 'all'] as const).map((f) => (
-              <button
-                key={f}
-                role="tab"
-                aria-selected={filter === f}
-                onClick={() => setFilter(f)}
-                data-testid={`notif-filter-${f}`}
-                className={cn(
-                  'rounded-sm px-3 py-1 text-meta transition-colors',
-                  filter === f ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
-                )}
-              >
-                {FILTER_LABEL[f]}
-              </button>
-            ))}
-          </div>
           <Button
             variant="ghost"
             size="sm"
@@ -192,6 +171,30 @@ export function NotificationsScreen({
           </Button>
         </div>
       </header>
+
+      <div className="shrink-0 border-b border-border px-4 py-2 sm:px-6">
+        <div
+          role="tablist"
+          aria-label="Filter"
+          className="flex w-fit rounded-md border border-border bg-surface p-0.5"
+        >
+          {(['active', 'unread', 'all'] as const).map((f) => (
+            <button
+              key={f}
+              role="tab"
+              aria-selected={filter === f}
+              onClick={() => setFilter(f)}
+              data-testid={`notif-filter-${f}`}
+              className={cn(
+                'min-h-8 rounded-sm px-3 py-1 text-meta transition-colors',
+                filter === f ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
+              )}
+            >
+              {FILTER_LABEL[f]}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {!api.online ? (
         <p className="border-b border-border bg-warning/10 px-4 py-2 text-meta text-warning sm:px-6">
