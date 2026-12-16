@@ -753,6 +753,17 @@ export class ConnectEngine {
     if (changed > 0 || 'all' in target) void this.refreshNotifications();
   }
 
+  /**
+   * You dealt with these notifications (or cleared them): they leave Home here at once, and on
+   * your other devices once the queued mark reaches the server.
+   */
+  async markNotificationsDone(ids: string[]): Promise<void> {
+    const changed = await this.store.markNotificationsDoneLocally(ids, {
+      queue: this.session.state !== 'demo',
+    });
+    if (changed > 0) void this.refreshNotifications();
+  }
+
   /** Server push availability and whether this device session has a token (null without a server). */
   async pushStatus(): Promise<PushStatus | null> {
     if (this.session.state !== 'active' || !this._state.networkUp) return null;
@@ -853,7 +864,13 @@ export class ConnectEngine {
       const next = await this.store.nextNotificationRead();
       if (!next) return true;
       try {
-        const { unreadCount } = await this.api.markNotificationsRead(next.body);
+        const body = next.body;
+        const { unreadCount } =
+          'done' in body
+            ? this.api.markNotificationsDone
+              ? await this.api.markNotificationsDone({ notificationIds: body.notificationIds })
+              : { unreadCount: await this.store.notificationUnread() }
+            : await this.api.markNotificationsRead(body);
         await this.store.settleNotificationRead(next.id);
         if ((await this.store.pendingNotificationReads()) === 0)
           await this.store.setNotificationUnread(unreadCount);

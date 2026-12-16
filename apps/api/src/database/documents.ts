@@ -598,6 +598,8 @@ export interface NotificationDoc extends TenantOwned {
   preview: string;
   createdAt: Date;
   readAt: Date | null;
+  /** Dealt with (acted on or dismissed): leaves the active list, stays in history. */
+  doneAt?: Date | null;
 }
 
 export interface CallParticipantDoc {

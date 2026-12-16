@@ -1,65 +1,66 @@
 'use client';
-import { useI18n } from '@sampledge/i18n/react';
-import { TeamPulse } from '../team-status/team-pulse';
 import * as React from 'react';
 import {
+  Activity,
   Bell,
-  CalendarClock,
   CalendarPlus,
-  Check,
   CheckSquare,
-  CircleCheck,
   Hash,
   Lock,
   MessageSquarePlus,
-  MessagesSquare,
   Newspaper,
+  PlugZap,
   Search,
   ShieldCheck,
-  Sparkles,
   Users,
-  X,
-  Radar,
 } from 'lucide-react';
-import type { Approval, Conversation, Notification, Task } from '@sampledge/contracts';
-import { Avatar, Badge, Button, cn } from '@sampledge/ui';
-import { sectionGradient, type SectionId } from '@sampledge/design-tokens';
+import type {
+  AdminOverview,
+  Approval,
+  Conversation,
+  Notification,
+  Task,
+  TenantRole,
+} from '@sampledge/contracts';
+import { isWorkspaceOwner } from '@sampledge/contracts';
+import { Avatar, cn } from '@sampledge/ui';
+import { apiRequest } from '@/lib/api';
+import { toApiUrl } from '@/lib/config';
+import { useAuth } from '@/lib/auth';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useMeetings } from '@/lib/meetings';
-import { dueLabel, isActiveTask, sortTasks, useApprovals, useTasks, useWorkApi } from '@/lib/work';
+import { useApprovals, useTasks, useWorkApi } from '@/lib/work';
 import type { NotificationsApi } from '@/lib/notifications';
-import { conversationTitle, formatTime, nameOf, relativeShort } from './helpers';
+import { conversationTitle, formatTime, nameOf } from './helpers';
 import { FeatureHelp } from '../feature-help';
-import { useProfileViewer } from '../profile/profile-viewer';
-import {
-  DashPanel,
-  EmptyLine,
-  LoadingLines,
-  Rise,
-  SectionIcon,
-  Segments,
-  Stagger,
-  StatTile,
-} from '../home/dashboard';
+import { SectionIcon } from '../home/dashboard';
 import { HeroButton, MoodHero, moodVars, useHomeLook } from '../home/mood-hero';
-import { WhatsNew } from '../home/whats-new';
+import { useHomeSummary, type PeopleListKind, type QuickTarget } from '../home/social-overview';
 import {
-  FeedSection,
-  GrowthTeaser,
-  JoinNetworkCard,
-  QuickNav,
-  SocialStats,
-  useHomeSummary,
-  type PeopleListKind,
-  type QuickTarget,
-} from '../home/social-overview';
-import { BirthdayTakeover } from '../celebrations/birthday-page';
-import { BirthdaysTodayCard } from '../celebrations/celebrations-screen';
+  AttentionCard,
+  CatchUpCard,
+  HomeBlock,
+  HomeCard,
+  HomeGrid,
+  NetworkCard,
+  ProgressCard,
+  UpcomingCard,
+  approvalItems,
+  notificationItems,
+  requestItems,
+  scrollToAttention,
+  taskItems,
+  upcomingFrom,
+  useBirthdayItems,
+  type ChatEntry,
+} from '../home/home-dashboard';
 
 export interface HomeScreenProps {
   me: string;
   myName: string;
   tenantName: string;
+  /** Your role in this organization: the owner also sees the Workspace card. */
+  role?: TenantRole | null;
   directory: Map<string, DirectoryEntry>;
   conversations: Conversation[];
   unread: Map<string, number>;
@@ -67,7 +68,9 @@ export interface HomeScreenProps {
   onOpenConversation: (id: string) => void;
   onOpenNotification: (n: Notification) => void;
   onOpenMeeting: (m: { meetingId: string; startsAt: string }) => void;
-  onOpenModule: (m: 'messages' | 'tasks' | 'meetings' | 'notifications' | 'search') => void;
+  onOpenModule: (
+    m: 'messages' | 'tasks' | 'meetings' | 'notifications' | 'search' | 'admin',
+  ) => void;
   /** Opens a person's birthday page (Celebrations). */
   onOpenBirthday?: (userId: string) => void;
   onNewConversation: () => void;
@@ -79,99 +82,207 @@ export interface HomeScreenProps {
   onNavigate: (to: QuickTarget) => void;
 }
 
+const WEEK = 7 * 86_400_000;
+
 /**
- * Home: what needs you now. Every panel is built from the same live, cached lists as the
- * rest of the app, so it updates as things change on any device and still shows offline.
+ * Home (docs/home.md): what needs you first, then what's coming, what to catch up on and how
+ * your week is going. Built from the same live, cached lists as the rest of the app, so it
+ * updates as things change on any device and still shows offline. Done things leave on their
+ * own (a wished birthday, a finished task, a decided approval, an answered request).
  */
 export function HomeScreen(p: HomeScreenProps) {
-  const viewer = useProfileViewer();
   const { state } = useEngine();
   const offline = state.connectivity !== 'online';
-  const [now] = React.useState(() => new Date());
   const [range] = React.useState(() => ({
-    from: new Date(now.getTime() - 60 * 60_000),
-    to: new Date(now.getTime() + 7 * 86_400_000),
+    from: new Date(Date.now() - 60 * 60_000),
+    to: new Date(Date.now() + WEEK),
   }));
   const meetings = useMeetings(range.from, range.to);
   const tasks = useTasks('mine', p.me);
   const approvals = useApprovals('to_decide', p.me);
   const work = useWorkApi();
-  const [doneLocal, setDoneLocal] = React.useState<Set<string>>(new Set());
-  const [decidedLocal, setDecidedLocal] = React.useState<Set<string>>(new Set());
+  const look = useHomeLook();
+  const { data: social } = useHomeSummary();
+  const linked = social?.linked ?? false;
 
-  const byId = new Map(p.conversations.map((c) => [c.conversationId, c]));
+  const byId = React.useMemo(
+    () => new Map(p.conversations.map((c) => [c.conversationId, c])),
+    [p.conversations],
+  );
+  const title = (c: Conversation) => conversationTitle(c, p.me, p.directory);
+  const where = (id: string | null | undefined) => {
+    const c = id ? byId.get(id) : undefined;
+    return !c ? null : c.kind.startsWith('channel') ? `#${title(c)}` : title(c);
+  };
+  const avatar = (id?: string) =>
+    id
+      ? ((p.directory.get(id) as { avatarUrl?: string | null } | undefined)?.avatarUrl ?? null)
+      : null;
+
+  // ── Needs you ──
+  const birthdays = useBirthdayItems({
+    me: p.me,
+    look,
+    notifications: p.notifications,
+    onOpenBirthday: p.onOpenBirthday,
+  });
+  const complete = async (t: Task) => {
+    await work.queueTaskUpdate(t, { status: 'done' });
+  };
+  const decide = async (a: Approval, decision: 'approve' | 'reject') => {
+    await work.queueDecision(a, { decision, comment: '' });
+  };
+  const attention = [
+    ...birthdays.items,
+    ...approvalItems(approvals.items, {
+      me: p.me,
+      nameOf: (id) => nameOf(id, p.directory),
+      avatarOf: avatar,
+      decide,
+      open: () => p.onOpenModule('tasks'),
+    }),
+    ...taskItems(tasks.items, {
+      complete,
+      open: () => p.onOpenModule('tasks'),
+      where: (t) => where(t.conversationId),
+    }),
+    ...requestItems(social, p.onOpenList),
+    ...notificationItems(p.notifications, {
+      me: p.me,
+      nameOf: (n) => ({
+        name: n.actorName ?? nameOf(n.actorId, p.directory),
+        src: n.actorAvatarUrl ?? avatar(n.actorId),
+      }),
+      where: (n) => where(n.conversationId),
+      onOpen: p.onOpenNotification,
+    }),
+  ];
+
+  // ── Coming up ──
+  const upcoming = upcomingFrom({
+    meetings: meetings.items,
+    birthdays: birthdays.soon,
+    tasks: tasks.items,
+    formatTime,
+    onOpenMeeting: (m) => p.onOpenMeeting({ meetingId: m.meetingId, startsAt: m.startsAt }),
+    onOpenBirthday: p.onOpenBirthday,
+    onOpenTask: () => p.onOpenModule('tasks'),
+  });
+  const today = new Date().toDateString();
+  const meetingsToday = (meetings.items ?? []).filter(
+    (m) =>
+      m.status === 'scheduled' &&
+      Date.parse(m.endsAt) > Date.now() &&
+      new Date(m.startsAt).toDateString() === today,
+  ).length;
+
+  // ── Catch up ──
   const unreadConvs = p.conversations
     .filter((c) => (p.unread.get(c.conversationId) ?? 0) > 0)
     .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
   const unreadTotal = unreadConvs.reduce((n, c) => n + (p.unread.get(c.conversationId) ?? 0), 0);
-  const mentions = (p.notifications.items ?? []).filter((n) => !n.readAt);
-  const myTasks = tasks.items
-    ? sortTasks(tasks.items.filter((t) => isActiveTask(t) && !doneLocal.has(t.taskId)))
-    : null;
-  const overdue = myTasks?.filter((t) => dueLabel(t.dueAt)?.overdue).length ?? 0;
-  const waiting = approvals.items
-    ? approvals.items.filter(
-        (a) =>
-          a.status === 'pending' &&
-          !decidedLocal.has(a.approvalId) &&
-          !a.decisions.some((d) => d.userId === p.me),
-      )
-    : null;
-  const upcoming = (meetings.items ?? []).filter(
-    (m) => m.status === 'scheduled' && Date.parse(m.endsAt) > Date.now(),
-  );
-  const today = upcoming.filter((m) => new Date(m.startsAt).toDateString() === now.toDateString());
+  const chats: ChatEntry[] = unreadConvs.map((c) => {
+    const other = c.memberIds.find((id) => id !== p.me);
+    const Icon =
+      c.kind === 'channel_private'
+        ? Lock
+        : c.kind === 'channel_public'
+          ? Hash
+          : c.kind === 'group'
+            ? Users
+            : null;
+    return {
+      id: c.conversationId,
+      title: title(c),
+      subtitle:
+        c.topic ?? (c.kind === 'dm' ? 'Direct message' : c.kind === 'group' ? 'Group' : 'Channel'),
+      at: c.lastMessageAt,
+      unread: p.unread.get(c.conversationId) ?? 0,
+      avatar: Icon ? (
+        <SectionIcon section={c.kind === 'group' ? 'communities' : 'messages'} icon={Icon} />
+      ) : (
+        <Avatar
+          name={other ? nameOf(other, p.directory) : '?'}
+          src={avatar(other) ?? undefined}
+          size="md"
+          userId={other}
+        />
+      ),
+      run: () => p.onOpenConversation(c.conversationId),
+    };
+  });
+  const posts = social?.updates?.posts;
+  const statuses = social?.updates?.statuses;
+  const extras = [
+    ...(statuses?.unseen
+      ? [
+          {
+            key: 'statuses',
+            icon: <PeopleStack people={statuses.people} />,
+            title: `${statuses.unseen} new status${statuses.unseen === 1 ? '' : 'es'}`,
+            detail: statuses.people
+              .filter((x) => x.unseen)
+              .slice(0, 3)
+              .map((x) => x.displayName)
+              .join(', '),
+            run: () => p.onNavigate('network'),
+          },
+        ]
+      : []),
+    ...(posts?.count
+      ? [
+          {
+            key: 'posts',
+            icon: <SectionIcon section="statuses" icon={Newspaper} />,
+            title: `${posts.count} new post${posts.count === 1 ? '' : 's'} in your feed`,
+            detail: posts.people
+              .slice(0, 3)
+              .map((x) => x.displayName)
+              .join(', '),
+            run: () => p.onNavigate('feed'),
+          },
+        ]
+      : []),
+  ];
 
-  const title = (c: Conversation) => conversationTitle(c, p.me, p.directory);
-  const where = (id: string) => {
-    const c = byId.get(id);
-    return !c ? 'a conversation' : c.kind.startsWith('channel') ? `#${title(c)}` : title(c);
-  };
-
-  const markDone = async (t: Task) => {
-    setDoneLocal((s) => new Set(s).add(t.taskId));
-    await work.queueTaskUpdate(t, { status: 'done' });
-  };
-  const decide = async (a: Approval, decision: 'approve' | 'reject') => {
-    setDecidedLocal((s) => new Set(s).add(a.approvalId));
-    await work.queueDecision(a, { decision, comment: '' });
-  };
-
-  const [convTab, setConvTab] = React.useState<'direct' | 'channels'>('direct');
-  const isDirect = (c: Conversation) => c.kind === 'dm' || c.kind === 'group';
-  const directUnread = unreadConvs.filter(isDirect);
-  const channelUnread = unreadConvs.filter((c) => !isDirect(c));
-  const shownConvs = convTab === 'direct' ? directUnread : channelUnread;
-  const myEntry = p.directory.get(p.me) as
-    (DirectoryEntry & { userStatus?: { emoji?: string | null; text?: string | null } }) | undefined;
-  const statusLine = myEntry?.userStatus?.text
-    ? `${myEntry.userStatus.emoji ?? ''} ${myEntry.userStatus.text}`.trim()
-    : null;
-
-  const look = useHomeLook();
-  const { fmt } = useI18n();
-  const { data: social } = useHomeSummary();
-  const linked = social?.linked ?? false;
-  const chips = [
-    unreadTotal
-      ? { label: `💬 ${unreadTotal} unread`, onClick: () => p.onOpenModule('messages') }
-      : null,
-    mentions.length
-      ? { label: `🔔 ${mentions.length} for you`, onClick: () => p.onOpenModule('notifications') }
-      : null,
-    today.length
+  // ── Progress ──
+  const weekAgo = Date.now() - WEEK;
+  const mine = tasks.items;
+  const progress =
+    mine && approvals.items
       ? {
-          label: `📅 ${today.length} meeting${today.length === 1 ? '' : 's'} today`,
+          doneThisWeek: mine.filter(
+            (t) => t.status === 'done' && t.completedAt && Date.parse(t.completedAt) > weekAgo,
+          ).length,
+          open: mine.filter(
+            (t) => t.status === 'open' || t.status === 'in_progress' || t.status === 'blocked',
+          ).length,
+          overdue: mine.filter(
+            (t) =>
+              (t.status === 'open' || t.status === 'in_progress' || t.status === 'blocked') &&
+              t.dueAt &&
+              Date.parse(t.dueAt) < Date.now(),
+          ).length,
+          approvals: approvals.items.filter(
+            (a) => a.status === 'pending' && !a.decisions.some((d) => d.userId === p.me),
+          ).length,
+          meetingsToday,
+        }
+      : null;
+
+  const needs = attention.length;
+  const chips = [
+    needs
+      ? { label: `🎯 ${needs} need${needs === 1 ? 's' : ''} you`, onClick: scrollToAttention }
+      : { label: '✅ All caught up' },
+    meetingsToday
+      ? {
+          label: `📅 ${meetingsToday} meeting${meetingsToday === 1 ? '' : 's'} today`,
           onClick: () => p.onOpenModule('meetings'),
         }
       : null,
-    waiting?.length
-      ? {
-          label: `✅ ${waiting.length} approval${waiting.length === 1 ? '' : 's'}`,
-          onClick: () => p.onOpenModule('tasks'),
-        }
-      : null,
   ].filter((x): x is { label: string; onClick: () => void } => !!x);
+  const owner = isWorkspaceOwner(p.role);
 
   return (
     <main
@@ -179,15 +290,13 @@ export function HomeScreen(p: HomeScreenProps) {
       data-testid="home-screen"
       style={moodVars(look.theme)}
     >
-      <Stagger className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
-        <BirthdayTakeover />
-        {p.onOpenBirthday ? <BirthdaysTodayCard onOpen={p.onOpenBirthday} /> : null}
-        <Rise>
+      <HomeGrid className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-5 sm:gap-5 sm:px-6 sm:py-7 lg:px-8">
+        <HomeBlock>
           <MoodHero
             look={look}
             name={look.profile.data?.displayName ?? p.myName}
-            avatarSrc={look.profile.data?.avatarUrl ?? avatarOf(p.me, p.directory)}
-            context={`${p.tenantName}${statusLine ? ` · ${statusLine}` : ''}`}
+            avatarSrc={look.profile.data?.avatarUrl ?? avatar(p.me)}
+            context={p.tenantName}
             summary={chips}
             offline={offline}
             help={<FeatureHelp id="home" />}
@@ -203,346 +312,185 @@ export function HomeScreen(p: HomeScreenProps) {
                 <HeroButton onClick={p.onNewTask} disabled={offline}>
                   <CheckSquare /> New task
                 </HeroButton>
-                <HeroButton onClick={() => p.onNavigate('feed')}>
-                  <Newspaper /> Explore Feed
-                </HeroButton>
-                <HeroButton onClick={() => p.onNavigate('team-status')}>
-                  <Radar /> Team status
-                </HeroButton>
                 <HeroButton onClick={() => p.onOpenModule('search')}>
                   <Search /> Search
                 </HeroButton>
+                {linked ? (
+                  <HeroButton onClick={() => p.onNavigate('feed')}>
+                    <Newspaper /> Feed
+                  </HeroButton>
+                ) : null}
               </>
             }
           />
-        </Rise>
+        </HomeBlock>
 
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-          <StatTile
-            section="messages"
-            icon={MessagesSquare}
-            label="Unread messages"
-            value={unreadTotal}
-            sub={
-              unreadConvs.length
-                ? `in ${unreadConvs.length} conversation${unreadConvs.length === 1 ? '' : 's'}`
-                : 'All read'
-            }
-            onClick={() => p.onOpenModule('messages')}
-            testId="home-stat-unread"
-          />
-          <StatTile
-            section="notifications"
-            icon={Bell}
-            label="For you"
-            value={mentions.length}
-            sub={mentions.length ? 'waiting for you' : 'None new'}
-            onClick={() => p.onOpenModule('notifications')}
-          />
-          <StatTile
-            section="meetings"
-            icon={CalendarClock}
-            label="Meetings today"
-            value={meetings.items === null ? null : today.length}
-            sub={upcoming.length ? `${upcoming.length} this week` : 'Nothing scheduled'}
-            onClick={() => p.onOpenModule('meetings')}
-          />
-          <StatTile
-            section="tasks"
-            icon={CheckSquare}
-            label="My open tasks"
-            value={myTasks?.length ?? null}
-            sub={
-              overdue
-                ? `${overdue} overdue`
-                : waiting?.length
-                  ? `${waiting.length} approvals waiting`
-                  : 'None overdue'
-            }
-            danger={!!overdue}
-            onClick={() => p.onOpenModule('tasks')}
-          />
-        </div>
-
-        {linked ? (
-          <SocialStats
-            summary={social}
-            onOpenList={p.onOpenList}
-            onOpenInsights={() => p.onNavigate('insights')}
-          />
-        ) : social ? (
-          <JoinNetworkCard allowed={social.allowed} />
-        ) : null}
-
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-5">
-            {linked ? (
-              <Rise>
-                <WhatsNew
-                  summary={social}
-                  look={look}
-                  name={look.profile.data?.displayName ?? p.myName}
-                  onOpenList={p.onOpenList}
-                  onOpenStatus={() => p.onNavigate('network')}
-                  onComposeStatus={() => p.onNavigate('network')}
-                  onExploreFeed={() => p.onNavigate('feed')}
-                />
-              </Rise>
-            ) : null}
-            <DashPanel
-              section="messages"
-              icon={MessagesSquare}
-              title="Catch up"
-              count={unreadTotal}
-              action={
-                unreadConvs.length
-                  ? { label: 'Open messages', run: () => p.onOpenModule('messages') }
-                  : undefined
-              }
-            >
-              <Segments
-                label="Conversations"
-                value={convTab}
-                onChange={setConvTab}
-                options={[
-                  { id: 'direct', label: 'People', count: directUnread.length },
-                  { id: 'channels', label: 'Channels', count: channelUnread.length },
-                ]}
+        <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+            <HomeBlock>
+              <AttentionCard
+                items={attention}
+                loading={tasks.items === null || approvals.items === null || birthdays.loading}
               />
-              {shownConvs.length === 0 ? (
-                <EmptyLine
-                  text={
-                    convTab === 'direct' ? 'No unread chats with people.' : 'No unread channels.'
-                  }
-                />
-              ) : (
-                <ul className="flex flex-col" data-testid="home-unread">
-                  {shownConvs.slice(0, 6).map((c) => {
-                    const Icon =
-                      c.kind === 'channel_private'
-                        ? Lock
-                        : c.kind === 'channel_public'
-                          ? Hash
-                          : c.kind === 'group'
-                            ? Users
-                            : null;
-                    const other = c.memberIds.find((id) => id !== p.me);
-                    return (
-                      <li key={c.conversationId}>
-                        <button
-                          onClick={() => p.onOpenConversation(c.conversationId)}
-                          className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-raised"
-                        >
-                          {Icon ? (
-                            <SectionIcon
-                              section={c.kind === 'group' ? 'communities' : 'messages'}
-                              icon={Icon}
-                            />
-                          ) : (
-                            <Avatar
-                              name={other ? nameOf(other, p.directory) : '?'}
-                              src={avatarOf(other, p.directory)}
-                              size="sm"
-                              userId={other}
-                            />
-                          )}
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-label text-text">{title(c)}</span>
-                            <span className="block truncate text-meta text-text-subtle">
-                              {c.topic ?? (c.kind === 'dm' ? 'Direct message' : 'Conversation')}
-                            </span>
-                          </span>
-                          <span className="text-meta text-text-subtle">
-                            {relativeShort(c.lastMessageAt)}
-                          </span>
-                          <span className="min-w-6 rounded-full bg-accent px-1.5 text-center text-meta font-medium tabular-nums text-accent-fg">
-                            {p.unread.get(c.conversationId)}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </DashPanel>
-
-            {linked ? (
-              <FeedSection onExplore={() => p.onNavigate('feed')} meId={social?.profile?.userId} />
-            ) : null}
+            </HomeBlock>
+            <HomeBlock>
+              <CatchUpCard
+                chats={chats}
+                extras={extras}
+                onOpenMessages={() => p.onOpenModule('messages')}
+              />
+            </HomeBlock>
           </div>
-
-          <div className="flex min-w-0 flex-col gap-5">
-            <TeamPulse onOpen={() => p.onNavigate('team-status')} />
+          <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+            <HomeBlock>
+              <UpcomingCard
+                entries={upcoming}
+                loading={meetings.items === null}
+                onOpenCalendar={() => p.onOpenModule('meetings')}
+              />
+            </HomeBlock>
+            <HomeBlock>
+              <ProgressCard data={progress} onOpenTasks={() => p.onOpenModule('tasks')} />
+            </HomeBlock>
             {linked ? (
-              <GrowthTeaser summary={social} onOpenInsights={() => p.onNavigate('insights')} />
+              <HomeBlock>
+                <NetworkCard
+                  summary={social}
+                  onOpenList={p.onOpenList}
+                  onOpenInsights={() => p.onNavigate('insights')}
+                />
+              </HomeBlock>
             ) : null}
-            <DashPanel
-              section="meetings"
-              icon={CalendarClock}
-              title="Coming up"
-              action={{ label: 'Calendar', run: () => p.onOpenModule('meetings') }}
-            >
-              {meetings.items === null ? (
-                <LoadingLines />
-              ) : upcoming.length === 0 ? (
-                <EmptyLine text="No meetings in the next 7 days." />
-              ) : (
-                <ul className="flex flex-col gap-1" data-testid="home-meetings">
-                  {upcoming.slice(0, 4).map((m) => {
-                    const start = new Date(m.startsAt);
-                    const live = start.getTime() - Date.now() < 10 * 60_000;
-                    return (
-                      <li key={m.meetingId}>
-                        <button
-                          onClick={() =>
-                            p.onOpenMeeting({ meetingId: m.meetingId, startsAt: m.startsAt })
-                          }
-                          className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-raised"
-                        >
-                          <span
-                            className="flex w-11 shrink-0 flex-col items-center rounded-xl py-1 text-white shadow-sm"
-                            style={{ background: sectionGradient('meetings') }}
-                          >
-                            <span className="text-[10px] font-medium uppercase opacity-90">
-                              {start.toDateString() === now.toDateString()
-                                ? 'Today'
-                                : fmt.weekday(start)}
-                            </span>
-                            <span className="font-display text-label leading-tight">
-                              {start.getDate()}
-                            </span>
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-label text-text">{m.title}</span>
-                            <span className="block truncate text-meta text-text-subtle">
-                              {formatTime(m.startsAt)} to {formatTime(m.endsAt)} ·{' '}
-                              {m.attendees.length} people
-                            </span>
-                          </span>
-                          {live ? (
-                            <Badge tone="success" className="gap-1">
-                              <span className="relative flex size-2">
-                                <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-70 motion-reduce:hidden" />
-                                <span className="relative inline-flex size-2 rounded-full bg-success" />
-                              </span>
-                              Starting
-                            </Badge>
-                          ) : null}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </DashPanel>
-
-            <DashPanel
-              section="tasks"
-              icon={CheckSquare}
-              title="My tasks"
-              count={myTasks?.length}
-              action={{ label: 'All tasks', run: () => p.onOpenModule('tasks') }}
-            >
-              {myTasks === null ? (
-                <LoadingLines />
-              ) : myTasks.length === 0 ? (
-                <EmptyLine text="No open tasks assigned to you." icon={CircleCheck} />
-              ) : (
-                <ul className="flex flex-col" data-testid="home-tasks">
-                  {myTasks.slice(0, 5).map((t) => {
-                    const due = dueLabel(t.dueAt);
-                    return (
-                      <li
-                        key={t.taskId}
-                        className="group flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-surface-raised"
-                      >
-                        <button
-                          onClick={() => void markDone(t)}
-                          aria-label={`Mark “${t.title}” done`}
-                          className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border-strong text-transparent transition-colors hover:border-success hover:text-success"
-                        >
-                          <Check className="size-3.5" />
-                        </button>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-label text-text">{t.title}</span>
-                          <span className="block truncate text-meta text-text-subtle">
-                            {t.conversationId ? where(t.conversationId) : 'No conversation'}
-                          </span>
-                        </span>
-                        {due ? (
-                          <span
-                            className={cn(
-                              'text-meta',
-                              due.overdue ? 'text-danger' : 'text-text-subtle',
-                            )}
-                          >
-                            {due.text}
-                          </span>
-                        ) : null}
-                        {t.priority === 'high' || t.priority === 'urgent' ? (
-                          <Badge tone={t.priority === 'urgent' ? 'danger' : 'warning'}>
-                            {t.priority === 'urgent' ? 'Urgent' : 'High'}
-                          </Badge>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </DashPanel>
-
-            <DashPanel
-              section="approvals"
-              icon={ShieldCheck}
-              title="Waiting on you"
-              count={waiting?.length}
-            >
-              {waiting === null ? (
-                <LoadingLines />
-              ) : waiting.length === 0 ? (
-                <EmptyLine text="No approvals waiting on your decision." icon={Sparkles} />
-              ) : (
-                <ul className="flex flex-col gap-2" data-testid="home-approvals">
-                  {waiting.slice(0, 4).map((a) => (
-                    <li
-                      key={a.approvalId}
-                      className="rounded-xl border border-border bg-surface-sunken/60 p-3"
-                    >
-                      <p className="truncate text-label text-text">{a.title}</p>
-                      <p className="truncate text-meta text-text-subtle">
-                        From {nameOf(a.requesterId, p.directory)}
-                        {a.amount
-                          ? ` · ${new Intl.NumberFormat(undefined, { style: 'currency', currency: a.amount.currency }).format(a.amount.amountMinor / 100)}`
-                          : ''}
-                        {a.conversationId ? ` · ${where(a.conversationId)}` : ''}
-                      </p>
-                      <div className="mt-2 flex gap-2">
-                        <Button size="sm" onClick={() => void decide(a, 'approve')}>
-                          <Check /> Approve
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => void decide(a, 'reject')}>
-                          <X /> Reject
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </DashPanel>
-            <QuickNav
-              onGo={p.onNavigate}
-              counts={{ messages: unreadTotal, notifications: mentions.length }}
-              hide={linked ? [] : ['connections', 'followers', 'following', 'feed']}
-            />
+            {owner ? (
+              <HomeBlock>
+                <WorkspaceCard onOpen={() => p.onOpenModule('admin')} />
+              </HomeBlock>
+            ) : null}
           </div>
         </div>
-      </Stagger>
+      </HomeGrid>
     </main>
   );
 }
 
-function avatarOf(id: string | undefined, dir: Map<string, DirectoryEntry>) {
-  return id
-    ? ((dir.get(id) as { avatarUrl?: string | null } | undefined)?.avatarUrl ?? undefined)
-    : undefined;
+function PeopleStack({
+  people,
+}: {
+  people: { displayName: string; avatarUrl: string | null; unseen?: number }[];
+}) {
+  return (
+    <span className="flex shrink-0 -space-x-3">
+      {people.slice(0, 3).map((x, i) => (
+        <span
+          key={i}
+          className="rounded-full p-[2px]"
+          style={{ background: 'linear-gradient(135deg,#f97316,#db2777,#7c3aed)' }}
+        >
+          <span className="block rounded-full bg-surface p-[1.5px]">
+            <Avatar
+              name={x.displayName}
+              src={x.avatarUrl ? toApiUrl(x.avatarUrl) : null}
+              size="sm"
+            />
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * The owner's view of the workspace: people, devices, integrations and security, from the
+ * Administration overview (owner-only on the server too). Cached so it shows offline.
+ */
+function WorkspaceCard({ onOpen }: { onOpen: () => void }) {
+  const { db, state } = useEngine();
+  const { getAccessToken } = useAuth();
+  const [data, setData] = React.useState<AdminOverview | null>(null);
+  const online = state.connectivity === 'online';
+  React.useEffect(() => {
+    void db.meta.get('home.admin-overview').then((r) => {
+      if (r) setData((d) => d ?? (r.value as AdminOverview));
+    });
+  }, [db]);
+  React.useEffect(() => {
+    if (!online) return;
+    let live = true;
+    void (async () => {
+      try {
+        const v = await apiRequest<AdminOverview>('GET', '/v1/admin/overview', {
+          token: await getAccessToken(),
+        });
+        if (!live) return;
+        setData(v);
+        void db.meta.put({ key: 'home.admin-overview', value: v });
+      } catch {
+        /* keep the cached numbers */
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [online, db, getAccessToken]);
+  if (!data) return null;
+  const failedSignIns = data.security.filter((e) => e.category === 'security').length;
+  const rows: { icon: typeof Users; label: string; value: string; warn?: boolean }[] = [
+    {
+      icon: Users,
+      label: 'Active members',
+      value: `${data.members.active}${data.members.deactivated ? ` · ${data.members.deactivated} off` : ''}`,
+    },
+    { icon: Activity, label: 'Devices seen this week', value: String(data.devices.seenLast7Days) },
+    {
+      icon: PlugZap,
+      label: 'Integrations',
+      value: data.integrations.failing
+        ? `${data.integrations.failing} need attention`
+        : `${data.integrations.connected} connected`,
+      warn: data.integrations.failing > 0,
+    },
+    {
+      icon: ShieldCheck,
+      label: 'Two-step sign-in on',
+      value: `${data.members.twoStepOn} of ${data.members.active}`,
+    },
+    ...(failedSignIns
+      ? [
+          {
+            icon: Bell,
+            label: 'Security events',
+            value: `${failedSignIns} recent`,
+            warn: true,
+          },
+        ]
+      : []),
+  ];
+  return (
+    <HomeCard
+      section="settings"
+      icon={ShieldCheck}
+      title="Your workspace"
+      action={{ label: 'Admin', run: onOpen }}
+      testId="home-workspace"
+    >
+      <ul className="flex flex-col gap-1">
+        {rows.map((r) => (
+          <li key={r.label} className="flex items-center gap-3 rounded-lg px-1 py-1.5">
+            <r.icon
+              className={cn('size-4 shrink-0', r.warn ? 'text-warning' : 'text-text-subtle')}
+            />
+            <span className="min-w-0 flex-1 truncate text-meta text-text-muted">{r.label}</span>
+            <span
+              className={cn(
+                'text-label font-semibold tabular-nums',
+                r.warn ? 'text-warning' : 'text-text',
+              )}
+            >
+              {r.value}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </HomeCard>
+  );
 }

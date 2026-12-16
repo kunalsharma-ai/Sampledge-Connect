@@ -805,6 +805,20 @@ export class TasksService {
             ?.memberIds ?? [])
         : []),
     ]);
+    // "New task for you" is done once the task is finished or cancelled, or you're taken off it.
+    {
+      const closed = doc.status === 'done' || doc.status === 'cancelled';
+      const off = t.assigneeIds.filter((u) => !doc.assigneeIds.includes(u));
+      const who = closed ? [...new Set([...t.assigneeIds, ...doc.assigneeIds])] : off;
+      if (who.length)
+        for (const ref of [
+          ...(doc.cardMessageId ? [{ messageId: doc.cardMessageId }] : []),
+          { taskId: doc._id },
+        ])
+          await this.notifications
+            .complete(ctx.tenantId, { ...ref, kind: 'task', userId: { $in: who } })
+            .catch((e) => this.log.warn(`task notification done: ${String(e)}`));
+    }
     void this.webhooks.emit(ctx.tenantId, 'task.updated', toTask(doc), doc.record?.module ?? null);
     if (set.status === 'done' && doc.recurrence) await this.repeat(ctx, doc);
     return doc;

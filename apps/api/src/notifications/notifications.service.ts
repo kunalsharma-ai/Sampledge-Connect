@@ -4,6 +4,8 @@ import {
   stripFormatting,
   ListNotificationsQuerySchema,
   MarkNotificationsReadRequestSchema,
+  MarkNotificationsDoneRequestSchema,
+  type NotificationKind,
   NOTIFICATION_PREVIEW_LENGTH,
   type Notification,
   type NotificationPage,
@@ -52,6 +54,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
+  doneAt: n.doneAt?.toISOString() ?? null,
 });
 
 export function previewOf(
@@ -859,18 +862,62 @@ export class NotificationsService {
     }
   }
 
-  /** A network request was answered: its "wants to connect" notification is no longer new. */
+  /**
+   * A network request was answered: its "wants to connect" notification is no longer new, and
+   * no longer asks anything of you (it leaves Home and the active list).
+   */
   async markNetworkTargetRead(userId: string, targetId: string): Promise<void> {
     const tenantId = await this.network.id();
+    await this.complete(tenantId, { userId, messageId: targetId, conversationId: null });
+  }
+
+  /**
+   * The notifications matching `filter` were dealt with: you did what they asked (wished the
+   * birthday, finished the task, decided the approval, answered the request). They become read
+   * and done, so they leave Home and the active list on every device, and stay in history.
+   * Every owner's devices refresh through `notification:read`. Idempotent.
+   */
+  async complete(
+    tenantId: string,
+    filter: {
+      userId?: string | { $in: string[] };
+      messageId?: string;
+      /** Tasks & Approvals notifications without a chat card (docs/work.md). */
+      taskId?: string;
+      approvalId?: string;
+      actorId?: string;
+      conversationId?: null;
+      kind?: NotificationKind | { $in: NotificationKind[] };
+      _id?: { $in: string[] };
+    },
+    now = new Date(),
+  ): Promise<number> {
     const t = this.db.for(tenantId);
-    const r = await t.notifications.updateMany(
-      { userId, messageId: targetId, conversationId: null, readAt: null },
-      { $set: { readAt: new Date() } },
+    const q = { ...filter, doneAt: { $in: [null, undefined] } } as never;
+    const rows = await t.notifications.find(q, { projection: { userId: 1 } }).toArray();
+    if (rows.length === 0) return 0;
+    await t.notifications.updateMany({ _id: { $in: rows.map((r) => r._id) } } as never, {
+      $set: { doneAt: now },
+    });
+    await t.notifications.updateMany(
+      { _id: { $in: rows.map((r) => r._id) }, readAt: null } as never,
+      { $set: { readAt: now } },
     );
-    if (r.modifiedCount) {
+    for (const userId of new Set(rows.map((r) => r.userId))) {
       const unreadCount = await this.unreadCount({ tenantId, userId } as TenantContext);
       this.realtime.toUser(tenantId, userId, 'notification:read', { unreadCount });
     }
+    return rows.length;
+  }
+
+  /** POST /v1/notifications/done: you dealt with these yourself, or dismissed them. */
+  async markDone(ctx: TenantContext, body: unknown): Promise<{ unreadCount: number }> {
+    const req = parse(MarkNotificationsDoneRequestSchema, body);
+    await this.complete(ctx.tenantId, {
+      userId: ctx.userId,
+      _id: { $in: req.notificationIds },
+    });
+    return { unreadCount: await this.unreadCount(ctx) };
   }
 
   /**

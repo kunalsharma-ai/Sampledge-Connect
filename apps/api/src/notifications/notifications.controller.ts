@@ -19,4 +19,11 @@ export class NotificationsController {
   markRead(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.notifications.markRead(ctx, body);
   }
+
+  /** You dealt with these (or dismissed them): they leave Home and the active list. */
+  @Post('done')
+  @HttpCode(200)
+  markDone(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.notifications.markDone(ctx, body);
+  }
 }

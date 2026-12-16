@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { useAccountView } from '@/lib/auth';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlarmClock,
   AtSign,
@@ -27,7 +27,13 @@ import {
   UserPlus,
   UserRoundPlus,
 } from 'lucide-react';
-import type { Conversation, Notification } from '@sampledge/contracts';
+import {
+  isActiveNotification,
+  notificationLifecycle,
+  type Conversation,
+  type Notification,
+} from '@sampledge/contracts';
+import { Check as DoneIcon, X as DismissIcon } from 'lucide-react';
 import { Avatar, Button, StateView, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { NotificationsApi } from '@/lib/notifications';
@@ -36,7 +42,16 @@ import { avatarOf, conversationTitle, formatDay, nameOf, relativeShort } from '.
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
 
-type Filter = 'all' | 'unread';
+/**
+ * active: what still needs you (unread updates, and anything asking you to act that you have
+ * not done yet). unread: not opened. all: the full history, done items marked "Done".
+ */
+type Filter = 'active' | 'unread' | 'all';
+const FILTER_LABEL: Record<Filter, string> = {
+  active: 'Needs you',
+  unread: 'Unread',
+  all: 'History',
+};
 
 export const NOTIFICATION_KIND: Record<
   Notification['kind'],
@@ -127,8 +142,11 @@ export function NotificationsScreen({
       ),
     [conversations, other?.conversations],
   );
+  const now = Date.now();
   const items = [...(api.items ?? []), ...(other?.notifications ?? [])]
-    .filter((n) => filter === 'all' || !n.readAt)
+    .filter((n) =>
+      filter === 'all' ? true : filter === 'unread' ? !n.readAt : isActiveNotification(n, now),
+    )
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const groups: { day: string; items: Notification[] }[] = [];
   for (const n of items) {
@@ -168,18 +186,19 @@ export function NotificationsScreen({
             aria-label="Filter"
             className="flex rounded-md border border-border bg-surface p-0.5"
           >
-            {(['all', 'unread'] as const).map((f) => (
+            {(['active', 'unread', 'all'] as const).map((f) => (
               <button
                 key={f}
                 role="tab"
                 aria-selected={filter === f}
                 onClick={() => setFilter(f)}
+                data-testid={`notif-filter-${f}`}
                 className={cn(
-                  'rounded-sm px-3 py-1 text-meta capitalize transition-colors',
+                  'rounded-sm px-3 py-1 text-meta transition-colors',
                   filter === f ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
                 )}
               >
-                {f}
+                {FILTER_LABEL[f]}
               </button>
             ))}
           </div>
@@ -208,7 +227,7 @@ export function NotificationsScreen({
         ) : items.length === 0 ? (
           <StateView
             state="empty"
-            title={filter === 'unread' ? 'You’re all caught up' : 'No notifications yet'}
+            title={filter === 'all' ? 'No notifications yet' : 'You’re all caught up'}
             description="When someone @mentions you, replies to you, gives you a task, asks for your approval, or wants to connect, it shows up here."
           />
         ) : (
@@ -217,83 +236,107 @@ export function NotificationsScreen({
               <section key={g.day} className="mb-3">
                 <h2 className="px-3 pb-1 pt-2 text-overline uppercase text-text-subtle">{g.day}</h2>
                 <ul className="flex flex-col gap-0.5">
-                  {g.items.map((n) => {
-                    const who = actorOf(n, isOther(n) ? other!.directory : directory);
-                    const self = n.actorId === (isOther(n) ? other!.me : me);
-                    const actor = self ? 'You' : who.name;
-                    const base = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
-                    // Your own birthday and milestones read "You …".
-                    const k =
-                      self && n.kind === 'birthday_today'
-                        ? { ...base, verb: 'have a birthday today 🎂' }
-                        : self && n.kind === 'achievement'
-                          ? { ...base, verb: 'unlocked an achievement' }
-                          : base;
-                    const Icon = k.icon;
-                    return (
-                      <motion.li
-                        key={n.notificationId}
-                        layout
-                        initial={{ opacity: 0, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                      >
-                        <button
-                          onClick={() => (isOther(n) ? onOpenOther?.(n) : onOpen(n))}
-                          className={cn(
-                            'group relative flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left transition-colors',
-                            n.readAt
-                              ? 'hover:bg-surface-raised'
-                              : 'bg-accent-soft hover:bg-surface-raised',
-                          )}
+                  <AnimatePresence initial={false}>
+                    {g.items.map((n) => {
+                      const who = actorOf(n, isOther(n) ? other!.directory : directory);
+                      const self = n.actorId === (isOther(n) ? other!.me : me);
+                      const actor = self ? 'You' : who.name;
+                      const base = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
+                      // Your own birthday and milestones read "You …".
+                      const k =
+                        self && n.kind === 'birthday_today'
+                          ? { ...base, verb: 'have a birthday today 🎂' }
+                          : self && n.kind === 'achievement'
+                            ? { ...base, verb: 'unlocked an achievement' }
+                            : base;
+                      const Icon = k.icon;
+                      return (
+                        <motion.li
+                          key={n.notificationId}
+                          layout
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, x: 40, height: 0, transition: { duration: 0.22 } }}
+                          className="group/notif relative"
                         >
-                          <span className="relative shrink-0">
-                            <Avatar name={actor} src={who.avatar} size="md" userId={n.actorId} />
-                            <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-bg bg-accent text-accent-fg">
-                              <Icon className="size-3" />
+                          <button
+                            onClick={() => (isOther(n) ? onOpenOther?.(n) : onOpen(n))}
+                            className={cn(
+                              'group relative flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left transition-colors',
+                              n.readAt
+                                ? 'hover:bg-surface-raised'
+                                : 'bg-accent-soft hover:bg-surface-raised',
+                            )}
+                          >
+                            <span className="relative shrink-0">
+                              <Avatar name={actor} src={who.avatar} size="md" userId={n.actorId} />
+                              <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-bg bg-accent text-accent-fg">
+                                <Icon className="size-3" />
+                              </span>
                             </span>
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-label font-normal text-text-muted">
-                              {account.dual ? (
-                                <span
-                                  className={cn(
-                                    'me-1.5 rounded-full px-1.5 align-middle text-[10px] font-semibold',
-                                    isExternal(n)
-                                      ? 'bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] text-text'
-                                      : 'bg-accent-soft text-text',
-                                  )}
-                                >
-                                  {isExternal(n) ? 'External' : 'Internal'}
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-label font-normal text-text-muted">
+                                {account.dual ? (
+                                  <span
+                                    className={cn(
+                                      'me-1.5 rounded-full px-1.5 align-middle text-[10px] font-semibold',
+                                      isExternal(n)
+                                        ? 'bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] text-text'
+                                        : 'bg-accent-soft text-text',
+                                    )}
+                                  >
+                                    {isExternal(n) ? 'External' : 'Internal'}
+                                  </span>
+                                ) : null}
+                                <span className="font-semibold text-text">{actor}</span> {k.verb}
+                                {n.conversationId ? (
+                                  <>
+                                    {' '}
+                                    <span className="font-semibold text-text">
+                                      {where(n.conversationId)}
+                                    </span>
+                                  </>
+                                ) : null}
+                              </span>
+                              {n.preview ? (
+                                <span className="mt-0.5 line-clamp-2 block text-label font-normal text-text">
+                                  {n.preview}
                                 </span>
                               ) : null}
-                              <span className="font-semibold text-text">{actor}</span> {k.verb}
-                              {n.conversationId ? (
-                                <>
-                                  {' '}
-                                  <span className="font-semibold text-text">
-                                    {where(n.conversationId)}
-                                  </span>
-                                </>
+                            </span>
+                            <span className="flex shrink-0 flex-col items-end gap-2">
+                              <span className="text-meta text-text-subtle">
+                                {relativeShort(n.createdAt)}
+                              </span>
+                              {n.doneAt ? (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-success/12 px-1.5 text-meta text-success">
+                                  <DoneIcon className="size-3" /> Done
+                                </span>
+                              ) : !n.readAt ? (
+                                <span
+                                  aria-label="Unread"
+                                  className="size-2 rounded-full bg-accent"
+                                />
                               ) : null}
                             </span>
-                            {n.preview ? (
-                              <span className="mt-0.5 line-clamp-2 block text-label font-normal text-text">
-                                {n.preview}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="flex shrink-0 flex-col items-end gap-2">
-                            <span className="text-meta text-text-subtle">
-                              {relativeShort(n.createdAt)}
-                            </span>
-                            {!n.readAt ? (
-                              <span aria-label="Unread" className="size-2 rounded-full bg-accent" />
-                            ) : null}
-                          </span>
-                        </button>
-                      </motion.li>
-                    );
-                  })}
+                          </button>
+                          {!n.doneAt &&
+                          !isOther(n) &&
+                          notificationLifecycle(n.kind) === 'action' ? (
+                            <button
+                              type="button"
+                              onClick={() => void api.markDone([n.notificationId])}
+                              aria-label="Clear: I’ve dealt with this"
+                              title="Clear: I’ve dealt with this"
+                              className="absolute right-2 top-2 hidden size-7 place-items-center rounded-full border border-border bg-surface text-text-muted shadow-sm hover:text-text group-hover/notif:grid group-focus-within/notif:grid"
+                            >
+                              <DismissIcon className="size-3.5" />
+                            </button>
+                          ) : null}
+                        </motion.li>
+                      );
+                    })}
+                  </AnimatePresence>
                 </ul>
               </section>
             ))}

@@ -48,9 +48,13 @@ const FLAG_COLUMNS: Record<ChatFlag, [string, string]> = {
 export type LocalNotification = ServerNotification;
 
 /** A read mark made on this device, waiting to reach the server. */
+/** A queued read mark, or (with `done`) a queued "dealt with" mark. */
+export type PendingNotificationMark =
+  MarkNotificationsReadRequest | { notificationIds: string[]; done: true };
+
 export interface PendingNotificationRead {
   id: number;
-  body: MarkNotificationsReadRequest;
+  body: PendingNotificationMark;
   attempts: number;
 }
 
@@ -2244,12 +2248,51 @@ export class LocalStore {
     return changed;
   }
 
+  /**
+   * You dealt with these (or cleared them): done and read here at once, and queued for the
+   * server when `queue` is set (works offline). Returns how many cached items changed.
+   */
+  async markNotificationsDoneLocally(
+    ids: readonly string[],
+    opts: { queue: boolean },
+  ): Promise<number> {
+    if (ids.length === 0) return 0;
+    const at = new Date(this.now()).toISOString();
+    const marks = ids.map(() => '?').join(',');
+    let changed = 0;
+    await this.db.transaction(async (tx) => {
+      const unreadGone =
+        (
+          await tx.get<{ n: number }>(
+            `SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL AND notification_id IN (${marks})`,
+            [...ids],
+          )
+        )?.n ?? 0;
+      changed = (
+        await tx.run(
+          `UPDATE notifications SET done_at = ?, read_at = COALESCE(read_at, ?) WHERE done_at IS NULL AND notification_id IN (${marks})`,
+          [at, at, ...ids],
+        )
+      ).changes;
+      if (unreadGone > 0) {
+        const unread = Number((await getKv(tx, 'notifications.unread')) ?? 0);
+        await setKv(tx, 'notifications.unread', String(Math.max(0, unread - unreadGone)));
+      }
+      if (opts.queue && changed > 0)
+        await tx.run('INSERT INTO notification_reads (body) VALUES (?)', [
+          JSON.stringify({ notificationIds: [...ids], done: true }),
+        ]);
+    });
+    if (changed > 0) this.events.emit('notifications', undefined);
+    return changed;
+  }
+
   async nextNotificationRead(): Promise<PendingNotificationRead | null> {
     const r = await this.db.get<{ id: number; body: string; attempts: number }>(
       'SELECT * FROM notification_reads ORDER BY id LIMIT 1',
     );
     return r
-      ? { id: r.id, body: JSON.parse(r.body) as MarkNotificationsReadRequest, attempts: r.attempts }
+      ? { id: r.id, body: JSON.parse(r.body) as PendingNotificationMark, attempts: r.attempts }
       : null;
   }
 
@@ -2321,6 +2364,7 @@ interface NotificationRow {
   preview: string;
   created_at: string;
   read_at: string | null;
+  done_at?: string | null;
 }
 
 const fromNotificationRow = (r: NotificationRow): LocalNotification => ({
@@ -2336,13 +2380,14 @@ const fromNotificationRow = (r: NotificationRow): LocalNotification => ({
   preview: r.preview,
   createdAt: r.created_at,
   readAt: r.read_at,
+  doneAt: r.done_at ?? null,
 });
 
 async function insertNotification(tx: SqlExecutor, n: ServerNotification): Promise<number> {
   return (
     await tx.run(
-      `INSERT OR IGNORE INTO notifications (notification_id, kind, conversation_id, message_id, actor_id, actor_name, actor_avatar_url, post_id, preview, created_at, read_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR IGNORE INTO notifications (notification_id, kind, conversation_id, message_id, actor_id, actor_name, actor_avatar_url, post_id, preview, created_at, read_at, done_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         n.notificationId,
         n.kind,
@@ -2355,6 +2400,7 @@ async function insertNotification(tx: SqlExecutor, n: ServerNotification): Promi
         n.preview,
         n.createdAt,
         n.readAt ?? null,
+        n.doneAt ?? null,
       ],
     )
   ).changes;

@@ -359,6 +359,20 @@ export function timeZoneLabel(at: Date = new Date()): string {
 
 // ─── preferences (synced inside Appearance as `home`) ───────────────────────
 
+/** How many cleared Home items are remembered (oldest are forgotten first). */
+export const HOME_HIDDEN_MAX = 200;
+
+/** Stable key of a cleared Home item, e.g. `birthday:<userId>:2026`. */
+export function homeItemKey(kind: 'birthday' | 'my-birthday', id: string, year: number): string {
+  return `${kind}:${id}:${year}`;
+}
+
+/** Adds a cleared item to the list, newest last, keeping at most HOME_HIDDEN_MAX. */
+export function withHidden(list: readonly string[] | undefined, key: string): string[] {
+  const next = [...(list ?? []).filter((k) => k !== key), key];
+  return next.slice(-HOME_HIDDEN_MAX);
+}
+
 export const HomePrefsSchema = z
   .object({
     clock: z.enum(['12h', '24h']),
@@ -366,6 +380,11 @@ export const HomePrefsSchema = z
     theme: z.union([z.literal('mood'), z.enum(DASHBOARD_MOOD_IDS)]),
     /** Use the dark night scene from 21:00 to 5:00 whatever the look. */
     autoNight: z.boolean(),
+    /**
+     * Home items you cleared that have no notification behind them (a birthday you chose not
+     * to wish, your own birthday banner). Keys from `homeItemKey`; synced to every device.
+     */
+    hidden: z.array(z.string().min(1).max(80)).max(HOME_HIDDEN_MAX).optional(),
   })
   .strict();
 export type HomePrefs = z.infer<typeof HomePrefsSchema>;

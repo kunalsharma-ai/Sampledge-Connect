@@ -855,6 +855,21 @@ export class ApprovalsService {
         ...this.cardMeta(a),
       });
     this.broadcast(tenantId, a, also);
+    // "Your approval is needed" is done for whoever decided, and for everyone once it closed.
+    for (const ref of [
+      ...(a.cardMessageId ? [{ messageId: a.cardMessageId }] : []),
+      { approvalId: a._id },
+    ])
+      await this.notifications
+        .complete(tenantId, {
+          ...ref,
+          kind: 'approval',
+          userId:
+            a.status === 'pending'
+              ? { $in: a.decisions.map((d) => d.userId) }
+              : { $in: a.approverIds },
+        })
+        .catch((e) => this.log.warn(`approval notification done: ${String(e)}`));
     if (a.status === 'pending') return;
     if (a.status !== 'cancelled') {
       const m = a.cardMessageId

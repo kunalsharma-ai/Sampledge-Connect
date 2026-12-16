@@ -158,7 +158,7 @@ export function MoodHero({
             {look.mood.emoji}
           </span>
         </button>
-        <div className="min-w-0 flex-1 basis-48">
+        <div className="min-w-[15rem] flex-1 basis-48">
           <div className="flex min-w-0 items-center gap-1.5">
             <h1
               className="font-display text-lg font-semibold leading-tight sm:truncate sm:text-xl"
