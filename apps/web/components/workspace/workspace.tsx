@@ -39,7 +39,14 @@ import {
   cn,
   useToast,
 } from '@sampledge/ui';
-import { isNetworkSession, useAuth } from '@/lib/auth';
+import { isNetworkSession, useAccountView, useAuth } from '@/lib/auth';
+import {
+  otherSpaceOf,
+  publishAccount,
+  queueOpen,
+  takePendingOpen,
+  useAccountEntry,
+} from '@/lib/accounts';
 import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
 import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
@@ -51,7 +58,6 @@ import { openStatus } from '../network/status';
 import { CelebrationsScreen } from '../celebrations/celebrations-screen';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { CommunitiesScreen } from '../network/communities';
-import { SpaceSwitcher } from '../network/space-switcher';
 import { threadCounts, useBookmarks } from '@/lib/bookmarks';
 import {
   useConversations,
@@ -86,6 +92,8 @@ import { avatarOf, conversationTitle, nameOf, senderNameOf } from './helpers';
 import {
   MODULES,
   NETWORK_MODULES,
+  accountOf,
+  unifiedMenu,
   navEntryOf,
   tabsOf,
   type ModuleDef,
@@ -174,7 +182,6 @@ import {
 import { ChatExportButton } from './chat-export';
 import { NotificationCenter, targetFromQuery, type PushTarget } from './notification-center';
 import { PushPrompt } from './push-prompt';
-import { OtherSpaceListener } from '@/lib/other-space';
 import { ProjectsScreen } from './projects-screen';
 import { TasksScreen } from './tasks-screen';
 import { SearchScreen } from './search-screen';
@@ -195,9 +202,9 @@ import { FeatureGuideHost, openFeatureGuide } from '../feature-help';
 import { HelpCenter } from './help-center';
 
 const LS_RAIL = 'sampledge.rail';
-/** Something to open after switching accounts (a notification from the other account). */
-const PENDING_OPEN_KEY = 'sampconnect.pendingOpen';
 const LS_PANEL = 'sampledge.panel';
+
+const sumUnread = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0);
 
 function useStoredBool(key: string, initial: boolean) {
   const [v, setV] = React.useState(initial);
@@ -234,10 +241,12 @@ function useTick(ms: number) {
 
 export function Workspace() {
   const { session } = useAuth();
+  const view = useAccountView();
   if (isNetworkSession(session))
     return (
       <NetworkProvider>
-        <SectionSpaceProvider space="network">
+        {/* One app: with both accounts loaded, both wear the same colours. */}
+        <SectionSpaceProvider space={view.dual ? 'work' : 'network'}>
           <WorkspaceInner network />
         </SectionSpaceProvider>
       </NetworkProvider>
@@ -258,7 +267,7 @@ function NetworkRequestCount({ onCount }: { onCount: (n: number) => void }) {
 }
 
 function WorkspaceInner({ network }: { network: boolean }) {
-  const { session, getAccessToken, enterNetwork, enterWork } = useAuth();
+  const { session, primary, getAccessToken, enterNetwork, enterWork, linkNetwork } = useAuth();
   const { engine, db, state, directory, signOut } = useEngine();
   const { toast } = useToast();
   const bookmarks = useBookmarks();
@@ -285,6 +294,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const missedCalls = useMissedCalls();
   const callsCtx = useCalls();
   const callLive = !!callsCtx.inCall;
+  // A call in this account (answered from its pop-up, or started here) brings it on screen.
+  React.useEffect(() => {
+    if (!callLive || visibleRef.current) return;
+    if (network) void enterNetwork().catch(() => undefined);
+    else enterWork();
+  }, [callLive, network, enterNetwork, enterWork]);
   const [openPostId, setOpenPostId] = React.useState<string | null>(null);
   const platformRole = usePlatformRole(!network);
   const complianceMe = useComplianceMe(!network);
@@ -299,6 +314,49 @@ function WorkspaceInner({ network }: { network: boolean }) {
     [platformRole, isOwner, complianceMe],
   );
   const navModules = network ? NETWORK_MODULES : orgModules;
+  // ── One app, both accounts (docs/unified-app.md) ──
+  const view = useAccountView();
+  const here = network ? 'network' : 'work';
+  const there = otherSpaceOf(here);
+  const otherAccount = useAccountEntry(view.dual ? there : null);
+  const workAccount = useAccountEntry(view.dual ? 'work' : null);
+  const selfEntry = useAccountEntry(view.dual ? here : null);
+  const visibleRef = React.useRef(view.visible);
+  visibleRef.current = view.visible;
+  // Can this organization's people use SampConnect Network (People, external chats)?
+  const [networkAllowed, setNetworkAllowed] = React.useState<boolean>(view.dual);
+  React.useEffect(() => {
+    if (network || view.dual) return setNetworkAllowed(network || view.dual);
+    let gone = false;
+    void getAccessToken()
+      .then((token) =>
+        apiRequest<{ allowed: boolean; linked: boolean }>('GET', '/v1/network/link', { token }),
+      )
+      .then((r) => {
+        if (gone) return;
+        setNetworkAllowed(r.allowed || r.linked);
+        // Already in SampConnect Network: load it next to work (one inbox, one bell).
+        if (r.linked) void linkNetwork().catch(() => undefined);
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [network, view.dual, getAccessToken, linkNetwork]);
+  /** The menu: the same in both accounts. The network account shows the work account's menu. */
+  const menuModules = React.useMemo<ModuleDef[]>(() => {
+    if (network && !view.dual) return NETWORK_MODULES;
+    if (!network) return unifiedMenu(orgModules, networkAllowed);
+    const ids = workAccount?.menu;
+    if (!ids)
+      return unifiedMenu(
+        MODULES.filter((m) => !m.ownerOnly && !m.platformOnly && !m.complianceOnly),
+        true,
+      );
+    return ids
+      .map((id) => MODULES.find((m) => m.id === id) ?? NETWORK_MODULES.find((m) => m.id === id))
+      .filter((m): m is ModuleDef => !!m);
+  }, [network, view.dual, orgModules, networkAllowed, workAccount?.menu]);
   // A link or event can still ask for an owner-only screen: send everyone else Home.
   React.useEffect(() => {
     if (!navModules.some((m) => m.id === module)) setModule(network ? 'network-home' : 'home');
@@ -473,6 +531,71 @@ function WorkspaceInner({ network }: { network: boolean }) {
     [notifications.items],
   );
   const { markRead: markNotificationsRead } = notifications;
+
+  // Share this account with the other one (one inbox, one bell, one menu; lib/accounts.ts).
+  React.useEffect(() => {
+    if (!view.dual) return;
+    publishAccount(here, { db, engine, me });
+    return () => publishAccount(here, null);
+  }, [view.dual, here, db, engine, me]);
+  React.useEffect(() => {
+    if (!view.dual) return;
+    publishAccount(here, {
+      db,
+      engine,
+      me,
+      directory,
+      conversations: conversations ?? [],
+      unread,
+      notifications: notifications.items ?? [],
+      notificationUnread: notifications.unreadCount,
+      missedCalls: missedCalls.count,
+      menu: network ? null : menuModules.map((m) => m.id),
+    });
+  }, [
+    view.dual,
+    here,
+    db,
+    engine,
+    me,
+    directory,
+    conversations,
+    unread,
+    notifications.items,
+    notifications.unreadCount,
+    missedCalls.count,
+    network,
+    menuModules,
+  ]);
+  // Network: people from your own organization (their chats count as internal).
+  React.useEffect(() => {
+    if (!network || !view.dual) return;
+    let gone = false;
+    const load = () =>
+      void getAccessToken()
+        .then((token) =>
+          apiRequest<{ colleagues: { userId: string; workUserId: string }[] }>(
+            'GET',
+            '/v1/network/colleagues',
+            { token },
+          ),
+        )
+        .then(
+          (r) =>
+            !gone &&
+            publishAccount('network', {
+              db,
+              colleagues: new Map(r.colleagues.map((c) => [c.userId, c.workUserId])),
+            }),
+        )
+        .catch(() => undefined);
+    load();
+    const t = setInterval(load, 10 * 60_000);
+    return () => {
+      gone = true;
+      clearInterval(t);
+    };
+  }, [network, view.dual, getAccessToken, db]);
   // Network notifications without a conversation open the matching People tab (issue #143).
   const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
   // Celebrations: birthday reminders open that person's birthday page, wishes open yours.
@@ -526,16 +649,23 @@ function WorkspaceInner({ network }: { network: boolean }) {
    */
   const openTarget = (t: PushTarget) => {
     const str = (k: string) => (typeof t[k] === 'string' && t[k] ? (t[k] as string) : null);
-    const here = network ? 'network' : 'work';
     if ((t.space === 'network' || t.space === 'work') && t.space !== here) {
-      try {
-        sessionStorage.setItem(PENDING_OPEN_KEY, JSON.stringify({ ...t, space: undefined }));
-      } catch {
-        /* ignore */
-      }
-      if (t.space === 'network') void enterNetwork().catch(() => undefined);
+      queueOpen(t.space, { ...t, space: undefined });
+      if (t.space === 'network') void openNetwork();
       else enterWork();
       return;
+    }
+    if (!view.visible) {
+      // Opening something here brings this account on screen.
+      if (network) void enterNetwork().catch(() => undefined);
+      else enterWork();
+    }
+    // A menu entry chosen while the other account was on screen.
+    if (t.type === 'module' && typeof t.module === 'string') {
+      const id = t.module as ModuleId;
+      if (id === 'people' && typeof t.tab === 'string') setPeopleTab(t.tab as PeopleTab);
+      if (id === 'settings') return setDialog('settings');
+      return setModule(id);
     }
     const notificationId = str('notificationId');
     if (notificationId) void markNotificationsRead({ notificationIds: [notificationId] });
@@ -554,6 +684,23 @@ function WorkspaceInner({ network }: { network: boolean }) {
     // "X is online now" push: open your chat with them.
     if (t.type === 'presence.online' && typeof t.userId === 'string')
       return void messagePersonRef.current(t.userId);
+    // A person of this account chosen in the other one (shared Contacts): chat or call them.
+    if (t.type === 'person' && str('userId')) {
+      const uid = str('userId')!;
+      if (t.action === 'audio' || t.action === 'video') return void callPerson(uid, t.action);
+      return void messagePerson(uid);
+    }
+    // Call back from the shared call log (a call of this account, chosen in the other one).
+    if (t.type === 'callback' && str('conversationId')) {
+      const cid = str('conversationId')!;
+      setModule('messages');
+      setActiveId(cid);
+      const media = t.media === 'video' ? 'video' : 'audio';
+      const live = callsApi.live.get(cid);
+      if (live) void callsApi.join(live.callId, { video: media === 'video' });
+      else void callsApi.start(cid, media);
+      return;
+    }
     const meetingId = str('meetingId');
     if (meetingId) {
       setModule('meetings');
@@ -593,36 +740,26 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
   const openTargetRef = React.useRef(openTarget);
   openTargetRef.current = openTarget;
-  // Switched accounts to open something: open it now. The key stays until it is applied, so a
-  // workspace that unmounts during the switch (sessions settling) leaves it for the next one.
+  // Something the other account sent here (a chat, a notification, a menu entry): open it as
+  // this account comes on screen. It stays queued until this account is the one showing.
   React.useEffect(() => {
-    const read = () => {
-      try {
-        return sessionStorage.getItem(PENDING_OPEN_KEY);
-      } catch {
-        return null;
-      }
-    };
-    if (!read()) return;
+    if (!view.visible) return;
     const timer = setTimeout(() => {
-      const pending = read();
-      if (!pending) return;
-      try {
-        sessionStorage.removeItem(PENDING_OPEN_KEY);
-      } catch {
-        /* ignore */
-      }
-      openTargetRef.current(JSON.parse(pending) as PushTarget);
-    }, 400);
+      if (!visibleRef.current) return;
+      const pending = takePendingOpen(here);
+      if (pending) openTargetRef.current(pending as PushTarget);
+    }, 60);
     return () => clearTimeout(timer);
-  }, [network]);
+  }, [view.visible, here]);
   // Opening a conversation clears its mention and reply notifications.
   React.useEffect(() => {
-    if (activeId && module !== 'notifications' && unreadNotifIn.has(activeId))
+    if (view.visible && activeId && module !== 'notifications' && unreadNotifIn.has(activeId))
       void markNotificationsRead({ conversationId: activeId });
-  }, [activeId, module, unreadNotifIn, markNotificationsRead]);
+  }, [activeId, module, unreadNotifIn, markNotificationsRead, view.visible]);
   // Deep link: /app?c=<conversationId>[&m=<messageId>] (chat widget, browser notifications).
   React.useEffect(() => {
+    // Links are opened by the account on screen (it hands over what belongs to the other one).
+    if (!visibleRef.current) return;
     const q = new URLSearchParams(window.location.search);
     // Back from the payment page: the Billing screen reads `billing` itself.
     if (q.get('billing')) return setModule('billing');
@@ -669,6 +806,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Back from Settings → Sign-in methods → Connect (or a password sign-in that links a pending
   // social sign-in): link it, then show the result in Settings (docs/social-login.md).
   React.useEffect(() => {
+    if (!visibleRef.current) return;
     const h = new URLSearchParams(window.location.hash.slice(1));
     const linked = h.get('social_linked');
     const failed = h.get('social_error');
@@ -694,6 +832,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [callTest, setCallTest] = React.useState(false);
   React.useEffect(() => {
     const open = () => {
+      if (!visibleRef.current) return;
       setCallTest(true);
       setDialog('settings');
     };
@@ -704,6 +843,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // "Upgrade" in an upgrade prompt or Plan & usage (docs/entitlements.md): open Billing.
   React.useEffect(() => {
     const open = () => {
+      if (network) return;
+      enterWork();
       setDialog(null);
       setModule('billing');
     };
@@ -716,6 +857,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (!('serviceWorker' in navigator)) return;
     const onMsg = (e: MessageEvent) => {
       if (e.data?.type !== 'open' || typeof e.data.url !== 'string') return;
+      if (!visibleRef.current) return;
       e.ports[0]?.postMessage({ ok: true });
       const target = targetFromQuery(new URL(e.data.url, window.location.origin).searchParams);
       if (target) openTargetRef.current(target);
@@ -740,12 +882,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
       0,
     ) ?? 0;
   React.useEffect(() => {
-    if (!activeId || !maxSeq || document.visibilityState !== 'visible') return;
+    if (!activeId || !maxSeq || document.visibilityState !== 'visible' || !view.visible) return;
     void engine.markRead(activeId, maxSeq);
-  }, [activeId, maxSeq, engine]);
+  }, [activeId, maxSeq, engine, view.visible]);
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!visibleRef.current) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPalette((p) => !p);
@@ -817,8 +960,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }
   };
   const selectModule = (m: ModuleId) => {
-    if (m === 'settings') return setDialog('settings');
     if (m === 'network') return void openNetwork();
+    // One menu for both accounts: an entry that belongs to the other one opens there.
+    const owner = accountOf(m);
+    const target = owner === 'current' ? here : owner;
+    if (target !== here && (view.dual || target === 'network') && !(network && !view.dual)) {
+      queueOpen(target, { type: 'module', module: m });
+      if (target === 'network') return void openNetwork();
+      return enterWork();
+    }
+    if (m === 'settings') return setDialog('settings');
     setModule(m);
   };
   // Home's stat cards and shortcuts open your People tabs. Your followers, following and
@@ -827,7 +978,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const openPeopleList = (kind: PeopleListKind) => {
     const tab =
       kind === 'requests' ? 'requests' : kind === 'connections' ? 'connections' : 'follows';
-    if (!network) return openTarget({ space: 'network', type: 'people', tab });
+    if (!network) return openTarget({ space: 'network', type: 'module', module: 'people', tab });
     setPeopleTab(tab);
     setModule('people');
   };
@@ -975,18 +1126,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
               onSelect={selectModule}
               expanded={railExpanded}
               onToggle={() => setRailExpanded(!railExpanded)}
-              tenantName={session!.tenant.name}
+              tenantName={
+                view.dual ? (primary?.tenant.name ?? session!.tenant.name) : session!.tenant.name
+              }
               userName={directory.get(me)?.displayName ?? session!.user.displayName}
               userAvatar={avatarOf(me, directory)}
               isAdmin={isAdmin}
-              unreadTotal={unreadTotal}
-              notificationCount={notifications.unreadCount}
+              unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
+              notificationCount={
+                notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
+              }
               onSignOut={() => void signOut()}
-              modules={network ? NETWORK_MODULES : orgModules}
-              space={network ? 'network' : 'work'}
-              spaceSwitcher={<SpaceSwitcher expanded={railExpanded} />}
+              modules={menuModules}
+              space={view.dual || !network ? 'work' : 'network'}
               networkBadge={requestCount}
-              missedCalls={missedCalls.count}
+              missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
               inCall={callLive}
             />
             {network ? <NetworkRequestCount onCount={setRequestCount} /> : null}
@@ -1012,6 +1166,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   setActiveId(n.conversationId);
                   setTimeout(() => setHighlightId(n.messageId), 300);
                 }}
+                onOpenOtherNotification={(n) =>
+                  openTarget({
+                    space: there,
+                    type: n.conversationId ? 'message' : 'network',
+                    kind: n.kind,
+                    notificationId: n.notificationId,
+                    conversationId: n.conversationId ?? undefined,
+                    messageId: n.messageId,
+                    actorId: n.actorId,
+                    postId: n.postId ?? undefined,
+                    statusId: n.statusId ?? undefined,
+                  })
+                }
                 onSeeAllNotifications={() => setModule('notifications')}
                 sectionId={navEntryOf(module, navModules)}
                 sectionIcon={
@@ -1056,7 +1223,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   <PeopleScreen
                     key={peopleTab}
                     initialTab={peopleTab}
-                    onMessage={(id) => void messagePerson(id)}
+                    onMessage={(id) => {
+                      // A colleague found in People: chat in your work account (internal).
+                      const workId = view.dual ? selfEntry?.colleagues.get(id) : undefined;
+                      if (workId)
+                        return openTarget({ space: 'work', type: 'person', userId: workId });
+                      void messagePerson(id);
+                    }}
                   />
                 ) : module === 'celebrations' ? (
                   <main className="min-w-0 flex-1 overflow-hidden">
@@ -1155,6 +1328,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   />
                 ) : module === 'contacts' ? (
                   <ContactsScreen
+                    onOther={(userId, action) =>
+                      openTarget({ space: there, type: 'person', userId, action })
+                    }
                     onMessage={(id) => void messagePerson(id)}
                     onCall={(id, media) => void callPerson(id, media)}
                   />
@@ -1166,6 +1342,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   />
                 ) : module === 'calls' ? (
                   <CallsScreen
+                    onOther={(conversationId, a) =>
+                      openTarget({
+                        space: there,
+                        type: a.call ? 'callback' : 'message',
+                        conversationId,
+                        media: a.call,
+                      })
+                    }
                     onOpenConversation={openConversation}
                     onSeen={missedCalls.markSeen}
                     missedCount={missedCalls.count}
@@ -1291,6 +1475,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   />
                 ) : module === 'notifications' ? (
                   <NotificationsScreen
+                    onOpenOther={(n) =>
+                      openTarget({
+                        space: there,
+                        type: n.conversationId ? 'message' : 'network',
+                        kind: n.kind,
+                        notificationId: n.notificationId,
+                        conversationId: n.conversationId ?? undefined,
+                        messageId: n.messageId,
+                        actorId: n.actorId,
+                        postId: n.postId ?? undefined,
+                        statusId: n.statusId ?? undefined,
+                      })
+                    }
                     api={notifications}
                     conversations={conversations ?? []}
                     me={me}
@@ -1326,6 +1523,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         onOpenPalette={() => setPalette(true)}
                         filter={module === 'channels' ? 'channels' : 'all'}
                         onMessagePerson={(id) => void messagePerson(id)}
+                        onOpenOther={(conversationId) =>
+                          openTarget({ space: there, type: 'message', conversationId })
+                        }
                       />
                     </div>
 
@@ -1907,12 +2107,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
             <IncomingCall conversations={conversations ?? []} me={me} directory={directory} />
             <NotificationCenter
               me={me}
-              activeConversationId={activeId}
-              messagesOpen={module === 'messages'}
+              activeConversationId={view.visible ? activeId : null}
+              messagesOpen={module === 'messages' && view.visible}
               conversations={conversations ?? []}
               onOpen={(t) => openTargetRef.current(t)}
             />
-            <OtherSpaceListener />
             <PushPrompt />
             <OnlineAlerts onMessage={(id) => void messagePerson(id)} />
             <CallStage
@@ -1972,12 +2171,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
             <MobileNav
               userName={directory.get(me)?.displayName ?? session!.user.displayName}
               userAvatar={avatarOf(me, directory) ?? undefined}
-              network={network}
+              network={network && !view.dual}
+              modules={menuModules}
               active={module}
               onSelect={selectModule}
-              unreadTotal={unreadTotal}
-              notificationCount={notifications.unreadCount}
-              missedCalls={missedCalls.count}
+              unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
+              notificationCount={
+                notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
+              }
+              missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
               isAdmin={isAdmin}
               platform={!!platformRole}
               compliance={!!complianceMe}
@@ -2175,7 +2377,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   );
 }
 
-const MOBILE: ModuleId[] = ['messages', 'calls', 'meetings', 'notifications'];
+const MOBILE: ModuleId[] = ['messages', 'calls', 'people', 'notifications'];
 const MOBILE_NETWORK: ModuleId[] = ['network-home', 'messages', 'calls', 'people'];
 
 /** Phone layout: four main tabs and a More sheet: your account first, then every other entry. */
@@ -2191,10 +2393,13 @@ function MobileNav({
   userName,
   userAvatar,
   compliance = false,
+  modules,
 }: {
   userName: string;
   userAvatar?: string;
   network: boolean;
+  /** The unified menu (docs/unified-app.md). */
+  modules: ModuleDef[];
   active: ModuleId;
   onSelect: (m: ModuleId) => void;
   unreadTotal: number;
@@ -2206,9 +2411,13 @@ function MobileNav({
 }) {
   const t = useT();
   const [more, setMore] = React.useState(false);
-  const ids = network ? MOBILE_NETWORK : MOBILE;
-  const all = network ? NETWORK_MODULES : MODULES;
-  const rest = all.filter(
+  const all = [
+    ...modules,
+    ...(network ? NETWORK_MODULES : MODULES).filter((m) => !modules.some((x) => x.id === m.id)),
+  ];
+  const ids = (network ? MOBILE_NETWORK : MOBILE).filter((id) => all.some((m) => m.id === id));
+
+  const rest = modules.filter(
     (m) =>
       !ids.includes(m.id) &&
       m.built &&
@@ -2238,10 +2447,6 @@ function MobileNav({
             className="absolute inset-x-2 bottom-[72px] grid max-h-[70dvh] grid-cols-3 gap-1 overflow-y-auto rounded-xl border border-border bg-surface-raised p-2 shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Below 768 px there is no side bar: the Work ⇄ Network switch lives here. */}
-            <div className="col-span-3 mb-1" data-testid="mobile-space-switcher">
-              <SpaceSwitcher expanded className="py-0.5" />
-            </div>
             <button
               onClick={() => {
                 setMore(false);

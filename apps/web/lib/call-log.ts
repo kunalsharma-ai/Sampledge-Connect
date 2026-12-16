@@ -141,3 +141,35 @@ export function useMissedCalls() {
 
   return { count, markSeen };
 }
+
+/**
+ * The call history of your other account (docs/unified-app.md): Calls shows both in one list.
+ * Empty when only one account is loaded. Refreshed every minute and when Calls opens.
+ */
+export function useOtherCallLog(filter: CallLogFilter): CallLogEntry[] {
+  const { tokenFor, otherSlot } = useAuth();
+  const [items, setItems] = React.useState<CallLogEntry[]>([]);
+  React.useEffect(() => {
+    if (!otherSlot) return setItems([]);
+    let gone = false;
+    const load = async () => {
+      try {
+        const r = await apiRequest<CallLogPage>(
+          'GET',
+          `/v1/calls/history?${new URLSearchParams({ filter })}`,
+          { token: await tokenFor(otherSlot) },
+        );
+        if (!gone) setItems(r.items);
+      } catch {
+        /* offline: keep what we have */
+      }
+    };
+    void load();
+    const t = setInterval(() => void load(), 60_000);
+    return () => {
+      gone = true;
+      clearInterval(t);
+    };
+  }, [filter, otherSlot, tokenFor]);
+  return items;
+}

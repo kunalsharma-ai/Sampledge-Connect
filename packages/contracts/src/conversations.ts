@@ -46,6 +46,8 @@ export const ConversationSchema = z.object({
   myArchivedAt: z.string().datetime().nullable().optional(),
   /** The caller marked this chat as a favourite (private to them). */
   myFavouriteAt: z.string().datetime().nullable().optional(),
+  /** The caller pinned this chat to the top of their list (private to them, up to 5). */
+  myPinnedAt: z.string().datetime().nullable().optional(),
   /**
    * The caller deleted this chat (for themselves): messages up to this serverSequence are gone
    * from their devices, and the chat stays out of their list until a newer message arrives.

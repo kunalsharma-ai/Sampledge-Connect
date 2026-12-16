@@ -405,6 +405,7 @@ export function NotificationCenter({
       aria-live="polite"
       className="pointer-events-none fixed right-4 top-16 z-[80] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2"
       data-testid="notification-banners"
+      data-account-overlay=""
     >
       <AnimatePresence initial={false}>
         {banners.map((b) => (

@@ -41,6 +41,15 @@ export const SetMyFavouritesRequestSchema = z.object({
 });
 export type SetMyFavouritesRequest = z.infer<typeof SetMyFavouritesRequestSchema>;
 
+/** Pinned chats stay on top of your list, most recently pinned first (WhatsApp keeps 3). */
+export const MAX_PINNED_CHATS = 5;
+/** POST /v1/conversations/my-pins — pin or unpin chats (private to you). */
+export const SetMyPinsRequestSchema = z.object({
+  conversationIds: z.array(ServerIdSchema).min(1).max(MAX_PINNED_CHATS),
+  pinned: z.boolean(),
+});
+export type SetMyPinsRequest = z.infer<typeof SetMyPinsRequestSchema>;
+
 /** Chat list filters (WhatsApp style), shared by web and mobile. */
 export const CHAT_FILTERS = ['all', 'unread', 'favourites', 'groups', 'archived'] as const;
 export type ChatFilter = (typeof CHAT_FILTERS)[number];
@@ -51,6 +60,92 @@ export const CHAT_FILTER_LABEL: Record<ChatFilter, string> = {
   groups: 'Groups',
   archived: 'Archived',
 };
+
+/**
+ * One inbox for everything (docs/unified-app.md): chats with people in your organization are
+ * Internal, chats with people outside it (SampConnect Network) are External. Groups and
+ * channels have their own chip, and Muted gathers chats you silenced.
+ */
+export const INBOX_FILTERS = [
+  'all',
+  'unread',
+  'internal',
+  'external',
+  'groups',
+  'pinned',
+  'favourites',
+  'muted',
+  'archived',
+] as const;
+export type InboxFilter = (typeof INBOX_FILTERS)[number];
+export const INBOX_FILTER_LABEL: Record<InboxFilter, string> = {
+  all: 'All',
+  unread: 'Unread',
+  internal: 'Internal',
+  external: 'External',
+  groups: 'Groups',
+  pinned: 'Pinned',
+  favourites: 'Favourites',
+  muted: 'Muted',
+  archived: 'Archived',
+};
+/** Where a chat comes from: your organization, or outside it. */
+export type InboxOrigin = 'internal' | 'external';
+
+export interface InboxRowLike {
+  kind: string;
+  myRole: string | null;
+  myArchivedAt?: string | null;
+  myFavouriteAt?: string | null;
+  myPinnedAt?: string | null;
+  myNotifyLevel?: string;
+  lastMessageAt: string | null;
+  createdAt: string;
+}
+
+/** Does a chat belong under an inbox chip? Archived chats show only under Archived. */
+export function inInboxFilter(
+  c: InboxRowLike,
+  origin: InboxOrigin,
+  filter: InboxFilter,
+  unread: number,
+): boolean {
+  if (filter === 'archived') return !!c.myArchivedAt && c.kind !== 'personal';
+  if (c.myArchivedAt) return false;
+  switch (filter) {
+    case 'unread':
+      return unread > 0;
+    case 'internal':
+      return origin === 'internal';
+    case 'external':
+      return origin === 'external';
+    case 'groups':
+      return c.kind === 'group' || c.kind.startsWith('channel');
+    case 'pinned':
+      return !!c.myPinnedAt;
+    case 'favourites':
+      return !!c.myFavouriteAt;
+    case 'muted':
+      return (c.myNotifyLevel ?? 'all') !== 'all';
+    default:
+      return true;
+  }
+}
+
+/**
+ * Inbox order (WhatsApp / Instagram): pinned chats first (latest pin on top), then every chat,
+ * group or channel by its latest message, newest first. Never grouped by kind.
+ */
+export function compareInbox(a: InboxRowLike, b: InboxRowLike): number {
+  const pa = a.myPinnedAt ?? '';
+  const pb = b.myPinnedAt ?? '';
+  if (pa || pb) {
+    if (!pa) return 1;
+    if (!pb) return -1;
+    if (pa !== pb) return pb.localeCompare(pa);
+  }
+  return (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt);
+}
 
 /**
  * Which chats each filter shows and how many. `unread(c)` is the caller's unread count.

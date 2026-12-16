@@ -187,6 +187,11 @@ export function PersonRow({
           extra={
             <>
               <div className="mt-1 flex flex-wrap gap-1">
+                {r.colleague ? (
+                  <Badge tone="accent" data-testid="colleague-badge">
+                    Colleague · your company
+                  </Badge>
+                ) : null}
                 <DegreeBadge degree={r.degree} mutual={r.mutualConnections} />
                 {r.following && r.connection !== 'connected' ? (
                   <Badge>Following · connect to chat</Badge>
@@ -203,7 +208,7 @@ export function PersonRow({
         />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        {r.connection === 'connected' ? (
+        {r.connection === 'connected' || (r.colleague && r.workUserId) ? (
           <Button
             size="sm"
             onClick={() => {
