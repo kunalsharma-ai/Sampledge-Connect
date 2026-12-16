@@ -216,7 +216,7 @@ export const NotificationContentSchema = z.object({
   previewMode: z.enum(NOTIFICATION_PREVIEW_MODES).default('full'),
   /** Notifications outside the app (lock screen, notification centre); `same` follows the app. */
   pushPreviewMode: z.union([z.enum(NOTIFICATION_PREVIEW_MODES), z.literal('same')]).default('same'),
-  /** Photos and video thumbnails in pop-ups (off: "📷 Photo"). */
+  /** Say what was sent ("📷 Photo", "🎥 Video", a file name); off: just "📎 Media". */
   mediaPreviews: z.boolean().default(true),
   /** Text of group messages (off: only "New message in <group>"). */
   groupPreviews: z.boolean().default(true),
@@ -274,11 +274,19 @@ export const NOTIFICATION_PRIORITY_INFO: Record<
   normal: { name: 'Normal', description: 'Pop-up, tone and push as set.' },
   low: {
     name: 'Deliver quietly',
-    description: 'No pop-up and no sound. It waits in the bell; outside the app it arrives silently.',
+    description:
+      'No pop-up and no sound. It waits in the bell; outside the app it arrives silently.',
   },
 };
 
-export const VIBRATION_PATTERNS = ['default', 'short', 'long', 'double', 'heartbeat', 'off'] as const;
+export const VIBRATION_PATTERNS = [
+  'default',
+  'short',
+  'long',
+  'double',
+  'heartbeat',
+  'off',
+] as const;
 export type VibrationPattern = (typeof VIBRATION_PATTERNS)[number];
 /** Android/web vibration pattern (ms: wait, buzz, wait, buzz…). iOS plays one haptic. */
 export const VIBRATION_PATTERN_MS: Record<VibrationPattern, number[]> = {

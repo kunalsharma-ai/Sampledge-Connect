@@ -177,7 +177,13 @@ export class NotificationsService {
             { kind: kind as NotificationSubject['kind'], actorId: message.senderId, repeat: true },
             (d, c) => {
               const out = build(d, c);
-              return out ? { ...out, title: `Reminder · ${out.title}` } : null;
+              return out
+                ? {
+                    ...out,
+                    title: `Reminder · ${out.title}`,
+                    data: { ...out.data, repeat: round },
+                  }
+                : null;
             },
           );
           this.scheduleRepeat(tenantId, userId, message, kind, build, round + 1);
@@ -295,31 +301,31 @@ export class NotificationsService {
       for (const userId of userIds)
         unread.set(userId, await t.notifications.countDocuments({ userId, readAt: null }));
       const build: PushBuild = (d, c) => {
-          const n = byUser.get(d.userId) ?? null;
-          const data: PushData = {
-            type: 'message',
-            conversationId: message.conversationId,
-            messageId: message._id,
-            kind: kind as PushData['kind'],
-            notificationId: n?._id ?? null,
-            unreadCount: unread.get(d.userId) ?? 0,
-          };
-          return {
-            title,
-            body: c.showPreviews
-              ? kind === 'mention'
-                ? `Mentioned you: ${preview}`
-                : kind === 'reply'
-                  ? `Replied: ${preview}`
-                  : preview
-              : kind === 'mention'
-                ? 'Mentioned you'
-                : kind === 'reply'
-                  ? 'Replied to your message'
-                  : 'New message',
-            data: { ...data, actorId: message.senderId },
-            badge: data.unreadCount,
-          };
+        const n = byUser.get(d.userId) ?? null;
+        const data: PushData = {
+          type: 'message',
+          conversationId: message.conversationId,
+          messageId: message._id,
+          kind: kind as PushData['kind'],
+          notificationId: n?._id ?? null,
+          unreadCount: unread.get(d.userId) ?? 0,
+        };
+        return {
+          title,
+          body: c.showPreviews
+            ? kind === 'mention'
+              ? `Mentioned you: ${preview}`
+              : kind === 'reply'
+                ? `Replied: ${preview}`
+                : preview
+            : kind === 'mention'
+              ? 'Mentioned you'
+              : kind === 'reply'
+                ? 'Replied to your message'
+                : 'New message',
+          data: { ...data, actorId: message.senderId },
+          badge: data.unreadCount,
+        };
       };
       await this.deliver(
         tenantId,
@@ -333,8 +339,7 @@ export class NotificationsService {
       );
       // Remind me again (Notification studio → Timing) for direct messages and mentions.
       if (kind === 'dm' || kind === 'mention' || kind === 'reply')
-        for (const userId of userIds)
-          this.scheduleRepeat(tenantId, userId, message, kind, build);
+        for (const userId of userIds) this.scheduleRepeat(tenantId, userId, message, kind, build);
     }
   }
 
@@ -1445,11 +1450,11 @@ const TEST_TITLE: Record<NotificationCategory, string> = {
 };
 /** Pushes that can wait for a phone to wake up (everything else is sent high priority). */
 const TEST_GAP_MS = 1500;
-const LOW_URGENCY = new Set<NotificationCategory>([
-  'online',
-  'posts',
-  'stories',
-  'announcements',
-]);
+const LOW_URGENCY = new Set<NotificationCategory>(['online', 'posts', 'stories', 'announcements']);
 /** Kinds whose push text stays as written whatever the preview setting. */
-const KEEPS_TEXT = new Set<NotificationCategory>(['calls', 'missed_calls', 'meetings', 'reminders']);
+const KEEPS_TEXT = new Set<NotificationCategory>([
+  'calls',
+  'missed_calls',
+  'meetings',
+  'reminders',
+]);

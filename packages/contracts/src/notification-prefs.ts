@@ -873,7 +873,11 @@ export function effectivePushPreview(prefs: NotificationPrefs): NotificationPrev
 /** One-time codes, passwords, card or account numbers. */
 export function looksSensitive(text: string): boolean {
   if (!text) return false;
-  if (/\b(otp|one[- ]time|passcode|password|pass word|pin|cvv|verification code|login code|security code)\b/i.test(text))
+  if (
+    /\b(otp|one[- ]time|passcode|password|pass word|pin|cvv|verification code|login code|security code)\b/i.test(
+      text,
+    )
+  )
     return true;
   if (/\b(?:\d[ -]?){13,19}\b/.test(text)) return true; // card / account numbers
   return /\bcode\b[^0-9]{0,20}\d{4,8}\b/i.test(text);
@@ -932,11 +936,7 @@ export function previewModeFor(
 ): NotificationPreviewMode {
   const own = prefs.categories[category].preview;
   let mode: NotificationPreviewMode =
-    own !== 'default'
-      ? own
-      : opts.push
-        ? effectivePushPreview(prefs)
-        : prefs.content.previewMode;
+    own !== 'default' ? own : opts.push ? effectivePushPreview(prefs) : prefs.content.previewMode;
   if (opts.push && !prefs.showPreviews) mode = 'hidden';
   if (!opts.push && !prefs.showPreviews && (mode === 'full' || mode === 'short')) mode = 'sender';
   if (opts.isGroup && !prefs.content.groupPreviews && (mode === 'full' || mode === 'short'))
@@ -1017,11 +1017,7 @@ export function planInAppNotification(
       throttleMs: 0,
     };
   }
-  if (
-    !priorityPerson &&
-    input.actorId &&
-    prefs.content.hiddenSenderIds.includes(input.actorId)
-  )
+  if (!priorityPerson && input.actorId && prefs.content.hiddenSenderIds.includes(input.actorId))
     return { ...base, reason: 'hidden-person' };
   if (!cat.inApp) return { ...base, reason: 'kind-off' };
   const now = opts.now ?? new Date();

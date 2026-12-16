@@ -78,11 +78,7 @@ export class NotificationTonesController {
   /** An uploaded tone by its unguessable key (no session, so <audio> and phones load it). */
   @Get('notification-tones/:tenantId/:key')
   @HttpCode(200)
-  async tone(
-    @Param('tenantId') tenantId: string,
-    @Param('key') key: string,
-    @Res() res: Response,
-  ) {
+  async tone(@Param('tenantId') tenantId: string, @Param('key') key: string, @Res() res: Response) {
     if (!/^[a-f0-9]{24}$/.test(tenantId) || !/^[a-f0-9]{32}$/.test(key)) throw notFound('Tone');
     const a = await this.db.for(tenantId).notification_tones.findOne({ _id: key });
     if (!a) throw notFound('Tone');

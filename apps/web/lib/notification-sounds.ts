@@ -30,7 +30,7 @@ export async function playTone(key: string, id: string | null, volume: number): 
   if (!id || volume <= 0 || typeof window === 'undefined') return false;
   if (!firstTime(key)) return true;
   if (Date.now() - lastPlayAt < 600) return true;
-  const a = new Audio(soundUrl(id));
+  const a = new Audio(id.includes('/') ? id : soundUrl(id));
   a.volume = Math.max(0.05, Math.min(1, volume / 100));
   try {
     await Promise.race([

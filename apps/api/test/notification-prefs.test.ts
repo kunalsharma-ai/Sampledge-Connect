@@ -346,11 +346,14 @@ describe('notification settings', () => {
       Buffer.from('WAVEfmt '),
       Buffer.alloc(64),
     ]);
-    const up = await fetch(`${h.url}/v1/me/notification-tones?name=Office%20bell&fallback=tone-ding`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${ravi.accessToken}`, 'content-type': 'audio/wav' },
-      body: wav,
-    });
+    const up = await fetch(
+      `${h.url}/v1/me/notification-tones?name=Office%20bell&fallback=tone-ding`,
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${ravi.accessToken}`, 'content-type': 'audio/wav' },
+        body: wav,
+      },
+    );
     expect(up.status).toBe(201);
     const { tone, prefs: p } = (await up.json()) as {
       tone: { id: string; url: string; name: string };
@@ -373,9 +376,14 @@ describe('notification settings', () => {
       body: Buffer.from('not audio at all'),
     });
     expect(bad.status).toBe(400);
-    const del = await api<NotificationPrefsState>(h, 'DELETE', `/v1/me/notification-tones/${tone.id}`, {
-      token: ravi.accessToken,
-    });
+    const del = await api<NotificationPrefsState>(
+      h,
+      'DELETE',
+      `/v1/me/notification-tones/${tone.id}`,
+      {
+        token: ravi.accessToken,
+      },
+    );
     expect(del.body.prefs.customTones).toHaveLength(0);
     expect(del.body.prefs.categories.messages.sound).toBe('tone-pop');
     expect((await fetch(`${h.url}${tone.url}`)).status).toBe(404);

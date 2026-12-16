@@ -1255,3 +1255,13 @@ select option:disabled {
     animation: none !important;
   }
 }
+
+/* Notification pop-up countdown bar (components/notifications/popup.tsx). */
+@keyframes sc-popup-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
