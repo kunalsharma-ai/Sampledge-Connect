@@ -60,6 +60,7 @@ import {
   type ProfilePeopleList,
   type ProfilePostsPage,
   type UploadTicket,
+  avatarStickerText,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import { NetworkPolicyService } from '../network/network-policy.service.js';
@@ -2169,6 +2170,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
           parentId: c.parentId,
           author: toPerson(a),
           text: c.text,
+          avatarSticker: c.avatarSticker ?? null,
           mentions: c.mentionIds.flatMap((id) => {
             const m = people.get(id);
             return m && !v.hidden.has(id) ? [toPerson(m)] : [];
@@ -2223,6 +2225,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
   async comment(ctx: TenantContext, postId: string, input: unknown): Promise<PostComment> {
     const me = await this.me(ctx);
     const req = parse(CreateCommentSchema, input);
+    // A sticker's text is always its caption, so notifications and search read it.
+    if (req.avatarSticker) req.text = avatarStickerText(req.avatarSticker.sticker);
     const { post, v } = await this.loadVisible(me, postId);
     const net = me.net;
     const existing = await net.post_comments.findOne({ clientCommentId: req.clientCommentId });
@@ -2254,7 +2258,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
         parentId: parent?._id ?? null,
         authorId: me.userId,
         text: req.text,
-        mentionIds: await this.resolveMentions(me, req.text, v),
+        ...(req.avatarSticker ? { avatarSticker: req.avatarSticker } : {}),
+        mentionIds: req.avatarSticker ? [] : await this.resolveMentions(me, req.text, v),
         likeCount: 0,
         replyCount: 0,
         createdAt: now,
@@ -2290,6 +2295,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     const { text } = parse(EditCommentSchema, input);
     const c = await me.net.post_comments.findOne({ _id: commentId, authorId: me.userId });
     if (!c) throw notFound('Comment');
+    if (c.avatarSticker) throw new AppError('VALIDATION_FAILED', "Stickers can't be edited");
     const { post, v } = await this.loadVisible(me, c.postId);
     const updated = (await me.net.post_comments.findOneAndUpdate(
       { _id: commentId },

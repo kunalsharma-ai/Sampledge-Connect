@@ -15,6 +15,7 @@ import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { PersonAvatar } from '../../components/Avatar';
+import { AvatarArt, useAvatarLookup, useAvatarMotion } from '../../lib/avatar';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useGamesApi, useGamesHub } from '../../lib/gamesHub';
@@ -371,6 +372,9 @@ function Board() {
   useEffect(() => {
     void api.leaderboard(period).then((r) => setRows(r.enabled ? r.rows : []));
   }, [api, period]);
+  // Avatar Studio looks where each person's avatar privacy allows (docs/avatar-studio.md).
+  const avatarFor = useAvatarLookup(rows?.map((r) => r.id) ?? []);
+  const motion = useAvatarMotion();
   return (
     <View style={{ gap: space.sm }}>
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -409,7 +413,27 @@ function Board() {
           <Text variant="title" style={{ width: 40 }}>
             {r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : `#${r.rank}`}
           </Text>
-          <PersonAvatar userId={r.id} name={r.name ?? nameOf(r.id)} size={32} />
+          {avatarFor(r.id) ? (
+            <View
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                overflow: 'hidden',
+                backgroundColor: theme.colors.surfaceSunken,
+              }}
+            >
+              <AvatarArt
+                spec={avatarFor(r.id)!}
+                size={40}
+                idPrefix={`lb${r.id}`}
+                animate={motion && r.rank === 1 ? 'bounce' : 'none'}
+                label={`${r.name ?? nameOf(r.id)}’s avatar`}
+              />
+            </View>
+          ) : (
+            <PersonAvatar userId={r.id} name={r.name ?? nameOf(r.id)} size={32} />
+          )}
           <View style={{ flex: 1 }}>
             <Text variant="bodyStrong">{r.me ? 'You' : (r.name ?? nameOf(r.id))}</Text>
             <Text variant="meta" tone="muted">

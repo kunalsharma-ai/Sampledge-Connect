@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Check, Pencil, Plus, Search, Send, Trash2, Users } from 'lucide-react';
+import { Check, Pencil, Plus, Search, Send, Smile, Trash2, Users } from 'lucide-react';
 import {
   uuidv7,
   type NetworkPerson,
@@ -10,11 +10,12 @@ import {
   type StatusViewerEntry,
 } from '@sampledge/contracts';
 import { Avatar, Button, Dialog, DialogContent, Field, Input, cn, useToast } from '@sampledge/ui';
-import type { Connection } from '@sampledge/contracts';
+import type { AvatarStickerMessage, Connection } from '@sampledge/contracts';
 import { toApiUrl } from '@/lib/config';
 import { useNet, useNetwork } from '@/lib/network';
 import { relativeShort } from '../workspace/helpers';
 import { errorText } from './ui';
+import { AvatarStickerDialog, AvatarStickerView } from '../avatar/stickers';
 
 const photo = (p: NetworkPerson) => (p.avatarUrl ? toApiUrl(p.avatarUrl) : null);
 
@@ -354,20 +355,25 @@ export function CommentsPanel({
   ]);
   const [text, setText] = React.useState('');
   const [emoji, setEmoji] = React.useState(false);
+  const [stickers, setStickers] = React.useState(false);
   const end = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     // Braces: scrollIntoView returns a promise in new browsers, and an effect may not.
     void end.current?.scrollIntoView({ block: 'end' });
   }, [data?.length]);
-  const send = async () => {
-    const t = text.trim();
+  const send = async (sticker?: AvatarStickerMessage, stickerText?: string) => {
+    const t = stickerText ?? text.trim();
     if (!t) return;
-    setText('');
+    if (!sticker) setText('');
     try {
       await net.act({
         method: 'POST',
         path: `/v1/network/statuses/${statusId}/comments`,
-        body: { clientCommentId: uuidv7(), text: t },
+        body: {
+          clientCommentId: uuidv7(),
+          text: t,
+          ...(sticker ? { avatarSticker: sticker } : {}),
+        },
         label: 'Comment on status',
         scopes: ['statuses'],
       });
@@ -391,9 +397,13 @@ export function CommentsPanel({
                   {c.author.displayName}{' '}
                   <span className="font-normal text-white/50">{relativeShort(c.createdAt)}</span>
                 </p>
-                <p className="whitespace-pre-wrap text-label font-normal text-white [overflow-wrap:anywhere]">
-                  {c.text}
-                </p>
+                {c.avatarSticker ? (
+                  <AvatarStickerView sticker={c.avatarSticker} className="w-24" />
+                ) : (
+                  <p className="whitespace-pre-wrap text-label font-normal text-white [overflow-wrap:anywhere]">
+                    {c.text}
+                  </p>
+                )}
               </div>
               {c.canDelete ? (
                 <button
@@ -439,6 +449,16 @@ export function CommentsPanel({
             >
               😊
             </button>
+            <button
+              type="button"
+              aria-label="Send an avatar sticker"
+              title="Avatar stickers"
+              onClick={() => setStickers(true)}
+              className="rounded-full p-2 text-white/80 hover:bg-white/10"
+              data-testid="avatar-sticker-button"
+            >
+              <Smile className="size-5" />
+            </button>
             <Input
               value={text}
               maxLength={500}
@@ -457,6 +477,11 @@ export function CommentsPanel({
       ) : (
         <p className="mt-2 text-center text-meta text-white/50">Comments are off for this status</p>
       )}
+      <AvatarStickerDialog
+        open={stickers}
+        onOpenChange={setStickers}
+        onSend={(t, sticker) => send(sticker, t)}
+      />
     </div>
   );
 }

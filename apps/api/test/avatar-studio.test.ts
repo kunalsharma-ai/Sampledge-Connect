@@ -133,6 +133,27 @@ describe('avatar studio', () => {
     expect(r.body.usedAsPhoto).toBe(false);
   });
 
+  it("looks up several people at once, with each one's privacy", async () => {
+    await call(owner, 'PUT', '/me', { spec: look });
+    await call(owner, 'PUT', '/privacy', { visibility: 'everyone' });
+    await call(ravi, 'PUT', '/me', { spec: other });
+    await call(ravi, 'PUT', '/privacy', { visibility: 'nobody' });
+    const r = await call<PublicAvatar[]>(owner, 'POST', '/users/lookup', {
+      userIds: [owner.user.userId, ravi.user.userId, 'aaaaaaaaaaaaaaaaaaaaaaaa'],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body).toHaveLength(2);
+    expect(r.body.find((x) => x.userId === owner.user.userId)?.avatar?.hair).toBe(look.hair);
+    expect(r.body.find((x) => x.userId === ravi.user.userId)?.avatar).toBeNull();
+    const seenByRavi = await call<PublicAvatar[]>(ravi, 'POST', '/users/lookup', {
+      userIds: [owner.user.userId],
+    });
+    expect(seenByRavi.body[0]?.avatar?.hair).toBe(look.hair);
+    expect((await call(owner, 'POST', '/users/lookup', { userIds: [] })).status).toBe(400);
+    await call(ravi, 'PUT', '/privacy', { visibility: 'everyone' });
+    await call(owner, 'PUT', '/privacy', { visibility: 'nobody' });
+  });
+
   it('exports and resets', async () => {
     const ex = await call<{ format: string; looks: unknown[] }>(owner, 'GET', '/me/export');
     expect(ex.body.format).toBe('sampconnect-avatar/1');

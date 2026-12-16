@@ -33,6 +33,7 @@ import {
   type RoomView,
 } from '@sampledge/contracts';
 import { Avatar, Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
+import { AvatarImage, useAvatarLookup, useAvatarMotion } from '@/lib/avatar';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useGamesApi, useGamesHub } from '@/lib/games-hub';
@@ -1024,6 +1025,9 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
   const [scope, setScope] = React.useState<'people' | 'teams'>('people');
   const [rows, setRows] = React.useState<LeaderboardRow[] | null>(null);
   const [enabled, setEnabled] = React.useState(true);
+  // Avatar Studio looks, where each person's avatar privacy allows (docs/avatar-studio.md).
+  const avatarFor = useAvatarLookup(scope === 'people' && rows ? rows.map((r) => r.id) : []);
+  const motion = useAvatarMotion();
   const load = React.useCallback(() => {
     void api.leaderboard({ period, game: game || undefined, scope }).then((r) => {
       setRows(r.rows);
@@ -1095,12 +1099,23 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
               >
                 <div className="text-3xl">{r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : '🥉'}</div>
                 {scope === 'people' ? (
-                  <Avatar
-                    size="md"
-                    name={r.name ?? nameOf(r.id, directory)}
-                    src={avatarOf(r.id, directory)}
-                    userId={r.id}
-                  />
+                  avatarFor(r.id) ? (
+                    <AvatarImage
+                      spec={avatarFor(r.id)!}
+                      size={72}
+                      animate={motion && r.rank === 1 ? 'bounce' : 'none'}
+                      idPrefix={`lb-${r.id}`}
+                      alt={`${r.name ?? nameOf(r.id, directory)}’s avatar`}
+                      className="size-[72px] rounded-full bg-white/20 ring-2 ring-white/60"
+                    />
+                  ) : (
+                    <Avatar
+                      size="md"
+                      name={r.name ?? nameOf(r.id, directory)}
+                      src={avatarOf(r.id, directory)}
+                      userId={r.id}
+                    />
+                  )
                 ) : null}
                 <div className="truncate text-label font-bold">
                   {r.me ? 'You' : (r.name ?? nameOf(r.id, directory))}
@@ -1132,12 +1147,22 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
                 #{r.rank}
               </span>
               {scope === 'people' ? (
-                <Avatar
-                  size="sm"
-                  name={r.name ?? nameOf(r.id, directory)}
-                  src={avatarOf(r.id, directory)}
-                  userId={r.id}
-                />
+                avatarFor(r.id) ? (
+                  <AvatarImage
+                    spec={avatarFor(r.id)!}
+                    size={32}
+                    idPrefix={`lb-${r.id}`}
+                    alt={`${r.name ?? nameOf(r.id, directory)}’s avatar`}
+                    className="size-8 rounded-full bg-surface-raised"
+                  />
+                ) : (
+                  <Avatar
+                    size="sm"
+                    name={r.name ?? nameOf(r.id, directory)}
+                    src={avatarOf(r.id, directory)}
+                    userId={r.id}
+                  />
+                )
               ) : null}
               <span className="flex-1 truncate text-label font-medium">
                 {r.me ? 'You' : (r.name ?? nameOf(r.id, directory))}

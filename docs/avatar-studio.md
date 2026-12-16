@@ -42,6 +42,7 @@ never changes the profile picture without the person pressing the button.
 | `POST /looks`, `PUT/DELETE /looks/:id`, `POST /looks/:id/wear`           | saved looks / wardrobe                                                                           |
 | `POST /versions/:id/restore`, `DELETE /versions/:id`, `DELETE /versions` | version history                                                                                  |
 | `GET /users/:userId`                                                     | someone's avatar as their privacy allows                                                         |
+| `POST /users/lookup`                                                     | up to 100 people's avatars at once (leaderboards), same privacy rules                            |
 
 Changes emit `avatar:changed {scope:'me'}` to the person's other devices. The route is
 allowed in the Network space (server `NetworkGate` and phone `lib/networkSpace.ts`).
@@ -62,6 +63,41 @@ ordinary text message whose `metadata.avatarSticker = {sticker, look}`; the capt
 text, so notifications, search, offline queueing and live sync work unchanged. A sticker
 can't be combined with a forward or a greeting card.
 
+## Motion (stage 2)
+
+`renderAvatarSvg(spec, { animate })` adds a small `<style>` with CSS keyframes for one of
+`AVATAR_ANIMATIONS` (idle breathe + blink, wave, bounce, nod, shake, jump, dance). The SVG
+always includes `@media (prefers-reduced-motion: reduce)` that stops it. Web shows it as an
+`<img>`, so the CSS runs isolated from the page. The phone can't run SVG CSS, so `AvatarArt`
+moves the whole view with React Native `Animated` and checks the phone's reduce-motion setting.
+
+- Stickers move by kind (`stickerAnimation`): Hi waves, Party/Congrats jump, Yes nods, etc.
+- Privacy → Studio → "Play avatar animations" (`privacy.animate`, default on) turns all of it
+  off for that person (`useAvatarMotion()` on web and phone).
+- Poses & motion in the editor has a motion preview; motion is never saved in the recipe.
+
+## Festival mode (stage 2)
+
+`spec.festival` draws decorations behind and in front of the person (Diwali diyas, Holi
+colours, Eid moon, Christmas, New Year, Navratri dandiya, Onam flowers, kites, Indian
+tricolour, Lunar New Year, Halloween, Pride). `festivalLook(spec, id)` also sets the matching
+scene; face, hair and outfit never change. `upcomingFestivalPacks()` suggests packs that
+usually fall this month or next (a hint: lunar festivals move). Festival mode only edits the
+draft: nothing changes until the person presses Save.
+
+## Stickers in comments (stage 2)
+
+Post comments (`POST /v1/network/posts/:id/comments`) and status replies
+(`POST /v1/network/statuses/:id/comments`) accept `avatarSticker` like chat messages. The
+server sets the text to the caption (notifications, search), skips mentions, and refuses
+editing a sticker comment.
+
+## Leaderboards (stage 2)
+
+Games hub leaderboards (web podium + list, phone list) show each person's Avatar Studio look
+via `POST /users/lookup`, falling back to the profile photo when the avatar is hidden or
+missing. The leader's avatar bounces when motion is on.
+
 ## Photo and AI avatars
 
 Not active in stage 1. The create screen says honestly that photo-to-avatar needs a
@@ -71,11 +107,12 @@ person chooses, offer deletion, and refuse impersonation.
 
 ## Stages and progress
 
-1. **Done (this PR):** editor with 10 categories, starters, surprise me, undo/redo,
+1. **Done (stage 1):** editor with 10 categories, starters, surprise me, undo/redo,
    saved looks + presets, version history, profile picture, privacy, mood avatar,
    16 chat stickers, export/reset, simple mode; web + phone.
-2. Expressions/gestures animation, story and comment stickers, avatar in games and
-   leaderboards, festival mode.
+2. **Done (stage 2):** animated expressions/gestures and stickers (reduced motion respected,
+   can be switched off), festival mode (12 packs), stickers in post comments and status
+   replies, avatars on games leaderboards.
 3. Photo-to-avatar and AI styles via an Integrations provider (consent, deletion).
 4. Avatar Connect + Duos (approval), group pictures, challenges with moderated voting.
 5. Fashion store (basics always free), achievements, timeline, memory cards.

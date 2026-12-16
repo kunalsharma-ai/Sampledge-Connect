@@ -6,13 +6,14 @@ import {
   greetingOf,
   avatarStickerOf,
   avatarSticker,
+  stickerAnimation,
   parseFormatting,
   reminderCardOf,
   type Appearance,
 } from '@sampledge/contracts';
 import { MessageLabels, ReminderCardView } from './ChatSpaces';
 import { GreetingCard } from './GreetingCard';
-import { AvatarArt } from '../lib/avatar';
+import { AvatarArt, useAvatarMotion } from '../lib/avatar';
 import { memo } from 'react';
 import { router } from 'expo-router';
 import { Pressable, Text as RNText, StyleSheet, View, type ViewStyle } from 'react-native';
@@ -98,6 +99,7 @@ function MessageBubbleImpl({
   const shape = bubbleShape(prefs.bubbleStyle, prefs.corners, own);
   const mentionsMe = !own && m.mentions.includes(selfId);
   const confirmedError = !unsent && m.error;
+  const avatarMotion = useAvatarMotion();
 
   if (m.messageType === 'system')
     return reminderCardOf(m) ? (
@@ -243,6 +245,7 @@ function MessageBubbleImpl({
             spec={sticker.look}
             sticker={stickerInfo}
             size={150}
+            animate={avatarMotion ? stickerAnimation(stickerInfo.id) : 'none'}
             idPrefix={`m${m.clientId}`}
             label={`Avatar sticker: ${stickerInfo.caption}`}
           />
