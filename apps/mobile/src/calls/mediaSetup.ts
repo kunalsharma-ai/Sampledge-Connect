@@ -24,3 +24,10 @@ export async function selectAudioOutput(room: Room | null, id: string): Promise<
 /** The system route picker (AirPlay, Bluetooth...) exists on iPhone only. */
 export const hasRoutePicker = false;
 export async function showRoutePicker(): Promise<void> {}
+
+/**
+ * Sharing this screen into a call. The web preview uses the browser's picker; see
+ * mediaSetup.native.ts for phones.
+ */
+export const screenShareSupported =
+  typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';

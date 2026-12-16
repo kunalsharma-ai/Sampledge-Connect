@@ -38,3 +38,10 @@ export const hasRoutePicker = Platform.OS === 'ios';
 export async function showRoutePicker(): Promise<void> {
   await AudioSession.showAudioRoutePicker();
 }
+
+/**
+ * Sharing this phone's screen into a call: Android (a foreground service shows the "SampConnect
+ * is sharing your screen" notification). iPhone needs a ReplayKit broadcast extension, which the
+ * app does not ship yet, so iPhones watch shares but don't start them.
+ */
+export const screenShareSupported = Platform.OS === 'android';

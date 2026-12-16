@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   CALL_VIDEO_PRESETS,
+  callShareLabel,
   JITSI_PRESENCE_EVERY_SECONDS,
   guestIdentity,
   isGuestIdentity,
@@ -491,6 +492,30 @@ export default function CallScreen() {
           </Pressable>
         </View>
       ) : null}
+      {!voice && media.share ? (
+        <View style={styles.share} testID="call-share">
+          <CallVideo video={media.share.video} fit="contain" />
+          <View style={styles.shareLabel}>
+            <Ionicons
+              name={media.share.info.kind === 'video' ? 'film' : 'desktop-outline'}
+              size={14}
+              color="#FFFFFF"
+            />
+            <Text
+              variant="meta"
+              numberOfLines={1}
+              style={{ color: '#FFFFFF', flexShrink: 1 }}
+              testID="call-share-label"
+            >
+              {callShareLabel(
+                media.share.isLocal ? null : who(media.share.userId),
+                media.share.info,
+              )}
+              {media.share.info.sound ? ' · with sound' : ''}
+            </Text>
+          </View>
+        </View>
+      ) : null}
       {voice ? (
         voiceView
       ) : (
@@ -690,6 +715,15 @@ export default function CallScreen() {
         {!voice && media.camOn ? (
           <Control icon="camera-reverse" label="Flip" onPress={() => void media.flipCamera()} />
         ) : null}
+        {!voice && media.canShareScreen ? (
+          <Control
+            icon={media.share?.isLocal ? 'stop-circle-outline' : 'phone-portrait-outline'}
+            label={media.share?.isLocal ? 'Stop share' : 'Share screen'}
+            active={!!media.share?.isLocal}
+            disabled={!!media.share && !media.share.isLocal}
+            onPress={() => void media.toggleScreenShare()}
+          />
+        ) : null}
         <Control
           icon={media.output ? outputIcon(media.output) : 'volume-high'}
           label={media.output ? outputLabel(media.output) : 'Speaker'}
@@ -861,6 +895,29 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tile: { borderRadius: radius.lg, overflow: 'hidden', borderWidth: 3 },
+  share: {
+    marginHorizontal: space.md,
+    marginBottom: space.sm,
+    aspectRatio: 16 / 9,
+    maxHeight: '45%',
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    backgroundColor: '#000000',
+  },
+  shareLabel: {
+    position: 'absolute',
+    left: 8,
+    top: 8,
+    right: 8,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   nameTag: {
     position: 'absolute',

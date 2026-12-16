@@ -29,7 +29,13 @@ import {
   type LocalTrack,
   type Participant,
 } from 'livekit-client';
-import type { GuestChatResponse, GuestJoinState, GuestMeetingView } from '@sampledge/contracts';
+import {
+  callShareLabel,
+  type GuestChatResponse,
+  type GuestJoinState,
+  type GuestMeetingView,
+} from '@sampledge/contracts';
+import { setShareAttr, shareInfoOf, startScreenShare } from '@/lib/call-share';
 import { Button, Input, StateView, cn } from '@sampledge/ui';
 import { Wordmark } from '@/components/brand';
 import { ControlButton, RemoteAudio, Tile, TrackVideo } from '@/components/workspace/calls';
@@ -805,7 +811,10 @@ function GuestCall({
             <div className="relative min-w-0 flex-1 overflow-hidden rounded-xl border border-white/10 bg-black">
               <TrackVideo track={share} contain />
               <span className="absolute left-3 top-3 rounded-md bg-black/60 px-2 py-1 text-meta">
-                {sharer === lp ? 'You are presenting' : `${sharer.name || 'Someone'} is presenting`}
+                {callShareLabel(
+                  sharer === lp ? null : sharer.name || 'Someone',
+                  shareInfoOf(sharer),
+                )}
               </span>
             </div>
           ) : (
@@ -857,9 +866,11 @@ function GuestCall({
           <ControlButton
             label={lp.isScreenShareEnabled ? 'Stop presenting' : 'Share your screen'}
             onClick={() =>
-              void lp
-                .setScreenShareEnabled(!lp.isScreenShareEnabled, { audio: true })
-                .catch(() => undefined)
+              void (
+                lp.isScreenShareEnabled
+                  ? lp.setScreenShareEnabled(false).then(() => setShareAttr(lp, null))
+                  : startScreenShare(lp, 'screen')
+              ).catch(() => undefined)
             }
             disabled={!!sharer && sharer !== lp}
           >

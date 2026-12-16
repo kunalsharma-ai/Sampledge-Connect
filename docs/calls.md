@@ -391,3 +391,56 @@ If the connection is lost for longer (laptop sleep, Wi-Fi to mobile data), the a
 the same call up to 4 times, a few seconds apart, with a "Connection lost. Reconnecting you…"
 banner, instead of silently closing the call screen. If the call ended meanwhile, the screen
 closes.
+
+## Share your screen or play a video
+
+In a video call the **Share** button (monitor icon) opens a menu. One person shares at a time;
+everyone else sees the shared picture big, with a label such as "Asha is playing launch.mp4 ·
+with sound".
+
+| Option                        | What everyone gets                                         | Where                               |
+| ----------------------------- | ---------------------------------------------------------- | ----------------------------------- |
+| Share your screen or a window | The screen, plus system sound where the browser offers it  | Web (Chrome, Edge, Firefox, Safari) |
+| Share a tab with sound        | A browser tab (YouTube, a web video, slides) and its sound | Web (Chrome, Edge)                  |
+| Play a video file             | A video from this computer, picture and soundtrack         | Web (Chrome, Edge, Firefox)         |
+| Share screen                  | The phone's screen                                         | Android app                         |
+
+**Play a video file** plays the file on the presenter's computer and sends what plays as the
+screen-share tracks (picture at up to 30 fps / 4 Mbps, sound as 128 kbps stereo with echo
+cancelling and noise suppression off, so music stays intact). The file never leaves the
+device: nothing is uploaded or stored on the server. The presenter gets player controls on the
+shared picture: play/pause for everyone, back and forward 10 s, seek, repeat, and a volume
+that only changes what the presenter hears. Stop ends it; leaving the call or switching to voice
+stops it too. MP4 (H.264/AAC), WebM and MOV that the browser can play are accepted. A file
+with no sound track is shared as picture only, with a note saying so.
+
+**Sound with screen sharing** depends on the browser: Chrome and Edge share a tab's sound ("Also
+share tab audio") everywhere, and the whole system's sound on Windows and ChromeOS. macOS
+browsers can't share system sound, so to show a video with sound on a Mac use "Share a tab with
+sound" or "Play a video file". When a share starts without sound SampConnect says so and how to
+fix it.
+
+How it works: both kinds use LiveKit's `screen_share` and `screen_share_audio` sources, which the
+join token of every video call allows (voice calls still allow only the microphone). The
+presenter sets the participant attribute `share` (`CALL_ATTR_SHARE`, JSON `{kind, title, sound}`
+from `packages/contracts/src/call-share.ts`) so web and the phone app show the same label.
+Code: web `apps/web/lib/call-share.ts` (capture options, `VideoFileShare`),
+`apps/web/components/workspace/call-share.tsx` (menu, player controls); phone
+`apps/mobile/src/calls/useCallMedia.ts` (`share`, `toggleScreenShare`) and
+`apps/mobile/src/app/call/[id].tsx`. External guests on `/join` can share their screen with sound
+too.
+
+**Phone app.** Everyone on a phone sees and hears what is shared (shown above the tiles). Android
+can share its screen (the `@livekit/react-native-expo-plugin` screen-share foreground service and
+the `FOREGROUND_SERVICE_MEDIA_PROJECTION` permission are in `app.json`, so a new build is needed).
+iPhone sharing needs a ReplayKit broadcast extension, which the app doesn't ship yet, so the Share
+screen button is hidden on iPhone.
+
+**Jitsi Meet calls.** Video calls on Jitsi get Jitsi's own **Share screen** (with tab or system
+sound in Chrome and Edge) and **Share video** (More menu: a YouTube link, or a direct video link,
+played in sync for everyone) buttons. To play a file from the computer, the call header has
+**Play a video**: it opens SampConnect's player page (`/play`) in a new tab; pick the file there,
+then press Share screen in the call and choose that tab with "Also share tab audio" on. The
+toolbar is set per call (`JITSI_VIDEO_TOOLBAR` in `apps/api/src/calls/jitsi.ts`) and in
+`deploy/jitsi/custom-config.js`. Shared-video links from other sites are accepted only for the
+hosts in `config.sharedVideoAllowedURLDomains`; add your own file server's host there.

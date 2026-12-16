@@ -39,6 +39,7 @@ import { deviceOptions } from './call-devices';
 import { hdRoomOptions } from './call-quality';
 import { CallSoundsProvider } from './call-sounds';
 import { playDtmf, startLocalRecording, type LocalRecorder } from './call-extras';
+import { setShareAttr, startScreenShare, VideoFileShare, type ShareSurface } from './call-share';
 
 /** A reaction or keypad press someone sent in the call, shown for a few seconds. */
 export interface CallBurst {
@@ -68,6 +69,10 @@ export interface CurrentCall {
   bursts: CallBurst[];
   /** Someone else just switched the call to voice or video (shown until dismissed). */
   mediaNotice: CallMedia | null;
+  /** A video file this tab is playing into the call, if any. */
+  videoShare: VideoFileShare | null;
+  /** Shown once after sharing started (e.g. "No sound was shared"). */
+  shareNotice: string | null;
 }
 
 /**
@@ -107,6 +112,13 @@ interface CallsContextValue {
   toggleMic(): Promise<void>;
   toggleCamera(): Promise<void>;
   toggleScreenShare(): Promise<void>;
+  /** Share a screen/window (with system sound where offered) or a browser tab with its sound. */
+  shareScreen(surface: ShareSurface): Promise<void>;
+  /** Play a video file from this device for everyone, picture and sound. */
+  shareVideoFile(file: File): Promise<void>;
+  /** Stop whatever this tab is sharing. */
+  stopSharing(): Promise<void>;
+  clearShareNotice(): void;
   toggleHand(): Promise<void>;
   /** Start or stop recording the current call (everyone sees the indicator). */
   toggleRecording(): Promise<void>;
@@ -252,6 +264,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const disconnectRoom = React.useCallback(async () => {
+    await currentRef.current?.videoShare?.stop().catch(() => undefined);
     localRecRef.current?.stop();
     localRecRef.current = null;
     const c = currentRef.current;
@@ -309,10 +322,17 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         localFile: null,
         bursts: [],
         mediaNotice: null,
+        videoShare: null,
+        shareNotice: null,
       };
       currentRef.current = next;
       setCurrent(next);
       const refresh = () => bump();
+      // "Stop sharing" in the browser's own bar ends the screen share: clear the label too.
+      room.on(RoomEvent.LocalTrackUnpublished, (pub) => {
+        if (pub.source !== Track.Source.ScreenShare || currentRef.current?.videoShare) return;
+        void setShareAttr(room.localParticipant, null);
+      });
       for (const ev of [
         RoomEvent.ParticipantConnected,
         RoomEvent.ParticipantDisconnected,
@@ -614,17 +634,70 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     }
     bump();
   }, [bump]);
+  const stopSharing = React.useCallback(async () => {
+    const c = currentRef.current;
+    const lp = c?.room.localParticipant;
+    if (!c || !lp) return;
+    if (c.videoShare) await c.videoShare.stop().catch(() => undefined);
+    else {
+      await lp.setScreenShareEnabled(false).catch(() => undefined);
+      await setShareAttr(lp, null);
+    }
+    bump({ videoShare: null, shareNotice: null });
+  }, [bump]);
+  const shareScreen = React.useCallback(
+    async (surface: ShareSurface) => {
+      const c = currentRef.current;
+      const lp = c?.room.localParticipant;
+      if (!c || !lp) return;
+      if (c.videoShare || lp.isScreenShareEnabled) await stopSharing();
+      try {
+        const { sound } = await startScreenShare(lp, surface);
+        bump({
+          shareNotice: sound
+            ? null
+            : surface === 'tab'
+              ? 'No sound is being shared. To share the video’s sound, stop and pick the tab again with “Also share tab audio” switched on.'
+              : 'Your screen is shared without sound. To share a video with its sound, use “Share a tab with sound” or “Play a video file”.',
+        });
+      } catch (e) {
+        // Cancelling the browser's picker is not an error worth showing.
+        if (!(e instanceof Error && e.name === 'NotAllowedError')) bump({ error: messageOf(e) });
+        else bump();
+      }
+    },
+    [bump, stopSharing],
+  );
+  const shareVideoFile = React.useCallback(
+    async (file: File) => {
+      const c = currentRef.current;
+      const lp = c?.room.localParticipant;
+      if (!c || !lp) return;
+      if (c.videoShare || lp.isScreenShareEnabled) await stopSharing();
+      try {
+        const share = await VideoFileShare.start(lp, file, () => {
+          setCurrent((x) =>
+            x && x.videoShare === share ? { ...x, videoShare: null, version: x.version + 1 } : x,
+          );
+        });
+        bump({
+          videoShare: share,
+          shareNotice: share.state.silent
+            ? 'This video has no sound track, so everyone sees the picture only.'
+            : null,
+        });
+      } catch (e) {
+        bump({ error: messageOf(e) });
+      }
+    },
+    [bump, stopSharing],
+  );
   const toggleScreenShare = React.useCallback(async () => {
     const lp = currentRef.current?.room.localParticipant;
     if (!lp) return;
-    try {
-      await lp.setScreenShareEnabled(!lp.isScreenShareEnabled, { audio: true });
-    } catch (e) {
-      // Cancelling the browser's picker is not an error worth showing.
-      if (!(e instanceof Error && e.name === 'NotAllowedError')) bump({ error: messageOf(e) });
-    }
-    bump();
-  }, [bump]);
+    if (lp.isScreenShareEnabled || currentRef.current?.videoShare) await stopSharing();
+    else await shareScreen('screen');
+  }, [stopSharing, shareScreen]);
   const toggleHand = React.useCallback(async () => {
     const lp = currentRef.current?.room.localParticipant;
     if (!lp) return;
@@ -695,9 +768,11 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         }
         if (lp && media === 'audio') {
           await lp.setCameraEnabled(false).catch(() => undefined);
+          await currentRef.current?.videoShare?.stop().catch(() => undefined);
           await lp.setScreenShareEnabled(false).catch(() => undefined);
+          await setShareAttr(lp, null);
         }
-        bump();
+        bump({ videoShare: null });
       } catch (e) {
         bump({ error: messageOf(e) });
       }
@@ -839,6 +914,10 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     toggleMic,
     toggleCamera,
     toggleScreenShare,
+    shareScreen,
+    shareVideoFile,
+    stopSharing,
+    clearShareNotice: () => setCurrent((c) => (c ? { ...c, shareNotice: null } : c)),
     toggleHand,
     toggleRecording,
     decideGuest,
