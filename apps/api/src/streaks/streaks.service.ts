@@ -18,6 +18,8 @@ import {
   STREAK_INFO,
   STREAK_KINDS,
   STREAK_MILESTONES,
+  ShareStreakSchema,
+  shareText,
   StartBreakSchema,
   StreakKindSchema,
   StreakLeaderboardQuerySchema,
@@ -909,6 +911,34 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         { days: f.current, atRisk: f.status === 'at_risk' || f.status === 'waiting_you' },
       ]),
     );
+  }
+
+  /**
+   * The words and the network account for sharing an achievement as a status. Status posts
+   * live on the SampConnect Network, so a work login without a Network profile can't share.
+   */
+  async shareCard(
+    ctx: TenantContext,
+    input: unknown,
+  ): Promise<{ owner: { tenantId: string; userId: string }; text: string; audience: string }> {
+    const req = parse(ShareStreakSchema, input);
+    const o = await this.ownerOf(ctx.tenantId, ctx.userId);
+    if (!(await this.network.isNetwork(o.tenantId)))
+      throw new AppError('CONFLICT', 'Set up your SampConnect profile to share.', {
+        reason: 'no_network_profile',
+      });
+    const ov = await this.overview(ctx);
+    const text = shareText(req, {
+      flame: ov.flame,
+      level: ov.xp.level,
+      streaks: ov.streaks,
+      badges: ov.badges.map((b) => b.id),
+    });
+    if (!text)
+      throw new AppError('CONFLICT', 'You don’t have that one yet.', {
+        reason: 'nothing_to_share',
+      });
+    return { owner: o, text, audience: req.audience };
   }
 
   async activity(ctx: TenantContext, days = 371): Promise<ActivityDay[]> {

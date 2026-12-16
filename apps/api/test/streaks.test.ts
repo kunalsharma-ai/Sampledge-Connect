@@ -4,6 +4,7 @@ import {
   addDays,
   uuidv7,
   type Conversation,
+  type NetworkStatus,
   type NotificationPage,
   type PublicStreaks,
   type RoomView,
@@ -12,7 +13,14 @@ import {
   type StreakPrefs,
   type StreaksOverview,
 } from '@sampledge/contracts';
-import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
+import {
+  api,
+  device,
+  inviteAndLogin,
+  registerTenant,
+  startHarness,
+  type Harness,
+} from './harness.js';
 
 let h: Harness;
 let owner: Session;
@@ -199,6 +207,54 @@ describe('streaks', () => {
       status: 'at_risk',
       current: 5,
     });
+  });
+
+  it('sharing an achievement posts a status with the real numbers, only what you have', async () => {
+    // A work login without a SampConnect profile can't share (statuses live on the Network).
+    const none = await call<{ error: { details?: { reason?: string } } }>(
+      owner,
+      'POST',
+      '/v1/streaks/share',
+      {
+        what: 'level',
+      },
+    );
+    expect(none.status).toBe(409);
+    expect(none.body.error.details?.reason).toBe('no_network_profile');
+
+    const net = (
+      await api<Session>(h, 'POST', '/v1/network/link', {
+        token: ravi.accessToken,
+        body: { device: device() },
+      })
+    ).body;
+    await call(net, 'POST', '/v1/network/statuses', {
+      clientStatusId: uuidv7(),
+      kind: 'text',
+      text: 'Shipping streaks today!',
+    });
+    await settle();
+    expect((await me(net)).streaks.find((s) => s.kind === 'status')?.current).toBe(1);
+
+    const missing = await call<{ error: { details?: { reason?: string } } }>(
+      net,
+      'POST',
+      '/v1/streaks/share',
+      {
+        what: 'badge',
+        badgeId: 'streak-status-365',
+      },
+    );
+    expect(missing.status).toBe(409);
+    expect(missing.body.error.details?.reason).toBe('nothing_to_share');
+
+    const shared = await call<NetworkStatus>(net, 'POST', '/v1/streaks/share', {
+      what: 'streak',
+      kind: 'status',
+    });
+    expect([200, 201]).toContain(shared.status);
+    expect(shared.body.text).toContain('1-day status streak');
+    expect(shared.body.audience).toBe('connections');
   });
 
   it('celebrations can be dismissed', async () => {

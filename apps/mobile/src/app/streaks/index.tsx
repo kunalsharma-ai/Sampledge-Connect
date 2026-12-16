@@ -36,7 +36,7 @@ import {
 import { PersonAvatar } from '../../components/Avatar';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { useStreaks, useStreaksApi } from '../../lib/streaks';
+import { useShareAchievement, useStreaks, useStreaksApi } from '../../lib/streaks';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
@@ -144,6 +144,7 @@ function Hero({
   setTab: (t: Tab) => void;
 }) {
   const x = data?.xp;
+  const { share, busy } = useShareAchievement();
   const pct = x && x.nextLevel ? (x.total - x.levelStart) / (x.nextLevel - x.levelStart) : 1;
   return (
     <LinearGradient
@@ -167,6 +168,19 @@ function Hero({
             </Text>
           ) : null}
         </View>
+        {data && data.flame > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Share your flame as a status"
+            disabled={busy === 'flame'}
+            onPress={() => void share('flame', { what: 'flame' })}
+            style={[styles.tab, { backgroundColor: 'rgba(255,255,255,0.22)' }]}
+          >
+            <Text variant="label" style={{ color: '#fff' }}>
+              ↗ Share
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
       {x ? (
         <View>
@@ -327,6 +341,7 @@ function StreakCard({ s, reload }: { s: StreakView; reload: () => Promise<void> 
   const c = theme.colors;
   const api = useStreaksApi();
   const [label, color] = STATUS[s.status];
+  const { share } = useShareAchievement();
   const canRestore = s.restore?.available && s.todayCount >= RESTORE_NEEDS && s.status === 'done';
   return (
     <View
@@ -368,6 +383,16 @@ function StreakCard({ s, reload }: { s: StreakView; reload: () => Promise<void> 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
         <Text variant="meta" tone="muted">
           ❄️ {s.freezes}/{MAX_FREEZES} freezes
+          {s.current > 0 ? (
+            <Text
+              variant="meta"
+              tone="accent"
+              accessibilityRole="button"
+              onPress={() => void share(s.kind, { what: 'streak', kind: s.kind })}
+            >
+              {'  ·  ↗ Share'}
+            </Text>
+          ) : null}
         </Text>
         <Text variant="meta" tone="muted">
           {s.nextMilestone

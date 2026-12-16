@@ -1,4 +1,6 @@
 import type {
+  NetworkStatus,
+  ShareStreakInput,
   PublicStreaks,
   StreakBoard,
   StreakBoardCircle,
@@ -10,6 +12,7 @@ import type {
   UpdateStreakPrefs,
 } from '@sampledge/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 import { useWorkspace } from '../state/AppProvider';
 
 /** Streaks, XP and rewards on the phone (docs/streaks.md). */
@@ -35,6 +38,8 @@ export function useStreaksApi() {
       startBreak: (days: number) =>
         engine.streaks<StreaksOverview>('POST', '/v1/streaks/break', { days }),
       endBreak: () => engine.streaks<StreaksOverview>('DELETE', '/v1/streaks/break'),
+      share: (input: ShareStreakInput) =>
+        engine.streaks<NetworkStatus>('POST', '/v1/streaks/share', input),
       seen: (ids: string[]) =>
         engine.streaks<{ ok: true }>('POST', '/v1/streaks/celebrations/seen', { ids }),
     }),
@@ -93,4 +98,25 @@ export function useFriendFlames(): Map<string, FriendFlame> {
     return () => off();
   }, [engine, load]);
   return map;
+}
+
+/** Share a streak, badge or level as a 24-hour status (the server writes the words). */
+export function useShareAchievement() {
+  const api = useStreaksApi();
+  const [busy, setBusy] = useState<string | null>(null);
+  const share = useCallback(
+    async (key: string, input: ShareStreakInput) => {
+      setBusy(key);
+      try {
+        await api.share(input);
+        Alert.alert('Shared to your status', 'Your connections can see it for 24 hours.');
+      } catch (e) {
+        Alert.alert((e as Error).message);
+      } finally {
+        setBusy(null);
+      }
+    },
+    [api],
+  );
+  return { share, busy };
 }

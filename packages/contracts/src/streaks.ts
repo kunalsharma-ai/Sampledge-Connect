@@ -554,6 +554,53 @@ export type UpdateStreakPrefs = z.input<typeof UpdateStreakPrefsSchema>;
 
 export const StartBreakSchema = z.object({ days: z.number().int().min(1).max(MAX_BREAK_DAYS) });
 
+// ─── sharing ──────────────────────────────────────────────────────────────────
+
+/**
+ * Share a streak, badge or level as a 24-hour status (an achievement card). The server writes
+ * the words from your real numbers, so nobody can share a streak they don't have.
+ */
+export const ShareStreakSchema = z
+  .object({
+    what: z.enum(['flame', 'streak', 'badge', 'level']),
+    kind: StreakKindSchema.optional(),
+    badgeId: z.string().max(60).optional(),
+    audience: z.enum(['public', 'connections', 'followers']).default('connections'),
+  })
+  .strict();
+export type ShareStreakInput = z.input<typeof ShareStreakSchema>;
+
+/** The words of a shared achievement card. Pure: the API and tests use it. */
+export function shareText(
+  input: { what: 'flame' | 'streak' | 'badge' | 'level'; kind?: StreakKind; badgeId?: string },
+  facts: {
+    flame: number;
+    level: number;
+    streaks: { kind: StreakKind; current: number; longest: number }[];
+    badges: string[];
+  },
+): string | null {
+  const tier = tierFor(facts.level);
+  const tail = `Level ${facts.level} ${tier.emoji} ${tier.title} · #SampConnectStreaks`;
+  switch (input.what) {
+    case 'flame':
+      return facts.flame > 0 ? `🔥 ${facts.flame}-day flame on SampConnect! ${tail}` : null;
+    case 'streak': {
+      const s = facts.streaks.find((x) => x.kind === input.kind);
+      if (!s || s.current <= 0) return null;
+      const info = STREAK_INFO[s.kind];
+      return `${info.emoji} ${s.current}-day ${info.title.toLowerCase()} 🔥 (best ${Math.max(s.longest, s.current)}). ${tail}`;
+    }
+    case 'badge': {
+      if (!input.badgeId || !facts.badges.includes(input.badgeId)) return null;
+      const b = badgeInfo(input.badgeId);
+      return b ? `${b.emoji} I earned the “${b.title}” badge on SampConnect! ${tail}` : null;
+    }
+    case 'level':
+      return `${tier.emoji} I reached level ${facts.level} (${tier.title}) on SampConnect! #SampConnectStreaks`;
+  }
+}
+
 // ─── wire shapes ──────────────────────────────────────────────────────────────
 
 export interface StreakView {

@@ -10,6 +10,8 @@ import type {
   StreakLeaderboard,
   StreakPrefs,
   StreakView,
+  NetworkStatus,
+  ShareStreakInput,
   StreaksOverview,
   UpdateStreakPrefs,
 } from '@sampledge/contracts';
@@ -39,6 +41,7 @@ export function useStreaksApi() {
       restore: (kind: string) => call<StreakView>('POST', `/v1/streaks/${kind}/restore`),
       startBreak: (days: number) => call<StreaksOverview>('POST', '/v1/streaks/break', { days }),
       endBreak: () => call<StreaksOverview>('DELETE', '/v1/streaks/break'),
+      share: (input: ShareStreakInput) => call<NetworkStatus>('POST', '/v1/streaks/share', input),
       seen: (ids?: string[]) =>
         call<{ ok: true }>('POST', '/v1/streaks/celebrations/seen', ids ? { ids } : {}),
     };

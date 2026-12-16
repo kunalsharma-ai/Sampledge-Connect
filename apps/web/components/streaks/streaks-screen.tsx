@@ -13,6 +13,7 @@ import {
   PauseCircle,
   RotateCcw,
   Settings2,
+  Share2,
   Snowflake,
   Sparkles,
   Target,
@@ -20,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  type ShareStreakInput,
   BADGE_GROUPS,
   FREEZE_EVERY,
   GRACE_HOUR,
@@ -59,6 +61,29 @@ export type StreakTarget = DailyMission['open'];
  * last two weeks, friend streaks, XP and level, badges, leaderboards, your year and the
  * settings that keep it kind (reminders, privacy, break mode).
  */
+/** Share a streak, badge or level as a 24-hour status (the server writes the words). */
+function useShareAchievement() {
+  const api = useStreaksApi();
+  const { toast } = useToast();
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const share = async (key: string, input: ShareStreakInput) => {
+    setBusy(key);
+    try {
+      await api.share(input);
+      toast({
+        tone: 'success',
+        title: 'Shared to your status',
+        description: 'Your connections can see it for 24 hours.',
+      });
+    } catch (e) {
+      toast({ tone: 'danger', title: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return { share, busy };
+}
+
 export function StreaksScreen({ onOpen }: { onOpen?: (t: StreakTarget, id?: string) => void }) {
   const { data, error, reload, setData } = useStreaks();
   const [tab, setTab] = React.useState<Tab>('today');
@@ -222,6 +247,7 @@ function Hero({
     { id: 'year', label: 'Your year', icon: <CalendarDays /> },
     { id: 'settings', label: 'Settings', icon: <Settings2 /> },
   ];
+  const { share, busy: shareBusy } = useShareAchievement();
   const kept = data?.streaks.filter((s) => s.current > 0).length ?? 0;
   return (
     <div className="sc-hero-shift relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#f97316] via-[#ec4899] to-[#7c3aed] p-5 text-white shadow-lg sm:p-7">
@@ -255,7 +281,19 @@ function Hero({
             ) : null}
           </div>
         </div>
-        {data ? <LevelRing data={data} /> : null}
+        <div className="flex items-center gap-3">
+          {data && data.flame > 0 ? (
+            <button
+              type="button"
+              disabled={shareBusy === 'flame'}
+              onClick={() => void share('flame', { what: 'flame' })}
+              className="flex items-center gap-1.5 rounded-full bg-white/20 px-4 py-2 text-label font-semibold text-white transition hover:bg-white/30 disabled:opacity-60"
+            >
+              <Share2 className="size-4" /> Share
+            </button>
+          ) : null}
+          {data ? <LevelRing data={data} /> : null}
+        </div>
       </div>
       <div className="relative mt-5 flex flex-wrap gap-1.5" role="tablist">
         {tabs.map((t) => (
@@ -468,6 +506,7 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
   const [busy, setBusy] = React.useState(false);
   const look = STATUS_LOOK[s.status];
   const next = s.nextMilestone;
+  const { share, busy: shareBusy } = useShareAchievement();
   const restore = async () => {
     setBusy(true);
     try {
@@ -562,7 +601,20 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
           ) : null}
         </div>
       ) : null}
-      <p className="relative mt-2 text-[11px] leading-snug text-text-muted">{s.rule}</p>
+      <div className="relative mt-2 flex items-end justify-between gap-2">
+        <p className="text-[11px] leading-snug text-text-muted">{s.rule}</p>
+        {s.current > 0 ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Share your ${s.title.toLowerCase()}`}
+            loading={shareBusy === s.kind}
+            onClick={() => void share(s.kind, { what: 'streak', kind: s.kind })}
+          >
+            <Share2 className="size-4" />
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -858,7 +910,15 @@ const RARITY: Record<BadgeInfo['rarity'], string> = {
   legendary: 'ring-[#fbbf24] shadow-[0_0_24px_rgba(251,191,36,.5)]',
 };
 
-function BadgeTile({ b, earned }: { b: BadgeInfo | EarnedBadge; earned: boolean }) {
+function BadgeTile({
+  b,
+  earned,
+  onShare,
+}: {
+  b: BadgeInfo | EarnedBadge;
+  earned: boolean;
+  onShare?: () => void;
+}) {
   return (
     <div
       title={b.description}
@@ -880,12 +940,23 @@ function BadgeTile({ b, earned }: { b: BadgeInfo | EarnedBadge; earned: boolean 
       <p className="text-[10px] capitalize text-text-muted">
         {earned && 'earnedAt' in b ? fmtDay(b.earnedAt.slice(0, 10)) : b.rarity}
       </p>
+      {earned && onShare ? (
+        <button
+          type="button"
+          onClick={onShare}
+          aria-label={`Share the ${b.title} badge`}
+          className="absolute right-1.5 top-1.5 rounded-full p-1 text-text-muted opacity-0 transition hover:bg-surface-raised hover:text-text focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <Share2 className="size-3.5" />
+        </button>
+      ) : null}
     </div>
   );
 }
 
 function BadgesTab({ earned }: { earned: EarnedBadge[] }) {
   const have = new Map(earned.map((b) => [b.id, b]));
+  const { share } = useShareAchievement();
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface p-4">
@@ -906,7 +977,12 @@ function BadgesTab({ earned }: { earned: EarnedBadge[] }) {
             />
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8">
               {list.map((b) => (
-                <BadgeTile key={b.id} b={have.get(b.id) ?? b} earned={have.has(b.id)} />
+                <BadgeTile
+                  key={b.id}
+                  b={have.get(b.id) ?? b}
+                  earned={have.has(b.id)}
+                  onShare={() => void share(b.id, { what: 'badge', badgeId: b.id })}
+                />
               ))}
             </div>
           </section>

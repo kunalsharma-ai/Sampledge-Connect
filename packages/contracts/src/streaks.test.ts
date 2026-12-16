@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from './insights.js';
 import {
+  shareText,
   EMPTY_STREAK,
   applyStreakDay,
   friendStatus,
@@ -111,5 +112,24 @@ describe('streaks', () => {
     expect(friendStatus(f, 'b', '2026-12-16')).toBe('waiting_you');
     expect(friendStatus({ ...f, today: null }, 'a', '2026-12-16')).toBe('at_risk');
     expect(friendStatus({ ...f, lastDay: '2026-12-16' }, 'a', '2026-12-16')).toBe('done');
+  });
+});
+
+describe('shareText', () => {
+  const facts = {
+    flame: 23,
+    level: 10,
+    streaks: [{ kind: 'status' as const, current: 23, longest: 41 }],
+    badges: ['streak-status-7'],
+  };
+  it('writes the real numbers', () => {
+    expect(shareText({ what: 'flame' }, facts)).toContain('23-day flame');
+    expect(shareText({ what: 'streak', kind: 'status' }, facts)).toContain('23-day status streak');
+    expect(shareText({ what: 'level' }, facts)).toContain('level 10');
+  });
+  it("refuses streaks and badges you don't have", () => {
+    expect(shareText({ what: 'streak', kind: 'games' }, facts)).toBeNull();
+    expect(shareText({ what: 'badge', badgeId: 'games-wins-10' }, facts)).toBeNull();
+    expect(shareText({ what: 'flame' }, { ...facts, flame: 0 })).toBeNull();
   });
 });
