@@ -110,6 +110,7 @@ export function IncomingCall({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduce ? 0.1 : 0.35 }}
+            data-account-overlay="interactive"
             className="fixed inset-0 z-[90] flex flex-col items-center justify-between overflow-hidden px-6 py-8 text-white"
             style={{ background: `radial-gradient(120% 90% at 50% 0%, ${pal.c} 0%, #070B14 70%)` }}
           >
@@ -299,6 +300,7 @@ export function IncomingCall({
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: -16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0 }}
+            data-account-overlay="interactive"
             className="fixed right-4 top-4 z-[90] w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-2xl text-white shadow-2xl"
             style={{ background: `linear-gradient(135deg, ${pal.c}, #0B1020)` }}
           >
@@ -584,6 +586,7 @@ function MissedCallNotice({ directory }: { directory: Map<string, DirectoryEntry
     <div
       role="status"
       data-testid="missed-call"
+      data-account-overlay="interactive"
       className="fixed bottom-4 right-4 z-[85] flex w-[min(380px,calc(100vw-2rem))] items-center gap-3 rounded-xl border border-border-strong bg-surface-glass p-3 shadow-2xl backdrop-blur-2xl"
     >
       <span className="grid size-10 place-items-center rounded-full bg-danger/15 text-danger">

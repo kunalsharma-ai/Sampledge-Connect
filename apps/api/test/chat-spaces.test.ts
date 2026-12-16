@@ -231,6 +231,47 @@ describe('Favourites', () => {
   });
 });
 
+describe('Pinned chats', () => {
+  const pin = (s: Session, ids: string[], pinned = true) =>
+    api<{ conversations: Conversation[] }>(h, 'POST', '/v1/conversations/my-pins', {
+      token: s.accessToken,
+      body: { conversationIds: ids, pinned },
+    });
+
+  it('pins chats for you only, idempotently, and unpins them', async () => {
+    const r = await pin(owner, [group.conversationId]);
+    expect(r.status).toBe(200);
+    const at = r.body.conversations[0]!.myPinnedAt;
+    expect(at).toBeTruthy();
+    expect((await pin(owner, [group.conversationId])).body.conversations[0]!.myPinnedAt).toBe(at);
+    expect((await mine(owner, group.conversationId)).myPinnedAt).toBe(at);
+    expect((await mine(ravi, group.conversationId)).myPinnedAt ?? null).toBeNull();
+    await pin(owner, [group.conversationId], false);
+    expect((await mine(owner, group.conversationId)).myPinnedAt).toBeNull();
+  });
+
+  it('keeps at most five pinned chats', async () => {
+    const extra: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const c = await api<Conversation>(h, 'POST', '/v1/conversations', {
+        token: owner.accessToken,
+        body: {
+          kind: 'group',
+          name: `Pin group ${i}`,
+          memberIds: [ravi.user.userId, mia.user.userId],
+        },
+      });
+      extra.push(c.body.conversationId);
+    }
+    expect((await pin(owner, extra)).status).toBe(200);
+    const sixth = await pin(owner, [group.conversationId]);
+    expect(sixth.status).toBe(400);
+    await pin(owner, extra, false);
+    expect((await pin(owner, [group.conversationId])).status).toBe(200);
+    await pin(owner, [group.conversationId], false);
+  });
+});
+
 describe('My Personal Space', () => {
   let space: Conversation;
 

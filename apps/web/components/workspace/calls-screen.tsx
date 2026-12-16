@@ -24,7 +24,8 @@ import {
   type CallLogFilter,
 } from '@sampledge/contracts';
 import { Avatar, Button, Dialog, DialogContent, StateView, Tooltip, cn } from '@sampledge/ui';
-import { useCallLog } from '@/lib/call-log';
+import { useCallLog, useOtherCallLog } from '@/lib/call-log';
+import { useAccountView } from '@/lib/auth';
 import { useCalls } from '@/lib/calls';
 import { useAuth } from '@/lib/auth';
 import { attachmentUrl } from '@/lib/uploads';
@@ -115,8 +116,14 @@ export function CallsScreen({
   onOpenConversation,
   onSeen,
   missedCount,
+  onOther,
 }: {
   onOpenConversation: (conversationId: string) => void;
+  /**
+   * A call of your other account (one call log for both, docs/unified-app.md): call back or
+   * open the chat there.
+   */
+  onOther?: (conversationId: string, action: { call?: 'audio' | 'video' }) => void;
   /** Clears the missed-calls badge (called while this screen is open). */
   onSeen: () => void;
   missedCount: number;
@@ -126,6 +133,17 @@ export function CallsScreen({
   const [detail, setDetail] = React.useState<CallLogEntry | null>(null);
   const [confirmClear, setConfirmClear] = React.useState(false);
   const log = useCallLog(filter);
+  const account = useAccountView();
+  const otherItems = useOtherCallLog(filter);
+  const otherIds = React.useMemo(() => new Set(otherItems.map((e) => e.callId)), [otherItems]);
+  const isOther = (e: CallLogEntry) => otherIds.has(e.callId);
+  const merged = React.useMemo(
+    () =>
+      log.items === null
+        ? null
+        : [...log.items, ...otherItems].sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
+    [log.items, otherItems],
+  );
   const calls = useCalls();
   const enabled = calls.config?.enabled !== false;
 
@@ -135,7 +153,7 @@ export function CallsScreen({
   }, [missedCount, log.online, onSeen]);
 
   const q = query.trim().toLowerCase();
-  const items = (log.items ?? []).filter(
+  const items = (merged ?? []).filter(
     (e) =>
       !q ||
       callTitle(e).toLowerCase().includes(q) ||
@@ -153,22 +171,24 @@ export function CallsScreen({
   const quick = React.useMemo(() => {
     const seen = new Set<string>();
     const out: CallLogEntry[] = [];
-    for (const e of log.items ?? []) {
+    for (const e of merged ?? []) {
       if (e.group || !e.people[0] || seen.has(e.conversationId)) continue;
       seen.add(e.conversationId);
       out.push(e);
       if (out.length === 8) break;
     }
     return out;
-  }, [log.items]);
+  }, [merged]);
 
   const callBack = (e: CallLogEntry, media = e.media) => {
+    if (isOther(e))
+      return onOther?.(e.conversationId, { call: media === 'video' ? 'video' : 'audio' });
     const live = calls.live.get(e.conversationId);
     if (live) return void calls.join(live.callId, { video: media === 'video' });
     void calls.start(e.conversationId, media);
   };
 
-  const totalMissed = (log.items ?? []).filter((e) => e.outcome === 'missed').length;
+  const totalMissed = (merged ?? []).filter((e) => e.outcome === 'missed').length;
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
@@ -241,7 +261,7 @@ export function CallsScreen({
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {log.items === null ? (
+        {merged === null ? (
           <StateView state={log.online ? 'loading' : 'offline'} />
         ) : items.length === 0 ? (
           <StateView
@@ -294,6 +314,10 @@ export function CallsScreen({
                       >
                         <CallRow
                           e={e}
+                          external={
+                            account.dual &&
+                            (isOther(e) ? account.space === 'work' : account.space === 'network')
+                          }
                           canCall={enabled && log.online}
                           onOpen={() => setDetail(e)}
                           onCall={(media) => callBack(e, media)}
@@ -324,11 +348,12 @@ export function CallsScreen({
           setDetail(null);
         }}
         onMessage={() => {
-          if (detail) onOpenConversation(detail.conversationId);
+          if (detail && isOther(detail)) onOther?.(detail.conversationId, {});
+          else if (detail) onOpenConversation(detail.conversationId);
           setDetail(null);
         }}
         onRemove={() => {
-          if (detail) void log.remove([detail.callId]);
+          if (detail && !isOther(detail)) void log.remove([detail.callId]);
           setDetail(null);
         }}
       />
@@ -363,8 +388,11 @@ function CallRow({
   canCall,
   onOpen,
   onCall,
+  external = false,
 }: {
   e: CallLogEntry;
+  /** A call with someone outside your company (labelled External). */
+  external?: boolean;
   canCall: boolean;
   onOpen: () => void;
   onCall: (media: 'audio' | 'video') => void;
@@ -392,6 +420,11 @@ function CallRow({
             )}
           >
             <span className="truncate">{title}</span>
+            {external ? (
+              <span className="shrink-0 rounded-full bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] px-1.5 text-[10px] font-semibold leading-4 text-text">
+                External
+              </span>
+            ) : null}
             {e.group ? <Users className="size-3.5 shrink-0 text-text-subtle" aria-hidden /> : null}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-meta text-text-muted">

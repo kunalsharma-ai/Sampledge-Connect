@@ -39,6 +39,7 @@ export function OnlineAlerts({ onMessage }: { onMessage(userId: string): void })
       aria-live="polite"
       className="pointer-events-none fixed right-4 top-[72px] z-[70] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-3"
       data-testid="online-alerts"
+      data-account-overlay=""
     >
       <AnimatePresence initial={false}>
         {items.map((a) => (

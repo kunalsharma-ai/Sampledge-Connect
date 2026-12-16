@@ -21,6 +21,7 @@ import { MeetingReminderBanner } from '../components/MeetingReminderBanner';
 import { OnlineAlertBanner } from '../components/team/OnlineAlertBanner';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
+import { PendingAccountOpen } from '../lib/accountSwitch';
 import { WelcomeGreeting } from '../components/WelcomeGreeting';
 import { BrandingSync } from '../components/BrandingSync';
 import { AppearanceSync } from '../components/AppearanceSync';
@@ -82,6 +83,7 @@ function RootStack() {
       <AppLockProvider active={signedIn}>
         <StatusBar style={theme.dark ? 'light' : 'dark'} />
         <BrandingSync />
+        <PendingAccountOpen />
         <AppearanceSync />
         <LanguageSync />
         <ProfilePreviewProvider>

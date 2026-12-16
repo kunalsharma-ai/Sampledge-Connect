@@ -14,6 +14,19 @@ messages), **Favourites**, **Groups** (groups and channels, with "N created by y
 - My Personal Space shows at the top of All and, if you star it, in Favourites.
 - Public channels you have not joined stay in Browse channels.
 
+The one inbox that lists both accounts (docs/unified-app.md) uses the wider set in the same file
+(`INBOX_FILTERS`, `inInboxFilter`, `compareInbox`): All, Unread, Internal, External, Groups,
+Pinned, Favourites, Muted, Archived. It is ordered newest first, with pinned chats on top.
+
+## Pinned chats
+
+Pin up to 5 chats to the top of your list (web: the ⋯ on a row, "Pin to top"; phone: hold the
+row). Pins are private to you and synced, and the latest pin shows first.
+
+`POST /v1/conversations/my-pins` `{ conversationIds: string[], pinned: boolean }`
+→ `{ conversations }`. The DTO carries `myPinnedAt`. Going over 5 returns 400
+`VALIDATION_FAILED` with a message to unpin one first.
+
 ## Favourites
 
 Star any chat from its menu (web: the ⋯ on a row or right-click; phone: hold the row or swipe it

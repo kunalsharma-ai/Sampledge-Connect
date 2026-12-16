@@ -8,6 +8,8 @@ import {
   ArrowLeft,
   AtSign,
   BellOff,
+  Building2,
+  Globe,
   CheckSquare,
   ChevronRight,
   Hash,
@@ -15,6 +17,8 @@ import {
   MessagesSquare,
   Lock,
   MoreHorizontal,
+  Pin,
+  PinOff,
   Plus,
   Search,
   Settings2,
@@ -26,14 +30,16 @@ import {
 } from 'lucide-react';
 import { SectionIcon } from '../section/section-identity';
 import {
-  CHAT_FILTER_LABEL,
-  chatFilterCounts,
-  inChatFilter,
-  type ChatFilter,
+  INBOX_FILTER_LABEL,
+  compareInbox,
+  inInboxFilter,
+  type InboxFilter,
+  type InboxOrigin,
   PERSONAL_SPACE_LABEL,
   PERSONAL_SPACE_NAME,
   PERSONAL_SPACE_SUBTITLE,
   type Conversation,
+  MAX_PINNED_CHATS,
   type ProfilePeopleList,
   type SearchResponse,
 } from '@sampledge/contracts';
@@ -43,7 +49,9 @@ import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useAuth } from '@/lib/auth';
 import { apiRequest } from '@/lib/api';
 import { toApiUrl } from '@/lib/config';
-import { useArchive, useFavourite } from '@/lib/chat-spaces';
+import { chatActionsFor } from '@/lib/chat-spaces';
+import { useAccountView } from '@/lib/auth';
+import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { openLifecycle } from '@/lib/message-lifecycle';
 import { avatarOf, conversationTitle, relativeShort } from './helpers';
 import { FeatureHelp } from '../feature-help';
@@ -62,6 +70,7 @@ export function ConversationList({
   onOpenPalette,
   filter,
   onMessagePerson,
+  onOpenOther,
 }: {
   conversations: Conversation[] | undefined;
   activeId: string | null;
@@ -74,68 +83,160 @@ export function ConversationList({
   filter: 'all' | 'channels';
   /** Opens your chat with someone (created if needed): People results in the search. */
   onMessagePerson?: (userId: string) => void;
+  /** Opens a chat of your other account (it comes on screen). docs/unified-app.md */
+  onOpenOther?: (conversationId: string) => void;
 }) {
   const [q, setQ] = React.useState('');
   const [view, setView] = React.useState<View>('main');
   const [selecting, setSelecting] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [settings, setSettings] = React.useState(false);
-  const [chip, setChip] = React.useState<Exclude<ChatFilter, 'archived'>>('all');
-  const archive = useArchive();
-  const favourite = useFavourite();
+  const [chip, setChip] = React.useState<Exclude<InboxFilter, 'archived'>>('all');
   const { toast } = useToast();
-  const { state } = useEngine();
+  const { state, db, engine } = useEngine();
+  const account = useAccountView();
+  const here = account.space;
+  // One inbox (docs/unified-app.md): chats of your other account sit in the same list, by time.
+  const other = useAccountEntry(account.dual ? otherSpaceOf(here) : null);
+  const networkEntry = useAccountEntry(account.dual ? 'network' : null);
+  const colleagues = networkEntry?.colleagues;
 
   React.useEffect(() => {
     setSelecting(false);
     setSelected(new Set());
   }, [view, filter]);
 
-  // Delete chat (for me) hides it until a new message arrives.
-  const all = (conversations ?? []).filter((c) => !c.myDeletedAt);
-  const personal = all.find((c) => c.kind === 'personal') ?? null;
-  const archived = all.filter((c) => c.kind !== 'personal' && !!c.myArchivedAt);
-  const archivedUnread = archived.reduce((n, c) => n + (unread.get(c.conversationId) ?? 0), 0);
-  const matches = (c: Conversation) =>
-    !q || conversationTitle(c, me, directory).toLowerCase().includes(q.toLowerCase());
-  const byRecent = (a: Conversation, b: Conversation) =>
-    (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt);
+  const ownActions = React.useMemo(() => chatActionsFor({ db, engine }), [db, engine]);
+  const otherDb = other?.db;
+  const otherEngine = other?.engine;
+  const otherActions = React.useMemo(
+    () => (otherDb && otherEngine ? chatActionsFor({ db: otherDb, engine: otherEngine }) : null),
+    [otherDb, otherEngine],
+  );
 
-  const counts = chatFilterCounts(all, me, (c) => unread.get(c.conversationId) ?? 0);
+  /** Internal (your organization) or External (SampConnect Network, unless a colleague). */
+  const originOf = React.useCallback(
+    (c: Conversation, space: 'work' | 'network', myId: string): InboxOrigin => {
+      if (space === 'work') return 'internal';
+      if (!account.dual) return 'external';
+      const others = c.memberIds.filter((id) => id !== myId);
+      return others.length > 0 && others.every((id) => colleagues?.has(id))
+        ? 'internal'
+        : 'external';
+    },
+    [account.dual, colleagues],
+  );
+
+  const items = React.useMemo<Item[]>(() => {
+    const out: Item[] = (conversations ?? [])
+      // Delete chat (for me) hides it until a new message arrives.
+      .filter((c) => !c.myDeletedAt)
+      .map((c) => ({
+        c,
+        own: true,
+        space: here,
+        me,
+        directory,
+        count: unread.get(c.conversationId) ?? 0,
+        origin: originOf(c, here, me),
+      }));
+    if (other && filter === 'all')
+      for (const c of other.conversations)
+        if (!c.myDeletedAt && c.kind !== 'personal')
+          out.push({
+            c,
+            own: false,
+            space: other.space,
+            me: other.me,
+            directory: other.directory,
+            count: other.unread.get(c.conversationId) ?? 0,
+            origin: originOf(c, other.space, other.me),
+          });
+    return out;
+  }, [conversations, here, me, directory, unread, other, filter, originOf]);
+
+  const personal =
+    items.find((i) => i.own && i.c.kind === 'personal' && !i.c.myDeletedAt)?.c ?? null;
+  const archivedItems = items.filter((i) => i.c.kind !== 'personal' && !!i.c.myArchivedAt);
+  const archivedUnread = archivedItems.reduce((n, i) => n + i.count, 0);
+  const matches = (i: Item) =>
+    !q || conversationTitle(i.c, i.me, i.directory).toLowerCase().includes(q.toLowerCase());
+
+  const joined = items.filter((i) => i.c.myRole !== null && i.c.kind !== 'personal');
+  const countOf = (f: InboxFilter) =>
+    joined.filter((i) => inInboxFilter(i.c, i.origin, f, i.count)).length;
+  const counts: Record<InboxFilter, number> & { unreadMessages: number } = {
+    all: countOf('all'),
+    unread: countOf('unread'),
+    unreadMessages: joined.filter((i) => !i.c.myArchivedAt).reduce((n, i) => n + i.count, 0),
+    internal: countOf('internal'),
+    external: countOf('external'),
+    groups: countOf('groups'),
+    pinned: countOf('pinned'),
+    favourites: countOf('favourites'),
+    muted: countOf('muted'),
+    archived: countOf('archived'),
+  };
   const chipOn = view === 'main' && filter === 'all' ? chip : 'all';
-  const list = (view === 'archived' ? archived : all)
-    .filter((c) => c.kind !== 'personal')
-    .filter((c) => (view === 'archived' ? true : !c.myArchivedAt))
-    .filter((c) =>
+  const list = (view === 'archived' ? archivedItems : items)
+    .filter((i) => i.c.kind !== 'personal')
+    .filter((i) => (view === 'archived' ? true : !i.c.myArchivedAt))
+    .filter((i) =>
       view === 'archived' || chipOn === 'all'
         ? true
-        : inChatFilter(c, chipOn, unread.get(c.conversationId) ?? 0),
+        : inInboxFilter(i.c, i.origin, chipOn, i.count),
     )
-    .filter((c) => (filter === 'channels' ? c.kind.startsWith('channel') : true))
+    .filter((i) => (filter === 'channels' ? i.c.kind.startsWith('channel') : true))
     .filter(matches)
-    .sort(byRecent);
+    .sort((a, b) => compareInbox(a.c, b.c));
 
-  const sections: { title: string; items: Conversation[] }[] =
+  const emptyText =
     view === 'archived'
-      ? [{ title: 'Archived chats', items: list }]
-      : chipOn !== 'all'
-        ? [
-            {
-              title:
-                chipOn === 'groups'
-                  ? `${counts.groups} groups and channels · ${counts.groupsCreated} created by you`
-                  : chipOn === 'unread'
-                    ? `${counts.unread} unread chats · ${counts.unreadMessages} messages`
-                    : `${counts.favourites} favourites`,
-              items: list,
-            },
-          ]
-        : [
-            // Groups first (Kunal, Dec 2026): the groups people create sit at the top.
-            { title: 'Groups', items: list.filter((c) => c.kind === 'group') },
-            { title: 'Channels', items: list.filter((c) => c.kind.startsWith('channel')) },
-            { title: 'Direct messages', items: list.filter((c) => c.kind === 'dm') },
-          ];
+      ? q
+        ? 'No archived chats match.'
+        : 'No archived chats. Archive a chat from its ⋯ menu.'
+      : q
+        ? 'No conversations match.'
+        : chipOn === 'unread'
+          ? 'You’re all caught up.'
+          : chipOn === 'favourites'
+            ? 'No favourites yet. Add one from a chat’s ⋯ menu.'
+            : chipOn === 'pinned'
+              ? 'No pinned chats. Pin one from its ⋯ menu to keep it on top.'
+              : chipOn === 'groups'
+                ? 'No groups yet.'
+                : chipOn === 'external'
+                  ? 'No chats with people outside your company yet. Find them in People.'
+                  : chipOn === 'internal'
+                    ? 'No chats with your colleagues yet.'
+                    : chipOn === 'muted'
+                      ? 'No muted chats.'
+                      : 'No conversations yet. Start one with +.';
+  // Pinned chats on top under their own heading, then every chat by its latest message.
+  const pinnedItems = view === 'main' ? list.filter((i) => !!i.c.myPinnedAt) : [];
+  const restItems = view === 'main' ? list.filter((i) => !i.c.myPinnedAt) : list;
+  // Groups first (Kunal, Dec 2026): in the All view the groups people create sit right under the
+  // pinned chats, newest first; everything else follows by its latest message.
+  const groupsFirst = view === 'main' && chipOn === 'all' && !q;
+  const groupItems = groupsFirst ? restItems.filter((i) => i.c.kind === 'group') : [];
+  const otherItems = groupsFirst ? restItems.filter((i) => i.c.kind !== 'group') : restItems;
+  const sections: { key: string; title: string | null; items: Item[] }[] =
+    view === 'archived'
+      ? [{ key: 'archived', title: 'Archived chats', items: list }]
+      : [
+          { key: 'pinned', title: 'Pinned', items: pinnedItems },
+          { key: 'groups', title: 'Groups', items: groupItems },
+          {
+            key: 'rest',
+            title:
+              pinnedItems.length || groupItems.length
+              ? 'All chats'
+              : chipOn === 'unread'
+                ? `${counts.unread} unread chats · ${counts.unreadMessages} messages`
+                : null,
+            items: otherItems,
+          },
+        ];
   const shownSections = sections.filter((s) => s.items.length > 0);
   const showPersonal =
     view === 'main' &&
@@ -144,7 +245,10 @@ export function ConversationList({
     !!personal &&
     (!q || `${PERSONAL_SPACE_NAME} personal notes`.toLowerCase().includes(q.toLowerCase()));
   const showArchivedEntry =
-    view === 'main' && filter === 'all' && chipOn === 'all' && archived.length > 0 && !q;
+    view === 'main' && filter === 'all' && chipOn === 'all' && archivedItems.length > 0 && !q;
+  const pinnedCount = joined.filter((i) => !!i.c.myPinnedAt && !i.c.myArchivedAt).length;
+  const actionsOf = (i: Item) => (i.own ? ownActions : (otherActions ?? ownActions));
+  const keyOf = (i: Item) => `${i.space}:${i.c.conversationId}`;
 
   const toggle = (id: string) =>
     setSelected((s) => {
@@ -153,11 +257,13 @@ export function ConversationList({
       else n.add(id);
       return n;
     });
+  const selectedItems = () => list.filter((i) => selected.has(keyOf(i)));
   const applyBulk = async () => {
-    const ids = [...selected];
+    const chosen = selectedItems();
+    const ids = chosen.map((i) => i.c.conversationId);
     if (!ids.length) return;
     const toArchive = view === 'main';
-    await archive(ids, toArchive);
+    for (const i of chosen) await actionsOf(i).archive(i.c.conversationId, toArchive);
     toast({
       title: toArchive
         ? `${ids.length} chat${ids.length === 1 ? '' : 's'} archived`
@@ -167,13 +273,28 @@ export function ConversationList({
     setSelecting(false);
     setSelected(new Set());
   };
-  const archiveOne = async (c: Conversation, on: boolean) => {
-    await archive([c.conversationId], on);
+  const archiveOne = async (i: Item, on: boolean) => {
+    await actionsOf(i).archive(i.c.conversationId, on);
     toast({
       title: on ? 'Chat archived' : 'Chat restored to your list',
       description: on ? 'Find it in Archived at the top of your chats.' : undefined,
       tone: 'success',
     });
+  };
+  const pinOne = async (i: Item, on: boolean) => {
+    if (on && pinnedCount >= MAX_PINNED_CHATS)
+      return toast({
+        title: `You can pin up to ${MAX_PINNED_CHATS} chats`,
+        description: 'Unpin one to pin another.',
+        tone: 'danger',
+      });
+    await actionsOf(i).pin(i.c.conversationId, on);
+    toast({ title: on ? 'Pinned to the top' : 'Unpinned', tone: 'success' });
+  };
+  const open = (i: Item) => {
+    if (selecting) return toggle(keyOf(i));
+    if (i.own) return onSelect(i.c.conversationId);
+    onOpenOther?.(i.c.conversationId);
   };
 
   return (
@@ -282,29 +403,40 @@ export function ConversationList({
         </div>
       </div>
       {view === 'main' && filter === 'all' ? (
-        <div role="tablist" aria-label="Filter chats" className="flex flex-wrap gap-1.5 px-4 pb-3">
-          {(['all', 'unread', 'favourites', 'groups', 'archived'] as const).map((f) => {
-            const n =
-              f === 'unread'
-                ? counts.unread
-                : f === 'favourites'
-                  ? counts.favourites
-                  : f === 'groups'
-                    ? counts.groups
-                    : f === 'archived'
-                      ? counts.archived
-                      : 0;
+        <div
+          role="tablist"
+          aria-label="Filter chats"
+          className="flex flex-wrap gap-1.5 px-4 pb-3"
+        >
+          {(
+            [
+              'all',
+              'unread',
+              ...(account.dual || counts.external > 0 ? (['internal', 'external'] as const) : []),
+              'groups',
+              'pinned',
+              'favourites',
+              'muted',
+              'archived',
+            ] as const
+          ).map((f) => {
+            const n = f === 'all' ? 0 : counts[f];
             const on = f !== 'archived' && chip === f;
             return (
               <button
                 key={f}
                 role="tab"
                 aria-selected={on}
+                data-testid={`inbox-chip-${f}`}
                 onClick={() => (f === 'archived' ? setView('archived') : setChip(f))}
                 title={
-                  f === 'groups'
-                    ? `${counts.groups} groups and channels, ${counts.groupsCreated} created by you`
-                    : undefined
+                  f === 'internal'
+                    ? 'Chats with people in your company'
+                    : f === 'external'
+                      ? 'Chats with people outside your company'
+                      : f === 'groups'
+                        ? 'Groups and channels'
+                        : undefined
                 }
                 className={cn(
                   'flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-meta transition-colors',
@@ -313,9 +445,13 @@ export function ConversationList({
                     : 'border-border text-text-muted hover:bg-surface-raised hover:text-text',
                 )}
               >
+                {f === 'pinned' ? <Pin className="size-3" /> : null}
+                {f === 'muted' ? <BellOff className="size-3" /> : null}
+                {f === 'external' ? <Globe className="size-3" /> : null}
+                {f === 'internal' ? <Building2 className="size-3" /> : null}
                 {f === 'favourites' ? <Star className="size-3" /> : null}
                 {f === 'archived' ? <Archive className="size-3" /> : null}
-                {CHAT_FILTER_LABEL[f]}
+                {INBOX_FILTER_LABEL[f]}
                 {f !== 'all' && n > 0 ? (
                   <span
                     className={cn(
@@ -389,7 +525,7 @@ export function ConversationList({
                       <span className="min-w-0 flex-1">
                         <span className="block text-label text-text">Archived</span>
                         <span className="block truncate text-meta text-text-subtle">
-                          {archived.length} chat{archived.length === 1 ? '' : 's'}
+                          {archivedItems.length} chat{archivedItems.length === 1 ? '' : 's'}
                         </span>
                       </span>
                       <UnreadCounter count={archivedUnread} />
@@ -401,51 +537,44 @@ export function ConversationList({
             ) : null}
             {shownSections.length === 0 ? (
               <p className="px-3 py-8 text-center text-label font-normal text-text-subtle">
-                {view === 'archived'
-                  ? q
-                    ? 'No archived chats match.'
-                    : 'No archived chats. Archive a chat from its ⋯ menu.'
-                  : chipOn === 'unread'
-                    ? 'You’re all caught up.'
-                    : chipOn === 'favourites'
-                      ? 'No favourites yet. Add one from a chat’s ⋯ menu.'
-                      : chipOn === 'groups'
-                        ? 'No groups yet.'
-                        : q
-                          ? 'No conversations match.'
-                          : 'No conversations yet. Start one with +.'}
+                {emptyText}
               </p>
             ) : (
-              shownSections.map((s) => (
-                <div key={s.title} className="mb-3">
-                  <p className="px-3 pb-1 pt-2 text-overline uppercase text-text-subtle">
-                    {s.title}
-                  </p>
+              shownSections.map((sec) => (
+                <div key={sec.key} className="mb-3">
+                  {sec.title ? (
+                    <p className="flex items-center gap-1.5 px-3 pb-1 pt-2 text-overline uppercase text-text-subtle">
+                      {sec.key === 'pinned' ? <Pin className="size-3" aria-hidden /> : null}
+                      {sec.title}
+                    </p>
+                  ) : null}
                   <ul className="flex flex-col gap-0.5">
-                    {s.items.map((c) => (
+                    {sec.items.map((i) => (
                       <Row
-                        key={c.conversationId}
-                        c={c}
-                        me={me}
-                        directory={directory}
-                        active={c.conversationId === activeId}
-                        count={unread.get(c.conversationId) ?? 0}
+                        key={keyOf(i)}
+                        c={i.c}
+                        me={i.me}
+                        directory={i.directory}
+                        own={i.own}
+                        origin={i.origin}
+                        showOrigin={account.dual || i.origin === 'external'}
+                        active={i.own && i.c.conversationId === activeId}
+                        count={i.count}
                         selecting={selecting}
-                        selected={selected.has(c.conversationId)}
-                        onClick={() =>
-                          selecting ? toggle(c.conversationId) : onSelect(c.conversationId)
-                        }
-                        onArchive={(on) => void archiveOne(c, on)}
+                        selected={selected.has(keyOf(i))}
+                        onClick={() => open(i)}
+                        onArchive={(on) => void archiveOne(i, on)}
                         onFavourite={(on) => {
-                          void favourite([c.conversationId], on);
+                          void actionsOf(i).favourite(i.c.conversationId, on);
                           toast({
                             title: on ? 'Added to favourites' : 'Removed from favourites',
                             tone: 'success',
                           });
                         }}
+                        onPin={(on) => void pinOne(i, on)}
                         onSelectMode={() => {
                           setSelecting(true);
-                          setSelected(new Set([c.conversationId]));
+                          setSelected(new Set([keyOf(i)]));
                         }}
                       />
                     ))}
@@ -458,7 +587,7 @@ export function ConversationList({
                 q={q.trim()}
                 me={me}
                 directory={directory}
-                conversations={all}
+                conversations={items.filter((i) => i.own).map((i) => i.c)}
                 onMessage={(id) => {
                   setQ('');
                   onMessagePerson(id);
@@ -474,11 +603,7 @@ export function ConversationList({
       {selecting ? (
         <div className="flex items-center gap-2 border-t border-border bg-surface px-4 py-3">
           <span className="flex-1 text-label text-text">{selected.size} selected</span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setSelected(new Set(list.map((c) => c.conversationId)))}
-          >
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(list.map(keyOf)))}>
             All
           </Button>
           {view === 'main' ? (
@@ -488,7 +613,8 @@ export function ConversationList({
               disabled={!selected.size}
               aria-label="Add selected to favourites"
               onClick={() => {
-                void favourite([...selected], true);
+                for (const i of selectedItems())
+                  void actionsOf(i).favourite(i.c.conversationId, true);
                 toast({ title: `${selected.size} added to favourites`, tone: 'success' });
                 setSelecting(false);
                 setSelected(new Set());
@@ -515,10 +641,25 @@ export function ConversationList({
   );
 }
 
+interface Item {
+  c: Conversation;
+  /** A chat of the account on screen (false: the other account's, opened there). */
+  own: boolean;
+  space: 'work' | 'network';
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+  count: number;
+  origin: InboxOrigin;
+}
+
 function Row({
   c,
   me,
   directory,
+  own = true,
+  origin = 'internal',
+  showOrigin = false,
+  onPin,
   active,
   count,
   selecting,
@@ -539,6 +680,11 @@ function Row({
   onArchive: (on: boolean) => void;
   onFavourite: (on: boolean) => void;
   onSelectMode: () => void;
+  own?: boolean;
+  origin?: InboxOrigin;
+  /** Label the row Internal / External (when both accounts share the inbox). */
+  showOrigin?: boolean;
+  onPin?: (on: boolean) => void;
 }) {
   const [menu, setMenu] = React.useState(false);
   const ref = React.useRef<HTMLLIElement>(null);
@@ -636,7 +782,7 @@ function Row({
               data-testid="row-avatar"
               className="block rounded-full transition hover:scale-105 hover:ring-2 hover:ring-accent/60"
               onClick={(e) => {
-                if (selecting || !other) return;
+                if (selecting || !other || !own) return;
                 e.stopPropagation();
                 previewProfile(other);
               }}
@@ -669,6 +815,7 @@ function Row({
               ) : c.myNotifyLevel === 'mentions' ? (
                 <AtSign aria-label="Mentions only" className="size-3" />
               ) : null}
+              {c.myPinnedAt ? <Pin aria-label="Pinned" className="size-3 text-accent" /> : null}
               {c.myFavouriteAt ? (
                 <Star aria-label="Favourite" className="size-3 fill-current text-warning" />
               ) : null}
@@ -677,14 +824,17 @@ function Row({
             </span>
           </span>
           <span className="flex items-center justify-between gap-2">
-            <span className="truncate text-meta text-text-subtle">
-              {c.myRole === null
-                ? 'Preview · not joined'
-                : c.archivedAt
-                  ? 'Archived by your organization'
-                  : c.kind === 'dm'
-                    ? (other && directory.get(other)?.title) || 'Direct message'
-                    : (c.topic ?? `${c.memberIds.length} members`)}
+            <span className="flex min-w-0 items-center gap-1.5 truncate text-meta text-text-subtle">
+              {showOrigin ? <OriginChip origin={origin} kind={c.kind} /> : null}
+              <span className="truncate">
+                {c.myRole === null
+                  ? 'Preview · not joined'
+                  : c.archivedAt
+                    ? 'Archived by your organization'
+                    : c.kind === 'dm'
+                      ? (other && directory.get(other)?.title) || 'Direct message'
+                      : (c.topic ?? `${c.memberIds.length} members`)}
+              </span>
             </span>
             <UnreadCounter count={count} />
           </span>
@@ -736,6 +886,20 @@ function Row({
                   </>
                 )}
               </button>
+              {onPin && c.kind !== 'personal' ? (
+                <button
+                  role="menuitem"
+                  data-testid="row-pin"
+                  onClick={() => {
+                    setMenu(false);
+                    onPin(!c.myPinnedAt);
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
+                >
+                  {c.myPinnedAt ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+                  {c.myPinnedAt ? 'Unpin chat' : 'Pin to top'}
+                </button>
+              ) : null}
               <button
                 role="menuitem"
                 onClick={() => {
@@ -757,7 +921,7 @@ function Row({
               >
                 <CheckSquare className="size-4" /> Select chats
               </button>
-              {c.kind === 'personal' ? null : (
+              {c.kind === 'personal' || !own ? null : (
                 <button
                   role="menuitem"
                   data-testid="row-delete-chat"
@@ -775,6 +939,31 @@ function Row({
           )
         : null}
     </li>
+  );
+}
+
+/** Internal / External / Group label on a chat row (docs/unified-app.md). */
+function OriginChip({ origin, kind }: { origin: InboxOrigin; kind: string }) {
+  const group = kind === 'group' || kind.startsWith('channel');
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <span
+        data-testid={`origin-${origin}`}
+        className={cn(
+          'rounded-full px-1.5 text-[10px] font-semibold leading-4',
+          origin === 'external'
+            ? 'bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] text-[color-mix(in_oklab,#B45309_80%,var(--sc-color-text))]'
+            : 'bg-accent-soft text-text',
+        )}
+      >
+        {origin === 'external' ? 'External' : 'Internal'}
+      </span>
+      {group ? (
+        <span className="rounded-full bg-surface-raised px-1.5 text-[10px] font-semibold leading-4 text-text-muted">
+          {kind === 'group' ? 'Group' : 'Channel'}
+        </span>
+      ) : null}
+    </span>
   );
 }
 

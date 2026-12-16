@@ -48,17 +48,27 @@ const EMPTY: ChatThemeCopy = {
 };
 
 /** One store per page, so every timeline, the details panel and Settings agree. */
-const listeners = new Set<(s: ChatThemeCopy) => void>();
-let current: ChatThemeCopy = EMPTY;
-function publish(next: Partial<ChatThemeCopy>) {
+type Listener = (s: ChatThemeCopy) => void;
+/**
+ * One copy per account (keyed by the account's local database): Work and SampConnect Network
+ * run side by side in the unified app (docs/unified-app.md), each with its own rules.
+ */
+const slots = new Map<string, { listeners: Set<Listener>; current: ChatThemeCopy }>();
+function slot(key: string) {
+  let s = slots.get(key);
+  if (!s) slots.set(key, (s = { listeners: new Set(), current: EMPTY }));
+  return s;
+}
+const cur = (key: string): ChatThemeCopy => slot(key).current;
+function publish(key: string, next: Partial<ChatThemeCopy>) {
   // Copies cached before a field existed get its default.
   const policy = ChatThemePolicySchema.safeParse(next.policy ?? {});
-  current = {
+  slot(key).current = {
     ...EMPTY,
     ...next,
     policy: policy.success ? policy.data : DEFAULT_CHAT_THEME_POLICY,
   };
-  listeners.forEach((l) => l(current));
+  slot(key).listeners.forEach((l) => l(slot(key).current));
 }
 
 /** Turns a queued call back into the change it carries (to replay it over a fresh copy). */
@@ -97,17 +107,17 @@ export function useChatTheme() {
   const { db, engine, state } = useEngine();
   const { getAccessToken } = useAuth();
   const online = state.connectivity === 'online';
-  const [s, setS] = React.useState<ChatThemeCopy>(current);
+  const [s, setS] = React.useState<ChatThemeCopy>(cur(db.name));
 
   React.useEffect(() => {
-    listeners.add(setS);
-    return () => void listeners.delete(setS);
+    slot(db.name).listeners.add(setS);
+    return () => void slot(db.name).listeners.delete(setS);
   }, []);
 
   const store = React.useCallback(
     (next: ChatThemeCopy) => {
-      publish(next);
-      void db.meta.put({ key: KEY, value: current });
+      publish(db.name, next);
+      void db.meta.put({ key: KEY, value: cur(db.name) });
     },
     [db],
   );
@@ -138,7 +148,7 @@ export function useChatTheme() {
 
   React.useEffect(() => {
     void db.meta.get(KEY).then((row) => {
-      if (row && current === EMPTY) publish(row.value as ChatThemeCopy);
+      if (row && cur(db.name) === EMPTY) publish(db.name, row.value as ChatThemeCopy);
     });
   }, [db]);
   React.useEffect(() => {
@@ -146,14 +156,14 @@ export function useChatTheme() {
   }, [online, refresh]);
   useEngineChange(['chatTheme', 'tenant', 'reconnected'], (e) => {
     if (e.type === 'chatTheme' && !e.refetch)
-      store({ ...current, themeId: e.themeId as ChatThemeChoice | null });
+      store({ ...cur(db.name), themeId: e.themeId as ChatThemeChoice | null });
     else if (e.type === 'tenant' && e.area !== 'chat_themes') return;
     else void refresh();
   });
 
   const change = React.useCallback(
     async (c: ChatThemeChange) => {
-      store(applyChatThemeChange(current, c));
+      store(applyChatThemeChange(cur(db.name), c));
       if (c.op === 'resetChats')
         // Older per-chat changes would otherwise be sent after the reset and undo it.
         for (const a of await engine.listActions())
@@ -190,9 +200,9 @@ export function useChatTheme() {
     (choice: ChatThemeChoice) =>
       change({
         op: 'favourites',
-        favourites: current.favourites.includes(choice)
-          ? current.favourites.filter((f) => f !== choice)
-          : [choice, ...current.favourites],
+        favourites: cur(db.name).favourites.includes(choice)
+          ? cur(db.name).favourites.filter((f) => f !== choice)
+          : [choice, ...cur(db.name).favourites],
       }),
     [change],
   );
@@ -233,7 +243,7 @@ export function useChatTheme() {
         token: await getAccessToken(),
         body: policy,
       });
-      store({ ...current, policy: r.policy });
+      store({ ...cur(db.name), policy: r.policy });
     },
     [getAccessToken, store],
   );

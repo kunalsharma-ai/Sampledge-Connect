@@ -1,11 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { isWorkspaceOwner, type MyNetworkProfile } from '@sampledge/contracts';
 import { BRAND_GRADIENTS, type SectionId } from '@sampledge/design-tokens';
-import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { PersonAvatar } from '../../components/Avatar';
@@ -13,7 +12,8 @@ import { netErrorText } from '../../components/NetworkBits';
 import { StatusLine } from '../../components/StatusLine';
 import { Text } from '../../components/Text';
 import { shareLink } from '../../lib/shareLink';
-import { devicePlatform, useApp, useWorkspace } from '../../state/AppProvider';
+import { useApp, useWorkspace } from '../../state/AppProvider';
+import { openInAccount } from '../../lib/accountSwitch';
 import { useProfile, useRichProfile } from '../../state/hooks';
 import { ProfileCover } from '../../components/profile/ProfileCover';
 import { MODULES } from '../../state/modules';
@@ -32,6 +32,8 @@ interface Tile {
   icon: IconName;
   section: SectionId;
   href: Href;
+  /** Which account opens it (one app: People in Network, work tools in your organization). */
+  account?: 'work' | 'network';
 }
 
 const moduleHref = (key: string): Href | null => {
@@ -72,22 +74,33 @@ export default function ProfileTab() {
   const publicUrl = net.data?.publicUrl ?? null;
   const rich = useRichProfile(demo ? null : selfId);
   const openMe = () => router.push({ pathname: '/person/[id]', params: { id: selfId } });
-  const owner = !network && isWorkspaceOwner(session?.user.role);
+  const owner = work ? isWorkspaceOwner(work.user.role) : false;
+  const dual = !!work;
+  // Super admins the owner delegated powers to (docs/workspace-admins.md).
   const access = useWorkspaceAccess();
-  const superAdmin = !network && canAdmin(access, session?.user.role);
-  const aiAdmin = !network && canAdmin(access, session?.user.role, ['ai.manage']);
+  const superAdmin = !!work && canAdmin(access, work.user.role);
+  const aiAdmin = !!work && canAdmin(access, work.user.role, ['ai.manage']);
 
   const tiles: Tile[] = [
     { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
-    ...(network
+    // One app (docs/unified-app.md): People and your work tools side by side, no switch.
+    ...(network || dual
       ? ([
-          { key: 'people', title: 'People', icon: 'people', section: 'network', href: '/people' },
+          {
+            key: 'people',
+            title: 'People',
+            icon: 'people',
+            section: 'network',
+            href: '/people',
+            account: 'network',
+          },
           {
             key: 'comm',
             title: 'Communities',
             icon: 'people-circle',
             section: 'communities',
             href: '/network/communities',
+            account: 'network',
           },
           {
             key: 'invite',
@@ -95,13 +108,16 @@ export default function ProfileTab() {
             icon: 'person-add',
             section: 'network',
             href: '/network/invite',
+            account: 'network',
           },
         ] as Tile[])
+      : []),
+    ...(!dual && network
+      ? []
       : (
           [
             ['meetings', 'Meetings', 'videocam', 'meetings'],
             ['tasks', 'Tasks', 'checkbox', 'tasks'],
-            ['inbox', 'Inbox', 'mail', 'inbox'],
             ['channels', 'Channels', 'grid', 'messages'],
             ['files', 'Files', 'folder', 'files'],
             ['recordings', 'Recordings', 'recording', 'calls'],
@@ -113,7 +129,7 @@ export default function ProfileTab() {
           if (key === 'ai' && !(owner || aiAdmin)) return [];
           if (key === 'admin' && !(owner || superAdmin)) return [];
           const href = moduleHref(key);
-          return href ? [{ key, title, icon, section, href }] : [];
+          return href ? [{ key, title, icon, section, href, account: 'work' }] : [];
         })),
     {
       key: 'contacts',
@@ -149,15 +165,12 @@ export default function ProfileTab() {
     const r = await shareLink(publicUrl, `${name} on SampConnect`);
     setShared(r === 'copied' ? 'Profile link copied' : null);
   };
-  const switchSpace = async () => {
+  const openTile = async (t: Tile) => {
+    if (!dual || !t.account) return router.push(t.href);
     setSpaceError(null);
-    if (network) return void sessions.openWork();
     setOpening(true);
     try {
-      await sessions.openNetwork({
-        name: Constants.deviceName ?? `${Platform.OS} device`,
-        platform: devicePlatform,
-      });
+      await openInAccount(sessions, t.account, t.href);
     } catch (e) {
       setSpaceError(netErrorText(e));
     } finally {
@@ -356,39 +369,9 @@ export default function ProfileTab() {
         ) : null}
       </View>
 
-      {/* Space switch */}
-      {work ? (
+      {opening || spaceError ? (
         <View style={styles.section}>
-          <PressableScale
-            onPress={() => void switchSpace()}
-            disabled={opening}
-            accessibilityRole="button"
-            accessibilityLabel={
-              network ? `Switch to Work: ${work.tenant.name}` : 'Switch to your personal network'
-            }
-            style={[styles.switch, { backgroundColor: c.surface, borderColor: c.border }]}
-          >
-            <GradientIcon
-              section={network ? 'home' : 'network'}
-              icon={network ? 'business' : 'globe'}
-              size={38}
-            />
-            <View style={{ flex: 1 }}>
-              <Text variant="bodyStrong">
-                {network ? `Switch to Work: ${work.tenant.name}` : 'Switch to Network'}
-              </Text>
-              <Text variant="meta" tone="muted">
-                {network
-                  ? 'Back to your organization'
-                  : 'Your personal account: friends, follows, communities'}
-              </Text>
-            </View>
-            {opening ? (
-              <ActivityIndicator color={c.accent} />
-            ) : (
-              <Ionicons name="swap-horizontal" size={20} color={c.textSubtle} />
-            )}
-          </PressableScale>
+          {opening ? <ActivityIndicator color={c.accent} /> : null}
           {spaceError ? (
             <Text variant="label" tone="danger">
               {spaceError}
@@ -406,7 +389,7 @@ export default function ProfileTab() {
           {tiles.map((t) => (
             <View key={t.key} style={styles.cell}>
               <PressableScale
-                onPress={() => router.push(t.href)}
+                onPress={() => void openTile(t)}
                 haptic
                 accessibilityRole="button"
                 accessibilityLabel={t.title}
@@ -494,14 +477,6 @@ const styles = StyleSheet.create({
     borderRadius: 19,
   },
   section: { paddingHorizontal: space.lg, marginTop: space.xl, gap: space.sm },
-  switch: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    padding: space.md,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -space.xs },
   cell: { width: '25%', padding: space.xs },
   tile: { alignItems: 'center', gap: 6, paddingVertical: space.sm },

@@ -15,26 +15,29 @@ else lives, and which areas only the workspace owner can open.
 - **Work and Network share the everyday places.** Home, Messages, Calls, Contacts, Feed,
   Celebrations and Insights look and work the same in both. Contacts is one section in both
   spaces, and a contact's details are the same wherever they appear.
-- **No "SampConnect Network" item.** The Work ⇄ Network switch under the logo (phone: the switch
-  in the Me tab) moves between your organization and your personal network.
+- **One app, no Work ⇄ Network switch.** Your organization's tools and the people outside it
+  sit in one menu. People and Communities open your SampConnect Network identity, and work tools
+  open your organization, with no switch to press. See [unified-app.md](unified-app.md).
+- **Client Inbox is not in the menus.** Its data and screens stay.
 - **Admin areas are the workspace owner's.** See [Who sees what](#who-sees-what).
 
 ## Web
 
-### Work space
+### Main menu
 
 | Entry               | Tabs inside it                                                    |
 | ------------------- | ----------------------------------------------------------------- |
 | Home                |                                                                   |
 | Messages            | Chats, filters, archived chats, personal space                    |
 | Calls               |                                                                   |
-| Contacts            |                                                                   |
+| Contacts            | Both accounts, colleagues once                                    |
+| People              | Find and connect with people outside your company (Network)       |
+| Communities         | Network                                                           |
 | Feed                | Feed · My content                                                 |
 | Teams & Channels    |                                                                   |
 | Calendar & Meetings |                                                                   |
 | Projects            |                                                                   |
 | Tasks & Approvals   |                                                                   |
-| Client Inbox        | Shown only to people whose role can use it                        |
 | Files               | Files · Recordings                                                |
 | Celebrations        |                                                                   |
 | Insights            | Insights · Work analytics                                         |
@@ -42,10 +45,8 @@ else lives, and which areas only the workspace owner can open.
 | Workspace admin     | Owner and super admins, per delegated power (workspace-admins.md) |
 | Super admin         | SampConnect console admins only                                   |
 
-### Network space
-
-Home, Messages, Calls, Contacts, Feed (Feed · My content), People, Communities, Celebrations,
-Insights.
+Messages, Calls, Contacts and Notifications merge both accounts, with Internal and External
+labels. A personal account (no organization) sees the Network entries only.
 
 ### Account menu (your name at the bottom left)
 
@@ -61,9 +62,9 @@ with your availability dot. It opens your account hub:
 
 - **View profile**, **Scan Profile** and **Availability** buttons under your name, and an Edit
   button on the cover.
-- The Work ⇄ Network switch.
-- Your tools as tiles (Your day, Meetings, Tasks, Inbox, Channels, Files, Recordings, Contacts,
-  Saved, Help; the owner also gets Assistant and Admin).
+- Your tools as tiles (Your day, People, Communities, Invite, Meetings, Tasks, Channels, Files,
+  Recordings, Contacts, Saved, Help; the owner also gets Assistant and Admin). People tiles open
+  in Network, work tiles in your organization. There is no switch.
 - The settings people open most, and **All settings and tools** for the rest.
 
 ## Refresh keeps your place

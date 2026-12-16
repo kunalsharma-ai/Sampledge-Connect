@@ -32,6 +32,7 @@ export function onPushOpened(
  * phone app's web build on a blank screen ("setForegroundSpace is not a function").
  */
 export function setForegroundSpace(_space: 'work' | 'network' | null): void {}
+
 export function showsWhileOpen(_data: Record<string, unknown> | undefined): boolean {
   return false;
 }

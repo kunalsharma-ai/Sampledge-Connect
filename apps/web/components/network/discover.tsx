@@ -636,7 +636,7 @@ export function SuggestionCards({ onMessage }: { onMessage: (userId: string) => 
                 ) : r.following || r.followRequested ? (
                   <Badge>{r.following ? 'Following' : 'Requested'}</Badge>
                 ) : null}
-                {r.canMessage ? (
+                {r.canMessage || (r.colleague && r.workUserId) ? (
                   <Button size="sm" variant="ghost" onClick={() => onMessage(s.person.userId)}>
                     Message
                   </Button>

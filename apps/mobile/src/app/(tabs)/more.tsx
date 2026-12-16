@@ -1,23 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
-import Constants from 'expo-constants';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { StatusLine } from '../../components/StatusLine';
 import { Text } from '../../components/Text';
 import { netErrorText } from '../../components/NetworkBits';
-import { devicePlatform, useApp, useWorkspace } from '../../state/AppProvider';
+import { useApp, useWorkspace } from '../../state/AppProvider';
+import { openInAccount } from '../../lib/accountSwitch';
 import { useInNetwork } from '../../state/useNetwork';
 import { useProfile } from '../../state/hooks';
 import { MODULES } from '../../state/modules';
@@ -37,11 +29,13 @@ export default function More() {
   const { selfId } = useWorkspace();
   const me = useProfile(selfId);
   const network = useInNetwork();
-  const owner = !network && sessionState !== 'demo' && isWorkspaceOwner(session?.user.role);
+  const work = sessionState !== 'demo' && !sessions.isPersonal ? sessions.primary : null;
+  const owner = !!work && isWorkspaceOwner(work.user.role);
   // Super admins the owner delegated powers to see the admin areas those powers cover.
   const access = useWorkspaceAccess();
-  const role = session?.user.role;
-  const can = (needs: Parameters<typeof canAdmin>[2]) => owner || canAdmin(access, role, needs);
+  const role = work?.user.role;
+  const can = (needs: Parameters<typeof canAdmin>[2]) =>
+    owner || (!!work && canAdmin(access, role, needs));
   const adminKeys = [
     ...(can(undefined) ? ['admin'] : []),
     ...(can(['integrations.manage', 'connectors.manage']) ? ['integrations'] : []),
@@ -50,23 +44,22 @@ export default function More() {
   const compliance = useComplianceMe(!network && sessionState !== 'demo');
   const [opening, setOpening] = useState(false);
   const [spaceError, setSpaceError] = useState<string | null>(null);
-  const work = sessionState !== 'demo' && !sessions.isPersonal ? sessions.primary : null;
 
-  // First opening links this work account to SampConnect Network (needs a connection once).
-  const openNetwork = async () => {
+  // One app (docs/unified-app.md): no Work/Network switch. Work tools open in your
+  // organization, People and communities in SampConnect Network (linked on first use).
+  const go = async (to: 'work' | 'network', href: Href) => {
+    if (!work) return router.push(href);
     setOpening(true);
     setSpaceError(null);
     try {
-      await sessions.openNetwork({
-        name: Constants.deviceName ?? `${Platform.OS} device`,
-        platform: devicePlatform,
-      });
+      await openInAccount(sessions, to, href);
     } catch (e) {
       setSpaceError(netErrorText(e));
     } finally {
       setOpening(false);
     }
   };
+  const showNetwork = network || !!work;
   const name =
     sessionState === 'demo'
       ? 'Demo user'
@@ -92,32 +85,31 @@ export default function More() {
     );
   };
 
-  const groups: { title: string; keys: string[] }[] = network
-    ? [{ title: 'Collaborate', keys: ['saved'] }]
-    : [
-        {
-          title: 'Collaborate',
-          keys: [
-            'inbox',
-            'channels',
-            'projects',
-            'meetings',
-            'saved',
-            'scheduled',
-            'recordings',
-            'files',
-            'tasks',
-          ],
-        },
-        { title: 'Discover', keys: ['search', ...(can(['ai.manage']) ? ['ai'] : []), 'insights'] },
-        // Admin areas: the owner, and super admins for the powers they were given (the server
-        // refuses everyone else too). The SampConnect console is a separate app.
-        ...(adminKeys.length ? [{ title: 'Workspace admin', keys: adminKeys }] : []),
-        ...(!network && sessionState !== 'demo'
-          ? [{ title: 'Your apps', keys: ['my-integrations'] }]
-          : []),
-        ...(compliance ? [{ title: 'Compliance', keys: ['compliance'] }] : []),
-      ];
+  // Client Inbox is no longer in the menus (its data stays; docs/unified-app.md).
+  const groups: { title: string; keys: string[] }[] =
+    !work && network
+      ? [{ title: 'Collaborate', keys: ['saved'] }]
+      : [
+          {
+            title: 'Collaborate',
+            keys: [
+              'channels',
+              'projects',
+              'meetings',
+              'saved',
+              'scheduled',
+              'recordings',
+              'files',
+              'tasks',
+            ],
+          },
+          { title: 'Discover', keys: ['search', ...(can(['ai.manage']) ? ['ai'] : []), 'insights'] },
+          // Admin areas: the owner, and super admins for the powers they were given (the server
+          // refuses everyone else too). The SampConnect console is a separate app.
+          ...(adminKeys.length ? [{ title: 'Workspace admin', keys: adminKeys }] : []),
+          ...(work ? [{ title: 'Your apps', keys: ['my-integrations'] }] : []),
+          ...(compliance ? [{ title: 'Compliance', keys: ['compliance'] }] : []),
+        ];
 
   return (
     <Screen>
@@ -140,53 +132,12 @@ export default function More() {
           </Glass>
         </Pressable>
 
-        {work ? (
-          <View style={{ gap: space.sm }}>
-            <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
-              Space
-            </Text>
-            <Glass>
-              <Pressable
-                onPress={() => (network ? void sessions.openWork() : void openNetwork())}
-                disabled={opening}
-                style={({ pressed }) => [
-                  styles.row,
-                  pressed && { backgroundColor: theme.colors.surfaceSunken },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  network ? `Switch to Work: ${work.tenant.name}` : 'Open SampConnect Network'
-                }
-              >
-                <Ionicons
-                  name={network ? 'business-outline' : 'globe-outline'}
-                  size={20}
-                  color={theme.colors.accent}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text variant="bodyStrong">
-                    {network ? `Switch to Work: ${work.tenant.name}` : 'Switch to Network'}
-                  </Text>
-                  <Text variant="meta" tone="muted">
-                    {network
-                      ? 'Back to your organization'
-                      : 'Connect, chat and call with people in any organization'}
-                  </Text>
-                </View>
-                {opening ? (
-                  <ActivityIndicator color={theme.colors.accent} />
-                ) : (
-                  <Ionicons name="swap-horizontal" size={18} color={theme.colors.textSubtle} />
-                )}
-              </Pressable>
-            </Glass>
-            {spaceError ? (
-              <Text variant="label" tone="danger" style={{ marginLeft: space.xs }}>
-                {spaceError}
-              </Text>
-            ) : null}
-          </View>
+        {spaceError ? (
+          <Text variant="label" tone="danger" style={{ marginLeft: space.xs }}>
+            {spaceError}
+          </Text>
         ) : null}
+        {opening ? <ActivityIndicator color={theme.colors.accent} /> : null}
 
         <Glass>
           <Row
@@ -217,47 +168,51 @@ export default function More() {
           </Glass>
         </View>
 
-        {network ? (
+        {showNetwork ? (
           <View style={{ gap: space.sm }}>
             <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
               People and communities
             </Text>
             <Glass>
-              <Row icon="people-outline" title="People" onPress={() => router.push('/people')} />
+              <Row
+                icon="people-outline"
+                title="People: find and connect with people outside your company"
+                onPress={() => void go('network', '/people')}
+              />
               <Row
                 icon="trending-up-outline"
                 title="Insights"
-                onPress={() => router.push('/insights')}
+                onPress={() => void go('network', '/insights')}
                 divider
               />
               <Row
                 icon="person-add-outline"
                 title="Invite someone"
-                onPress={() => router.push('/network/invite')}
+                onPress={() => void go('network', '/network/invite')}
                 divider
               />
               <Row
                 icon="id-card-outline"
                 title="Network profile and privacy"
-                onPress={() => router.push('/network/profile')}
+                onPress={() => void go('network', '/network/profile')}
                 divider
               />
               <Row
                 icon="ban-outline"
                 title="Blocked people"
-                onPress={() => router.push('/network/blocked')}
+                onPress={() => void go('network', '/network/blocked')}
                 divider
               />
               <Row
                 icon="radio-outline"
                 title="Post a status"
-                onPress={() => router.push('/network/status/new')}
+                onPress={() => void go('network', '/network/status/new')}
                 divider
               />
               <Row
                 icon="people-circle-outline"
                 title="Communities"
-                onPress={() => router.push('/network/communities')}
+                onPress={() => void go('network', '/network/communities')}
                 divider
               />
             </Glass>
@@ -281,7 +236,7 @@ export default function More() {
                     icon={m.icon}
                     title={m.title}
                     planned={m.status === 'planned'}
-                    onPress={() => router.push(href)}
+                    onPress={() => void go('work', href)}
                     divider={i > 0}
                   />
                 );

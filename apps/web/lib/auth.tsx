@@ -47,6 +47,8 @@ interface AuthContextValue {
   session: StoredSession | null;
   /** The account you signed in with (an organization, or a personal network account). */
   primary: StoredSession | null;
+  /** The SampConnect Network identity linked to your work account (null when none yet). */
+  linked: StoredSession | null;
   space: Space;
   /** True when this account is a personal SampConnect Network account (no organization). */
   personal: boolean;
@@ -57,6 +59,8 @@ interface AuthContextValue {
   getAccessToken(): Promise<string | null>;
   /** Throws the current access token away and gets a new one (after the server refused it). */
   renewAccessToken(): Promise<string | null>;
+  /** The same for one slot (each account of the unified app renews its own). */
+  renewFor(slot: SessionSlot): Promise<string | null>;
   /** Token for a specific slot (the organization while you are in the network, and back). */
   tokenFor(slot: SessionSlot): Promise<string | null>;
   /**
@@ -67,6 +71,11 @@ interface AuthContextValue {
   /** Opens SampConnect Network: links this work account on first use (online), then switches. */
   enterNetwork(): Promise<void>;
   enterWork(): void;
+  /**
+   * Loads your SampConnect Network identity on this device without bringing it on screen
+   * (the unified app keeps both accounts loaded; docs/unified-app.md).
+   */
+  linkNetwork(): Promise<void>;
   /** Resolves with a challenge when the account has two-step verification on. */
   login(input: Omit<LoginRequest, 'device'>): Promise<MfaChallenge | null>;
   verifyMfa(challengeId: string, code: string): Promise<void>;
@@ -337,6 +346,13 @@ export function AuthProvider({
     access.current.delete(activeSlotRef.current);
     return tokenFor(activeSlotRef.current);
   }, [tokenFor]);
+  const renewFor = React.useCallback(
+    (slot: SessionSlot) => {
+      access.current.delete(slot);
+      return tokenFor(slot);
+    },
+    [tokenFor],
+  );
 
   const enterNetwork = React.useCallback(async () => {
     if (isNetworkSession(slots.current.get('current'))) return setSpace('network');
@@ -351,6 +367,17 @@ export function AuthProvider({
     }
     setSpace('network');
   }, [adopt, setSpace, tokenFor]);
+
+  const linkNetwork = React.useCallback(async () => {
+    if (isNetworkSession(slots.current.get('current')) || slots.current.has('network')) return;
+    const token = await tokenFor('current');
+    if (!token) return;
+    const s = await apiRequest<Session>('POST', '/v1/network/link', {
+      token,
+      body: { device: deviceInfo() },
+    });
+    await adopt(s, 'network');
+  }, [adopt, tokenFor]);
 
   const enterWork = React.useCallback(() => {
     if (!isNetworkSession(slots.current.get('current'))) setSpace('work');
@@ -439,14 +466,17 @@ export function AuthProvider({
       status,
       session,
       primary,
+      linked,
       space: (personal ? 'network' : activeSlot === 'network' ? 'network' : 'work') as Space,
       personal,
       getAccessToken,
       renewAccessToken,
+      renewFor,
       tokenFor,
       otherSlot,
       enterNetwork,
       enterWork,
+      linkNetwork,
       login,
       verifyMfa,
       completeSso,
@@ -461,6 +491,8 @@ export function AuthProvider({
       status,
       session,
       primary,
+      linked,
+      renewFor,
       personal,
       activeSlot,
       getAccessToken,
@@ -469,6 +501,7 @@ export function AuthProvider({
       otherSlot,
       enterNetwork,
       enterWork,
+      linkNetwork,
       login,
       verifyMfa,
       completeSso,
@@ -481,6 +514,74 @@ export function AuthProvider({
     ],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+/**
+ * One app, two accounts (docs/unified-app.md). Someone whose work account is linked to
+ * SampConnect Network has both loaded side by side: the organization (colleagues, work
+ * modules) and the network (people outside the company). There is no Work/Network switch; what
+ * you open decides which account shows it, and both feed one inbox, one bell and one call log.
+ *
+ * `AccountScope` gives everything below it the view of one account: `useAuth()` returns that
+ * account's session and tokens, and `useAccountView()` says whether it is on screen.
+ * `enterNetwork()` / `enterWork()` bring an account to the screen (linking the network on first
+ * use), as before, but without any visible switch.
+ */
+export interface AccountView {
+  /** This account is the one on screen. */
+  visible: boolean;
+  /** Both accounts are loaded (work account linked to SampConnect Network). */
+  dual: boolean;
+  /** Which account this subtree belongs to. */
+  space: Space;
+  /** The account's label for badges: the organization's name, or "External". */
+  label: string;
+}
+
+const AccountViewContext = React.createContext<AccountView>({
+  visible: true,
+  dual: false,
+  space: 'work',
+  label: '',
+});
+
+export const useAccountView = () => React.useContext(AccountViewContext);
+
+export function AccountScope({ slot, children }: { slot: SessionSlot; children: React.ReactNode }) {
+  const outer = useAuth();
+  const own = slot === 'network' ? outer.linked : outer.primary;
+  const space: Space = slot === 'network' || outer.personal ? 'network' : 'work';
+  const dual = !outer.personal && !!outer.linked;
+  const visible = !dual || outer.space === space;
+  const { tokenFor, renewFor } = outer;
+  const getAccessToken = React.useCallback(() => tokenFor(slot), [tokenFor, slot]);
+  const renewAccessToken = React.useCallback(() => renewFor(slot), [renewFor, slot]);
+  const otherSlot: SessionSlot | null = dual ? (slot === 'network' ? 'current' : 'network') : null;
+  const value = React.useMemo<AuthContextValue>(
+    () => ({
+      ...outer,
+      session: own,
+      space,
+      getAccessToken,
+      renewAccessToken,
+      otherSlot,
+    }),
+    [outer, own, space, getAccessToken, renewAccessToken, otherSlot],
+  );
+  const view = React.useMemo<AccountView>(
+    () => ({
+      visible,
+      dual,
+      space,
+      label: space === 'network' ? 'External' : (outer.primary?.tenant.name ?? 'Work'),
+    }),
+    [visible, dual, space, outer.primary?.tenant.name],
+  );
+  return (
+    <AuthContext.Provider value={value}>
+      <AccountViewContext.Provider value={view}>{children}</AccountViewContext.Provider>
+    </AuthContext.Provider>
+  );
 }
 
 /** Where the browser goes to start single sign-on for a workspace. */
