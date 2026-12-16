@@ -85,7 +85,10 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
   onModuleInit() {
     this.bus.listen((e) => this.onEvent(e));
     if (this.cfg.NODE_ENV === 'test') return; // tests call runDue() and scanInactive()
-    this.timer = setInterval(() => void this.tick().catch((e) => this.log.warn(String(e))), TICK_MS);
+    this.timer = setInterval(
+      () => void this.tick().catch((e) => this.log.warn(String(e))),
+      TICK_MS,
+    );
     this.timer.unref();
   }
 
@@ -96,7 +99,10 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
   /** Live refresh for everyone with Automation. */
   async changed(tenantId: string, id?: string) {
     const people = await this.access.holders(tenantId, 'automation');
-    this.realtime.toUsers(tenantId, people, 'business:changed', { area: 'workflows', ...(id ? { id } : {}) });
+    this.realtime.toUsers(tenantId, people, 'business:changed', {
+      area: 'workflows',
+      ...(id ? { id } : {}),
+    });
   }
 
   forget(tenantId: string) {
@@ -106,7 +112,10 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
   private async active(tenantId: string) {
     const hit = this.cache.get(tenantId);
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.list;
-    const list = await this.db.for(tenantId).marketing_workflows.find({ status: 'active' }).toArray();
+    const list = await this.db
+      .for(tenantId)
+      .marketing_workflows.find({ status: 'active' })
+      .toArray();
     this.cache.set(tenantId, { at: Date.now(), list });
     return list;
   }
@@ -159,19 +168,30 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
   async onEvent(e: AutomationEvent): Promise<void> {
     const t = this.db.for(e.tenantId);
     if (e.type === 'contact_deleted' || e.type === 'replied') {
-      const open = await t.marketing_enrollments.find({ contactId: e.contactId, status: { $in: OPEN } }).toArray();
+      const open = await t.marketing_enrollments
+        .find({ contactId: e.contactId, status: { $in: OPEN } })
+        .toArray();
       for (const en of open) {
         if (e.type === 'replied') {
-          const w = await t.marketing_workflows.findOne({ _id: en.workflowId }, { projection: { exitOnReply: 1 } });
+          const w = await t.marketing_workflows.findOne(
+            { _id: en.workflowId },
+            { projection: { exitOnReply: 1 } },
+          );
           if (!w?.exitOnReply) continue;
         }
-        await this.end(en, 'exited', e.type === 'replied' ? 'Replied, so left the workflow' : 'The contact was deleted');
+        await this.end(
+          en,
+          'exited',
+          e.type === 'replied' ? 'Replied, so left the workflow' : 'The contact was deleted',
+        );
       }
       if (e.type === 'contact_deleted') return;
     }
     for (const w of await this.active(e.tenantId)) {
       if (!this.matches(w, e)) continue;
-      await this.enrol(w, e.contactId, this.reasonFor(e)).catch((err) => this.log.warn(`enrol: ${String(err)}`));
+      await this.enrol(w, e.contactId, this.reasonFor(e)).catch((err) =>
+        this.log.warn(`enrol: ${String(err)}`),
+      );
     }
   }
 
@@ -181,8 +201,7 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
   async entryBlock(w: MarketingWorkflowDoc, c: CrmContactDoc): Promise<string | null> {
     const t = this.db.for(w.tenantId);
     for (const f of w.filters)
-      if (!(await this.check(w.tenantId, f, c, null, null)))
-        return 'Doesn’t match who may enter';
+      if (!(await this.check(w.tenantId, f, c, null, null))) return 'Doesn’t match who may enter';
     const last = await t.marketing_enrollments.findOne(
       { workflowId: w._id, contactId: c._id },
       { sort: { startedAt: -1 } },
@@ -190,11 +209,14 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
     if (!last) return null;
     if (OPEN.includes(last.status)) return 'Already in this workflow';
     // "Goes quiet" every time would bring them back every hour: once per quiet spell instead.
-    const reentry = w.trigger.type === 'inactive' && w.reentry === 'always' ? 'after_days' : w.reentry;
-    const days = w.trigger.type === 'inactive' && w.reentry === 'always' ? w.trigger.days : w.reentryDays;
+    const reentry =
+      w.trigger.type === 'inactive' && w.reentry === 'always' ? 'after_days' : w.reentry;
+    const days =
+      w.trigger.type === 'inactive' && w.reentry === 'always' ? w.trigger.days : w.reentryDays;
     if (reentry === 'once') return 'Already went through it (only once per contact)';
     // Workflows that set off each other (tag → tag) can't spin a contact round and round.
-    if (Date.now() - last.startedAt.getTime() < 60_000) return 'Went through it less than a minute ago';
+    if (Date.now() - last.startedAt.getTime() < 60_000)
+      return 'Went through it less than a minute ago';
     if (reentry === 'after_days' && Date.now() - last.startedAt.getTime() < days * 86_400_000)
       return `Went through it less than ${days} days ago`;
     return null;
@@ -262,13 +284,21 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
       n++;
       await this.run(en).catch(async (e) => {
         this.log.warn(`run ${en._id}: ${String(e)}`);
-        await this.end(en, 'failed', `Stopped by an error: ${String((e as Error).message ?? e).slice(0, 200)}`);
+        await this.end(
+          en,
+          'failed',
+          `Stopped by an error: ${String((e as Error).message ?? e).slice(0, 200)}`,
+        );
       });
     }
     return n;
   }
 
-  private async end(en: MarketingEnrollmentDoc, status: 'completed' | 'exited' | 'failed', note: string | null) {
+  private async end(
+    en: MarketingEnrollmentDoc,
+    status: 'completed' | 'exited' | 'failed',
+    note: string | null,
+  ) {
     const now = new Date();
     const r = await this.db
       .for(en.tenantId)
@@ -277,7 +307,13 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
         { $set: { status, note, stepId: null, nextAt: null, endedAt: now, updatedAt: now } },
       );
     if (!r.modifiedCount) return;
-    await this.write(en, null, null, status === 'completed' ? 'finished' : status === 'failed' ? 'failed' : 'exited', note ?? 'Finished');
+    await this.write(
+      en,
+      null,
+      null,
+      status === 'completed' ? 'finished' : status === 'failed' ? 'failed' : 'exited',
+      note ?? 'Finished',
+    );
     await this.changed(en.tenantId, en.workflowId);
   }
 
@@ -306,7 +342,10 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
     if (!w) return this.end(en, 'exited', 'The workflow was deleted');
     if (w.status !== 'active') {
       // Turned off or paused: wait where they are until it is turned on again.
-      await t.marketing_enrollments.updateOne({ _id: en._id }, { $set: { status: 'paused', updatedAt: new Date() } });
+      await t.marketing_enrollments.updateOne(
+        { _id: en._id },
+        { $set: { status: 'paused', updatedAt: new Date() } },
+      );
       return;
     }
     const byId = new Map(w.steps.map((s) => [s.id, s]));
@@ -329,11 +368,17 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
         return;
       }
       cur = next;
-      await t.marketing_enrollments.updateOne({ _id: en._id }, { $set: { stepId: cur, updatedAt: new Date() } });
+      await t.marketing_enrollments.updateOne(
+        { _id: en._id },
+        { $set: { stepId: cur, updatedAt: new Date() } },
+      );
     }
     if (cur) {
       // Very long chain: carry on in the next pass.
-      await t.marketing_enrollments.updateOne({ _id: en._id }, { $set: { status: 'waiting', nextAt: new Date(), updatedAt: new Date() } });
+      await t.marketing_enrollments.updateOne(
+        { _id: en._id },
+        { $set: { status: 'waiting', nextAt: new Date(), updatedAt: new Date() } },
+      );
       return;
     }
     await this.end(en, 'completed', null);
@@ -342,7 +387,13 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
   // ─── conditions ─────────────────────────────────────────────────────────
 
   /** One condition for one contact. `en` null = not in the workflow yet (entry filters). */
-  async check(tenantId: string, cond: Condition, c: CrmContactDoc, en: MarketingEnrollmentDoc | null, dry: DryRun | null): Promise<boolean> {
+  async check(
+    tenantId: string,
+    cond: Condition,
+    c: CrmContactDoc,
+    en: MarketingEnrollmentDoc | null,
+    dry: DryRun | null,
+  ): Promise<boolean> {
     const t = this.db.for(tenantId);
     const v = cond.value.toLowerCase();
     let yes: boolean;
@@ -368,8 +419,16 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
       case 'audience': {
         const a = await t.marketing_audiences.findOne({ _id: cond.value });
         if (!a) yes = false;
-        else if (a.kind === 'list') yes = !!(await t.marketing_audience_members.countDocuments({ audienceId: a._id, contactId: c._id }, { limit: 1 }));
-        else yes = !!(await t.crm_contacts.countDocuments({ ...this.mkt.segmentFilter(a.rules), _id: c._id }, { limit: 1 }));
+        else if (a.kind === 'list')
+          yes = !!(await t.marketing_audience_members.countDocuments(
+            { audienceId: a._id, contactId: c._id },
+            { limit: 1 },
+          ));
+        else
+          yes = !!(await t.crm_contacts.countDocuments(
+            { ...this.mkt.segmentFilter(a.rules), _id: c._id },
+            { limit: 1 },
+          ));
         break;
       }
       case 'replied':
@@ -378,7 +437,10 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
         else {
           const since = en?.startedAt ?? new Date(0);
           yes = !!(await t.marketing_sends.countDocuments(
-            { contactId: c._id, [cond.kind === 'replied' ? 'repliedAt' : 'clickedAt']: { $gte: since } },
+            {
+              contactId: c._id,
+              [cond.kind === 'replied' ? 'repliedAt' : 'clickedAt']: { $gte: since },
+            },
             { limit: 1 },
           ));
         }
@@ -403,13 +465,22 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
         return this.send(w, en, c, step, dry);
       case 'wait': {
         const label = `${step.amount} ${step.amount === 1 ? step.unit.replace(/s$/, '') : step.unit}`;
-        return { outcome: 'waiting', detail: `Wait ${label}`, until: new Date(Date.now() + step.amount * WAIT_UNIT_MS[step.unit]) };
+        return {
+          outcome: 'waiting',
+          detail: `Wait ${label}`,
+          until: new Date(Date.now() + step.amount * WAIT_UNIT_MS[step.unit]),
+        };
       }
       case 'if': {
         const results: boolean[] = [];
-        for (const cond of step.conditions) results.push(await this.check(w.tenantId, cond, c, en, dry));
+        for (const cond of step.conditions)
+          results.push(await this.check(w.tenantId, cond, c, en, dry));
         const ok = step.match === 'all' ? results.every(Boolean) : results.some(Boolean);
-        return { outcome: ok ? 'yes' : 'no', detail: ok ? 'Yes branch' : 'No branch', next: ok ? step.yes : step.no };
+        return {
+          outcome: ok ? 'yes' : 'no',
+          detail: ok ? 'Yes branch' : 'No branch',
+          next: ok ? step.yes : step.no,
+        };
       }
       case 'update_contact':
         return this.update(w, c, step, dry);
@@ -424,7 +495,13 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  private async send(w: MarketingWorkflowDoc, en: MarketingEnrollmentDoc | null, c: CrmContactDoc, step: WorkflowStepOf<'send'>, dry: DryRun | null): Promise<StepResult> {
+  private async send(
+    w: MarketingWorkflowDoc,
+    en: MarketingEnrollmentDoc | null,
+    c: CrmContactDoc,
+    step: WorkflowStepOf<'send'>,
+    dry: DryRun | null,
+  ): Promise<StepResult> {
     const t = this.db.for(w.tenantId);
     const channels = await this.mkt.channels(w.tenantId);
     // Only channels that are set up and have a usable template take part.
@@ -436,15 +513,30 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
       const tpl = await t.marketing_templates.findOne({ _id: x.templateId });
       if (st?.problem) why.push(`${label}: ${st.problem}`);
       else if (!tpl || tpl.channel !== x.channel) why.push(`${label}: the template was deleted`);
-      else if (tpl.channel === 'whatsapp' && tpl.whatsapp?.status !== 'approved') why.push(`WhatsApp: “${tpl.name}” is not approved by Meta`);
+      else if (tpl.channel === 'whatsapp' && tpl.whatsapp?.status !== 'approved')
+        why.push(`WhatsApp: “${tpl.name}” is not approved by Meta`);
       else usable.push(x);
     }
-    if (!usable.length) return { outcome: 'failed', detail: why.join('; ') || 'No channel to send on' };
-    const [p] = await this.mkt.plan(w.tenantId, { audienceIds: [], excludeAudienceIds: [], content: usable }, [c._id]);
+    if (!usable.length)
+      return { outcome: 'failed', detail: why.join('; ') || 'No channel to send on' };
+    const [p] = await this.mkt.plan(
+      w.tenantId,
+      { audienceIds: [], excludeAudienceIds: [], content: usable },
+      [c._id],
+    );
     if (!p) return { outcome: 'failed', detail: 'Contact not found' };
-    const tpl = p.channel ? await t.marketing_templates.findOne({ _id: usable.find((x) => x.channel === p.channel)!.templateId }) : null;
-    const what = p.channel ? `${CHANNEL_GUIDES[p.channel].label} “${tpl?.name ?? ''}” to ${maskAddress(p.to!)}` : '';
-    if (dry) return p.skip ? { outcome: 'skipped', detail: `Not sent: ${SKIP_LABELS[p.skip]}` } : { outcome: 'done', detail: `Would send ${what}` };
+    const tpl = p.channel
+      ? await t.marketing_templates.findOne({
+          _id: usable.find((x) => x.channel === p.channel)!.templateId,
+        })
+      : null;
+    const what = p.channel
+      ? `${CHANNEL_GUIDES[p.channel].label} “${tpl?.name ?? ''}” to ${maskAddress(p.to!)}`
+      : '';
+    if (dry)
+      return p.skip
+        ? { outcome: 'skipped', detail: `Not sent: ${SKIP_LABELS[p.skip]}` }
+        : { outcome: 'done', detail: `Would send ${what}` };
     const now = new Date();
     const ch = p.channel ?? usable[0]!.channel;
     try {
@@ -454,7 +546,9 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
         workflowId: w._id,
         enrollmentId: en!._id,
         stepId: step.id,
-        templateId: p.channel ? usable.find((x) => x.channel === p.channel)!.templateId : usable[0]!.templateId,
+        templateId: p.channel
+          ? usable.find((x) => x.channel === p.channel)!.templateId
+          : usable[0]!.templateId,
         contactId: c._id,
         contactName: c.name,
         channel: ch,
@@ -487,17 +581,33 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
 
   private async crmNote(tenantId: string, contactId: string, kind: string, text: string) {
     await this.db.for(tenantId).crm_activities.insertOne({
-      kind, text, contactId, dealId: null, dueAt: null, done: true, doneAt: null, assigneeId: null, actorId: null, at: new Date(),
+      kind,
+      text,
+      contactId,
+      dealId: null,
+      dueAt: null,
+      done: true,
+      doneAt: null,
+      assigneeId: null,
+      actorId: null,
+      at: new Date(),
     });
   }
 
-  private async update(w: MarketingWorkflowDoc, c: CrmContactDoc, step: WorkflowStepOf<'update_contact'>, dry: DryRun | null): Promise<StepResult> {
+  private async update(
+    w: MarketingWorkflowDoc,
+    c: CrmContactDoc,
+    step: WorkflowStepOf<'update_contact'>,
+    dry: DryRun | null,
+  ): Promise<StepResult> {
     const parts: string[] = [];
     const lifecycle = step.lifecycle && step.lifecycle !== c.lifecycle ? step.lifecycle : null;
     if (lifecycle) parts.push(`lifecycle → ${LIFECYCLE_LABELS[lifecycle]}`);
     const lower = new Set(c.tags.map((x) => x.toLowerCase()));
     const add = step.addTags.filter((x) => !lower.has(x.toLowerCase()));
-    const remove = c.tags.filter((x) => step.removeTags.some((r) => r.toLowerCase() === x.toLowerCase()));
+    const remove = c.tags.filter((x) =>
+      step.removeTags.some((r) => r.toLowerCase() === x.toLowerCase()),
+    );
     if (add.length) parts.push(`tag ${add.map((x) => `“${x}”`).join(', ')}`);
     if (remove.length) parts.push(`untag ${remove.map((x) => `“${x}”`).join(', ')}`);
     if (!parts.length) return { outcome: 'skipped', detail: 'Nothing to change' };
@@ -505,17 +615,36 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
     const t = this.db.for(w.tenantId);
     const now = new Date();
     const tags = [...c.tags.filter((x) => !remove.includes(x)), ...add].slice(0, 30);
-    await t.crm_contacts.updateOne({ _id: c._id }, { $set: { tags, ...(lifecycle ? { lifecycle } : {}), updatedAt: now } });
+    await t.crm_contacts.updateOne(
+      { _id: c._id },
+      { $set: { tags, ...(lifecycle ? { lifecycle } : {}), updatedAt: now } },
+    );
     if (lifecycle) {
-      await this.crmNote(w.tenantId, c._id, 'lifecycle', `Marked as ${LIFECYCLE_LABELS[lifecycle].toLowerCase()} by workflow “${w.name}”`);
-      this.bus.emit({ tenantId: w.tenantId, type: 'lifecycle_changed', contactId: c._id, lifecycle });
+      await this.crmNote(
+        w.tenantId,
+        c._id,
+        'lifecycle',
+        `Marked as ${LIFECYCLE_LABELS[lifecycle].toLowerCase()} by workflow “${w.name}”`,
+      );
+      this.bus.emit({
+        tenantId: w.tenantId,
+        type: 'lifecycle_changed',
+        contactId: c._id,
+        lifecycle,
+      });
     }
-    for (const tag of add) this.bus.emit({ tenantId: w.tenantId, type: 'tag_added', contactId: c._id, tag });
+    for (const tag of add)
+      this.bus.emit({ tenantId: w.tenantId, type: 'tag_added', contactId: c._id, tag });
     await this.mkt.changed(w.tenantId, { area: 'contacts', id: c._id });
     return { outcome: 'done', detail: parts.join('; ') };
   }
 
-  private async audience(w: MarketingWorkflowDoc, c: CrmContactDoc, step: WorkflowStepOf<'audience'>, dry: DryRun | null): Promise<StepResult> {
+  private async audience(
+    w: MarketingWorkflowDoc,
+    c: CrmContactDoc,
+    step: WorkflowStepOf<'audience'>,
+    dry: DryRun | null,
+  ): Promise<StepResult> {
     const t = this.db.for(w.tenantId);
     const a = await t.marketing_audiences.findOne({ _id: step.audienceId });
     if (!a || a.kind !== 'list') return { outcome: 'failed', detail: 'The list was deleted' };
@@ -532,54 +661,110 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
     return new Set(await this.access.holders(tenantId, 'crm'));
   }
 
-  private async owner(w: MarketingWorkflowDoc, c: CrmContactDoc, step: WorkflowStepOf<'assign_owner'>, dry: DryRun | null): Promise<StepResult> {
-    if (step.keepExisting && c.ownerId) return { outcome: 'skipped', detail: 'Already has an owner' };
+  private async owner(
+    w: MarketingWorkflowDoc,
+    c: CrmContactDoc,
+    step: WorkflowStepOf<'assign_owner'>,
+    dry: DryRun | null,
+  ): Promise<StepResult> {
+    if (step.keepExisting && c.ownerId)
+      return { outcome: 'skipped', detail: 'Already has an owner' };
     const t = this.db.for(w.tenantId);
     const people = await this.crmPeople(w.tenantId);
     const pool = step.userIds.filter((u) => people.has(u));
-    if (!pool.length) return { outcome: 'failed', detail: 'None of the picked teammates can open the CRM now' };
+    if (!pool.length)
+      return { outcome: 'failed', detail: 'None of the picked teammates can open the CRM now' };
     const turn = w.turns?.[step.id] ?? 0;
     const pick = pool[turn % pool.length]!;
     const user = await t.users.findOne({ _id: pick }, { projection: { displayName: 1 } });
     const name = user?.displayName ?? 'a teammate';
     if (dry) return { outcome: 'done', detail: `Would assign to ${name}` };
     await t.marketing_workflows.updateOne({ _id: w._id }, { $inc: { [`turns.${step.id}`]: 1 } });
-    await t.crm_contacts.updateOne({ _id: c._id }, { $set: { ownerId: pick, updatedAt: new Date() } });
-    await this.crmNote(w.tenantId, c._id, 'assigned', `Owner set to ${name} by workflow “${w.name}”`);
+    await t.crm_contacts.updateOne(
+      { _id: c._id },
+      { $set: { ownerId: pick, updatedAt: new Date() } },
+    );
+    await this.crmNote(
+      w.tenantId,
+      c._id,
+      'assigned',
+      `Owner set to ${name} by workflow “${w.name}”`,
+    );
     this.realtime.toUser(w.tenantId, pick, 'business:changed', { area: 'contacts', id: c._id });
     await this.mkt.changed(w.tenantId, { area: 'contacts', id: c._id });
     return { outcome: 'done', detail: `Assigned to ${name}` };
   }
 
-  private async followUp(w: MarketingWorkflowDoc, c: CrmContactDoc, step: WorkflowStepOf<'follow_up'>, dry: DryRun | null): Promise<StepResult> {
+  private async followUp(
+    w: MarketingWorkflowDoc,
+    c: CrmContactDoc,
+    step: WorkflowStepOf<'follow_up'>,
+    dry: DryRun | null,
+  ): Promise<StepResult> {
     const t = this.db.for(w.tenantId);
     const people = await this.crmPeople(w.tenantId);
     const wanted = step.assignee === 'owner' ? (c.ownerId ?? w.createdBy) : step.assignee;
     const assignee = people.has(wanted) ? wanted : people.has(w.createdBy) ? w.createdBy : null;
-    if (!assignee) return { outcome: 'failed', detail: 'Nobody to give the follow-up to (no CRM access)' };
+    if (!assignee)
+      return { outcome: 'failed', detail: 'Nobody to give the follow-up to (no CRM access)' };
     const user = await t.users.findOne({ _id: assignee }, { projection: { displayName: 1 } });
     const due = new Date(Date.now() + step.dueInDays * 86_400_000);
-    const when = step.dueInDays === 0 ? 'today' : `in ${step.dueInDays} day${step.dueInDays === 1 ? '' : 's'}`;
+    const when =
+      step.dueInDays === 0 ? 'today' : `in ${step.dueInDays} day${step.dueInDays === 1 ? '' : 's'}`;
     const detail = `Follow-up “${step.text}” for ${user?.displayName ?? 'a teammate'}, due ${when}`;
-    if (dry) return { outcome: 'done', detail: `Would create ${detail.charAt(0).toLowerCase()}${detail.slice(1)}` };
+    if (dry)
+      return {
+        outcome: 'done',
+        detail: `Would create ${detail.charAt(0).toLowerCase()}${detail.slice(1)}`,
+      };
     const a = await t.crm_activities.insertOne({
-      kind: 'follow_up', text: step.text, contactId: c._id, dealId: null, dueAt: due, done: false, doneAt: null,
-      assigneeId: assignee, actorId: null, at: new Date(),
+      kind: 'follow_up',
+      text: step.text,
+      contactId: c._id,
+      dealId: null,
+      dueAt: due,
+      done: false,
+      doneAt: null,
+      assigneeId: assignee,
+      actorId: null,
+      at: new Date(),
     });
     if (!c.nextFollowUpAt || c.nextFollowUpAt > due)
       await t.crm_contacts.updateOne({ _id: c._id }, { $set: { nextFollowUpAt: due } });
-    this.realtime.toUser(w.tenantId, assignee, 'business:changed', { area: 'activities', id: a._id });
+    this.realtime.toUser(w.tenantId, assignee, 'business:changed', {
+      area: 'activities',
+      id: a._id,
+    });
     await this.mkt.changed(w.tenantId, { area: 'activities', id: a._id });
     return { outcome: 'done', detail };
   }
 
-  private async notify(w: MarketingWorkflowDoc, c: CrmContactDoc, step: WorkflowStepOf<'notify'>, dry: DryRun | null): Promise<StepResult> {
+  private async notify(
+    w: MarketingWorkflowDoc,
+    c: CrmContactDoc,
+    step: WorkflowStepOf<'notify'>,
+    dry: DryRun | null,
+  ): Promise<StepResult> {
     const t = this.db.for(w.tenantId);
     const people = await this.crmPeople(w.tenantId);
-    const ids = [...new Set(step.to.map((x) => (x === 'owner' ? c.ownerId : x)).filter((x): x is string => !!x && people.has(x)))];
+    const ids = [
+      ...new Set(
+        step.to
+          .map((x) => (x === 'owner' ? c.ownerId : x))
+          .filter((x): x is string => !!x && people.has(x)),
+      ),
+    ];
     if (!ids.length)
-      return { outcome: 'skipped', detail: step.to.includes('owner') && !c.ownerId ? 'Nobody to notify (no owner)' : 'Nobody to notify (no CRM access)' };
-    const users = await t.users.find({ _id: { $in: ids } }, { projection: { displayName: 1 } }).toArray();
+      return {
+        outcome: 'skipped',
+        detail:
+          step.to.includes('owner') && !c.ownerId
+            ? 'Nobody to notify (no owner)'
+            : 'Nobody to notify (no CRM access)',
+      };
+    const users = await t.users
+      .find({ _id: { $in: ids } }, { projection: { displayName: 1 } })
+      .toArray();
     const names = users.map((u) => u.displayName).join(', ');
     if (dry) return { outcome: 'done', detail: `Would notify ${names}` };
     await this.notifications.notifyBusiness(w.tenantId, {
@@ -598,7 +783,11 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
   async scanInactive(): Promise<number> {
     const due = new Date(Date.now() - SCAN_EVERY_MS + 60_000);
     const list = await this.db.marketingDue.workflows
-      .find({ status: 'active', 'trigger.type': 'inactive', $or: [{ scannedAt: null }, { scannedAt: { $exists: false } }, { scannedAt: { $lte: due } }] })
+      .find({
+        status: 'active',
+        'trigger.type': 'inactive',
+        $or: [{ scannedAt: null }, { scannedAt: { $exists: false } }, { scannedAt: { $lte: due } }],
+      })
       .limit(200)
       .toArray();
     let entered = 0;
@@ -609,10 +798,15 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
       // Skip anyone who entered since they went quiet (or ever, for "once").
       const skip = await t.marketing_enrollments.distinct('contactId', {
         workflowId: w._id,
-        ...(w.reentry === 'once' ? {} : { $or: [{ status: { $in: OPEN } }, { startedAt: { $gte: cutoff } }] }),
+        ...(w.reentry === 'once'
+          ? {}
+          : { $or: [{ status: { $in: OPEN } }, { startedAt: { $gte: cutoff } }] }),
       });
       const candidates = await t.crm_contacts
-        .find({ lastActivityAt: { $lt: cutoff }, _id: { $nin: skip } }, { projection: { _id: 1 }, limit: SCAN_BATCH })
+        .find(
+          { lastActivityAt: { $lt: cutoff }, _id: { $nin: skip } },
+          { projection: { _id: 1 }, limit: SCAN_BATCH },
+        )
         .toArray();
       for (const c of candidates)
         if (!(await this.enrol(w, c._id, `No activity for ${w.trigger.days} days`))) entered++;

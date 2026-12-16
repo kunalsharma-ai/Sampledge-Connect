@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { LIFECYCLE_STAGES, LIFECYCLE_LABELS, LEAD_SOURCES, LEAD_SOURCE_LABELS, type LifecycleStage } from './business.js';
+import {
+  LIFECYCLE_STAGES,
+  LIFECYCLE_LABELS,
+  LEAD_SOURCES,
+  LEAD_SOURCE_LABELS,
+  type LifecycleStage,
+} from './business.js';
 import { BROADCAST_CHANNELS, CHANNEL_GUIDES, type BroadcastChannel } from './marketing.js';
 
 /**
@@ -27,14 +33,32 @@ export const WORKFLOW_TRIGGERS = [
 export type WorkflowTriggerType = (typeof WORKFLOW_TRIGGERS)[number];
 
 export const TRIGGER_LABELS: Record<WorkflowTriggerType, { label: string; hint: string }> = {
-  contact_added: { label: 'A contact is added', hint: 'New lead or contact in the CRM, by hand, import or Business Inbox' },
-  lifecycle_changed: { label: 'Lifecycle changes', hint: 'A contact becomes a lead, qualified, customer, inactive or lost' },
+  contact_added: {
+    label: 'A contact is added',
+    hint: 'New lead or contact in the CRM, by hand, import or Business Inbox',
+  },
+  lifecycle_changed: {
+    label: 'Lifecycle changes',
+    hint: 'A contact becomes a lead, qualified, customer, inactive or lost',
+  },
   tag_added: { label: 'A tag is added', hint: 'Someone or a workflow tags a contact' },
-  deal_stage_changed: { label: 'A deal moves stage', hint: 'A deal of the contact moves to a pipeline stage' },
-  link_clicked: { label: 'A link is clicked', hint: 'The contact clicks a link in a broadcast or workflow message' },
+  deal_stage_changed: {
+    label: 'A deal moves stage',
+    hint: 'A deal of the contact moves to a pipeline stage',
+  },
+  link_clicked: {
+    label: 'A link is clicked',
+    hint: 'The contact clicks a link in a broadcast or workflow message',
+  },
   replied: { label: 'The contact replies', hint: 'A WhatsApp reply to one of your messages' },
-  unsubscribed: { label: 'The contact opts out', hint: 'Unsubscribe link, STOP reply or WhatsApp opt-out' },
-  inactive: { label: 'The contact goes quiet', hint: 'No CRM activity for a number of days (checked every hour)' },
+  unsubscribed: {
+    label: 'The contact opts out',
+    hint: 'Unsubscribe link, STOP reply or WhatsApp opt-out',
+  },
+  inactive: {
+    label: 'The contact goes quiet',
+    hint: 'No CRM activity for a number of days (checked every hour)',
+  },
   manual: { label: 'Added by hand', hint: 'You add contacts or an audience from here' },
 };
 
@@ -107,10 +131,19 @@ export const ConditionSchema = z
     negate: z.boolean().default(false),
   })
   .superRefine((c, ctx) => {
-    if (CONDITION_NEEDS_VALUE[c.kind] && !c.value) ctx.addIssue({ code: 'custom', message: `${CONDITION_LABELS[c.kind]}: pick a value` });
-    if (c.kind === 'lifecycle' && c.value && !(LIFECYCLE_STAGES as readonly string[]).includes(c.value))
+    if (CONDITION_NEEDS_VALUE[c.kind] && !c.value)
+      ctx.addIssue({ code: 'custom', message: `${CONDITION_LABELS[c.kind]}: pick a value` });
+    if (
+      c.kind === 'lifecycle' &&
+      c.value &&
+      !(LIFECYCLE_STAGES as readonly string[]).includes(c.value)
+    )
       ctx.addIssue({ code: 'custom', message: 'Pick a lifecycle stage' });
-    if (c.kind === 'consent' && c.value && !(BROADCAST_CHANNELS as readonly string[]).includes(c.value))
+    if (
+      c.kind === 'consent' &&
+      c.value &&
+      !(BROADCAST_CHANNELS as readonly string[]).includes(c.value)
+    )
       ctx.addIssue({ code: 'custom', message: 'Pick a channel' });
     if (c.kind === 'source' && c.value && !(LEAD_SOURCES as readonly string[]).includes(c.value))
       ctx.addIssue({ code: 'custom', message: 'Pick a source' });
@@ -144,7 +177,11 @@ export const STEP_LABELS: Record<StepType, { label: string; hint: string }> = {
 
 export const WAIT_UNITS = ['minutes', 'hours', 'days'] as const;
 export type WaitUnit = (typeof WAIT_UNITS)[number];
-export const WAIT_UNIT_MS: Record<WaitUnit, number> = { minutes: 60_000, hours: 3_600_000, days: 86_400_000 };
+export const WAIT_UNIT_MS: Record<WaitUnit, number> = {
+  minutes: 60_000,
+  hours: 3_600_000,
+  days: 86_400_000,
+};
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,24}$/, 'Bad step id');
 const ptr = id.nullable().default(null);
@@ -213,7 +250,16 @@ const NotifyStep = z.object({
   text: z.string().trim().min(1, 'Write the note').max(200),
 });
 
-export const WorkflowStepSchema = z.union([SendStep, WaitStep, IfStep, UpdateStep, AudienceStep, OwnerStep, FollowUpStep, NotifyStep]);
+export const WorkflowStepSchema = z.union([
+  SendStep,
+  WaitStep,
+  IfStep,
+  UpdateStep,
+  AudienceStep,
+  OwnerStep,
+  FollowUpStep,
+  NotifyStep,
+]);
 export type WorkflowStep = z.output<typeof WorkflowStepSchema>;
 export type WorkflowStepOf<T extends StepType> = Extract<WorkflowStep, { type: T }>;
 
@@ -251,7 +297,10 @@ export function stepProblems(start: string | null, steps: WorkflowStep[]): strin
 }
 
 /** The step after `id` once it is done (an "If" step's branch is picked by the caller). */
-export function stepParentChain(start: string | null, steps: WorkflowStep[]): Map<string, string | null> {
+export function stepParentChain(
+  start: string | null,
+  steps: WorkflowStep[],
+): Map<string, string | null> {
   // For each step: the step to go to when its branch runs out (the step after the enclosing If).
   const byId = new Map(steps.map((s) => [s.id, s]));
   const after = new Map<string, string | null>();
@@ -305,17 +354,30 @@ export const WorkflowInputSchema = z
       .default(''),
   })
   .superRefine((w, ctx) => {
-    for (const p of stepProblems(w.start, w.steps)) ctx.addIssue({ code: 'custom', message: p, path: ['steps'] });
+    for (const p of stepProblems(w.start, w.steps))
+      ctx.addIssue({ code: 'custom', message: p, path: ['steps'] });
     if (w.filters.some((f) => f.kind === 'replied' || f.kind === 'clicked'))
-      ctx.addIssue({ code: 'custom', message: 'Replied and clicked can only be checked in an If step', path: ['filters'] });
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Replied and clicked can only be checked in an If step',
+        path: ['filters'],
+      });
     if (w.trigger.type === 'unsubscribed' && w.steps.some((s) => s.type === 'send'))
-      ctx.addIssue({ code: 'custom', message: 'A workflow for people who opted out can’t send them messages', path: ['steps'] });
+      ctx.addIssue({
+        code: 'custom',
+        message: 'A workflow for people who opted out can’t send them messages',
+        path: ['steps'],
+      });
   });
 export type WorkflowInput = z.input<typeof WorkflowInputSchema>;
 
 export const WORKFLOW_STATUSES = ['draft', 'active', 'paused'] as const;
 export type WorkflowStatus = (typeof WORKFLOW_STATUSES)[number];
-export const WORKFLOW_STATUS_LABELS: Record<WorkflowStatus, string> = { draft: 'Draft', active: 'On', paused: 'Paused' };
+export const WORKFLOW_STATUS_LABELS: Record<WorkflowStatus, string> = {
+  draft: 'Draft',
+  active: 'On',
+  paused: 'Paused',
+};
 
 export interface WorkflowCounts {
   /** Ever entered. */
@@ -333,7 +395,17 @@ export interface Workflow extends z.output<typeof WorkflowInputSchema> {
   status: WorkflowStatus;
   counts: WorkflowCounts;
   /** Messages per step id: sent / skipped / failed / clicked / replied. */
-  stepStats: Record<string, { done: number; sent: number; skipped: number; failed: number; clicked: number; replied: number }>;
+  stepStats: Record<
+    string,
+    {
+      done: number;
+      sent: number;
+      skipped: number;
+      failed: number;
+      clicked: number;
+      replied: number;
+    }
+  >;
   /** Problems that stop it from being turned on, in words. */
   problems: string[];
   createdBy: { userId: string; displayName: string } | null;
@@ -343,7 +415,14 @@ export interface Workflow extends z.output<typeof WorkflowInputSchema> {
   can: { edit: boolean; activate: boolean };
 }
 
-export const ENROLLMENT_STATUSES = ['running', 'waiting', 'paused', 'completed', 'exited', 'failed'] as const;
+export const ENROLLMENT_STATUSES = [
+  'running',
+  'waiting',
+  'paused',
+  'completed',
+  'exited',
+  'failed',
+] as const;
 export type EnrollmentStatus = (typeof ENROLLMENT_STATUSES)[number];
 export const ENROLLMENT_LABELS: Record<EnrollmentStatus, string> = {
   running: 'Running',
@@ -369,7 +448,17 @@ export interface WorkflowRun {
   note: string | null;
 }
 
-export const LOG_OUTCOMES = ['done', 'skipped', 'failed', 'waiting', 'yes', 'no', 'entered', 'finished', 'exited'] as const;
+export const LOG_OUTCOMES = [
+  'done',
+  'skipped',
+  'failed',
+  'waiting',
+  'yes',
+  'no',
+  'entered',
+  'finished',
+  'exited',
+] as const;
 export type LogOutcome = (typeof LOG_OUTCOMES)[number];
 
 export interface WorkflowLogEntry {
@@ -402,7 +491,12 @@ export interface WorkflowTestResult {
   entered: boolean;
   /** Why they would not enter (filters, re-entry). */
   enterNote: string | null;
-  lines: { stepId: string | null; stepType: StepType | null; outcome: LogOutcome; detail: string }[];
+  lines: {
+    stepId: string | null;
+    stepType: StepType | null;
+    outcome: LogOutcome;
+    detail: string;
+  }[];
 }
 
 /** Ready-made workflows from the brief, filled in for the workspace (templates and lists picked later). */
@@ -416,9 +510,19 @@ export interface WorkflowRecipe {
   exitOnReply: boolean;
 }
 
-const trig = (t: Partial<WorkflowTrigger> & Pick<WorkflowTrigger, 'type'>): WorkflowTrigger => WorkflowTriggerSchema.parse(t);
-const send = (id: string, next: string | null, channel: BroadcastChannel = 'email'): WorkflowStep => ({ id, next, type: 'send', content: [{ channel, templateId: '' }] });
-const wait = (id: string, next: string | null, amount: number, unit: WaitUnit = 'days'): WorkflowStep => ({ id, next, type: 'wait', amount, unit });
+const trig = (t: Partial<WorkflowTrigger> & Pick<WorkflowTrigger, 'type'>): WorkflowTrigger =>
+  WorkflowTriggerSchema.parse(t);
+const send = (
+  id: string,
+  next: string | null,
+  channel: BroadcastChannel = 'email',
+): WorkflowStep => ({ id, next, type: 'send', content: [{ channel, templateId: '' }] });
+const wait = (
+  id: string,
+  next: string | null,
+  amount: number,
+  unit: WaitUnit = 'days',
+): WorkflowStep => ({ id, next, type: 'wait', amount, unit });
 
 /**
  * Starting points from the brief. They open in the builder unsaved: pick the templates and
@@ -428,7 +532,8 @@ export const WORKFLOW_RECIPES: WorkflowRecipe[] = [
   {
     key: 'welcome',
     name: 'Welcome new leads',
-    description: 'When a new lead enters the CRM, send a welcome email, wait 2 days, then a second message.',
+    description:
+      'When a new lead enters the CRM, send a welcome email, wait 2 days, then a second message.',
     trigger: trig({ type: 'contact_added' }),
     start: 's1',
     exitOnReply: true,
@@ -437,38 +542,77 @@ export const WORKFLOW_RECIPES: WorkflowRecipe[] = [
   {
     key: 'no_reply',
     name: 'Follow up when there is no reply',
-    description: 'Message a qualified lead; if they have not replied in 3 days, create a follow-up for the owner.',
+    description:
+      'Message a qualified lead; if they have not replied in 3 days, create a follow-up for the owner.',
     trigger: trig({ type: 'lifecycle_changed', lifecycle: 'qualified' }),
     start: 's1',
     exitOnReply: false,
     steps: [
       send('s1', 's2', 'whatsapp'),
       wait('s2', 's3', 3),
-      { id: 's3', next: null, type: 'if', match: 'all', conditions: [{ kind: 'replied', value: '', negate: true }], yes: 's4', no: null },
-      { id: 's4', next: null, type: 'follow_up', text: 'No reply yet: call them', dueInDays: 0, assignee: 'owner' },
+      {
+        id: 's3',
+        next: null,
+        type: 'if',
+        match: 'all',
+        conditions: [{ kind: 'replied', value: '', negate: true }],
+        yes: 's4',
+        no: null,
+      },
+      {
+        id: 's4',
+        next: null,
+        type: 'follow_up',
+        text: 'No reply yet: call them',
+        dueInDays: 0,
+        assignee: 'owner',
+      },
     ],
   },
   {
     key: 'click_hot',
     name: 'Mark clickers as engaged',
-    description: 'When someone clicks a campaign link, tag them “engaged” and let their owner know.',
+    description:
+      'When someone clicks a campaign link, tag them “engaged” and let their owner know.',
     trigger: trig({ type: 'link_clicked' }),
     start: 's1',
     exitOnReply: false,
     steps: [
-      { id: 's1', next: 's2', type: 'update_contact', lifecycle: null, addTags: ['engaged'], removeTags: [] },
-      { id: 's2', next: null, type: 'notify', to: ['owner'], text: 'Clicked a link in your campaign' },
+      {
+        id: 's1',
+        next: 's2',
+        type: 'update_contact',
+        lifecycle: null,
+        addTags: ['engaged'],
+        removeTags: [],
+      },
+      {
+        id: 's2',
+        next: null,
+        type: 'notify',
+        to: ['owner'],
+        text: 'Clicked a link in your campaign',
+      },
     ],
   },
   {
     key: 'reply_notify',
     name: 'Tell the owner about replies',
-    description: 'When a campaign gets a reply, notify the assigned executive (or assign one first).',
+    description:
+      'When a campaign gets a reply, notify the assigned executive (or assign one first).',
     trigger: trig({ type: 'replied' }),
     start: 's1',
     exitOnReply: false,
     steps: [
-      { id: 's1', next: null, type: 'if', match: 'all', conditions: [{ kind: 'has_owner', value: '', negate: false }], yes: 's2', no: 's3' },
+      {
+        id: 's1',
+        next: null,
+        type: 'if',
+        match: 'all',
+        conditions: [{ kind: 'has_owner', value: '', negate: false }],
+        yes: 's2',
+        no: 's3',
+      },
       { id: 's2', next: null, type: 'notify', to: ['owner'], text: 'Replied to your message' },
       { id: 's3', next: null, type: 'notify', to: [], text: 'Replied, and has no owner yet' },
     ],
@@ -476,19 +620,28 @@ export const WORKFLOW_RECIPES: WorkflowRecipe[] = [
   {
     key: 'reengage',
     name: 'Win back quiet contacts',
-    description: 'When a contact has been quiet for 60 days, send a re-engagement message and tag them.',
+    description:
+      'When a contact has been quiet for 60 days, send a re-engagement message and tag them.',
     trigger: trig({ type: 'inactive', days: 60 }),
     start: 's1',
     exitOnReply: true,
     steps: [
       send('s1', 's2'),
-      { id: 's2', next: null, type: 'update_contact', lifecycle: null, addTags: ['re-engagement'], removeTags: [] },
+      {
+        id: 's2',
+        next: null,
+        type: 'update_contact',
+        lifecycle: null,
+        addTags: ['re-engagement'],
+        removeTags: [],
+      },
     ],
   },
   {
     key: 'customer_onboarding',
     name: 'Welcome new customers',
-    description: 'When a contact becomes a customer, send a thank-you, then a feedback request a week later.',
+    description:
+      'When a contact becomes a customer, send a thank-you, then a feedback request a week later.',
     trigger: trig({ type: 'lifecycle_changed', lifecycle: 'customer' }),
     start: 's1',
     exitOnReply: false,
@@ -497,7 +650,10 @@ export const WORKFLOW_RECIPES: WorkflowRecipe[] = [
 ];
 
 /** Text of a condition, e.g. "Lifecycle is not Customer". */
-export function conditionText(c: Condition, names: { audiences?: Map<string, string> } = {}): string {
+export function conditionText(
+  c: Condition,
+  names: { audiences?: Map<string, string> } = {},
+): string {
   const not = c.negate;
   switch (c.kind) {
     case 'lifecycle':
@@ -538,7 +694,9 @@ export function workflowTriggerText(t: WorkflowTrigger, n: AutomationNames = {})
   const base = TRIGGER_LABELS[t.type].label;
   switch (t.type) {
     case 'contact_added':
-      return t.sources.length ? `${base} from ${t.sources.map((s) => LEAD_SOURCE_LABELS[s]).join(', ')}` : base;
+      return t.sources.length
+        ? `${base} from ${t.sources.map((s) => LEAD_SOURCE_LABELS[s]).join(', ')}`
+        : base;
     case 'lifecycle_changed':
       return t.lifecycle ? `Becomes ${LIFECYCLE_LABELS[t.lifecycle].toLowerCase()}` : base;
     case 'tag_added':
@@ -546,7 +704,9 @@ export function workflowTriggerText(t: WorkflowTrigger, n: AutomationNames = {})
     case 'deal_stage_changed':
       return t.stageId ? `A deal moves to ${n.stages?.get(t.stageId) ?? 'a stage'}` : base;
     case 'link_clicked':
-      return t.broadcastId ? `Clicks a link in “${n.broadcasts?.get(t.broadcastId) ?? 'a broadcast'}”` : base;
+      return t.broadcastId
+        ? `Clicks a link in “${n.broadcasts?.get(t.broadcastId) ?? 'a broadcast'}”`
+        : base;
     case 'replied':
     case 'unsubscribed':
       return t.channel ? `${base} on ${CHANNEL_GUIDES[t.channel].label}` : base;
@@ -559,16 +719,22 @@ export function workflowTriggerText(t: WorkflowTrigger, n: AutomationNames = {})
 
 /** One line about a step: "Email “Welcome”", "2 days", "Replied"... */
 export function workflowStepText(s: WorkflowStep, n: AutomationNames = {}): string {
-  const person = (id: string) => (id === 'owner' ? 'the contact’s owner' : (n.people?.get(id) ?? 'someone'));
+  const person = (id: string) =>
+    id === 'owner' ? 'the contact’s owner' : (n.people?.get(id) ?? 'someone');
   switch (s.type) {
     case 'send':
       return s.content
-        .map((c) => `${CHANNEL_GUIDES[c.channel].label} “${n.templates?.get(c.templateId) ?? 'pick a template'}”`)
+        .map(
+          (c) =>
+            `${CHANNEL_GUIDES[c.channel].label} “${n.templates?.get(c.templateId) ?? 'pick a template'}”`,
+        )
         .join(', else ');
     case 'wait':
       return `${s.amount} ${s.amount === 1 ? s.unit.replace(/s$/, '') : s.unit}`;
     case 'if':
-      return s.conditions.map((c) => conditionText(c, { audiences: n.audiences })).join(s.match === 'all' ? ' and ' : ' or ');
+      return s.conditions
+        .map((c) => conditionText(c, { audiences: n.audiences }))
+        .join(s.match === 'all' ? ' and ' : ' or ');
     case 'update_contact':
       return [
         s.lifecycle ? `Lifecycle → ${LIFECYCLE_LABELS[s.lifecycle]}` : '',

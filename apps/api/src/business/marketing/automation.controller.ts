@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthGuard, Ctx } from '../../auth/auth.guard.js';
 import type { TenantContext } from '../../common/tenant-context.js';
 import { BusinessGuard, BusinessModule } from '../business.guard.js';

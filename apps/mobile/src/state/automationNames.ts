@@ -10,7 +10,11 @@ export interface AutomationOptions {
 }
 
 export const useAutomationOptions = () =>
-  useBusinessPath<AutomationOptions>('/v1/business/automation/options', ['workflows', 'templates', 'audiences']);
+  useBusinessPath<AutomationOptions>('/v1/business/automation/options', [
+    'workflows',
+    'templates',
+    'audiences',
+  ]);
 
 /** Names behind ids, for the shared step and trigger lines. */
 export function namesOf(o: AutomationOptions | undefined): AutomationNames {

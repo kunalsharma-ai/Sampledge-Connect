@@ -30,7 +30,15 @@ function setSlot(g: Graph, slot: Slot, id: string | null): Graph {
   if (slot.kind === 'start') return { ...g, start: id };
   return {
     ...g,
-    steps: g.steps.map((s) => (s.id !== slot.of ? s : slot.kind === 'next' ? { ...s, next: id } : s.type === 'if' ? { ...s, [slot.kind]: id } : s)),
+    steps: g.steps.map((s) =>
+      s.id !== slot.of
+        ? s
+        : slot.kind === 'next'
+          ? { ...s, next: id }
+          : s.type === 'if'
+            ? { ...s, [slot.kind]: id }
+            : s,
+    ),
   };
 }
 
@@ -65,7 +73,8 @@ export function subtree(g: Graph, id: string): Set<string> {
   const out = new Set<string>([id]);
   const s = g.steps.find((x) => x.id === id);
   if (s?.type === 'if')
-    for (const b of [s.yes, s.no]) for (const x of chain(g, b)) for (const y of subtree(g, x.id)) out.add(y);
+    for (const b of [s.yes, s.no])
+      for (const x of chain(g, b)) for (const y of subtree(g, x.id)) out.add(y);
   return out;
 }
 

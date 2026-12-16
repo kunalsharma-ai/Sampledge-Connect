@@ -8,7 +8,13 @@ import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { Button } from '../../../components/Button';
-import { Card, Pill, PillRow, businessStyles as bs, shortWhen } from '../../../components/BusinessBits';
+import {
+  Card,
+  Pill,
+  PillRow,
+  businessStyles as bs,
+  shortWhen,
+} from '../../../components/BusinessBits';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
 import { useBusinessPath } from '../../../state/useBusiness';
@@ -27,15 +33,22 @@ export default function BroadcastsScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const [filter, setFilter] = useState('');
-  const o = useBusinessPath<MarketingOverview>('/v1/business/broadcasts/overview', ['broadcasts', 'marketing']);
-  const l = useBusinessPath<Broadcast[]>(`/v1/business/broadcasts?status=${filter}`, ['broadcasts']);
+  const o = useBusinessPath<MarketingOverview>('/v1/business/broadcasts/overview', [
+    'broadcasts',
+    'marketing',
+  ]);
+  const l = useBusinessPath<Broadcast[]>(`/v1/business/broadcasts?status=${filter}`, [
+    'broadcasts',
+  ]);
   const last = o.data?.last30;
   return (
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: 'Broadcasts' }} />
       <ScrollView
         contentContainerStyle={bs.body}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={() => (o.reload(), l.reload())} />}
+        refreshControl={
+          <RefreshControl refreshing={false} onRefresh={() => (o.reload(), l.reload())} />
+        }
       >
         {o.data?.waitingForYou ? (
           <Text tone="accent" variant="label">
@@ -82,7 +95,11 @@ export default function BroadcastsScreen() {
             ))}
           </Card>
         ) : null}
-        <Button icon="add" title="New broadcast" onPress={() => router.push('/business/broadcasts/new')} />
+        <Button
+          icon="add"
+          title="New broadcast"
+          onPress={() => router.push('/business/broadcasts/new')}
+        />
         <PillRow label="Show">
           {FILTERS.map(([id, label]) => (
             <Pill key={id} label={label} on={filter === id} onPress={() => setFilter(id)} />
@@ -94,13 +111,22 @@ export default function BroadcastsScreen() {
             key={b.id}
             accessibilityRole="button"
             onPress={() => router.push(`/business/broadcasts/${b.id}`)}
-            style={{ borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, borderRadius: radius.lg, padding: space.md, gap: 4 }}
+            style={{
+              borderWidth: 1,
+              borderColor: c.border,
+              backgroundColor: c.surface,
+              borderRadius: radius.lg,
+              padding: space.md,
+              gap: 4,
+            }}
           >
             <Text variant="label" numberOfLines={1}>
               {b.name}
             </Text>
             <Text variant="meta" tone="muted">
-              {BROADCAST_STATUS_LABELS[b.status]} · {b.content.map((x) => CHANNEL_GUIDES[x.channel].label).join(' → ') || 'No channel yet'}
+              {BROADCAST_STATUS_LABELS[b.status]} ·{' '}
+              {b.content.map((x) => CHANNEL_GUIDES[x.channel].label).join(' → ') ||
+                'No channel yet'}
             </Text>
             <Text variant="meta" tone="subtle">
               {b.stats.recipients

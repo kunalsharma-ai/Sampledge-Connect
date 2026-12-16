@@ -10,11 +10,11 @@ as their own stages.
 
 ## Channels
 
-| Channel | Sends through | Rules it follows |
-| --- | --- | --- |
-| WhatsApp | Meta's WhatsApp Business Platform **Cloud API** (Integrations → WhatsApp Business (Cloud API)), the workspace's own number | Only Meta-approved templates; Meta charges per delivered template message and limits new conversations per day; STOP replies opt out at once |
-| Email | The workspace's **own** mail server (Integrations → Email). SampConnect's shared server is never used for marketing | Unsubscribe link plus `List-Unsubscribe` / `List-Unsubscribe-Post: One-Click` headers (RFC 8058); postal address in the footer; set SPF/DKIM/DMARC |
-| SMS | The workspace's own SMS provider (Integrations → Text messages: Twilio, Vonage or your gateway) | Opt-out link on every SMS; India needs DLT-registered headers and templates |
+| Channel  | Sends through                                                                                                              | Rules it follows                                                                                                                                   |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WhatsApp | Meta's WhatsApp Business Platform **Cloud API** (Integrations → WhatsApp Business (Cloud API)), the workspace's own number | Only Meta-approved templates; Meta charges per delivered template message and limits new conversations per day; STOP replies opt out at once       |
+| Email    | The workspace's **own** mail server (Integrations → Email). SampConnect's shared server is never used for marketing        | Unsubscribe link plus `List-Unsubscribe` / `List-Unsubscribe-Post: One-Click` headers (RFC 8058); postal address in the footer; set SPF/DKIM/DMARC |
+| SMS      | The workspace's own SMS provider (Integrations → Text messages: Twilio, Vonage or your gateway)                            | Opt-out link on every SMS; India needs DLT-registered headers and templates                                                                        |
 
 Credentials live encrypted in the database (Integrations), never in env or the browser. A channel
 that is not set up says so everywhere it appears; nothing pretends to send. No unofficial WhatsApp

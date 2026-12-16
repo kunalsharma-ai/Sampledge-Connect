@@ -34,7 +34,9 @@ export class AutomationBus {
     const fn = this.listener;
     if (!fn) return;
     // One at a time, in order: a contact's "added" is handled before its "tag added".
-    this.chain = this.chain.then(() => fn(e)).catch((err) => this.log.warn(`event ${e.type}: ${String(err)}`));
+    this.chain = this.chain
+      .then(() => fn(e))
+      .catch((err) => this.log.warn(`event ${e.type}: ${String(err)}`));
   }
 
   /** Tests: wait until every event so far has been handled. */

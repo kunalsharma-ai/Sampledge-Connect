@@ -8,17 +8,17 @@ module on, the owner gives it to selected people (Settings → Business access).
 
 ## Triggers
 
-| Trigger | Fires when | Options |
-| --- | --- | --- |
-| A contact is added | A CRM contact is created by hand, by CSV import or from Business Inbox | Only from some sources |
-| Lifecycle changes | Lead / qualified / customer / inactive / lost (by a person or a workflow) | Only to one stage |
-| A tag is added | A person or a workflow tags a contact | One tag |
-| A deal moves stage | A deal of the contact (or its company) moves in the pipeline | One stage |
-| A link is clicked | First click on a tracked link in a broadcast or workflow message | One broadcast |
-| The contact replies | A WhatsApp reply (Meta's webhook). Email and SMS replies don't reach SampConnect | One channel |
-| The contact opts out | Unsubscribe link, STOP reply, WhatsApp opt-out, or someone adds them to the opt-out list | One channel |
-| The contact goes quiet | No CRM activity for N days (WhatsApp replies count as activity); checked every hour | Days |
-| Added by hand | "Add people" on an active workflow: contacts and/or a whole audience | — |
+| Trigger                | Fires when                                                                               | Options                |
+| ---------------------- | ---------------------------------------------------------------------------------------- | ---------------------- |
+| A contact is added     | A CRM contact is created by hand, by CSV import or from Business Inbox                   | Only from some sources |
+| Lifecycle changes      | Lead / qualified / customer / inactive / lost (by a person or a workflow)                | Only to one stage      |
+| A tag is added         | A person or a workflow tags a contact                                                    | One tag                |
+| A deal moves stage     | A deal of the contact (or its company) moves in the pipeline                             | One stage              |
+| A link is clicked      | First click on a tracked link in a broadcast or workflow message                         | One broadcast          |
+| The contact replies    | A WhatsApp reply (Meta's webhook). Email and SMS replies don't reach SampConnect         | One channel            |
+| The contact opts out   | Unsubscribe link, STOP reply, WhatsApp opt-out, or someone adds them to the opt-out list | One channel            |
+| The contact goes quiet | No CRM activity for N days (WhatsApp replies count as activity); checked every hour      | Days                   |
+| Added by hand          | "Add people" on an active workflow: contacts and/or a whole audience                     | —                      |
 
 **Who may enter**: optional rules (lifecycle, tag, source, country, opted in on a channel, in an
 audience, has an owner). **Re-entry**: only once (default), every time (never while already in it),
@@ -29,16 +29,16 @@ workflow on a WhatsApp reply.
 
 ## Steps
 
-| Step | Does |
-| --- | --- |
-| Send a message | A Broadcasts template on WhatsApp, email or SMS; up to three channels tried in order. Same rules as broadcasts: opted in, not on the opt-out list, frequency cap, the workspace's own channels, Meta-approved WhatsApp templates, tracked links (`utm_medium=automation`), unsubscribe link and one-click headers |
-| Wait | Minutes, hours or days |
-| If / else | All or any of: the contact rules above plus "replied" / "clicked a link" since entering the workflow. Each branch has its own steps; after a branch ends the workflow carries on below the If |
-| Update the contact | Lifecycle, add tags, remove tags (fires the lifecycle and tag triggers for other workflows) |
-| Add to / remove from a list | A Broadcasts audience list (segments fill themselves) |
-| Assign an owner | One teammate, or several taking turns; keeps an existing owner unless told not to |
-| Create a follow-up | A CRM follow-up for the contact's owner (else the workflow's creator) or a teammate, due in N days |
-| Notify the team | In-app notification with sound and push (kind `business_alert`) that opens the CRM contact; to the contact's owner and/or teammates with CRM access |
+| Step                        | Does                                                                                                                                                                                                                                                                                                              |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Send a message              | A Broadcasts template on WhatsApp, email or SMS; up to three channels tried in order. Same rules as broadcasts: opted in, not on the opt-out list, frequency cap, the workspace's own channels, Meta-approved WhatsApp templates, tracked links (`utm_medium=automation`), unsubscribe link and one-click headers |
+| Wait                        | Minutes, hours or days                                                                                                                                                                                                                                                                                            |
+| If / else                   | All or any of: the contact rules above plus "replied" / "clicked a link" since entering the workflow. Each branch has its own steps; after a branch ends the workflow carries on below the If                                                                                                                     |
+| Update the contact          | Lifecycle, add tags, remove tags (fires the lifecycle and tag triggers for other workflows)                                                                                                                                                                                                                       |
+| Add to / remove from a list | A Broadcasts audience list (segments fill themselves)                                                                                                                                                                                                                                                             |
+| Assign an owner             | One teammate, or several taking turns; keeps an existing owner unless told not to                                                                                                                                                                                                                                 |
+| Create a follow-up          | A CRM follow-up for the contact's owner (else the workflow's creator) or a teammate, due in N days                                                                                                                                                                                                                |
+| Notify the team             | In-app notification with sound and push (kind `business_alert`) that opens the CRM contact; to the contact's owner and/or teammates with CRM access                                                                                                                                                               |
 
 A workflow for people who opted out can't send them messages (refused when saved).
 

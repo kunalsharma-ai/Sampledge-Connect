@@ -96,7 +96,8 @@ export function waCreds(v: IntegrationValues): Creds {
   };
   if (!c.phoneNumberId || !c.accessToken)
     throw new WhatsAppError('WhatsApp needs the phone number ID and access token', false);
-  if (!/^v\d+\.\d+$/.test(c.version)) throw new WhatsAppError('Graph API version looks like v23.0', false);
+  if (!/^v\d+\.\d+$/.test(c.version))
+    throw new WhatsAppError('Graph API version looks like v23.0', false);
   return c;
 }
 
@@ -121,7 +122,12 @@ async function graph<T>(
     throw new WhatsAppError(`Could not reach Meta: ${(e as Error).message}`, true);
   }
   const body = (await res.json().catch(() => ({}))) as {
-    error?: { message?: string; code?: number; error_user_msg?: string; error_data?: { details?: string } };
+    error?: {
+      message?: string;
+      code?: number;
+      error_user_msg?: string;
+      error_data?: { details?: string };
+    };
   } & T;
   if (!res.ok || body.error) {
     const e = body.error ?? {};
@@ -138,7 +144,11 @@ async function graph<T>(
 
 export async function testWhatsApp(fetch: FetchLike, v: IntegrationValues) {
   const c = waCreds(v);
-  const p = await graph<{ display_phone_number?: string; verified_name?: string; quality_rating?: string }>(
+  const p = await graph<{
+    display_phone_number?: string;
+    verified_name?: string;
+    quality_rating?: string;
+  }>(
     fetch,
     c,
     `${encodeURIComponent(c.phoneNumberId)}?fields=display_phone_number,verified_name,quality_rating`,
@@ -147,7 +157,8 @@ export async function testWhatsApp(fetch: FetchLike, v: IntegrationValues) {
     await graph(fetch, c, `${encodeURIComponent(c.businessAccountId)}/message_templates?limit=1`);
   return {
     ok: true as const,
-    message: `Connected: ${p.verified_name ?? 'WhatsApp'} ${p.display_phone_number ?? ''}${p.quality_rating ? ` (quality ${p.quality_rating.toLowerCase()})` : ''}`.trim(),
+    message:
+      `Connected: ${p.verified_name ?? 'WhatsApp'} ${p.display_phone_number ?? ''}${p.quality_rating ? ` (quality ${p.quality_rating.toLowerCase()})` : ''}`.trim(),
     sender: p.display_phone_number ?? null,
   };
 }
@@ -254,7 +265,10 @@ export async function sendWaTemplate(
 }
 
 /** Meta's statuses → ours. */
-export const WA_TEMPLATE_STATUS: Record<string, 'pending' | 'approved' | 'rejected' | 'paused' | 'disabled'> = {
+export const WA_TEMPLATE_STATUS: Record<
+  string,
+  'pending' | 'approved' | 'rejected' | 'paused' | 'disabled'
+> = {
   PENDING: 'pending',
   IN_APPEAL: 'pending',
   APPROVED: 'approved',

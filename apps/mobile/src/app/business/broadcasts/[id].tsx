@@ -10,7 +10,14 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { Button } from '../../../components/Button';
-import { Card, FieldInput, Pill, PillRow, businessStyles as bs, shortWhen } from '../../../components/BusinessBits';
+import {
+  Card,
+  FieldInput,
+  Pill,
+  PillRow,
+  businessStyles as bs,
+  shortWhen,
+} from '../../../components/BusinessBits';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
 import { useBusinessAct, useBusinessPath } from '../../../state/useBusiness';
@@ -24,7 +31,10 @@ export default function BroadcastScreen() {
   const act = useBusinessAct();
   const b = useBusinessPath<Broadcast>(`/v1/business/broadcasts/${id}`, ['broadcasts']);
   const live = b.data && ['draft', 'pending_approval', 'scheduled'].includes(b.data.status);
-  const est = useBusinessPath<BroadcastEstimate>(live ? `/v1/business/broadcasts/${id}/estimate` : null, ['broadcasts', 'audiences']);
+  const est = useBusinessPath<BroadcastEstimate>(
+    live ? `/v1/business/broadcasts/${id}/estimate` : null,
+    ['broadcasts', 'audiences'],
+  );
   const [rf, setRf] = useState('');
   const rec = useBusinessPath<{ items: BroadcastRecipient[]; total: number }>(
     `/v1/business/broadcasts/${id}/recipients?status=${rf}`,
@@ -111,20 +121,48 @@ export default function BroadcastScreen() {
         ) : null}
         <View style={{ gap: space.sm }}>
           {x.can.edit ? (
-            <Button icon="send" title="Submit" busy={busy} disabled={!!est.data?.blockers.length} onPress={() => run('submit')} />
+            <Button
+              icon="send"
+              title="Submit"
+              busy={busy}
+              disabled={!!est.data?.blockers.length}
+              onPress={() => run('submit')}
+            />
           ) : null}
           {x.can.approve ? (
             <>
-              <Button icon="checkmark-circle-outline" title="Approve" busy={busy} onPress={() => run('review', { approve: true })} />
+              <Button
+                icon="checkmark-circle-outline"
+                title="Approve"
+                busy={busy}
+                onPress={() => run('review', { approve: true })}
+              />
               <FieldInput label="What to change" value={note} onChangeText={setNote} />
-              <Button kind="quiet" title="Send back" disabled={!note.trim()} onPress={() => run('review', { approve: false, note })} />
+              <Button
+                kind="quiet"
+                title="Send back"
+                disabled={!note.trim()}
+                onPress={() => run('review', { approve: false, note })}
+              />
             </>
           ) : null}
           {x.can.control && (x.status === 'scheduled' || x.status === 'sending') ? (
-            <Button kind="quiet" icon="pause" title="Pause" busy={busy} onPress={() => run('pause')} />
+            <Button
+              kind="quiet"
+              icon="pause"
+              title="Pause"
+              busy={busy}
+              onPress={() => run('pause')}
+            />
           ) : null}
           {x.can.control && x.status === 'paused' ? (
-            <Button kind="quiet" icon="play" title="Resume" busy={busy} onPress={() => run('resume')} />
+            <Button
+              kind="quiet"
+              icon="play"
+              title="Resume"
+              busy={busy}
+              onPress={() => run('resume')}
+            />
           ) : null}
           {x.can.control ? (
             <Button
@@ -143,7 +181,9 @@ export default function BroadcastScreen() {
             kind="quiet"
             icon="copy-outline"
             title="Duplicate"
-            onPress={() => run('duplicate', undefined, (c) => router.replace(`/business/broadcasts/${c.id}`))}
+            onPress={() =>
+              run('duplicate', undefined, (c) => router.replace(`/business/broadcasts/${c.id}`))
+            }
           />
         </View>
         {rec.data?.total || rf ? (

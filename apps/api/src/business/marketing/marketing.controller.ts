@@ -175,7 +175,11 @@ export class BroadcastsController {
   }
 
   @Get(':id/recipients')
-  recipients(@Ctx() ctx: TenantContext, @Param('id') id: string, @Query() q: Record<string, string>) {
+  recipients(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Query() q: Record<string, string>,
+  ) {
     return this.svc.recipients(ctx, id, q);
   }
 
@@ -215,7 +219,10 @@ export class BroadcastsController {
   }
 }
 
-const page = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
+const page = (
+  title: string,
+  body: string,
+) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>${title}</title></head><body style="font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#f4f5f7;margin:0">
 <main style="max-width:440px;margin:12vh auto;background:#fff;border-radius:14px;padding:28px;color:#1f2933;text-align:center">${body}</main></body></html>`;
@@ -233,7 +240,11 @@ export class MarketingPublicController {
   @Get('c/:token')
   async click(@Param('token') token: string, @Res() res: Response) {
     const url = await this.sender.click(token);
-    if (!url) return res.status(404).type('html').send(page('Link not found', '<h1>This link has expired</h1>'));
+    if (!url)
+      return res
+        .status(404)
+        .type('html')
+        .send(page('Link not found', '<h1>This link has expired</h1>'));
     return res.redirect(302, url);
   }
 
@@ -246,9 +257,17 @@ export class MarketingPublicController {
   @Get('u/:token')
   async unsubscribePage(@Param('token') token: string, @Res() res: Response) {
     const info = await this.sender.unsubscribeInfo(token);
-    if (!info) return res.status(404).type('html').send(page('Not found', '<h1>This link has expired</h1>'));
+    if (!info)
+      return res.status(404).type('html').send(page('Not found', '<h1>This link has expired</h1>'));
     if (info.done)
-      return res.type('html').send(page('Unsubscribed', `<h1>You are unsubscribed</h1><p>${esc(info.address)} will not get ${esc(info.channel)} marketing from ${esc(info.business)} again.</p>`));
+      return res
+        .type('html')
+        .send(
+          page(
+            'Unsubscribed',
+            `<h1>You are unsubscribed</h1><p>${esc(info.address)} will not get ${esc(info.channel)} marketing from ${esc(info.business)} again.</p>`,
+          ),
+        );
     res.type('html').send(
       page(
         'Unsubscribe',
@@ -263,12 +282,24 @@ export class MarketingPublicController {
   @HttpCode(200)
   async unsubscribe(@Param('token') token: string, @Res() res: Response) {
     const ok = await this.sender.unsubscribe(token);
-    if (!ok) return res.status(404).type('html').send(page('Not found', '<h1>This link has expired</h1>'));
-    res.type('html').send(page('Unsubscribed', '<h1>You are unsubscribed</h1><p>You will not get these messages again.</p>'));
+    if (!ok)
+      return res.status(404).type('html').send(page('Not found', '<h1>This link has expired</h1>'));
+    res
+      .type('html')
+      .send(
+        page(
+          'Unsubscribed',
+          '<h1>You are unsubscribed</h1><p>You will not get these messages again.</p>',
+        ),
+      );
   }
 
   @Get('whatsapp/:key')
-  async verify(@Param('key') key: string, @Query() q: Record<string, string>, @Res() res: Response) {
+  async verify(
+    @Param('key') key: string,
+    @Query() q: Record<string, string>,
+    @Res() res: Response,
+  ) {
     const challenge = await this.sender.verifyWebhook(key, q);
     if (challenge === null) return res.status(403).send('Forbidden');
     res.type('text').send(challenge);

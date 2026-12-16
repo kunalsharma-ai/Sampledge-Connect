@@ -269,9 +269,17 @@ export function readContactCsv(text: string): {
   const rows = parseCsv(text);
   const errors: { row: number; reason: string }[] = [];
   if (rows.length < 2)
-    return { contacts: [], errors: [{ row: 1, reason: 'Needs a header row and at least one contact' }], columns: [] };
+    return {
+      contacts: [],
+      errors: [{ row: 1, reason: 'Needs a header row and at least one contact' }],
+      columns: [],
+    };
   if (rows.length > 20_001)
-    return { contacts: [], errors: [{ row: 1, reason: 'Up to 20,000 contacts per file' }], columns: [] };
+    return {
+      contacts: [],
+      errors: [{ row: 1, reason: 'Up to 20,000 contacts per file' }],
+      columns: [],
+    };
   const header = rows[0]!.map((h) => h.trim());
   const keys = header.map((h) => {
     const k = h.toLowerCase();
@@ -313,7 +321,8 @@ export function readContactCsv(text: string): {
       else if (k === 'email') c.email = v.toLowerCase();
       else if (k === 'name') c.name = c.name ? `${c.name} ${v}` : v;
       else if (k) (c as unknown as Record<string, string>)[k] = v.slice(0, 160);
-      else if (Object.keys(c.customFields).length < 30) c.customFields[h.slice(0, 40)] = v.slice(0, 500);
+      else if (Object.keys(c.customFields).length < 30)
+        c.customFields[h.slice(0, 40)] = v.slice(0, 500);
     });
     if (c.email && !isEmail(c.email)) {
       errors.push({ row, reason: `"${c.email}" is not an email address` });
@@ -443,16 +452,27 @@ export const MarketingTemplateSchema = z
       .trim()
       .max(500)
       .default('')
-      .refine((v) => v === '' || /^https:\/\/\S+\.\S+/.test(v), 'Picture links start with https://'),
+      .refine(
+        (v) => v === '' || /^https:\/\/\S+\.\S+/.test(v),
+        'Picture links start with https://',
+      ),
     buttons: z.array(TemplateButtonSchema).max(3).default([]),
   })
   .superRefine((t, ctx) => {
     if (t.channel === 'email' && !t.subject)
       ctx.addIssue({ code: 'custom', message: 'Emails need a subject', path: ['subject'] });
     if (t.channel === 'sms' && t.body.length > 918)
-      ctx.addIssue({ code: 'custom', message: 'SMS up to 918 characters (6 parts)', path: ['body'] });
+      ctx.addIssue({
+        code: 'custom',
+        message: 'SMS up to 918 characters (6 parts)',
+        path: ['body'],
+      });
     if (t.channel === 'whatsapp' && t.body.length > 1024)
-      ctx.addIssue({ code: 'custom', message: 'WhatsApp templates up to 1,024 characters', path: ['body'] });
+      ctx.addIssue({
+        code: 'custom',
+        message: 'WhatsApp templates up to 1,024 characters',
+        path: ['body'],
+      });
     if (t.channel === 'sms' && t.buttons.length)
       ctx.addIssue({ code: 'custom', message: 'SMS has no buttons', path: ['buttons'] });
     for (const field of ['body', 'subject'] as const) {
@@ -500,11 +520,13 @@ export interface MarketingTemplate extends z.output<typeof MarketingTemplateSche
 
 /** Meta's rule for template names. */
 export const metaTemplateName = (name: string, id: string) =>
-  `${name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 40) || 'template'}_${id.slice(-6)}`;
+  `${
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 40) || 'template'
+  }_${id.slice(-6)}`;
 
 // ─── broadcasts ────────────────────────────────────────────────────────────
 
@@ -557,7 +579,11 @@ export const BroadcastScheduleSchema = z
     if (s.kind === 'local' && (!s.localDate || !s.localTime))
       ctx.addIssue({ code: 'custom', message: 'Pick the day and time', path: ['localTime'] });
     if (s.kind === 'repeat' && (!s.every || !s.times))
-      ctx.addIssue({ code: 'custom', message: 'Pick how often and how many times', path: ['every'] });
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Pick how often and how many times',
+        path: ['every'],
+      });
   });
 export type BroadcastSchedule = z.output<typeof BroadcastScheduleSchema>;
 
@@ -782,7 +808,16 @@ export interface MarketingOverview {
   contacts: number;
   optedIn: Record<BroadcastChannel, number>;
   suppressed: number;
-  last30: { broadcasts: number; sent: number; delivered: number; read: number; clicked: number; replied: number; unsubscribed: number; failed: number };
+  last30: {
+    broadcasts: number;
+    sent: number;
+    delivered: number;
+    read: number;
+    clicked: number;
+    replied: number;
+    unsubscribed: number;
+    failed: number;
+  };
   recent: Broadcast[];
   waitingForYou: number;
 }
@@ -824,5 +859,7 @@ export function maskAddress(a: string): string {
     const [u, d] = a.split('@') as [string, string];
     return `${u.slice(0, 2)}•••@${d}`;
   }
-  return a.length > 7 ? `${a.slice(0, 5)}${'•'.repeat(Math.max(3, a.length - 8))}${a.slice(-3)}` : a;
+  return a.length > 7
+    ? `${a.slice(0, 5)}${'•'.repeat(Math.max(3, a.length - 8))}${a.slice(-3)}`
+    : a;
 }

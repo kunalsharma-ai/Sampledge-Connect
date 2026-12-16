@@ -22,14 +22,22 @@ export default function AutomationScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const [filter, setFilter] = useState('');
-  const l = useBusinessPath<Workflow[]>(`/v1/business/automation/workflows?status=${filter}`, ['workflows']);
+  const l = useBusinessPath<Workflow[]>(`/v1/business/automation/workflows?status=${filter}`, [
+    'workflows',
+  ]);
   const names = namesOf(useAutomationOptions().data);
   const all = l.data ?? [];
-  const totals = all.reduce((a, w) => ({ on: a.on + (w.status === 'active' ? 1 : 0), inside: a.inside + w.counts.inside }), { on: 0, inside: 0 });
+  const totals = all.reduce(
+    (a, w) => ({ on: a.on + (w.status === 'active' ? 1 : 0), inside: a.inside + w.counts.inside }),
+    { on: 0, inside: 0 },
+  );
   return (
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: 'Automation' }} />
-      <ScrollView contentContainerStyle={bs.body} refreshControl={<RefreshControl refreshing={false} onRefresh={l.reload} />}>
+      <ScrollView
+        contentContainerStyle={bs.body}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={l.reload} />}
+      >
         {!filter && all.length ? (
           <Card title="Now">
             <Text>
@@ -48,7 +56,14 @@ export default function AutomationScreen() {
             key={w.id}
             accessibilityRole="button"
             onPress={() => router.push(`/business/automation/${w.id}`)}
-            style={{ borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, borderRadius: radius.lg, padding: space.md, gap: 4 }}
+            style={{
+              borderWidth: 1,
+              borderColor: c.border,
+              backgroundColor: c.surface,
+              borderRadius: radius.lg,
+              padding: space.md,
+              gap: 4,
+            }}
           >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.sm }}>
               <Text variant="label" numberOfLines={1} style={{ flex: 1 }}>
@@ -62,7 +77,8 @@ export default function AutomationScreen() {
               {workflowTriggerText(w.trigger, names)} · {w.steps.length} steps
             </Text>
             <Text variant="meta" tone="subtle">
-              {w.counts.inside} in it now · {w.counts.entered} entered · {w.counts.completed} finished
+              {w.counts.inside} in it now · {w.counts.entered} entered · {w.counts.completed}{' '}
+              finished
               {w.status !== 'active' && w.problems.length ? ` · ${w.problems.length} to fix` : ''}
             </Text>
           </Pressable>

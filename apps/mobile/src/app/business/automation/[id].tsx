@@ -14,7 +14,14 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, View } from 'react-native';
 import { Button } from '../../../components/Button';
-import { Card, FieldInput, Pill, PillRow, businessStyles as bs, shortWhen } from '../../../components/BusinessBits';
+import {
+  Card,
+  FieldInput,
+  Pill,
+  PillRow,
+  businessStyles as bs,
+  shortWhen,
+} from '../../../components/BusinessBits';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
 import { namesOf, useAutomationOptions } from '../../../state/automationNames';
@@ -25,7 +32,17 @@ import { useTheme } from '../../../theme/ThemeProvider';
 const A = '/v1/business/automation';
 
 /** The steps as an indented outline: If steps show their Yes and No branches. */
-function Steps({ w, from, depth, names }: { w: Workflow; from: string | null; depth: number; names: AutomationNames }) {
+function Steps({
+  w,
+  from,
+  depth,
+  names,
+}: {
+  w: Workflow;
+  from: string | null;
+  depth: number;
+  names: AutomationNames;
+}) {
   const byId = new Map(w.steps.map((s) => [s.id, s]));
   const out = [];
   let cur = from;
@@ -43,7 +60,9 @@ function Steps({ w, from, depth, names }: { w: Workflow; from: string | null; de
         </Text>
         {st ? (
           <Text variant="meta" tone="subtle">
-            {s.type === 'send' ? `${st.sent} sent · ${st.skipped} skipped · ${st.failed} failed` : `${st.done} passed`}
+            {s.type === 'send'
+              ? `${st.sent} sent · ${st.skipped} skipped · ${st.failed} failed`
+              : `${st.done} passed`}
           </Text>
         ) : null}
         {s.type === 'if'
@@ -52,7 +71,14 @@ function Steps({ w, from, depth, names }: { w: Workflow; from: string | null; de
                 <Text variant="meta" tone={b === 'yes' ? 'accent' : 'danger'}>
                   {b === 'yes' ? 'Yes' : 'No'}
                 </Text>
-                {s[b] ? <Steps w={w} from={s[b]} depth={depth + 1} names={names} /> : <Text variant="meta" tone="subtle">  carry on</Text>}
+                {s[b] ? (
+                  <Steps w={w} from={s[b]} depth={depth + 1} names={names} />
+                ) : (
+                  <Text variant="meta" tone="subtle">
+                    {' '}
+                    carry on
+                  </Text>
+                )}
               </View>
             ))
           : null}
@@ -72,11 +98,20 @@ export default function WorkflowScreen() {
   const w = useBusinessPath<Workflow>(`${A}/workflows/${id}`, ['workflows']);
   const names = namesOf(useAutomationOptions().data);
   const [rf, setRf] = useState('inside');
-  const runs = useBusinessPath<{ items: WorkflowRun[]; total: number }>(`${A}/workflows/${id}/runs?status=${rf}`, ['workflows']);
+  const runs = useBusinessPath<{ items: WorkflowRun[]; total: number }>(
+    `${A}/workflows/${id}/runs?status=${rf}`,
+    ['workflows'],
+  );
   const [problems, setProblems] = useState(false);
-  const log = useBusinessPath<WorkflowLogEntry[]>(`${A}/workflows/${id}/log?${problems ? 'outcome=problems' : ''}`, ['workflows']);
+  const log = useBusinessPath<WorkflowLogEntry[]>(
+    `${A}/workflows/${id}/log?${problems ? 'outcome=problems' : ''}`,
+    ['workflows'],
+  );
   const [q, setQ] = useState('');
-  const found = useBusinessPath<{ id: string; name: string; detail: string }[]>(q.trim() ? `${A}/contacts?q=${encodeURIComponent(q.trim())}` : null, []);
+  const found = useBusinessPath<{ id: string; name: string; detail: string }[]>(
+    q.trim() ? `${A}/contacts?q=${encodeURIComponent(q.trim())}` : null,
+    [],
+  );
   const [test, setTest] = useState<{ name: string; r: WorkflowTestResult } | null>(null);
   const [replied, setReplied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -136,9 +171,21 @@ export default function WorkflowScreen() {
         </Card>
         <View style={{ gap: space.sm }}>
           {x.status === 'active' ? (
-            <Button kind="quiet" icon="pause" title="Pause" busy={busy} onPress={() => run('POST', `/workflows/${id}/pause`)} />
+            <Button
+              kind="quiet"
+              icon="pause"
+              title="Pause"
+              busy={busy}
+              onPress={() => run('POST', `/workflows/${id}/pause`)}
+            />
           ) : x.can.activate ? (
-            <Button icon="play" title="Turn on" busy={busy} disabled={x.problems.length > 0} onPress={() => run('POST', `/workflows/${id}/activate`)} />
+            <Button
+              icon="play"
+              title="Turn on"
+              busy={busy}
+              disabled={x.problems.length > 0}
+              onPress={() => run('POST', `/workflows/${id}/activate`)}
+            />
           ) : (
             <Text variant="meta" tone="subtle">
               A Business manager turns workflows on while broadcasts need approval.
@@ -148,7 +195,11 @@ export default function WorkflowScreen() {
             kind="quiet"
             icon="copy-outline"
             title="Duplicate as a draft"
-            onPress={() => run('POST', `/workflows/${id}/duplicate`).then((r) => r && router.replace(`/business/automation/${(r as Workflow).id}`))}
+            onPress={() =>
+              run('POST', `/workflows/${id}/duplicate`).then(
+                (r) => r && router.replace(`/business/automation/${(r as Workflow).id}`),
+              )
+            }
           />
         </View>
         <Card title="Steps">
@@ -161,9 +212,18 @@ export default function WorkflowScreen() {
           <Text variant="meta" tone="subtle">
             What would happen to one contact. Nothing is sent or changed.
           </Text>
-          <FieldInput label="Find a contact" value={q} onChangeText={setQ} placeholder="Name, email or phone" />
+          <FieldInput
+            label="Find a contact"
+            value={q}
+            onChangeText={setQ}
+            placeholder="Name, email or phone"
+          />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Switch value={replied} onValueChange={setReplied} accessibilityLabel="Pretend they replied" />
+            <Switch
+              value={replied}
+              onValueChange={setReplied}
+              accessibilityLabel="Pretend they replied"
+            />
             <Text variant="meta">Pretend they replied</Text>
           </View>
           {(found.data ?? []).slice(0, 6).map((c) => (
@@ -171,7 +231,11 @@ export default function WorkflowScreen() {
               key={c.id}
               accessibilityRole="button"
               onPress={() =>
-                act<WorkflowTestResult>('POST', `${A}/workflows/${id}/test`, { contactId: c.id, assumeReplied: replied, assumeClicked: false })
+                act<WorkflowTestResult>('POST', `${A}/workflows/${id}/test`, {
+                  contactId: c.id,
+                  assumeReplied: replied,
+                  assumeClicked: false,
+                })
                   .then((r) => setTest({ name: c.name, r }))
                   .catch((e: Error) => Alert.alert('Couldn’t test', e.message))
               }
@@ -194,7 +258,11 @@ export default function WorkflowScreen() {
                 </Text>
               ) : null}
               {test.r.lines.map((l, i) => (
-                <Text key={i} variant="meta" tone={l.outcome === 'skipped' || l.outcome === 'failed' ? 'danger' : undefined}>
+                <Text
+                  key={i}
+                  variant="meta"
+                  tone={l.outcome === 'skipped' || l.outcome === 'failed' ? 'danger' : undefined}
+                >
                   {l.stepId ? `${stepNo.get(l.stepId)}. ` : ''}
                   {l.detail}
                 </Text>
@@ -224,11 +292,16 @@ export default function WorkflowScreen() {
               </Pressable>
               <Text variant="meta" tone="muted">
                 {ENROLLMENT_LABELS[r.status]} · {r.reason} · {shortWhen(r.startedAt)}
-                {r.status === 'waiting' && r.stepId && r.nextAt ? ` · step ${stepNo.get(r.stepId)} ${shortWhen(r.nextAt)}` : ''}
+                {r.status === 'waiting' && r.stepId && r.nextAt
+                  ? ` · step ${stepNo.get(r.stepId)} ${shortWhen(r.nextAt)}`
+                  : ''}
                 {r.note ? ` · ${r.note}` : ''}
               </Text>
               {['running', 'waiting', 'paused'].includes(r.status) ? (
-                <Pressable accessibilityRole="button" onPress={() => run('POST', `/workflows/${id}/runs/${r.id}/stop`)}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => run('POST', `/workflows/${id}/runs/${r.id}/stop`)}
+                >
                   <Text variant="meta" tone="danger">
                     Take out
                   </Text>
@@ -243,8 +316,13 @@ export default function WorkflowScreen() {
             <Pill label="Skipped & failed" on={problems} onPress={() => setProblems(true)} />
           </PillRow>
           {(log.data ?? []).slice(0, 60).map((l) => (
-            <Text key={l.id} variant="meta" tone={l.outcome === 'failed' || l.outcome === 'skipped' ? 'danger' : 'muted'}>
-              {shortWhen(l.at)} · {l.contact?.name ?? 'Deleted contact'} · {l.stepId ? `${stepNo.get(l.stepId) ?? '?'}. ` : ''}
+            <Text
+              key={l.id}
+              variant="meta"
+              tone={l.outcome === 'failed' || l.outcome === 'skipped' ? 'danger' : 'muted'}
+            >
+              {shortWhen(l.at)} · {l.contact?.name ?? 'Deleted contact'} ·{' '}
+              {l.stepId ? `${stepNo.get(l.stepId) ?? '?'}. ` : ''}
               {l.detail}
             </Text>
           ))}

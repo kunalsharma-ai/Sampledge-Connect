@@ -52,7 +52,11 @@ export const automationMigration: Migration = {
         unique: true,
         partialFilterExpression: { enrollmentId: { $type: 'string' } },
       },
-      { key: { tenantId: 1, workflowId: 1, stepId: 1 }, name: 'by_workflow_step', partialFilterExpression: { workflowId: { $type: 'string' } } },
+      {
+        key: { tenantId: 1, workflowId: 1, stepId: 1 },
+        name: 'by_workflow_step',
+        partialFilterExpression: { workflowId: { $type: 'string' } },
+      },
     ]);
   },
 };

@@ -890,7 +890,13 @@ export class NotificationsService {
    */
   async notifyBusiness(
     tenantId: string,
-    input: { userIds: string[]; actorId: string; contactId: string; title: string; preview: string },
+    input: {
+      userIds: string[];
+      actorId: string;
+      contactId: string;
+      title: string;
+      preview: string;
+    },
   ): Promise<void> {
     const t = this.db.for(tenantId);
     const preview = input.preview.replace(/\s+/g, ' ').trim().slice(0, NOTIFICATION_PREVIEW_LENGTH);

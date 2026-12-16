@@ -25,8 +25,12 @@ const WHEN = [
 /** A new broadcast as a draft: audiences, a template per channel (in order), when. */
 export default function NewBroadcast() {
   const act = useBusinessAct();
-  const a = useBusinessPath<MarketingAudience[]>('/v1/business/broadcasts/audiences', ['audiences']);
-  const t = useBusinessPath<MarketingTemplate[]>('/v1/business/broadcasts/templates', ['templates']);
+  const a = useBusinessPath<MarketingAudience[]>('/v1/business/broadcasts/audiences', [
+    'audiences',
+  ]);
+  const t = useBusinessPath<MarketingTemplate[]>('/v1/business/broadcasts/templates', [
+    'templates',
+  ]);
   const [name, setName] = useState('');
   const [aud, setAud] = useState<string[]>([]);
   const [tpl, setTpl] = useState<Partial<Record<BroadcastChannel, string>>>({});
@@ -68,12 +72,16 @@ export default function NewBroadcast() {
                 label={x.name}
                 count={x.size}
                 on={aud.includes(x.id)}
-                onPress={() => setAud(aud.includes(x.id) ? aud.filter((y) => y !== x.id) : [...aud, x.id])}
+                onPress={() =>
+                  setAud(aud.includes(x.id) ? aud.filter((y) => y !== x.id) : [...aud, x.id])
+                }
               />
             ))}
           </View>
           {a.data && !a.data.length ? (
-            <Text tone="muted">Make an audience on the web first (Business → Broadcasts → Audiences).</Text>
+            <Text tone="muted">
+              Make an audience on the web first (Business → Broadcasts → Audiences).
+            </Text>
           ) : null}
         </Card>
         {CHANNELS.map((ch) => {
@@ -81,9 +89,18 @@ export default function NewBroadcast() {
           return (
             <Card key={ch} title={CHANNEL_GUIDES[ch].label}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-                <Pill label="Don’t use" on={!tpl[ch]} onPress={() => setTpl({ ...tpl, [ch]: undefined })} />
+                <Pill
+                  label="Don’t use"
+                  on={!tpl[ch]}
+                  onPress={() => setTpl({ ...tpl, [ch]: undefined })}
+                />
                 {list.map((x) => (
-                  <Pill key={x.id} label={x.name} on={tpl[ch] === x.id} onPress={() => setTpl({ ...tpl, [ch]: x.id })} />
+                  <Pill
+                    key={x.id}
+                    label={x.name}
+                    on={tpl[ch] === x.id}
+                    onPress={() => setTpl({ ...tpl, [ch]: x.id })}
+                  />
                 ))}
               </View>
             </Card>
@@ -99,7 +116,13 @@ export default function NewBroadcast() {
             ))}
           </View>
         </Card>
-        <Button icon="save-outline" title="Save draft" busy={busy} disabled={!name.trim()} onPress={save} />
+        <Button
+          icon="save-outline"
+          title="Save draft"
+          busy={busy}
+          disabled={!name.trim()}
+          onPress={save}
+        />
       </ScrollView>
     </Screen>
   );

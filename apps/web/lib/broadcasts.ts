@@ -43,8 +43,10 @@ export function useBroadcastsApi() {
           `/audiences/${enc(id)}`,
         ),
       createAudience: (b: AudienceInput) => req<MarketingAudience>('POST', '/audiences', b),
-      updateAudience: (id: string, b: { name?: string; description?: string | null; rules?: AudienceRules }) =>
-        req<unknown>('PATCH', `/audiences/${enc(id)}`, b),
+      updateAudience: (
+        id: string,
+        b: { name?: string; description?: string | null; rules?: AudienceRules },
+      ) => req<unknown>('PATCH', `/audiences/${enc(id)}`, b),
       setMembers: (id: string, b: { add?: string[]; remove?: string[] }) =>
         req<unknown>('PUT', `/audiences/${enc(id)}/members`, b),
       deleteAudience: (id: string) => req<unknown>('DELETE', `/audiences/${enc(id)}`),
@@ -55,11 +57,13 @@ export function useBroadcastsApi() {
         req<unknown>('POST', '/suppressions', b),
       unsuppress: (id: string) => req<unknown>('DELETE', `/suppressions/${enc(id)}`),
       templates: () => req<MarketingTemplate[]>('GET', '/templates'),
-      createTemplate: (b: MarketingTemplateInput) => req<MarketingTemplate>('POST', '/templates', b),
+      createTemplate: (b: MarketingTemplateInput) =>
+        req<MarketingTemplate>('POST', '/templates', b),
       updateTemplate: (id: string, b: Partial<MarketingTemplateInput>) =>
         req<MarketingTemplate>('PATCH', `/templates/${enc(id)}`, b),
       deleteTemplate: (id: string) => req<unknown>('DELETE', `/templates/${enc(id)}`),
-      submitTemplate: (id: string) => req<MarketingTemplate>('POST', `/templates/${enc(id)}/submit`),
+      submitTemplate: (id: string) =>
+        req<MarketingTemplate>('POST', `/templates/${enc(id)}/submit`),
       syncTemplates: () => req<MarketingTemplate[]>('POST', '/templates/sync'),
       testTemplate: (id: string, b: { channel: string; to: string[] }) =>
         req<{ results: { to: string; ok: boolean; error: string | null }[] }>(

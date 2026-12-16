@@ -88,7 +88,12 @@ const selectCls =
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 const when = (iso: string | null) =>
   iso
-    ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+    ? new Date(iso).toLocaleString(undefined, {
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
     : '—';
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
 const SEND_LABELS: Record<BroadcastRecipient['status'], string> = {
@@ -102,7 +107,9 @@ const SEND_LABELS: Record<BroadcastRecipient['status'], string> = {
   paused: 'Paused',
   cancelled: 'Cancelled',
 };
-const SAMPLE: Record<string, string> = Object.fromEntries(MESSAGE_VARIABLES.map((v) => [v.key, v.example]));
+const SAMPLE: Record<string, string> = Object.fromEntries(
+  MESSAGE_VARIABLES.map((v) => [v.key, v.example]),
+);
 
 /**
  * Business → Broadcasts (docs/broadcasts.md): messages to opted-in customers on WhatsApp
@@ -135,7 +142,11 @@ export function BroadcastsScreen({
   ];
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" aria-label="Broadcasts" data-testid="broadcasts-screen">
+    <main
+      className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0"
+      aria-label="Broadcasts"
+      data-testid="broadcasts-screen"
+    >
       <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 md:px-6">
         <span className="grid size-9 place-items-center rounded-lg bg-[linear-gradient(135deg,#c2410c,#be185d)] text-white shadow-sm">
           <Megaphone className="size-4" />
@@ -151,7 +162,10 @@ export function BroadcastsScreen({
           <Plus /> New broadcast
         </Button>
       </header>
-      <nav className="scrollbar-none scroll-fade-x flex gap-1 overflow-x-auto border-b border-border px-3 md:px-5" aria-label="Broadcast sections">
+      <nav
+        className="scrollbar-none scroll-fade-x flex gap-1 overflow-x-auto border-b border-border px-3 md:px-5"
+        aria-label="Broadcast sections"
+      >
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -161,7 +175,9 @@ export function BroadcastsScreen({
             data-testid={`broadcasts-tab-${t.id}`}
             className={cn(
               'relative flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-label transition-colors',
-              tab === t.id ? 'border-accent text-text' : 'border-transparent text-text-muted hover:text-text',
+              tab === t.id
+                ? 'border-accent text-text'
+                : 'border-transparent text-text-muted hover:text-text',
             )}
           >
             <t.icon className="size-4" />
@@ -171,7 +187,13 @@ export function BroadcastsScreen({
       </nav>
       <div className="min-h-0 flex-1 overflow-auto">
         {tab === 'overview' ? (
-          <Overview api={api} tick={tick} onOpen={setOpenId} onTab={setTab} onOpenIntegrations={onOpenIntegrations} />
+          <Overview
+            api={api}
+            tick={tick}
+            onOpen={setOpenId}
+            onTab={setTab}
+            onOpenIntegrations={onOpenIntegrations}
+          />
         ) : tab === 'broadcasts' ? (
           <BroadcastList api={api} tick={tick} onOpen={setOpenId} />
         ) : tab === 'audiences' ? (
@@ -179,7 +201,12 @@ export function BroadcastsScreen({
         ) : tab === 'templates' ? (
           <Templates api={api} tick={tick} />
         ) : (
-          <Channels api={api} tick={tick} canManage={canManage} onOpenIntegrations={onOpenIntegrations} />
+          <Channels
+            api={api}
+            tick={tick}
+            canManage={canManage}
+            onOpenIntegrations={onOpenIntegrations}
+          />
         )}
       </div>
       {compose ? (
@@ -231,7 +258,11 @@ function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
 
 function Loading({ data, error, label }: { data: unknown; error: string | null; label: string }) {
   if (data) return null;
-  return error ? <StateView state="error" description={error} /> : <StateView state="loading" title={label} />;
+  return error ? (
+    <StateView state="error" description={error} />
+  ) : (
+    <StateView state="loading" title={label} />
+  );
 }
 
 function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
@@ -272,7 +303,10 @@ function Overview({
   if (!data) return <Loading data={data} error={error} label="Loading broadcasts" />;
   const l = data.last30;
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-5 p-4 md:p-6" data-testid="broadcasts-overview">
+    <div
+      className="mx-auto grid w-full max-w-6xl gap-5 p-4 md:p-6"
+      data-testid="broadcasts-overview"
+    >
       {data.waitingForYou ? (
         <button
           type="button"
@@ -280,7 +314,8 @@ function Overview({
           className="flex items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-start text-label text-text"
         >
           <CheckCircle2 className="size-4 text-warning" />
-          {data.waitingForYou} broadcast{data.waitingForYou === 1 ? '' : 's'} waiting for your approval
+          {data.waitingForYou} broadcast{data.waitingForYou === 1 ? '' : 's'} waiting for your
+          approval
         </button>
       ) : null}
       <section>
@@ -288,29 +323,51 @@ function Overview({
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
           <Stat label="Broadcasts" value={l.broadcasts} />
           <Stat label="Sent" value={l.sent} />
-          <Stat label="Delivered" value={l.delivered} hint={l.delivered ? pct(l.delivered, l.sent) : 'WhatsApp receipts'} />
-          <Stat label="Read / opened" value={l.read} hint={l.read ? pct(l.read, l.sent) : 'WhatsApp, or email opens if on'} />
+          <Stat
+            label="Delivered"
+            value={l.delivered}
+            hint={l.delivered ? pct(l.delivered, l.sent) : 'WhatsApp receipts'}
+          />
+          <Stat
+            label="Read / opened"
+            value={l.read}
+            hint={l.read ? pct(l.read, l.sent) : 'WhatsApp, or email opens if on'}
+          />
           <Stat label="Clicked" value={l.clicked} hint={pct(l.clicked, l.sent)} />
           <Stat label="Replied" value={l.replied} />
-          <Stat label="Unsubscribed" value={l.unsubscribed} hint={l.failed ? `${l.failed} failed` : undefined} />
+          <Stat
+            label="Unsubscribed"
+            value={l.unsubscribed}
+            hint={l.failed ? `${l.failed} failed` : undefined}
+          />
         </div>
       </section>
       <section className="grid gap-3 md:grid-cols-3">
         {data.channels.map((c) => {
           const Icon = CH_ICON[c.channel];
           return (
-            <div key={c.channel} className="rounded-xl border border-border bg-surface p-4" data-testid={`channel-${c.channel}`}>
+            <div
+              key={c.channel}
+              className="rounded-xl border border-border bg-surface p-4"
+              data-testid={`channel-${c.channel}`}
+            >
               <div className="flex items-center gap-2">
                 <Icon className="size-4 text-text-muted" />
-                <span className="text-label font-semibold text-text">{CHANNEL_GUIDES[c.channel].label}</span>
+                <span className="text-label font-semibold text-text">
+                  {CHANNEL_GUIDES[c.channel].label}
+                </span>
                 <div className="flex-1" />
-                <Badge tone={c.connected ? 'success' : 'warning'}>{c.connected ? 'Ready' : 'Not set up'}</Badge>
+                <Badge tone={c.connected ? 'success' : 'warning'}>
+                  {c.connected ? 'Ready' : 'Not set up'}
+                </Badge>
               </div>
               <div className="mt-2 text-meta text-text-muted">
                 {data.optedIn[c.channel]} of {data.contacts} contacts opted in
               </div>
               {c.connected ? (
-                c.sender ? <div className="mt-1 text-meta text-text-subtle">Sends as {c.sender}</div> : null
+                c.sender ? (
+                  <div className="mt-1 text-meta text-text-subtle">Sends as {c.sender}</div>
+                ) : null
               ) : (
                 <p className="mt-2 text-meta text-text-muted">{c.problem}</p>
               )}
@@ -345,7 +402,10 @@ function Overview({
           />
         )}
         <p className="mt-3 text-meta text-text-subtle">
-          {data.suppressed === 1 ? '1 address on your opt-out list never gets' : `${data.suppressed} addresses on your opt-out list never get`} marketing.
+          {data.suppressed === 1
+            ? '1 address on your opt-out list never gets'
+            : `${data.suppressed} addresses on your opt-out list never get`}{' '}
+          marketing.
         </p>
       </section>
     </div>
@@ -372,8 +432,10 @@ function BroadcastRow({ b, onOpen }: { b: Broadcast; onOpen: (id: string) => voi
             <ChannelChip key={c.channel} ch={c.channel} />
           ))}
           <span className="text-meta text-text-subtle">
-            {b.status === 'scheduled' && b.nextRunAt ? `Sends ${when(b.nextRunAt)}` : `Updated ${when(b.updatedAt)}`} · by{' '}
-            {b.createdBy?.displayName}
+            {b.status === 'scheduled' && b.nextRunAt
+              ? `Sends ${when(b.nextRunAt)}`
+              : `Updated ${when(b.updatedAt)}`}{' '}
+            · by {b.createdBy?.displayName}
           </span>
         </div>
       </div>
@@ -398,7 +460,15 @@ function BroadcastRow({ b, onOpen }: { b: Broadcast; onOpen: (id: string) => voi
 
 // ─── broadcasts ────────────────────────────────────────────────────────────
 
-function BroadcastList({ api, tick, onOpen }: { api: BroadcastsApi; tick: number; onOpen: (id: string) => void }) {
+function BroadcastList({
+  api,
+  tick,
+  onOpen,
+}: {
+  api: BroadcastsApi;
+  tick: number;
+  onOpen: (id: string) => void;
+}) {
   const [filter, setFilter] = React.useState('');
   const { data, error } = useLoad<Broadcast[]>(() => api.list(filter), [api, tick, filter]);
   return (
@@ -417,7 +487,9 @@ function BroadcastList({ api, tick, onOpen }: { api: BroadcastsApi; tick: number
             onClick={() => setFilter(id!)}
             className={cn(
               'rounded-full border px-3 py-1 text-meta',
-              filter === id ? 'border-accent bg-accent/10 text-text' : 'border-border text-text-muted',
+              filter === id
+                ? 'border-accent bg-accent/10 text-text'
+                : 'border-border text-text-muted',
             )}
           >
             {label}
@@ -429,7 +501,11 @@ function BroadcastList({ api, tick, onOpen }: { api: BroadcastsApi; tick: number
       ) : data.length ? (
         data.map((b) => <BroadcastRow key={b.id} b={b} onOpen={onOpen} />)
       ) : (
-        <StateView state="empty" title="Nothing here" description="New broadcasts start as drafts." />
+        <StateView
+          state="empty"
+          title="Nothing here"
+          description="New broadcasts start as drafts."
+        />
       )}
     </div>
   );
@@ -449,7 +525,9 @@ function Composer({
   const { toast } = useToast();
   const { data: audiences } = useLoad<MarketingAudience[]>(() => api.audiences(), [api]);
   const { data: templates } = useLoad<MarketingTemplate[]>(() => api.templates(), [api]);
-  const [d, setD] = React.useState<BroadcastInput & { schedule: NonNullable<BroadcastInput['schedule']> }>(() => ({
+  const [d, setD] = React.useState<
+    BroadcastInput & { schedule: NonNullable<BroadcastInput['schedule']> }
+  >(() => ({
     name: initial?.name ?? '',
     audienceIds: initial?.audienceIds ?? [],
     excludeAudienceIds: initial?.excludeAudienceIds ?? [],
@@ -481,7 +559,10 @@ function Composer({
   const save = async () => {
     setBusy(true);
     try {
-      const body = { ...d, content: [...content].sort((a, b) => order(a.channel) - order(b.channel)) };
+      const body = {
+        ...d,
+        content: [...content].sort((a, b) => order(a.channel) - order(b.channel)),
+      };
       const b = initial ? await api.update(initial.id, body) : await api.create(body);
       toast({ title: 'Draft saved', tone: 'success' });
       onSaved(b);
@@ -499,9 +580,17 @@ function Composer({
         description="Saved as a draft. You check who it reaches before it goes out."
         className="w-[min(720px,calc(100vw-2rem))]"
       >
-        <div className="grid max-h-[70vh] gap-4 overflow-y-auto pe-1" data-testid="broadcast-composer">
+        <div
+          className="grid max-h-[70vh] gap-4 overflow-y-auto pe-1"
+          data-testid="broadcast-composer"
+        >
           <Field label="Name" htmlFor="bc-name">
-            <Input id="bc-name" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="Diwali offer 2026" />
+            <Input
+              id="bc-name"
+              value={d.name}
+              onChange={(e) => setD({ ...d, name: e.target.value })}
+              placeholder="Diwali offer 2026"
+            />
           </Field>
           <fieldset>
             <legend className="mb-1.5 text-label text-text">Send to</legend>
@@ -513,7 +602,12 @@ function Composer({
                     type="button"
                     aria-pressed={d.audienceIds!.includes(a.id)}
                     onClick={() => toggle('audienceIds', a.id)}
-                    className={cn('rounded-full border px-3 py-1 text-meta', d.audienceIds!.includes(a.id) ? 'border-accent bg-accent/10 text-text' : 'border-border text-text-muted')}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-meta',
+                      d.audienceIds!.includes(a.id)
+                        ? 'border-accent bg-accent/10 text-text'
+                        : 'border-border text-text-muted',
+                    )}
                   >
                     {a.name} · {a.size}
                   </button>
@@ -534,7 +628,12 @@ function Composer({
                         type="button"
                         aria-pressed={d.excludeAudienceIds!.includes(a.id)}
                         onClick={() => toggle('excludeAudienceIds', a.id)}
-                        className={cn('rounded-full border px-3 py-1', d.excludeAudienceIds!.includes(a.id) ? 'border-danger bg-danger/10 text-text' : 'border-border')}
+                        className={cn(
+                          'rounded-full border px-3 py-1',
+                          d.excludeAudienceIds!.includes(a.id)
+                            ? 'border-danger bg-danger/10 text-text'
+                            : 'border-border',
+                        )}
                       >
                         {a.name}
                       </button>
@@ -546,14 +645,18 @@ function Composer({
           <fieldset>
             <legend className="mb-1 text-label text-text">Channels, in order</legend>
             <p className="mb-2 text-meta text-text-muted">
-              Each person gets the first channel they opted in to and can be reached on. Nobody gets more than one.
+              Each person gets the first channel they opted in to and can be reached on. Nobody gets
+              more than one.
             </p>
             <div className="grid gap-2">
               {prio.map((ch, i) => {
                 const picked = content.find((c) => c.channel === ch)?.templateId ?? '';
                 const opts = (templates ?? []).filter((t) => t.channel === ch);
                 return (
-                  <div key={ch} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2">
+                  <div
+                    key={ch}
+                    className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2"
+                  >
                     <span className="w-5 text-center text-meta text-text-subtle">{i + 1}</span>
                     <ChannelChip ch={ch} />
                     <select
@@ -566,7 +669,9 @@ function Composer({
                       {opts.map((t) => (
                         <option key={t.id} value={t.id} disabled={!t.usable}>
                           {t.name}
-                          {t.usable ? '' : ` (${t.whatsapp ? WA_STATUS_LABELS[t.whatsapp.status] : 'not ready'})`}
+                          {t.usable
+                            ? ''
+                            : ` (${t.whatsapp ? WA_STATUS_LABELS[t.whatsapp.status] : 'not ready'})`}
                         </option>
                       ))}
                     </select>
@@ -575,7 +680,9 @@ function Composer({
                       variant="ghost"
                       disabled={i === 0}
                       aria-label={`Move ${CHANNEL_GUIDES[ch].label} up`}
-                      onClick={() => setPrio(prio.map((x, j) => (j === i - 1 ? ch : j === i ? prio[i - 1]! : x)))}
+                      onClick={() =>
+                        setPrio(prio.map((x, j) => (j === i - 1 ? ch : j === i ? prio[i - 1]! : x)))
+                      }
                     >
                       ↑
                     </Button>
@@ -586,7 +693,12 @@ function Composer({
           </fieldset>
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-label text-text">When</legend>
-            <select aria-label="When" className={selectCls} value={s.kind} onChange={(e) => setD({ ...d, schedule: { ...s, kind: e.target.value as 'now' } })}>
+            <select
+              aria-label="When"
+              className={selectCls}
+              value={s.kind}
+              onChange={(e) => setD({ ...d, schedule: { ...s, kind: e.target.value as 'now' } })}
+            >
               <option value="now">As soon as it is approved</option>
               <option value="at">At a set time</option>
               <option value="local">At a time in each contact’s own time zone</option>
@@ -597,24 +709,66 @@ function Composer({
                 type="datetime-local"
                 aria-label="Send at"
                 value={localDt(s.at)}
-                onChange={(e) => setD({ ...d, schedule: { ...s, at: e.target.value ? new Date(e.target.value).toISOString() : null } })}
+                onChange={(e) =>
+                  setD({
+                    ...d,
+                    schedule: {
+                      ...s,
+                      at: e.target.value ? new Date(e.target.value).toISOString() : null,
+                    },
+                  })
+                }
               />
             ) : null}
             {s.kind === 'local' ? (
               <div className="flex gap-2">
-                <Input type="date" aria-label="Day" value={s.localDate ?? ''} onChange={(e) => setD({ ...d, schedule: { ...s, localDate: e.target.value || null } })} />
-                <Input type="time" aria-label="Time" value={s.localTime ?? ''} onChange={(e) => setD({ ...d, schedule: { ...s, localTime: e.target.value || null } })} />
+                <Input
+                  type="date"
+                  aria-label="Day"
+                  value={s.localDate ?? ''}
+                  onChange={(e) =>
+                    setD({ ...d, schedule: { ...s, localDate: e.target.value || null } })
+                  }
+                />
+                <Input
+                  type="time"
+                  aria-label="Time"
+                  value={s.localTime ?? ''}
+                  onChange={(e) =>
+                    setD({ ...d, schedule: { ...s, localTime: e.target.value || null } })
+                  }
+                />
               </div>
             ) : null}
             {s.kind === 'repeat' ? (
               <div className="flex gap-2">
-                <select aria-label="Every" className={selectCls} value={s.every ?? ''} onChange={(e) => setD({ ...d, schedule: { ...s, every: (e.target.value || null) as 'day' } })}>
+                <select
+                  aria-label="Every"
+                  className={selectCls}
+                  value={s.every ?? ''}
+                  onChange={(e) =>
+                    setD({ ...d, schedule: { ...s, every: (e.target.value || null) as 'day' } })
+                  }
+                >
                   <option value="">How often…</option>
                   <option value="day">Every day</option>
                   <option value="week">Every week</option>
                   <option value="month">Every month</option>
                 </select>
-                <Input type="number" min={2} max={52} aria-label="Times" placeholder="Times" value={s.times ?? ''} onChange={(e) => setD({ ...d, schedule: { ...s, times: e.target.value ? Number(e.target.value) : null } })} />
+                <Input
+                  type="number"
+                  min={2}
+                  max={52}
+                  aria-label="Times"
+                  placeholder="Times"
+                  value={s.times ?? ''}
+                  onChange={(e) =>
+                    setD({
+                      ...d,
+                      schedule: { ...s, times: e.target.value ? Number(e.target.value) : null },
+                    })
+                  }
+                />
               </div>
             ) : null}
             {s.kind === 'local' ? (
@@ -624,11 +778,24 @@ function Composer({
             ) : null}
           </fieldset>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="When a value is missing, write" htmlFor="bc-fallback" hint="e.g. Hi {{first_name}} → Hi there">
-              <Input id="bc-fallback" value={d.fallback} onChange={(e) => setD({ ...d, fallback: e.target.value })} />
+            <Field
+              label="When a value is missing, write"
+              htmlFor="bc-fallback"
+              hint="e.g. Hi {{first_name}} → Hi there"
+            >
+              <Input
+                id="bc-fallback"
+                value={d.fallback}
+                onChange={(e) => setD({ ...d, fallback: e.target.value })}
+              />
             </Field>
             <Field label="UTM campaign for links (optional)" htmlFor="bc-utm">
-              <Input id="bc-utm" value={d.utmCampaign} onChange={(e) => setD({ ...d, utmCampaign: e.target.value })} placeholder="diwali26" />
+              <Input
+                id="bc-utm"
+                value={d.utmCampaign}
+                onChange={(e) => setD({ ...d, utmCampaign: e.target.value })}
+                placeholder="diwali26"
+              />
             </Field>
           </div>
         </div>
@@ -636,7 +803,11 @@ function Composer({
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={busy || !d.name.trim()} onClick={() => void save()} data-testid="broadcast-save">
+          <Button
+            disabled={busy || !d.name.trim()}
+            onClick={() => void save()}
+            data-testid="broadcast-save"
+          >
             {busy ? 'Saving…' : 'Save draft'}
           </Button>
         </div>
@@ -666,11 +837,17 @@ function BroadcastDetail({
   const [own, setOwn] = React.useState(0);
   const { data: b, error } = useLoad<Broadcast>(() => api.get(id), [api, id, tick, own]);
   const { data: est } = useLoad<BroadcastEstimate | null>(
-    () => (b && ['draft', 'pending_approval', 'scheduled'].includes(b.status) ? api.estimate(id) : Promise.resolve(null)),
+    () =>
+      b && ['draft', 'pending_approval', 'scheduled'].includes(b.status)
+        ? api.estimate(id)
+        : Promise.resolve(null),
     [api, id, b?.status, b?.updatedAt],
   );
   const [rf, setRf] = React.useState('');
-  const { data: rec } = useLoad<{ items: BroadcastRecipient[]; total: number }>(() => api.recipients(id, rf), [api, id, rf, tick, own]);
+  const { data: rec } = useLoad<{ items: BroadcastRecipient[]; total: number }>(
+    () => api.recipients(id, rf),
+    [api, id, rf, tick, own],
+  );
   const [note, setNote] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const act = async (fn: () => Promise<unknown>, done: string) => {
@@ -693,7 +870,10 @@ function BroadcastDetail({
         {!b || !st ? (
           <Loading data={b} error={error} label="Loading" />
         ) : (
-          <div className="grid max-h-[72vh] gap-4 overflow-y-auto pe-1" data-testid="broadcast-detail">
+          <div
+            className="grid max-h-[72vh] gap-4 overflow-y-auto pe-1"
+            data-testid="broadcast-detail"
+          >
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={STATUS_TONE[b.status]}>{BROADCAST_STATUS_LABELS[b.status]}</Badge>
               {b.content.map((c) => (
@@ -707,21 +887,33 @@ function BroadcastDetail({
               </span>
             </div>
             {b.rejectedNote ? (
-              <p className="rounded-lg border border-warning/40 bg-warning/10 p-2 text-meta text-text">Sent back: {b.rejectedNote}</p>
+              <p className="rounded-lg border border-warning/40 bg-warning/10 p-2 text-meta text-text">
+                Sent back: {b.rejectedNote}
+              </p>
             ) : null}
             {b.problem ? (
-              <p className="rounded-lg border border-danger/40 bg-danger/10 p-2 text-meta text-text">Paused: {b.problem}</p>
+              <p className="rounded-lg border border-danger/40 bg-danger/10 p-2 text-meta text-text">
+                Paused: {b.problem}
+              </p>
             ) : null}
             {est ? (
               <section className="rounded-xl border border-border p-3">
                 <h3 className="text-label font-semibold text-text">Who it reaches</h3>
                 <p className="text-meta text-text-muted">
                   {est.audience} people in the audiences.{' '}
-                  {CHANNELS.filter((c) => est.perChannel[c]).map((c) => `${est.perChannel[c]} on ${CHANNEL_GUIDES[c].label}`).join(', ') || 'Nobody can get it yet.'}
+                  {CHANNELS.filter((c) => est.perChannel[c])
+                    .map((c) => `${est.perChannel[c]} on ${CHANNEL_GUIDES[c].label}`)
+                    .join(', ') || 'Nobody can get it yet.'}
                 </p>
                 {Object.keys(est.skipped).length ? (
                   <p className="text-meta text-text-subtle">
-                    Left out: {Object.entries(est.skipped).map(([k, v]) => `${v} ${SKIP_LABELS[k as keyof typeof SKIP_LABELS].toLowerCase()}`).join(', ')}
+                    Left out:{' '}
+                    {Object.entries(est.skipped)
+                      .map(
+                        ([k, v]) =>
+                          `${v} ${SKIP_LABELS[k as keyof typeof SKIP_LABELS].toLowerCase()}`,
+                      )
+                      .join(', ')}
                   </p>
                 ) : null}
                 {est.blockers.map((x) => (
@@ -733,10 +925,18 @@ function BroadcastDetail({
             ) : null}
             {st.recipients ? (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                <Stat label="Sent" value={st.sent} hint={st.queued ? `${st.queued} waiting` : undefined} />
+                <Stat
+                  label="Sent"
+                  value={st.sent}
+                  hint={st.queued ? `${st.queued} waiting` : undefined}
+                />
                 {b.content.some((c) => c.channel === 'whatsapp') ? (
                   <>
-                    <Stat label="Delivered" value={st.delivered} hint={pct(st.delivered, st.sent)} />
+                    <Stat
+                      label="Delivered"
+                      value={st.delivered}
+                      hint={pct(st.delivered, st.sent)}
+                    />
                     <Stat label="Read" value={st.read} hint={pct(st.read, st.sent)} />
                   </>
                 ) : null}
@@ -753,34 +953,70 @@ function BroadcastDetail({
                   <Button size="sm" variant="secondary" onClick={() => onEdit(b)}>
                     Edit
                   </Button>
-                  <Button size="sm" disabled={busy || !!est?.blockers.length} onClick={() => void act(() => api.submit(id), 'Sent on its way')} data-testid="broadcast-submit">
+                  <Button
+                    size="sm"
+                    disabled={busy || !!est?.blockers.length}
+                    onClick={() => void act(() => api.submit(id), 'Sent on its way')}
+                    data-testid="broadcast-submit"
+                  >
                     <Send /> Submit
                   </Button>
                 </>
               ) : null}
               {b.can.approve ? (
                 <>
-                  <Button size="sm" disabled={busy} onClick={() => void act(() => api.review(id, true), 'Approved')} data-testid="broadcast-approve">
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void act(() => api.review(id, true), 'Approved')}
+                    data-testid="broadcast-approve"
+                  >
                     <CheckCircle2 /> Approve
                   </Button>
-                  <Input className="h-8 w-56" placeholder="What to change" aria-label="What to change" value={note} onChange={(e) => setNote(e.target.value)} />
-                  <Button size="sm" variant="secondary" disabled={busy || !note.trim()} onClick={() => void act(() => api.review(id, false, note), 'Sent back')}>
+                  <Input
+                    className="h-8 w-56"
+                    placeholder="What to change"
+                    aria-label="What to change"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                  />
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy || !note.trim()}
+                    onClick={() => void act(() => api.review(id, false, note), 'Sent back')}
+                  >
                     Send back
                   </Button>
                 </>
               ) : null}
               {b.can.control && (b.status === 'scheduled' || b.status === 'sending') ? (
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(() => api.control(id, 'pause'), 'Paused')}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => void act(() => api.control(id, 'pause'), 'Paused')}
+                >
                   <Pause /> Pause
                 </Button>
               ) : null}
               {b.can.control && b.status === 'paused' ? (
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(() => api.control(id, 'resume'), 'Resumed')}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => void act(() => api.control(id, 'resume'), 'Resumed')}
+                >
                   <Play /> Resume
                 </Button>
               ) : null}
               {b.can.control ? (
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(() => api.control(id, 'cancel'), 'Cancelled')}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => void act(() => api.control(id, 'cancel'), 'Cancelled')}
+                >
                   <X /> Cancel
                 </Button>
               ) : null}
@@ -788,12 +1024,21 @@ function BroadcastDetail({
                 size="sm"
                 variant="ghost"
                 disabled={busy}
-                onClick={() => void act(() => api.duplicate(id), 'Copied as a draft').then((c) => c && onOpen((c as Broadcast).id))}
+                onClick={() =>
+                  void act(() => api.duplicate(id), 'Copied as a draft').then(
+                    (c) => c && onOpen((c as Broadcast).id),
+                  )
+                }
               >
                 <Copy /> Duplicate
               </Button>
               {b.can.edit ? (
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => api.remove(id), 'Deleted').then(onClose)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => void act(() => api.remove(id), 'Deleted').then(onClose)}
+                >
                   <Trash2 /> Delete
                 </Button>
               ) : null}
@@ -816,7 +1061,12 @@ function BroadcastDetail({
                       type="button"
                       aria-pressed={rf === k}
                       onClick={() => setRf(k!)}
-                      className={cn('rounded-full border px-2.5 py-0.5 text-meta', rf === k ? 'border-accent bg-accent/10 text-text' : 'border-border text-text-muted')}
+                      className={cn(
+                        'rounded-full border px-2.5 py-0.5 text-meta',
+                        rf === k
+                          ? 'border-accent bg-accent/10 text-text'
+                          : 'border-border text-text-muted',
+                      )}
                     >
                       {label}
                     </button>
@@ -839,7 +1089,11 @@ function BroadcastDetail({
                         <tr key={r.id} className="border-t border-border">
                           <td className="p-2">
                             {onOpenCrmContact ? (
-                              <button type="button" className="text-text underline-offset-2 hover:underline" onClick={() => onOpenCrmContact(r.contactId)}>
+                              <button
+                                type="button"
+                                className="text-text underline-offset-2 hover:underline"
+                                onClick={() => onOpenCrmContact(r.contactId)}
+                              >
                                 {r.contactName}
                               </button>
                             ) : (
@@ -849,11 +1103,21 @@ function BroadcastDetail({
                           </td>
                           <td className="p-2">{CHANNEL_GUIDES[r.channel].label}</td>
                           <td className="p-2">
-                            {r.status === 'skipped' && r.skipReason ? SKIP_LABELS[r.skipReason] : SEND_LABELS[r.status]}
-                            {r.error ? <div className="max-w-[16rem] text-danger">{r.error}</div> : null}
+                            {r.status === 'skipped' && r.skipReason
+                              ? SKIP_LABELS[r.skipReason]
+                              : SEND_LABELS[r.status]}
+                            {r.error ? (
+                              <div className="max-w-[16rem] text-danger">{r.error}</div>
+                            ) : null}
                           </td>
                           <td className="p-2">{when(r.sentAt)}</td>
-                          <td className="p-2">{r.clickedAt ? when(r.clickedAt) : r.repliedAt ? `Replied ${when(r.repliedAt)}` : '—'}</td>
+                          <td className="p-2">
+                            {r.clickedAt
+                              ? when(r.clickedAt)
+                              : r.repliedAt
+                                ? `Replied ${when(r.repliedAt)}`
+                                : '—'}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -870,7 +1134,15 @@ function BroadcastDetail({
 
 // ─── audiences ─────────────────────────────────────────────────────────────
 
-function Audiences({ api, tick, onOpenCrmContact }: { api: BroadcastsApi; tick: number; onOpenCrmContact?: (id: string) => void }) {
+function Audiences({
+  api,
+  tick,
+  onOpenCrmContact,
+}: {
+  api: BroadcastsApi;
+  tick: number;
+  onOpenCrmContact?: (id: string) => void;
+}) {
   const { toast } = useToast();
   const { data, error } = useLoad<MarketingAudience[]>(() => api.audiences(), [api, tick]);
   const [make, setMake] = React.useState<'list' | 'segment' | null>(null);
@@ -885,26 +1157,42 @@ function Audiences({ api, tick, onOpenCrmContact }: { api: BroadcastsApi; tick: 
         <Button size="sm" variant="secondary" onClick={() => setMake('segment')}>
           <ListFilter /> New segment
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => setImporting(true)} data-testid="audience-import">
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => setImporting(true)}
+          data-testid="audience-import"
+        >
           <Upload /> Import CSV
         </Button>
       </div>
       <p className="text-meta text-text-muted">
-        Lists hold the contacts you add; segments fill themselves from CRM details. Only people who opted in on a channel get messages there.
+        Lists hold the contacts you add; segments fill themselves from CRM details. Only people who
+        opted in on a channel get messages there.
       </p>
       {!data ? (
         <Loading data={data} error={error} label="Loading audiences" />
       ) : data.length ? (
         <div className="grid gap-2 md:grid-cols-2">
           {data.map((a) => (
-            <button key={a.id} type="button" onClick={() => setOpen(a.id)} className="rounded-xl border border-border bg-surface p-4 text-start hover:bg-surface-2" data-testid="audience-card">
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => setOpen(a.id)}
+              className="rounded-xl border border-border bg-surface p-4 text-start hover:bg-surface-2"
+              data-testid="audience-card"
+            >
               <div className="flex items-center gap-2">
                 <span className="text-label font-semibold text-text">{a.name}</span>
-                <Badge tone={a.kind === 'segment' ? 'accent' : 'neutral'}>{a.kind === 'segment' ? 'Segment' : 'List'}</Badge>
+                <Badge tone={a.kind === 'segment' ? 'accent' : 'neutral'}>
+                  {a.kind === 'segment' ? 'Segment' : 'List'}
+                </Badge>
                 <div className="flex-1" />
                 <span className="font-display text-h3 tabular-nums text-text">{a.size}</span>
               </div>
-              {a.description ? <p className="mt-1 text-meta text-text-muted">{a.description}</p> : null}
+              {a.description ? (
+                <p className="mt-1 text-meta text-text-muted">{a.description}</p>
+              ) : null}
               <div className="mt-2 flex flex-wrap gap-3 text-meta text-text-subtle">
                 {CHANNELS.map((c) => (
                   <span key={c}>
@@ -916,7 +1204,11 @@ function Audiences({ api, tick, onOpenCrmContact }: { api: BroadcastsApi; tick: 
           ))}
         </div>
       ) : (
-        <StateView state="empty" title="No audiences yet" description="Import a CSV of people who agreed to hear from you, or make a segment from your CRM." />
+        <StateView
+          state="empty"
+          title="No audiences yet"
+          description="Import a CSV of people who agreed to hear from you, or make a segment from your CRM."
+        />
       )}
       {make ? (
         <AudienceDialog
@@ -929,7 +1221,13 @@ function Audiences({ api, tick, onOpenCrmContact }: { api: BroadcastsApi; tick: 
           }}
         />
       ) : null}
-      {importing ? <ImportDialog api={api} lists={(data ?? []).filter((a) => a.kind === 'list')} onClose={() => setImporting(false)} /> : null}
+      {importing ? (
+        <ImportDialog
+          api={api}
+          lists={(data ?? []).filter((a) => a.kind === 'list')}
+          onClose={() => setImporting(false)}
+        />
+      ) : null}
       {open ? (
         <AudienceDetail
           api={api}
@@ -947,10 +1245,29 @@ function Audiences({ api, tick, onOpenCrmContact }: { api: BroadcastsApi; tick: 
   );
 }
 
-const EMPTY_RULES: AudienceRules = { lifecycle: [], sources: [], tagsAny: [], tagsNone: [], countries: [], cities: [], ownerIds: [], addedWithinDays: null };
-const splitList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
+const EMPTY_RULES: AudienceRules = {
+  lifecycle: [],
+  sources: [],
+  tagsAny: [],
+  tagsNone: [],
+  countries: [],
+  cities: [],
+  ownerIds: [],
+  addedWithinDays: null,
+};
+const splitList = (s: string) =>
+  s
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
 
-function RulesEditor({ rules, onChange }: { rules: AudienceRules; onChange: (r: AudienceRules) => void }) {
+function RulesEditor({
+  rules,
+  onChange,
+}: {
+  rules: AudienceRules;
+  onChange: (r: AudienceRules) => void;
+}) {
   return (
     <div className="grid gap-3">
       <fieldset>
@@ -961,8 +1278,20 @@ function RulesEditor({ rules, onChange }: { rules: AudienceRules; onChange: (r: 
               key={l}
               type="button"
               aria-pressed={rules.lifecycle.includes(l)}
-              onClick={() => onChange({ ...rules, lifecycle: rules.lifecycle.includes(l) ? rules.lifecycle.filter((x) => x !== l) : [...rules.lifecycle, l] })}
-              className={cn('rounded-full border px-3 py-1 text-meta', rules.lifecycle.includes(l) ? 'border-accent bg-accent/10 text-text' : 'border-border text-text-muted')}
+              onClick={() =>
+                onChange({
+                  ...rules,
+                  lifecycle: rules.lifecycle.includes(l)
+                    ? rules.lifecycle.filter((x) => x !== l)
+                    : [...rules.lifecycle, l],
+                })
+              }
+              className={cn(
+                'rounded-full border px-3 py-1 text-meta',
+                rules.lifecycle.includes(l)
+                  ? 'border-accent bg-accent/10 text-text'
+                  : 'border-border text-text-muted',
+              )}
             >
               {LIFECYCLE_LABELS[l]}
             </button>
@@ -971,26 +1300,63 @@ function RulesEditor({ rules, onChange }: { rules: AudienceRules; onChange: (r: 
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Has any of these tags" htmlFor="r-tags" hint="Comma separated">
-          <Input id="r-tags" defaultValue={rules.tagsAny.join(', ')} onBlur={(e) => onChange({ ...rules, tagsAny: splitList(e.target.value) })} />
+          <Input
+            id="r-tags"
+            defaultValue={rules.tagsAny.join(', ')}
+            onBlur={(e) => onChange({ ...rules, tagsAny: splitList(e.target.value) })}
+          />
         </Field>
         <Field label="Has none of these tags" htmlFor="r-notags">
-          <Input id="r-notags" defaultValue={rules.tagsNone.join(', ')} onBlur={(e) => onChange({ ...rules, tagsNone: splitList(e.target.value) })} />
+          <Input
+            id="r-notags"
+            defaultValue={rules.tagsNone.join(', ')}
+            onBlur={(e) => onChange({ ...rules, tagsNone: splitList(e.target.value) })}
+          />
         </Field>
         <Field label="City" htmlFor="r-city">
-          <Input id="r-city" defaultValue={rules.cities.join(', ')} onBlur={(e) => onChange({ ...rules, cities: splitList(e.target.value) })} />
+          <Input
+            id="r-city"
+            defaultValue={rules.cities.join(', ')}
+            onBlur={(e) => onChange({ ...rules, cities: splitList(e.target.value) })}
+          />
         </Field>
         <Field label="Country" htmlFor="r-country">
-          <Input id="r-country" defaultValue={rules.countries.join(', ')} onBlur={(e) => onChange({ ...rules, countries: splitList(e.target.value) })} />
+          <Input
+            id="r-country"
+            defaultValue={rules.countries.join(', ')}
+            onBlur={(e) => onChange({ ...rules, countries: splitList(e.target.value) })}
+          />
         </Field>
         <Field label="Added in the last … days" htmlFor="r-days">
-          <Input id="r-days" type="number" min={1} defaultValue={rules.addedWithinDays ?? ''} onBlur={(e) => onChange({ ...rules, addedWithinDays: e.target.value ? Number(e.target.value) : null })} />
+          <Input
+            id="r-days"
+            type="number"
+            min={1}
+            defaultValue={rules.addedWithinDays ?? ''}
+            onBlur={(e) =>
+              onChange({
+                ...rules,
+                addedWithinDays: e.target.value ? Number(e.target.value) : null,
+              })
+            }
+          />
         </Field>
       </div>
     </div>
   );
 }
 
-function AudienceDialog({ api, kind, onClose, onDone }: { api: BroadcastsApi; kind: 'list' | 'segment'; onClose: () => void; onDone: (id: string) => void }) {
+function AudienceDialog({
+  api,
+  kind,
+  onClose,
+  onDone,
+}: {
+  api: BroadcastsApi;
+  kind: 'list' | 'segment';
+  onClose: () => void;
+  onDone: (id: string) => void;
+}) {
   const { toast } = useToast();
   const [name, setName] = React.useState('');
   const [desc, setDesc] = React.useState('');
@@ -1009,7 +1375,10 @@ function AudienceDialog({ api, kind, onClose, onDone }: { api: BroadcastsApi; ki
   };
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent title={kind === 'list' ? 'New list' : 'New segment'} className="w-[min(620px,calc(100vw-2rem))]">
+      <DialogContent
+        title={kind === 'list' ? 'New list' : 'New segment'}
+        className="w-[min(620px,calc(100vw-2rem))]"
+      >
         <div className="grid gap-3">
           <Field label="Name" htmlFor="a-name">
             <Input id="a-name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -1032,7 +1401,15 @@ function AudienceDialog({ api, kind, onClose, onDone }: { api: BroadcastsApi; ki
   );
 }
 
-function ImportDialog({ api, lists, onClose }: { api: BroadcastsApi; lists: MarketingAudience[]; onClose: () => void }) {
+function ImportDialog({
+  api,
+  lists,
+  onClose,
+}: {
+  api: BroadcastsApi;
+  lists: MarketingAudience[];
+  onClose: () => void;
+}) {
   const { toast } = useToast();
   const [csv, setCsv] = React.useState('');
   const [file, setFile] = React.useState('');
@@ -1045,7 +1422,15 @@ function ImportDialog({ api, lists, onClose }: { api: BroadcastsApi; lists: Mark
   const run = async () => {
     setBusy(true);
     try {
-      setResult(await api.importContacts({ csv, audienceId: audienceId || null, optIn, consentSource: source, tags: splitList(tags) }));
+      setResult(
+        await api.importContacts({
+          csv,
+          audienceId: audienceId || null,
+          optIn,
+          consentSource: source,
+          tags: splitList(tags),
+        }),
+      );
     } catch (e) {
       toast({ title: 'Import failed', description: errText(e), tone: 'danger' });
     } finally {
@@ -1054,11 +1439,16 @@ function ImportDialog({ api, lists, onClose }: { api: BroadcastsApi; lists: Mark
   };
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent title="Import contacts (CSV)" description="Columns: name, email, phone (+country), title, company, city, country, timezone, tags. Other columns become custom fields. Up to 20,000 rows." className="w-[min(620px,calc(100vw-2rem))]">
+      <DialogContent
+        title="Import contacts (CSV)"
+        description="Columns: name, email, phone (+country), title, company, city, country, timezone, tags. Other columns become custom fields. Up to 20,000 rows."
+        className="w-[min(620px,calc(100vw-2rem))]"
+      >
         {result ? (
           <div className="grid gap-2" data-testid="import-result">
             <p className="text-label text-text">
-              {result.created} added, {result.updated} updated, {result.duplicates} duplicates skipped.
+              {result.created} added, {result.updated} updated, {result.duplicates} duplicates
+              skipped.
             </p>
             {result.errors.length ? (
               <div className="max-h-48 overflow-y-auto rounded-lg border border-border p-2 text-meta text-text-muted">
@@ -1085,14 +1475,20 @@ function ImportDialog({ api, lists, onClose }: { api: BroadcastsApi; lists: Mark
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (!f) return;
-                  if (f.size > 5_000_000) return toast({ title: 'Files up to 5 MB', tone: 'danger' });
+                  if (f.size > 5_000_000)
+                    return toast({ title: 'Files up to 5 MB', tone: 'danger' });
                   setFile(f.name);
                   void f.text().then(setCsv);
                 }}
               />
             </label>
             <Field label="Add them to list" htmlFor="i-list">
-              <select id="i-list" className={selectCls} value={audienceId} onChange={(e) => setAudienceId(e.target.value)}>
+              <select
+                id="i-list"
+                className={selectCls}
+                value={audienceId}
+                onChange={(e) => setAudienceId(e.target.value)}
+              >
                 <option value="">Only to the CRM</option>
                 {lists.map((l) => (
                   <option key={l.id} value={l.id}>
@@ -1102,14 +1498,25 @@ function ImportDialog({ api, lists, onClose }: { api: BroadcastsApi; lists: Mark
               </select>
             </Field>
             <Field label="Tag them (optional)" htmlFor="i-tags">
-              <Input id="i-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="trade-fair-2026" />
+              <Input
+                id="i-tags"
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
+                placeholder="trade-fair-2026"
+              />
             </Field>
             <fieldset>
               <legend className="mb-1 text-label text-text">They agreed to get marketing by</legend>
               <div className="flex flex-wrap gap-3">
                 {CHANNELS.map((c) => (
                   <label key={c} className="flex items-center gap-1.5 text-label text-text">
-                    <input type="checkbox" checked={optIn.includes(c)} onChange={() => setOptIn(optIn.includes(c) ? optIn.filter((x) => x !== c) : [...optIn, c])} />
+                    <input
+                      type="checkbox"
+                      checked={optIn.includes(c)}
+                      onChange={() =>
+                        setOptIn(optIn.includes(c) ? optIn.filter((x) => x !== c) : [...optIn, c])
+                      }
+                    />
                     {CHANNEL_GUIDES[c].label}
                   </label>
                 ))}
@@ -1119,15 +1526,27 @@ function ImportDialog({ api, lists, onClose }: { api: BroadcastsApi; lists: Mark
               </p>
             </fieldset>
             {optIn.length ? (
-              <Field label="How did they agree?" htmlFor="i-src" hint="Kept as proof of consent on each contact">
-                <Input id="i-src" value={source} onChange={(e) => setSource(e.target.value)} placeholder="Signed form at our stall, 12 Dec 2026" />
+              <Field
+                label="How did they agree?"
+                htmlFor="i-src"
+                hint="Kept as proof of consent on each contact"
+              >
+                <Input
+                  id="i-src"
+                  value={source}
+                  onChange={(e) => setSource(e.target.value)}
+                  placeholder="Signed form at our stall, 12 Dec 2026"
+                />
               </Field>
             ) : null}
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={onClose}>
                 Cancel
               </Button>
-              <Button disabled={busy || !csv || (optIn.length > 0 && !source.trim())} onClick={() => void run()}>
+              <Button
+                disabled={busy || !csv || (optIn.length > 0 && !source.trim())}
+                onClick={() => void run()}
+              >
                 {busy ? 'Importing…' : 'Import'}
               </Button>
             </div>
@@ -1175,12 +1594,23 @@ function AudienceDetail({
         ) : (
           <div className="grid max-h-[70vh] gap-3 overflow-y-auto pe-1">
             <p className="text-meta text-text-muted">
-              {a.size} contacts · {CHANNELS.map((c) => `${a.reachable[c]} on ${CHANNEL_GUIDES[c].label}`).join(' · ')}
+              {a.size} contacts ·{' '}
+              {CHANNELS.map((c) => `${a.reachable[c]} on ${CHANNEL_GUIDES[c].label}`).join(' · ')}
             </p>
             {a.kind === 'segment' ? (
               <section className="rounded-xl border border-border p-3">
                 <RulesEditor rules={rules ?? a.rules} onChange={setRules} />
-                <Button size="sm" className="mt-3" disabled={!rules} onClick={() => void run(() => api.updateAudience(id, { rules: rules! }), () => setRules(null))}>
+                <Button
+                  size="sm"
+                  className="mt-3"
+                  disabled={!rules}
+                  onClick={() =>
+                    void run(
+                      () => api.updateAudience(id, { rules: rules! }),
+                      () => setRules(null),
+                    )
+                  }
+                >
                   Save rules
                 </Button>
               </section>
@@ -1190,31 +1620,57 @@ function AudienceDetail({
                 <li key={m.id} className="flex items-center gap-2 p-2 text-meta">
                   <div className="min-w-0 flex-1">
                     {onOpenCrmContact ? (
-                      <button type="button" className="text-label text-text hover:underline" onClick={() => onOpenCrmContact(m.id)}>
+                      <button
+                        type="button"
+                        className="text-label text-text hover:underline"
+                        onClick={() => onOpenCrmContact(m.id)}
+                      >
                         {m.name}
                       </button>
                     ) : (
                       <span className="text-label text-text">{m.name}</span>
                     )}
-                    <div className="truncate text-text-subtle">{[...m.emails, ...m.phones].join(' · ')}</div>
+                    <div className="truncate text-text-subtle">
+                      {[...m.emails, ...m.phones].join(' · ')}
+                    </div>
                   </div>
                   {CHANNELS.map((c) => (
-                    <Badge key={c} tone={m.consent[c] === 'opted_in' ? 'success' : m.consent[c] === 'opted_out' ? 'danger' : 'neutral'}>
+                    <Badge
+                      key={c}
+                      tone={
+                        m.consent[c] === 'opted_in'
+                          ? 'success'
+                          : m.consent[c] === 'opted_out'
+                            ? 'danger'
+                            : 'neutral'
+                      }
+                    >
                       {CHANNEL_GUIDES[c].label}
                     </Badge>
                   ))}
                   {a.kind === 'list' ? (
-                    <Button size="sm" variant="ghost" aria-label={`Remove ${m.name}`} onClick={() => void run(() => api.setMembers(id, { remove: [m.id] }))}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Remove ${m.name}`}
+                      onClick={() => void run(() => api.setMembers(id, { remove: [m.id] }))}
+                    >
                       <X />
                     </Button>
                   ) : null}
                 </li>
               ))}
-              {!data.members.length ? <li className="p-3 text-meta text-text-muted">Nobody yet.</li> : null}
+              {!data.members.length ? (
+                <li className="p-3 text-meta text-text-muted">Nobody yet.</li>
+              ) : null}
             </ul>
             {data.more ? <p className="text-meta text-text-subtle">and {data.more} more</p> : null}
             <div className="flex justify-end">
-              <Button size="sm" variant="ghost" onClick={() => void run(() => api.deleteAudience(id), onDeleted)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void run(() => api.deleteAudience(id), onDeleted)}
+              >
                 <Trash2 /> Delete audience
               </Button>
             </div>
@@ -1248,13 +1704,22 @@ function Templates({ api, tick }: { api: BroadcastsApi; tick: number }) {
         {CHANNELS.map((c) => {
           const Icon = CH_ICON[c];
           return (
-            <Button key={c} size="sm" variant={c === 'whatsapp' ? 'primary' : 'secondary'} onClick={() => setEdit(c)}>
+            <Button
+              key={c}
+              size="sm"
+              variant={c === 'whatsapp' ? 'primary' : 'secondary'}
+              onClick={() => setEdit(c)}
+            >
               <Icon /> New {CHANNEL_GUIDES[c].label} template
             </Button>
           );
         })}
         {data?.some((t) => t.whatsapp && t.whatsapp.status !== 'not_submitted') ? (
-          <Button size="sm" variant="ghost" onClick={() => void run(() => api.syncTemplates(), 'Checked with Meta')}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void run(() => api.syncTemplates(), 'Checked with Meta')}
+          >
             <RefreshCw /> Check Meta review
           </Button>
         ) : null}
@@ -1264,31 +1729,64 @@ function Templates({ api, tick }: { api: BroadcastsApi; tick: number }) {
       ) : data.length ? (
         <div className="grid gap-2 md:grid-cols-2">
           {data.map((t) => (
-            <div key={t.id} className="rounded-xl border border-border bg-surface p-4" data-testid="template-card">
+            <div
+              key={t.id}
+              className="rounded-xl border border-border bg-surface p-4"
+              data-testid="template-card"
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-label font-semibold text-text">{t.name}</span>
                 <ChannelChip ch={t.channel} />
                 {t.whatsapp ? (
-                  <Badge tone={t.whatsapp.status === 'approved' ? 'success' : t.whatsapp.status === 'rejected' ? 'danger' : 'warning'}>{WA_STATUS_LABELS[t.whatsapp.status]}</Badge>
+                  <Badge
+                    tone={
+                      t.whatsapp.status === 'approved'
+                        ? 'success'
+                        : t.whatsapp.status === 'rejected'
+                          ? 'danger'
+                          : 'warning'
+                    }
+                  >
+                    {WA_STATUS_LABELS[t.whatsapp.status]}
+                  </Badge>
                 ) : null}
-                <span className="text-meta text-text-subtle">{TEMPLATE_LANGUAGES.find((l) => l.code === t.language)?.label}</span>
+                <span className="text-meta text-text-subtle">
+                  {TEMPLATE_LANGUAGES.find((l) => l.code === t.language)?.label}
+                </span>
               </div>
-              {t.subject ? <div className="mt-2 text-label text-text">{fillVariables(t.subject, SAMPLE)}</div> : null}
-              <p className="mt-1 line-clamp-3 whitespace-pre-line text-meta text-text-muted">{fillVariables(t.body, SAMPLE)}</p>
-              {t.whatsapp?.reason ? <p className="mt-1 text-meta text-danger">Meta: {t.whatsapp.reason}</p> : null}
+              {t.subject ? (
+                <div className="mt-2 text-label text-text">{fillVariables(t.subject, SAMPLE)}</div>
+              ) : null}
+              <p className="mt-1 line-clamp-3 whitespace-pre-line text-meta text-text-muted">
+                {fillVariables(t.body, SAMPLE)}
+              </p>
+              {t.whatsapp?.reason ? (
+                <p className="mt-1 text-meta text-danger">Meta: {t.whatsapp.reason}</p>
+              ) : null}
               <div className="mt-3 flex flex-wrap gap-1.5">
                 <Button size="sm" variant="secondary" onClick={() => setEdit(t)}>
                   Edit
                 </Button>
-                {t.whatsapp && (t.whatsapp.status === 'not_submitted' || t.whatsapp.status === 'rejected') ? (
-                  <Button size="sm" onClick={() => void run(() => api.submitTemplate(t.id), 'Sent to Meta for review')}>
+                {t.whatsapp &&
+                (t.whatsapp.status === 'not_submitted' || t.whatsapp.status === 'rejected') ? (
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      void run(() => api.submitTemplate(t.id), 'Sent to Meta for review')
+                    }
+                  >
                     <Send /> Send to Meta
                   </Button>
                 ) : null}
                 <Button size="sm" variant="ghost" disabled={!t.usable} onClick={() => setTest(t)}>
                   Test send
                 </Button>
-                <Button size="sm" variant="ghost" aria-label={`Delete ${t.name}`} onClick={() => void run(() => api.deleteTemplate(t.id), 'Template deleted')}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Delete ${t.name}`}
+                  onClick={() => void run(() => api.deleteTemplate(t.id), 'Template deleted')}
+                >
                   <Trash2 />
                 </Button>
               </div>
@@ -1296,7 +1794,11 @@ function Templates({ api, tick }: { api: BroadcastsApi; tick: number }) {
           ))}
         </div>
       ) : (
-        <StateView state="empty" title="No templates yet" description="WhatsApp templates are reviewed by Meta before they can be sent; email and SMS ones are ready at once." />
+        <StateView
+          state="empty"
+          title="No templates yet"
+          description="WhatsApp templates are reviewed by Meta before they can be sent; email and SMS ones are ready at once."
+        />
       )}
       {edit ? (
         <TemplateDialog
@@ -1360,7 +1862,10 @@ function TemplateDialog({
     try {
       if (initial) await api.updateTemplate(initial.id, d);
       else await api.createTemplate(d);
-      toast({ title: initial?.whatsapp ? 'Saved: send it to Meta again for review' : 'Template saved', tone: 'success' });
+      toast({
+        title: initial?.whatsapp ? 'Saved: send it to Meta again for review' : 'Template saved',
+        tone: 'success',
+      });
       onSaved();
     } catch (e) {
       toast({ title: 'Couldn’t save', description: errText(e), tone: 'danger' });
@@ -1371,15 +1876,27 @@ function TemplateDialog({
   const buttons = d.buttons ?? [];
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent title={`${initial ? 'Edit' : 'New'} ${CHANNEL_GUIDES[channel].label} template`} className="w-[min(980px,calc(100vw-2rem))]">
+      <DialogContent
+        title={`${initial ? 'Edit' : 'New'} ${CHANNEL_GUIDES[channel].label} template`}
+        className="w-[min(980px,calc(100vw-2rem))]"
+      >
         <div className="grid max-h-[72vh] gap-5 overflow-y-auto pe-1 md:grid-cols-[1fr_300px]">
           <div className="grid content-start gap-3">
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="Name" htmlFor="t-name" error={errs.name}>
-                <Input id="t-name" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
+                <Input
+                  id="t-name"
+                  value={d.name}
+                  onChange={(e) => setD({ ...d, name: e.target.value })}
+                />
               </Field>
               <Field label="Language" htmlFor="t-lang">
-                <select id="t-lang" className={selectCls} value={d.language} onChange={(e) => setD({ ...d, language: e.target.value as 'en' })}>
+                <select
+                  id="t-lang"
+                  className={selectCls}
+                  value={d.language}
+                  onChange={(e) => setD({ ...d, language: e.target.value as 'en' })}
+                >
                   {TEMPLATE_LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>
                       {l.label}
@@ -1388,7 +1905,12 @@ function TemplateDialog({
                 </select>
               </Field>
               <Field label="Kind" htmlFor="t-cat">
-                <select id="t-cat" className={selectCls} value={d.category} onChange={(e) => setD({ ...d, category: e.target.value as 'marketing' })}>
+                <select
+                  id="t-cat"
+                  className={selectCls}
+                  value={d.category}
+                  onChange={(e) => setD({ ...d, category: e.target.value as 'marketing' })}
+                >
                   <option value="marketing">Marketing</option>
                   <option value="utility">Update (order, booking…)</option>
                 </select>
@@ -1396,27 +1918,50 @@ function TemplateDialog({
             </div>
             {channel === 'email' ? (
               <Field label="Subject" htmlFor="t-subj" error={errs.subject}>
-                <Input id="t-subj" value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} />
+                <Input
+                  id="t-subj"
+                  value={d.subject}
+                  onChange={(e) => setD({ ...d, subject: e.target.value })}
+                />
               </Field>
             ) : null}
             <Field label="Message" htmlFor="t-body" error={errs.body}>
-              <Textarea id="t-body" ref={bodyRef} rows={7} value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} />
+              <Textarea
+                id="t-body"
+                ref={bodyRef}
+                rows={7}
+                value={d.body}
+                onChange={(e) => setD({ ...d, body: e.target.value })}
+              />
             </Field>
             <div className="flex flex-wrap gap-1.5">
               {MESSAGE_VARIABLES.map((v) => (
-                <button key={v.key} type="button" onClick={() => insert(v.key)} className="rounded-full border border-border px-2.5 py-0.5 text-meta text-text-muted hover:text-text">
+                <button
+                  key={v.key}
+                  type="button"
+                  onClick={() => insert(v.key)}
+                  className="rounded-full border border-border px-2.5 py-0.5 text-meta text-text-muted hover:text-text"
+                >
                   + {v.label}
                 </button>
               ))}
             </div>
             {channel !== 'sms' ? (
               <Field label="Footer" htmlFor="t-foot">
-                <Input id="t-foot" value={d.footer} onChange={(e) => setD({ ...d, footer: e.target.value })} />
+                <Input
+                  id="t-foot"
+                  value={d.footer}
+                  onChange={(e) => setD({ ...d, footer: e.target.value })}
+                />
               </Field>
             ) : null}
             {channel === 'email' ? (
               <Field label="Picture link (https, optional)" htmlFor="t-img" error={errs.imageUrl}>
-                <Input id="t-img" value={d.imageUrl} onChange={(e) => setD({ ...d, imageUrl: e.target.value })} />
+                <Input
+                  id="t-img"
+                  value={d.imageUrl}
+                  onChange={(e) => setD({ ...d, imageUrl: e.target.value })}
+                />
               </Field>
             ) : null}
             {channel !== 'sms' ? (
@@ -1428,30 +1973,70 @@ function TemplateDialog({
                       aria-label="Button kind"
                       className={cn(selectCls, 'w-36')}
                       value={b.kind}
-                      onChange={(e) => setD({ ...d, buttons: buttons.map((x, j) => (j === i ? { ...x, kind: e.target.value as 'url' } : x)) })}
+                      onChange={(e) =>
+                        setD({
+                          ...d,
+                          buttons: buttons.map((x, j) =>
+                            j === i ? { ...x, kind: e.target.value as 'url' } : x,
+                          ),
+                        })
+                      }
                     >
                       <option value="url">Link</option>
-                      {channel === 'whatsapp' ? <option value="quick_reply">Quick reply</option> : null}
+                      {channel === 'whatsapp' ? (
+                        <option value="quick_reply">Quick reply</option>
+                      ) : null}
                       <option value="phone">Call</option>
                     </select>
-                    <Input className="w-40" aria-label="Button text" value={b.label} onChange={(e) => setD({ ...d, buttons: buttons.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
+                    <Input
+                      className="w-40"
+                      aria-label="Button text"
+                      value={b.label}
+                      onChange={(e) =>
+                        setD({
+                          ...d,
+                          buttons: buttons.map((x, j) =>
+                            j === i ? { ...x, label: e.target.value } : x,
+                          ),
+                        })
+                      }
+                    />
                     {b.kind !== 'quick_reply' ? (
                       <Input
                         className="min-w-0 flex-1"
                         aria-label="Button link or number"
                         placeholder={b.kind === 'url' ? 'https://…' : '+91…'}
                         value={b.value}
-                        onChange={(e) => setD({ ...d, buttons: buttons.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })}
+                        onChange={(e) =>
+                          setD({
+                            ...d,
+                            buttons: buttons.map((x, j) =>
+                              j === i ? { ...x, value: e.target.value } : x,
+                            ),
+                          })
+                        }
                       />
                     ) : null}
-                    <Button size="sm" variant="ghost" aria-label="Remove button" onClick={() => setD({ ...d, buttons: buttons.filter((_, j) => j !== i) })}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label="Remove button"
+                      onClick={() => setD({ ...d, buttons: buttons.filter((_, j) => j !== i) })}
+                    >
                       <X />
                     </Button>
                   </div>
                 ))}
                 {errs.buttons ? <p className="text-meta text-danger">{errs.buttons}</p> : null}
                 {buttons.length < 3 ? (
-                  <Button size="sm" variant="secondary" className="w-fit" onClick={() => setD({ ...d, buttons: [...buttons, { kind: 'url', label: '', value: '' }] })}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="w-fit"
+                    onClick={() =>
+                      setD({ ...d, buttons: [...buttons, { kind: 'url', label: '', value: '' }] })
+                    }
+                  >
                     <Plus /> Add button
                   </Button>
                 ) : null}
@@ -1459,12 +2044,17 @@ function TemplateDialog({
             ) : null}
             {channel === 'whatsapp' ? (
               <p className="text-meta text-text-muted">
-                After saving, send it to Meta. WhatsApp only delivers it once Meta approves it (usually minutes, up to 24 hours). Editing an approved template needs a new review.
+                After saving, send it to Meta. WhatsApp only delivers it once Meta approves it
+                (usually minutes, up to 24 hours). Editing an approved template needs a new review.
               </p>
             ) : channel === 'sms' ? (
-              <p className="text-meta text-text-muted">An opt-out link is added to every SMS. India: use your DLT-approved text exactly.</p>
+              <p className="text-meta text-text-muted">
+                An opt-out link is added to every SMS. India: use your DLT-approved text exactly.
+              </p>
             ) : (
-              <p className="text-meta text-text-muted">Your business name, postal address and an unsubscribe link are added at the bottom.</p>
+              <p className="text-meta text-text-muted">
+                Your business name, postal address and an unsubscribe link are added at the bottom.
+              </p>
             )}
           </div>
           <Preview d={d} />
@@ -1492,7 +2082,10 @@ function Preview({ d }: { d: MarketingTemplateInput }) {
           <p className="whitespace-pre-line">{body || 'Your message'}</p>
           {d.footer ? <p className="mt-1 text-[11px] opacity-70">{d.footer}</p> : null}
           {(d.buttons ?? []).map((b, i) => (
-            <div key={i} className="mt-1 border-t border-black/10 pt-1 text-center text-[#027eb5] dark:text-[#53bdeb]">
+            <div
+              key={i}
+              className="mt-1 border-t border-black/10 pt-1 text-center text-[#027eb5] dark:text-[#53bdeb]"
+            >
               {b.label || 'Button'}
             </div>
           ))}
@@ -1501,16 +2094,27 @@ function Preview({ d }: { d: MarketingTemplateInput }) {
         <div className="rounded-2xl bg-surface p-3 text-[13px] text-text shadow-sm">
           <p className="whitespace-pre-line">{body || 'Your message'}</p>
           <p className="mt-1 text-text-subtle">Opt out: https://…/m/u/…</p>
-          <p className="mt-2 text-meta text-text-subtle">{body.length + 40} characters · {Math.ceil((body.length + 40) / 153)} SMS part(s)</p>
+          <p className="mt-2 text-meta text-text-subtle">
+            {body.length + 40} characters · {Math.ceil((body.length + 40) / 153)} SMS part(s)
+          </p>
         </div>
       ) : (
         <div className="rounded-lg bg-surface p-3 text-[13px] text-text shadow-sm">
-          <p className="font-semibold">{fillVariables(d.subject ?? '', SAMPLE, 'there') || 'Subject'}</p>
-          {d.imageUrl ? <div className="mt-2 rounded bg-surface-2 p-6 text-center text-meta text-text-subtle">Picture</div> : null}
+          <p className="font-semibold">
+            {fillVariables(d.subject ?? '', SAMPLE, 'there') || 'Subject'}
+          </p>
+          {d.imageUrl ? (
+            <div className="mt-2 rounded bg-surface-2 p-6 text-center text-meta text-text-subtle">
+              Picture
+            </div>
+          ) : null}
           <p className="mt-2 whitespace-pre-line">{body || 'Your message'}</p>
           <div className="mt-2 flex flex-wrap gap-1">
             {(d.buttons ?? []).map((b, i) => (
-              <span key={i} className="rounded-md bg-accent px-3 py-1 text-[12px] font-semibold text-white">
+              <span
+                key={i}
+                className="rounded-md bg-accent px-3 py-1 text-[12px] font-semibold text-white"
+              >
                 {b.label || 'Button'}
               </span>
             ))}
@@ -1523,10 +2127,20 @@ function Preview({ d }: { d: MarketingTemplateInput }) {
   );
 }
 
-function TestDialog({ api, t, onClose }: { api: BroadcastsApi; t: MarketingTemplate; onClose: () => void }) {
+function TestDialog({
+  api,
+  t,
+  onClose,
+}: {
+  api: BroadcastsApi;
+  t: MarketingTemplate;
+  onClose: () => void;
+}) {
   const [to, setTo] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const [res, setRes] = React.useState<{ to: string; ok: boolean; error: string | null }[] | null>(null);
+  const [res, setRes] = React.useState<{ to: string; ok: boolean; error: string | null }[] | null>(
+    null,
+  );
   const [err, setErr] = React.useState<string | null>(null);
   const send = async () => {
     setBusy(true);
@@ -1543,10 +2157,21 @@ function TestDialog({ api, t, onClose }: { api: BroadcastsApi; t: MarketingTempl
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
       <DialogContent
         title={`Test “${t.name}”`}
-        description={t.channel === 'email' ? 'Up to 5 email addresses of people in your workspace.' : 'Up to 5 of your team’s numbers in +country format.'}
+        description={
+          t.channel === 'email'
+            ? 'Up to 5 email addresses of people in your workspace.'
+            : 'Up to 5 of your team’s numbers in +country format.'
+        }
       >
         <div className="grid gap-3">
-          <Input aria-label="Send to" value={to} onChange={(e) => setTo(e.target.value)} placeholder={t.channel === 'email' ? 'you@company.com, colleague@company.com' : '+919800000000'} />
+          <Input
+            aria-label="Send to"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            placeholder={
+              t.channel === 'email' ? 'you@company.com, colleague@company.com' : '+919800000000'
+            }
+          />
           {err ? <p className="text-meta text-danger">{err}</p> : null}
           {res?.map((r) => (
             <p key={r.to} className={cn('text-meta', r.ok ? 'text-success' : 'text-danger')}>
@@ -1569,11 +2194,24 @@ function TestDialog({ api, t, onClose }: { api: BroadcastsApi; t: MarketingTempl
 
 // ─── channels, rules, opt-outs ─────────────────────────────────────────────
 
-function Channels({ api, tick, canManage, onOpenIntegrations }: { api: BroadcastsApi; tick: number; canManage: boolean; onOpenIntegrations?: () => void }) {
+function Channels({
+  api,
+  tick,
+  canManage,
+  onOpenIntegrations,
+}: {
+  api: BroadcastsApi;
+  tick: number;
+  canManage: boolean;
+  onOpenIntegrations?: () => void;
+}) {
   const { toast } = useToast();
   const [own, setOwn] = React.useState(0);
   const { data: channels } = useLoad(() => api.channels(), [api, tick]);
-  const { data: settings, error } = useLoad<MarketingSettingsView>(() => api.settings(), [api, tick, own]);
+  const { data: settings, error } = useLoad<MarketingSettingsView>(
+    () => api.settings(),
+    [api, tick, own],
+  );
   const [draft, setDraft] = React.useState<MarketingSettingsView | null>(null);
   React.useEffect(() => setDraft(settings), [settings]);
   const [q, setQ] = React.useState('');
@@ -1603,7 +2241,11 @@ function Channels({ api, tick, canManage, onOpenIntegrations }: { api: Broadcast
                 <Icon className="size-4" />
                 <span className="text-label font-semibold text-text">{g.label}</span>
                 <div className="flex-1" />
-                {st ? <Badge tone={st.connected ? 'success' : 'warning'}>{st.connected ? 'Ready' : 'Not set up'}</Badge> : null}
+                {st ? (
+                  <Badge tone={st.connected ? 'success' : 'warning'}>
+                    {st.connected ? 'Ready' : 'Not set up'}
+                  </Badge>
+                ) : null}
               </div>
               {st?.problem ? <p className="mt-2 text-meta text-warning">{st.problem}</p> : null}
               <ul className="mt-2 grid list-disc gap-1 ps-4 text-meta text-text-muted">
@@ -1617,7 +2259,12 @@ function Channels({ api, tick, canManage, onOpenIntegrations }: { api: Broadcast
                     Integrations
                   </Button>
                 ) : null}
-                <a href={g.setupUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-meta text-accent hover:underline">
+                <a
+                  href={g.setupUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-meta text-accent hover:underline"
+                >
                   Official guide <ExternalLink className="size-3" />
                 </a>
               </div>
@@ -1628,32 +2275,79 @@ function Channels({ api, tick, canManage, onOpenIntegrations }: { api: Broadcast
       <section className="rounded-xl border border-border bg-surface p-4">
         <h2 className="text-label font-semibold text-text">WhatsApp webhook</h2>
         <p className="mt-1 text-meta text-text-muted">
-          In Meta’s app dashboard → WhatsApp → Configuration, set this callback address with your verify token and subscribe to “messages” and “message_template_status_update”. It brings delivery and read receipts, replies and STOP opt-outs.
+          In Meta’s app dashboard → WhatsApp → Configuration, set this callback address with your
+          verify token and subscribe to “messages” and “message_template_status_update”. It brings
+          delivery and read receipts, replies and STOP opt-outs.
         </p>
         <div className="mt-2 flex gap-2">
           <Input readOnly value={settings.whatsappWebhookUrl} aria-label="Webhook address" />
-          <Button size="sm" variant="secondary" onClick={() => void navigator.clipboard.writeText(settings.whatsappWebhookUrl).then(() => toast({ title: 'Copied', tone: 'success' }))}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(settings.whatsappWebhookUrl)
+                .then(() => toast({ title: 'Copied', tone: 'success' }))
+            }
+          >
             <Copy /> Copy
           </Button>
         </div>
       </section>
-      <section className="rounded-xl border border-border bg-surface p-4" data-testid="broadcast-rules">
+      <section
+        className="rounded-xl border border-border bg-surface p-4"
+        data-testid="broadcast-rules"
+      >
         <h2 className="text-label font-semibold text-text">Rules</h2>
-        {!edit ? <p className="text-meta text-text-subtle">Only the owner or a Business manager can change these.</p> : null}
+        {!edit ? (
+          <p className="text-meta text-text-subtle">
+            Only the owner or a Business manager can change these.
+          </p>
+        ) : null}
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="flex items-center gap-2 text-label text-text">
-            <input type="checkbox" disabled={!edit} checked={draft.requireApproval} onChange={(e) => setDraft({ ...draft, requireApproval: e.target.checked })} />
+            <input
+              type="checkbox"
+              disabled={!edit}
+              checked={draft.requireApproval}
+              onChange={(e) => setDraft({ ...draft, requireApproval: e.target.checked })}
+            />
             Broadcasts need a manager’s approval
           </label>
           <label className="flex items-center gap-2 text-label text-text">
-            <input type="checkbox" disabled={!edit} checked={draft.trackOpens} onChange={(e) => setDraft({ ...draft, trackOpens: e.target.checked })} />
+            <input
+              type="checkbox"
+              disabled={!edit}
+              checked={draft.trackOpens}
+              onChange={(e) => setDraft({ ...draft, trackOpens: e.target.checked })}
+            />
             Count email opens (tiny picture; off for privacy)
           </label>
           <Field label="Most messages per contact" htmlFor="s-cap" hint="Empty = no limit">
             <div className="flex items-center gap-2">
-              <Input id="s-cap" type="number" min={1} disabled={!edit} value={draft.capPerContact ?? ''} onChange={(e) => setDraft({ ...draft, capPerContact: e.target.value ? Number(e.target.value) : null })} />
+              <Input
+                id="s-cap"
+                type="number"
+                min={1}
+                disabled={!edit}
+                value={draft.capPerContact ?? ''}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    capPerContact: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+              />
               <span className="shrink-0 text-meta text-text-muted">in</span>
-              <Input type="number" min={1} max={30} aria-label="Days" disabled={!edit} value={draft.capDays} onChange={(e) => setDraft({ ...draft, capDays: Number(e.target.value) || 7 })} />
+              <Input
+                type="number"
+                min={1}
+                max={30}
+                aria-label="Days"
+                disabled={!edit}
+                value={draft.capDays}
+                onChange={(e) => setDraft({ ...draft, capDays: Number(e.target.value) || 7 })}
+              />
               <span className="shrink-0 text-meta text-text-muted">days</span>
             </div>
           </Field>
@@ -1669,13 +2363,27 @@ function Channels({ api, tick, canManage, onOpenIntegrations }: { api: Broadcast
                   title={CHANNEL_GUIDES[c].label}
                   disabled={!edit}
                   value={draft.rate[c]}
-                  onChange={(e) => setDraft({ ...draft, rate: { ...draft.rate, [c]: Number(e.target.value) || 1 } })}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      rate: { ...draft.rate, [c]: Number(e.target.value) || 1 },
+                    })
+                  }
                 />
               ))}
             </div>
           </Field>
-          <Field label="Postal address in emails" htmlFor="s-addr" hint="Required for marketing email in many countries">
-            <Input id="s-addr" disabled={!edit} value={draft.postalAddress} onChange={(e) => setDraft({ ...draft, postalAddress: e.target.value })} />
+          <Field
+            label="Postal address in emails"
+            htmlFor="s-addr"
+            hint="Required for marketing email in many countries"
+          >
+            <Input
+              id="s-addr"
+              disabled={!edit}
+              value={draft.postalAddress}
+              onChange={(e) => setDraft({ ...draft, postalAddress: e.target.value })}
+            />
           </Field>
         </div>
         {edit ? (
@@ -1697,21 +2405,47 @@ function Channels({ api, tick, canManage, onOpenIntegrations }: { api: Broadcast
           <ShieldOff className="size-4" />
           <h2 className="text-label font-semibold text-text">Opt-out list</h2>
           <div className="flex-1" />
-          <Input className="h-8 w-48" placeholder="Search" aria-label="Search opt-outs" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input
+            className="h-8 w-48"
+            placeholder="Search"
+            aria-label="Search opt-outs"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
         </div>
         <p className="mt-1 text-meta text-text-muted">
-          These addresses never get marketing again, whatever list they are on. Unsubscribes, STOP replies and spam reports land here by themselves.
+          These addresses never get marketing again, whatever list they are on. Unsubscribes, STOP
+          replies and spam reports land here by themselves.
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
-          <select aria-label="Channel" className={cn(selectCls, 'w-32')} value={add.channel} onChange={(e) => setAdd({ ...add, channel: e.target.value })}>
+          <select
+            aria-label="Channel"
+            className={cn(selectCls, 'w-32')}
+            value={add.channel}
+            onChange={(e) => setAdd({ ...add, channel: e.target.value })}
+          >
             {CHANNELS.map((c) => (
               <option key={c} value={c}>
                 {CHANNEL_GUIDES[c].label}
               </option>
             ))}
           </select>
-          <Input className="min-w-0 flex-1" placeholder="Email or +phone" aria-label="Address to block" value={add.address} onChange={(e) => setAdd({ ...add, address: e.target.value })} />
-          <Button size="sm" disabled={!add.address.trim()} onClick={() => void run(() => api.suppress(add), 'Added to the opt-out list').then(() => setAdd({ ...add, address: '' }))}>
+          <Input
+            className="min-w-0 flex-1"
+            placeholder="Email or +phone"
+            aria-label="Address to block"
+            value={add.address}
+            onChange={(e) => setAdd({ ...add, address: e.target.value })}
+          />
+          <Button
+            size="sm"
+            disabled={!add.address.trim()}
+            onClick={() =>
+              void run(() => api.suppress(add), 'Added to the opt-out list').then(() =>
+                setAdd({ ...add, address: '' }),
+              )
+            }
+          >
             Add
           </Button>
         </div>
@@ -1721,19 +2455,33 @@ function Channels({ api, tick, canManage, onOpenIntegrations }: { api: Broadcast
               <ChannelChip ch={s.channel} />
               <span className="min-w-0 flex-1 truncate text-text">
                 {s.address}
-                {s.contactName ? <span className="text-text-subtle"> · {s.contactName}</span> : null}
+                {s.contactName ? (
+                  <span className="text-text-subtle"> · {s.contactName}</span>
+                ) : null}
               </span>
               <span className="text-text-subtle">
                 {SUPPRESSION_LABELS[s.reason]} · {when(s.at)}
               </span>
               {edit ? (
-                <Button size="sm" variant="ghost" aria-label={`Take ${s.address} off the list`} onClick={() => void run(() => api.unsuppress(s.id), 'Taken off the list (they stay opted out in the CRM)')}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Take ${s.address} off the list`}
+                  onClick={() =>
+                    void run(
+                      () => api.unsuppress(s.id),
+                      'Taken off the list (they stay opted out in the CRM)',
+                    )
+                  }
+                >
                   <X />
                 </Button>
               ) : null}
             </li>
           ))}
-          {sup && !sup.length ? <li className="py-2 text-meta text-text-muted">Nobody has opted out.</li> : null}
+          {sup && !sup.length ? (
+            <li className="py-2 text-meta text-text-muted">Nobody has opted out.</li>
+          ) : null}
         </ul>
       </section>
       <p className="text-meta text-text-subtle">

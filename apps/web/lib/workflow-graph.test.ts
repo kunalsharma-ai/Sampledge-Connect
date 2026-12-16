@@ -2,8 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { stepProblems, type WorkflowStep } from '@sampledge/contracts';
 import { chain, insert, move, remove, subtree, type Graph } from './workflow-graph';
 
-const wait = (id: string): WorkflowStep => ({ id, next: null, type: 'wait', amount: 1, unit: 'days' });
-const ifs = (id: string): WorkflowStep => ({ id, next: null, type: 'if', match: 'all', conditions: [{ kind: 'has_owner', value: '', negate: false }], yes: null, no: null });
+const wait = (id: string): WorkflowStep => ({
+  id,
+  next: null,
+  type: 'wait',
+  amount: 1,
+  unit: 'days',
+});
+const ifs = (id: string): WorkflowStep => ({
+  id,
+  next: null,
+  type: 'if',
+  match: 'all',
+  conditions: [{ kind: 'has_owner', value: '', negate: false }],
+  yes: null,
+  no: null,
+});
 const ids = (g: Graph, from = g.start) => chain(g, from).map((s) => s.id);
 
 describe('workflow graph', () => {

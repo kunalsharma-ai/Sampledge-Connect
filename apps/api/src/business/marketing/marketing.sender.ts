@@ -57,11 +57,17 @@ const MAX_ATTEMPTS = 3;
 const BACKOFF_MS = [30_000, 2 * 60_000, 10 * 60_000];
 const BATCH = 1000;
 const URL_RE = /https?:\/\/[^\s<>"')\]]+/g;
-const STOP_RE = /^\s*(stop|stop all|unsubscribe|opt ?out|cancel|end|quit|band karo|रोकें)\s*[.!]?\s*$/i;
+const STOP_RE =
+  /^\s*(stop|stop all|unsubscribe|opt ?out|cancel|end|quit|band karo|रोकें)\s*[.!]?\s*$/i;
 const STATUS_RANK: Record<string, number> = { sending: 0, sent: 1, delivered: 2, read: 3 };
 
 const escapeHtml = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 class SendError extends Error {
   constructor(
@@ -109,7 +115,10 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       test: async (values) => testWhatsApp(this.svc.fetch, values),
     });
     if (this.cfg.NODE_ENV === 'test') return; // tests drive the queue with runDue()
-    this.timer = setInterval(() => void this.tick().catch((e) => this.log.warn(String(e))), TICK_MS);
+    this.timer = setInterval(
+      () => void this.tick().catch((e) => this.log.warn(String(e))),
+      TICK_MS,
+    );
     this.timer.unref();
   }
 
@@ -186,7 +195,10 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
   private async failStale() {
     const now = new Date();
     const stale = await this.db.marketingDue.sends
-      .find({ status: 'sending', leaseUntil: { $lt: now } }, { projection: { tenantId: 1, broadcastId: 1 }, limit: 500 })
+      .find(
+        { status: 'sending', leaseUntil: { $lt: now } },
+        { projection: { tenantId: 1, broadcastId: 1 }, limit: 500 },
+      )
       .toArray();
     if (!stale.length) return;
     await this.db.marketingDue.sends.updateMany(
@@ -200,7 +212,8 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
         },
       },
     );
-    for (const s of new Map(stale.map((x) => [x.broadcastId, x])).values()) await this.stats(s.tenantId, s.broadcastId);
+    for (const s of new Map(stale.map((x) => [x.broadcastId, x])).values())
+      await this.stats(s.tenantId, s.broadcastId);
   }
 
   private async claimBroadcast(): Promise<BroadcastDoc | null> {
@@ -208,7 +221,10 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     const lease = new Date(now.getTime() + BROADCAST_LEASE_MS);
     const fresh = await this.db.marketingDue.broadcasts.findOneAndUpdate(
       { status: 'scheduled', nextRunAt: { $lte: now } },
-      { $set: { status: 'sending', materialized: false, leaseUntil: lease, updatedAt: now }, $inc: { run: 1 } },
+      {
+        $set: { status: 'sending', materialized: false, leaseUntil: lease, updatedAt: now },
+        $inc: { run: 1 },
+      },
       { sort: { nextRunAt: 1 }, returnDocument: 'after' },
     );
     if (fresh) return fresh;
@@ -223,11 +239,17 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
   private async materialize(b: BroadcastDoc) {
     const t = this.db.for(b.tenantId);
     const now = new Date();
-    const blockers = await this.svc.blockers(b.tenantId, { ...b, schedule: { ...b.schedule, at: null } });
+    const blockers = await this.svc.blockers(b.tenantId, {
+      ...b,
+      schedule: { ...b.schedule, at: null },
+    });
     if (blockers.length) {
       await t.broadcasts.updateOne(
         { _id: b._id },
-        { $set: { status: 'paused', problem: blockers[0]!, leaseUntil: null, updatedAt: now }, $inc: { run: -1 } },
+        {
+          $set: { status: 'paused', problem: blockers[0]!, leaseUntil: null, updatedAt: now },
+          $inc: { run: -1 },
+        },
       );
       await this.svc.changed(b.tenantId, { area: 'broadcasts', id: b._id });
       return;
@@ -282,13 +304,20 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
         if ((e as { code?: number }).code !== 11000) throw e;
       }
     }
-    await t.broadcasts.updateOne({ _id: b._id }, { $set: { materialized: true, leaseUntil: null, updatedAt: new Date() } });
+    await t.broadcasts.updateOne(
+      { _id: b._id },
+      { $set: { materialized: true, leaseUntil: null, updatedAt: new Date() } },
+    );
     await this.audit.record({
       tenantId: b.tenantId,
       actorId: null,
       action: 'broadcasts.run_started',
       target: { type: 'broadcast', id: b._id },
-      metadata: { run: b.run, recipients: plan.filter((p) => !p.skip).length, skipped: plan.filter((p) => p.skip).length },
+      metadata: {
+        run: b.run,
+        recipients: plan.filter((p) => !p.skip).length,
+        skipped: plan.filter((p) => p.skip).length,
+      },
     });
     await this.stats(b.tenantId, b._id, true);
   }
@@ -297,7 +326,10 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     const now = new Date();
     return this.db.marketingDue.sends.findOneAndUpdate(
       { status: 'queued', dueAt: { $lte: now } },
-      { $set: { status: 'sending', leaseUntil: new Date(now.getTime() + LEASE_MS), updatedAt: now }, $inc: { attempts: 1 } },
+      {
+        $set: { status: 'sending', leaseUntil: new Date(now.getTime() + LEASE_MS), updatedAt: now },
+        $inc: { attempts: 1 },
+      },
       { sort: { dueAt: 1 }, returnDocument: 'after' },
     );
   }
@@ -314,45 +346,92 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     const t = this.db.for(row.tenantId);
     const now = () => new Date();
     const set = async (s: Partial<MarketingSendDoc>) => {
-      await t.marketing_sends.updateOne({ _id: row._id, status: 'sending' }, { $set: { ...s, leaseUntil: null, updatedAt: now() } });
+      await t.marketing_sends.updateOne(
+        { _id: row._id, status: 'sending' },
+        { $set: { ...s, leaseUntil: null, updatedAt: now() } },
+      );
     };
     // A broadcast row, or a workflow message (docs/automation.md) that reads its template now.
     let b: Pick<BroadcastDoc, 'fallback' | 'utmCampaign' | 'snapshot'> & { medium: string };
     if (row.broadcastId) {
       const bc = await t.broadcasts.findOne({ _id: row.broadcastId });
-      if (!bc || bc.status === 'cancelled') return set({ status: 'cancelled', attempts: row.attempts - 1 });
+      if (!bc || bc.status === 'cancelled')
+        return set({ status: 'cancelled', attempts: row.attempts - 1 });
       if (bc.status === 'paused') return set({ status: 'paused', attempts: row.attempts - 1 });
       b = { ...bc, medium: 'broadcast' };
     } else {
-      const w = row.workflowId ? await t.marketing_workflows.findOne({ _id: row.workflowId }) : null;
+      const w = row.workflowId
+        ? await t.marketing_workflows.findOne({ _id: row.workflowId })
+        : null;
       if (!w) return set({ status: 'cancelled', attempts: row.attempts - 1 });
-      const tpl = row.templateId ? await t.marketing_templates.findOne({ _id: row.templateId }) : null;
-      const usable = tpl && tpl.channel === row.channel && (tpl.channel !== 'whatsapp' || tpl.whatsapp?.status === 'approved');
-      b = { fallback: w.fallback, utmCampaign: w.utmCampaign, snapshot: usable ? { [row.channel]: tpl } : {}, medium: 'automation' };
+      const tpl = row.templateId
+        ? await t.marketing_templates.findOne({ _id: row.templateId })
+        : null;
+      const usable =
+        tpl &&
+        tpl.channel === row.channel &&
+        (tpl.channel !== 'whatsapp' || tpl.whatsapp?.status === 'approved');
+      b = {
+        fallback: w.fallback,
+        utmCampaign: w.utmCampaign,
+        snapshot: usable ? { [row.channel]: tpl } : {},
+        medium: 'automation',
+      };
     }
     const settings = await this.svc.settings(row.tenantId);
     if (!(await this.underRate(row.tenantId, row.channel, settings.rate[row.channel])))
-      return set({ status: 'queued', attempts: row.attempts - 1, dueAt: new Date(Date.now() + 1000) });
+      return set({
+        status: 'queued',
+        attempts: row.attempts - 1,
+        dueAt: new Date(Date.now() + 1000),
+      });
     const contact = await t.crm_contacts.findOne({ _id: row.contactId });
-    const suppressed = await t.marketing_suppressions.countDocuments({ channel: row.channel, address: row.to });
+    const suppressed = await t.marketing_suppressions.countDocuments({
+      channel: row.channel,
+      address: row.to,
+    });
     // Consent and the opt-out list are checked again right before sending.
     if (!contact) await set({ status: 'skipped', skipReason: 'no_address' });
     else if (suppressed) await set({ status: 'skipped', skipReason: 'suppressed' });
-    else if (contact.consent?.[row.channel] !== 'opted_in') await set({ status: 'skipped', skipReason: 'no_consent' });
+    else if (contact.consent?.[row.channel] !== 'opted_in')
+      await set({ status: 'skipped', skipReason: 'no_consent' });
     else {
       const tpl = b.snapshot[row.channel];
       try {
-        if (!tpl) throw new SendError(row.broadcastId ? 'The template was deleted' : 'The template was deleted or is not approved', false);
+        if (!tpl)
+          throw new SendError(
+            row.broadcastId
+              ? 'The template was deleted'
+              : 'The template was deleted or is not approved',
+            false,
+          );
         const values = await this.values(row.tenantId, contact);
         const r = await this.sendOne(row, b, tpl, values);
-        await set({ status: 'sent', sentAt: now(), providerMessageId: r.id, links: r.links, error: null });
+        await set({
+          status: 'sent',
+          sentAt: now(),
+          providerMessageId: r.id,
+          links: r.links,
+          error: null,
+        });
       } catch (e) {
         const err = e instanceof SendError ? e : new SendError((e as Error).message, false);
         if (err.optedOut) {
-          await this.svc.suppress(row.tenantId, row.channel, row.to, 'unsubscribed', null, 'Told by WhatsApp');
+          await this.svc.suppress(
+            row.tenantId,
+            row.channel,
+            row.to,
+            'unsubscribed',
+            null,
+            'Told by WhatsApp',
+          );
           await set({ status: 'skipped', skipReason: 'suppressed', error: err.message });
         } else if (err.retryable && row.attempts < MAX_ATTEMPTS)
-          await set({ status: 'queued', error: err.message, dueAt: new Date(Date.now() + BACKOFF_MS[row.attempts - 1]!) });
+          await set({
+            status: 'queued',
+            error: err.message,
+            dueAt: new Date(Date.now() + BACKOFF_MS[row.attempts - 1]!),
+          });
         else await set({ status: 'failed', error: err.message.slice(0, 300) });
       }
     }
@@ -362,7 +441,9 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
   private async values(tenantId: string, c: CrmContactDoc): Promise<Record<string, string>> {
     const t = this.db.for(tenantId);
     const [company, profile, tenant] = await Promise.all([
-      c.companyId ? t.crm_contacts.findOne({ _id: c.companyId }, { projection: { name: 1 } }) : null,
+      c.companyId
+        ? t.crm_contacts.findOne({ _id: c.companyId }, { projection: { name: 1 } })
+        : null,
       t.business_profiles.findOne({}, { projection: { name: 1 } }),
       this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1 } }),
     ]);
@@ -377,12 +458,17 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     return out;
   }
 
-  private withUtm(url: string, b: Pick<BroadcastDoc, 'utmCampaign'> & { medium?: string }, ch: BroadcastChannel) {
+  private withUtm(
+    url: string,
+    b: Pick<BroadcastDoc, 'utmCampaign'> & { medium?: string },
+    ch: BroadcastChannel,
+  ) {
     if (!b.utmCampaign) return url;
     try {
       const u = new URL(url);
       if (!u.searchParams.has('utm_source')) u.searchParams.set('utm_source', `sampconnect_${ch}`);
-      if (!u.searchParams.has('utm_medium')) u.searchParams.set('utm_medium', b.medium ?? 'broadcast');
+      if (!u.searchParams.has('utm_medium'))
+        u.searchParams.set('utm_medium', b.medium ?? 'broadcast');
       if (!u.searchParams.has('utm_campaign')) u.searchParams.set('utm_campaign', b.utmCampaign);
       return u.toString();
     } catch {
@@ -413,10 +499,13 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
 
     if (ch === 'whatsapp') {
       const r = await this.settings.get(tenantId, WHATSAPP_PROVIDER);
-      if (!r?.enabled || r.source !== 'tenant') throw new SendError('WhatsApp is not connected', false);
+      if (!r?.enabled || r.source !== 'tenant')
+        throw new SendError('WhatsApp is not connected', false);
       const order = tpl.whatsapp?.order.length ? tpl.whatsapp.order : variablesIn(tpl.body);
       // Meta refuses empty values, new lines and long runs of spaces in variables.
-      const params = order.map((k) => (values[k]?.trim() || b.fallback || '-').replace(/\s+/g, ' ').slice(0, 200));
+      const params = order.map((k) =>
+        (values[k]?.trim() || b.fallback || '-').replace(/\s+/g, ' ').slice(0, 200),
+      );
       try {
         const id = await sendWaTemplate(this.svc.fetch, r.values, to, {
           metaName: tpl.whatsapp!.metaName,
@@ -446,18 +535,29 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
 
     // Email: the workspace's own mail server only.
     const smtp = await this.settings.get(tenantId, 'smtp');
-    if (!smtp?.enabled || smtp.source !== 'tenant') throw new SendError('Your own mail server is not set up', false);
+    if (!smtp?.enabled || smtp.source !== 'tenant')
+      throw new SendError('Your own mail server is not set up', false);
     const settings = await this.svc.settings(tenantId);
     const body = fill(tpl.body);
     const textLinks = body.replace(URL_RE, (u) => track(u));
-    const html = this.emailHtml(tpl, body, values, track, unsubscribe, settings.postalAddress, row && settings.trackOpens ? this.url({ kind: 'o', tenantId, sendId: row._id, i: 0 }) : null);
+    const html = this.emailHtml(
+      tpl,
+      body,
+      values,
+      track,
+      unsubscribe,
+      settings.postalAddress,
+      row && settings.trackOpens ? this.url({ kind: 'o', tenantId, sendId: row._id, i: 0 }) : null,
+    );
     const text = [
       textLinks,
       ...tpl.buttons.filter((x) => x.kind === 'url').map((x) => `${x.label}: ${track(x.value)}`),
       '',
       tpl.footer ? fill(tpl.footer) : '',
       settings.postalAddress,
-      unsubscribe ? `Unsubscribe: ${unsubscribe}` : 'Test message: real sends have an unsubscribe link here.',
+      unsubscribe
+        ? `Unsubscribe: ${unsubscribe}`
+        : 'Test message: real sends have an unsubscribe link here.',
     ]
       .filter((l, i, a) => l !== '' || a[i - 1] !== '')
       .join('\n');
@@ -468,7 +568,10 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
         text,
         html,
         headers: unsubscribe
-          ? { 'List-Unsubscribe': `<${unsubscribe}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
+          ? {
+              'List-Unsubscribe': `<${unsubscribe}>`,
+              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            }
           : undefined,
       });
       return { id: null, links };
@@ -501,7 +604,11 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
           `<a href="${escapeHtml(x.kind === 'url' ? track(x.value) : `tel:${x.value}`)}" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 18px;border-radius:8px;background:#0f766e;color:#fff;text-decoration:none;font-weight:600">${escapeHtml(x.label)}</a>`,
       )
       .join('');
-    const foot = [tpl.footer ? fillVariables(tpl.footer, values) : '', values.business_name ?? '', postal]
+    const foot = [
+      tpl.footer ? fillVariables(tpl.footer, values) : '',
+      values.business_name ?? '',
+      postal,
+    ]
       .filter(Boolean)
       .map((l) => escapeHtml(l))
       .join('<br>');
@@ -522,7 +629,8 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
   async testSend(ctx: TenantContext, templateId: string, body: unknown) {
     const input = parse(TestSendSchema, body);
     const tpl = await this.svc.templateDoc(ctx.tenantId, templateId);
-    if (tpl.channel !== input.channel) throw new AppError('VALIDATION_FAILED', 'Pick the template’s own channel');
+    if (tpl.channel !== input.channel)
+      throw new AppError('VALIDATION_FAILED', 'Pick the template’s own channel');
     if (tpl.channel === 'whatsapp' && tpl.whatsapp?.status !== 'approved')
       throw new AppError('VALIDATION_FAILED', 'WhatsApp can only send templates Meta approved');
     const key = `mkt:test:${ctx.tenantId}:${ctx.userId}`;
@@ -536,22 +644,35 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
         const e = raw.toLowerCase();
         if (!isEmail(e)) throw new AppError('VALIDATION_FAILED', `${raw} is not an email address`);
         // Tests go to your team only.
-        const member = await t.users.findOne({ email: e, status: 'active' }, { projection: { _id: 1 } });
-        if (!member) throw new AppError('VALIDATION_FAILED', `${raw} is not someone in your workspace`);
+        const member = await t.users.findOne(
+          { email: e, status: 'active' },
+          { projection: { _id: 1 } },
+        );
+        if (!member)
+          throw new AppError('VALIDATION_FAILED', `${raw} is not someone in your workspace`);
         addresses.push(e);
       } else {
         const p = normalizePhone(raw);
-        if (!p) throw new AppError('VALIDATION_FAILED', `${raw} is not a phone number in +country format`);
+        if (!p)
+          throw new AppError(
+            'VALIDATION_FAILED',
+            `${raw} is not a phone number in +country format`,
+          );
         addresses.push(p);
       }
     }
-    const values: Record<string, string> = Object.fromEntries(MESSAGE_VARIABLES.map((v) => [v.key, v.example]));
+    const values: Record<string, string> = Object.fromEntries(
+      MESSAGE_VARIABLES.map((v) => [v.key, v.example]),
+    );
     const profile = await t.business_profiles.findOne({}, { projection: { name: 1 } });
     if (profile?.name) values.business_name = profile.name;
     const results: { to: string; ok: boolean; error: string | null }[] = [];
     for (const to of addresses) {
       try {
-        await this.sendOne(null, { fallback: 'there', utmCampaign: '' }, tpl, values, { tenantId: ctx.tenantId, to });
+        await this.sendOne(null, { fallback: 'there', utmCampaign: '' }, tpl, values, {
+          tenantId: ctx.tenantId,
+          to,
+        });
         results.push({ to: maskAddress(to), ok: true, error: null });
       } catch (e) {
         results.push({ to: maskAddress(to), ok: false, error: (e as Error).message });
@@ -562,7 +683,11 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
       actorId: ctx.userId,
       action: 'broadcasts.test_sent',
       target: { type: 'template', id: tpl._id },
-      metadata: { channel: tpl.channel, to: results.map((r) => r.to), ok: results.filter((r) => r.ok).length },
+      metadata: {
+        channel: tpl.channel,
+        to: results.map((r) => r.to),
+        ok: results.filter((r) => r.ok).length,
+      },
     });
     return { results };
   }
@@ -590,7 +715,13 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
   private async recount(tenantId: string, broadcastId: string) {
     const t = this.db.for(tenantId);
     const rows = await t.marketing_sends
-      .aggregate<{ _id: { s: SendStatus; c: BroadcastChannel; r: string | null }; n: number; clicked: number; replied: number; unsub: number }>([
+      .aggregate<{
+        _id: { s: SendStatus; c: BroadcastChannel; r: string | null };
+        n: number;
+        clicked: number;
+        replied: number;
+        unsub: number;
+      }>([
         { $match: { broadcastId } },
         {
           $group: {
@@ -633,7 +764,11 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
     if (!b) return;
     const set: Partial<BroadcastDoc> = { stats: st, updatedAt: new Date() };
     if (b.status === 'sending' && b.materialized) {
-      const left = await t.marketing_sends.countDocuments({ broadcastId, run: b.run, status: { $in: ['queued', 'sending', 'paused'] } });
+      const left = await t.marketing_sends.countDocuments({
+        broadcastId,
+        run: b.run,
+        status: { $in: ['queued', 'sending', 'paused'] },
+      });
       if (!left) {
         const s = b.schedule;
         if (s.kind === 'repeat' && b.run < (s.times ?? 1) && b.nextRunAt) {
@@ -642,7 +777,8 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
           else if (s.every === 'week') next.setUTCDate(next.getUTCDate() + 7);
           else next.setUTCMonth(next.getUTCMonth() + 1);
           Object.assign(set, { status: 'scheduled', nextRunAt: next, materialized: false });
-        } else Object.assign(set, { status: 'completed', nextRunAt: null, completedAt: new Date() });
+        } else
+          Object.assign(set, { status: 'completed', nextRunAt: null, completedAt: new Date() });
       }
     }
     await t.broadcasts.updateOne({ _id: broadcastId }, { $set: set });
@@ -664,10 +800,19 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
     const now = new Date();
     await this.db
       .for(row.tenantId)
-      .marketing_sends.updateOne({ _id: row._id }, { $inc: { clicks: 1 }, $set: { clickedAt: row.clickedAt ?? now, updatedAt: now } });
+      .marketing_sends.updateOne(
+        { _id: row._id },
+        { $inc: { clicks: 1 }, $set: { clickedAt: row.clickedAt ?? now, updatedAt: now } },
+      );
     if (!row.clickedAt) {
       await this.stats(row.tenantId, row.broadcastId);
-      this.bus.emit({ tenantId: row.tenantId, type: 'link_clicked', contactId: row.contactId, broadcastId: row.broadcastId, channel: row.channel });
+      this.bus.emit({
+        tenantId: row.tenantId,
+        type: 'link_clicked',
+        contactId: row.contactId,
+        broadcastId: row.broadcastId,
+        channel: row.channel,
+      });
     }
     return url;
   }
@@ -708,7 +853,10 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
     const now = new Date();
     await this.db
       .for(row.tenantId)
-      .marketing_sends.updateOne({ _id: row._id }, { $set: { unsubscribedAt: row.unsubscribedAt ?? now, updatedAt: now } });
+      .marketing_sends.updateOne(
+        { _id: row._id },
+        { $set: { unsubscribedAt: row.unsubscribedAt ?? now, updatedAt: now } },
+      );
     await this.stats(row.tenantId, row.broadcastId);
     await this.svc.changed(row.tenantId, { area: 'marketing' });
     return true;
@@ -734,10 +882,18 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
   }
 
   /** Delivery receipts, replies (STOP opts out) and template reviews. false = not from Meta. */
-  async webhook(key: string, raw: Buffer | undefined, signature: string | undefined): Promise<boolean> {
+  async webhook(
+    key: string,
+    raw: Buffer | undefined,
+    signature: string | undefined,
+  ): Promise<boolean> {
     const wa = await this.waFor(key);
     if (!wa || !raw || !signature?.startsWith('sha256=')) return false;
-    const want = Buffer.from(`sha256=${createHmac('sha256', String(wa.values.appSecret ?? '')).update(raw).digest('hex')}`);
+    const want = Buffer.from(
+      `sha256=${createHmac('sha256', String(wa.values.appSecret ?? ''))
+        .update(raw)
+        .digest('hex')}`,
+    );
     const got = Buffer.from(signature);
     if (want.length !== got.length || !timingSafeEqual(want, got)) return false;
     const body = JSON.parse(raw.toString('utf8')) as WaWebhook;
@@ -751,7 +907,13 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
           if (status)
             await t.marketing_templates.updateOne(
               { 'whatsapp.metaName': v.message_template_name },
-              { $set: { 'whatsapp.status': status, 'whatsapp.reason': v.reason && v.reason !== 'NONE' ? v.reason : null, 'whatsapp.checkedAt': new Date() } },
+              {
+                $set: {
+                  'whatsapp.status': status,
+                  'whatsapp.reason': v.reason && v.reason !== 'NONE' ? v.reason : null,
+                  'whatsapp.checkedAt': new Date(),
+                },
+              },
             );
           await this.svc.changed(wa.tenantId, { area: 'templates' });
           continue;
@@ -765,17 +927,36 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
             const err = st.errors?.[0];
             await t.marketing_sends.updateOne(
               { _id: row._id },
-              { $set: { status: 'failed', error: `Meta: ${err?.error_data?.details ?? err?.title ?? err?.message ?? 'not delivered'}`.slice(0, 300), updatedAt: new Date() } },
+              {
+                $set: {
+                  status: 'failed',
+                  error:
+                    `Meta: ${err?.error_data?.details ?? err?.title ?? err?.message ?? 'not delivered'}`.slice(
+                      0,
+                      300,
+                    ),
+                  updatedAt: new Date(),
+                },
+              },
             );
             if (err?.code && WA_OPTED_OUT_CODES.has(err.code))
-              await this.svc.suppress(wa.tenantId, 'whatsapp', row.to, 'unsubscribed', null, 'Told by WhatsApp');
+              await this.svc.suppress(
+                wa.tenantId,
+                'whatsapp',
+                row.to,
+                'unsubscribed',
+                null,
+                'Told by WhatsApp',
+              );
           } else if ((STATUS_RANK[st.status] ?? -1) > (STATUS_RANK[row.status] ?? 99)) {
             await t.marketing_sends.updateOne(
               { _id: row._id },
               {
                 $set: {
                   status: st.status as SendStatus,
-                  ...(st.status === 'delivered' || st.status === 'read' ? { deliveredAt: row.deliveredAt ?? at } : {}),
+                  ...(st.status === 'delivered' || st.status === 'read'
+                    ? { deliveredAt: row.deliveredAt ?? at }
+                    : {}),
                   ...(st.status === 'read' ? { readAt: at } : {}),
                   updatedAt: new Date(),
                 },
@@ -787,34 +968,76 @@ ${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsu
         for (const m of v.messages ?? []) {
           const from = normalizePhone(`+${m.from}`);
           if (!from) continue;
-          const text = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? `[${m.type ?? 'message'}]`;
+          const text =
+            m.text?.body ??
+            m.button?.text ??
+            m.interactive?.button_reply?.title ??
+            `[${m.type ?? 'message'}]`;
           const stop = STOP_RE.test(text);
           const last = await t.marketing_sends
-            .find({ channel: 'whatsapp', to: from, sentAt: { $gte: new Date(Date.now() - 30 * 86_400_000) } }, { sort: { sentAt: -1 }, limit: 1 })
+            .find(
+              {
+                channel: 'whatsapp',
+                to: from,
+                sentAt: { $gte: new Date(Date.now() - 30 * 86_400_000) },
+              },
+              { sort: { sentAt: -1 }, limit: 1 },
+            )
             .next();
           if (last) {
             await t.marketing_sends.updateOne(
               { _id: last._id },
-              { $set: { repliedAt: last.repliedAt ?? new Date(), ...(stop ? { unsubscribedAt: new Date() } : {}), updatedAt: new Date() } },
+              {
+                $set: {
+                  repliedAt: last.repliedAt ?? new Date(),
+                  ...(stop ? { unsubscribedAt: new Date() } : {}),
+                  updatedAt: new Date(),
+                },
+              },
             );
             touched.add(last.broadcastId);
           }
           if (stop) await this.svc.suppress(wa.tenantId, 'whatsapp', from, 'stop_reply', null);
-          const b = last?.broadcastId ? await t.broadcasts.findOne({ _id: last.broadcastId }, { projection: { name: 1 } }) : null;
-          const w = last?.workflowId ? await t.marketing_workflows.findOne({ _id: last.workflowId }, { projection: { name: 1 } }) : null;
+          const b = last?.broadcastId
+            ? await t.broadcasts.findOne({ _id: last.broadcastId }, { projection: { name: 1 } })
+            : null;
+          const w = last?.workflowId
+            ? await t.marketing_workflows.findOne(
+                { _id: last.workflowId },
+                { projection: { name: 1 } },
+              )
+            : null;
           const what = b ? ` to “${b.name}”` : w ? ` to workflow “${w.name}”` : '';
-          const contacts = await t.crm_contacts.find({ phones: from }, { projection: { _id: 1 } }).toArray();
+          const contacts = await t.crm_contacts
+            .find({ phones: from }, { projection: { _id: 1 } })
+            .toArray();
           if (contacts.length) {
-            await t.crm_contacts.updateMany({ _id: { $in: contacts.map((c) => c._id) } }, { $set: { lastActivityAt: new Date() } });
+            await t.crm_contacts.updateMany(
+              { _id: { $in: contacts.map((c) => c._id) } },
+              { $set: { lastActivityAt: new Date() } },
+            );
             if (!stop)
-              for (const c of contacts) this.bus.emit({ tenantId: wa.tenantId, type: 'replied', contactId: c._id, channel: 'whatsapp' });
+              for (const c of contacts)
+                this.bus.emit({
+                  tenantId: wa.tenantId,
+                  type: 'replied',
+                  contactId: c._id,
+                  channel: 'whatsapp',
+                });
           }
           if (contacts.length)
             await t.crm_activities.insertMany(
               contacts.map((c) => ({
                 kind: 'conversation',
                 text: `WhatsApp reply${what}: ${text.slice(0, 300)}`,
-                contactId: c._id, dealId: null, dueAt: null, done: true, doneAt: null, assigneeId: null, actorId: null, at: new Date(),
+                contactId: c._id,
+                dealId: null,
+                dueAt: null,
+                done: true,
+                doneAt: null,
+                assigneeId: null,
+                actorId: null,
+                at: new Date(),
               })),
             );
         }
@@ -833,7 +1056,12 @@ interface WaWebhook {
           id: string;
           status: string;
           timestamp?: string;
-          errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[];
+          errors?: {
+            code?: number;
+            title?: string;
+            message?: string;
+            error_data?: { details?: string };
+          }[];
         }[];
         messages?: {
           from: string;

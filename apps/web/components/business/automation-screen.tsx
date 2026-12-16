@@ -64,18 +64,54 @@ import {
   type WorkflowTestResult,
   type WorkflowTrigger,
 } from '@sampledge/contracts';
-import { Badge, Button, Dialog, DialogContent, Field, Input, StateView, Textarea, cn, useToast } from '@sampledge/ui';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  Field,
+  Input,
+  StateView,
+  Textarea,
+  cn,
+  useToast,
+} from '@sampledge/ui';
 import { useBusinessChange } from '@/lib/business';
 import { useAutomationApi, type AutomationApi, type AutomationOptions } from '@/lib/automation';
-import { canMove, chain, insert, move, newStepId, remove, replace, slotKey, type Graph, type Slot } from '@/lib/workflow-graph';
+import {
+  canMove,
+  chain,
+  insert,
+  move,
+  newStepId,
+  remove,
+  replace,
+  slotKey,
+  type Graph,
+  type Slot,
+} from '@/lib/workflow-graph';
 
 type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
 type Draft = Pick<
   Workflow,
-  'name' | 'description' | 'trigger' | 'filters' | 'start' | 'steps' | 'reentry' | 'reentryDays' | 'exitOnReply' | 'fallback' | 'utmCampaign'
+  | 'name'
+  | 'description'
+  | 'trigger'
+  | 'filters'
+  | 'start'
+  | 'steps'
+  | 'reentry'
+  | 'reentryDays'
+  | 'exitOnReply'
+  | 'fallback'
+  | 'utmCampaign'
 >;
 
-const STATUS_TONE: Record<WorkflowStatus, Tone> = { draft: 'neutral', active: 'success', paused: 'warning' };
+const STATUS_TONE: Record<WorkflowStatus, Tone> = {
+  draft: 'neutral',
+  active: 'success',
+  paused: 'warning',
+};
 const RUN_TONE: Record<EnrollmentStatus, Tone> = {
   running: 'accent',
   waiting: 'accent',
@@ -114,8 +150,23 @@ const selectCls =
   'h-9 w-full rounded-md border border-border bg-surface px-2.5 text-label text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
-const tagList = (s: string) => [...new Set(s.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 10);
+  iso
+    ? new Date(iso).toLocaleString(undefined, {
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : '—';
+const tagList = (s: string) =>
+  [
+    ...new Set(
+      s
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    ),
+  ].slice(0, 10);
 
 function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = React.useState<T | null>(null);
@@ -137,7 +188,16 @@ function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
 const blank = (): Draft => ({
   name: 'Untitled workflow',
   description: '',
-  trigger: { type: 'contact_added', sources: [], lifecycle: null, tag: '', stageId: null, broadcastId: null, channel: null, days: 30 },
+  trigger: {
+    type: 'contact_added',
+    sources: [],
+    lifecycle: null,
+    tag: '',
+    stageId: null,
+    broadcastId: null,
+    channel: null,
+    days: 30,
+  },
   filters: [],
   start: null,
   steps: [],
@@ -172,8 +232,10 @@ function namesOf(o: AutomationOptions | null): AutomationNames {
     people: new Map(o?.team.map((x) => [x.userId, x.displayName])),
   };
 }
-const triggerText = (t: WorkflowTrigger, o: AutomationOptions | null) => workflowTriggerText(t, namesOf(o));
-const stepSummary = (st: WorkflowStep, o: AutomationOptions | null) => workflowStepText(st, namesOf(o));
+const triggerText = (t: WorkflowTrigger, o: AutomationOptions | null) =>
+  workflowTriggerText(t, namesOf(o));
+const stepSummary = (st: WorkflowStep, o: AutomationOptions | null) =>
+  workflowStepText(st, namesOf(o));
 
 function newStep(type: StepType, id: string): WorkflowStep {
   switch (type) {
@@ -182,7 +244,15 @@ function newStep(type: StepType, id: string): WorkflowStep {
     case 'wait':
       return { id, next: null, type, amount: 1, unit: 'days' };
     case 'if':
-      return { id, next: null, type, match: 'all', conditions: [{ kind: 'replied', value: '', negate: false }], yes: null, no: null };
+      return {
+        id,
+        next: null,
+        type,
+        match: 'all',
+        conditions: [{ kind: 'replied', value: '', negate: false }],
+        yes: null,
+        no: null,
+      };
     case 'update_contact':
       return { id, next: null, type, lifecycle: null, addTags: [], removeTags: [] };
     case 'audience':
@@ -201,7 +271,11 @@ function newStep(type: StepType, id: string): WorkflowStep {
  * campaigns. Every step here runs for real; a test run shows what would happen to one contact
  * without sending or changing anything.
  */
-export function AutomationScreen({ onOpenCrmContact }: { onOpenCrmContact?: (id: string) => void }) {
+export function AutomationScreen({
+  onOpenCrmContact,
+}: {
+  onOpenCrmContact?: (id: string) => void;
+}) {
   const api = useAutomationApi();
   const [tick, setTick] = React.useState(0);
   const refresh = React.useCallback(() => setTick((t) => t + 1), []);
@@ -211,7 +285,11 @@ export function AutomationScreen({ onOpenCrmContact }: { onOpenCrmContact?: (id:
   const [picking, setPicking] = React.useState(false);
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" aria-label="Automation" data-testid="automation-screen">
+    <main
+      className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0"
+      aria-label="Automation"
+      data-testid="automation-screen"
+    >
       {open ? (
         <Editor
           api={api}
@@ -234,14 +312,22 @@ export function AutomationScreen({ onOpenCrmContact }: { onOpenCrmContact?: (id:
             </span>
             <div className="min-w-0">
               <h1 className="font-display text-h3 text-text">Automation</h1>
-              <p className="text-meta text-text-subtle">When something happens, send, wait, branch, tag, assign and tell the team</p>
+              <p className="text-meta text-text-subtle">
+                When something happens, send, wait, branch, tag, assign and tell the team
+              </p>
             </div>
             <div className="flex-1" />
             <Button size="sm" onClick={() => setPicking(true)} data-testid="workflow-new">
               <Plus /> New workflow
             </Button>
           </header>
-          <WorkflowList api={api} tick={tick} options={options} onOpen={(id) => setOpen({ id })} onNew={() => setPicking(true)} />
+          <WorkflowList
+            api={api}
+            tick={tick}
+            options={options}
+            onOpen={(id) => setOpen({ id })}
+            onNew={() => setPicking(true)}
+          />
         </>
       )}
       {picking ? (
@@ -275,7 +361,11 @@ function WorkflowList({
   const [filter, setFilter] = React.useState('');
   const { data, error } = useLoad<Workflow[]>(() => api.list(filter), [api, tick, filter]);
   const totals = (data ?? []).reduce(
-    (a, w) => ({ on: a.on + (w.status === 'active' ? 1 : 0), inside: a.inside + w.counts.inside, entered: a.entered + w.counts.entered }),
+    (a, w) => ({
+      on: a.on + (w.status === 'active' ? 1 : 0),
+      inside: a.inside + w.counts.inside,
+      entered: a.entered + w.counts.entered,
+    }),
     { on: 0, inside: 0, entered: 0 },
   );
   return (
@@ -307,14 +397,23 @@ function WorkflowList({
               type="button"
               aria-pressed={filter === id}
               onClick={() => setFilter(id!)}
-              className={cn('rounded-full border px-3 py-1 text-meta', filter === id ? 'border-accent bg-accent/10 text-text' : 'border-border text-text-muted')}
+              className={cn(
+                'rounded-full border px-3 py-1 text-meta',
+                filter === id
+                  ? 'border-accent bg-accent/10 text-text'
+                  : 'border-border text-text-muted',
+              )}
             >
               {label}
             </button>
           ))}
         </div>
         {!data ? (
-          error ? <StateView state="error" description={error} /> : <StateView state="loading" title="Loading workflows" />
+          error ? (
+            <StateView state="error" description={error} />
+          ) : (
+            <StateView state="loading" title="Loading workflows" />
+          )
         ) : data.length ? (
           data.map((w) => (
             <button
@@ -331,10 +430,13 @@ function WorkflowList({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate text-label font-semibold text-text">{w.name}</span>
                   <Badge tone={STATUS_TONE[w.status]}>{WORKFLOW_STATUS_LABELS[w.status]}</Badge>
-                  {w.status !== 'active' && w.problems.length ? <Badge tone="warning">{w.problems.length} to fix</Badge> : null}
+                  {w.status !== 'active' && w.problems.length ? (
+                    <Badge tone="warning">{w.problems.length} to fix</Badge>
+                  ) : null}
                 </div>
                 <div className="mt-0.5 truncate text-meta text-text-subtle">
-                  {triggerText(w.trigger, options)} · {w.steps.length} step{w.steps.length === 1 ? '' : 's'} · by {w.createdBy?.displayName}
+                  {triggerText(w.trigger, options)} · {w.steps.length} step
+                  {w.steps.length === 1 ? '' : 's'} · by {w.createdBy?.displayName}
                 </div>
               </div>
               <div className="grid grid-cols-4 gap-4 text-center text-meta">
@@ -374,19 +476,42 @@ function WorkflowList({
 function RecipePicker({ onClose, onPick }: { onClose: () => void; onPick: (d: Draft) => void }) {
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent title="New workflow" description="Start blank or from a ready-made workflow. Nothing runs until you turn it on." className="w-[min(760px,calc(100vw-2rem))]">
-        <div className="grid max-h-[70vh] gap-2 overflow-y-auto pe-1 sm:grid-cols-2" data-testid="recipe-picker">
-          <button type="button" onClick={() => onPick(blank())} className="rounded-xl border border-dashed border-border-strong p-4 text-start hover:bg-surface-2">
+      <DialogContent
+        title="New workflow"
+        description="Start blank or from a ready-made workflow. Nothing runs until you turn it on."
+        className="w-[min(760px,calc(100vw-2rem))]"
+      >
+        <div
+          className="grid max-h-[70vh] gap-2 overflow-y-auto pe-1 sm:grid-cols-2"
+          data-testid="recipe-picker"
+        >
+          <button
+            type="button"
+            onClick={() => onPick(blank())}
+            className="rounded-xl border border-dashed border-border-strong p-4 text-start hover:bg-surface-2"
+          >
             <div className="flex items-center gap-2 text-label font-semibold text-text">
               <Plus className="size-4" /> Blank workflow
             </div>
-            <p className="mt-1 text-meta text-text-subtle">Pick a trigger and add steps yourself.</p>
+            <p className="mt-1 text-meta text-text-subtle">
+              Pick a trigger and add steps yourself.
+            </p>
           </button>
           {WORKFLOW_RECIPES.map((r) => (
             <button
               key={r.key}
               type="button"
-              onClick={() => onPick({ ...blank(), name: r.name, description: r.description, trigger: r.trigger, start: r.start, steps: r.steps, exitOnReply: r.exitOnReply })}
+              onClick={() =>
+                onPick({
+                  ...blank(),
+                  name: r.name,
+                  description: r.description,
+                  trigger: r.trigger,
+                  start: r.start,
+                  steps: r.steps,
+                  exitOnReply: r.exitOnReply,
+                })
+              }
               className="rounded-xl border border-border bg-surface p-4 text-start hover:bg-surface-2"
             >
               <div className="flex items-center gap-2 text-label font-semibold text-text">
@@ -426,7 +551,10 @@ function Editor({
 }) {
   const { toast } = useToast();
   const [own, setOwn] = React.useState(0);
-  const { data: w, error } = useLoad<Workflow | null>(() => (id ? api.get(id) : Promise.resolve(null)), [api, id, tick, own]);
+  const { data: w, error } = useLoad<Workflow | null>(
+    () => (id ? api.get(id) : Promise.resolve(null)),
+    [api, id, tick, own],
+  );
   const [draft, setDraft] = React.useState<Draft | null>(initial ?? null);
   const [dirty, setDirty] = React.useState(!id);
   const [tab, setTab] = React.useState<EditorTab>('build');
@@ -463,7 +591,11 @@ function Editor({
     }
   };
   if (id && !w)
-    return error ? <StateView state="error" description={error} /> : <StateView state="loading" title="Loading the workflow" />;
+    return error ? (
+      <StateView state="error" description={error} />
+    ) : (
+      <StateView state="loading" title="Loading the workflow" />
+    );
   if (!draft) return null;
   const graph: Graph = { start: draft.start, steps: draft.steps };
   const setGraph = (g: Graph) => change({ ...draft, start: g.start, steps: g.steps });
@@ -481,16 +613,32 @@ function Editor({
           onChange={(e) => change({ ...draft, name: e.target.value })}
           className="h-9 max-w-xs font-semibold"
         />
-        {w ? <Badge tone={STATUS_TONE[w.status]}>{WORKFLOW_STATUS_LABELS[w.status]}</Badge> : <Badge>Not saved</Badge>}
+        {w ? (
+          <Badge tone={STATUS_TONE[w.status]}>{WORKFLOW_STATUS_LABELS[w.status]}</Badge>
+        ) : (
+          <Badge>Not saved</Badge>
+        )}
         <div className="flex-1" />
         {editable ? (
-          <Button size="sm" variant={dirty ? 'primary' : 'secondary'} disabled={!dirty || busy} onClick={save} data-testid="workflow-save">
+          <Button
+            size="sm"
+            variant={dirty ? 'primary' : 'secondary'}
+            disabled={!dirty || busy}
+            onClick={save}
+            data-testid="workflow-save"
+          >
             Save
           </Button>
         ) : null}
         {w ? (
           <>
-            <Button size="sm" variant="secondary" disabled={dirty} onClick={() => setTesting(true)} data-testid="workflow-test">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={dirty}
+              onClick={() => setTesting(true)}
+              data-testid="workflow-test"
+            >
               <FlaskConical /> Test
             </Button>
             {w.status === 'active' ? (
@@ -498,7 +646,12 @@ function Editor({
                 <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
                   <UserPlus /> Add people
                 </Button>
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => act(() => api.pause(w.id), 'Paused')}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => act(() => api.pause(w.id), 'Paused')}
+                >
                   <Pause /> Pause
                 </Button>
               </>
@@ -512,17 +665,27 @@ function Editor({
                 <Play /> Turn on
               </Button>
             ) : null}
-            <Button size="icon-sm" variant="ghost" aria-label="Duplicate" onClick={async () => {
-              const d = await act(() => api.duplicate(w.id), 'Copied as a draft');
-              if (d) onSaved(d.id);
-            }}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Duplicate"
+              onClick={async () => {
+                const d = await act(() => api.duplicate(w.id), 'Copied as a draft');
+                if (d) onSaved(d.id);
+              }}
+            >
               <Copy />
             </Button>
             {w.can.edit ? (
-              <Button size="icon-sm" variant="ghost" aria-label="Delete workflow" onClick={async () => {
-                if (!window.confirm(`Delete “${w.name}”? People in it leave it.`)) return;
-                if (await act(() => api.remove(w.id), 'Deleted')) onBack();
-              }}>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Delete workflow"
+                onClick={async () => {
+                  if (!window.confirm(`Delete “${w.name}”? People in it leave it.`)) return;
+                  if (await act(() => api.remove(w.id), 'Deleted')) onBack();
+                }}
+              >
                 <Trash2 />
               </Button>
             ) : null}
@@ -530,7 +693,10 @@ function Editor({
         ) : null}
       </header>
       {w ? (
-        <nav className="flex gap-1 border-b border-border px-3 md:px-5" aria-label="Workflow sections">
+        <nav
+          className="flex gap-1 border-b border-border px-3 md:px-5"
+          aria-label="Workflow sections"
+        >
           {(
             [
               ['build', 'Workflow', WorkflowIcon],
@@ -545,7 +711,9 @@ function Editor({
               aria-current={tab === k ? 'page' : undefined}
               className={cn(
                 'flex h-10 items-center gap-1.5 border-b-2 px-3 text-label',
-                tab === k ? 'border-accent text-text' : 'border-transparent text-text-muted hover:text-text',
+                tab === k
+                  ? 'border-accent text-text'
+                  : 'border-transparent text-text-muted hover:text-text',
               )}
             >
               <Icon className="size-4" /> {label}
@@ -562,7 +730,10 @@ function Editor({
               </p>
             ) : null}
             {w && !dirty && w.status !== 'active' && w.problems.length ? (
-              <div className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-meta text-text" role="status">
+              <div
+                className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-meta text-text"
+                role="status"
+              >
                 <div className="font-semibold">Fix before turning it on:</div>
                 <ul className="ms-4 list-disc">
                   {w.problems.map((p) => (
@@ -572,7 +743,9 @@ function Editor({
               </div>
             ) : null}
             {w && !w.can.activate && w.status !== 'active' ? (
-              <p className="text-meta text-text-subtle">A Business manager turns workflows on while broadcasts need approval.</p>
+              <p className="text-meta text-text-subtle">
+                A Business manager turns workflows on while broadcasts need approval.
+              </p>
             ) : null}
             <TriggerCard draft={draft} options={options} disabled={!editable} onChange={change} />
             <Flow
@@ -584,7 +757,9 @@ function Editor({
               disabled={!editable}
               onChange={setGraph}
             />
-            <div className="mx-auto rounded-full border border-border px-3 py-1 text-meta text-text-subtle">End</div>
+            <div className="mx-auto rounded-full border border-border px-3 py-1 text-meta text-text-subtle">
+              End
+            </div>
           </div>
         ) : tab === 'people' && w ? (
           <People api={api} w={w} tick={tick + own} onOpenCrmContact={onOpenCrmContact} />
@@ -593,16 +768,40 @@ function Editor({
         ) : null}
       </div>
       {testing && w ? <TestDialog api={api} w={w} onClose={() => setTesting(false)} /> : null}
-      {adding && w ? <AddPeople api={api} w={w} options={options} onClose={() => { setAdding(false); setOwn((x) => x + 1); }} /> : null}
+      {adding && w ? (
+        <AddPeople
+          api={api}
+          w={w}
+          options={options}
+          onClose={() => {
+            setAdding(false);
+            setOwn((x) => x + 1);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
 
-function TriggerCard({ draft, options, disabled, onChange }: { draft: Draft; options: AutomationOptions | null; disabled: boolean; onChange: (d: Draft) => void }) {
+function TriggerCard({
+  draft,
+  options,
+  disabled,
+  onChange,
+}: {
+  draft: Draft;
+  options: AutomationOptions | null;
+  disabled: boolean;
+  onChange: (d: Draft) => void;
+}) {
   const t = draft.trigger;
   const setT = (p: Partial<WorkflowTrigger>) => onChange({ ...draft, trigger: { ...t, ...p } });
   return (
-    <section className="rounded-2xl border border-accent/40 bg-surface p-4 shadow-sm" aria-label="Trigger" data-testid="workflow-trigger">
+    <section
+      className="rounded-2xl border border-accent/40 bg-surface p-4 shadow-sm"
+      aria-label="Trigger"
+      data-testid="workflow-trigger"
+    >
       <div className="flex items-center gap-2">
         <span className="grid size-8 place-items-center rounded-lg bg-[linear-gradient(135deg,#7c3aed,#db2777)] text-white">
           <Zap className="size-4" />
@@ -612,7 +811,12 @@ function TriggerCard({ draft, options, disabled, onChange }: { draft: Draft; opt
       </div>
       <fieldset disabled={disabled} className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field label="Trigger" htmlFor="wf-trigger" hint={TRIGGER_LABELS[t.type].hint}>
-          <select id="wf-trigger" className={selectCls} value={t.type} onChange={(e) => setT({ type: e.target.value as WorkflowTrigger['type'] })}>
+          <select
+            id="wf-trigger"
+            className={selectCls}
+            value={t.type}
+            onChange={(e) => setT({ type: e.target.value as WorkflowTrigger['type'] })}
+          >
             {WORKFLOW_TRIGGERS.map((k) => (
               <option key={k} value={k}>
                 {TRIGGER_LABELS[k].label}
@@ -628,8 +832,19 @@ function TriggerCard({ draft, options, disabled, onChange }: { draft: Draft; opt
                   key={s}
                   type="button"
                   aria-pressed={t.sources.includes(s)}
-                  onClick={() => setT({ sources: t.sources.includes(s) ? t.sources.filter((x) => x !== s) : [...t.sources, s] })}
-                  className={cn('rounded-full border px-2.5 py-0.5 text-meta', t.sources.includes(s) ? 'border-accent bg-accent/10 text-text' : 'border-border text-text-muted')}
+                  onClick={() =>
+                    setT({
+                      sources: t.sources.includes(s)
+                        ? t.sources.filter((x) => x !== s)
+                        : [...t.sources, s],
+                    })
+                  }
+                  className={cn(
+                    'rounded-full border px-2.5 py-0.5 text-meta',
+                    t.sources.includes(s)
+                      ? 'border-accent bg-accent/10 text-text'
+                      : 'border-border text-text-muted',
+                  )}
                 >
                   {LEAD_SOURCE_LABELS[s]}
                 </button>
@@ -638,7 +853,14 @@ function TriggerCard({ draft, options, disabled, onChange }: { draft: Draft; opt
           </Field>
         ) : t.type === 'lifecycle_changed' ? (
           <Field label="Becomes" htmlFor="wf-lc">
-            <select id="wf-lc" className={selectCls} value={t.lifecycle ?? ''} onChange={(e) => setT({ lifecycle: (e.target.value || null) as WorkflowTrigger['lifecycle'] })}>
+            <select
+              id="wf-lc"
+              className={selectCls}
+              value={t.lifecycle ?? ''}
+              onChange={(e) =>
+                setT({ lifecycle: (e.target.value || null) as WorkflowTrigger['lifecycle'] })
+              }
+            >
               <option value="">Any stage</option>
               {LIFECYCLE_STAGES.map((s) => (
                 <option key={s} value={s}>
@@ -649,11 +871,21 @@ function TriggerCard({ draft, options, disabled, onChange }: { draft: Draft; opt
           </Field>
         ) : t.type === 'tag_added' ? (
           <Field label="Tag" htmlFor="wf-tag" hint="Empty = any tag">
-            <Input id="wf-tag" list="wf-tags" value={t.tag} onChange={(e) => setT({ tag: e.target.value })} />
+            <Input
+              id="wf-tag"
+              list="wf-tags"
+              value={t.tag}
+              onChange={(e) => setT({ tag: e.target.value })}
+            />
           </Field>
         ) : t.type === 'deal_stage_changed' ? (
           <Field label="Moves to" htmlFor="wf-stage">
-            <select id="wf-stage" className={selectCls} value={t.stageId ?? ''} onChange={(e) => setT({ stageId: e.target.value || null })}>
+            <select
+              id="wf-stage"
+              className={selectCls}
+              value={t.stageId ?? ''}
+              onChange={(e) => setT({ stageId: e.target.value || null })}
+            >
               <option value="">Any stage</option>
               {options?.stages.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -664,7 +896,12 @@ function TriggerCard({ draft, options, disabled, onChange }: { draft: Draft; opt
           </Field>
         ) : t.type === 'link_clicked' ? (
           <Field label="In" htmlFor="wf-bc">
-            <select id="wf-bc" className={selectCls} value={t.broadcastId ?? ''} onChange={(e) => setT({ broadcastId: e.target.value || null })}>
+            <select
+              id="wf-bc"
+              className={selectCls}
+              value={t.broadcastId ?? ''}
+              onChange={(e) => setT({ broadcastId: e.target.value || null })}
+            >
               <option value="">Any broadcast or workflow message</option>
               {options?.broadcasts.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -674,8 +911,19 @@ function TriggerCard({ draft, options, disabled, onChange }: { draft: Draft; opt
             </select>
           </Field>
         ) : t.type === 'replied' || t.type === 'unsubscribed' ? (
-          <Field label="On" htmlFor="wf-ch" hint={t.type === 'replied' ? 'Replies come from WhatsApp (Meta tells us)' : undefined}>
-            <select id="wf-ch" className={selectCls} value={t.channel ?? ''} onChange={(e) => setT({ channel: (e.target.value || null) as BroadcastChannel | null })}>
+          <Field
+            label="On"
+            htmlFor="wf-ch"
+            hint={t.type === 'replied' ? 'Replies come from WhatsApp (Meta tells us)' : undefined}
+          >
+            <select
+              id="wf-ch"
+              className={selectCls}
+              value={t.channel ?? ''}
+              onChange={(e) =>
+                setT({ channel: (e.target.value || null) as BroadcastChannel | null })
+              }
+            >
               <option value="">Any channel</option>
               {CHANNELS.map((c) => (
                 <option key={c} value={c}>
@@ -686,15 +934,28 @@ function TriggerCard({ draft, options, disabled, onChange }: { draft: Draft; opt
           </Field>
         ) : t.type === 'inactive' ? (
           <Field label="Days without activity" htmlFor="wf-days">
-            <Input id="wf-days" type="number" min={1} max={365} value={t.days} onChange={(e) => setT({ days: Number(e.target.value) || 1 })} />
+            <Input
+              id="wf-days"
+              type="number"
+              min={1}
+              max={365}
+              value={t.days}
+              onChange={(e) => setT({ days: Number(e.target.value) || 1 })}
+            />
           </Field>
         ) : (
-          <p className="self-end text-meta text-text-subtle">Turn it on, then use “Add people” to pick contacts or a list.</p>
+          <p className="self-end text-meta text-text-subtle">
+            Turn it on, then use “Add people” to pick contacts or a list.
+          </p>
         )}
       </fieldset>
       <details className="mt-3 group">
         <summary className="cursor-pointer text-label text-text-muted">
-          Who may enter{draft.filters.length ? ` · ${draft.filters.length} rule${draft.filters.length === 1 ? '' : 's'}` : ''} · re-entry · settings
+          Who may enter
+          {draft.filters.length
+            ? ` · ${draft.filters.length} rule${draft.filters.length === 1 ? '' : 's'}`
+            : ''}{' '}
+          · re-entry · settings
         </summary>
         <fieldset disabled={disabled} className="mt-3 grid gap-3">
           <ConditionsEditor
@@ -706,7 +967,14 @@ function TriggerCard({ draft, options, disabled, onChange }: { draft: Draft; opt
           />
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Can enter" htmlFor="wf-re">
-              <select id="wf-re" className={selectCls} value={draft.reentry} onChange={(e) => onChange({ ...draft, reentry: e.target.value as Draft['reentry'] })}>
+              <select
+                id="wf-re"
+                className={selectCls}
+                value={draft.reentry}
+                onChange={(e) =>
+                  onChange({ ...draft, reentry: e.target.value as Draft['reentry'] })
+                }
+              >
                 {REENTRY.map((r) => (
                   <option key={r} value={r}>
                     {REENTRY_LABELS[r]}
@@ -716,29 +984,59 @@ function TriggerCard({ draft, options, disabled, onChange }: { draft: Draft; opt
             </Field>
             {draft.reentry === 'after_days' ? (
               <Field label="After days" htmlFor="wf-red">
-                <Input id="wf-red" type="number" min={1} max={365} value={draft.reentryDays} onChange={(e) => onChange({ ...draft, reentryDays: Number(e.target.value) || 1 })} />
+                <Input
+                  id="wf-red"
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={draft.reentryDays}
+                  onChange={(e) => onChange({ ...draft, reentryDays: Number(e.target.value) || 1 })}
+                />
               </Field>
             ) : null}
             <label className="flex items-center gap-2 self-end pb-2 text-label text-text">
-              <input type="checkbox" checked={draft.exitOnReply} onChange={(e) => onChange({ ...draft, exitOnReply: e.target.checked })} />
+              <input
+                type="checkbox"
+                checked={draft.exitOnReply}
+                onChange={(e) => onChange({ ...draft, exitOnReply: e.target.checked })}
+              />
               Leave when they reply
             </label>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Missing name text" htmlFor="wf-fb" hint="“Hi {{first_name}}” → “Hi there”">
-              <Input id="wf-fb" value={draft.fallback} onChange={(e) => onChange({ ...draft, fallback: e.target.value })} />
+            <Field
+              label="Missing name text"
+              htmlFor="wf-fb"
+              hint="“Hi {{first_name}}” → “Hi there”"
+            >
+              <Input
+                id="wf-fb"
+                value={draft.fallback}
+                onChange={(e) => onChange({ ...draft, fallback: e.target.value })}
+              />
             </Field>
             <Field label="Campaign tag on links (utm_campaign)" htmlFor="wf-utm">
-              <Input id="wf-utm" value={draft.utmCampaign} onChange={(e) => onChange({ ...draft, utmCampaign: e.target.value })} />
+              <Input
+                id="wf-utm"
+                value={draft.utmCampaign}
+                onChange={(e) => onChange({ ...draft, utmCampaign: e.target.value })}
+              />
             </Field>
           </div>
           <Field label="Notes" htmlFor="wf-desc">
-            <Textarea id="wf-desc" rows={2} value={draft.description} onChange={(e) => onChange({ ...draft, description: e.target.value })} />
+            <Textarea
+              id="wf-desc"
+              rows={2}
+              value={draft.description}
+              onChange={(e) => onChange({ ...draft, description: e.target.value })}
+            />
           </Field>
         </fieldset>
       </details>
       <datalist id="wf-tags">
-        {options?.tags.map((x) => <option key={x} value={x} />)}
+        {options?.tags.map((x) => (
+          <option key={x} value={x} />
+        ))}
       </datalist>
     </section>
   );
@@ -747,7 +1045,17 @@ function TriggerCard({ draft, options, disabled, onChange }: { draft: Draft; opt
 /** Drag a step by its handle onto any "+" to move it there. */
 const DRAG = 'application/x-workflow-step';
 
-function AddSlot({ graph, slot, disabled, onChange }: { graph: Graph; slot: Slot; disabled: boolean; onChange: (g: Graph) => void }) {
+function AddSlot({
+  graph,
+  slot,
+  disabled,
+  onChange,
+}: {
+  graph: Graph;
+  slot: Slot;
+  disabled: boolean;
+  onChange: (g: Graph) => void;
+}) {
   const [menu, setMenu] = React.useState(false);
   const [over, setOver] = React.useState(false);
   if (disabled) return <div className="mx-auto h-4 w-px bg-border" aria-hidden />;
@@ -779,7 +1087,10 @@ function AddSlot({ graph, slot, disabled, onChange }: { graph: Graph; slot: Slot
       </button>
       <div className="h-3 w-px bg-border" aria-hidden />
       {menu ? (
-        <div className="absolute top-9 z-20 grid w-64 gap-0.5 rounded-xl border border-border bg-surface-raised p-1.5 shadow-lg" role="menu">
+        <div
+          className="absolute top-9 z-20 grid w-64 gap-0.5 rounded-xl border border-border bg-surface-raised p-1.5 shadow-lg"
+          role="menu"
+        >
           {STEP_TYPES.map((t) => {
             const Icon = STEP_ICON[t];
             return (
@@ -793,7 +1104,12 @@ function AddSlot({ graph, slot, disabled, onChange }: { graph: Graph; slot: Slot
                   onChange(insert(graph, slot, newStep(t, newStepId(graph.steps))));
                 }}
               >
-                <span className={cn('mt-0.5 grid size-6 shrink-0 place-items-center rounded-md bg-gradient-to-br text-white', STEP_COLOR[t])}>
+                <span
+                  className={cn(
+                    'mt-0.5 grid size-6 shrink-0 place-items-center rounded-md bg-gradient-to-br text-white',
+                    STEP_COLOR[t],
+                  )}
+                >
                   <Icon className="size-3.5" />
                 </span>
                 <span>
@@ -832,20 +1148,46 @@ function Flow({
       <AddSlot graph={graph} slot={slot} disabled={disabled} onChange={onChange} />
       {steps.map((s) => (
         <React.Fragment key={s.id}>
-          <StepCard graph={graph} step={s} n={graph.steps.indexOf(s) + 1} options={options} stats={stats[s.id]} disabled={disabled} onChange={onChange} />
+          <StepCard
+            graph={graph}
+            step={s}
+            n={graph.steps.indexOf(s) + 1}
+            options={options}
+            stats={stats[s.id]}
+            disabled={disabled}
+            onChange={onChange}
+          />
           {s.type === 'if' ? (
             <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 rounded-xl border border-dashed border-border p-2">
               {(['yes', 'no'] as const).map((b) => (
                 <div key={b} className="min-w-0">
-                  <div className={cn('mx-auto w-fit rounded-full px-2.5 py-0.5 text-meta font-semibold', b === 'yes' ? 'bg-success/15 text-success' : 'bg-danger/10 text-danger')}>
+                  <div
+                    className={cn(
+                      'mx-auto w-fit rounded-full px-2.5 py-0.5 text-meta font-semibold',
+                      b === 'yes' ? 'bg-success/15 text-success' : 'bg-danger/10 text-danger',
+                    )}
+                  >
                     {b === 'yes' ? 'Yes' : 'No'}
                   </div>
-                  <Flow graph={graph} from={s[b]} slot={{ kind: b, of: s.id }} options={options} stats={stats} disabled={disabled} onChange={onChange} />
+                  <Flow
+                    graph={graph}
+                    from={s[b]}
+                    slot={{ kind: b, of: s.id }}
+                    options={options}
+                    stats={stats}
+                    disabled={disabled}
+                    onChange={onChange}
+                  />
                 </div>
               ))}
             </div>
           ) : null}
-          <AddSlot graph={graph} slot={{ kind: 'next', of: s.id }} disabled={disabled} onChange={onChange} />
+          <AddSlot
+            graph={graph}
+            slot={{ kind: 'next', of: s.id }}
+            disabled={disabled}
+            onChange={onChange}
+          />
         </React.Fragment>
       ))}
     </div>
@@ -874,7 +1216,10 @@ function StepCard({
   const set = (s: WorkflowStep) => onChange(replace(graph, s));
   return (
     <section
-      className={cn('rounded-xl border bg-surface shadow-sm transition-shadow', open ? 'border-accent/60 shadow-md' : 'border-border')}
+      className={cn(
+        'rounded-xl border bg-surface shadow-sm transition-shadow',
+        open ? 'border-accent/60 shadow-md' : 'border-border',
+      )}
       aria-label={`Step ${n}: ${STEP_LABELS[step.type].label}`}
       data-testid="workflow-step"
     >
@@ -893,15 +1238,28 @@ function StepCard({
             <GripVertical className="size-4" />
           </span>
         ) : null}
-        <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br text-white', STEP_COLOR[step.type])}>
+        <span
+          className={cn(
+            'grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br text-white',
+            STEP_COLOR[step.type],
+          )}
+        >
           <Icon className="size-4" />
         </span>
-        <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <button
+          type="button"
+          className="min-w-0 flex-1 text-start"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+        >
           <div className="text-label font-semibold text-text">{STEP_LABELS[step.type].label}</div>
           <div className="truncate text-meta text-text-subtle">{stepSummary(step, options)}</div>
         </button>
         {stats ? (
-          <span className="hidden shrink-0 text-meta tabular-nums text-text-muted sm:block" title="Since it was turned on">
+          <span
+            className="hidden shrink-0 text-meta tabular-nums text-text-muted sm:block"
+            title="Since it was turned on"
+          >
             {step.type === 'send'
               ? `${stats.sent} sent · ${stats.skipped} skipped${stats.failed ? ` · ${stats.failed} failed` : ''}${stats.clicked ? ` · ${stats.clicked} clicked` : ''}`
               : `${stats.done} passed`}
@@ -913,7 +1271,12 @@ function StepCard({
             variant="ghost"
             aria-label="Remove step"
             onClick={() => {
-              if (step.type === 'if' && (step.yes || step.no) && !window.confirm('Remove this If step and the steps in its branches?')) return;
+              if (
+                step.type === 'if' &&
+                (step.yes || step.no) &&
+                !window.confirm('Remove this If step and the steps in its branches?')
+              )
+                return;
               onChange(remove(graph, step.id));
             }}
           >
@@ -930,7 +1293,15 @@ function StepCard({
   );
 }
 
-function StepEditor({ step, options, onChange }: { step: WorkflowStep; options: AutomationOptions | null; onChange: (s: WorkflowStep) => void }) {
+function StepEditor({
+  step,
+  options,
+  onChange,
+}: {
+  step: WorkflowStep;
+  options: AutomationOptions | null;
+  onChange: (s: WorkflowStep) => void;
+}) {
   const team = options?.team ?? [];
   switch (step.type) {
     case 'send': {
@@ -939,7 +1310,8 @@ function StepEditor({ step, options, onChange }: { step: WorkflowStep; options: 
       return (
         <div className="grid gap-2">
           <p className="text-meta text-text-subtle">
-            Tried in order: the first channel the contact opted in to is used. Consent, the opt-out list and your frequency cap apply, as for broadcasts.
+            Tried in order: the first channel the contact opted in to is used. Consent, the opt-out
+            list and your frequency cap apply, as for broadcasts.
           </p>
           {s.content.map((c, i) => {
             const st = options?.channels.find((x) => x.channel === c.channel);
@@ -949,7 +1321,16 @@ function StepEditor({ step, options, onChange }: { step: WorkflowStep; options: 
                   aria-label="Channel"
                   className={selectCls}
                   value={c.channel}
-                  onChange={(e) => onChange({ ...s, content: s.content.map((x, j) => (j === i ? { channel: e.target.value as BroadcastChannel, templateId: '' } : x)) })}
+                  onChange={(e) =>
+                    onChange({
+                      ...s,
+                      content: s.content.map((x, j) =>
+                        j === i
+                          ? { channel: e.target.value as BroadcastChannel, templateId: '' }
+                          : x,
+                      ),
+                    })
+                  }
                 >
                   {CHANNELS.filter((ch) => ch === c.channel || !used.has(ch)).map((ch) => (
                     <option key={ch} value={ch}>
@@ -962,7 +1343,14 @@ function StepEditor({ step, options, onChange }: { step: WorkflowStep; options: 
                   aria-label="Template"
                   className={selectCls}
                   value={c.templateId}
-                  onChange={(e) => onChange({ ...s, content: s.content.map((x, j) => (j === i ? { ...x, templateId: e.target.value } : x)) })}
+                  onChange={(e) =>
+                    onChange({
+                      ...s,
+                      content: s.content.map((x, j) =>
+                        j === i ? { ...x, templateId: e.target.value } : x,
+                      ),
+                    })
+                  }
                 >
                   <option value="">Pick a template…</option>
                   {options?.templates
@@ -975,13 +1363,22 @@ function StepEditor({ step, options, onChange }: { step: WorkflowStep; options: 
                     ))}
                 </select>
                 {s.content.length > 1 ? (
-                  <Button size="icon-sm" variant="ghost" aria-label="Remove channel" onClick={() => onChange({ ...s, content: s.content.filter((_, j) => j !== i) })}>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="Remove channel"
+                    onClick={() => onChange({ ...s, content: s.content.filter((_, j) => j !== i) })}
+                  >
                     <X />
                   </Button>
                 ) : (
                   <span />
                 )}
-                {st?.problem ? <p className="text-meta text-warning sm:col-span-3">{CHANNEL_GUIDES[c.channel].label}: {st.problem}</p> : null}
+                {st?.problem ? (
+                  <p className="text-meta text-warning sm:col-span-3">
+                    {CHANNEL_GUIDES[c.channel].label}: {st.problem}
+                  </p>
+                ) : null}
               </div>
             );
           })}
@@ -990,20 +1387,47 @@ function StepEditor({ step, options, onChange }: { step: WorkflowStep; options: 
               size="sm"
               variant="ghost"
               className="w-fit"
-              onClick={() => onChange({ ...s, content: [...s.content, { channel: CHANNELS.find((ch) => !used.has(ch))!, templateId: '' }] })}
+              onClick={() =>
+                onChange({
+                  ...s,
+                  content: [
+                    ...s.content,
+                    { channel: CHANNELS.find((ch) => !used.has(ch))!, templateId: '' },
+                  ],
+                })
+              }
             >
               <Plus /> Fallback channel
             </Button>
           ) : null}
-          {options && !options.templates.length ? <p className="text-meta text-text-subtle">Make templates in Broadcasts → Templates.</p> : null}
+          {options && !options.templates.length ? (
+            <p className="text-meta text-text-subtle">Make templates in Broadcasts → Templates.</p>
+          ) : null}
         </div>
       );
     }
     case 'wait':
       return (
         <div className="flex items-center gap-2">
-          <Input aria-label="How long" type="number" min={1} max={999} className="h-9 w-24" value={step.amount} onChange={(e) => onChange({ ...step, amount: Math.max(1, Number(e.target.value) || 1) })} />
-          <select aria-label="Unit" className={cn(selectCls, 'w-32')} value={step.unit} onChange={(e) => onChange({ ...step, unit: e.target.value as WorkflowStepOf<'wait'>['unit'] })}>
+          <Input
+            aria-label="How long"
+            type="number"
+            min={1}
+            max={999}
+            className="h-9 w-24"
+            value={step.amount}
+            onChange={(e) =>
+              onChange({ ...step, amount: Math.max(1, Number(e.target.value) || 1) })
+            }
+          />
+          <select
+            aria-label="Unit"
+            className={cn(selectCls, 'w-32')}
+            value={step.unit}
+            onChange={(e) =>
+              onChange({ ...step, unit: e.target.value as WorkflowStepOf<'wait'>['unit'] })
+            }
+          >
             {WAIT_UNITS.map((u) => (
               <option key={u} value={u}>
                 {u}
@@ -1016,18 +1440,39 @@ function StepEditor({ step, options, onChange }: { step: WorkflowStep; options: 
     case 'if':
       return (
         <div className="grid gap-2">
-          <select aria-label="Match" className={cn(selectCls, 'w-56')} value={step.match} onChange={(e) => onChange({ ...step, match: e.target.value as 'all' | 'any' })}>
+          <select
+            aria-label="Match"
+            className={cn(selectCls, 'w-56')}
+            value={step.match}
+            onChange={(e) => onChange({ ...step, match: e.target.value as 'all' | 'any' })}
+          >
             <option value="all">Yes when all of these are true</option>
             <option value="any">Yes when any of these is true</option>
           </select>
-          <ConditionsEditor conditions={step.conditions} options={options} allowEvents onChange={(conditions) => onChange({ ...step, conditions })} />
+          <ConditionsEditor
+            conditions={step.conditions}
+            options={options}
+            allowEvents
+            onChange={(conditions) => onChange({ ...step, conditions })}
+          />
         </div>
       );
     case 'update_contact':
       return (
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Lifecycle" htmlFor={`lc-${step.id}`}>
-            <select id={`lc-${step.id}`} className={selectCls} value={step.lifecycle ?? ''} onChange={(e) => onChange({ ...step, lifecycle: (e.target.value || null) as WorkflowStepOf<'update_contact'>['lifecycle'] })}>
+            <select
+              id={`lc-${step.id}`}
+              className={selectCls}
+              value={step.lifecycle ?? ''}
+              onChange={(e) =>
+                onChange({
+                  ...step,
+                  lifecycle: (e.target.value ||
+                    null) as WorkflowStepOf<'update_contact'>['lifecycle'],
+                })
+              }
+            >
               <option value="">No change</option>
               {LIFECYCLE_STAGES.map((s) => (
                 <option key={s} value={s}>
@@ -1036,18 +1481,38 @@ function StepEditor({ step, options, onChange }: { step: WorkflowStep; options: 
               ))}
             </select>
           </Field>
-          <TagsField id={`at-${step.id}`} label="Add tags" value={step.addTags} onChange={(addTags) => onChange({ ...step, addTags })} />
-          <TagsField id={`rt-${step.id}`} label="Remove tags" value={step.removeTags} onChange={(removeTags) => onChange({ ...step, removeTags })} />
+          <TagsField
+            id={`at-${step.id}`}
+            label="Add tags"
+            value={step.addTags}
+            onChange={(addTags) => onChange({ ...step, addTags })}
+          />
+          <TagsField
+            id={`rt-${step.id}`}
+            label="Remove tags"
+            value={step.removeTags}
+            onChange={(removeTags) => onChange({ ...step, removeTags })}
+          />
         </div>
       );
     case 'audience':
       return (
         <div className="grid gap-3 sm:grid-cols-[160px_1fr]">
-          <select aria-label="Action" className={selectCls} value={step.action} onChange={(e) => onChange({ ...step, action: e.target.value as 'add' | 'remove' })}>
+          <select
+            aria-label="Action"
+            className={selectCls}
+            value={step.action}
+            onChange={(e) => onChange({ ...step, action: e.target.value as 'add' | 'remove' })}
+          >
             <option value="add">Add to list</option>
             <option value="remove">Remove from list</option>
           </select>
-          <select aria-label="List" className={selectCls} value={step.audienceId} onChange={(e) => onChange({ ...step, audienceId: e.target.value })}>
+          <select
+            aria-label="List"
+            className={selectCls}
+            value={step.audienceId}
+            onChange={(e) => onChange({ ...step, audienceId: e.target.value })}
+          >
             <option value="">Pick a list…</option>
             {options?.audiences
               .filter((a) => a.kind === 'list')
@@ -1065,18 +1530,32 @@ function StepEditor({ step, options, onChange }: { step: WorkflowStep; options: 
           <p className="text-meta text-text-subtle">Pick one teammate, or several to take turns.</p>
           <div className="flex flex-wrap gap-1.5">
             {team.map((p) => (
-              <label key={p.userId} className="flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-meta text-text">
+              <label
+                key={p.userId}
+                className="flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-meta text-text"
+              >
                 <input
                   type="checkbox"
                   checked={step.userIds.includes(p.userId)}
-                  onChange={(e) => onChange({ ...step, userIds: e.target.checked ? [...step.userIds, p.userId] : step.userIds.filter((x) => x !== p.userId) })}
+                  onChange={(e) =>
+                    onChange({
+                      ...step,
+                      userIds: e.target.checked
+                        ? [...step.userIds, p.userId]
+                        : step.userIds.filter((x) => x !== p.userId),
+                    })
+                  }
                 />
                 {p.displayName}
               </label>
             ))}
           </div>
           <label className="flex items-center gap-2 text-label text-text">
-            <input type="checkbox" checked={step.keepExisting} onChange={(e) => onChange({ ...step, keepExisting: e.target.checked })} />
+            <input
+              type="checkbox"
+              checked={step.keepExisting}
+              onChange={(e) => onChange({ ...step, keepExisting: e.target.checked })}
+            />
             Keep an owner they already have
           </label>
         </div>
@@ -1085,13 +1564,32 @@ function StepEditor({ step, options, onChange }: { step: WorkflowStep; options: 
       return (
         <div className="grid gap-3 sm:grid-cols-[1fr_120px_200px]">
           <Field label="What to do" htmlFor={`fu-${step.id}`}>
-            <Input id={`fu-${step.id}`} value={step.text} maxLength={300} onChange={(e) => onChange({ ...step, text: e.target.value })} />
+            <Input
+              id={`fu-${step.id}`}
+              value={step.text}
+              maxLength={300}
+              onChange={(e) => onChange({ ...step, text: e.target.value })}
+            />
           </Field>
           <Field label="Due in days" htmlFor={`fd-${step.id}`}>
-            <Input id={`fd-${step.id}`} type="number" min={0} max={90} value={step.dueInDays} onChange={(e) => onChange({ ...step, dueInDays: Math.max(0, Number(e.target.value) || 0) })} />
+            <Input
+              id={`fd-${step.id}`}
+              type="number"
+              min={0}
+              max={90}
+              value={step.dueInDays}
+              onChange={(e) =>
+                onChange({ ...step, dueInDays: Math.max(0, Number(e.target.value) || 0) })
+              }
+            />
           </Field>
           <Field label="For" htmlFor={`fa-${step.id}`}>
-            <select id={`fa-${step.id}`} className={selectCls} value={step.assignee} onChange={(e) => onChange({ ...step, assignee: e.target.value })}>
+            <select
+              id={`fa-${step.id}`}
+              className={selectCls}
+              value={step.assignee}
+              onChange={(e) => onChange({ ...step, assignee: e.target.value })}
+            >
               <option value="owner">The contact’s owner</option>
               {team.map((p) => (
                 <option key={p.userId} value={p.userId}>
@@ -1107,29 +1605,64 @@ function StepEditor({ step, options, onChange }: { step: WorkflowStep; options: 
         <div className="grid gap-2">
           <div className="flex flex-wrap gap-1.5">
             {[{ userId: 'owner', displayName: 'The contact’s owner' }, ...team].map((p) => (
-              <label key={p.userId} className="flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-meta text-text">
+              <label
+                key={p.userId}
+                className="flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-meta text-text"
+              >
                 <input
                   type="checkbox"
                   checked={step.to.includes(p.userId)}
-                  onChange={(e) => onChange({ ...step, to: e.target.checked ? [...step.to, p.userId] : step.to.filter((x) => x !== p.userId) })}
+                  onChange={(e) =>
+                    onChange({
+                      ...step,
+                      to: e.target.checked
+                        ? [...step.to, p.userId]
+                        : step.to.filter((x) => x !== p.userId),
+                    })
+                  }
                 />
                 {p.displayName}
               </label>
             ))}
           </div>
-          <Field label="Note" htmlFor={`nt-${step.id}`} hint="Shown with the contact’s name, with sound and push; opens the contact">
-            <Input id={`nt-${step.id}`} value={step.text} maxLength={200} onChange={(e) => onChange({ ...step, text: e.target.value })} />
+          <Field
+            label="Note"
+            htmlFor={`nt-${step.id}`}
+            hint="Shown with the contact’s name, with sound and push; opens the contact"
+          >
+            <Input
+              id={`nt-${step.id}`}
+              value={step.text}
+              maxLength={200}
+              onChange={(e) => onChange({ ...step, text: e.target.value })}
+            />
           </Field>
         </div>
       );
   }
 }
 
-function TagsField({ id, label, value, onChange }: { id: string; label: string; value: string[]; onChange: (v: string[]) => void }) {
+function TagsField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string[];
+  onChange: (v: string[]) => void;
+}) {
   const [text, setText] = React.useState(value.join(', '));
   return (
     <Field label={label} htmlFor={id} hint="Comma separated">
-      <Input id={id} list="wf-tags" value={text} onChange={(e) => setText(e.target.value)} onBlur={() => onChange(tagList(text))} />
+      <Input
+        id={id}
+        list="wf-tags"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => onChange(tagList(text))}
+      />
     </Field>
   );
 }
@@ -1148,17 +1681,28 @@ function ConditionsEditor({
   onChange: (c: Condition[]) => void;
 }) {
   const kinds = CONDITION_KINDS.filter((k) => allowEvents || (k !== 'replied' && k !== 'clicked'));
-  const set = (i: number, p: Partial<Condition>) => onChange(conditions.map((c, j) => (j === i ? { ...c, ...p } : c)));
+  const set = (i: number, p: Partial<Condition>) =>
+    onChange(conditions.map((c, j) => (j === i ? { ...c, ...p } : c)));
   return (
     <div className="grid gap-2">
       {label ? <div className="text-label text-text">{label}</div> : null}
       {conditions.map((c, i) => (
         <div key={i} className="grid gap-2 sm:grid-cols-[110px_1fr_1fr_auto] sm:items-center">
-          <select aria-label="Is or is not" className={selectCls} value={c.negate ? 'not' : 'is'} onChange={(e) => set(i, { negate: e.target.value === 'not' })}>
+          <select
+            aria-label="Is or is not"
+            className={selectCls}
+            value={c.negate ? 'not' : 'is'}
+            onChange={(e) => set(i, { negate: e.target.value === 'not' })}
+          >
             <option value="is">Is true</option>
             <option value="not">Is not</option>
           </select>
-          <select aria-label="Condition" className={selectCls} value={c.kind} onChange={(e) => set(i, { kind: e.target.value as Condition['kind'], value: '' })}>
+          <select
+            aria-label="Condition"
+            className={selectCls}
+            value={c.kind}
+            onChange={(e) => set(i, { kind: e.target.value as Condition['kind'], value: '' })}
+          >
             {kinds.map((k) => (
               <option key={k} value={k}>
                 {CONDITION_LABELS[k]}
@@ -1167,8 +1711,16 @@ function ConditionsEditor({
           </select>
           {!CONDITION_NEEDS_VALUE[c.kind] ? (
             <span className="text-meta text-text-subtle">{conditionText(c)}</span>
-          ) : c.kind === 'lifecycle' || c.kind === 'source' || c.kind === 'consent' || c.kind === 'audience' ? (
-            <select aria-label="Value" className={selectCls} value={c.value} onChange={(e) => set(i, { value: e.target.value })}>
+          ) : c.kind === 'lifecycle' ||
+            c.kind === 'source' ||
+            c.kind === 'consent' ||
+            c.kind === 'audience' ? (
+            <select
+              aria-label="Value"
+              className={selectCls}
+              value={c.value}
+              onChange={(e) => set(i, { value: e.target.value })}
+            >
               <option value="">Pick…</option>
               {c.kind === 'lifecycle'
                 ? LIFECYCLE_STAGES.map((s) => (
@@ -1195,15 +1747,36 @@ function ConditionsEditor({
                       ))}
             </select>
           ) : (
-            <Input aria-label="Value" list={c.kind === 'tag' ? 'wf-tags' : undefined} className="h-9" value={c.value} onChange={(e) => set(i, { value: e.target.value })} />
+            <Input
+              aria-label="Value"
+              list={c.kind === 'tag' ? 'wf-tags' : undefined}
+              className="h-9"
+              value={c.value}
+              onChange={(e) => set(i, { value: e.target.value })}
+            />
           )}
-          <Button size="icon-sm" variant="ghost" aria-label="Remove condition" onClick={() => onChange(conditions.filter((_, j) => j !== i))}>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Remove condition"
+            onClick={() => onChange(conditions.filter((_, j) => j !== i))}
+          >
             <X />
           </Button>
         </div>
       ))}
       {conditions.length < 10 ? (
-        <Button size="sm" variant="ghost" className="w-fit" onClick={() => onChange([...conditions, { kind: allowEvents ? 'replied' : 'lifecycle', value: '', negate: false }])}>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="w-fit"
+          onClick={() =>
+            onChange([
+              ...conditions,
+              { kind: allowEvents ? 'replied' : 'lifecycle', value: '', negate: false },
+            ])
+          }
+        >
           <Plus /> Condition
         </Button>
       ) : null}
@@ -1213,12 +1786,25 @@ function ConditionsEditor({
 
 // ─── test, people, log ─────────────────────────────────────────────────────
 
-function ContactPicker({ api, value, onPick }: { api: AutomationApi; value: { id: string; name: string } | null; onPick: (c: { id: string; name: string }) => void }) {
+function ContactPicker({
+  api,
+  value,
+  onPick,
+}: {
+  api: AutomationApi;
+  value: { id: string; name: string } | null;
+  onPick: (c: { id: string; name: string }) => void;
+}) {
   const [q, setQ] = React.useState('');
   const { data } = useLoad(() => api.contacts(q), [api, q]);
   return (
     <div className="grid gap-1.5">
-      <Input aria-label="Find a contact" placeholder="Find a contact by name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} />
+      <Input
+        aria-label="Find a contact"
+        placeholder="Find a contact by name, email or phone"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
       <div className="max-h-44 overflow-y-auto rounded-lg border border-border">
         {(data ?? []).map((c) => (
           <button
@@ -1226,13 +1812,18 @@ function ContactPicker({ api, value, onPick }: { api: AutomationApi; value: { id
             type="button"
             onClick={() => onPick(c)}
             aria-pressed={value?.id === c.id}
-            className={cn('flex w-full items-center justify-between gap-2 px-3 py-1.5 text-start text-label hover:bg-surface-2', value?.id === c.id && 'bg-accent/10')}
+            className={cn(
+              'flex w-full items-center justify-between gap-2 px-3 py-1.5 text-start text-label hover:bg-surface-2',
+              value?.id === c.id && 'bg-accent/10',
+            )}
           >
             <span className="truncate text-text">{c.name}</span>
             <span className="truncate text-meta text-text-subtle">{c.detail}</span>
           </button>
         ))}
-        {data && !data.length ? <p className="px-3 py-2 text-meta text-text-subtle">No contacts found</p> : null}
+        {data && !data.length ? (
+          <p className="px-3 py-2 text-meta text-text-subtle">No contacts found</p>
+        ) : null}
       </div>
     </div>
   );
@@ -1249,22 +1840,41 @@ function TestDialog({ api, w, onClose }: { api: AutomationApi; w: Workflow; onCl
     if (!c) return;
     setErr(null);
     try {
-      setRes(await api.test(w.id, { contactId: c.id, assumeReplied: replied, assumeClicked: clicked }));
+      setRes(
+        await api.test(w.id, { contactId: c.id, assumeReplied: replied, assumeClicked: clicked }),
+      );
     } catch (e) {
       setErr(errText(e));
     }
   };
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent title="Test run" description="See what would happen to one contact. Nothing is sent or changed, and waits are skipped." className="w-[min(640px,calc(100vw-2rem))]">
-        <div className="grid max-h-[70vh] gap-3 overflow-y-auto pe-1" data-testid="workflow-test-dialog">
+      <DialogContent
+        title="Test run"
+        description="See what would happen to one contact. Nothing is sent or changed, and waits are skipped."
+        className="w-[min(640px,calc(100vw-2rem))]"
+      >
+        <div
+          className="grid max-h-[70vh] gap-3 overflow-y-auto pe-1"
+          data-testid="workflow-test-dialog"
+        >
           <ContactPicker api={api} value={c} onPick={setC} />
           <div className="flex flex-wrap gap-4 text-label text-text">
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={replied} onChange={(e) => setReplied(e.target.checked)} /> Pretend they replied
+              <input
+                type="checkbox"
+                checked={replied}
+                onChange={(e) => setReplied(e.target.checked)}
+              />{' '}
+              Pretend they replied
             </label>
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={clicked} onChange={(e) => setClicked(e.target.checked)} /> Pretend they clicked a link
+              <input
+                type="checkbox"
+                checked={clicked}
+                onChange={(e) => setClicked(e.target.checked)}
+              />{' '}
+              Pretend they clicked a link
             </label>
           </div>
           <Button size="sm" className="w-fit" disabled={!c} onClick={run}>
@@ -1274,16 +1884,25 @@ function TestDialog({ api, w, onClose }: { api: AutomationApi; w: Workflow; onCl
           {res ? (
             <ol className="grid gap-1.5">
               {res.enterNote ? (
-                <li className="rounded-lg bg-warning/10 px-3 py-2 text-meta text-text">Would not enter now: {res.enterNote}. The steps below show what it would do.</li>
+                <li className="rounded-lg bg-warning/10 px-3 py-2 text-meta text-text">
+                  Would not enter now: {res.enterNote}. The steps below show what it would do.
+                </li>
               ) : null}
               {res.lines.map((l, i) => {
                 const Icon = l.stepType ? STEP_ICON[l.stepType] : WorkflowIcon;
                 return (
-                  <li key={i} className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-label">
+                  <li
+                    key={i}
+                    className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-label"
+                  >
                     <Icon className="size-4 shrink-0 text-text-muted" />
-                    <span className="text-meta text-text-subtle">{l.stepId ? `Step ${byId.get(l.stepId)}` : ''}</span>
+                    <span className="text-meta text-text-subtle">
+                      {l.stepId ? `Step ${byId.get(l.stepId)}` : ''}
+                    </span>
                     <span className="min-w-0 flex-1 text-text">{l.detail}</span>
-                    {l.outcome === 'skipped' || l.outcome === 'failed' ? <Badge tone="warning">{l.outcome === 'failed' ? 'Problem' : 'Skipped'}</Badge> : null}
+                    {l.outcome === 'skipped' || l.outcome === 'failed' ? (
+                      <Badge tone="warning">{l.outcome === 'failed' ? 'Problem' : 'Skipped'}</Badge>
+                    ) : null}
                   </li>
                 );
               })}
@@ -1295,7 +1914,17 @@ function TestDialog({ api, w, onClose }: { api: AutomationApi; w: Workflow; onCl
   );
 }
 
-function AddPeople({ api, w, options, onClose }: { api: AutomationApi; w: Workflow; options: AutomationOptions | null; onClose: () => void }) {
+function AddPeople({
+  api,
+  w,
+  options,
+  onClose,
+}: {
+  api: AutomationApi;
+  w: Workflow;
+  options: AutomationOptions | null;
+  onClose: () => void;
+}) {
   const { toast } = useToast();
   const [picked, setPicked] = React.useState<{ id: string; name: string }[]>([]);
   const [list, setList] = React.useState('');
@@ -1303,8 +1932,13 @@ function AddPeople({ api, w, options, onClose }: { api: AutomationApi; w: Workfl
   const go = async () => {
     setBusy(true);
     try {
-      const r = await api.enrol(w.id, { contactIds: picked.map((p) => p.id), audienceId: list || null });
-      const no = Object.entries(r.notEntered).map(([why, n]) => `${n}: ${why}`).join('; ');
+      const r = await api.enrol(w.id, {
+        contactIds: picked.map((p) => p.id),
+        audienceId: list || null,
+      });
+      const no = Object.entries(r.notEntered)
+        .map(([why, n]) => `${n}: ${why}`)
+        .join('; ');
       toast({ title: `${r.entered} entered`, description: no || undefined, tone: 'success' });
       onClose();
     } catch (e) {
@@ -1315,10 +1949,19 @@ function AddPeople({ api, w, options, onClose }: { api: AutomationApi; w: Workfl
   };
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent title="Add people" description="They start at the first step now. Entry rules and re-entry still apply." className="w-[min(560px,calc(100vw-2rem))]">
+      <DialogContent
+        title="Add people"
+        description="They start at the first step now. Entry rules and re-entry still apply."
+        className="w-[min(560px,calc(100vw-2rem))]"
+      >
         <div className="grid gap-3">
           <Field label="A whole audience" htmlFor="ap-list">
-            <select id="ap-list" className={selectCls} value={list} onChange={(e) => setList(e.target.value)}>
+            <select
+              id="ap-list"
+              className={selectCls}
+              value={list}
+              onChange={(e) => setList(e.target.value)}
+            >
               <option value="">None</option>
               {options?.audiences.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -1328,17 +1971,31 @@ function AddPeople({ api, w, options, onClose }: { api: AutomationApi; w: Workfl
             </select>
           </Field>
           <div className="text-label text-text">And/or contacts</div>
-          <ContactPicker api={api} value={null} onPick={(c) => setPicked((p) => (p.some((x) => x.id === c.id) ? p : [...p, c]))} />
+          <ContactPicker
+            api={api}
+            value={null}
+            onPick={(c) => setPicked((p) => (p.some((x) => x.id === c.id) ? p : [...p, c]))}
+          />
           {picked.length ? (
             <div className="flex flex-wrap gap-1">
               {picked.map((p) => (
-                <button key={p.id} type="button" onClick={() => setPicked((x) => x.filter((y) => y.id !== p.id))} className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-meta text-text">
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setPicked((x) => x.filter((y) => y.id !== p.id))}
+                  className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-meta text-text"
+                >
                   {p.name} <X className="size-3" />
                 </button>
               ))}
             </div>
           ) : null}
-          <Button size="sm" className="w-fit" disabled={busy || (!picked.length && !list)} onClick={go}>
+          <Button
+            size="sm"
+            className="w-fit"
+            disabled={busy || (!picked.length && !list)}
+            onClick={go}
+          >
             <UserPlus /> Add
           </Button>
         </div>
@@ -1347,7 +2004,17 @@ function AddPeople({ api, w, options, onClose }: { api: AutomationApi; w: Workfl
   );
 }
 
-function People({ api, w, tick, onOpenCrmContact }: { api: AutomationApi; w: Workflow; tick: number; onOpenCrmContact?: (id: string) => void }) {
+function People({
+  api,
+  w,
+  tick,
+  onOpenCrmContact,
+}: {
+  api: AutomationApi;
+  w: Workflow;
+  tick: number;
+  onOpenCrmContact?: (id: string) => void;
+}) {
   const { toast } = useToast();
   const [filter, setFilter] = React.useState('');
   const [own, setOwn] = React.useState(0);
@@ -1380,33 +2047,60 @@ function People({ api, w, tick, onOpenCrmContact }: { api: AutomationApi; w: Wor
           ['exited', 'Left early'],
           ['failed', 'Failed'],
         ].map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id!)} className={cn('rounded-full border px-3 py-1 text-meta', filter === id ? 'border-accent bg-accent/10 text-text' : 'border-border text-text-muted')}>
+          <button
+            key={id}
+            type="button"
+            aria-pressed={filter === id}
+            onClick={() => setFilter(id!)}
+            className={cn(
+              'rounded-full border px-3 py-1 text-meta',
+              filter === id
+                ? 'border-accent bg-accent/10 text-text'
+                : 'border-border text-text-muted',
+            )}
+          >
             {label}
           </button>
         ))}
       </div>
       {!data ? (
-        error ? <StateView state="error" description={error} /> : <StateView state="loading" title="Loading" />
+        error ? (
+          <StateView state="error" description={error} />
+        ) : (
+          <StateView state="loading" title="Loading" />
+        )
       ) : data.items.length ? (
         <div className="divide-y divide-border rounded-xl border border-border bg-surface">
           {data.items.map((r: WorkflowRun) => (
             <div key={r.id} className="grid gap-1 p-3">
               <div className="flex flex-wrap items-center gap-2">
                 {r.contact && onOpenCrmContact ? (
-                  <button type="button" className="text-label font-semibold text-text hover:underline" onClick={() => onOpenCrmContact(r.contact!.id)}>
+                  <button
+                    type="button"
+                    className="text-label font-semibold text-text hover:underline"
+                    onClick={() => onOpenCrmContact(r.contact!.id)}
+                  >
                     {r.contact.name}
                   </button>
                 ) : (
-                  <span className="text-label font-semibold text-text">{r.contact?.name ?? 'Deleted contact'}</span>
+                  <span className="text-label font-semibold text-text">
+                    {r.contact?.name ?? 'Deleted contact'}
+                  </span>
                 )}
                 <Badge tone={RUN_TONE[r.status]}>{ENROLLMENT_LABELS[r.status]}</Badge>
                 <span className="text-meta text-text-subtle">
                   {r.reason} · {when(r.startedAt)}
-                  {r.status === 'waiting' && r.stepId ? ` · step ${stepNo.get(r.stepId)} ${when(r.nextAt)}` : ''}
+                  {r.status === 'waiting' && r.stepId
+                    ? ` · step ${stepNo.get(r.stepId)} ${when(r.nextAt)}`
+                    : ''}
                   {r.note ? ` · ${r.note}` : ''}
                 </span>
                 <div className="flex-1" />
-                <Button size="sm" variant="ghost" onClick={() => setOpenRun(openRun === r.id ? null : r.id)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setOpenRun(openRun === r.id ? null : r.id)}
+                >
                   Steps
                 </Button>
                 {['running', 'waiting', 'paused'].includes(r.status) ? (
@@ -1418,7 +2112,11 @@ function People({ api, w, tick, onOpenCrmContact }: { api: AutomationApi; w: Wor
                         await api.stopRun(w.id, r.id);
                         setOwn((x) => x + 1);
                       } catch (e) {
-                        toast({ title: 'Couldn’t do that', description: errText(e), tone: 'danger' });
+                        toast({
+                          title: 'Couldn’t do that',
+                          description: errText(e),
+                          tone: 'danger',
+                        });
                       }
                     }}
                   >
@@ -1426,23 +2124,51 @@ function People({ api, w, tick, onOpenCrmContact }: { api: AutomationApi; w: Wor
                   </Button>
                 ) : null}
               </div>
-              {openRun === r.id ? <RunSteps api={api} w={w} runId={r.id} tick={tick + own} /> : null}
+              {openRun === r.id ? (
+                <RunSteps api={api} w={w} runId={r.id} tick={tick + own} />
+              ) : null}
             </div>
           ))}
         </div>
       ) : (
-        <StateView state="empty" title="Nobody yet" description={w.status === 'active' ? 'People appear here when the trigger brings them in.' : 'Turn the workflow on to start.'} />
+        <StateView
+          state="empty"
+          title="Nobody yet"
+          description={
+            w.status === 'active'
+              ? 'People appear here when the trigger brings them in.'
+              : 'Turn the workflow on to start.'
+          }
+        />
       )}
     </div>
   );
 }
 
-function RunSteps({ api, w, runId, tick }: { api: AutomationApi; w: Workflow; runId: string; tick: number }) {
+function RunSteps({
+  api,
+  w,
+  runId,
+  tick,
+}: {
+  api: AutomationApi;
+  w: Workflow;
+  runId: string;
+  tick: number;
+}) {
   const { data } = useLoad(() => api.log(w.id, { runId }), [api, w.id, runId, tick]);
   return <LogList w={w} items={data ?? []} compact />;
 }
 
-function LogList({ w, items, compact }: { w: Workflow; items: WorkflowLogEntry[]; compact?: boolean }) {
+function LogList({
+  w,
+  items,
+  compact,
+}: {
+  w: Workflow;
+  items: WorkflowLogEntry[];
+  compact?: boolean;
+}) {
   const stepNo = new Map(w.steps.map((s, i) => [s.id, i + 1]));
   return (
     <ol className={cn('grid gap-1', compact && 'ms-2 border-s border-border ps-3')}>
@@ -1452,8 +2178,14 @@ function LogList({ w, items, compact }: { w: Workflow; items: WorkflowLogEntry[]
         return (
           <li key={l.id} className="flex flex-wrap items-center gap-2 text-meta">
             <Icon className={cn('size-3.5', bad ? 'text-warning' : 'text-text-muted')} />
-            {!compact ? <span className="font-semibold text-text">{l.contact?.name ?? 'Deleted contact'}</span> : null}
-            <span className="text-text-subtle">{l.stepId ? `Step ${stepNo.get(l.stepId) ?? '?'}` : ''}</span>
+            {!compact ? (
+              <span className="font-semibold text-text">
+                {l.contact?.name ?? 'Deleted contact'}
+              </span>
+            ) : null}
+            <span className="text-text-subtle">
+              {l.stepId ? `Step ${stepNo.get(l.stepId) ?? '?'}` : ''}
+            </span>
             <span className={cn(bad ? 'text-warning' : 'text-text')}>{l.detail}</span>
             <span className="text-text-subtle">{when(l.at)}</span>
           </li>
@@ -1469,16 +2201,25 @@ function Log({ api, w, tick }: { api: AutomationApi; w: Workflow; tick: number }
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-3 p-4 md:p-6">
       <label className="flex items-center gap-2 text-label text-text">
-        <input type="checkbox" checked={problems} onChange={(e) => setProblems(e.target.checked)} /> Only skipped and failed steps
+        <input type="checkbox" checked={problems} onChange={(e) => setProblems(e.target.checked)} />{' '}
+        Only skipped and failed steps
       </label>
       {!data ? (
-        error ? <StateView state="error" description={error} /> : <StateView state="loading" title="Loading" />
+        error ? (
+          <StateView state="error" description={error} />
+        ) : (
+          <StateView state="loading" title="Loading" />
+        )
       ) : data.length ? (
         <div className="rounded-xl border border-border bg-surface p-3">
           <LogList w={w} items={data} />
         </div>
       ) : (
-        <StateView state="empty" title="Nothing logged yet" description="Every step for every contact is written here (kept 180 days)." />
+        <StateView
+          state="empty"
+          title="Nothing logged yet"
+          description="Every step for every contact is written here (kept 180 days)."
+        />
       )}
     </div>
   );
