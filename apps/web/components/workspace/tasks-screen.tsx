@@ -444,6 +444,7 @@ export function TasksScreen({
           <Button
             size="sm"
             onClick={() => setCompose({ boardId: board?.boardId ?? null })}
+            aria-label="New task"
             data-testid="hub-new-task"
           >
             <Plus /> <span className="hidden sm:inline">New task</span>
@@ -522,11 +523,11 @@ export function TasksScreen({
                 className={cn(
                   'flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-label font-medium transition-colors',
                   on
-                    ? 'bg-accent-soft text-accent'
+                    ? 'bg-accent-soft text-text'
                     : 'text-text-muted hover:bg-surface-raised hover:text-text',
                 )}
               >
-                <n.icon className="size-4 shrink-0" />
+                <n.icon className={cn('size-4 shrink-0', on && 'text-accent')} />
                 <span className="min-w-0 flex-1 truncate">{n.label}</span>
                 {n.count ? (
                   <span
@@ -559,7 +560,7 @@ export function TasksScreen({
                     className={cn(
                       'flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-label transition-colors',
                       on
-                        ? 'bg-accent-soft font-semibold text-accent'
+                        ? 'bg-accent-soft font-semibold text-text'
                         : 'text-text-muted hover:bg-surface-raised hover:text-text',
                     )}
                   >
