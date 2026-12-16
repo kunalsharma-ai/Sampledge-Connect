@@ -71,6 +71,7 @@ export const NOTIFICATION_CATEGORY_IDS = [
   'reminders',
   'online',
   'games',
+  'publishing',
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORY_IDS)[number];
 export const NotificationCategorySchema = z.enum(NOTIFICATION_CATEGORY_IDS);
@@ -186,6 +187,12 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     name: 'Games',
     description: 'Game invites, your turn, results, daily challenges and badges.',
     tone: 'tone-chime',
+  },
+  {
+    id: 'publishing',
+    name: 'Social publishing',
+    description: 'Your posts to Instagram, YouTube, X and other accounts went live, failed or need you.',
+    tone: 'tone-bell',
   },
 ];
 
@@ -363,6 +370,9 @@ const KIND_CATEGORY: Partial<
   game_result: 'games',
   game_daily: 'games',
   game_achievement: 'games',
+  social_published: 'publishing',
+  social_failed: 'publishing',
+  social_action: 'publishing',
 };
 
 const TYPE_CATEGORY: Record<string, NotificationCategory> = {

@@ -125,6 +125,8 @@ export interface ServerToClientEvents {
   'notification:done': (e: { messageId: string; doneLabel: string }) => void;
   /** Your scores, saved games, prefs or the workspace's game settings changed: refetch the hub. */
   'games:changed': (e: { scope: 'me' | 'settings' }) => void;
+  /** Social publishing: your connected accounts or a publishing job changed; refetch. */
+  'social:changed': (e: import('./social-publishing.js').SocialChangedEvent) => void;
   /** Platform operators: SampConnect Network reports or suspensions changed; refetch. */
   'moderation:changed': (e: ModerationChangedEvent) => void;
   /**

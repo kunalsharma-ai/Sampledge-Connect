@@ -198,6 +198,22 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
   }),
   f({
+    key: 'social.publishing',
+    label: 'Social publishing',
+    category: 'social',
+    description: 'Publish one post to Instagram, YouTube, X, LinkedIn, TikTok and more at once',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'social.accounts',
+    label: 'Connected social accounts',
+    category: 'social',
+    description: 'Connect your own social media accounts for publishing',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
     key: 'games.rooms',
     label: 'Multiplayer game rooms',
     category: 'social',

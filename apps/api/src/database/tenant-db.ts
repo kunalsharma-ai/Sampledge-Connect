@@ -144,6 +144,16 @@ export class TenantDb {
     return this.db.collection<TenantCollections['support_queries']>('support_queries');
   }
 
+  /** Social publishing queue: deliveries due across tenants; claim one, then use `for(tenantId)`. */
+  get socialDeliveriesDue(): Collection<TenantCollections['social_deliveries']> {
+    return this.db.collection<TenantCollections['social_deliveries']>('social_deliveries');
+  }
+
+  /** Mastodon: SampConnect's app registration on each server (shared by every workspace). */
+  get socialInstanceApps(): Collection<{ _id: string; clientId: string; clientSecret: string; redirectUri: string; createdAt: Date }> {
+    return this.db.collection('social_instance_apps');
+  }
+
   /** Games hub sweep: rooms whose timer ran out, across tenants; then use `for(tenantId)`. */
   get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
     return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
@@ -326,6 +336,9 @@ export class TenantDb {
       game_achievements: c('game_achievements'),
       game_prefs: c('game_prefs'),
       game_reports: c('game_reports'),
+      social_accounts: c('social_accounts'),
+      social_posts: c('social_posts'),
+      social_deliveries: c('social_deliveries'),
     };
   }
 }

@@ -129,6 +129,11 @@ import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
+import {
+  SocialPublishingCallbackController,
+  SocialPublishingController,
+} from './social-publishing/social-publishing.controller.js';
+import { SocialPublishingService } from './social-publishing/social-publishing.service.js';
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
 import { CelebrationsController } from './celebrations/celebrations.controller.js';
 import { CelebrationsService } from './celebrations/celebrations.service.js';
@@ -307,6 +312,8 @@ export class AppModule {
         GreetingsController,
         GamesController,
         GamesHubController,
+        SocialPublishingController,
+        SocialPublishingCallbackController,
         CelebrationsController,
         StatusController,
         PresenceController,
@@ -411,6 +418,7 @@ export class AppModule {
         ChatSettingsService,
         GamesService,
         GamesHubService,
+        SocialPublishingService,
         GreetingsService,
         CelebrationsService,
         AchievementsService,

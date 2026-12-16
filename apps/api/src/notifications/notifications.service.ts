@@ -1013,6 +1013,63 @@ export class NotificationsService {
   }
 
   /**
+   * Social publishing (docs/social-publishing.md): one notification per publishing job for its
+   * owner, replaced as the job moves on (published, some failed, needs you). `done` marks it
+   * dealt with when it lands (everything published).
+   */
+  async notifySocial(
+    tenantId: string,
+    userId: string,
+    e: {
+      kind: import('@sampledge/contracts').NotificationKind;
+      postId: string;
+      title: string;
+      preview: string;
+      done?: string | null;
+    },
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const now = new Date();
+    await t.notifications.deleteMany({ userId, messageId: e.postId });
+    const d = await t.notifications.insertOne({
+      userId,
+      kind: e.kind,
+      conversationId: null,
+      messageId: e.postId,
+      actorId: userId,
+      actorName: null,
+      preview: e.preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
+      createdAt: now,
+      readAt: null,
+      doneAt: e.done ? now : null,
+      doneLabel: e.done ?? null,
+    });
+    this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+    void this.pushToUsers(
+      tenantId,
+      [userId],
+      e.title,
+      e.preview,
+      { type: 'social', kind: e.kind, postId: e.postId },
+      { category: 'publishing' },
+    ).catch((err) => this.log.warn(`social push failed for ${e.postId}: ${String(err)}`));
+  }
+
+  /** A "finish in the app" notification was dealt with (marked as posted, or cancelled). */
+  async markSocialDone(tenantId: string, userId: string, postId: string, label: string) {
+    const t = this.db.for(tenantId);
+    const now = new Date();
+    const r = await t.notifications.updateMany(
+      { userId, messageId: postId, doneAt: null } as never,
+      { $set: { doneAt: now, doneLabel: label, readAt: now } } as never,
+    );
+    if (!r.modifiedCount) return;
+    const unreadCount = await this.unreadCount({ tenantId, userId } as TenantContext);
+    this.realtime.toUser(tenantId, userId, 'notification:read', { unreadCount });
+    this.realtime.toUser(tenantId, userId, 'notification:done', { messageId: postId, doneLabel: label });
+  }
+
+  /**
    * A game notification was dealt with (invite answered, your move made, game over or
    * cancelled): it stops being active. Kept as read history with a label.
    */
@@ -1208,6 +1265,7 @@ const TEST_TEXT: Record<NotificationCategory, string> = {
   celebrations: 'a birthday today',
   reminders: 'a reminder',
   games: 'it’s your move in a game',
+  publishing: 'your post went live on Instagram and YouTube',
   online: 'a colleague or friend is online now',
 };
 const TEST_TITLE: Record<NotificationCategory, string> = {
@@ -1226,6 +1284,7 @@ const TEST_TITLE: Record<NotificationCategory, string> = {
   celebrations: 'Birthday today',
   reminders: 'Reminder',
   games: 'Your move',
+  publishing: 'Published everywhere',
   online: 'Online now',
 };
 /** Pushes that can wait for a phone to wake up (everything else is sent high priority). */
