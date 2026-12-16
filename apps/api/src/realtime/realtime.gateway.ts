@@ -203,6 +203,8 @@ export class RealtimeGateway
   @SubscribeMessage('presence:activity')
   async onActivity(@ConnectedSocket() socket: AppSocket, @MessageBody() body: { state?: unknown }) {
     if (!(PRESENCE_ACTIVITIES as readonly unknown[]).includes(body?.state)) return;
+    // A phone app in the background can't show its own banners: pushes go to it again.
+    (socket.data as { activity?: string }).activity = body.state as string;
     await this.presence.deviceActivity(socket.data.ctx, socket.id, body.state as PresenceActivity);
   }
 

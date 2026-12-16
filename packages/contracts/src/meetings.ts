@@ -222,7 +222,8 @@ export interface MeetingReminderEvent {
 /** Push data for a meeting reminder or invite. */
 export interface MeetingPushData {
   type: 'meeting';
-  event: 'invite' | 'reminder' | 'updated' | 'cancelled';
+  /** response: an attendee or guest accepted/declined (to the organizer); lobby: a guest is waiting. */
+  event: 'invite' | 'reminder' | 'updated' | 'cancelled' | 'response' | 'lobby';
   meetingId: string;
   conversationId: string;
   startsAt: string;

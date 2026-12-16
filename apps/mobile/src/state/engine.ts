@@ -4318,9 +4318,14 @@ export class ConnectEngine {
     this.events.emit('notificationPrefs', await this.getNotificationPrefs());
   }
 
-  /** "Send a test notification" to this phone (needs a connection). */
-  testNotification(category: string) {
-    return this.api.testNotification(category);
+  /** "Send a test notification" to this phone (needs a connection), now or after a delay. */
+  testNotification(category: string, delaySeconds = 0) {
+    return this.api.testNotification(category, false, delaySeconds);
+  }
+
+  /** Server side of Settings → Notifications health (needs a connection). */
+  notificationHealth() {
+    return this.api.notificationHealth();
   }
 
   private async refreshNotificationPrefs(): Promise<void> {

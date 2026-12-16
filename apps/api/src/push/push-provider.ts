@@ -24,6 +24,19 @@ export interface PushMessage {
    * pushChannelFor). Absent: the default sound on the default channel.
    */
   sound?: { file: string | null; channelId: string };
+  /**
+   * Deliver right away, even to a phone in battery-saving sleep (Android Doze) or a browser on
+   * a metered connection: high priority / urgency. Messages, calls, meetings, tasks and other
+   * things people act on are urgent; "online now" and new posts are not.
+   */
+  urgent?: boolean;
+}
+
+/** What a provider did with a batch: dead tokens to clear, and tokens it failed to reach. */
+export interface PushSendResult {
+  invalidTokens: string[];
+  /** Temporary failures (network, 4xx/5xx other than "gone"), with the reason. */
+  failed?: { token: string; error: string }[];
 }
 
 export interface PushProvider {
@@ -31,7 +44,7 @@ export interface PushProvider {
   /** Which token providers this sender can deliver to. */
   accepts(provider: string): boolean;
   /** Returns tokens the provider reported as permanently invalid (to be cleared). */
-  send(messages: PushMessage[]): Promise<{ invalidTokens: string[] }>;
+  send(messages: PushMessage[]): Promise<PushSendResult>;
 }
 
 /** Stores tokens, sends nothing. Used until a provider is configured. */
@@ -55,8 +68,9 @@ export class ExpoPushProvider implements PushProvider {
     return provider === 'expo';
   }
 
-  async send(messages: PushMessage[]): Promise<{ invalidTokens: string[] }> {
+  async send(messages: PushMessage[]): Promise<PushSendResult> {
     const invalidTokens: string[] = [];
+    const failed: { token: string; error: string }[] = [];
     // Expo accepts up to 100 messages per request.
     for (let i = 0; i < messages.length; i += 100) {
       const batch = messages.slice(i, i + 100);
@@ -77,6 +91,8 @@ export class ExpoPushProvider implements PushProvider {
             data: m.data,
             sound: m.call ? 'sampconnect_ring.wav' : m.sound ? m.sound.file : 'default',
             ...(m.sound && !m.call ? { channelId: m.sound.channelId } : {}),
+            // Normal priority waits for the phone to wake from battery saving (Android Doze).
+            ...(m.urgent && !m.call ? { priority: 'high', interruptionLevel: 'active' } : {}),
             ...(m.call
               ? {
                   channelId: 'calls',
@@ -93,17 +109,24 @@ export class ExpoPushProvider implements PushProvider {
       });
       if (!res.ok) {
         this.log.warn(`Expo push request failed: HTTP ${res.status}`);
+        for (const m of batch)
+          failed.push({ token: m.token, error: `Expo Push HTTP ${res.status}` });
         continue;
       }
       const json = (await res.json()) as {
-        data?: { status: string; details?: { error?: string } }[];
+        data?: { status: string; message?: string; details?: { error?: string } }[];
       };
       json.data?.forEach((t, j) => {
-        if (t.status === 'error' && t.details?.error === 'DeviceNotRegistered')
-          invalidTokens.push(batch[j]!.token);
+        if (t.status !== 'error') return;
+        if (t.details?.error === 'DeviceNotRegistered') invalidTokens.push(batch[j]!.token);
+        else
+          failed.push({
+            token: batch[j]!.token,
+            error: t.details?.error ?? t.message ?? 'Expo Push refused it',
+          });
       });
     }
-    return { invalidTokens };
+    return { invalidTokens, failed };
   }
 }
 
@@ -123,8 +146,9 @@ export class WebPushProvider implements PushProvider {
     return provider === 'webpush';
   }
 
-  async send(messages: PushMessage[]): Promise<{ invalidTokens: string[] }> {
+  async send(messages: PushMessage[]): Promise<PushSendResult> {
     const invalidTokens: string[] = [];
+    const failed: { token: string; error: string }[] = [];
     await Promise.all(
       messages.map(async (m) => {
         let sub: webpush.PushSubscription;
@@ -135,7 +159,7 @@ export class WebPushProvider implements PushProvider {
           return;
         }
         const payload = webPayload(m);
-        const urgent = m.data.type === 'call' || m.data.priority === true;
+        const urgent = m.urgent || m.data.type === 'call' || m.data.priority === true;
         try {
           await withRetry(() =>
             this.send_(sub, JSON.stringify(payload), {
@@ -153,12 +177,25 @@ export class WebPushProvider implements PushProvider {
           const status = (e as { statusCode?: number }).statusCode;
           // 404/410: the browser unsubscribed or the subscription expired.
           if (status === 404 || status === 410) invalidTokens.push(m.token);
-          else this.log.warn(`Web push failed (${status ?? 'network'}): ${(e as Error).message}`);
+          else {
+            this.log.warn(`Web push failed (${status ?? 'network'}): ${(e as Error).message}`);
+            failed.push({ token: m.token, error: webPushError(status, e as Error) });
+          }
         }
       }),
     );
-    return { invalidTokens };
+    return { invalidTokens, failed };
   }
+}
+
+/** A person-readable reason for a failed browser push (shown in Settings → Notifications). */
+function webPushError(status: number | undefined, e: Error): string {
+  if (status === 403 || status === 401)
+    return 'The browser’s push service refused the key (keys changed). Turn notifications off and on again.';
+  if (status === 413) return 'The notification was too large.';
+  if (status === 429) return 'The browser’s push service asked us to slow down.';
+  if (status && status >= 500) return `The browser’s push service had an error (HTTP ${status}).`;
+  return `Couldn’t reach the browser’s push service: ${e.message}`;
 }
 
 export type WebPushSender = (...a: Parameters<typeof webpush.sendNotification>) => Promise<unknown>;
@@ -188,9 +225,11 @@ export function webPayload(m: PushMessage): WebPushPayload {
     body: m.body,
     url: webUrl(d),
     tag:
-      d.type === 'call' && typeof d.callId === 'string'
-        ? `call-${d.callId}`
-        : String(d.conversationId ?? d.notificationId ?? d.type ?? 'connect'),
+      typeof d.tag === 'string'
+        ? d.tag
+        : d.type === 'call' && typeof d.callId === 'string'
+          ? `call-${d.callId}`
+          : String(d.conversationId ?? d.notificationId ?? d.type ?? 'connect'),
     data: d,
     ...(typeof d.category === 'string' ? { category: d.category } : {}),
     ...(typeof d.sound === 'string' || d.sound === null ? { sound: d.sound as string | null } : {}),
@@ -317,7 +356,7 @@ export class FcmPushProvider implements PushProvider {
           .filter(([, v]) => v !== undefined && v !== null)
           .map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]),
       );
-    const urgent = m.data.type === 'call' || m.data.priority === true;
+    const urgent = m.urgent || m.data.type === 'call' || m.data.priority === true;
     const ttl = m.call ? Math.max(1, m.call.ttlSeconds) : m.data.type === 'call' ? 60 : 86_400;
     if (m.platform === 'web')
       return {
@@ -357,8 +396,9 @@ export class FcmPushProvider implements PushProvider {
     };
   }
 
-  async send(messages: PushMessage[]): Promise<{ invalidTokens: string[] }> {
+  async send(messages: PushMessage[]): Promise<PushSendResult> {
     const invalidTokens: string[] = [];
+    const failed: { token: string; error: string }[] = [];
     const url = `https://fcm.googleapis.com/v1/projects/${this.sa.project_id}/messages:send`;
     await Promise.all(
       messages.map(async (m) => {
@@ -389,11 +429,14 @@ export class FcmPushProvider implements PushProvider {
           // The app was uninstalled, the browser unsubscribed, or the token is malformed.
           if (code === 'UNREGISTERED' || code === 'INVALID_ARGUMENT' || status === 404)
             invalidTokens.push(m.token);
-          else this.log.warn(`FCM push failed (${status ?? 'network'}): ${(e as Error).message}`);
+          else {
+            this.log.warn(`FCM push failed (${status ?? 'network'}): ${(e as Error).message}`);
+            failed.push({ token: m.token, error: `Firebase: ${(e as Error).message}` });
+          }
         }
       }),
     );
-    return { invalidTokens };
+    return { invalidTokens, failed };
   }
 }
 
@@ -503,15 +546,17 @@ class CompositePushProvider implements TenantPushProvider {
     return this.parts.find((x) => x.p.accepts(provider))?.showPreviews ?? true;
   }
   /** Messages carry their provider in `data.__provider` (set by the caller via tokenProvider). */
-  async send(messages: PushMessage[]) {
+  async send(messages: PushMessage[]): Promise<PushSendResult> {
     const invalidTokens: string[] = [];
+    const failed: { token: string; error: string }[] = [];
     for (const { p } of this.parts) {
       const mine = messages.filter((m) => p.accepts(tokenProvider(m)));
       if (!mine.length) continue;
       const r = await p.send(mine.map(stripProvider));
       invalidTokens.push(...r.invalidTokens);
+      failed.push(...(r.failed ?? []));
     }
-    return { invalidTokens };
+    return { invalidTokens, failed };
   }
 }
 

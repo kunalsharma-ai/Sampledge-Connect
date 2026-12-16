@@ -1,12 +1,16 @@
 import { Body, Controller, Get, HttpCode, Post, Put, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
+  NOTIFICATION_CATEGORY_IDS,
   NotificationCategorySchema,
   NotificationPrefsPatchSchema,
   mergeNotificationPrefs,
   readNotificationPrefs,
+  type NotificationHealth,
   type NotificationPrefsState,
 } from '@sampledge/contracts';
+import { isDnd } from '../auth/auth.service.js';
+import { PushProviders } from '../push/push-provider.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -15,9 +19,12 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NotificationsService } from './notifications.service.js';
 
 const TestPushSchema = z.object({
-  category: NotificationCategorySchema.default('messages'),
+  /** One category, or `all` for one test of each kind (a second and a half apart). */
+  category: z.union([NotificationCategorySchema, z.literal('all')]).default('messages'),
   /** Every device of yours instead of only this one. */
   allDevices: z.boolean().default(false),
+  /** Send after this many seconds, so you can close SampConnect or lock your phone first. */
+  delaySeconds: z.number().int().min(0).max(120).default(0),
 });
 
 /**
@@ -33,7 +40,54 @@ export class NotificationPrefsController {
     private readonly db: TenantDb,
     private readonly realtime: RealtimePublisher,
     private readonly notifications: NotificationsService,
+    private readonly pushProviders: PushProviders,
   ) {}
+
+  /**
+   * Notification health for Settings: can the server send for this account, which of your
+   * devices are subscribed and when each last got one (or why it failed), and what of your
+   * own settings is holding notifications back.
+   */
+  @Get('notification-health')
+  async health(@Ctx() ctx: TenantContext): Promise<NotificationHealth> {
+    const t = this.db.for(ctx.tenantId);
+    const [u, devices, web, fcm, provider] = await Promise.all([
+      t.users.findOne(
+        { _id: ctx.userId },
+        { projection: { notificationPrefs: 1, userStatus: 1, dndSchedule: 1 } },
+      ),
+      t.devices
+        .find({ userId: ctx.userId, revokedAt: null, 'push.token': { $exists: true } })
+        .sort({ lastSeenAt: -1 })
+        .limit(30)
+        .toArray(),
+      this.pushProviders.webVapid(ctx.tenantId),
+      this.pushProviders.fcm(ctx.tenantId),
+      this.pushProviders.forTenant(ctx.tenantId),
+    ]);
+    if (!u) throw notFound('User');
+    const prefs = readNotificationPrefs(u.notificationPrefs);
+    const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+    return {
+      server: { browsers: !!web || !!fcm, firebase: !!fcm, phones: provider.accepts('expo') },
+      devices: devices
+        .filter((d) => d.push)
+        .map((d) => ({
+          deviceId: d._id,
+          name: d.name,
+          platform: d.push!.platform,
+          provider: d.push!.provider,
+          thisDevice: d._id === ctx.sessionId,
+          registeredAt: d.push!.updatedAt.toISOString(),
+          lastSentAt: iso(d.push!.lastSentAt),
+          lastError: d.push!.lastError ?? null,
+          lastErrorAt: iso(d.push!.lastErrorAt),
+        })),
+      dnd: isDnd(u, new Date()),
+      pushOff: NOTIFICATION_CATEGORY_IDS.filter((c) => !prefs.categories[c].push),
+      soundsOff: !prefs.sounds || prefs.volume === 0,
+    };
+  }
 
   @Get('notification-prefs')
   async get(@Ctx() ctx: TenantContext): Promise<NotificationPrefsState> {
@@ -66,6 +120,10 @@ export class NotificationPrefsController {
   @HttpCode(200)
   async test(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     const req = parse(TestPushSchema, body ?? {});
-    return this.notifications.testPush(ctx, req.category, req.allDevices);
+    const categories =
+      req.category === 'all'
+        ? NOTIFICATION_CATEGORY_IDS.filter((c) => c !== 'online')
+        : [req.category];
+    return this.notifications.scheduleTest(ctx, categories, req.allDevices, req.delaySeconds);
   }
 }

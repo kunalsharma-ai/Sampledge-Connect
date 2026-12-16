@@ -8,6 +8,7 @@ import {
   Cake,
   CalendarDays,
   CheckSquare,
+  Gamepad2,
   Heart,
   MessageCircle,
   MessageSquare,
@@ -60,6 +61,7 @@ const META: Record<NotificationCategory, { icon: typeof Bell; tint: string }> = 
   work: { icon: CheckSquare, tint: 'from-lime-500 to-green-600' },
   celebrations: { icon: Cake, tint: 'from-yellow-400 to-amber-500' },
   reminders: { icon: AlarmClock, tint: 'from-orange-400 to-amber-500' },
+  games: { icon: Gamepad2, tint: 'from-fuchsia-500 to-violet-600' },
   online: { icon: Radar, tint: 'from-emerald-400 to-sky-500' },
 };
 
@@ -176,6 +178,19 @@ export function NotificationCenter({
       const { prefs: p } = live.current;
       const cat = p.categories[b.category];
       const front = visible();
+      // About the chat you're looking at (your move, a reaction): you can already see it.
+      const L0 = live.current;
+      if (
+        front &&
+        L0.messagesOpen &&
+        typeof b.target.conversationId === 'string' &&
+        b.target.conversationId === L0.activeConversationId &&
+        b.target.type !== 'test' &&
+        !b.otherSpace
+      ) {
+        ids.forEach((k) => firstTime(k, 'seen'));
+        return 'shown';
+      }
       const fresh = ids.every((k) => firstTime(k, 'seen'));
       ids.forEach((k) => firstTime(k, 'seen'));
       if (opts.fromPush) ids.forEach((k) => firstTime(k, 'os'));

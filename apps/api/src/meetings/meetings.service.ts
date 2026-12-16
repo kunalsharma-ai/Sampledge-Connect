@@ -646,6 +646,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
         { $set: { 'attendees.$.response': response } },
       );
       await this.broadcastSeries(ctx.tenantId, m.series.seriesId);
+      this.pushResponse(ctx, m, response, true);
       return toMeeting((await t.meetings.findOne({ _id: m._id }))!);
     }
     const updated = await this.db
@@ -656,7 +657,44 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
         { returnDocument: 'after' },
       );
     this.broadcast(ctx.tenantId, updated!);
+    this.pushResponse(ctx, m, response, false);
     return toMeeting(updated!);
+  }
+
+  /** The organizer hears when someone accepts or declines (only a real change). */
+  private pushResponse(
+    ctx: TenantContext,
+    m: MeetingDoc,
+    response: 'accepted' | 'tentative' | 'declined',
+    series: boolean,
+  ) {
+    const before = m.attendees.find((a) => a.userId === ctx.userId)?.response;
+    if (before === response || m.organizerId === ctx.userId) return;
+    void (async () => {
+      const u = await this.db
+        .for(ctx.tenantId)
+        .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+      const word =
+        response === 'accepted'
+          ? 'accepted'
+          : response === 'declined'
+            ? 'declined'
+            : 'answered maybe';
+      const data: MeetingPushData = {
+        type: 'meeting',
+        event: 'response',
+        meetingId: m._id,
+        conversationId: m.conversationId,
+        startsAt: m.startsAt.toISOString(),
+      };
+      await this.notifications.pushToUsers(
+        ctx.tenantId,
+        [m.organizerId],
+        m.title,
+        `${u?.displayName ?? 'Someone'} ${word}${series ? ' every meeting' : ''}`,
+        { ...data, actorId: ctx.userId },
+      );
+    })().catch((e) => this.log.warn(`response push failed for ${m._id}: ${String(e)}`));
   }
 
   // ---------- availability ----------

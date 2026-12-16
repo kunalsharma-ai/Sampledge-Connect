@@ -623,6 +623,11 @@ export class MessagesService {
     const dto = toMessage(result.doc);
     if (result.changed) {
       this.realtime.toConversation(ctx.tenantId, m.conversationId, 'message:updated', dto);
+      // Like WhatsApp: "Ravi reacted ❤️ to your message", outside the app too.
+      if (req.op === 'add' && m.senderId !== ctx.userId)
+        void this.notifications
+          .onMessageReaction(ctx.tenantId, result.doc, ctx.userId, req.emoji)
+          .catch((e) => this.log.warn(`reaction push failed for ${m._id}: ${String(e)}`));
     }
     return dto;
   }

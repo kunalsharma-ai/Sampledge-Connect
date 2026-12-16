@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import type { PushStatus, WebPushConfig } from '@sampledge/contracts';
+import type { PushStatus, TestNotificationResult, WebPushConfig } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
 
@@ -237,14 +237,18 @@ export function useWebPush() {
   return { state, provider, busy, error, enable, disable, refresh };
 }
 
-/** "Send a test notification" for this browser (or all your devices). */
+/**
+ * "Send a test notification" for this browser (or all your devices): one kind or `all`, now or
+ * after `delaySeconds` (sent by the server, so it arrives even if you close SampConnect).
+ */
 export async function sendTestNotification(
   token: string | null,
   category: string,
   allDevices = false,
-): Promise<{ sent: number; devices: number; error?: string }> {
+  delaySeconds = 0,
+): Promise<TestNotificationResult> {
   return apiRequest('POST', '/v1/me/notification-prefs/test', {
     token,
-    body: { category, allDevices },
+    body: { category, allDevices, delaySeconds },
   });
 }
