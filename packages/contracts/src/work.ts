@@ -372,6 +372,76 @@ export function approvalStages(
     : [{ stageId: 's1', name: 'Approval', approverIds: a.approverIds, policy: a.policy }];
 }
 
+/** Hub fields of a task with their defaults, for records made on a device before the server has them. */
+export const TASK_HUB_DEFAULTS = {
+  boardId: null,
+  stackId: null,
+  position: 0,
+  labels: [],
+  watcherIds: [],
+  startAt: null,
+  checklist: [],
+  dependsOn: [],
+  estimateMinutes: null,
+  timeSpentMinutes: 0,
+  progress: null,
+  recurrence: null,
+  reminderMinutes: null,
+  attachments: [],
+  commentCount: 0,
+  archivedAt: null,
+} satisfies Partial<Task>;
+
+/** Hub fields of an approval with their defaults (see TASK_HUB_DEFAULTS). */
+export const APPROVAL_HUB_DEFAULTS = {
+  stages: [],
+  currentStage: 0,
+  waitingOn: [],
+  watcherIds: [],
+  priority: 'normal',
+  delegations: [],
+  round: 0,
+  attachments: [],
+  commentCount: 0,
+  remindedAt: null,
+  updatedAt: null,
+} satisfies Partial<Approval>;
+
+/**
+ * The approval as it will be once a decision lands, by the server's rules (docs/work.md):
+ * a rejection ends it, "request changes" hands it back, and an approval completes the current
+ * stage when its policy is met ("any" one, or "all" of its approvers), moving to the next.
+ */
+export function applyApprovalDecision(
+  a: Approval,
+  self: string,
+  d: { decision: ApprovalDecision['decision']; comment?: string },
+  at: string,
+): Approval {
+  if (a.status !== 'pending') return a;
+  const stages = approvalStages(a);
+  const stage = Math.min(a.currentStage ?? 0, stages.length - 1);
+  const round = a.round ?? 0;
+  const decisions = [
+    ...a.decisions.filter((x) => !(x.userId === self && x.stage === stage && x.round === round)),
+    { userId: self, decision: d.decision, comment: d.comment ?? '', at, stage, round },
+  ];
+  if (d.decision === 'reject')
+    return { ...a, decisions, status: 'rejected', waitingOn: [], decidedAt: at, updatedAt: at };
+  if (d.decision === 'request_changes')
+    return { ...a, decisions, status: 'changes_requested', waitingOn: [], updatedAt: at };
+  const s = stages[stage]!;
+  const yes = (u: string) =>
+    decisions.some((x) => x.userId === u && x.stage === stage && x.round === round && x.decision === 'approve');
+  const met = s.policy === 'any' ? s.approverIds.some(yes) : s.approverIds.every(yes);
+  if (!met)
+    return { ...a, decisions, waitingOn: s.approverIds.filter((u) => !yes(u)), updatedAt: at };
+  const next = stage + 1;
+  if (next >= stages.length)
+    return { ...a, decisions, status: 'approved', currentStage: next, waitingOn: [], decidedAt: at, updatedAt: at };
+  return { ...a, decisions, currentStage: next, waitingOn: stages[next]!.approverIds, updatedAt: at };
+}
+
 /** Stage input when asking for approval (ids are made by the server when missing). */
 export const ApprovalStageInputSchema = ApprovalStageSchema.extend({
   stageId: z.string().min(1).max(40).optional(),

@@ -26,3 +26,9 @@ export function onPushOpened(
 ): () => void {
   return () => undefined;
 }
+
+/** No OS notifications on the web preview: nothing to route by account. */
+export function setForegroundSpace(_space: 'work' | 'network' | null): void {}
+export function showsWhileOpen(_data: Record<string, unknown> | undefined): boolean {
+  return false;
+}

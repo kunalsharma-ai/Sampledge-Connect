@@ -314,7 +314,7 @@ export class ConnectEngine {
     /** One of your scheduled messages changed here, on another device or by being sent. */
     scheduled: ScheduledMessage | null;
     /** A task or approval you are involved in was created or changed (here or live). */
-    work: { kind: 'task' | 'approval' } | null;
+    work: { kind: 'task' | 'approval' | 'board' | 'comment' } | null;
     /** The server refused a change made on this device (shown briefly; server state wins). */
     actionRefused: { kind: ActionKind; reason: string; label?: string };
     /**
@@ -536,6 +536,7 @@ export class ConnectEngine {
               : this.store.work.upsert('approval', [w.approval])
           ).then(() => this.events.emit('work', { kind: w.kind }));
         }),
+        this.realtime.events.on('workHub', (w) => this.events.emit('work', { kind: w.kind })),
         this.realtime.events.on('bookmark', (b) => void this.receiveBookmark(b)),
         // Names and the people picker follow profile and membership changes made anywhere.
         this.realtime.events.on('directory', () => void this.sync.refreshDirectory()),
@@ -2392,6 +2393,49 @@ export class ConnectEngine {
   async inboxCached<T>(path: string): Promise<T | undefined> {
     const raw = await this.store.getSetting(inboxKey(path));
     return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /**
+   * Tasks & Approvals hub reads (boards, comments, history, reports): from the server when
+   * online, cached on this phone for offline viewing. Throws when the server refuses.
+   */
+  async workLoad<T>(path: string): Promise<T | undefined> {
+    const key = `work.hub:${path}`;
+    if (this.online) {
+      try {
+        const value = await this.api.work<T>('GET', path);
+        await this.store.setSetting(key, JSON.stringify(value));
+        return value;
+      } catch (err) {
+        if (err instanceof TransportError) {
+          if (err.isAuth) void this.handleAuthError(err);
+          if (err.kind !== 'network' && !err.retryable) throw err;
+        }
+      }
+    }
+    const raw = await this.store.getSetting(key);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /**
+   * A hub change that needs a connection (comments, boards, hand on, remind, resubmit, files).
+   * A task or approval it returns replaces the copy on this phone, so every screen updates.
+   */
+  workServer<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    return this.serverAction(async () => {
+      const r = await this.api.work<T>(method, path, body);
+      const o = r as unknown as Record<string, unknown> | null;
+      if (o && typeof o === 'object') {
+        if (typeof o.taskId === 'string' && typeof o.title === 'string') {
+          await this.store.work.upsert('task', [o as unknown as Task]);
+          this.events.emit('work', { kind: 'task' });
+        } else if (typeof o.approvalId === 'string' && typeof o.title === 'string') {
+          await this.store.work.upsert('approval', [o as unknown as Approval]);
+          this.events.emit('work', { kind: 'approval' });
+        }
+      }
+      return r;
+    });
   }
 
   /**

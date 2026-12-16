@@ -77,6 +77,8 @@ type RealtimeEvents = {
   scheduledUpdated: ScheduledMessage;
   /** A task or approval you are involved in was created or changed. */
   work: { kind: 'task'; task: Task } | { kind: 'approval'; approval: Approval };
+  /** A board, or the comments of a task or approval, changed (Tasks & Approvals hub). */
+  workHub: { kind: 'board' | 'comment' };
   /** You saved or unsaved a message (on this or another of your devices). */
   bookmark: { messageId: string; conversationId: string; saved: boolean };
   /** Your own choice in a poll changed (the only live source of it in anonymous polls). */
@@ -218,6 +220,9 @@ export class RealtimeClient {
     socket.on('approval:upsert', (approval) =>
       this.events.emit('work', { kind: 'approval', approval }),
     );
+    socket.on('board:upsert', () => this.events.emit('workHub', { kind: 'board' }));
+    socket.on('board:removed', () => this.events.emit('workHub', { kind: 'board' }));
+    socket.on('work:comment', () => this.events.emit('workHub', { kind: 'comment' }));
     socket.on('bookmark:updated', (e) => this.events.emit('bookmark', e));
     socket.on('poll:myVote', (e) => this.events.emit('myVote', e));
     socket.on('directory:updated', (e) => this.events.emit('directory', e));

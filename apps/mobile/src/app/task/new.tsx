@@ -61,6 +61,10 @@ function NewTask() {
   const [priority, setPriority] = useState<TaskPriority>('normal');
   const [kind, setKind] = useState<TaskKind>('task');
   const [dueKey, setDueKey] = useState('none');
+  const [watchers, setWatchers] = useState<string[]>([]);
+  const [labels, setLabels] = useState('');
+  const [steps, setSteps] = useState('');
+  const [repeat, setRepeat] = useState<'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly'>('none');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const blocked = engine.queueBlocker();
@@ -76,6 +80,9 @@ function NewTask() {
       setPriority(t.priority);
       setKind(t.kind);
       setDueKey(t.dueAt ? 'keep' : 'none');
+      setWatchers(t.watcherIds ?? []);
+      setLabels((t.labels ?? []).join(', '));
+      setRepeat((t.recurrence?.freq as typeof repeat | undefined) ?? 'none');
     });
   }, [edit, engine]);
   const dueOptions = original?.dueAt
@@ -99,6 +106,11 @@ function NewTask() {
     if (priority !== t.priority) patch.priority = priority;
     if (at !== t.dueAt) patch.dueAt = at;
     if (assignees.join() !== t.assigneeIds.join()) patch.assigneeIds = assignees;
+    if (watchers.join() !== (t.watcherIds ?? []).join()) patch.watcherIds = watchers;
+    const lab = splitLabels(labels);
+    if (lab.join() !== (t.labels ?? []).join()) patch.labels = lab;
+    const rec = repeat === 'none' ? null : { freq: repeat, interval: 1 };
+    if ((rec?.freq ?? null) !== (t.recurrence?.freq ?? null)) patch.recurrence = rec;
     if (!Object.keys(patch).length) return router.back();
     setBusy(true);
     try {
@@ -132,6 +144,21 @@ function NewTask() {
         dueAt: at ? at.toISOString() : null,
         conversationId: conversationId ?? null,
         sourceMessageId: messageId ?? null,
+        watcherIds: watchers.filter((w) => !assignees.includes(w)),
+        labels: splitLabels(labels),
+        recurrence: repeat === 'none' ? null : { freq: repeat, interval: 1 },
+        checklist: steps
+          .split('\n')
+          .map((x) => x.trim())
+          .filter(Boolean)
+          .slice(0, 100)
+          .map((text, i) => ({
+            itemId: `c${Date.now().toString(36)}${i}`,
+            text: text.slice(0, 300),
+            done: false,
+            assigneeId: null,
+            dueAt: null,
+          })),
       });
       router.replace({ pathname: '/task/[id]', params: { id: task.taskId } });
     } catch (e) {
@@ -221,6 +248,66 @@ function NewTask() {
               onToggle={setPriority}
             />
           </View>
+          <View style={{ gap: 6 }}>
+            <Text variant="label" tone="muted">
+              Keep informed (watchers)
+            </Text>
+            <Chips
+              label="Watchers"
+              multi
+              options={people.filter((p) => !assignees.includes(p.key))}
+              selected={watchers}
+              onToggle={(u) =>
+                setWatchers((all) => (all.includes(u) ? all.filter((x) => x !== u) : [...all, u]))
+              }
+            />
+          </View>
+          <View style={{ gap: 6 }}>
+            <Text variant="label" tone="muted">
+              Labels (comma separated)
+            </Text>
+            <TextInput
+              value={labels}
+              onChangeText={setLabels}
+              placeholder="Client, Finance"
+              placeholderTextColor={c.textSubtle}
+              accessibilityLabel="Labels"
+              style={input}
+            />
+          </View>
+          <View style={{ gap: 6 }}>
+            <Text variant="label" tone="muted">
+              Repeat
+            </Text>
+            <Chips
+              label="Repeat"
+              options={[
+                { key: 'none', label: 'Doesn’t repeat' },
+                { key: 'daily', label: 'Daily' },
+                { key: 'weekdays', label: 'Weekdays' },
+                { key: 'weekly', label: 'Weekly' },
+                { key: 'monthly', label: 'Monthly' },
+              ]}
+              selected={[repeat]}
+              onToggle={(k) => setRepeat(k as typeof repeat)}
+            />
+          </View>
+          {edit ? null : (
+            <View style={{ gap: 6 }}>
+              <Text variant="label" tone="muted">
+                Checklist (one step per line)
+              </Text>
+              <TextInput
+                value={steps}
+                onChangeText={setSteps}
+                placeholder={'Draft\nReview\nSend'}
+                placeholderTextColor={c.textSubtle}
+                multiline
+                accessibilityLabel="Checklist"
+                style={[input, { minHeight: 72, textAlignVertical: 'top' }]}
+              />
+            </View>
+          )}
           {edit ? null : (
             <View style={{ gap: 6 }}>
               <Text variant="label" tone="muted">
@@ -251,6 +338,9 @@ function NewTask() {
     </Screen>
   );
 }
+
+const splitLabels = (v: string) =>
+  [...new Set(v.split(',').map((x) => x.trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
 
 const styles = StyleSheet.create({
   input: {

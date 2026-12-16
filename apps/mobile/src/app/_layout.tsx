@@ -267,6 +267,7 @@ function RootStack() {
                 options={{ title: 'New task', presentation: 'modal' }}
               />
               <Stack.Screen name="approval/[id]" options={{ title: 'Approval' }} />
+              <Stack.Screen name="board/[id]" options={{ title: 'Board' }} />
               <Stack.Screen
                 name="approval/new"
                 options={{ title: 'Request approval', presentation: 'modal' }}

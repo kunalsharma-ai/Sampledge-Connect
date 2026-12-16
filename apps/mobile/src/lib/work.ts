@@ -9,8 +9,9 @@ import type {
 } from '@sampledge/contracts';
 
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
-  open: 'Open',
+  open: 'To do',
   in_progress: 'In progress',
+  review: 'In review',
   blocked: 'Blocked',
   done: 'Done',
   cancelled: 'Cancelled',
@@ -35,9 +36,16 @@ export const APPROVAL_CATEGORY_LABEL: Record<ApprovalCategory, string> = {
   budget: 'Budget',
   invoice: 'Invoice',
   leave: 'Leave',
+  purchase: 'Purchase',
+  contract: 'Contract',
+  travel: 'Travel',
+  hiring: 'Hiring',
+  document: 'Document',
+  access: 'Access request',
 };
 export const APPROVAL_STATUS_LABEL: Record<Approval['status'], string> = {
   pending: 'Waiting',
+  changes_requested: 'Changes asked',
   approved: 'Approved',
   rejected: 'Rejected',
   cancelled: 'Cancelled',
@@ -86,11 +94,10 @@ export function parseAmount(text: string): number | null {
 
 /** True when you are an approver of a pending approval and have not decided yet. */
 export function isMyTurn(a: Approval, selfId: string): boolean {
-  return (
-    a.status === 'pending' &&
-    a.approverIds.includes(selfId) &&
-    !a.decisions.some((d) => d.userId === selfId)
-  );
+  if (a.status !== 'pending') return false;
+  // Servers with multi-step approvals say who the current step waits on.
+  if (a.stages?.length || a.waitingOn?.length) return (a.waitingOn ?? []).includes(selfId);
+  return a.approverIds.includes(selfId) && !a.decisions.some((d) => d.userId === selfId);
 }
 
 /** "1 of 2 approved" for everyone-must-approve, "Any one approver" otherwise. */

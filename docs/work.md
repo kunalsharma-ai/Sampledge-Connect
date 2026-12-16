@@ -44,11 +44,77 @@ AI summaries and the status digest offer **Create task** on suggested action ite
 same form prefilled (assignee, due date, source message); the person reviews it and presses Create.
 See [ai.md](ai.md).
 
+## Tasks & Approvals hub (web and phone)
+
+The Tasks section is one hub for every task and approval you are part of, whether it was raised
+in chat, made on a board, given to you or given out by you.
+
+- **Sections.** Overview (greeting, KPIs, focus on overdue and due today, approvals waiting on
+  you, coming up this week, what you assigned and your open requests, your boards), My tasks,
+  Assigned by me, Watching, Approvals (Waiting on me / My requests / Watching / Decided), Boards,
+  Reports. The web keeps the section, view and grouping per person in the browser.
+- **Views** (web): List (group by status, due date, priority, assignee, board or none; collapsible
+  groups; select many for bulk changes), Board (Kanban, drag cards between columns), Calendar
+  (month grid, drag to reschedule, undated tray, click a day to add) and Timeline (start to due
+  bars). Filters: status, priority, due (overdue, today, next 7 days, no date), assignee, label,
+  search, show finished. Phone: section chips, quick filters, grouped lists, Kanban per board.
+- **Bulk actions** (web list): mark done, set status, priority or due date, assign to me, archive.
+  `POST /v1/tasks/bulk {taskIds, patch}` answers `{updated, failed}`; tasks you can't edit are
+  listed in `failed`.
+- **Task fields.** Status (To do, In progress, In review, Blocked, Done, Cancelled), priority,
+  type, assignees, **watchers** (follow without being responsible), start and due dates, a
+  **reminder** before the due time, **repeat** (daily, weekdays, weekly, monthly, yearly: finishing
+  makes the next one once), **labels** (board labels have colours), a **checklist** with
+  per-item assignee and due date, **blocked by** other tasks, an **estimate** and **time logged**
+  (`POST /v1/tasks/:id/time`), progress (manual or from the checklist), **files**
+  (`POST /v1/tasks/:id/attachments/upload` then `POST /v1/tasks/:id/attachments`), duplicate
+  (`POST /v1/tasks/:id/duplicate`) and archive.
+- **Comments and history.** Every task and approval has comments with **@mentions**
+  (`GET/POST /v1/{tasks|approvals}/:id/comments`, edit and delete your own) and a full activity
+  history (`GET /v1/{tasks|approvals}/:id/activity`: created, changes with before → after,
+  comments, files, time, decisions). Mentioned people get a `mention` notification; everyone else
+  on the item gets one for the comment. Live event `work:comment`.
+- **Assigning.** Assigning someone else notifies them (in-app, bell and push), and the task
+  appears in their My tasks and in your Assigned by me, where you follow its status, checklist,
+  comments and time. Status changes notify the creator and watchers.
+- **Boards** (Nextcloud Deck style). A board has members with roles **admin** (settings and
+  people), **editor** (cards) and **viewer** (read only), lists (columns, each tied to a status so
+  moving a card updates its status), coloured labels, a colour and an emoji. Templates: Kanban,
+  Simple, Sprint, Sales pipeline, Blank. A list that still has cards can't be removed (409).
+  `GET/POST /v1/boards`, `GET/PATCH/DELETE /v1/boards/:id`, `PUT/DELETE
+  /v1/boards/:id/members/:userId`. Live events `board:upsert`, `board:removed`.
+- **Multi-step approvals.** A request can have up to six **steps** (`stages`), each with its
+  approvers and a rule (any one, or everyone). Only the current step is asked (`waitingOn`);
+  approving completes the step and asks the next. Approvers can **approve**, **reject** or **ask
+  for changes** (a comment is required): the request goes back to the requester
+  (`changes_requested`), who edits and **resubmits** (`POST /v1/approvals/:id/resubmit`, starts a
+  new round from step 1). Approvers can **hand on** their decision
+  (`POST /v1/approvals/:id/delegate {toUserId}`); the requester can **remind** the people it waits
+  on (`POST /v1/approvals/:id/remind`, once an hour, else 429). Requests have a priority, a decide-by
+  date, **watchers** ("keep informed") and files. New categories: purchase, contract, travel,
+  hiring, document, access.
+- **Approval templates.** Save a route as a template (`POST /v1/approval-templates`); shared
+  templates need `work.manage`.
+- **Reports.** `GET /v1/work/report?days=7..366&who=me|team&boardId=` gives open, done, overdue,
+  due this week, created and completed in range, on-time rate, median time to finish, time logged,
+  by status, priority and label, a daily trend, a per-person table and approval outcomes with the
+  median time to decide. The web exports it as CSV.
+- **Reminders.** A sweep every minute sends a `reminder` notification to assignees when a task's
+  reminder time passes (once per due date).
+- **Notifications open the item.** Task and approval notifications carry `taskId`/`approvalId`;
+  the bell, the notifications screen and push clicks (`/app?task=` or `/app?approval=`) open the
+  task or approval panel.
+- **Phone.** Tasks and approvals come from the copy on the phone and work offline (ticking,
+  checklist, watching, status and board moves are queued). Boards, comments, history, reports,
+  hand on, remind and resubmit need a connection and cache what they last showed.
+- **Migration** `096-work-hub` widens the status and category validators and adds
+  `work_boards`, `work_comments`, `work_activity` and `approval_templates`.
+
 ## Live updates and offline
 
 The server emits `task:upsert` and `approval:upsert` over Socket.IO to everyone involved. The web app patches its lists live and caches them in the signed-in identity's IndexedDB, so they still show offline (read only). Creating tasks and deciding approvals need a connection, and the buttons say so.
 
 ## Planned
 
-- Tasks and approvals screens on mobile. Mobile already shows the notifications.
-- Recurring tasks, subtasks and approval delegation.
+- Board drag and drop on the phone (today: long-press a card and pick the list).
+- Approval templates and multi-step routes from the phone's request form (today: on the web).
