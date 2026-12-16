@@ -4,7 +4,7 @@ Messages to customers who **opted in**, on official channels only. Part of SampC
 (docs/business.md): the console turns the **Broadcasts** module on for a workspace, the owner gives it
 to selected people (Settings → Business access), and only they see it on the Business side.
 
-Stage 1 of the Broadcasting, Marketing & Advertising plan. Automation, campaigns and engagement
+Stage 1 of the Broadcasting, Marketing & Advertising plan; Automation is stage 2 (docs/automation.md). Campaigns and engagement
 tools, more channels (Messenger, Instagram, Telegram, web chat), ads reporting and analytics follow
 as their own stages.
 

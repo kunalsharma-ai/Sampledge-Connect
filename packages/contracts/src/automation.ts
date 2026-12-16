@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LIFECYCLE_STAGES, LIFECYCLE_LABELS, LEAD_SOURCES, type LifecycleStage } from './business.js';
+import { LIFECYCLE_STAGES, LIFECYCLE_LABELS, LEAD_SOURCES, LEAD_SOURCE_LABELS, type LifecycleStage } from './business.js';
 import { BROADCAST_CHANNELS, CHANNEL_GUIDES, type BroadcastChannel } from './marketing.js';
 
 /**
@@ -523,3 +523,67 @@ export function conditionText(c: Condition, names: { audiences?: Map<string, str
 
 /** Business → Automation events for live refresh. */
 export type AutomationChangedArea = 'workflows';
+
+/** Names behind ids, for the summaries below (web and phone fill them from /options). */
+export interface AutomationNames {
+  stages?: Map<string, string>;
+  broadcasts?: Map<string, string>;
+  templates?: Map<string, string>;
+  audiences?: Map<string, string>;
+  people?: Map<string, string>;
+}
+
+/** "Becomes customer", "Tagged “hot”"... */
+export function workflowTriggerText(t: WorkflowTrigger, n: AutomationNames = {}): string {
+  const base = TRIGGER_LABELS[t.type].label;
+  switch (t.type) {
+    case 'contact_added':
+      return t.sources.length ? `${base} from ${t.sources.map((s) => LEAD_SOURCE_LABELS[s]).join(', ')}` : base;
+    case 'lifecycle_changed':
+      return t.lifecycle ? `Becomes ${LIFECYCLE_LABELS[t.lifecycle].toLowerCase()}` : base;
+    case 'tag_added':
+      return t.tag ? `Tagged “${t.tag}”` : base;
+    case 'deal_stage_changed':
+      return t.stageId ? `A deal moves to ${n.stages?.get(t.stageId) ?? 'a stage'}` : base;
+    case 'link_clicked':
+      return t.broadcastId ? `Clicks a link in “${n.broadcasts?.get(t.broadcastId) ?? 'a broadcast'}”` : base;
+    case 'replied':
+    case 'unsubscribed':
+      return t.channel ? `${base} on ${CHANNEL_GUIDES[t.channel].label}` : base;
+    case 'inactive':
+      return `No activity for ${t.days} days`;
+    default:
+      return base;
+  }
+}
+
+/** One line about a step: "Email “Welcome”", "2 days", "Replied"... */
+export function workflowStepText(s: WorkflowStep, n: AutomationNames = {}): string {
+  const person = (id: string) => (id === 'owner' ? 'the contact’s owner' : (n.people?.get(id) ?? 'someone'));
+  switch (s.type) {
+    case 'send':
+      return s.content
+        .map((c) => `${CHANNEL_GUIDES[c.channel].label} “${n.templates?.get(c.templateId) ?? 'pick a template'}”`)
+        .join(', else ');
+    case 'wait':
+      return `${s.amount} ${s.amount === 1 ? s.unit.replace(/s$/, '') : s.unit}`;
+    case 'if':
+      return s.conditions.map((c) => conditionText(c, { audiences: n.audiences })).join(s.match === 'all' ? ' and ' : ' or ');
+    case 'update_contact':
+      return [
+        s.lifecycle ? `Lifecycle → ${LIFECYCLE_LABELS[s.lifecycle]}` : '',
+        s.addTags.length ? `Tag ${s.addTags.join(', ')}` : '',
+        s.removeTags.length ? `Untag ${s.removeTags.join(', ')}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    case 'audience':
+      return `${s.action === 'add' ? 'Add to' : 'Remove from'} “${n.audiences?.get(s.audienceId) ?? 'pick a list'}”`;
+    case 'assign_owner':
+      return `${s.userIds.length > 1 ? 'Take turns: ' : ''}${s.userIds.map(person).join(', ') || 'pick a teammate'}`;
+    case 'follow_up':
+      return `“${s.text}” for ${person(s.assignee)}, due ${s.dueInDays ? `in ${s.dueInDays}d` : 'today'}`;
+    case 'notify':
+      return `${s.to.map(person).join(', ') || 'pick someone'}: “${s.text}”`;
+  }
+}

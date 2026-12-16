@@ -38,7 +38,7 @@ brings the data back.
 | Business profile (`business.profile`) | 1     | Built                       |
 | Broadcasts                            | 2     | Built (docs/broadcasts.md)  |
 | Campaigns, Ads                        | 3     | Not built, hidden           |
-| Automation & AI agents                | 2, 5  | Not built, hidden           |
+| Automation                            | 2     | Built (docs/automation.md)  |
 | Catalogue, Orders & payments          | 3, 4  | Not built, hidden           |
 | Support tickets, Analytics            | 4     | Not built, hidden           |
 

@@ -48,6 +48,9 @@ import {
   WORKFLOW_STATUS_LABELS,
   WORKFLOW_TRIGGERS,
   conditionText,
+  workflowStepText,
+  workflowTriggerText,
+  type AutomationNames,
   type BroadcastChannel,
   type Condition,
   type EnrollmentStatus,
@@ -159,60 +162,18 @@ const toDraft = (w: Draft): Draft => ({
   utmCampaign: w.utmCampaign,
 });
 
-/** "When a new lead enters the CRM" etc., for cards and the editor. */
-function triggerText(t: WorkflowTrigger, o: AutomationOptions | null): string {
-  const base = TRIGGER_LABELS[t.type].label;
-  switch (t.type) {
-    case 'contact_added':
-      return t.sources.length ? `${base} from ${t.sources.map((s) => LEAD_SOURCE_LABELS[s]).join(', ')}` : base;
-    case 'lifecycle_changed':
-      return t.lifecycle ? `Becomes ${LIFECYCLE_LABELS[t.lifecycle].toLowerCase()}` : base;
-    case 'tag_added':
-      return t.tag ? `Tagged “${t.tag}”` : base;
-    case 'deal_stage_changed':
-      return t.stageId ? `A deal moves to ${o?.stages.find((s) => s.id === t.stageId)?.name ?? 'a stage'}` : base;
-    case 'link_clicked':
-      return t.broadcastId ? `Clicks a link in “${o?.broadcasts.find((b) => b.id === t.broadcastId)?.name ?? 'a broadcast'}”` : base;
-    case 'replied':
-    case 'unsubscribed':
-      return t.channel ? `${base} on ${CHANNEL_GUIDES[t.channel].label}` : base;
-    case 'inactive':
-      return `No activity for ${t.days} days`;
-    default:
-      return base;
-  }
+/** Names behind the ids in a workflow, for the shared summaries in contracts. */
+function namesOf(o: AutomationOptions | null): AutomationNames {
+  return {
+    stages: new Map(o?.stages.map((x) => [x.id, x.name])),
+    broadcasts: new Map(o?.broadcasts.map((x) => [x.id, x.name])),
+    templates: new Map(o?.templates.map((x) => [x.id, x.name])),
+    audiences: new Map(o?.audiences.map((x) => [x.id, x.name])),
+    people: new Map(o?.team.map((x) => [x.userId, x.displayName])),
+  };
 }
-
-function stepSummary(s: WorkflowStep, o: AutomationOptions | null): string {
-  const audiences = new Map(o?.audiences.map((a) => [a.id, a.name]));
-  const person = (id: string) => (id === 'owner' ? 'the contact’s owner' : (o?.team.find((p) => p.userId === id)?.displayName ?? 'someone'));
-  switch (s.type) {
-    case 'send':
-      return s.content
-        .map((c) => `${CHANNEL_GUIDES[c.channel].label} “${o?.templates.find((t) => t.id === c.templateId)?.name ?? 'pick a template'}”`)
-        .join(', else ');
-    case 'wait':
-      return `${s.amount} ${s.amount === 1 ? s.unit.replace(/s$/, '') : s.unit}`;
-    case 'if':
-      return s.conditions.map((c) => conditionText(c, { audiences })).join(s.match === 'all' ? ' and ' : ' or ');
-    case 'update_contact':
-      return [
-        s.lifecycle ? `Lifecycle → ${LIFECYCLE_LABELS[s.lifecycle]}` : '',
-        s.addTags.length ? `Tag ${s.addTags.join(', ')}` : '',
-        s.removeTags.length ? `Untag ${s.removeTags.join(', ')}` : '',
-      ]
-        .filter(Boolean)
-        .join(' · ');
-    case 'audience':
-      return `${s.action === 'add' ? 'Add to' : 'Remove from'} “${audiences.get(s.audienceId) ?? 'pick a list'}”`;
-    case 'assign_owner':
-      return `${s.userIds.length > 1 ? 'Take turns: ' : ''}${s.userIds.map(person).join(', ') || 'pick a teammate'}`;
-    case 'follow_up':
-      return `“${s.text}” for ${person(s.assignee)}, due ${s.dueInDays ? `in ${s.dueInDays}d` : 'today'}`;
-    case 'notify':
-      return `${s.to.map(person).join(', ') || 'pick someone'}: “${s.text}”`;
-  }
-}
+const triggerText = (t: WorkflowTrigger, o: AutomationOptions | null) => workflowTriggerText(t, namesOf(o));
+const stepSummary = (st: WorkflowStep, o: AutomationOptions | null) => workflowStepText(st, namesOf(o));
 
 function newStep(type: StepType, id: string): WorkflowStep {
   switch (type) {
