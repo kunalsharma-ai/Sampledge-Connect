@@ -179,7 +179,7 @@ export function RecordingsScreen({
       <div className="flex min-h-0 flex-1">
         <section className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           <div
-            className="flex gap-1.5 overflow-x-auto border-b border-border px-4 py-3 sm:px-6"
+            className="flex gap-1.5 overflow-x-auto border-b border-border px-4 py-3 sm:px-6 scroll-fade-x"
             role="tablist"
             aria-label="Filter recordings"
           >

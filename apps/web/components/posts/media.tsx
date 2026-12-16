@@ -418,7 +418,7 @@ export function PostBody({
   return (
     <div className="flex flex-col gap-2">
       {post.format === 'celebration' && post.celebration ? (
-        <div className="relative overflow-hidden rounded-lg bg-gradient-to-br from-accent to-accent2 p-5 text-center text-white">
+        <div className="relative overflow-hidden rounded-lg bg-gradient-to-br from-accent to-accent-2 p-5 text-center text-white">
           <div className="pointer-events-none absolute inset-0 opacity-30 [background:radial-gradient(circle_at_20%_20%,white_0,transparent_25%),radial-gradient(circle_at_80%_70%,white_0,transparent_20%)]" />
           <p className="text-[44px] leading-none">{CELEBRATION_META[post.celebration].emoji}</p>
           <p className="mt-2 text-overline uppercase tracking-wider opacity-90">

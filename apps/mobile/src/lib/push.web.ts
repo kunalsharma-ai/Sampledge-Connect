@@ -26,3 +26,12 @@ export function onPushOpened(
 ): () => void {
   return () => undefined;
 }
+
+/**
+ * Same API as push.ts (the web build has no OS notifications). Missing exports here left the
+ * phone app's web build on a blank screen ("setForegroundSpace is not a function").
+ */
+export function setForegroundSpace(_space: 'work' | 'network' | null): void {}
+export function showsWhileOpen(_data: Record<string, unknown> | undefined): boolean {
+  return false;
+}

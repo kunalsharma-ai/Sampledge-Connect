@@ -41,6 +41,10 @@ import { sectionColors, type SectionKey } from '@sampledge/design-tokens';
 
 void SplashScreen.preventAutoHideAsync();
 
+// A screen opened straight from its address (a refresh on the web, a link or a notification)
+// keeps the tabs underneath it, so Back returns to the app instead of leaving nothing behind.
+export const unstable_settings = { anchor: '(tabs)' };
+
 function RootStack() {
   const { theme, motion, appearance } = useTheme();
   const t = useT();

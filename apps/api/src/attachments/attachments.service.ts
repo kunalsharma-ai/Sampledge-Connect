@@ -44,6 +44,20 @@ export function stableExpiry(nowMs: number): number {
   return Math.ceil(min / STABLE_LINK_STEP_SECONDS) * STABLE_LINK_STEP_SECONDS;
 }
 
+/** `{ attachmentIds: string[] }`, 1 to 200 distinct ids. */
+function attachmentIdList(body: unknown): string[] {
+  const raw = (body as { attachmentIds?: unknown } | null)?.attachmentIds;
+  if (!Array.isArray(raw) || !raw.length || raw.length > 200)
+    throw new AppError('VALIDATION_FAILED', 'Send 1 to 200 attachmentIds');
+  const ids = [
+    ...new Set(
+      raw.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x)),
+    ),
+  ];
+  if (!ids.length) throw new AppError('VALIDATION_FAILED', 'Send 1 to 200 attachmentIds');
+  return ids;
+}
+
 /** Types a browser may render inline; everything else downloads as a file. */
 const INLINE_TYPES =
   /^(image\/(png|jpeg|gif|webp|avif)|application\/pdf|text\/plain|audio\/(webm|ogg|mpeg|mp4|aac|x-m4a|m4a|wav)|video\/(webm|mp4|quicktime))$/;
@@ -344,12 +358,94 @@ export class AttachmentsService {
     const a = await this.get(ctx, attachmentId);
     if (a.status !== 'ready') throw new AppError('CONFLICT', 'Attachment is not ready');
     if (a.deletedAt) throw new AppError('NOT_FOUND', 'This file was deleted');
-    const exp = Math.floor(Date.now() / 1000) + DOWNLOAD_URL_TTL_SECONDS;
+    // The same link for 5 minutes at a time, so the browser and phone caches keep the bytes
+    // across chat switches and refreshes instead of downloading them again.
+    const exp = stableExpiry(Date.now());
     const path = `/v1/files/${ctx.tenantId}/${a._id}?exp=${exp}&sig=${this.sign(ctx.tenantId, a._id, exp)}`;
     return {
       url: (this.cfg.PUBLIC_API_URL ?? '') + path,
       expiresAt: new Date(exp * 1000).toISOString(),
     };
+  }
+
+  /**
+   * Signed links for many chat files in one request (a chat full of photos used to ask once
+   * per file). Files the caller can't read, or that aren't ready, are left out.
+   */
+  async signedUrls(
+    ctx: TenantContext,
+    body: unknown,
+  ): Promise<{ items: (AttachmentUrl & { attachmentId: string })[] }> {
+    const ids = attachmentIdList(body);
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .attachments.find({ _id: { $in: ids } })
+      .toArray();
+    const allowed = new Set<string>();
+    for (const conversationId of new Set(rows.map((r) => r.conversationId))) {
+      try {
+        await this.conversations.authorize(ctx, conversationId, 'conversation.read');
+        allowed.add(conversationId);
+      } catch {
+        /* not a member: leave its files out */
+      }
+    }
+    const exp = stableExpiry(Date.now());
+    const items = rows
+      .filter((a) => allowed.has(a.conversationId) && a.status === 'ready' && !a.deletedAt)
+      .map((a) => ({
+        attachmentId: a._id,
+        url:
+          (this.cfg.PUBLIC_API_URL ?? '') +
+          `/v1/files/${ctx.tenantId}/${a._id}?exp=${exp}&sig=${this.sign(ctx.tenantId, a._id, exp)}`,
+        expiresAt: new Date(exp * 1000).toISOString(),
+      }));
+    return { items };
+  }
+
+  /**
+   * One signed link that downloads several files as a single ZIP ("Download all").
+   * Access is checked now; the link is the capability, like a file link.
+   */
+  async bundleUrl(ctx: TenantContext, body: unknown): Promise<AttachmentUrl & { count: number }> {
+    const ids = attachmentIdList(body);
+    const { items } = await this.signedUrls(ctx, { attachmentIds: ids });
+    if (!items.length) throw new AppError('NOT_FOUND', 'None of these files can be downloaded');
+    const list = items.map((i) => i.attachmentId).join(',');
+    const exp = Math.floor(Date.now() / 1000) + DOWNLOAD_URL_TTL_SECONDS;
+    const sig = this.signPayload(`bundle.${ctx.tenantId}.${list}.${exp}`);
+    return {
+      url:
+        (this.cfg.PUBLIC_API_URL ?? '') +
+        `/v1/file-bundles/${ctx.tenantId}?ids=${list}&exp=${exp}&sig=${sig}`,
+      expiresAt: new Date(exp * 1000).toISOString(),
+      count: items.length,
+    };
+  }
+
+  /** Verifies a bundle link and returns the files to put in the ZIP, in order. */
+  async openBundle(tenantId: string, ids: string, exp: string, sig: string) {
+    const e = Number(exp);
+    if (!Number.isInteger(e) || e < Date.now() / 1000)
+      throw new AppError('FORBIDDEN', 'Link expired');
+    if (!this.verifyPayload(`bundle.${tenantId}.${ids}.${e}`, String(sig)))
+      throw new AppError('FORBIDDEN', 'Invalid link');
+    const list = String(ids).split(',');
+    const rows = await this.db
+      .for(tenantId)
+      .attachments.find({ _id: { $in: list } })
+      .toArray();
+    const byId = new Map(rows.map((r) => [r._id, r]));
+    return list
+      .map((id) => byId.get(id))
+      .filter(
+        (a): a is AttachmentDoc => !!a && a.status === 'ready' && !!a.storageKey && !a.deletedAt,
+      )
+      .map((a) => ({
+        fileName: a.fileName,
+        size: a.sizeBytes,
+        open: () => this.storage.get(a.storageKey!),
+      }));
   }
 
   /**

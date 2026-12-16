@@ -130,7 +130,10 @@ export function RulesBoard({
   };
   return (
     <div className="grid gap-4 md:grid-cols-[250px_minmax(0,1fr)]">
-      <nav aria-label="Feature categories" className="flex gap-1 overflow-x-auto md:flex-col">
+      <nav
+        aria-label="Feature categories"
+        className="flex gap-1 overflow-x-auto md:flex-col scroll-fade-x"
+      >
         <RailButton
           active={cat === 'all'}
           color="var(--sc-color-accent)"

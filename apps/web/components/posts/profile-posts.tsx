@@ -60,7 +60,10 @@ export function ProfilePostsGrid({
         />
       ) : (
         <>
-          <div className="flex gap-1 overflow-x-auto border-b border-border" role="tablist">
+          <div
+            className="flex gap-1 overflow-x-auto border-b border-border scroll-fade-x"
+            role="tablist"
+          >
             {tabs.map((t) => (
               <button
                 key={t}

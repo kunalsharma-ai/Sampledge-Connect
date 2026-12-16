@@ -104,18 +104,65 @@ export async function attachmentUrl(
   if (hit && hit.expires - Date.now() > 60_000) return hit.url;
   let p = inflight.get(attachmentId);
   if (!p) {
-    p = (async () => {
-      const r = await apiRequest<AttachmentUrl>('GET', `/v1/attachments/${attachmentId}/url`, {
-        token: await getToken(),
-      });
-      // Absolute when the API has PUBLIC_API_URL configured, otherwise a path on the API.
-      const url = toApiUrl(r.url);
-      urlCache.set(attachmentId, { url, expires: Date.parse(r.expiresAt) });
-      return url;
-    })().finally(() => inflight.delete(attachmentId));
+    p = new Promise<string>((resolve, reject) => {
+      queue.set(attachmentId, { resolve, reject });
+      queueToken = getToken;
+      if (!queueTimer) queueTimer = setTimeout(flushQueue, 12);
+    }).finally(() => inflight.delete(attachmentId));
     inflight.set(attachmentId, p);
   }
   return p;
+}
+
+/** Links asked for within a few milliseconds (a chat full of photos) go in one request. */
+const queue = new Map<string, { resolve: (u: string) => void; reject: (e: unknown) => void }>();
+let queueTimer: ReturnType<typeof setTimeout> | null = null;
+let queueToken: () => Promise<string | null> = async () => null;
+const remember = (id: string, r: AttachmentUrl) => {
+  // Absolute when the API has PUBLIC_API_URL configured, otherwise a path on the API.
+  const url = toApiUrl(r.url);
+  urlCache.set(id, { url, expires: Date.parse(r.expiresAt) });
+  return url;
+};
+const single = async (id: string, getToken: () => Promise<string | null>) =>
+  remember(
+    id,
+    await apiRequest<AttachmentUrl>('GET', `/v1/attachments/${id}/url`, {
+      token: await getToken(),
+    }),
+  );
+async function flushQueue() {
+  queueTimer = null;
+  const batch = new Map(queue);
+  queue.clear();
+  const getToken = queueToken;
+  const ids = [...batch.keys()];
+  if (ids.length === 1) {
+    const [id, w] = [ids[0]!, batch.get(ids[0]!)!];
+    return single(id, getToken).then(w.resolve, w.reject);
+  }
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    try {
+      const r = await apiRequest<{ items: (AttachmentUrl & { attachmentId: string })[] }>(
+        'POST',
+        '/v1/attachments/urls',
+        { token: await getToken(), body: { attachmentIds: chunk } },
+      );
+      const got = new Map(r.items.map((x) => [x.attachmentId, x]));
+      for (const id of chunk) {
+        const w = batch.get(id)!;
+        const hit = got.get(id);
+        // Left out (not ready, deleted, no access): the single request gives the real reason.
+        if (hit) w.resolve(remember(id, hit));
+        else single(id, getToken).then(w.resolve, w.reject);
+      }
+    } catch {
+      // An older server without the batch route: one by one.
+      for (const id of chunk)
+        single(id, getToken).then(batch.get(id)!.resolve, batch.get(id)!.reject);
+    }
+  }
 }
 
 export function useAttachmentUrl(

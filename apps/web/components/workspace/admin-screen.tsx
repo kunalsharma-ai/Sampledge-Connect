@@ -145,7 +145,7 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
           <FeatureHelp id="admin" />
         </div>
         <nav
-          className="ml-4 flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
+          className="ml-4 flex min-w-0 gap-1 overflow-x-auto scrollbar-none scroll-fade-x"
           aria-label="Administration sections"
         >
           {tabs.map((t) => (

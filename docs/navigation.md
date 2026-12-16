@@ -66,6 +66,34 @@ with your availability dot. It opens your account hub:
   Saved, Help; the owner also gets Assistant and Admin).
 - The settings people open most, and **All settings and tools** for the rest.
 
+## Refresh keeps your place
+
+- Web: the open section and chat live in the address bar, `/app?s=<section>&c=<conversationId>`
+  (`c` for Messages and Teams & Channels). A refresh, a copied link or a new tab opens the same
+  place; Back and Forward move between sections. Code: `apps/web/lib/section-url.ts`, and the
+  "Keep the address bar" effect in `workspace.tsx`.
+- One-shot link keys (`meeting=`, `post=`, `billing=`, `profile=`, `call=`…) are removed with
+  `dropQueryKeys()` once handled, never by replacing the whole address (that used to drop the
+  section, so a refresh went Home).
+- Sections that depend on an answer from the server (console, compliance) wait for it before
+  deciding you can't open them, instead of bouncing you Home on refresh.
+- Signed out on `/app?s=calls`: after signing in you land on Calls again (`returnToApp()`).
+- Phone: screens are routes already. `unstable_settings.anchor = '(tabs)'` in
+  `app/_layout.tsx` keeps the tabs under a screen opened from its address (web refresh, link,
+  notification), so Back returns into the app.
+
+## Layout rules
+
+- Rows of tabs, chips or buttons that may not fit scroll sideways with `scrollbar-none
+scroll-fade-x` (globals.css): the edge with more to show fades, so nothing looks cut off.
+  Short rows that must all be visible (chat filter chips) wrap instead.
+- The chat header is a container (`@container`): when it is narrow (details panel open) the
+  less-used buttons step aside (`@max-[38rem]:hidden`) so the name stays readable.
+- Only use colour classes that exist: `accent-2` (not `accent2`), `surface`, `surface-raised`,
+  `surface-sunken`. A class with no CSS draws nothing (see-through panels).
+- A `.web.ts` file must export everything its native twin does (`webVariants.test.ts`); a missing
+  export left the phone web build on a blank screen.
+
 ## Who sees what
 
 The workspace owner is the person SampConnect's console created the workspace for (role

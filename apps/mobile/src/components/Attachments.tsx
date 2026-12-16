@@ -17,6 +17,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { AudioClip, DeletedClip, RECORDING_LABEL, VideoClip } from './MediaClips';
 import { Text } from './Text';
 import { TranscriptButton } from './TranscriptButton';
+import { tapFile, usePhoneDownload } from '../lib/fileDownloads';
 
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -125,13 +126,25 @@ function FileAttachment({ a, own }: { a: LocalAttachment; own: boolean }) {
   const { engine } = useWorkspace();
   const c = theme.colors;
   const fg = own ? c.bubbleOwnText : c.text;
+  const dl = usePhoneDownload(a.attachmentId);
+  const pct = dl && dl.total ? Math.min(100, Math.round((dl.loaded / dl.total) * 100)) : 0;
+  const onPress = () => {
+    if (!a.attachmentId) return;
+    void tapFile(
+      { ...a, attachmentId: a.attachmentId },
+      (id) => engine.attachmentUrl(id),
+      (url) => globalThis.open?.(url, '_blank'),
+    ).catch(() => undefined);
+  };
   return (
     <Pressable
-      onPress={() =>
-        void openAttachment(a, (id) => engine.attachmentUrl(id)).catch(() => undefined)
-      }
+      onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`File ${a.fileName}, ${formatBytes(a.sizeBytes)}. Double tap to open`}
+      accessibilityLabel={
+        dl?.state === 'running'
+          ? `Downloading ${a.fileName}, ${pct} percent. Double tap to pause`
+          : `File ${a.fileName}, ${formatBytes(a.sizeBytes)}. Double tap to open`
+      }
       style={({ pressed }) => [
         styles.file,
         {
@@ -148,12 +161,40 @@ function FileAttachment({ a, own }: { a: LocalAttachment; own: boolean }) {
           {a.fileName}
         </Text>
         <Text variant="meta" style={{ color: fg, opacity: 0.75 }}>
-          {formatBytes(a.sizeBytes)}
+          {dl?.state === 'running'
+            ? `${pct}% of ${formatBytes(a.sizeBytes)}`
+            : dl?.state === 'paused'
+              ? `Paused at ${pct}% · tap to resume`
+              : dl?.state === 'failed'
+                ? 'Download failed · tap to retry'
+                : formatBytes(a.sizeBytes)}
           {a.attachmentId ? '' : ' · waiting to upload'}
         </Text>
+        {dl && (dl.state === 'running' || dl.state === 'paused') ? (
+          <View style={[styles.progressTrack, { backgroundColor: alpha(fg, 0.15) }]}>
+            <View
+              style={[
+                styles.progressFill,
+                { width: `${Math.max(3, pct)}%`, backgroundColor: own ? fg : c.accent },
+              ]}
+            />
+          </View>
+        ) : null}
       </View>
       {a.attachmentId ? (
-        <Ionicons name="open-outline" size={18} color={alpha(fg, 0.7)} />
+        <Ionicons
+          name={
+            dl?.state === 'running'
+              ? 'pause-circle-outline'
+              : dl?.state === 'paused'
+                ? 'play-circle-outline'
+                : dl?.state === 'done'
+                  ? 'checkmark-circle-outline'
+                  : 'download-outline'
+          }
+          size={20}
+          color={alpha(fg, 0.8)}
+        />
       ) : (
         <Ionicons name="time-outline" size={18} color={alpha(fg, 0.7)} />
       )}
@@ -192,6 +233,8 @@ export function AttachmentList({ items, own }: { items: LocalAttachment[]; own: 
 
 const styles = StyleSheet.create({
   list: { gap: 6, marginBottom: 6 },
+  progressTrack: { height: 3, borderRadius: 2, marginTop: 4, overflow: 'hidden' },
+  progressFill: { height: 3, borderRadius: 2 },
   clip: { gap: 4 },
   image: { borderRadius: radius.md, overflow: 'hidden', maxWidth: '100%' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },

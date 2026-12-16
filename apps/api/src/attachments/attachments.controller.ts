@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { Zip, ZipPassThrough } from 'fflate';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AttachmentsService, toAttachment } from './attachments.service.js';
@@ -46,6 +47,84 @@ export class AttachmentsController {
   @UseGuards(AuthGuard)
   async meta(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return toAttachment(await this.attachments.get(ctx, id));
+  }
+
+  /** Signed links for many files at once: `{ attachmentIds }` → `{ items }`. */
+  @Post('attachments/urls')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  urls(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.attachments.signedUrls(ctx, body);
+  }
+
+  /** One link that downloads several files as a ZIP ("Download all"). */
+  @Post('attachments/bundle')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  bundle(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.attachments.bundleUrl(ctx, body);
+  }
+
+  /**
+   * Streams the ZIP for a bundle link. Files are stored, not recompressed (photos and videos
+   * are already compressed), so the download starts at once and runs at full speed.
+   */
+  @Get('file-bundles/:tenantId')
+  async bundleDownload(
+    @Param('tenantId') tenantId: string,
+    @Query('ids') ids: string,
+    @Query('exp') exp: string,
+    @Query('sig') sig: string,
+    @Query('name') name: string | undefined,
+    @Res() res: Response,
+  ) {
+    const files = await this.attachments.openBundle(tenantId, ids, exp, sig);
+    const zipName = `${(name ?? 'SampConnect files').replace(/[^\w .-]+/g, '').slice(0, 60) || 'files'}.zip`;
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(zipName)}`,
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    const zip = new Zip((err, chunk, final) => {
+      if (err) return res.destroy(err);
+      res.write(Buffer.from(chunk));
+      if (final) res.end();
+    });
+    const used = new Map<string, number>();
+    for (const f of files) {
+      // Two files with the same name get "name (2).ext" instead of overwriting each other.
+      const n = (used.get(f.fileName) ?? 0) + 1;
+      used.set(f.fileName, n);
+      const dot = f.fileName.lastIndexOf('.');
+      const entryName =
+        n === 1
+          ? f.fileName
+          : dot > 0
+            ? `${f.fileName.slice(0, dot)} (${n})${f.fileName.slice(dot)}`
+            : `${f.fileName} (${n})`;
+      const entry = new ZipPassThrough(entryName);
+      zip.add(entry);
+      await new Promise<void>((resolve, reject) => {
+        const stream = f.open();
+        stream.on('data', (c: Buffer) => {
+          entry.push(new Uint8Array(c));
+          // Slow connection: wait for it instead of holding the whole file in memory.
+          if (res.writableNeedDrain) {
+            stream.pause();
+            res.once('drain', () => stream.resume());
+          }
+        });
+        stream.on('end', () => {
+          entry.push(new Uint8Array(0), true);
+          resolve();
+        });
+        stream.on('error', reject);
+      }).catch(() => res.destroy());
+      if (res.destroyed) return;
+    }
+    zip.end();
   }
 
   @Get('attachments/:id/url')

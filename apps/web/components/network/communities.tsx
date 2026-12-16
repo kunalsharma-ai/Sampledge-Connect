@@ -511,7 +511,7 @@ function CommunityPage({
                     className={cn(
                       'grid size-9 place-items-center rounded-md',
                       g.kind === 'announcements'
-                        ? 'bg-accent2-soft text-accent2'
+                        ? 'bg-accent-2-soft text-accent-2'
                         : 'bg-accent-soft text-accent',
                     )}
                   >

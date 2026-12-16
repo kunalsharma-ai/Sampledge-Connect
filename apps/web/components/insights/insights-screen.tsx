@@ -236,7 +236,7 @@ function InsightsDashboardScreen() {
           </Button>
         </div>
         <nav
-          className="mx-auto flex w-full max-w-7xl gap-1 overflow-x-auto px-4 pt-3 sm:px-6"
+          className="mx-auto flex w-full max-w-7xl gap-1 overflow-x-auto px-4 pt-3 sm:px-6 scroll-fade-x"
           role="tablist"
         >
           {TABS.map((t) => (

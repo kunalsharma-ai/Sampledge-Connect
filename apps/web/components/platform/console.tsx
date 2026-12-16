@@ -405,7 +405,7 @@ export function PlatformConsole({
               <div
                 role="tablist"
                 aria-label={group.label}
-                className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1"
+                className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1 scroll-fade-x"
               >
                 {group.visible.map((t) => (
                   <button
@@ -526,7 +526,7 @@ function PlansAndBilling({ canEdit }: { canEdit: boolean }) {
       <div
         role="tablist"
         aria-label="Plans and billing"
-        className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1"
+        className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1 scroll-fade-x"
       >
         {views.map((x) => (
           <button

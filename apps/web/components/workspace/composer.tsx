@@ -513,7 +513,7 @@ export function Composer({
           className="block max-h-[200px] w-full resize-none bg-transparent px-4 pt-3.5 text-message text-text outline-none placeholder:text-text-subtle"
         />
         <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-1">
-          <div className="flex min-w-0 items-center gap-0.5 overflow-hidden [&>*]:shrink-0">
+          <div className="scrollbar-none scroll-fade-x flex min-w-0 items-center gap-0.5 overflow-x-auto [&>*]:shrink-0">
             {mentionsEnabled ? (
               <Tooltip content="Mention someone" side="top">
                 <button
@@ -634,7 +634,7 @@ export function Composer({
           <div className="flex shrink-0 items-center gap-3">
             <span
               className={cn(
-                'hidden whitespace-nowrap text-meta xl:inline',
+                'hidden whitespace-nowrap text-meta 2xl:inline',
                 tooLong ? 'text-danger' : offline ? 'text-warning' : 'text-text-subtle',
               )}
             >

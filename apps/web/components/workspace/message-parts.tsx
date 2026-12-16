@@ -137,7 +137,7 @@ export function ReplyQuote({
     <div
       className={cn(
         'mb-1 max-w-full rounded-md border-l-2 px-2.5 py-1 text-meta',
-        own ? 'border-accent bg-accent-soft' : 'border-accent2 bg-surface-raised',
+        own ? 'border-accent bg-accent-soft' : 'border-accent-2 bg-surface-raised',
       )}
     >
       {parent ? (

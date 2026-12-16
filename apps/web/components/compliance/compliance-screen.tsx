@@ -150,7 +150,7 @@ export function ComplianceScreen({
               : me.roles.map((r) => COMPLIANCE_ROLE_INFO[r].label).join(', ') || 'Custom access'}
           </Badge>
           <nav
-            className="flex gap-1 overflow-x-auto md:ml-4"
+            className="flex gap-1 overflow-x-auto md:ml-4 scroll-fade-x"
             aria-label="Security & Compliance sections"
           >
             {tabs.map((t) => (

@@ -166,7 +166,11 @@ function SlotPicker({
             No free times right now. Please check back later.
           </p>
         ) : (
-          <div className="mt-2 flex gap-2 overflow-x-auto pb-1" role="listbox" aria-label="Days">
+          <div
+            className="mt-2 flex gap-2 overflow-x-auto pb-1 scroll-fade-x"
+            role="listbox"
+            aria-label="Days"
+          >
             {days.map((k) => {
               const list = byDay.get(k)!;
               const d = new Date(list[0]!.startsAt);
@@ -555,7 +559,7 @@ export function PublicBooking({ slug }: { slug: string }) {
                           onClick={() => void chooseType(t.slug)}
                           className={cn(
                             'flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors',
-                            sel ? 'bg-surface-2' : 'border-border hover:border-accent',
+                            sel ? 'bg-surface-raised' : 'border-border hover:border-accent',
                           )}
                           style={sel ? { borderColor: t.color } : undefined}
                         >

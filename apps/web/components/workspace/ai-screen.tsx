@@ -309,7 +309,7 @@ export function AiScreen({
                         className={cn('flex gap-3', t.role === 'user' && 'justify-end')}
                       >
                         {t.role === 'assistant' ? (
-                          <span className="mt-1 flex size-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent2 text-accent-fg">
+                          <span className="mt-1 flex size-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-accent-fg">
                             <Bot className="size-3.5" />
                           </span>
                         ) : null}

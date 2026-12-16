@@ -209,7 +209,7 @@ export function ScanProfileScreen({
           </span>
         </div>
         <nav
-          className="mt-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border border-border bg-surface/70 p-1 shadow-sm backdrop-blur"
+          className="mt-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border border-border bg-surface/70 p-1 shadow-sm backdrop-blur scroll-fade-x"
           role="tablist"
           aria-label="Scan Profile"
         >
