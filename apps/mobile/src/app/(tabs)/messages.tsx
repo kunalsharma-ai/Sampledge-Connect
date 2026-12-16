@@ -125,10 +125,12 @@ export default function Messages() {
     const list = mine
       .filter((x) => inChatFilter(asShared(x), filter, x.unread))
       .filter((x) => !q || conversationTitle(x, nameOf, selfId).toLowerCase().includes(q));
-    // My Personal Space stays at the top, like a pinned chat.
+    // My Personal Space stays at the top, like a pinned chat, then groups (Kunal, Dec 2026:
+    // created groups sit at the top for easy access), then everything else by recency.
     return [
       ...list.filter((x) => x.kind === 'personal'),
-      ...list.filter((x) => x.kind !== 'personal'),
+      ...list.filter((x) => x.kind === 'group'),
+      ...list.filter((x) => x.kind !== 'personal' && x.kind !== 'group'),
     ];
   }, [mine, filter, query, nameOf, selfId]);
 

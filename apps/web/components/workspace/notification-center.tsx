@@ -435,11 +435,21 @@ function BannerCard({
   const meta = META[banner.category];
   const Icon = meta.icon;
   const [paused, setPaused] = React.useState(false);
+  // Closes by itself after a few seconds. The parent hands a new onClose on every render (and it
+  // re-renders on every live update), so the timer must not restart with it: that kept pop-ups
+  // up until the X was pressed. Hovering pauses the countdown; leaving resumes what was left.
+  const closeRef = React.useRef(onClose);
+  closeRef.current = onClose;
+  const left = React.useRef(banner.category === 'calls' ? 30_000 : BANNER_MS);
   React.useEffect(() => {
     if (paused) return;
-    const t = setTimeout(onClose, banner.category === 'calls' ? 30_000 : BANNER_MS);
-    return () => clearTimeout(t);
-  }, [paused, onClose, banner.category]);
+    const started = Date.now();
+    const t = setTimeout(() => closeRef.current(), left.current);
+    return () => {
+      clearTimeout(t);
+      left.current = Math.max(1500, left.current - (Date.now() - started));
+    };
+  }, [paused]);
   return (
     <motion.div
       layout

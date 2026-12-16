@@ -131,9 +131,10 @@ export function ConversationList({
             },
           ]
         : [
+            // Groups first (Kunal, Dec 2026): the groups people create sit at the top.
+            { title: 'Groups', items: list.filter((c) => c.kind === 'group') },
             { title: 'Channels', items: list.filter((c) => c.kind.startsWith('channel')) },
             { title: 'Direct messages', items: list.filter((c) => c.kind === 'dm') },
-            { title: 'Groups', items: list.filter((c) => c.kind === 'group') },
           ];
   const shownSections = sections.filter((s) => s.items.length > 0);
   const showPersonal =

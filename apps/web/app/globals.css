@@ -1116,3 +1116,19 @@ html[data-motion='reduced']
   [class*='tracking-'] {
   letter-spacing: normal !important;
 }
+
+/* Native dropdowns (<select>): the option list is drawn by the browser, which on some systems
+   keeps a white list while the options inherit the theme's light text, so the names were white
+   on white. Paint the options with the theme's own surface and text in every theme. */
+select option,
+select optgroup {
+  background-color: var(--sc-color-surface);
+  color: var(--sc-color-text);
+}
+select option:checked {
+  background-color: var(--sc-color-accent);
+  color: var(--sc-color-accent-fg);
+}
+select option:disabled {
+  color: var(--sc-color-text-subtle);
+}
