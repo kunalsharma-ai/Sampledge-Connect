@@ -160,37 +160,43 @@ export class NotificationsService {
     build: PushBuild,
     round = 1,
   ): void {
-    void this.audience(tenantId, [userId]).then((m) => {
-      const r = m.get(userId)?.prefs.timing.repeat;
-      if (!r?.enabled || round > r.times) return;
-      const timer = setTimeout(() => {
-        void (async () => {
-          const receipt = await this.db
-            .for(tenantId)
-            .message_receipts.findOne({ conversationId: message.conversationId, userId });
-          if ((receipt?.readUpTo ?? 0) >= message.serverSequence) return;
-          const lock = `nrep:${tenantId}:${message._id}:${userId}:${round}`;
-          if ((await this.redis.set(lock, '1', 'EX', 3600, 'NX')) !== 'OK') return;
-          await this.deliver(
-            tenantId,
-            [userId],
-            { kind: kind as NotificationSubject['kind'], actorId: message.senderId, repeat: true },
-            (d, c) => {
-              const out = build(d, c);
-              return out
-                ? {
-                    ...out,
-                    title: `Reminder · ${out.title}`,
-                    data: { ...out.data, repeat: round },
-                  }
-                : null;
-            },
-          );
-          this.scheduleRepeat(tenantId, userId, message, kind, build, round + 1);
-        })().catch((e) => this.log.warn(`repeat reminder failed: ${String(e)}`));
-      }, r.everyMinutes * 60_000);
-      timer.unref?.();
-    });
+    void this.audience(tenantId, [userId])
+      .then((m) => {
+        const r = m.get(userId)?.prefs.timing.repeat;
+        if (!r?.enabled || round > r.times) return;
+        const timer = setTimeout(() => {
+          void (async () => {
+            const receipt = await this.db
+              .for(tenantId)
+              .message_receipts.findOne({ conversationId: message.conversationId, userId });
+            if ((receipt?.readUpTo ?? 0) >= message.serverSequence) return;
+            const lock = `nrep:${tenantId}:${message._id}:${userId}:${round}`;
+            if ((await this.redis.set(lock, '1', 'EX', 3600, 'NX')) !== 'OK') return;
+            await this.deliver(
+              tenantId,
+              [userId],
+              {
+                kind: kind as NotificationSubject['kind'],
+                actorId: message.senderId,
+                repeat: true,
+              },
+              (d, c) => {
+                const out = build(d, c);
+                return out
+                  ? {
+                      ...out,
+                      title: `Reminder · ${out.title}`,
+                      data: { ...out.data, repeat: round },
+                    }
+                  : null;
+              },
+            );
+            this.scheduleRepeat(tenantId, userId, message, kind, build, round + 1);
+          })().catch((e) => this.log.warn(`repeat reminder failed: ${String(e)}`));
+        }, r.everyMinutes * 60_000);
+        timer.unref?.();
+      })
+      .catch((e) => this.log.warn(`repeat reminder setup failed: ${String(e)}`));
   }
 
   /**
