@@ -38,6 +38,7 @@ import { toRRule } from './recurrence.js';
 import { guestEmail, hostBookingEmail, type GuestEmailKind } from './guest-email.js';
 import { BrandingService } from '../branding/branding.service.js';
 import { linkSettings } from './guest-access.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 /** What a meeting:upsert broadcast needs (MeetingsService owns the mapping). */
 type ToMeeting = (m: MeetingDoc) => Meeting;
@@ -48,6 +49,12 @@ type ToMeeting = (m: MeetingDoc) => Meeting;
  * signature is an HMAC over the tenant, meeting, guest and a per-guest nonce, so links can't
  * be guessed or moved to another meeting, and removing a guest kills their link.
  */
+const RESPONSE_WORD = {
+  accepted: 'accepted',
+  tentative: 'answered maybe',
+  declined: 'declined',
+} as const;
+
 @Injectable()
 export class GuestsService {
   private readonly log = new Logger(GuestsService.name);
@@ -65,6 +72,7 @@ export class GuestsService {
     private readonly realtime: RealtimePublisher,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly captions: CaptionsService,
+    private readonly notifications: NotificationsService,
   ) {
     // Same secret as signed file links (required in production). Dev without it: links
     // work until the API restarts.
@@ -596,6 +604,12 @@ export class GuestsService {
       );
       const changed = await t.meetings.find(filter, { sort: { startsAt: 1 }, limit: 20 }).toArray();
       for (const x of changed) this.broadcastMeeting(m.tenantId, x, toMeeting);
+      if (g.response !== response)
+        this.tellOrganizer(
+          m,
+          `${g.name} (guest) ${RESPONSE_WORD[response]} every meeting`,
+          'response',
+        );
       return this.view(token);
     }
     const updated = await t.meetings.findOneAndUpdate(
@@ -604,7 +618,23 @@ export class GuestsService {
       { returnDocument: 'after' },
     );
     if (updated) this.broadcastMeeting(m.tenantId, updated, toMeeting);
+    if (g.response !== response)
+      this.tellOrganizer(m, `${g.name} (guest) ${RESPONSE_WORD[response]}`, 'response');
     return this.view(token);
+  }
+
+  /** A push to the meeting's organizer about their guests (answers, someone in the lobby). */
+  private tellOrganizer(m: MeetingDoc, body: string, event: 'response' | 'lobby', tag?: string) {
+    void this.notifications
+      .pushToUsers(m.tenantId, [m.organizerId], m.title, body, {
+        type: 'meeting',
+        event,
+        meetingId: m._id,
+        conversationId: m.conversationId,
+        startsAt: m.startsAt.toISOString(),
+        ...(tag ? { tag } : {}),
+      })
+      .catch((e) => this.log.warn(`organizer push failed for ${m._id}: ${String(e)}`));
   }
 
   /** The invite as a downloadable .ics (for guests whose email dropped the attachment). */
@@ -662,6 +692,14 @@ export class GuestsService {
     // Locked: nobody new gets in (people already waiting stay in the lobby).
     if (access.locked && !waiting) return none('locked', call);
     if (!waiting && name === null) return none('ready', call);
+    // Someone new knocks: the organizer hears it even with SampConnect in the background.
+    if (!waiting && access.admission !== 'auto')
+      this.tellOrganizer(
+        m,
+        `${name ?? g.name} is waiting in the lobby`,
+        'lobby',
+        `lobby-${call._id}-${g.guestId}`,
+      );
     call = await this.calls.enterLobby(m.tenantId, call, {
       guestId: g.guestId,
       meetingId: m._id,

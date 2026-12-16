@@ -23,7 +23,12 @@ import { deleteExpoDatabase, openExpoDriver } from '../db/expoDriver';
 import { secureStorage } from '../db/secureStorage';
 import { LocalStore } from '../db/store';
 import type { SqlDriver } from '../db/driver';
-import { expoPushToken, setForegroundSpace } from '../lib/push';
+import {
+  expoPushToken,
+  pushPermission,
+  requestPushPermission,
+  setForegroundSpace,
+} from '../lib/push';
 import { RealtimeClient } from '../sync/realtime';
 import { HttpTransport, NoServerTransport } from '../sync/transport';
 import { DEMO_SELF, seedDemo } from './demoSeed';
@@ -238,6 +243,11 @@ async function logoutOther(s: StoredSession): Promise<void> {
 
 /** Registers this install for push when the build and the OS allow it (no-op otherwise). */
 async function registerPush(engine: ConnectEngine): Promise<void> {
+  // Ask once after sign-in: without permission nothing reaches the phone when the app is
+  // closed (Android 13+ and iOS start with notifications off). Settings → Notifications has
+  // the same button, and the way to system settings if it was refused.
+  if ((await pushPermission().catch(() => 'unsupported')) === 'undetermined')
+    await requestPushPermission().catch(() => undefined);
   const token = await expoPushToken().catch(() => null);
   if (!token) return;
   await engine.registerPush(token, devicePlatform);

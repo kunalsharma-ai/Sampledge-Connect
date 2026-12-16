@@ -517,6 +517,11 @@ export interface DeviceDoc extends TenantOwned {
     token: string;
     platform: string;
     updatedAt: Date;
+    /** Last push the provider accepted for this device (Settings → Notifications health). */
+    lastSentAt?: Date | null;
+    /** Last failure reaching this device, cleared by the next success. */
+    lastError?: string | null;
+    lastErrorAt?: Date | null;
   } | null;
 }
 

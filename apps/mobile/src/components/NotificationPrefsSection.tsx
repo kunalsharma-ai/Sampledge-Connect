@@ -9,7 +9,6 @@ import {
   type NotificationCategory,
 } from '@sampledge/contracts';
 import { playOnce } from '../lib/ringtone';
-import { useWorkspace } from '../state/AppProvider';
 import { useNotificationPrefs } from '../state/useNotificationPrefs';
 import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -25,28 +24,9 @@ import { Text } from './Text';
 export function NotificationPrefsSection({ work }: { work: boolean }) {
   const { theme } = useTheme();
   const c = theme.colors;
-  const { engine } = useWorkspace();
   const [prefs, save] = useNotificationPrefs();
   const [open, setOpen] = useState<NotificationCategory | null>(null);
-  const [test, setTest] = useState<string | null>(null);
   const categories = NOTIFICATION_CATEGORIES.filter((x) => !x.workOnly || work);
-
-  const sendTest = async () => {
-    setTest('Sending…');
-    try {
-      const r = await engine.testNotification('messages');
-      setTest(
-        r.sent
-          ? 'Sent. Lock the phone or leave the app to see how it arrives.'
-          : r.error === 'no-device'
-            ? 'This phone isn’t registered for push yet.'
-            : 'Push isn’t set up on the server yet.',
-      );
-    } catch (e) {
-      setTest((e as Error).message);
-    }
-  };
-
   const toggle = (label: string, value: boolean, onChange: (v: boolean) => void, hint?: string) => (
     <View style={styles.row} key={label}>
       <View style={{ flex: 1, gap: 2 }}>
@@ -229,21 +209,6 @@ export function NotificationPrefsSection({ work }: { work: boolean }) {
           );
         })}
       </Glass>
-
-      <Pressable
-        onPress={() => void sendTest()}
-        accessibilityRole="button"
-        style={[styles.btn, { borderColor: c.border, borderWidth: StyleSheet.hairlineWidth }]}
-      >
-        <Text variant="bodyStrong" tone="accent">
-          Send a test notification
-        </Text>
-      </Pressable>
-      {test ? (
-        <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
-          {test}
-        </Text>
-      ) : null}
     </View>
   );
 }

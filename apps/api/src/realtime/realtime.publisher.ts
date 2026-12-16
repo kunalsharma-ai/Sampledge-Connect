@@ -141,6 +141,8 @@ export class RealtimePublisher {
       const sockets = (await this.server?.in(userRoom(tenantId, userId)).fetchSockets()) ?? [];
       return new Set(
         sockets
+          // An app that said it went to the background can't show banners itself.
+          .filter((s) => (s.data as { activity?: string }).activity !== 'background')
           .map((s) => (s.data as { ctx?: { sessionId: string } }).ctx?.sessionId)
           .filter((id): id is string => !!id),
       );

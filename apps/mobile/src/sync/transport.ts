@@ -143,7 +143,9 @@ import {
   type ChatBackgroundAdjust,
   type CallSoundPrefs,
   type NotificationPrefsPatch,
+  type NotificationHealth,
   type NotificationPrefsState,
+  type TestNotificationResult,
   type CallServerDiagnostics,
   type CallDiagnosticSession,
   type RecentlyDeletedAction,
@@ -374,11 +376,14 @@ export interface ApiTransport {
   /** My notification settings: categories, tones, volume, priority people (docs/notifications.md). */
   getNotificationPrefs(): Promise<NotificationPrefsState>;
   setNotificationPrefs(prefs: NotificationPrefsPatch): Promise<NotificationPrefsState>;
-  /** Sends a test notification to this phone (or all my devices). */
+  /** Sends a test notification to this phone (or all my devices), now or after a delay. */
   testNotification(
     category: string,
     allDevices?: boolean,
-  ): Promise<{ sent: number; devices: number; error?: string }>;
+    delaySeconds?: number,
+  ): Promise<TestNotificationResult>;
+  /** Why notifications would or wouldn't reach me outside the app (Settings → Notifications). */
+  notificationHealth(): Promise<NotificationHealth>;
   /** My ringtones and call sound settings (same on every device). */
   getCallSounds(): Promise<CallSoundPrefs>;
   setCallSounds(prefs: CallSoundPrefs): Promise<CallSoundPrefs>;
@@ -1182,12 +1187,16 @@ export class HttpTransport implements ApiTransport {
     return this.request('PUT', '/v1/me/notification-prefs', prefs);
   }
 
-  testNotification(category: string, allDevices = false) {
-    return this.request<{ sent: number; devices: number; error?: string }>(
-      'POST',
-      '/v1/me/notification-prefs/test',
-      { category, allDevices },
-    );
+  testNotification(category: string, allDevices = false, delaySeconds = 0) {
+    return this.request<TestNotificationResult>('POST', '/v1/me/notification-prefs/test', {
+      category,
+      allDevices,
+      delaySeconds,
+    });
+  }
+
+  notificationHealth(): Promise<NotificationHealth> {
+    return this.request('GET', '/v1/me/notification-health', undefined);
   }
 
   getCallSounds(): Promise<CallSoundPrefs> {
@@ -2270,7 +2279,8 @@ export class NoServerTransport implements ApiTransport {
   setCallAppearance = async (): Promise<CallBackgroundState> => this.fail();
   getNotificationPrefs = async (): Promise<NotificationPrefsState> => this.fail();
   setNotificationPrefs = async (): Promise<NotificationPrefsState> => this.fail();
-  testNotification = async (): Promise<{ sent: number; devices: number }> => this.fail();
+  testNotification = async (): Promise<TestNotificationResult> => this.fail();
+  notificationHealth = async (): Promise<NotificationHealth> => this.fail();
   getCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
   setCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
   callDiagnostics = async (): Promise<CallServerDiagnostics> => this.fail();

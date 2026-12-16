@@ -1,6 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { PushStatus } from '@sampledge/contracts';
-import { useEffect, useState } from 'react';
+import {
+  NOTIFICATION_CATEGORIES,
+  type NotificationCategory,
+  type NotificationHealth,
+  type PushStatus,
+} from '@sampledge/contracts';
+import { useCallback, useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Glass } from '../../components/Glass';
 import { NotificationPrefsSection } from '../../components/NotificationPrefsSection';
@@ -39,15 +44,55 @@ export default function NotificationSettings() {
   const [permission, setPermission] = useState<PushPermission>('undetermined');
   const projectId = easProjectId();
   const demo = sessionState === 'demo';
+  const [health, setHealth] = useState<NotificationHealth | null>(null);
+  const [kind, setKind] = useState<TestKind>('messages');
+  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  const check = useCallback(() => {
     void pushPermission().then(setPermission);
-    if (!demo)
-      void engine
-        .pushStatus()
-        .then(setServer)
-        .catch(() => setServer('error'));
+    if (demo) return;
+    void engine
+      .pushStatus()
+      .then(setServer)
+      .catch(() => setServer('error'));
+    void engine
+      .notificationHealth()
+      .then(setHealth)
+      .catch(() => undefined);
   }, [engine, demo]);
+  useEffect(check, [check]);
+
+  const sendTest = async (delay: number) => {
+    setBusy(true);
+    setTest(null);
+    try {
+      const r = await engine.testNotification(kind, delay);
+      setTest(
+        r.error === 'no-device'
+          ? { ok: false, text: 'This phone isn’t registered for push yet (see above).' }
+          : r.error === 'no-provider'
+            ? { ok: false, text: 'Push isn’t set up on the server yet.' }
+            : r.error === 'failed'
+              ? { ok: false, text: r.reason ?? 'The push service refused it.' }
+              : delay
+                ? {
+                    ok: true,
+                    text: `On its way in ${delay} s. Lock the phone or leave the app now: it arrives with sound anyway.`,
+                  }
+                : kind === 'all'
+                  ? { ok: true, text: 'Sending one of every kind, a second and a half apart.' }
+                  : { ok: true, text: 'Sent. Leave the app to see how it looks when you’re away.' },
+      );
+      setTimeout(check, (delay + 3) * 1000);
+    } catch (e) {
+      setTest({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const mine = health?.devices.find((d) => d.thisDevice) ?? null;
+  const off = (health?.pushOff ?? []).filter((x) => x !== 'online');
 
   const allow = async () => {
     const p = await requestPushPermission();
@@ -101,6 +146,37 @@ export default function NotificationSettings() {
               : 'Checking…',
       status: live?.enabled ? 'ok' : demo || !live ? 'off' : 'setup',
     },
+    ...(health
+      ? [
+          {
+            title: mine?.lastError
+              ? 'Last notification to this phone failed'
+              : mine?.lastSentAt
+                ? `Last notification delivered ${ago(mine.lastSentAt)}`
+                : 'No notification delivered to this phone yet',
+            detail:
+              mine?.lastError ??
+              (mine?.lastSentAt ? 'Delivered by the push service.' : 'Send a test below.'),
+            status: (mine?.lastError ? 'off' : mine?.lastSentAt ? 'ok' : 'setup') as Status,
+          },
+          {
+            title: health.dnd ? 'Do not disturb is holding notifications' : 'Not in do not disturb',
+            detail: health.dnd
+              ? 'Your status or quiet hours hold them. Priority people and allowed calls still ring.'
+              : 'Nothing is being held back.',
+            status: (health.dnd ? 'setup' : 'ok') as Status,
+          },
+          {
+            title: off.length
+              ? `${off.length} kind${off.length > 1 ? 's' : ''} switched off`
+              : 'Every kind is switched on',
+            detail: off.length
+              ? `${off.map((x) => NAMES[x]).join(', ')}. Change it under What notifies you.`
+              : 'Messages, calls, groups, requests, tasks, meetings, games, birthdays, likes and comments.',
+            status: (off.length ? 'setup' : 'ok') as Status,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -151,6 +227,97 @@ export default function NotificationSettings() {
           </Pressable>
         ) : null}
 
+        {!demo ? (
+          <View style={{ gap: space.sm }} testID="notification-test">
+            <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
+              Test a notification
+            </Text>
+            <Glass style={{ padding: space.lg, gap: space.md }}>
+              <View style={styles.chips}>
+                {TEST_KINDS.map((k) => (
+                  <Pressable
+                    key={k}
+                    onPress={() => setKind(k)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: kind === k }}
+                    style={[
+                      styles.chip,
+                      {
+                        borderColor: kind === k ? c.accent : c.border,
+                        backgroundColor: kind === k ? c.accent : 'transparent',
+                      },
+                    ]}
+                  >
+                    <Text variant="meta" tone={kind === k ? 'onAccent' : 'default'}>
+                      {k === 'all' ? 'Every kind' : NAMES[k]}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <View style={{ flexDirection: 'row', gap: space.sm }}>
+                <Pressable
+                  onPress={() => void sendTest(0)}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  style={[
+                    styles.btn,
+                    styles.half,
+                    { borderColor: c.border, borderWidth: StyleSheet.hairlineWidth },
+                  ]}
+                >
+                  <Text variant="bodyStrong" tone="accent">
+                    Send now
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void sendTest(LATER_S)}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  style={[styles.btn, styles.half, { backgroundColor: c.accent }]}
+                >
+                  <Text variant="bodyStrong" tone="onAccent">
+                    Send in {LATER_S} s
+                  </Text>
+                </Pressable>
+              </View>
+              <Text variant="meta" tone={test ? (test.ok ? 'accent' : 'danger') : 'muted'}>
+                {test?.text ??
+                  `“Send in ${LATER_S} s” gives you time to lock the phone or close the app, to hear it the way it arrives when you’re away.`}
+              </Text>
+            </Glass>
+          </View>
+        ) : null}
+
+        {Platform.OS !== 'web' ? (
+          <View style={{ gap: space.sm }}>
+            <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
+              Still nothing when the app is closed?
+            </Text>
+            <Glass style={{ padding: space.lg, gap: space.sm }}>
+              {(Platform.OS === 'android' ? ANDROID_STEPS : IOS_STEPS).map((t) => (
+                <View key={t} style={{ flexDirection: 'row', gap: space.sm }}>
+                  <Text tone="subtle">•</Text>
+                  <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+                    {t}
+                  </Text>
+                </View>
+              ))}
+              <Pressable
+                onPress={() => void Linking.openSettings()}
+                accessibilityRole="button"
+                style={[
+                  styles.btn,
+                  { borderColor: c.border, borderWidth: StyleSheet.hairlineWidth },
+                ]}
+              >
+                <Text variant="bodyStrong" tone="accent">
+                  Open SampConnect’s system settings
+                </Text>
+              </Pressable>
+            </Glass>
+          </View>
+        ) : null}
+
         <View style={{ gap: space.sm }}>
           <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
             What push needs
@@ -195,4 +362,49 @@ export default function NotificationSettings() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.md, padding: space.lg },
   btn: { height: 50, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  half: { flex: 1 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  chip: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
 });
+
+type TestKind = NotificationCategory | 'all';
+const TEST_KINDS: TestKind[] = [
+  'messages',
+  'calls',
+  'groups',
+  'work',
+  'meetings',
+  'games',
+  'reactions',
+  'all',
+];
+const LATER_S = 10;
+const NAMES = Object.fromEntries(NOTIFICATION_CATEGORIES.map((x) => [x.id, x.name])) as Record<
+  NotificationCategory,
+  string
+>;
+
+const ANDROID_STEPS = [
+  'Settings → Apps → SampConnect → Notifications: allowed, and each SampConnect sound channel on with sound.',
+  'Settings → Apps → SampConnect → Battery: Unrestricted (some phones call it “No restrictions” or “Don’t optimise”), so the phone doesn’t hold notifications while it sleeps.',
+  'Xiaomi, Oppo, Vivo, Realme, OnePlus: also turn on Autostart for SampConnect and lock it in the recent apps list.',
+  'Turn off Do not disturb, or allow SampConnect in it.',
+];
+const IOS_STEPS = [
+  'Settings → Notifications → SampConnect: Allow Notifications, Sounds and Badges on, Banners persistent if you like.',
+  'Turn off Focus, or add SampConnect to the allowed apps of your Focus.',
+  'Settings → Notifications → Scheduled Summary: leave SampConnect out of it so messages arrive at once.',
+];
+
+function ago(iso: string): string {
+  const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86_400) return `${Math.round(s / 3600)} h ago`;
+  return new Date(iso).toLocaleDateString();
+}
