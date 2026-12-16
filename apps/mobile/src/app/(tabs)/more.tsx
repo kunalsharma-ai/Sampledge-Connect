@@ -164,6 +164,12 @@ export default function More() {
               divider
             />
             <Row
+              icon="happy-outline"
+              title="Avatar Studio: create your avatar, outfits and stickers"
+              onPress={() => router.push('/avatar')}
+              divider
+            />
+            <Row
               icon="flame-outline"
               title="Streaks & Rewards: flames, missions, badges and leaderboards"
               onPress={() => router.push('/streaks')}

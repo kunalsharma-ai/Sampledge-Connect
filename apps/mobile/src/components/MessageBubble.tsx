@@ -4,12 +4,15 @@ import {
   forwardedOf,
   gameOf,
   greetingOf,
+  avatarStickerOf,
+  avatarSticker,
   parseFormatting,
   reminderCardOf,
   type Appearance,
 } from '@sampledge/contracts';
 import { MessageLabels, ReminderCardView } from './ChatSpaces';
 import { GreetingCard } from './GreetingCard';
+import { AvatarArt } from '../lib/avatar';
 import { memo } from 'react';
 import { router } from 'expo-router';
 import { Pressable, Text as RNText, StyleSheet, View, type ViewStyle } from 'react-native';
@@ -105,6 +108,8 @@ function MessageBubbleImpl({
   const segments = deleted ? [] : segmentMentions(m.text, mentioned);
   const fwd = forwardedOf(m);
   const greeting = deleted ? null : greetingOf(m);
+  const sticker = deleted ? null : avatarStickerOf(m);
+  const stickerInfo = sticker ? avatarSticker(sticker.sticker) : null;
   const game = deleted ? null : gameOf(m);
 
   return (
@@ -150,6 +155,7 @@ function MessageBubbleImpl({
           m.status === 'failed' && { borderColor: c.danger, borderWidth: 1 },
           // A greeting card is its own bubble.
           (greeting || game) && styles.cardBubble,
+          sticker && stickerInfo && styles.stickerBubble,
           game && { maxWidth: '100%' },
         ]}
       >
@@ -232,6 +238,14 @@ function MessageBubbleImpl({
           />
         ) : m.poll && !deleted ? (
           <PollCard messageId={m.messageId} poll={m.poll} own={own} nameOf={nameOf} />
+        ) : sticker && stickerInfo ? (
+          <AvatarArt
+            spec={sticker.look}
+            sticker={stickerInfo}
+            size={150}
+            idPrefix={`m${m.clientId}`}
+            label={`Avatar sticker: ${stickerInfo.caption}`}
+          />
         ) : greeting ? (
           <GreetingCard card={greeting} text={m.text} from={own ? null : senderName} width={272} />
         ) : deleted || m.text ? (
@@ -559,6 +573,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingVertical: 0,
     borderWidth: 0,
+  },
+  stickerBubble: {
+    backgroundColor: 'transparent',
+    padding: 0,
+    borderWidth: 0,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   bubbleOther: { borderBottomLeftRadius: 6 },
   quote: {

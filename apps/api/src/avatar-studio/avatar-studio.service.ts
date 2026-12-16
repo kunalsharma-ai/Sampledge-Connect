@@ -1,0 +1,287 @@
+import { Injectable } from '@nestjs/common';
+import {
+  AvatarSpecSchema,
+  DEFAULT_AVATAR_PRIVACY,
+  MAX_AVATAR_LOOKS,
+  MAX_AVATAR_VERSIONS,
+  SaveAvatarLookSchema,
+  SaveAvatarSchema,
+  UpdateAvatarLookSchema,
+  UpdateAvatarPrivacySchema,
+  expressionForMood,
+  sameAvatar,
+  type AvatarAudience,
+  type AvatarPrivacy,
+  type AvatarSpec,
+  type AvatarStudioState,
+  type PublicAvatar,
+} from '@sampledge/contracts';
+import { AppError, notFound, parse } from '../common/errors.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import type { AvatarStudioDoc } from '../database/documents.js';
+import { TenantDb, newId } from '../database/tenant-db.js';
+import { NetworkTenant } from '../network/network-tenant.js';
+import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+
+const ID = /^[a-f0-9]{24}$/;
+
+/**
+ * Avatar Studio (docs/avatar-studio.md). The avatar is a recipe drawn on the device, so the
+ * server only keeps small JSON: one document per person with the avatar, up to 20 saved looks
+ * and the last 30 versions. Works in work and personal accounts alike. Changes reach every
+ * device of the person through `avatar:changed`.
+ */
+@Injectable()
+export class AvatarStudioService {
+  constructor(
+    private readonly db: TenantDb,
+    private readonly networkTenant: NetworkTenant,
+    private readonly realtime: RealtimePublisher,
+  ) {}
+
+  private col(ctx: { tenantId: string }) {
+    return this.db.for(ctx.tenantId).avatar_studios;
+  }
+
+  private async load(ctx: TenantContext): Promise<AvatarStudioDoc | null> {
+    return this.col(ctx).findOne({ userId: ctx.userId });
+  }
+
+  private changed(ctx: TenantContext) {
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'avatar:changed', { scope: 'me' });
+  }
+
+  private view(doc: AvatarStudioDoc | null): AvatarStudioState {
+    // Stored recipes are re-read through the schema so older documents gain new defaults.
+    const spec = (s: AvatarSpec) => AvatarSpecSchema.parse(s);
+    return {
+      avatar: doc?.avatar ? spec(doc.avatar) : null,
+      usedAsPhoto: !!doc?.usedAsPhoto,
+      looks: (doc?.looks ?? []).map((l) => ({
+        id: l.id,
+        name: l.name,
+        spec: spec(l.spec),
+        createdAt: l.createdAt.toISOString(),
+        updatedAt: l.updatedAt.toISOString(),
+      })),
+      versions: (doc?.versions ?? []).map((v) => ({
+        id: v.id,
+        spec: spec(v.spec),
+        note: v.note,
+        createdAt: v.createdAt.toISOString(),
+      })),
+      privacy: { ...DEFAULT_AVATAR_PRIVACY, ...(doc?.privacy ?? {}) },
+      updatedAt: doc?.updatedAt.toISOString() ?? null,
+    };
+  }
+
+  private async ensure(ctx: TenantContext): Promise<AvatarStudioDoc> {
+    const now = new Date();
+    await this.col(ctx).updateOne(
+      { userId: ctx.userId },
+      {
+        $setOnInsert: {
+          _id: newId(),
+          userId: ctx.userId,
+          avatar: null,
+          usedAsPhoto: false,
+          looks: [],
+          versions: [],
+          privacy: {},
+          updatedAt: now,
+        },
+      },
+      { upsert: true },
+    );
+    return (await this.load(ctx))!;
+  }
+
+  async me(ctx: TenantContext) {
+    return this.view(await this.load(ctx));
+  }
+
+  /** Saves the avatar and adds a version (skipped when nothing changed since the last one). */
+  async save(ctx: TenantContext, body: unknown) {
+    const req = parse(SaveAvatarSchema, body);
+    const doc = await this.ensure(ctx);
+    const now = new Date();
+    const latest = doc.versions[0];
+    const versions = sameAvatar(latest?.spec, req.spec)
+      ? doc.versions
+      : [
+          { id: newId(), spec: req.spec, note: req.note ?? null, createdAt: now },
+          ...doc.versions,
+        ].slice(0, MAX_AVATAR_VERSIONS);
+    await this.col(ctx).updateOne(
+      { _id: doc._id },
+      {
+        $set: {
+          avatar: req.spec,
+          versions,
+          updatedAt: now,
+          ...(req.usedAsPhoto !== undefined ? { usedAsPhoto: req.usedAsPhoto } : {}),
+        },
+      },
+    );
+    this.changed(ctx);
+    return this.me(ctx);
+  }
+
+  /** Marks whether the profile picture currently comes from the avatar. */
+  async setUsedAsPhoto(ctx: TenantContext, used: boolean) {
+    await this.col(ctx).updateOne({ userId: ctx.userId }, { $set: { usedAsPhoto: used } });
+    this.changed(ctx);
+    return this.me(ctx);
+  }
+
+  /** Reset: removes the avatar, looks and history. Privacy choices stay. */
+  async reset(ctx: TenantContext) {
+    await this.col(ctx).updateOne(
+      { userId: ctx.userId },
+      {
+        $set: { avatar: null, looks: [], versions: [], usedAsPhoto: false, updatedAt: new Date() },
+      },
+    );
+    this.changed(ctx);
+    return this.me(ctx);
+  }
+
+  async addLook(ctx: TenantContext, body: unknown) {
+    const req = parse(SaveAvatarLookSchema, body);
+    const doc = await this.ensure(ctx);
+    if (doc.looks.length >= MAX_AVATAR_LOOKS)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        `You can keep up to ${MAX_AVATAR_LOOKS} looks. Delete one first.`,
+      );
+    const now = new Date();
+    const look = { id: newId(), name: req.name, spec: req.spec, createdAt: now, updatedAt: now };
+    // Guarded on the count so two devices saving at once can't pass the limit.
+    const r = await this.col(ctx).updateOne(
+      { _id: doc._id, [`looks.${MAX_AVATAR_LOOKS - 1}`]: { $exists: false } } as never,
+      { $push: { looks: look }, $set: { updatedAt: now } } as never,
+    );
+    if (r.modifiedCount === 0)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        `You can keep up to ${MAX_AVATAR_LOOKS} looks. Delete one first.`,
+      );
+    this.changed(ctx);
+    return this.me(ctx);
+  }
+
+  async updateLook(ctx: TenantContext, id: string, body: unknown) {
+    const req = parse(UpdateAvatarLookSchema, body);
+    if (!ID.test(id)) throw notFound('Look');
+    const set: Record<string, unknown> = { 'looks.$.updatedAt': new Date(), updatedAt: new Date() };
+    if (req.name !== undefined) set['looks.$.name'] = req.name;
+    if (req.spec !== undefined) set['looks.$.spec'] = req.spec;
+    const r = await this.col(ctx).updateOne(
+      { userId: ctx.userId, 'looks.id': id } as never,
+      { $set: set } as never,
+    );
+    if (r.matchedCount === 0) throw notFound('Look');
+    this.changed(ctx);
+    return this.me(ctx);
+  }
+
+  async deleteLook(ctx: TenantContext, id: string) {
+    await this.col(ctx).updateOne({ userId: ctx.userId }, {
+      $pull: { looks: { id } },
+      $set: { updatedAt: new Date() },
+    } as never);
+    this.changed(ctx);
+    return this.me(ctx);
+  }
+
+  /** Wear a saved look: it becomes the avatar (and a new version). */
+  async wearLook(ctx: TenantContext, id: string) {
+    const doc = await this.load(ctx);
+    const look = doc?.looks.find((l) => l.id === id);
+    if (!look) throw notFound('Look');
+    return this.save(ctx, { spec: look.spec, note: `Wore “${look.name}”` });
+  }
+
+  async restoreVersion(ctx: TenantContext, id: string) {
+    const doc = await this.load(ctx);
+    const v = doc?.versions.find((x) => x.id === id);
+    if (!v) throw notFound('Version');
+    return this.save(ctx, { spec: v.spec, note: 'Restored an earlier version' });
+  }
+
+  async deleteVersion(ctx: TenantContext, id: string) {
+    await this.col(ctx).updateOne({ userId: ctx.userId }, { $pull: { versions: { id } } } as never);
+    this.changed(ctx);
+    return this.me(ctx);
+  }
+
+  async clearVersions(ctx: TenantContext) {
+    await this.col(ctx).updateOne({ userId: ctx.userId }, { $set: { versions: [] } });
+    this.changed(ctx);
+    return this.me(ctx);
+  }
+
+  async setPrivacy(ctx: TenantContext, body: unknown) {
+    const patch = parse(UpdateAvatarPrivacySchema, body);
+    const doc = await this.ensure(ctx);
+    const privacy: AvatarPrivacy = { ...DEFAULT_AVATAR_PRIVACY, ...doc.privacy, ...patch };
+    await this.col(ctx).updateOne({ _id: doc._id }, { $set: { privacy, updatedAt: new Date() } });
+    this.changed(ctx);
+    return this.me(ctx);
+  }
+
+  /** Everything we keep about your avatar, as JSON (Privacy → Export). */
+  async export(ctx: TenantContext) {
+    const s = await this.me(ctx);
+    return { exportedAt: new Date().toISOString(), format: 'sampconnect-avatar/1', ...s };
+  }
+
+  /** Viewer → owner: connection in the Network, full member in a workspace; blocks either way. */
+  private async relation(ctx: TenantContext, ownerId: string) {
+    const t = this.db.for(ctx.tenantId);
+    if (await this.networkTenant.isNetwork(ctx.tenantId)) {
+      const [conn, block] = await Promise.all([
+        t.network_connections.findOne(
+          { userId: ownerId, otherUserId: ctx.userId },
+          { projection: { _id: 1 } },
+        ),
+        t.network_blocks.findOne(
+          {
+            $or: [
+              { userId: ownerId, blockedUserId: ctx.userId },
+              { userId: ctx.userId, blockedUserId: ownerId },
+            ],
+          },
+          { projection: { _id: 1 } },
+        ),
+      ]);
+      return { connection: !!conn, blocked: !!block };
+    }
+    const m = await t.memberships.findOne({ userId: ctx.userId }, { projection: { role: 1 } });
+    return { connection: !!m && m.role !== 'guest', blocked: false };
+  }
+
+  /** Someone's avatar card, with their privacy applied. */
+  async forUser(ctx: TenantContext, userId: string): Promise<PublicAvatar> {
+    if (!ID.test(userId)) throw notFound('Person');
+    const t = this.db.for(ctx.tenantId);
+    const [doc, user] = await Promise.all([
+      this.col(ctx).findOne({ userId }),
+      t.users.findOne({ _id: userId }, { projection: { mood: 1 } }),
+    ]);
+    if (!user) throw notFound('Person');
+    const empty = { userId, avatar: null, moodExpression: null };
+    if (!doc?.avatar) return empty;
+    const privacy = { ...DEFAULT_AVATAR_PRIVACY, ...doc.privacy };
+    const self = userId === ctx.userId;
+    const rel = self ? { connection: true, blocked: false } : await this.relation(ctx, userId);
+    const allows = (a: AvatarAudience) =>
+      self || (!rel.blocked && (a === 'everyone' || (a === 'connections' && rel.connection)));
+    if (!allows(privacy.visibility)) return empty;
+    const mood =
+      privacy.moodAvatar && allows(privacy.moodAudience)
+        ? expressionForMood(user.mood ?? null)
+        : null;
+    return { userId, avatar: AvatarSpecSchema.parse(doc.avatar), moodExpression: mood };
+  }
+}

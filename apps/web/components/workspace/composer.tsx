@@ -26,6 +26,7 @@ import { Avatar, Kbd, Tooltip, cn } from '@sampledge/ui';
 import { schedulePresets } from '@/lib/polls';
 import { GamesButton } from './games';
 import { GreetingButton } from './greetings';
+import { AvatarStickerButton } from '../avatar/stickers';
 import { useAuth } from '@/lib/auth';
 import { rejectReason, uploadFile } from '@/lib/uploads';
 import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib/recorder';
@@ -78,6 +79,7 @@ export function Composer({
   onCreatePoll,
   onGames,
   onGreeting,
+  onAvatarSticker,
   prefill,
 }: {
   placeholder: string;
@@ -100,6 +102,8 @@ export function Composer({
   onGames?: () => void;
   /** Offers the greeting card button (works offline: cards queue like messages). */
   onGreeting?: () => void;
+  /** Offers avatar stickers (docs/avatar-studio.md); they queue offline like messages. */
+  onAvatarSticker?: () => void;
   /** Puts text in the box (e.g. an AI suggested reply). The person still presses send. */
   prefill?: { text: string; nonce: number } | null;
 }) {
@@ -624,6 +628,7 @@ export function Composer({
             ) : null}
             {onGames ? <GamesButton onClick={onGames} offline={!!offline} /> : null}
             {onGreeting ? <GreetingButton onClick={onGreeting} /> : null}
+            {onAvatarSticker ? <AvatarStickerButton onClick={onAvatarSticker} /> : null}
             {FORMAT_TOOLS.map((t) => (
               <Tooltip key={t.label} content={`${t.label} (${t.keys})`} side="top">
                 <button

@@ -173,6 +173,7 @@ for (const theme of THEMES) {
         'people',
         'publishing',
         'streaks',
+        'avatar',
         'settings',
         'settings-notifications',
         'admin',

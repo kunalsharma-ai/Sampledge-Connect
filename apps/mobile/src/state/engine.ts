@@ -153,6 +153,7 @@ import {
   DEFAULT_GREETING_POLICY,
   GreetingPolicySchema,
   type GreetingCard,
+  type AvatarStickerMessage,
   type GreetingPolicy,
   type ChatBackgroundAdjust,
   DEFAULT_CHAT_PREFS,
@@ -344,6 +345,8 @@ export class ConnectEngine {
     gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
     games: { scope: 'me' | 'settings' | null };
     streaks: { scope: 'me' | 'friends' | null };
+    /** Your avatar, looks or avatar privacy changed on some device. */
+    avatar: { scope: 'me' };
     social: { scope: 'accounts' | 'posts' | null; postId?: string };
     compliance: { area: ComplianceChangedEvent['area'] | null };
     branding: BrandingView;
@@ -617,6 +620,7 @@ export class ConnectEngine {
         this.realtime.events.on('gameDraw', (e) => this.events.emit('gameDraw', e)),
         this.realtime.events.on('games', (e) => this.events.emit('games', e)),
         this.realtime.events.on('streaks', (e) => this.events.emit('streaks', e)),
+        this.realtime.events.on('avatar', (e) => this.events.emit('avatar', e)),
         this.realtime.events.on('social', (e) => this.events.emit('social', e)),
         this.realtime.events.on(
           'state',
@@ -1507,6 +1511,16 @@ export class ConnectEngine {
   async setDndSchedule(schedule: DndSchedule): Promise<void> {
     await this.queue({ kind: 'dnd.set', schedule });
     await this.sync.rederiveDirectory();
+    this.events.emit('profile', null);
+  }
+
+  /**
+   * Sets the profile photo now (online only), for Avatar Studio's "Use as profile picture",
+   * which must mark the photo as the avatar's right after the upload (docs/avatar-studio.md).
+   */
+  async setAvatarNow(image: string): Promise<void> {
+    const u = await this.serverAction(() => this.api.setAvatar(image));
+    await this.receiveSelf(u);
     this.events.emit('profile', null);
   }
 
@@ -4087,6 +4101,17 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.games<T>(method, path, body));
   }
 
+  /** Avatar Studio REST call (docs/avatar-studio.md); online only. */
+  avatarStudio<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    const api = this.api;
+    if (!api.avatarStudio) return Promise.reject(new Error('Avatar Studio is not available'));
+    return this.serverAction(() => api.avatarStudio!<T>(method, path, body));
+  }
+
   /** Streaks, XP and rewards REST call (docs/streaks.md); online only. */
   streaks<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
     const api = this.api;
@@ -4705,6 +4730,8 @@ export class ConnectEngine {
       files?: readonly PendingFileInput[];
       /** Send as a greeting card. Queued like any message, so it works offline. */
       greeting?: GreetingCard;
+      /** Send as an avatar sticker (docs/avatar-studio.md); queued like any message. */
+      avatarSticker?: AvatarStickerMessage;
     } = {},
   ): Promise<void> {
     await this.store.enqueueSend({ conversationId, text, ...opts });

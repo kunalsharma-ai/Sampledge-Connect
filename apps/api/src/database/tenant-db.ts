@@ -376,6 +376,7 @@ export class TenantDb {
       reward_profiles: c('reward_profiles'),
       activity_days: c('activity_days'),
       friend_streaks: c('friend_streaks'),
+      avatar_studios: c('avatar_studios'),
     };
   }
 }

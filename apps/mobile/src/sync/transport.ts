@@ -288,6 +288,8 @@ export interface ApiTransport {
   chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Avatar Studio (docs/avatar-studio.md). */
+  avatarStudio?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Streaks, XP and rewards (docs/streaks.md). */
   streaks?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Social publishing (docs/social-publishing.md). */
@@ -842,6 +844,13 @@ export class HttpTransport implements ApiTransport {
       )
     )
       throw new Error(`Not a games path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  /** Avatar Studio (docs/avatar-studio.md). */
+  avatarStudio<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/avatar-studio(\/[^?]*)?(\?.*)?$/.test(path))
+      throw new Error(`Not an Avatar Studio path: ${path}`);
     return this.request<T>(method, path, body);
   }
 

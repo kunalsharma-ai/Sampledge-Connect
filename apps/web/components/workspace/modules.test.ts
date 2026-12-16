@@ -38,6 +38,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'home',
       'feed',
       'streaks',
+      'avatar',
       'publishing',
       'team-status',
       'celebrations',

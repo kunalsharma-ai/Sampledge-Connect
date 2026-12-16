@@ -177,6 +177,13 @@ export default function ProfileTab() {
       href: '/publishing' as Href,
     },
     {
+      key: 'avatar',
+      title: 'Avatar Studio',
+      icon: 'happy',
+      section: 'statuses',
+      href: '/avatar' as Href,
+    },
+    {
       key: 'streaks',
       title: 'Streaks',
       icon: 'flame',

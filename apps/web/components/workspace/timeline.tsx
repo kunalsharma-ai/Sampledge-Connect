@@ -7,6 +7,7 @@ import {
   forwardedOf,
   gameOf,
   greetingOf,
+  avatarStickerOf,
   type Conversation,
   type ForwardedSnapshot,
   type Receipt,
@@ -25,6 +26,7 @@ import { GroupNotice } from './groups/group-notice';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { LinkPreviewCard } from './link-preview';
 import { GreetingCardView } from './greetings';
+import { AvatarStickerView } from '../avatar/stickers';
 import { MessageAttachments } from './attachments';
 import { ForwardedCard } from './forward';
 import { useChatLook } from '@/lib/chat-theme';
@@ -428,6 +430,16 @@ export function Timeline({
                             offline={offline}
                             canModerate={canModerate}
                           />
+                        ) : avatarStickerOf(m) && !m.deletedAt ? (
+                          <div className={cn('flex flex-col', own ? 'items-end' : 'items-start')}>
+                            <AvatarStickerView
+                              sticker={avatarStickerOf(m)!}
+                              pending={m.status === 'queued' || m.status === 'sending'}
+                              className={cn(
+                                m.status === 'failed' && 'rounded-lg ring-2 ring-danger',
+                              )}
+                            />
+                          </div>
                         ) : greetingOf(m) && !m.deletedAt ? (
                           <div className={cn('flex flex-col', own ? 'items-end' : 'items-start')}>
                             <GreetingCardView

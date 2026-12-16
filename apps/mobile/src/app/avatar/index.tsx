@@ -1,0 +1,1261 @@
+import { Ionicons } from '@expo/vector-icons';
+import {
+  AVATAR_BACKGROUNDS,
+  AVATAR_BG_COLORS,
+  AVATAR_BROWS,
+  AVATAR_COLORS,
+  AVATAR_EARRINGS,
+  AVATAR_EXPRESSIONS,
+  AVATAR_EYES,
+  AVATAR_EYE_COLORS,
+  AVATAR_FACE_MARKS,
+  AVATAR_FACE_SHAPES,
+  AVATAR_FACIAL_HAIR,
+  AVATAR_FRAMES,
+  AVATAR_GLASSES,
+  AVATAR_HAIR,
+  AVATAR_HAIR_COLORS,
+  AVATAR_HEADPHONES,
+  AVATAR_HEADWEAR,
+  AVATAR_LIGHTING,
+  AVATAR_LIP_COLORS,
+  AVATAR_LOOK_PRESETS,
+  AVATAR_MOUTHS,
+  AVATAR_NECKWEAR,
+  AVATAR_NOSES,
+  AVATAR_POSES,
+  AVATAR_SKIN_TONES,
+  AVATAR_STARTERS,
+  AVATAR_STICKERS,
+  AVATAR_TOPS,
+  MAX_AVATAR_LOOKS,
+  describeAvatar,
+  randomAvatar,
+  sameAvatar,
+  type AvatarAudience,
+  type AvatarPrivacy,
+  type AvatarSpec,
+  type AvatarStudioState,
+} from '@sampledge/contracts';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Stack } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Alert,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  TextInput,
+  View,
+} from 'react-native';
+import { Screen } from '../../components/Screen';
+import { Text } from '../../components/Text';
+import { AvatarArt, avatarPngFrom, useAvatarApi, useAvatarStudio } from '../../lib/avatar';
+import { radius, space } from '../../theme/themes';
+import { useTheme } from '../../theme/ThemeProvider';
+import { withSection } from '../../ui/section';
+
+type Tab = 'studio' | 'looks' | 'stickers' | 'history' | 'privacy';
+type Cat =
+  | 'face'
+  | 'hair'
+  | 'eyes'
+  | 'clothing'
+  | 'accessories'
+  | 'background'
+  | 'frame'
+  | 'expressions'
+  | 'poses';
+const CATS: [Cat, string, boolean][] = [
+  ['face', 'Face', true],
+  ['hair', 'Hair', true],
+  ['eyes', 'Eyes', false],
+  ['clothing', 'Clothing', true],
+  ['accessories', 'Accessories', false],
+  ['background', 'Background', true],
+  ['frame', 'Frame & light', false],
+  ['expressions', 'Expressions', true],
+  ['poses', 'Poses', false],
+];
+const TABS: [Tab, string][] = [
+  ['studio', 'Studio'],
+  ['looks', 'Looks'],
+  ['stickers', 'Stickers'],
+  ['history', 'History'],
+  ['privacy', 'Privacy'],
+];
+
+function useDraft() {
+  const [st, setSt] = useState<{ past: AvatarSpec[]; now: AvatarSpec | null; next: AvatarSpec[] }>({
+    past: [],
+    now: null,
+    next: [],
+  });
+  return {
+    draft: st.now,
+    canUndo: st.past.length > 0,
+    canRedo: st.next.length > 0,
+    set: (s: AvatarSpec) =>
+      setSt((x) =>
+        x.now && sameAvatar(x.now, s)
+          ? x
+          : { past: x.now ? [...x.past, x.now].slice(-50) : [], now: s, next: [] },
+      ),
+    reset: (s: AvatarSpec | null) => setSt({ past: [], now: s, next: [] }),
+    undo: () =>
+      setSt((x) =>
+        x.past.length
+          ? { past: x.past.slice(0, -1), now: x.past.at(-1)!, next: [x.now!, ...x.next] }
+          : x,
+      ),
+    redo: () =>
+      setSt((x) =>
+        x.next.length ? { past: [...x.past, x.now!], now: x.next[0]!, next: x.next.slice(1) } : x,
+      ),
+  };
+}
+
+/** Avatar Studio on the phone (docs/avatar-studio.md). Same art, data and rules as the web. */
+function AvatarStudioScreen() {
+  const c = useTheme().theme.colors;
+  const { data, error, setData } = useAvatarStudio();
+  const api = useAvatarApi();
+  const d = useDraft();
+  const [tab, setTab] = useState<Tab>('studio');
+  const [cat, setCat] = useState<Cat>('face');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [lookOpen, setLookOpen] = useState(false);
+  const photoRef = useRef<{ toDataURL?: (cb: (b: string) => void, o?: object) => void } | null>(
+    null,
+  );
+
+  const saved = data?.avatar ?? null;
+  const dirty = !!d.draft && !sameAvatar(d.draft, saved);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  useEffect(() => {
+    if (saved && !dirtyRef.current) d.reset(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved && JSON.stringify(saved)]);
+
+  const run = useCallback(
+    async (label: string, fn: () => Promise<AvatarStudioState>) => {
+      setBusy(label);
+      try {
+        const s = await fn();
+        setData(s);
+        return s;
+      } catch (e) {
+        Alert.alert('That didn’t work', (e as Error).message);
+        return null;
+      } finally {
+        setBusy(null);
+      }
+    },
+    [setData],
+  );
+
+  const useAsPhoto = async (spec: AvatarSpec) =>
+    run('photo', async () => api.useAsPhoto(await avatarPngFrom(photoRef.current, spec)));
+
+  const save = async () => {
+    if (!d.draft) return;
+    const s = await run('save', () => api.save(d.draft!));
+    if (s?.usedAsPhoto && s.privacy.syncPhoto) await useAsPhoto(d.draft);
+    setCreating(false);
+  };
+
+  const shown = d.draft ?? saved;
+  const simple = !!data?.privacy.simpleMode;
+
+  return (
+    <Screen edges={[]}>
+      <Stack.Screen options={{ title: 'Avatar Studio' }} />
+      <ScrollView
+        contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 120 }}
+        testID="avatar-studio"
+      >
+        <LinearGradient
+          colors={['#0B4F40', '#1F8A70', '#5B4FD9']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <View style={styles.heroArt}>
+            {shown ? (
+              <AvatarArt spec={shown} size={196} nameplate label={describeAvatar(shown)} />
+            ) : (
+              <Ionicons name="person-outline" size={80} color="#fff" />
+            )}
+          </View>
+          <Text variant="overline" style={{ color: '#fff', opacity: 0.9 }}>
+            ✨ Avatar Studio
+          </Text>
+          <Text variant="title" style={{ color: '#fff', textAlign: 'center' }}>
+            Your Identity. Your Avatar. Your World.
+          </Text>
+          {data?.usedAsPhoto ? (
+            <Text variant="meta" style={{ color: '#fff' }}>
+              ✓ Your profile picture
+            </Text>
+          ) : null}
+          {shown && saved ? (
+            <View style={styles.heroRow}>
+              <HeroBtn
+                icon="color-wand-outline"
+                label="Edit"
+                onPress={() => (setTab('studio'), setCat('face'))}
+              />
+              <HeroBtn
+                icon="shirt-outline"
+                label="Outfit"
+                onPress={() => (setTab('studio'), setCat('clothing'))}
+              />
+              <HeroBtn
+                icon="happy-outline"
+                label="Expressions"
+                onPress={() => (setTab('studio'), setCat('expressions'))}
+              />
+              <HeroBtn
+                icon="camera-outline"
+                label={busy === 'photo' ? 'Working…' : 'Use as profile picture'}
+                solid
+                onPress={() => void useAsPhoto(dirty ? shown : saved)}
+              />
+            </View>
+          ) : null}
+        </LinearGradient>
+
+        {error && !data ? <Text tone="danger">{error}</Text> : null}
+        {!data && !error ? <Text tone="muted">Loading your avatar…</Text> : null}
+
+        {data && !saved && !d.draft && !creating ? (
+          <View style={[styles.card, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}>
+            <Text variant="heading">Create my avatar</Text>
+            <Text tone="muted">Pick a starting point. You can change every detail next.</Text>
+            <View style={styles.grid}>
+              {AVATAR_STARTERS.map((s, i) => (
+                <Pressable
+                  key={s.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Start from avatar ${i + 1}`}
+                  onPress={() => {
+                    d.reset(null);
+                    d.set(s.spec);
+                    setCreating(true);
+                  }}
+                  style={[styles.tile, { borderColor: c.border }]}
+                >
+                  <AvatarArt spec={s.spec} size={92} />
+                </Pressable>
+              ))}
+            </View>
+            <SmallBtn
+              icon="shuffle"
+              label="Surprise me"
+              onPress={() => (d.reset(null), d.set(randomAvatar()), setCreating(true))}
+            />
+            <View style={[styles.note, { borderColor: c.border }]}>
+              <Text variant="bodyStrong">📷 Upload a photo and create my avatar</Text>
+              <Text variant="meta" tone="muted">
+                Needs an image AI service, which your workspace owner can add in Settings →
+                Integrations. It isn’t set up yet, so build your avatar by hand for now. Only your
+                own photo, with consent; deleted after use.
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
+        {data && (saved || d.draft || creating) ? (
+          <>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 6 }}
+            >
+              {TABS.map(([id, label]) => (
+                <Chip key={id} label={label} on={tab === id} onPress={() => setTab(id)} />
+              ))}
+            </ScrollView>
+
+            {tab === 'studio' && d.draft ? (
+              <View style={{ gap: space.md }}>
+                <View
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: c.surfaceRaised,
+                      borderColor: c.border,
+                      alignItems: 'center',
+                    },
+                  ]}
+                >
+                  <AvatarArt spec={d.draft} size={240} nameplate label={describeAvatar(d.draft)} />
+                  <View style={styles.heroRow}>
+                    <SmallBtn
+                      icon="arrow-undo"
+                      label="Undo"
+                      disabled={!d.canUndo}
+                      onPress={d.undo}
+                    />
+                    <SmallBtn
+                      icon="arrow-redo"
+                      label="Redo"
+                      disabled={!d.canRedo}
+                      onPress={d.redo}
+                    />
+                    <SmallBtn
+                      icon="shuffle"
+                      label="Surprise"
+                      onPress={() => d.set({ ...randomAvatar(), nameplate: d.draft!.nameplate })}
+                    />
+                    <SmallBtn
+                      icon="refresh"
+                      label="Discard"
+                      disabled={!dirty}
+                      onPress={() => (d.reset(saved), !saved && setCreating(false))}
+                    />
+                  </View>
+                  <View style={styles.heroRow}>
+                    <BigBtn
+                      label={busy === 'save' ? 'Saving…' : 'Save avatar'}
+                      disabled={!(dirty || !saved)}
+                      onPress={() => void save()}
+                    />
+                    <BigBtn
+                      label="Save as a look"
+                      secondary
+                      disabled={data.looks.length >= MAX_AVATAR_LOOKS}
+                      onPress={() => setLookOpen(true)}
+                    />
+                  </View>
+                </View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 6 }}
+                >
+                  {CATS.filter((x) => !simple || x[2]).map(([id, label]) => (
+                    <Chip key={id} label={label} on={cat === id} onPress={() => setCat(id)} />
+                  ))}
+                </ScrollView>
+                <View
+                  style={[styles.card, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
+                >
+                  <Panel
+                    cat={cat}
+                    s={d.draft}
+                    set={(p) => d.set({ ...d.draft!, ...p })}
+                    simple={simple}
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            {tab === 'looks' ? (
+              data.looks.length ? (
+                <View style={styles.grid}>
+                  {data.looks.map((l) => (
+                    <View
+                      key={l.id}
+                      style={[
+                        styles.lookCard,
+                        { backgroundColor: c.surfaceRaised, borderColor: c.border },
+                      ]}
+                    >
+                      <AvatarArt spec={l.spec} size={130} label={l.name} />
+                      <Text variant="bodyStrong">{l.name}</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <SmallBtn
+                          icon="shirt-outline"
+                          label={sameAvatar(l.spec, saved) ? 'Wearing' : 'Wear'}
+                          disabled={sameAvatar(l.spec, saved)}
+                          onPress={() => void run('wear', () => api.wearLook(l.id))}
+                        />
+                        <SmallBtn
+                          icon="trash-outline"
+                          label=""
+                          onPress={() => void run('del', () => api.deleteLook(l.id))}
+                        />
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text tone="muted">
+                  No saved looks yet. Dress your avatar, then tap “Save as a look”.
+                </Text>
+              )
+            ) : null}
+
+            {tab === 'stickers' && saved ? (
+              <View style={{ gap: space.sm }}>
+                <Text tone="muted">Send these from the + menu in any chat → Avatar sticker.</Text>
+                <View style={styles.grid}>
+                  {AVATAR_STICKERS.map((st) => (
+                    <View key={st.id} style={[styles.tile, { borderColor: c.border }]}>
+                      <AvatarArt spec={saved} sticker={st} size={92} label={st.caption} />
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            {tab === 'history' ? (
+              <View style={{ gap: space.sm }}>
+                {data.versions.length ? (
+                  <SmallBtn
+                    icon="trash-outline"
+                    label="Clear history"
+                    onPress={() => void run('clear', () => api.clearVersions())}
+                  />
+                ) : (
+                  <Text tone="muted">
+                    Every time you save, the version is kept here (the last 30).
+                  </Text>
+                )}
+                <View style={styles.grid}>
+                  {data.versions.map((v, i) => (
+                    <View
+                      key={v.id}
+                      style={[
+                        styles.lookCard,
+                        { backgroundColor: c.surfaceRaised, borderColor: c.border },
+                      ]}
+                    >
+                      <AvatarArt spec={v.spec} size={110} />
+                      <Text variant="meta" tone="muted">
+                        {new Date(v.createdAt).toLocaleString()}
+                      </Text>
+                      {i === 0 ? (
+                        <Text variant="label" style={{ color: c.accent }}>
+                          Current
+                        </Text>
+                      ) : (
+                        <SmallBtn
+                          icon="time-outline"
+                          label="Restore"
+                          onPress={() => void run('restore', () => api.restoreVersion(v.id))}
+                        />
+                      )}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            {tab === 'privacy' ? <Privacy data={data} run={run} /> : null}
+          </>
+        ) : null}
+      </ScrollView>
+      {/* Off-screen drawing that "Use as profile picture" reads back as a PNG. */}
+      {shown ? (
+        <View
+          style={styles.offscreen}
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+        >
+          <AvatarArt ref={photoRef} spec={dirty || !saved ? shown : saved} size={320} />
+        </View>
+      ) : null}
+      <LookModal
+        open={lookOpen}
+        onClose={() => setLookOpen(false)}
+        onSave={(name) => d.draft && void run('look', () => api.addLook(name, d.draft!))}
+      />
+    </Screen>
+  );
+}
+
+function Panel({
+  cat,
+  s,
+  set,
+  simple,
+}: {
+  cat: Cat;
+  s: AvatarSpec;
+  set: (p: Partial<AvatarSpec>) => void;
+  simple: boolean;
+}) {
+  switch (cat) {
+    case 'face':
+      return (
+        <Section>
+          <Opts
+            label="Face shape"
+            options={AVATAR_FACE_SHAPES}
+            value={s.face}
+            make={(face) => ({ ...s, face })}
+            onPick={(face) => set({ face })}
+            zoom
+          />
+          <Colors
+            label="Skin tone"
+            colors={AVATAR_SKIN_TONES}
+            value={s.skin}
+            onPick={(skin) => set({ skin })}
+          />
+          {!simple ? (
+            <>
+              <Chips
+                label="Face details"
+                options={AVATAR_FACE_MARKS}
+                value={s.mark}
+                onPick={(mark) => set({ mark })}
+              />
+              <Toggle
+                label="Freckles"
+                value={s.freckles}
+                onChange={(freckles) => set({ freckles })}
+              />
+              <Toggle label="Rosy cheeks" value={s.blush} onChange={(blush) => set({ blush })} />
+            </>
+          ) : null}
+        </Section>
+      );
+    case 'hair':
+      return (
+        <Section>
+          <Opts
+            label="Hairstyle"
+            options={AVATAR_HAIR}
+            value={s.hair}
+            make={(hair) => ({
+              ...s,
+              hair,
+              headwear: s.headwear === 'hijab' ? 'none' : s.headwear,
+            })}
+            onPick={(hair) =>
+              set({ hair, ...(s.headwear === 'hijab' ? { headwear: 'none' as const } : {}) })
+            }
+            zoom
+          />
+          <Colors
+            label="Hair colour"
+            colors={AVATAR_HAIR_COLORS}
+            value={s.hairColor}
+            onPick={(hairColor) => set({ hairColor })}
+          />
+          {!simple ? (
+            <Colors
+              label="Highlights"
+              colors={AVATAR_HAIR_COLORS}
+              value={s.highlight}
+              onPick={(highlight) => set({ highlight })}
+              none
+            />
+          ) : null}
+          <Opts
+            label="Facial hair"
+            options={AVATAR_FACIAL_HAIR}
+            value={s.facialHair}
+            make={(facialHair) => ({ ...s, facialHair })}
+            onPick={(facialHair) => set({ facialHair })}
+            zoom
+          />
+        </Section>
+      );
+    case 'eyes':
+      return (
+        <Section>
+          <Opts
+            label="Eye shape"
+            options={AVATAR_EYES}
+            value={s.eyes}
+            make={(eyes) => ({ ...s, eyes })}
+            onPick={(eyes) => set({ eyes })}
+            zoom
+          />
+          <Colors
+            label="Eye colour"
+            colors={AVATAR_EYE_COLORS}
+            value={s.eyeColor}
+            onPick={(eyeColor) => set({ eyeColor })}
+          />
+          <Toggle label="Lashes" value={s.lashes} onChange={(lashes) => set({ lashes })} />
+          <Chips
+            label="Eyebrows"
+            options={AVATAR_BROWS}
+            value={s.brows}
+            onPick={(brows) => set({ brows })}
+          />
+          <Chips
+            label="Nose"
+            options={AVATAR_NOSES}
+            value={s.nose}
+            onPick={(nose) => set({ nose })}
+          />
+          <Chips
+            label="Lips"
+            options={AVATAR_MOUTHS}
+            value={s.mouth}
+            onPick={(mouth) => set({ mouth })}
+          />
+          <Colors
+            label="Lip colour"
+            colors={AVATAR_LIP_COLORS}
+            value={s.lipColor}
+            onPick={(lipColor) => set({ lipColor })}
+          />
+        </Section>
+      );
+    case 'clothing':
+      return (
+        <Section>
+          <Opts
+            label="Outfit"
+            options={AVATAR_TOPS}
+            value={s.top}
+            make={(top) => ({ ...s, top })}
+            onPick={(top) => set({ top })}
+          />
+          <Colors
+            label="Main colour"
+            colors={AVATAR_COLORS}
+            value={s.topColor}
+            onPick={(topColor) => set({ topColor })}
+          />
+          <Colors
+            label="Second colour"
+            colors={AVATAR_COLORS}
+            value={s.topAccent}
+            onPick={(topAccent) => set({ topAccent })}
+          />
+        </Section>
+      );
+    case 'accessories':
+      return (
+        <Section>
+          <Opts
+            label="Glasses"
+            options={AVATAR_GLASSES}
+            value={s.glasses}
+            make={(glasses) => ({ ...s, glasses })}
+            onPick={(glasses) => set({ glasses })}
+            zoom
+          />
+          <Opts
+            label="Hats and head wear"
+            options={AVATAR_HEADWEAR}
+            value={s.headwear}
+            make={(headwear) => ({ ...s, headwear })}
+            onPick={(headwear) => set({ headwear })}
+            zoom
+          />
+          {s.headwear !== 'none' ? (
+            <Colors
+              label="Head wear colour"
+              colors={AVATAR_COLORS}
+              value={s.headwearColor}
+              onPick={(headwearColor) => set({ headwearColor })}
+            />
+          ) : null}
+          <Chips
+            label="Earrings"
+            options={AVATAR_EARRINGS}
+            value={s.earrings}
+            onPick={(earrings) => set({ earrings })}
+          />
+          <Chips
+            label="Neck"
+            options={AVATAR_NECKWEAR}
+            value={s.neckwear}
+            onPick={(neckwear) => set({ neckwear })}
+          />
+          <Chips
+            label="Headphones"
+            options={AVATAR_HEADPHONES}
+            value={s.headphones}
+            onPick={(headphones) => set({ headphones })}
+          />
+          <Toggle
+            label="Watch (shows in poses)"
+            value={s.watch}
+            onChange={(watch) => set({ watch })}
+          />
+          <Toggle label="Bag strap" value={s.bag} onChange={(bag) => set({ bag })} />
+        </Section>
+      );
+    case 'background':
+      return (
+        <Section>
+          <Opts
+            label="Background"
+            options={AVATAR_BACKGROUNDS}
+            value={s.background}
+            make={(background) => ({ ...s, background })}
+            onPick={(background) => set({ background })}
+          />
+          <Text variant="label">Colours</Text>
+          <View style={styles.swatches}>
+            {AVATAR_BG_COLORS.map(([a, b]) => (
+              <Pressable
+                key={a + b}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: s.bg1 === a && s.bg2 === b }}
+                accessibilityLabel={`Background ${a} and ${b}`}
+                onPress={() => set({ bg1: a, bg2: b })}
+              >
+                <LinearGradient
+                  colors={[a, b]}
+                  style={[styles.swatch, s.bg1 === a && s.bg2 === b && styles.swatchOn]}
+                />
+              </Pressable>
+            ))}
+          </View>
+        </Section>
+      );
+    case 'frame':
+      return (
+        <Section>
+          <Opts
+            label="Profile frame"
+            options={AVATAR_FRAMES}
+            value={s.frame}
+            make={(frame) => ({ ...s, frame })}
+            onPick={(frame) => set({ frame })}
+          />
+          {s.frame !== 'none' ? (
+            <Colors
+              label="Frame colour"
+              colors={AVATAR_COLORS}
+              value={s.frameColor}
+              onPick={(frameColor) => set({ frameColor })}
+            />
+          ) : null}
+          <Chips
+            label="Lighting"
+            options={AVATAR_LIGHTING}
+            value={s.lighting}
+            onPick={(lighting) => set({ lighting })}
+          />
+          <NameplateInput value={s.nameplate} onChange={(nameplate) => set({ nameplate })} />
+        </Section>
+      );
+    case 'expressions':
+      return (
+        <Opts
+          label="Expression"
+          options={AVATAR_EXPRESSIONS}
+          value={s.expression}
+          make={(expression) => ({ ...s, expression })}
+          onPick={(expression) => set({ expression })}
+          zoom
+        />
+      );
+    case 'poses':
+      return (
+        <Opts
+          label="Pose"
+          options={AVATAR_POSES}
+          value={s.pose}
+          make={(pose) => ({ ...s, pose })}
+          onPick={(pose) => set({ pose })}
+        />
+      );
+  }
+}
+
+function Section({ children }: { children: ReactNode }) {
+  return <View style={{ gap: space.md }}>{children}</View>;
+}
+
+function Opts<T extends string>({
+  label,
+  options,
+  value,
+  make,
+  onPick,
+  zoom,
+}: {
+  label: string;
+  options: readonly { id: T; name: string }[];
+  value: T;
+  make: (v: T) => AvatarSpec;
+  onPick: (v: T) => void;
+  zoom?: boolean;
+}) {
+  const c = useTheme().theme.colors;
+  return (
+    <View style={{ gap: 6 }}>
+      <Text variant="label">{label}</Text>
+      <View style={styles.grid} accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {options.map((o) => (
+          <Pressable
+            key={o.id}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: value === o.id }}
+            aria-checked={value === o.id}
+            accessibilityLabel={o.name}
+            onPress={() => onPick(o.id)}
+            style={[
+              styles.opt,
+              {
+                borderColor: value === o.id ? c.accent : c.border,
+                borderWidth: value === o.id ? 2 : 1,
+              },
+            ]}
+          >
+            <View style={styles.optArt}>
+              <View style={zoom ? { transform: [{ scale: 1.55 }, { translateY: 6 }] } : undefined}>
+                <AvatarArt spec={make(o.id)} size={72} idPrefix={`o${o.id}`} />
+              </View>
+            </View>
+            <Text variant="meta" numberOfLines={1}>
+              {o.name}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Chips<T extends string>({
+  label,
+  options,
+  value,
+  onPick,
+}: {
+  label: string;
+  options: readonly { id: T; name: string }[];
+  value: T;
+  onPick: (v: T) => void;
+}) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Text variant="label">{label}</Text>
+      <View style={styles.swatches}>
+        {options.map((o) => (
+          <Chip key={o.id} label={o.name} on={value === o.id} onPress={() => onPick(o.id)} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Colors({
+  label,
+  colors,
+  value,
+  onPick,
+  none,
+}: {
+  label: string;
+  colors: readonly string[];
+  value: string | null;
+  onPick: (c: string) => void;
+  none?: boolean;
+}) {
+  const pick = onPick as (c: string | null) => void;
+  return (
+    <View style={{ gap: 6 }}>
+      <Text variant="label">{label}</Text>
+      <View style={styles.swatches} accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {none ? <Chip label="None" on={value === null} onPress={() => pick(null)} /> : null}
+        {colors.map((col) => (
+          <Pressable
+            key={col}
+            accessibilityRole="radio"
+            accessibilityLabel={col}
+            accessibilityState={{ checked: value?.toLowerCase() === col.toLowerCase() }}
+            onPress={() => onPick(col)}
+            style={[
+              styles.swatch,
+              { backgroundColor: col },
+              value?.toLowerCase() === col.toLowerCase() && styles.swatchOn,
+            ]}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Toggle({
+  label,
+  value,
+  onChange,
+  hint,
+}: {
+  label: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+  hint?: string;
+}) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flex: 1 }}>
+        <Text variant="bodyStrong">{label}</Text>
+        {hint ? (
+          <Text variant="meta" tone="muted">
+            {hint}
+          </Text>
+        ) : null}
+      </View>
+      <Switch value={value} onValueChange={onChange} accessibilityLabel={label} />
+    </View>
+  );
+}
+
+function NameplateInput({
+  value,
+  onChange,
+}: {
+  value: string | null;
+  onChange: (v: string | null) => void;
+}) {
+  const c = useTheme().theme.colors;
+  return (
+    <View style={{ gap: 6 }}>
+      <Text variant="label">Nameplate</Text>
+      <TextInput
+        value={value ?? ''}
+        maxLength={24}
+        placeholder="A name or a few words"
+        placeholderTextColor={c.textMuted}
+        onChangeText={(t) => onChange(t || null)}
+        style={[styles.input, { color: c.text, borderColor: c.border }]}
+      />
+    </View>
+  );
+}
+
+const AUDIENCES: { id: AvatarAudience; name: string }[] = [
+  { id: 'everyone', name: 'Everyone' },
+  { id: 'connections', name: 'My connections' },
+  { id: 'nobody', name: 'Only me' },
+];
+
+function Privacy({
+  data,
+  run,
+}: {
+  data: AvatarStudioState;
+  run: (l: string, fn: () => Promise<AvatarStudioState>) => Promise<unknown>;
+}) {
+  const c = useTheme().theme.colors;
+  const api = useAvatarApi();
+  const p = data.privacy;
+  const set = (patch: Partial<AvatarPrivacy>) => void run('privacy', () => api.setPrivacy(patch));
+  return (
+    <View style={[styles.card, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}>
+      <Chips
+        label="Who can see my avatar card"
+        options={AUDIENCES}
+        value={p.visibility}
+        onPick={(visibility) => set({ visibility })}
+      />
+      <Chips
+        label="Who can include my avatar in shared pictures"
+        options={AUDIENCES}
+        value={p.allowUse}
+        onPick={(allowUse) => set({ allowUse })}
+      />
+      <Toggle
+        label="Avatar invitations"
+        hint="Duos, group pictures and challenges. You always approve first."
+        value={p.invitations}
+        onChange={(invitations) => set({ invitations })}
+      />
+      <Toggle
+        label="Avatar collaborations"
+        value={p.collaborations}
+        onChange={(collaborations) => set({ collaborations })}
+      />
+      <Toggle
+        label="Match my avatar to my mood"
+        hint="Uses only the mood you set on your profile, never a guess."
+        value={p.moodAvatar}
+        onChange={(moodAvatar) => set({ moodAvatar })}
+      />
+      {p.moodAvatar ? (
+        <Chips
+          label="Who sees the mood expression"
+          options={AUDIENCES}
+          value={p.moodAudience}
+          onPick={(moodAudience) => set({ moodAudience })}
+        />
+      ) : null}
+      <Toggle
+        label="Keep my profile picture in step"
+        value={p.syncPhoto}
+        onChange={(syncPhoto) => set({ syncPhoto })}
+      />
+      <Toggle
+        label="Simple mode"
+        hint="Fewer, larger choices."
+        value={p.simpleMode}
+        onChange={(simpleMode) => set({ simpleMode })}
+      />
+      <SmallBtn
+        icon="refresh"
+        label="Reset avatar"
+        onPress={() =>
+          Alert.alert('Reset your avatar?', 'Your avatar, saved looks and history are deleted.', [
+            { text: 'Keep it', style: 'cancel' },
+            {
+              text: 'Reset',
+              style: 'destructive',
+              onPress: () => void run('reset', () => api.reset()),
+            },
+          ])
+        }
+      />
+    </View>
+  );
+}
+
+function LookModal({
+  open,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSave: (n: string) => void;
+}) {
+  const c = useTheme().theme.colors;
+  const [name, setName] = useState('');
+  return (
+    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.modalBack}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: c.surfaceRaised, borderColor: c.border, width: '90%' },
+          ]}
+        >
+          <Text variant="heading">Save as a look</Text>
+          <View style={styles.swatches}>
+            {AVATAR_LOOK_PRESETS.map((p) => (
+              <Chip key={p} label={p} on={name === p} onPress={() => setName(p)} />
+            ))}
+          </View>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            maxLength={30}
+            placeholder="Name this look"
+            placeholderTextColor={c.textMuted}
+            style={[styles.input, { color: c.text, borderColor: c.border }]}
+          />
+          <View style={styles.heroRow}>
+            <BigBtn label="Cancel" secondary onPress={onClose} />
+            <BigBtn
+              label="Save look"
+              disabled={!name.trim()}
+              onPress={() => {
+                onSave(name.trim());
+                setName('');
+                onClose();
+              }}
+            />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  const c = useTheme().theme.colors;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      onPress={onPress}
+      style={[
+        styles.chip,
+        { borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accent : 'transparent' },
+      ]}
+    >
+      <Text variant="label" style={{ color: on ? c.onAccent : c.text }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function HeroBtn({
+  icon,
+  label,
+  onPress,
+  solid,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  solid?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[styles.heroBtn, solid && { backgroundColor: '#fff' }]}
+    >
+      <Ionicons name={icon} size={16} color={solid ? '#0B4F40' : '#fff'} />
+      <Text variant="label" style={{ color: solid ? '#0B4F40' : '#fff' }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function SmallBtn({
+  icon,
+  label,
+  onPress,
+  disabled,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const c = useTheme().theme.colors;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label || icon}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.small, { borderColor: c.border, opacity: disabled ? 0.4 : 1 }]}
+    >
+      <Ionicons name={icon} size={16} color={c.text} />
+      {label ? <Text variant="label">{label}</Text> : null}
+    </Pressable>
+  );
+}
+
+function BigBtn({
+  label,
+  onPress,
+  disabled,
+  secondary,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  secondary?: boolean;
+}) {
+  const c = useTheme().theme.colors;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={[
+        styles.big,
+        {
+          backgroundColor: secondary ? 'transparent' : c.accent,
+          borderColor: secondary ? c.border : c.accent,
+          opacity: disabled ? 0.45 : 1,
+        },
+      ]}
+    >
+      <Text variant="bodyStrong" style={{ color: secondary ? c.text : c.onAccent }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: { borderRadius: radius.xl, padding: space.lg, alignItems: 'center', gap: 6 },
+  heroArt: {
+    borderRadius: 28,
+    padding: 6,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    marginBottom: 6,
+    overflow: 'hidden',
+  },
+  heroRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    justifyContent: 'center',
+    marginTop: 6,
+  },
+  heroBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
+  card: {
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space.lg,
+    gap: space.md,
+  },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tile: { borderRadius: radius.md, borderWidth: 1, overflow: 'hidden' },
+  opt: { width: 84, alignItems: 'center', borderRadius: radius.md, padding: 4, gap: 2 },
+  optArt: { width: 72, height: 72, borderRadius: radius.sm, overflow: 'hidden' },
+  lookCard: {
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 8,
+    gap: 6,
+    alignItems: 'center',
+  },
+  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  swatch: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.12)',
+  },
+  swatchOn: { borderWidth: 3, borderColor: '#1F8A70' },
+  chip: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 },
+  small: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignSelf: 'flex-start',
+  },
+  big: {
+    flex: 1,
+    minWidth: 140,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+  },
+  note: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: radius.md,
+    padding: space.md,
+    gap: 4,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+  },
+  modalBack: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  offscreen: { position: 'absolute', left: -2000, top: 0, width: 320, height: 320 },
+});
+
+export default withSection('games', AvatarStudioScreen);
