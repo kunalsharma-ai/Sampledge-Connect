@@ -1258,37 +1258,98 @@ select option:disabled {
 
 /* Streaks & Rewards (docs/streaks.md): flame flicker, card pop-in, badge shine. */
 @keyframes sc-flame-flicker {
-  0%, 100% { transform: scale(1) rotate(-1.5deg); }
-  35% { transform: scale(1.05, 0.97) rotate(1.5deg); }
-  70% { transform: scale(0.97, 1.04) rotate(-0.5deg); }
+  0%,
+  100% {
+    transform: scale(1) rotate(-1.5deg);
+  }
+  35% {
+    transform: scale(1.05, 0.97) rotate(1.5deg);
+  }
+  70% {
+    transform: scale(0.97, 1.04) rotate(-0.5deg);
+  }
 }
 @keyframes sc-flame-core {
-  0%, 100% { opacity: 0.95; transform: translateY(0) scale(1); }
-  50% { opacity: 0.75; transform: translateY(-1.5px) scale(0.95); }
+  0%,
+  100% {
+    opacity: 0.95;
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: translateY(-1.5px) scale(0.95);
+  }
 }
 @keyframes sc-pop-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 @keyframes sc-badge-shine {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
-  50% { box-shadow: 0 0 16px 2px rgba(251, 191, 36, 0.45); }
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0);
+  }
+  50% {
+    box-shadow: 0 0 16px 2px rgba(251, 191, 36, 0.45);
+  }
 }
 @keyframes sc-badge-pop {
-  0% { transform: scale(0.2) rotate(-25deg); opacity: 0; }
-  60% { transform: scale(1.2) rotate(8deg); opacity: 1; }
-  100% { transform: scale(1) rotate(0); }
+  0% {
+    transform: scale(0.2) rotate(-25deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.2) rotate(8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
 }
 @keyframes sc-hero-shift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
 }
-.sc-flame { transform-origin: 50% 90%; animation: sc-flame-flicker 1.6s ease-in-out infinite; }
-.sc-flame-core { transform-origin: 50% 100%; animation: sc-flame-core 1.1s ease-in-out infinite; }
-.sc-pop-in { animation: sc-pop-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.sc-badge-shine { animation: sc-badge-shine 3s ease-in-out infinite; }
-.sc-badge-pop { display: inline-block; animation: sc-badge-pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.sc-hero-shift { background-size: 200% 200%; animation: sc-hero-shift 14s ease-in-out infinite; }
+.sc-flame {
+  transform-origin: 50% 90%;
+  animation: sc-flame-flicker 1.6s ease-in-out infinite;
+}
+.sc-flame-core {
+  transform-origin: 50% 100%;
+  animation: sc-flame-core 1.1s ease-in-out infinite;
+}
+.sc-pop-in {
+  animation: sc-pop-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sc-badge-shine {
+  animation: sc-badge-shine 3s ease-in-out infinite;
+}
+.sc-badge-pop {
+  display: inline-block;
+  animation: sc-badge-pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sc-hero-shift {
+  background-size: 200% 200%;
+  animation: sc-hero-shift 14s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .sc-flame, .sc-flame-core, .sc-pop-in, .sc-badge-shine, .sc-badge-pop, .sc-hero-shift { animation: none; }
+  .sc-flame,
+  .sc-flame-core,
+  .sc-pop-in,
+  .sc-badge-shine,
+  .sc-badge-pop,
+  .sc-hero-shift {
+    animation: none;
+  }
 }

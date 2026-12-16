@@ -4,14 +4,14 @@ Snapchat-style streaks plus a cosmetic rewards layer (XP, levels, badges). Every
 
 ## Streaks
 
-| Kind | Counts when you… | Per day |
-| --- | --- | --- |
-| status | post a status (text needs 10+ characters) | 1 |
-| content | publish a post | 1 |
-| games | finish a Games hub game | 1 |
-| learning | finish a daily or trivia game | 1 |
-| engagement | comment, reply or react to different people's things | 3 |
-| community | send a real message (15+ characters) in a community | 1 |
+| Kind       | Counts when you…                                     | Per day |
+| ---------- | ---------------------------------------------------- | ------- |
+| status     | post a status (text needs 10+ characters)            | 1       |
+| content    | publish a post                                       | 1       |
+| games      | finish a Games hub game                              | 1       |
+| learning   | finish a daily or trivia game                        | 1       |
+| engagement | comment, reply or react to different people's things | 3       |
+| community  | send a real message (15+ characters) in a community  | 1       |
 
 Friend streaks: both people message each other in a DM on the same day.
 
