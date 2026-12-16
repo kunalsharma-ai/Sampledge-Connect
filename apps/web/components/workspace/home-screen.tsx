@@ -281,9 +281,6 @@ export function HomeScreen(p: HomeScreenProps) {
           onClick: () => p.onOpenModule('meetings'),
         }
       : null,
-    unreadTotal
-      ? { label: `💬 ${unreadTotal} unread`, onClick: () => p.onOpenModule('messages') }
-      : null,
   ].filter((x): x is { label: string; onClick: () => void } => !!x);
   const owner = isWorkspaceOwner(p.role);
 

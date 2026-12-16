@@ -277,13 +277,13 @@ function AttentionRow({
   const t = TONE[item.tone];
   const Icon = item.icon;
   return (
-    <div className="group/att relative flex items-center gap-3 overflow-hidden rounded-xl border border-border/70 bg-surface-sunken/40 py-2.5 pe-2.5 ps-4 transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-px hover:bg-surface-raised hover:shadow-sm">
+    <div className="group/att relative flex flex-wrap items-center gap-x-3 gap-y-1.5 overflow-hidden rounded-xl border border-border/70 bg-surface-sunken/40 py-2.5 pe-2.5 ps-4 transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-px hover:bg-surface-raised hover:shadow-sm">
       <span aria-hidden className={cn('absolute inset-y-0 start-0 w-1', t.rail)} />
       <button
         type="button"
         onClick={item.open}
         disabled={!item.open}
-        className="flex min-w-0 flex-1 items-center gap-3 text-start disabled:cursor-default"
+        className="flex min-w-0 flex-1 basis-[15rem] items-center gap-3 text-start disabled:cursor-default"
       >
         <span className="relative shrink-0">
           {item.person ? (
@@ -329,14 +329,9 @@ function AttentionRow({
           </span>
         </span>
       </button>
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="ms-auto flex shrink-0 items-center gap-1.5">
         {item.secondary ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="hidden sm:inline-flex"
-            onClick={() => onAct(item.secondary)}
-          >
+          <Button size="sm" variant="ghost" onClick={() => onAct(item.secondary)}>
             {item.secondary.icon ? <item.secondary.icon /> : null}
             {item.secondary.label}
           </Button>
@@ -1086,7 +1081,7 @@ export function ProgressCard({
     { label: 'Open', value: data.open },
     { label: 'Overdue', value: data.overdue, tone: data.overdue ? 'text-danger' : undefined },
     { label: 'Approvals', value: data.approvals },
-    { label: 'Meetings today', value: data.meetingsToday },
+    { label: 'Meetings', value: data.meetingsToday },
   ];
   return (
     <HomeCard

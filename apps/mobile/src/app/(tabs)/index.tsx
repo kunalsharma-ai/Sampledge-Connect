@@ -153,7 +153,7 @@ export default function HomeFeed() {
           chips={[
             attention.items.length
               ? {
-                  label: `🎯 ${attention.items.length} need${attention.items.length === 1 ? 's' : ''} you`,
+                  label: `🎯 ${attention.items.length} to do`,
                   href: '/activity' as Href,
                 }
               : { label: '✅ All caught up', href: '/activity' as Href },
