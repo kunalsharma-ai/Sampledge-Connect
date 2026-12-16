@@ -120,12 +120,14 @@ function Trend({ trend }: { trend: WorkReport['trend'] }) {
           </div>
         ))}
       </div>
-      <div className="mt-1 flex gap-[3px] text-[10px] text-text-subtle">
-        {points.map((p, i) => (
-          <span key={p.day} className="min-w-0 flex-1 truncate text-center">
-            {i % every === 0 ? p.label : ''}
-          </span>
-        ))}
+      <div className="mt-1 flex justify-between text-[10px] tabular-nums text-text-subtle">
+        {points
+          .filter((_, i) => i % every === 0)
+          .map((p) => (
+            <span key={p.day} className="whitespace-nowrap">
+              {new Date(`${p.day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+            </span>
+          ))}
       </div>
     </div>
   );

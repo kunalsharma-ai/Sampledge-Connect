@@ -182,7 +182,7 @@ export function Overview({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1">
         <Kpi label="My open tasks" value={mine ? active.length : '…'} color="#0EA5E9" icon={ListTodo} onClick={() => onGo('mine')} />
         <Kpi label="Due today" value={mine ? dueToday.length : '…'} color="#F59E0B" icon={CalendarClock} onClick={() => onGo('mine')} />
         <Kpi label="Overdue" value={mine ? overdue.length : '…'} color="#F43F5E" icon={AlarmClock} onClick={() => onGo('mine')} />

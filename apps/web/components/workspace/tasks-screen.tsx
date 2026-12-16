@@ -330,7 +330,7 @@ export function TasksScreen({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-bg" data-testid="work-hub">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-bg" data-testid="work-hub">
       {/* Header */}
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-4 py-3 backdrop-blur sm:px-6">
         <SectionIcon section="tasks" icon={CheckSquare} size={34} interactive />
@@ -391,7 +391,7 @@ export function TasksScreen({
         })}
       </nav>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1">
         {/* Desktop rail */}
         <aside className="hidden w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface/50 p-3 md:flex" aria-label="Work sections">
           {nav.map((n) => {
@@ -500,6 +500,7 @@ export function TasksScreen({
               />
             ) : null}
             {section === 'approvals' ? (
+              <div className="scroll-fade-x max-w-full overflow-x-auto">
               <Segmented<ApprovalTab>
                 label="Approvals"
                 value={approvalTab}
@@ -511,6 +512,7 @@ export function TasksScreen({
                   { id: 'decided', label: 'Decided' },
                 ]}
               />
+              </div>
             ) : null}
           </div>
 

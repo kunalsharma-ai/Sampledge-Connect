@@ -273,6 +273,8 @@ export function Segmented<T extends string>({
             role="tab"
             type="button"
             aria-selected={on}
+            aria-label={o.label}
+            title={Icon ? o.label : undefined}
             onClick={() => onChange(o.id)}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-md font-medium transition-all',
