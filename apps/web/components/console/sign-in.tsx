@@ -8,6 +8,8 @@ import {
   KeyRound,
   LockKeyhole,
   Mail,
+  Rocket,
+  UserRound,
   ServerCog,
   ShieldCheck,
   Users,
@@ -15,6 +17,7 @@ import {
 import {
   CONSOLE_TENANT_SLUG,
   PASSWORD_CHANGE_REQUIRED,
+  type ConsoleSetupStatus,
   type MfaChallenge,
 } from '@sampledge/contracts';
 import {
@@ -33,7 +36,7 @@ import { useAuth } from '@/lib/auth';
 import { signInErrorText } from '@/lib/login-errors';
 import { consoleRemember, setConsoleRemember } from './remember';
 
-type Step = 'password' | 'new-password' | 'code' | 'forgot' | 'forgot-sent';
+type Step = 'password' | 'new-password' | 'code' | 'forgot' | 'forgot-sent' | 'setup';
 
 const FEATURES = [
   { icon: Building2, label: 'Clients & workspaces', color: '#3b82f6' },
@@ -102,11 +105,19 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
   const [error, setError] = React.useState<string | null>(notice ?? null);
   const [challenge, setChallenge] = React.useState<MfaChallenge | null>(null);
   const [tried, setTried] = React.useState(false);
+  const [setupCode, setSetupCode] = React.useState('');
+  const [name, setName] = React.useState('');
 
   React.useEffect(() => {
     const r = consoleRemember();
     setRemember(r.remember);
     setEmail((e) => e || r.email);
+    // First run: no Super admin exists yet, so the console offers to create one.
+    apiRequest<ConsoleSetupStatus>('GET', '/v1/console/setup')
+      .then((s) => {
+        if (s.needed) setStep('setup');
+      })
+      .catch(() => undefined);
   }, []);
 
   const finish = () => setConsoleRemember(remember, email.trim());
@@ -144,6 +155,33 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
     if (step === 'password') {
       if (!isEmail(email) || !password) return;
       await signIn();
+    } else if (step === 'setup') {
+      if (setupCode.trim().length < 8 || !name.trim() || !isEmail(email)) return;
+      if (!passwordOk(next) || next !== nextAgain) return;
+      setPending(true);
+      setError(null);
+      try {
+        await apiRequest('POST', '/v1/console/setup', {
+          body: { setupCode, name: name.trim(), email: email.trim(), password: next },
+        });
+        setPassword(next);
+        // Signed straight in; the console then asks for two-step verification.
+        const c = await auth.login({ console: true, email: email.trim(), password: next });
+        if (c) {
+          setChallenge(c);
+          setStep('code');
+        } else finish();
+      } catch (err) {
+        const reason = (
+          err instanceof ApiFailure ? (err.error.details as { reason?: string } | undefined) : null
+        )?.reason;
+        if (reason === 'setup_closed') {
+          setStep('password');
+          setError('The console is already set up. Sign in with your console account.');
+        } else setError(err instanceof ApiFailure ? err.error.message : signInErrorText(err));
+      } finally {
+        setPending(false);
+      }
     } else if (step === 'new-password') {
       if (!passwordOk(next) || next !== nextAgain) return;
       await signIn(next);
@@ -175,25 +213,29 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
   }
 
   const title =
-    step === 'new-password'
-      ? 'Choose your own password'
-      : step === 'code'
-        ? 'Two-step verification'
-        : step === 'forgot' || step === 'forgot-sent'
-          ? 'Reset your password'
-          : 'Sign in to the Console';
+    step === 'setup'
+      ? 'Set up the Console'
+      : step === 'new-password'
+        ? 'Choose your own password'
+        : step === 'code'
+          ? 'Two-step verification'
+          : step === 'forgot' || step === 'forgot-sent'
+            ? 'Reset your password'
+            : 'Sign in to the Console';
   const subtitle =
-    step === 'new-password'
-      ? 'You signed in with a temporary password. Choose a new one to continue.'
-      : step === 'code'
-        ? recovery
-          ? 'Enter one of your recovery codes.'
-          : 'Enter the 6-digit code from your authenticator app.'
-        : step === 'forgot'
-          ? 'We’ll email a reset link to your console account.'
-          : step === 'forgot-sent'
-            ? 'If that email has a console account, a reset link is on its way.'
-            : 'For the SampConnect team only. Workspace accounts sign in at the app.';
+    step === 'setup'
+      ? 'Create the first Super admin. This page works only once, until a Super admin exists.'
+      : step === 'new-password'
+        ? 'You signed in with a temporary password. Choose a new one to continue.'
+        : step === 'code'
+          ? recovery
+            ? 'Enter one of your recovery codes.'
+            : 'Enter the 6-digit code from your authenticator app.'
+          : step === 'forgot'
+            ? 'We’ll email a reset link to your console account.'
+            : step === 'forgot-sent'
+              ? 'If that email has a console account, a reset link is on its way.'
+              : 'For the SampConnect team only. Workspace accounts sign in at the app.';
 
   return (
     <main
@@ -270,6 +312,70 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
               <h2 className="font-display text-h2 text-text">{title}</h2>
               <p className="mt-1.5 text-label font-normal text-text-muted">{subtitle}</p>
               <form className="mt-6 flex flex-col gap-4" onSubmit={submit} noValidate>
+                {step === 'setup' ? (
+                  <>
+                    <AuthField
+                      id="console-setup-code"
+                      label="Setup code"
+                      icon={Rocket}
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="XXXX-XXXX-XXXX-XXXX"
+                      value={setupCode}
+                      onChange={(e) => setSetupCode(e.target.value.toUpperCase())}
+                      state={tried && setupCode.trim().length < 8 ? 'invalid' : 'idle'}
+                      error="Enter the setup code from the API log"
+                      autoFocus
+                    />
+                    <p className="-mt-2 text-meta text-text-subtle">
+                      On the server run <code className="font-mono">docker compose logs api</code>{' '}
+                      and copy the code under “SampConnect Console has no Super admin yet”.
+                    </p>
+                    <AuthField
+                      id="console-setup-name"
+                      label="Your name"
+                      icon={UserRound}
+                      autoComplete="name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      state={name.trim() ? 'valid' : tried ? 'invalid' : 'idle'}
+                      error="Enter your name"
+                    />
+                    <AuthField
+                      id="console-setup-email"
+                      label="Work email"
+                      icon={Mail}
+                      type="email"
+                      autoComplete="username"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      state={isEmail(email) ? 'valid' : tried && email ? 'invalid' : 'idle'}
+                      error="Enter a valid email"
+                    />
+                    <AuthField
+                      id="console-setup-password"
+                      label="Password"
+                      icon={KeyRound}
+                      type={show ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={next}
+                      onChange={(e) => setNext(e.target.value)}
+                      trailing={<EyeToggle shown={show} onToggle={() => setShow(!show)} />}
+                    />
+                    <PasswordChecklist value={next} />
+                    <AuthField
+                      id="console-setup-password-again"
+                      label="Type it again"
+                      icon={KeyRound}
+                      type={show ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={nextAgain}
+                      onChange={(e) => setNextAgain(e.target.value)}
+                      state={nextAgain ? (nextAgain === next ? 'valid' : 'invalid') : 'idle'}
+                      error="The passwords don’t match"
+                    />
+                  </>
+                ) : null}
                 {step === 'password' || step === 'forgot' ? (
                   <AuthField
                     id="console-email"
@@ -372,16 +478,18 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
                 <FormError message={error} testId="console-error" />
                 {step !== 'forgot-sent' ? (
                   <SubmitButton pending={pending}>
-                    {step === 'password'
-                      ? 'Sign in'
-                      : step === 'new-password'
-                        ? 'Save and sign in'
-                        : step === 'code'
-                          ? 'Verify'
-                          : 'Send reset link'}
+                    {step === 'setup'
+                      ? 'Create Super admin'
+                      : step === 'password'
+                        ? 'Sign in'
+                        : step === 'new-password'
+                          ? 'Save and sign in'
+                          : step === 'code'
+                            ? 'Verify'
+                            : 'Send reset link'}
                   </SubmitButton>
                 ) : null}
-                {step !== 'password' ? (
+                {step !== 'password' && step !== 'setup' ? (
                   <button
                     type="button"
                     onClick={() => {

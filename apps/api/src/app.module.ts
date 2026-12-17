@@ -49,6 +49,8 @@ import { PlatformAudit } from './platform/platform-audit.service.js';
 import { PlatformService } from './platform/platform.service.js';
 import { PlatformAdminsService } from './platform/platform-admins.service.js';
 import { PlatformController } from './platform/platform.controller.js';
+import { ConsoleSetupController } from './platform/console-setup.controller.js';
+import { ConsoleSetupService } from './platform/console-setup.service.js';
 import { OrgPurgeWorker } from './platform/org-purge.worker.js';
 import { DirectoryController } from './directory/directory.controller.js';
 import { AvatarsController, ProfileController } from './directory/profile.controller.js';
@@ -413,6 +415,7 @@ export class AppModule {
         ContentPolicyController,
         MinutesController,
         PlatformController,
+        ConsoleSetupController,
         MyEntitlementsController,
         WorkspaceEntitlementsController,
         PlatformEntitlementsController,
@@ -458,6 +461,7 @@ export class AppModule {
         PlatformService,
         PlatformAdminsService,
         OrgPurgeWorker,
+        ConsoleSetupService,
         ...COMPLIANCE_PROVIDERS,
         ...STORAGE_PROVIDERS,
         WorkspaceLimitsService,

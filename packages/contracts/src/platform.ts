@@ -393,6 +393,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.admin_role_changed': 'Changed a platform admin’s role',
   'platform.admin_removed': 'Removed a platform admin',
   'platform.admin_bootstrapped': 'First super admin set up from server settings',
+  'platform.admin_setup': 'First super admin created on the console setup page',
   'platform.integration_saved': 'Saved a platform integration',
   'platform.moderation_action': 'Acted on a SampConnect Network report',
   'platform.moderation_restore': 'Restored a suspended Network account or community',
