@@ -2,6 +2,20 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  '1. The SampConnect team creates your workspace': '1. SampConnect टीम आपका वर्कस्पेस बनाती है',
+  '2. The owner gets an invitation': '2. मालिक को एक निमंत्रण मिलता है',
+  '3. The owner adds members': '3. मालिक सदस्यों को जोड़ता है',
+  'Already invited?': 'पहले से निमंत्रण मिला है?',
+  'An email (or a link from the SampConnect team) to choose a password. The link works for 7 days.':
+    'पासवर्ड चुनने के लिए एक ईमेल (या SampConnect टीम से एक लिंक)। लिंक 7 दिनों तक काम करता है।',
+  'Company workspaces can’t be created from this page. Contact the SampConnect team: we create your organization’s workspace and email its owner an invitation.':
+    'कंपनी वर्कस्पेस इस पेज से नहीं बनाए जा सकते। SampConnect टीम से संपर्क करें: हम आपके संगठन का वर्कस्पेस बनाते हैं और उसके मालिक को ईमेल से निमंत्रण भेजते हैं।',
+  'Get SampConnect for your company': 'अपनी कंपनी के लिए SampConnect पाएँ',
+  'Members get their own sign-in. Nobody else can create a workspace.':
+    'सदस्यों को अपना साइन-इन मिलता है। कोई और वर्कस्पेस नहीं बना सकता।',
+  'Tell us your company name, the owner’s name and email, and the plan you want.':
+    'हमें अपनी कंपनी का नाम, मालिक का नाम और ईमेल, और अपना पसंदीदा प्लान बताएँ।',
+  'Workspaces are set up by the SampConnect team': 'वर्कस्पेस SampConnect टीम सेट करती है',
   ': done': ': पूरा हुआ',
   ': not yet': ': अभी नहीं',
   '{count} new': '{count} नई',
