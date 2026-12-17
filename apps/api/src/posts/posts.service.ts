@@ -82,6 +82,7 @@ import { StatusService } from '../network/status.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { StreaksService } from '../streaks/streaks.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { SafetyService } from '../safety/safety.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 
 interface Viewer {
@@ -176,6 +177,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     private readonly orgPolicy: NetworkPolicyService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly streaks: StreaksService,
+    private readonly safety: SafetyService,
   ) {
     this.insights.registerSubject('post', {
       load: async (ids, viewerId) => {
@@ -845,6 +847,43 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     };
   }
 
+  /** Platform safety (docs/safety.md): every piece of text a post carries, checked on the server. */
+  private async safetyCheck(
+    ctx: TenantContext,
+    req: {
+      story?: boolean;
+      title?: string;
+      text?: string;
+      location?: string;
+      hashtags?: string[];
+      cta?: { label: string; url: string } | null;
+      link?: string | null;
+      media?: { alt: string }[];
+      poll?: { options: string[] } | null;
+      event?: { where: string; url: string | null } | null;
+    },
+    id: string | null = null,
+  ) {
+    await this.safety.check(ctx, {
+      surface: req.story ? 'status' : 'post',
+      texts: [
+        req.title,
+        req.text,
+        req.location,
+        (req.hashtags ?? []).join(' '),
+        req.cta?.label,
+        req.cta?.url,
+        req.link,
+        ...(req.media ?? []).map((m) => m.alt),
+        ...(req.poll?.options ?? []),
+        req.event?.where,
+        req.event?.url,
+      ],
+      mentions: (req.text ?? '').includes('@'),
+      target: id ? { type: 'submission', id } : undefined,
+    });
+  }
+
   async create(ctx: TenantContext, input: unknown): Promise<Post> {
     const me = await this.me(ctx);
     const req = parse(CreatePostSchema, input);
@@ -862,6 +901,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     }
     this.checkPolicy(policy, req);
     await this.rateLimit.consume('network_post', `post:${me.userId}`);
+    await this.safetyCheck(ctx, req);
     await this.checkFiles(net, me.userId, req.format, req.media, req.coverId);
     if (req.quoteOf) {
       const { post: q } = await this.loadVisible(me, req.quoteOf);
@@ -1106,6 +1146,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     const net = me.net;
     const p = await net.posts.findOne({ _id: postId, authorId: me.userId });
     if (!p) throw notFound('Post');
+    await this.safetyCheck(ctx, req, p._id);
     const v = await this.viewer(me.userId);
     const published = p.status === 'published';
     const now = new Date();
@@ -2271,6 +2312,11 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
           : 'Only some people can comment on this post',
       );
     await this.rateLimit.consume('post_engage', me.userId);
+    await this.safety.check(ctx, {
+      surface: 'comment',
+      texts: [req.text],
+      mentions: req.text.includes('@'),
+    });
     let parent: PostCommentDoc | null = null;
     if (req.parentId) {
       parent = await net.post_comments.findOne({ _id: req.parentId, postId });
@@ -2324,6 +2370,13 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     const { text } = parse(EditCommentSchema, input);
     const c = await me.net.post_comments.findOne({ _id: commentId, authorId: me.userId });
     if (!c) throw notFound('Comment');
+    if (text !== c.text)
+      await this.safety.check(ctx, {
+        surface: 'comment',
+        texts: [text],
+        mentions: text.includes('@'),
+        target: { type: 'submission', id: c._id },
+      });
     const { post, v } = await this.loadVisible(me, c.postId);
     const updated = (await me.net.post_comments.findOneAndUpdate(
       { _id: commentId },

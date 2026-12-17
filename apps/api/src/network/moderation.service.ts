@@ -25,6 +25,7 @@ import { CommunitiesService } from './communities.service.js';
 import { NetworkGate } from './network-gate.js';
 import { NetworkService, toPerson } from './network.service.js';
 import { PostsService } from '../posts/posts.service.js';
+import { SafetyService } from '../safety/safety.service.js';
 import { StatusService } from './status.service.js';
 
 const SUSPENDED = { $type: 'date' } as const;
@@ -62,6 +63,7 @@ export class ModerationService {
     private readonly audit: AuditService,
     private readonly platformAdmins: PlatformAdmins,
     private readonly platformAudit: PlatformAudit,
+    private readonly safety: SafetyService,
     private readonly db: TenantDb,
   ) {}
 
@@ -95,6 +97,17 @@ export class ModerationService {
         { reason: req.reason },
       );
       await this.notify(doc);
+      // Platform safety (docs/safety.md): the console sees every report in one queue too.
+      await this.safety.mirrorNetworkReport({
+        reportId: doc._id,
+        reporter: { tenantId: ctx.tenantId, userId: ctx.userId },
+        subject: t.subjectUserId ? { tenantId: ctx.tenantId, userId: t.subjectUserId } : null,
+        targetType: req.targetType,
+        targetId: req.targetId,
+        reason: req.reason,
+        details: req.details ?? '',
+        snapshot: typeof t.snapshot === 'string' ? t.snapshot : JSON.stringify(t.snapshot ?? ''),
+      });
       // "Report and block": the person behind it (not a community's owner) is blocked too.
       if (
         req.block &&

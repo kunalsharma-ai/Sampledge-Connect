@@ -20,7 +20,10 @@ export interface SeedTerm {
 export const SEED_VERSION = 1;
 
 export const seedTermId = (language: string, term: string) =>
-  `seed_${createHash('sha256').update(`${language}|${term.normalize('NFC').toLowerCase()}`).digest('hex').slice(0, 20)}`;
+  `seed_${createHash('sha256')
+    .update(`${language}|${term.normalize('NFC').toLowerCase()}`)
+    .digest('hex')
+    .slice(0, 20)}`;
 
 /** The shipped dictionaries as database rows (see terms.ts for the compact format). */
 export function seedTerms(): SeedTerm[] {
@@ -29,7 +32,13 @@ export function seedTerms(): SeedTerm[] {
     for (let raw of g.terms.split('|')) {
       raw = raw.trim();
       if (!raw) continue;
-      const flags = { contextSensitive: false, targeted: false, exact: false, support: false, enabled: true };
+      const flags = {
+        contextSensitive: false,
+        targeted: false,
+        exact: false,
+        support: false,
+        enabled: true,
+      };
       let severity = g.severity;
       for (;;) {
         const c = raw[0];

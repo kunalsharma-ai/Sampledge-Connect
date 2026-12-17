@@ -162,7 +162,9 @@ class PhraseIndex {
   findSubstrings(text: string): { entry: EngineEntry; via: string[] }[] {
     if (!this.substrings.length) return [];
     const c = compact(text);
-    return this.substrings.filter((s) => c.includes(s.key)).map((s) => ({ entry: s.entry, via: ['exact'] }));
+    return this.substrings
+      .filter((s) => c.includes(s.key))
+      .map((s) => ({ entry: s.entry, via: ['exact'] }));
   }
 }
 
@@ -235,8 +237,24 @@ function verhoeff(num: string): boolean {
 /** Things the engine knows without a dictionary: identity numbers, card numbers, bad links. */
 function builtins(text: string, surface: SafetySurface, settings: SafetySettings): SafetyMatch[] {
   const out: SafetyMatch[] = [];
-  const b = (id: string, label: string, category: SafetyCategory, severity: SafetySeverity, via: string) =>
-    out.push({ ruleId: `builtin:${id}`, kind: 'builtin', label, category, severity, language: 'any', via: [via], excused: null, support: false });
+  const b = (
+    id: string,
+    label: string,
+    category: SafetyCategory,
+    severity: SafetySeverity,
+    via: string,
+  ) =>
+    out.push({
+      ruleId: `builtin:${id}`,
+      kind: 'builtin',
+      label,
+      category,
+      severity,
+      language: 'any',
+      via: [via],
+      excused: null,
+      support: false,
+    });
   if (PUBLIC_SURFACES.includes(surface)) {
     for (const m of text.matchAll(/(?<![\d-])(?:\d[ -]?){13,19}(?![\d-])/g)) {
       const d = m[0].replace(/\D/g, '');
@@ -271,7 +289,10 @@ function builtins(text: string, surface: SafetySurface, settings: SafetySettings
       b('ip_link', 'Link to a bare IP address', 'fraud_scams', 2, 'link');
       continue;
     }
-    if (settings.links.blockLookalikeDomains && (host.split('.').some((l) => l.startsWith('xn--')) || /[^\x00-\x7f]/.test(host)))
+    if (
+      settings.links.blockLookalikeDomains &&
+      (host.split('.').some((l) => l.startsWith('xn--')) || /[^\x00-\x7f]/.test(host))
+    )
       b('lookalike_link', `Look-alike web address (${host})`, 'fraud_scams', 3, 'link');
   }
   return out;
@@ -317,7 +338,11 @@ export class CompiledEngine {
     for (const a of input.allow) this.allowIndex.add([a], allowEntry(a), false);
     for (const ctx of SAFETY_CONTEXTS)
       for (const cue of input.settings.context.cues[ctx] ?? [])
-        this.cueIndex.add([cue], { ...allowEntry(cue), id: `cue:${ctx}:${cue}`, label: ctx }, false);
+        this.cueIndex.add(
+          [cue],
+          { ...allowEntry(cue), id: `cue:${ctx}:${cue}`, label: ctx },
+          false,
+        );
     for (const r of input.rules) {
       if (r.ruleKind === 'pattern') {
         const re = safePattern(r.pattern);
@@ -326,8 +351,7 @@ export class CompiledEngine {
       }
       const index = new PhraseIndex();
       r.groups.forEach((g, gi) => {
-        for (const w of g)
-          index.add([w], { ...r, id: `${r.id}#${gi}`, label: String(gi) }, false);
+        for (const w of g) index.add([w], { ...r, id: `${r.id}#${gi}`, label: String(gi) }, false);
       });
       this.comboRules.push({ rule: r, index });
     }
@@ -348,7 +372,11 @@ export class CompiledEngine {
   }
 
   /** Raw matches in one text (terms, rules), without context decisions. */
-  matchText(text: string, surface: SafetySurface, mentions: boolean): { matches: SafetyMatch[]; tokens: Token[] } {
+  matchText(
+    text: string,
+    surface: SafetySurface,
+    mentions: boolean,
+  ): { matches: SafetyMatch[]; tokens: Token[] } {
     const tokens = tokenize(text);
     const allowed = new Set<number>();
     for (const a of this.allowIndex.find(tokens))
@@ -387,7 +415,11 @@ export class CompiledEngine {
     scan(tokens, null);
     // Spaced-out letters: "f u c k", "f.u.c.k".
     const runs = singleLetterRuns(text);
-    if (runs.length) scan(runs.map((r, i) => makeToken(r.word, 100_000 + i)), 'spaced-out letters');
+    if (runs.length)
+      scan(
+        runs.map((r, i) => makeToken(r.word, 100_000 + i)),
+        'spaced-out letters',
+      );
     // Two words written as one split in the middle ("mother fucker", "madar chod"): only long
     // results, so "pen is" never reads as one word.
     const joined: Token[] = [];
@@ -397,11 +429,15 @@ export class CompiledEngine {
     }
     if (joined.length)
       for (const m of this.phrases.find(joined))
-        if (m.start === m.end && m.entry.severity >= 2 && !m.entry.exact) push(m.entry, [...m.via, 'split word']);
+        if (m.start === m.end && m.entry.severity >= 2 && !m.entry.exact)
+          push(m.entry, [...m.via, 'split word']);
     for (const s of this.phrases.findSubstrings(text)) push(s.entry, s.via);
     // Combination rules: one word from each group, optionally close together.
     for (const { rule, index } of this.comboRules) {
-      const hits = [...index.find(tokens), ...index.findSubstrings(text).map((s) => ({ ...s, start: -1, end: -1 }))];
+      const hits = [
+        ...index.find(tokens),
+        ...index.findSubstrings(text).map((s) => ({ ...s, start: -1, end: -1 })),
+      ];
       const byGroup = new Map<string, number[]>();
       for (const h of hits) {
         const g = h.entry.label;
@@ -416,7 +452,9 @@ export class CompiledEngine {
           continue;
         }
         // Smallest window holding one hit from every group.
-        const all = positions.flatMap((p, gi) => p.map((x) => ({ x, gi }))).sort((a, b) => a.x - b.x);
+        const all = positions
+          .flatMap((p, gi) => p.map((x) => ({ x, gi })))
+          .sort((a, b) => a.x - b.x);
         let best = Infinity;
         for (let i = 0; i < all.length; i++) {
           const seen = new Set<number>();
@@ -433,7 +471,8 @@ export class CompiledEngine {
     }
     if (this.patternRules.length) {
       const views = [basic(text), stripMarks(basic(text))];
-      for (const { rule, re } of this.patternRules) if (views.some((v) => re.test(v))) push(rule, ['pattern']);
+      for (const { rule, re } of this.patternRules)
+        if (views.some((v) => re.test(v))) push(rule, ['pattern']);
     }
     return { matches: [...matches.values()], tokens };
   }
@@ -443,7 +482,11 @@ export class CompiledEngine {
     const mentions = !!input.mentions;
     const own = this.matchText(input.text, input.surface, mentions);
     const extra = input.extra ? input.extra.matchText(input.text, input.surface, mentions) : null;
-    const matches = [...own.matches, ...(extra?.matches ?? []), ...builtins(input.text, input.surface, s)];
+    const matches = [
+      ...own.matches,
+      ...(extra?.matches ?? []),
+      ...builtins(input.text, input.surface, s),
+    ];
     // Split across messages: "f" "u" "c" "k", or "idi" "ot", sent one after another.
     const prev = (input.previous ?? []).filter(Boolean);
     if (s.splitMessages.enabled && prev.length && input.text.trim().length <= 24) {
@@ -466,9 +509,14 @@ export class CompiledEngine {
         m.kind === 'builtin'
           ? false
           : s.context.scope === 'all' || this.isContextSensitive(m, input.extra);
-      if (entryCtx && contexts.length && m.severity <= s.context.maxSeverity) m.excused = contexts[0]!;
+      if (entryCtx && contexts.length && m.severity <= s.context.maxSeverity)
+        m.excused = contexts[0]!;
       // Child safety words in a report or news piece: delivered, but a person still looks.
-      if (m.category === 'child_safety' && entryCtx && contexts.some((c) => c === 'reporting' || c === 'news' || c === 'academic'))
+      if (
+        m.category === 'child_safety' &&
+        entryCtx &&
+        contexts.some((c) => c === 'reporting' || c === 'news' || c === 'academic')
+      )
         m.excused = contexts.find((c) => c === 'reporting' || c === 'news' || c === 'academic')!;
     }
     const counted = live.filter((m) => !m.excused && !m.support);
@@ -491,7 +539,11 @@ export class CompiledEngine {
     const top = counted.reduce((a, b) => (b.severity > a.severity ? b : a));
     const sev = s.severity[String(top.severity) as '1'];
     let decision: SafetyCheckResult['decision'] =
-      sev.action === 'allow_log' ? 'allow_flag' : sev.action === 'block_review' ? 'block_review' : 'block';
+      sev.action === 'allow_log'
+        ? 'allow_flag'
+        : sev.action === 'block_review'
+          ? 'block_review'
+          : 'block';
     if (decision === 'block' && s.categories[top.category]?.alwaysReview) decision = 'block_review';
     return {
       decision,

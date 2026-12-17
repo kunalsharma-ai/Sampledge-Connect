@@ -33,6 +33,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { SafetyService } from '../safety/safety.service.js';
 import { NetworkRules } from '../network/network-rules.js';
 
 export interface LoadedConversation {
@@ -49,6 +50,7 @@ export class ConversationsService {
     private readonly realtime: RealtimePublisher,
     private readonly networkRules: NetworkRules,
     private readonly notifications: NotificationsService,
+    private readonly safety: SafetyService,
   ) {}
 
   /** Tell people they were added to a group or channel (never blocks the change itself). */
@@ -356,6 +358,8 @@ export class ConversationsService {
     ctx: TenantContext,
     req: z.infer<typeof CreateConversationRequestSchema>,
   ): Promise<Conversation> {
+    if (req.kind !== 'dm')
+      await this.safety.check(ctx, { surface: 'group_info', texts: [req.name, req.topic] });
     const t = this.db.for(ctx.tenantId);
     const now = new Date();
 
@@ -706,6 +710,7 @@ export class ConversationsService {
       'editInfo',
       'conversation.rename',
     );
+    await this.safety.check(ctx, { surface: 'group_info', texts: [req.name, req.topic] });
     const channel =
       conversation.kind === 'channel_public' || conversation.kind === 'channel_private';
     if (!channel && conversation.kind !== 'group')

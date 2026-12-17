@@ -55,6 +55,7 @@ import { sendSms } from '../integration-settings/sms.js';
 import { NetworkTenant } from './network-tenant.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkGate } from './network-gate.js';
+import { SafetyService } from '../safety/safety.service.js';
 import { DiscoveryIndexer } from './discovery-index.js';
 
 const AVATAR_COLORS = ['#5B8CFF', '#8B5CF6', '#0D9488', '#D97706', '#DB2777', '#059669', '#2563EB'];
@@ -89,6 +90,7 @@ export class NetworkService {
   constructor(
     private readonly db: TenantDb,
     private readonly network: NetworkTenant,
+    private readonly safety: SafetyService,
     private readonly policy: NetworkPolicyService,
     private readonly gate: NetworkGate,
     private readonly sessions: SessionService,
@@ -625,6 +627,10 @@ export class NetworkService {
   async updateMe(ctx: TenantContext, input: unknown): Promise<MyNetworkProfile> {
     const net = await this.assertNetwork(ctx);
     const req = parse(UpdateNetworkProfileSchema, input);
+    await this.safety.check(ctx, {
+      surface: 'profile',
+      texts: [req.handle, req.displayName, req.headline, req.bio],
+    });
     const p = await this.requireProfile(ctx.userId);
     if (req.handle && req.handle !== p.handle)
       await this.assertHandleFree(net, req.handle, ctx.userId);

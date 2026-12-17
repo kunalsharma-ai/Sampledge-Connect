@@ -47,6 +47,7 @@ import { InsightsService } from '../insights/insights.service.js';
 import { StreaksService } from '../streaks/streaks.service.js';
 import * as insight from '../insights/insight-events.js';
 import { NetworkPolicyService } from './network-policy.service.js';
+import { SafetyService } from '../safety/safety.service.js';
 import { NetworkService, toPerson } from './network.service.js';
 
 interface Viewer {
@@ -109,6 +110,7 @@ export class StatusService {
     private readonly rateLimit: RateLimitService,
     private readonly insights: InsightsService,
     private readonly streaks: StreaksService,
+    private readonly safety: SafetyService,
   ) {
     // Insights can check a status's owner and visibility (for shares reported by clients).
     insights.registerSubject('status', {
@@ -356,6 +358,7 @@ export class StatusService {
   async create(ctx: TenantContext, input: unknown): Promise<NetworkStatus> {
     await this.network.assertNetwork(ctx);
     const req = parse(CreateStatusSchema, input);
+    await this.safety.check(ctx, { surface: 'status', texts: [req.text] });
     return this.createFor(ctx.userId, req, true);
   }
 
@@ -836,6 +839,11 @@ export class StatusService {
     if (prior) return (await this.commentDto(prior, byId, ctx.userId))!;
     if (s.allowComments === false) throw forbidden('Comments are turned off for this status');
     await this.rateLimit.consume('network_post', `status-comment:${ctx.userId}`);
+    await this.safety.check(ctx, {
+      surface: 'comment',
+      texts: [req.text],
+      mentions: req.text.includes('@'),
+    });
     let c: NetworkStatusCommentDoc;
     try {
       c = await net.network_status_comments.insertOne({
@@ -968,6 +976,12 @@ export class StatusService {
       expiresAt: { $gt: new Date() },
     });
     if (!s) throw notFound('Status');
+    if (req.text !== undefined && req.text !== s.text)
+      await this.safety.check(ctx, {
+        surface: 'status',
+        texts: [req.text],
+        target: { type: 'submission', id: s._id },
+      });
     const next = { ...s, ...req };
     if (next.kind === 'text' && !next.text)
       throw new AppError('VALIDATION_FAILED', 'A text status needs some words');

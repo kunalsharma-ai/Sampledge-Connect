@@ -22,7 +22,15 @@ interface Cached {
   publishUntil: string | null;
 }
 
-const MESSAGING: SafetySurface[] = ['chat_direct', 'chat_group', 'channel', 'community', 'meeting_chat', 'file', 'link'];
+const MESSAGING: SafetySurface[] = [
+  'chat_direct',
+  'chat_group',
+  'channel',
+  'community',
+  'meeting_chat',
+  'file',
+  'link',
+];
 
 /**
  * The account side of platform safety (docs/safety.md → Account enforcement), kept small so
@@ -39,7 +47,9 @@ export class SafetyGate {
   private async load(tenantId: string, userId: string): Promise<Cached> {
     const hit = await this.redis.get(key(tenantId, userId));
     if (hit) return JSON.parse(hit) as Cached;
-    const a = await safetyCollections(this.db).accounts.findOne({ _id: accountId(tenantId, userId) });
+    const a = await safetyCollections(this.db).accounts.findOne({
+      _id: accountId(tenantId, userId),
+    });
     const v = toCached(a);
     await this.redis.set(key(tenantId, userId), JSON.stringify(v), 'EX', TTL);
     return v;
@@ -50,7 +60,12 @@ export class SafetyGate {
   }
 
   /** The platform restriction blocking sign-in, if any. */
-  async signInBlock(tenantId: string, userId: string): Promise<SafetyRestrictedDetails | null> {
+  async signInBlock(
+    tenantId: string,
+    userId: string,
+  ): Promise<
+    (SafetyRestrictedDetails & { reason: 'account_suspended' | 'account_banned' }) | null
+  > {
     const c = await this.load(tenantId, userId);
     if (c.banned)
       return {
@@ -80,7 +95,11 @@ export class SafetyGate {
   }
 
   /** Before sending or publishing: a restriction from the enforcement ladder. */
-  async restrictionFor(tenantId: string, userId: string, surface: SafetySurface): Promise<SafetyRestriction | null> {
+  async restrictionFor(
+    tenantId: string,
+    userId: string,
+    surface: SafetySurface,
+  ): Promise<SafetyRestriction | null> {
     const c = await this.load(tenantId, userId);
     const now = new Date();
     const live = (d: string | null) => (d && new Date(d) > now ? d : null);
@@ -96,7 +115,11 @@ export class SafetyGate {
   async assertCanPost(tenantId: string, userId: string, surface: SafetySurface) {
     const r = await this.restrictionFor(tenantId, userId, surface);
     if (r) {
-      const details: SafetyRestrictedDetails = { reason: 'safety_restricted', restriction: r, caseNo: null };
+      const details: SafetyRestrictedDetails = {
+        reason: 'safety_restricted',
+        restriction: r,
+        caseNo: null,
+      };
       throw new AppError('FORBIDDEN', safetyRestrictionMessage(r), details);
     }
   }

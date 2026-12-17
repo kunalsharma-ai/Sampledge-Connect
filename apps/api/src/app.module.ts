@@ -280,6 +280,10 @@ import { MySpaceController, MySpaceService } from './insights/myspace.controller
 import { PostsService } from './posts/posts.service.js';
 import { PostsController } from './posts/posts.controller.js';
 import { ContentPolicyController } from './posts/content-policy.controller.js';
+import { SafetyController, SafetyConsoleController } from './safety/safety.controller.js';
+import { SafetyService } from './safety/safety.service.js';
+import { SafetyAdminService } from './safety/safety-admin.service.js';
+import { SafetyGate } from './safety/gate.js';
 import { ContentPolicyService } from './posts/content-policy.service.js';
 import { ModerationService } from './network/moderation.service.js';
 import { DiscoveryIndexer } from './network/discovery-index.js';
@@ -413,6 +417,8 @@ export class AppModule {
         MySpaceController,
         PostsController,
         ContentPolicyController,
+        SafetyController,
+        SafetyConsoleController,
         MinutesController,
         PlatformController,
         ConsoleSetupController,
@@ -563,6 +569,9 @@ export class AppModule {
         MySpaceService,
         PostsService,
         ContentPolicyService,
+        SafetyGate,
+        SafetyService,
+        SafetyAdminService,
         StatusService,
         CommunitiesService,
         ModerationService,

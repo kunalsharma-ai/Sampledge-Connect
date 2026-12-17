@@ -29,7 +29,8 @@ const rules: EngineRule[] = seedRules().map((r) => ({
 const engine = compile({ terms, rules, allow: ['scunthorpe'], settings: defaultSafetySettings() });
 const check = (text: string, surface: SafetySurface = 'chat_direct', previous: string[] = []) =>
   engine.check({ text, surface, previous });
-const blocked = (text: string, surface?: SafetySurface) => check(text, surface).decision.startsWith('block');
+const blocked = (text: string, surface?: SafetySurface) =>
+  check(text, surface).decision.startsWith('block');
 
 describe('safety engine', () => {
   it('has broad starter dictionaries', () => {

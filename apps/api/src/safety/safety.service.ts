@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
-import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import type { Redis } from 'ioredis';
 import {
@@ -33,7 +39,12 @@ import { SessionService } from '../auth/session.service.js';
 import { LinkedIdentity, type Identity } from '../network/linked-identity.js';
 import { encryptSecret } from '../integration-settings/cipher.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
-import { compile, type CompiledEngine, type EngineRule, type EngineTerm } from './engine/matcher.js';
+import {
+  compile,
+  type CompiledEngine,
+  type EngineRule,
+  type EngineTerm,
+} from './engine/matcher.js';
 import { compact } from './engine/normalize.js';
 import { withSafetyDefaults } from './engine/defaults.js';
 import { SEED_VERSION, seedRules, seedTerms } from './seed/index.js';
@@ -59,7 +70,12 @@ export interface Actor {
   userId: string | null;
   name: string;
 }
-export const SYSTEM: Actor = { kind: 'system', tenantId: null, userId: null, name: 'SampConnect safety engine' };
+export const SYSTEM: Actor = {
+  kind: 'system',
+  tenantId: null,
+  userId: null,
+  name: 'SampConnect safety engine',
+};
 
 export interface CheckInput {
   surface: SafetySurface;
@@ -72,7 +88,34 @@ export interface CheckInput {
   target?: { type: 'submission'; id: string | null };
 }
 
-const MESSAGING: SafetySurface[] = ['chat_direct', 'chat_group', 'channel', 'community', 'meeting_chat'];
+/** Which safety surface a chat is. My Personal Space has no audience, so it is not checked. */
+export function chatSurface(c: {
+  kind: string;
+  communityId?: string | null;
+}): SafetySurface | null {
+  if (c.kind === 'personal') return null;
+  if (c.communityId) return 'community';
+  if (c.kind === 'dm') return 'chat_direct';
+  if (c.kind === 'group') return 'chat_group';
+  return 'channel';
+}
+
+/** The account status each ladder step leads to (as the console and the person see it). */
+const LADDER_STATUS: Record<string, SafetyAccountStatus> = {
+  warn: 'warned',
+  restrict_publishing: 'restricted',
+  restrict_messaging: 'restricted',
+  suspend: 'suspended',
+  ban_review: 'under_review',
+};
+
+const MESSAGING: SafetySurface[] = [
+  'chat_direct',
+  'chat_group',
+  'channel',
+  'community',
+  'meeting_chat',
+];
 
 /**
  * Platform safety (docs/safety.md): the one pipeline every piece of user text goes through
@@ -127,7 +170,9 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     const s = await this.db.platformSettings.findOne({ _id: 'safety' });
     const seeded = (s as { seedVersion?: number } | null)?.seedVersion ?? 0;
     if (!force && seeded >= SEED_VERSION) return;
-    const dead = new Set((await this.col.tombstones.find({}, { projection: { _id: 1 } }).toArray()).map((t) => t._id));
+    const dead = new Set(
+      (await this.col.tombstones.find({}, { projection: { _id: 1 } }).toArray()).map((t) => t._id),
+    );
     const now = new Date();
     const terms = seedTerms().filter((t) => !dead.has(t._id));
     for (let i = 0; i < terms.length; i += 500) {
@@ -197,7 +242,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
   private async compiled() {
     const now = Date.now();
     if (this.cache && now - this.cache.checkedAt < CHECK_EVERY_MS) return this.cache;
-    const doc = await this.db.platformSettings.findOne({ _id: 'safety' }, { projection: { version: 1 } });
+    const doc = await this.db.platformSettings.findOne(
+      { _id: 'safety' },
+      { projection: { version: 1 } },
+    );
     const version = doc?.version ?? 0;
     if (this.cache && this.cache.version === version) {
       this.cache.checkedAt = now;
@@ -221,7 +269,13 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       allow: allow.map((a) => a.phrase),
       settings,
     });
-    this.cache = { version: doc?.version ?? 0, checkedAt: Date.now(), settings, base, tenants: new Map() };
+    this.cache = {
+      version: doc?.version ?? 0,
+      checkedAt: Date.now(),
+      settings,
+      base,
+      tenants: new Map(),
+    };
     return this.cache;
   }
 
@@ -235,7 +289,12 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     ]);
     const e =
       terms.length || rules.length
-        ? compile({ terms: terms.map(toEngineTerm), rules: rules.map(toEngineRule), allow: [], settings: c.settings })
+        ? compile({
+            terms: terms.map(toEngineTerm),
+            rules: rules.map(toEngineRule),
+            allow: [],
+            settings: c.settings,
+          })
         : null;
     c.tenants.set(tenantId, e);
     return e;
@@ -244,7 +303,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
   /** The Console tester: what the engine decides, and why. */
   async test(text: string, surface: SafetySurface, previous: string[]): Promise<SafetyCheckResult> {
     const c = await this.compiled();
-    return { ...c.base.check({ text, surface, previous }), normalized: compact(text).slice(0, 500) };
+    return {
+      ...c.base.check({ text, surface, previous }),
+      normalized: compact(text).slice(0, 500),
+    };
   }
 
   // ─── the pipeline ─────────────────────────────────────────────────────────
@@ -253,22 +315,40 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
    * Checks text before it is saved or delivered. Returns quietly when it may go out; throws
    * CONTENT_BLOCKED (or FORBIDDEN while restricted) otherwise. Every content path calls this.
    */
-  async check(ctx: Pick<TenantContext, 'tenantId' | 'userId'>, input: CheckInput): Promise<SafetyCheckResult | null> {
+  async check(
+    ctx: Pick<TenantContext, 'tenantId' | 'userId'>,
+    input: CheckInput,
+  ): Promise<SafetyCheckResult | null> {
     const c = await this.compiled();
     const s = c.settings;
     if (!s.enabled || s.surfaces[input.surface] === false) return null;
     await this.gate.assertCanPost(ctx.tenantId, ctx.userId, input.surface);
-    const text = input.texts.filter((t): t is string => !!t && !!t.trim()).join('\n').slice(0, 20_000);
+    const text = input.texts
+      .filter((t): t is string => !!t && !!t.trim())
+      .join('\n')
+      .slice(0, 20_000);
     if (!text) return null;
     const extra = await this.extraFor(ctx.tenantId);
     const fragKey =
       input.conversationId && MESSAGING.includes(input.surface)
         ? `safety-frag:${ctx.tenantId}:${input.conversationId}:${ctx.userId}`
         : null;
-    const previous = fragKey && s.splitMessages.enabled ? await this.redis.lrange(fragKey, 0, -1) : [];
-    let result = c.base.check({ text, surface: input.surface, mentions: input.mentions, previous, extra });
+    const previous =
+      fragKey && s.splitMessages.enabled ? await this.redis.lrange(fragKey, 0, -1) : [];
+    let result = c.base.check({
+      text,
+      surface: input.surface,
+      mentions: input.mentions,
+      previous,
+      extra,
+    });
 
-    if (result.decision === 'allow' && s.duplicates.enabled && input.conversationId && text.trim().length >= 12) {
+    if (
+      result.decision === 'allow' &&
+      s.duplicates.enabled &&
+      input.conversationId &&
+      text.trim().length >= 12
+    ) {
       const k = `safety-dup:${ctx.tenantId}:${ctx.userId}:${sha256(compact(text)).slice(0, 24)}`;
       await this.redis.sadd(k, input.conversationId);
       await this.redis.expire(k, s.duplicates.windowMinutes * 60);
@@ -285,7 +365,15 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           support: false,
         };
         const sev = s.severity['2'];
-        result = { ...result, decision: 'block', category: 'spam', severity: 2, points: sev.points, matches: [m], review: false };
+        result = {
+          ...result,
+          decision: 'block',
+          category: 'spam',
+          severity: 2,
+          points: sev.points,
+          matches: [m],
+          review: false,
+        };
       }
     }
     if (fragKey) {
@@ -306,7 +394,8 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
             await this.openCase({
               source: result.decision === 'support' ? 'support' : 'auto',
               priority:
-                result.category === 'child_safety' || (result.decision === 'support' && (result.severity ?? 0) >= 4)
+                result.category === 'child_safety' ||
+                (result.decision === 'support' && (result.severity ?? 0) >= 4)
                   ? 'urgent'
                   : result.decision === 'support'
                     ? 'high'
@@ -320,9 +409,19 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
             })
           ).caseNo
         : null;
-      await this.recordViolation(who, input.surface, result, 0, caseNo, result.decision === 'support' ? 'supported' : 'excused');
+      await this.recordViolation(
+        who,
+        input.surface,
+        result,
+        0,
+        caseNo,
+        result.decision === 'support' ? 'supported' : 'excused',
+      );
       if (result.decision === 'support')
-        this.realtime.toUser(ctx.tenantId, ctx.userId, 'safety:changed', { kind: 'support', message: s.supportMessage });
+        this.realtime.toUser(ctx.tenantId, ctx.userId, 'safety:changed', {
+          kind: 'support',
+          message: s.supportMessage,
+        });
       return result;
     }
 
@@ -333,7 +432,12 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       result.decision === 'block_review'
         ? await this.openCase({
             source: 'auto',
-            priority: critical || top === 'child_safety' ? 'urgent' : (result.severity ?? 0) >= 4 ? 'high' : 'normal',
+            priority:
+              critical || top === 'child_safety'
+                ? 'urgent'
+                : (result.severity ?? 0) >= 4
+                  ? 'high'
+                  : 'normal',
             result,
             subject: who,
             surface: input.surface,
@@ -342,8 +446,20 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
             target: input.target ?? { type: 'submission', id: null },
           })
         : null;
-    await this.recordViolation(who, input.surface, result, result.points, theCase?.caseNo ?? null, 'blocked');
-    const acct = await this.afterViolation(who, critical ? s.criticalRestrictHours : 0, theCase?.caseNo ?? null);
+    await this.recordViolation(
+      who,
+      input.surface,
+      result,
+      result.points,
+      theCase?.caseNo ?? null,
+      'blocked',
+    );
+    const acct = await this.afterViolation(
+      who,
+      critical ? s.criticalRestrictHours : 0,
+      theCase?.caseNo ?? null,
+      result.category ?? 'profanity',
+    );
     await this.audit({
       action: 'safety.blocked',
       actor: SYSTEM,
@@ -352,7 +468,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       category: top,
       ruleId: result.matches.find((m) => !m.excused && !m.support)?.ruleId ?? null,
       newStatus: acct.status,
-      note: `${input.surface}: ${result.matches.map((m) => m.label).slice(0, 5).join(', ')}`,
+      note: `${input.surface}: ${result.matches
+        .map((m) => m.label)
+        .slice(0, 5)
+        .join(', ')}`,
       evidenceRef: theCase?.evidenceHash ?? null,
     });
     const details: SafetyBlockDetails = {
@@ -406,10 +525,16 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
 
   private async person(who: Identity): Promise<{ name: string; email: string; workspace: string }> {
     const [u, t] = await Promise.all([
-      this.db.for(who.tenantId).users.findOne({ _id: who.userId }, { projection: { displayName: 1, email: 1 } }),
+      this.db
+        .for(who.tenantId)
+        .users.findOne({ _id: who.userId }, { projection: { displayName: 1, email: 1 } }),
       this.db.tenants.findOne({ _id: who.tenantId }, { projection: { name: 1 } }),
     ]);
-    return { name: u?.displayName ?? 'Unknown person', email: u?.email ?? '', workspace: t?.name ?? '' };
+    return {
+      name: u?.displayName ?? 'Unknown person',
+      email: u?.email ?? '',
+      workspace: t?.name ?? '',
+    };
   }
 
   async account(who: Identity): Promise<SafetyAccountDoc> {
@@ -438,11 +563,22 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     return (await this.col.accounts.findOne({ _id: id }))!;
   }
 
-  private async points(ids: Identity[], settings: SafetySettings, resetAt: Date | null): Promise<number> {
-    const since = new Date(Math.max(Date.now() - settings.pointsWindowDays * DAY, resetAt?.getTime() ?? 0));
+  private async points(
+    ids: Identity[],
+    settings: SafetySettings,
+    resetAt: Date | null,
+  ): Promise<number> {
+    const since = new Date(
+      Math.max(Date.now() - settings.pointsWindowDays * DAY, resetAt?.getTime() ?? 0),
+    );
     const rows = await this.col.violations
       .aggregate<{ p: number }>([
-        { $match: { $or: ids.map((i) => ({ tenantId: i.tenantId, userId: i.userId })), at: { $gte: since } } },
+        {
+          $match: {
+            $or: ids.map((i) => ({ tenantId: i.tenantId, userId: i.userId })),
+            at: { $gte: since },
+          },
+        },
         { $group: { _id: null, p: { $sum: '$points' } } },
       ])
       .toArray();
@@ -450,7 +586,11 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Writes the same standing to every linked account, then refreshes caches and devices. */
-  private async writeAll(ids: Identity[], set: Partial<SafetyAccountDoc>, inc?: Partial<Record<'violations', number>>) {
+  private async writeAll(
+    ids: Identity[],
+    set: Partial<SafetyAccountDoc>,
+    inc?: Partial<Record<'violations', number>>,
+  ) {
     for (const i of ids) {
       await this.account(i);
       await this.col.accounts.updateOne(
@@ -474,6 +614,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     who: Identity,
     criticalHours: number,
     caseNo: string | null,
+    category: SafetyCategory,
   ): Promise<{ status: SafetyAccountStatus; restriction: SafetyRestriction | null }> {
     const { settings } = await this.settings();
     const ids = await this.identities(who);
@@ -513,7 +654,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           text: null,
           files: [],
           target: { type: 'submission', id: null },
-          category: acct.lastViolationAt ? 'harassment' : 'spam',
+          category,
           severity: 4,
           details: `Reached ${points} points (ban review threshold ${step.minPoints}). Permanent bans need a Console admin.`,
         });
@@ -524,7 +665,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         subject: who,
         caseNo,
         prevStatus: statusOf(acct),
-        newStatus: step.action,
+        newStatus: LADDER_STATUS[step.action],
         note: `Level ${level} at ${points} points`,
       });
     }
@@ -532,7 +673,13 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     r.publishUntil = criticalHours > 0 ? later(r.publishUntil, criticalHours) : r.publishUntil;
     await this.writeAll(
       ids,
-      { points, level: Math.max(level, 0), restrictions: r, underReview, lastViolationAt: new Date() },
+      {
+        points,
+        level: Math.max(level, 0),
+        restrictions: r,
+        underReview,
+        lastViolationAt: new Date(),
+      },
       { violations: 1 },
     );
     if (suspended) await this.signOutEverywhere(ids, 'safety_suspended');
@@ -555,7 +702,8 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     const prev = statusOf(acct);
     const now = Date.now();
     const until = (h: number) => new Date(now + h * 3_600_000);
-    const ladderHours = (a: string, d: number) => settings.ladder.find((l) => l.action === a)?.hours ?? d;
+    const ladderHours = (a: string, d: number) =>
+      settings.ladder.find((l) => l.action === a)?.hours ?? d;
     let caseNo = opts.caseNo ?? null;
     switch (action) {
       case 'warn':
@@ -578,23 +726,33 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         break;
       case 'restrict_publishing':
         await this.writeAll(ids, {
-          restrictions: { ...acct.restrictions, publishUntil: until(opts.hours ?? ladderHours(action, 24)) },
+          restrictions: {
+            ...acct.restrictions,
+            publishUntil: until(opts.hours ?? ladderHours(action, 24)),
+          },
         });
         break;
       case 'restrict_messaging': {
         const u = until(opts.hours ?? ladderHours(action, 72));
-        await this.writeAll(ids, { restrictions: { ...acct.restrictions, messageUntil: u, publishUntil: u } });
+        await this.writeAll(ids, {
+          restrictions: { ...acct.restrictions, messageUntil: u, publishUntil: u },
+        });
         break;
       }
       case 'suspend':
         await this.writeAll(ids, {
-          restrictions: { ...acct.restrictions, suspendedUntil: until(opts.hours ?? ladderHours('suspend', 168)) },
+          restrictions: {
+            ...acct.restrictions,
+            suspendedUntil: until(opts.hours ?? ladderHours('suspend', 168)),
+          },
         });
         await this.signOutEverywhere(ids, 'safety_suspended');
         break;
       case 'ban': {
-        if (opts.actor.kind !== 'console') throw forbidden('Only the SampConnect Console can ban an account');
-        if (opts.note.trim().length < 3) throw new AppError('VALIDATION_FAILED', 'Write down the review behind this ban');
+        if (opts.actor.kind !== 'console')
+          throw forbidden('Only the SampConnect Console can ban an account');
+        if (opts.note.trim().length < 3)
+          throw new AppError('VALIDATION_FAILED', 'Write down the review behind this ban');
         if (!caseNo) {
           const c = await this.openCase({
             source: 'ban_review',
@@ -628,7 +786,8 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       case 'reactivate':
         if (opts.actor.kind !== 'console')
           throw forbidden('Only the SampConnect Console can reactivate a banned account');
-        if (opts.note.trim().length < 3) throw new AppError('VALIDATION_FAILED', 'Write down why the account is reactivated');
+        if (opts.note.trim().length < 3)
+          throw new AppError('VALIDATION_FAILED', 'Write down why the account is reactivated');
         await this.writeAll(ids, {
           banned: null,
           underReview: false,
@@ -677,13 +836,24 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     status?: SafetyCaseDoc['status'];
   }): Promise<SafetyCaseDoc> {
     if (o.targetKey) {
-      const open = await this.col.cases.findOne({ targetKey: o.targetKey, status: { $in: ['open', 'in_review', 'escalated'] } });
+      const open = await this.col.cases.findOne({
+        targetKey: o.targetKey,
+        status: { $in: ['open', 'in_review', 'escalated'] },
+      });
       if (open) {
         if (o.reporter)
           await this.col.cases.updateOne(
             { _id: open._id },
             {
-              $push: { reporters: { ...o.reporter, at: new Date() }, history: { at: new Date(), by: 'SampConnect', action: 'reported_again', note: o.details ?? '' } },
+              $push: {
+                reporters: { ...o.reporter, at: new Date() },
+                history: {
+                  at: new Date(),
+                  by: 'SampConnect',
+                  action: 'reported_again',
+                  note: o.details ?? '',
+                },
+              },
               $set: { updatedAt: new Date(), priority: higher(open.priority, o.priority) },
             },
           );
@@ -715,7 +885,14 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       legalHold: childSafety,
       evidenceExpiresAt: null,
       networkReportId: o.networkReportId ?? null,
-      history: [{ at: new Date(), by: o.reporter ? 'Report' : 'SampConnect safety engine', action: 'opened', note: '' }],
+      history: [
+        {
+          at: new Date(),
+          by: o.reporter ? 'Report' : 'SampConnect safety engine',
+          action: 'opened',
+          note: '',
+        },
+      ],
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -748,15 +925,35 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           ? await t.messages.findOne({ _id: req.targetId })
           : await t.messages.findOne({ attachmentIds: req.targetId });
       if (!msg || msg.deletedAt) throw notFound('Message');
-      const member = await t.conversation_members.findOne({ conversationId: msg.conversationId, userId: ctx.userId });
+      const member = await t.conversation_members.findOne({
+        conversationId: msg.conversationId,
+        userId: ctx.userId,
+      });
       if (!member) throw notFound('Message');
-      const conv = await t.conversations.findOne({ _id: msg.conversationId }, { projection: { kind: 1, communityId: 1 } });
-      surface = conv?.kind === 'dm' ? 'chat_direct' : conv?.communityId ? 'community' : conv?.kind === 'group' ? 'chat_group' : 'channel';
+      const conv = await t.conversations.findOne(
+        { _id: msg.conversationId },
+        { projection: { kind: 1, communityId: 1 } },
+      );
+      surface =
+        conv?.kind === 'dm'
+          ? 'chat_direct'
+          : conv?.communityId
+            ? 'community'
+            : conv?.kind === 'group'
+              ? 'chat_group'
+              : 'channel';
       subject = { tenantId: ctx.tenantId, userId: msg.senderId };
       text = msg.content.text ?? '';
-      files = (msg.attachments ?? []).map((a) => ({ name: a.fileName, type: a.mimeType, size: a.sizeBytes }));
+      files = (msg.attachments ?? []).map((a) => ({
+        name: a.fileName,
+        type: a.mimeType,
+        size: a.sizeBytes,
+      }));
     } else if (req.targetType === 'profile') {
-      const u = await t.users.findOne({ _id: req.targetId }, { projection: { displayName: 1, title: 1 } });
+      const u = await t.users.findOne(
+        { _id: req.targetId },
+        { projection: { displayName: 1, title: 1 } },
+      );
       if (!u) throw notFound('Person');
       subject = { tenantId: ctx.tenantId, userId: req.targetId };
       text = [u.displayName, u.title].filter(Boolean).join(' · ');
@@ -787,7 +984,8 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       details: req.details,
       reason: req.reason,
       reporter: { tenantId: ctx.tenantId, userId: ctx.userId },
-      targetKey: req.targetType === 'other' ? null : `${ctx.tenantId}:${req.targetType}:${req.targetId}`,
+      targetKey:
+        req.targetType === 'other' ? null : `${ctx.tenantId}:${req.targetType}:${req.targetId}`,
     });
     if (subject)
       await this.col.violations.insertOne({
@@ -820,7 +1018,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
    * People whose reports keep being dismissed don't jump the queue (stops report abuse);
    * child safety is always urgent.
    */
-  private async reportPriority(ctx: TenantContext, reason: SafetyReportReason): Promise<SafetyPriority> {
+  private async reportPriority(
+    ctx: TenantContext,
+    reason: SafetyReportReason,
+  ): Promise<SafetyPriority> {
     if (reason === 'child_safety') return 'urgent';
     const dismissed = await this.col.cases.countDocuments({
       'reporters.tenantId': ctx.tenantId,
@@ -829,7 +1030,9 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       updatedAt: { $gte: new Date(Date.now() - 30 * DAY) },
     });
     if (dismissed >= 5) return 'low';
-    return reason === 'self_harm' || reason === 'extremism' || reason === 'violence' ? 'high' : 'normal';
+    return reason === 'self_harm' || reason === 'extremism' || reason === 'violence'
+      ? 'high'
+      : 'normal';
   }
 
   /** A SampConnect Network report also becomes a platform case (one queue in the Console). */
@@ -844,18 +1047,41 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     snapshot: string;
   }) {
     try {
-      const reason = (
-        ({ spam: 'spam', harassment: 'harassment', hate: 'hate', violence: 'violence', nudity: 'nudity', scam: 'scam', impersonation: 'impersonation', self_harm: 'self_harm', child_safety: 'child_safety' }) as Record<string, SafetyReportReason>
-      )[r.reason] ?? 'other';
+      const reason =
+        (
+          {
+            spam: 'spam',
+            harassment: 'harassment',
+            hate: 'hate',
+            violence: 'violence',
+            nudity: 'nudity',
+            scam: 'scam',
+            impersonation: 'impersonation',
+            self_harm: 'self_harm',
+            child_safety: 'child_safety',
+          } as Record<string, SafetyReportReason>
+        )[r.reason] ?? 'other';
       const c = await this.compiled();
       const scan = r.snapshot ? c.base.check({ text: r.snapshot, surface: 'post' }) : null;
-      const target = (['message', 'status', 'post', 'comment', 'community'] as const).find((x) => x === r.targetType) ?? (r.targetType === 'user' ? 'profile' : 'other');
+      const target =
+        (['message', 'status', 'post', 'comment', 'community'] as const).find(
+          (x) => x === r.targetType,
+        ) ?? (r.targetType === 'user' ? 'profile' : 'other');
       await this.openCase({
         source: 'report',
         priority: reason === 'child_safety' ? 'urgent' : 'normal',
         result: scan,
         subject: r.subject,
-        surface: target === 'status' ? 'status' : target === 'post' ? 'post' : target === 'comment' ? 'comment' : target === 'profile' ? 'profile' : 'community',
+        surface:
+          target === 'status'
+            ? 'status'
+            : target === 'post'
+              ? 'post'
+              : target === 'comment'
+                ? 'comment'
+                : target === 'profile'
+                  ? 'profile'
+                  : 'community',
         text: r.snapshot || null,
         files: [],
         target: { type: target, id: r.targetId },
@@ -880,11 +1106,18 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     const ids = await this.identities(who);
     const [violations, appeals] = await Promise.all([
       this.col.violations
-        .find({ $or: ids.map((i) => ({ tenantId: i.tenantId, userId: i.userId })), decision: { $in: ['block', 'block_review', 'manual'] } })
+        .find({
+          $or: ids.map((i) => ({ tenantId: i.tenantId, userId: i.userId })),
+          decision: { $in: ['block', 'block_review', 'manual'] },
+        })
         .sort({ at: -1 })
         .limit(50)
         .toArray(),
-      this.col.appeals.find({ tenantId: who.tenantId, userId: who.userId }).sort({ createdAt: -1 }).limit(20).toArray(),
+      this.col.appeals
+        .find({ tenantId: who.tenantId, userId: who.userId })
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .toArray(),
     ]);
     const points = a?.points ?? 0;
     const ladder = [...settings.ladder].sort((x, y) => x.minPoints - y.minPoints);
@@ -924,15 +1157,23 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     await this.rateLimit.consume('safety_appeal_ip', ip ?? 'unknown');
     const c = await this.col.cases.findOne({ caseNo: req.caseNo.toUpperCase() });
     if (c?.subject) {
-      const a = await this.col.accounts.findOne({ _id: accountId(c.subject.tenantId, c.subject.userId) });
+      const a = await this.col.accounts.findOne({
+        _id: accountId(c.subject.tenantId, c.subject.userId),
+      });
       if (a && a.email && a.email === req.email && !a.appealPending && statusOf(a) !== 'active')
         await this.fileAppeal(c.subject, a, req.message, c.caseNo);
     }
     return { ok: true };
   }
 
-  private async fileAppeal(who: Identity, a: SafetyAccountDoc, message: string, caseNo: string | null) {
-    if (a.appealPending) throw new AppError('CONFLICT', 'You already have an appeal waiting for a decision');
+  private async fileAppeal(
+    who: Identity,
+    a: SafetyAccountDoc,
+    message: string,
+    caseNo: string | null,
+  ) {
+    if (a.appealPending)
+      throw new AppError('CONFLICT', 'You already have an appeal waiting for a decision');
     const status = statusOf(a);
     const doc = {
       _id: newId(),
@@ -950,7 +1191,14 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     };
     await this.col.appeals.insertOne(doc);
     await this.writeAll(await this.identities(who), { appealPending: true });
-    await this.audit({ action: 'safety.appeal_filed', actor: { kind: 'user', tenantId: who.tenantId, userId: who.userId, name: a.name }, subject: who, caseNo, appealStatus: 'pending', note: '' });
+    await this.audit({
+      action: 'safety.appeal_filed',
+      actor: { kind: 'user', tenantId: who.tenantId, userId: who.userId, name: a.name },
+      subject: who,
+      caseNo,
+      appealStatus: 'pending',
+      note: '',
+    });
     this.realtime.toPlatform('platform:changed', { area: 'safety' });
     return toAppealView(doc);
   }
@@ -972,7 +1220,9 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     appealStatus?: string | null;
   }) {
     try {
-      const subject = e.subject ? { ...e.subject, name: (await this.person(e.subject)).name } : null;
+      const subject = e.subject
+        ? { ...e.subject, name: (await this.person(e.subject)).name }
+        : null;
       const doc: SafetyAuditDoc = {
         _id: newId(),
         at: new Date(),
@@ -1002,9 +1252,14 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     const now = new Date();
     await this.col.cases.updateMany(
       { evidenceExpiresAt: { $lte: now }, legalHold: false, evidence: { $ne: null } },
-      { $set: { evidence: null, updatedAt: now }, $push: { history: { at: now, by: 'SampConnect', action: 'evidence_expired', note: '' } } },
+      {
+        $set: { evidence: null, updatedAt: now },
+        $push: { history: { at: now, by: 'SampConnect', action: 'evidence_expired', note: '' } },
+      },
     );
-    await this.col.violations.deleteMany({ at: { $lt: new Date(now.getTime() - settings.retention.recordsDays * DAY) } });
+    await this.col.violations.deleteMany({
+      at: { $lt: new Date(now.getTime() - settings.retention.recordsDays * DAY) },
+    });
   }
 
   /** Lazily resolved to avoid a module cycle (messages → safety → messages). */
@@ -1038,7 +1293,8 @@ const higher = (a: SafetyPriority, b: SafetyPriority) =>
 export function statusOf(a: SafetyAccountDoc): SafetyAccountStatus {
   const now = Date.now();
   if (a.banned) return 'banned';
-  if (a.restrictions.suspendedUntil && a.restrictions.suspendedUntil.getTime() > now) return 'suspended';
+  if (a.restrictions.suspendedUntil && a.restrictions.suspendedUntil.getTime() > now)
+    return 'suspended';
   if (a.appealPending) return 'appeal_pending';
   if (a.underReview) return 'under_review';
   if (
@@ -1046,7 +1302,8 @@ export function statusOf(a: SafetyAccountDoc): SafetyAccountStatus {
     (a.restrictions.publishUntil && a.restrictions.publishUntil.getTime() > now)
   )
     return 'restricted';
-  if (a.reactivatedAt && (!a.lastViolationAt || a.lastViolationAt < a.reactivatedAt)) return 'reactivated';
+  if (a.reactivatedAt && (!a.lastViolationAt || a.lastViolationAt < a.reactivatedAt))
+    return 'reactivated';
   if (a.points > 0 && a.lastViolationAt) return 'warned';
   return 'active';
 }
@@ -1056,13 +1313,17 @@ export function restrictionsOf(a: SafetyAccountDoc): SafetyRestriction[] {
   const out: SafetyRestriction[] = [];
   if (a.banned) out.push({ kind: 'banned', until: null });
   const r = a.restrictions;
-  if (r.suspendedUntil && r.suspendedUntil.getTime() > now) out.push({ kind: 'suspended', until: r.suspendedUntil.toISOString() });
-  if (r.messageUntil && r.messageUntil.getTime() > now) out.push({ kind: 'messaging', until: r.messageUntil.toISOString() });
-  else if (r.publishUntil && r.publishUntil.getTime() > now) out.push({ kind: 'publishing', until: r.publishUntil.toISOString() });
+  if (r.suspendedUntil && r.suspendedUntil.getTime() > now)
+    out.push({ kind: 'suspended', until: r.suspendedUntil.toISOString() });
+  if (r.messageUntil && r.messageUntil.getTime() > now)
+    out.push({ kind: 'messaging', until: r.messageUntil.toISOString() });
+  else if (r.publishUntil && r.publishUntil.getTime() > now)
+    out.push({ kind: 'publishing', until: r.publishUntil.toISOString() });
   return out;
 }
 
-const activeRestriction = (a: SafetyAccountDoc): SafetyRestriction | null => restrictionsOf(a)[0] ?? null;
+const activeRestriction = (a: SafetyAccountDoc): SafetyRestriction | null =>
+  restrictionsOf(a)[0] ?? null;
 
 export function toAppealView(a: {
   _id: string;

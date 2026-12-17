@@ -157,7 +157,12 @@ export interface SafetyAuditDoc {
   _id: string;
   at: Date;
   action: string;
-  actor: { kind: 'system' | 'console' | 'workspace' | 'user'; tenantId: string | null; userId: string | null; name: string };
+  actor: {
+    kind: 'system' | 'console' | 'workspace' | 'user';
+    tenantId: string | null;
+    userId: string | null;
+    name: string;
+  };
   subject: { tenantId: string; userId: string; name: string } | null;
   workspaceId: string | null;
   caseNo: string | null;
@@ -184,13 +189,19 @@ export function safetyCollections(db: TenantDb) {
     terms: raw.collection<SafetyTermDoc>('safety_terms') as Collection<SafetyTermDoc>,
     rules: raw.collection<SafetyRuleDoc>('safety_rules') as Collection<SafetyRuleDoc>,
     allow: raw.collection<SafetyAllowDoc>('safety_allow') as Collection<SafetyAllowDoc>,
-    tombstones: raw.collection<SafetyTombstoneDoc>('safety_tombstones') as Collection<SafetyTombstoneDoc>,
+    tombstones: raw.collection<SafetyTombstoneDoc>(
+      'safety_tombstones',
+    ) as Collection<SafetyTombstoneDoc>,
     accounts: raw.collection<SafetyAccountDoc>('safety_accounts') as Collection<SafetyAccountDoc>,
-    violations: raw.collection<SafetyViolationDoc>('safety_violations') as Collection<SafetyViolationDoc>,
+    violations: raw.collection<SafetyViolationDoc>(
+      'safety_violations',
+    ) as Collection<SafetyViolationDoc>,
     cases: raw.collection<SafetyCaseDoc>('safety_cases') as Collection<SafetyCaseDoc>,
     appeals: raw.collection<SafetyAppealDoc>('safety_appeals') as Collection<SafetyAppealDoc>,
     audit: raw.collection<SafetyAuditDoc>('safety_audit') as Collection<SafetyAuditDoc>,
-    versions: raw.collection<SafetyVersionDoc>('safety_policy_versions') as Collection<SafetyVersionDoc>,
+    versions: raw.collection<SafetyVersionDoc>(
+      'safety_policy_versions',
+    ) as Collection<SafetyVersionDoc>,
   };
 }
 export type SafetyCollections = ReturnType<typeof safetyCollections>;

@@ -28,6 +28,11 @@ const PUBLIC = new Set([
   'GET /health/ready',
   'GET /health/metrics', // METRICS_TOKEN bearer; 404 when unset
   'POST /v1/auth/register',
+  // Banned or suspended people appeal signed out (docs/safety.md); rate limited per IP.
+  'POST /v1/safety/appeals/public',
+  // First console admin from the browser, open only while no Super admin exists (docs/super-admin.md).
+  'GET /v1/console/setup',
+  'POST /v1/console/setup',
   'GET /v1/auth/signup-options',
   'POST /v1/auth/login',
   'POST /v1/auth/password/forgot',

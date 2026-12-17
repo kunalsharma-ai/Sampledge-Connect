@@ -14,6 +14,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/network' },
   { prefix: '/v1/auth' },
   { prefix: '/v1/me' },
+  // Account standing, reports and appeals work in both accounts (docs/safety.md).
+  { prefix: '/v1/safety' },
   { prefix: '/v1/users', methods: ['GET'] },
   { prefix: '/v1/profiles', methods: ['GET'] },
   { prefix: '/v1/presence', methods: ['GET'] },
