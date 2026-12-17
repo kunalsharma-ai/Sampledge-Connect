@@ -35,6 +35,7 @@ import {
 } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useTenantChange } from '@/lib/engine';
 import { API_URL } from '@/lib/config';
 import { avatarUrl, relativeShort } from './helpers';
 import { CallBackgroundsAdmin } from './call-backgrounds-admin';
@@ -49,7 +50,14 @@ import { WorkspacePlanAdmin } from '../plans/workspace-plan';
 import { SectionIcon } from '../section/section-identity';
 import { AdminAccessDialog, GroupsTab, SuperAdminsTab } from './super-admins';
 import { canAny, useWorkspaceAccess, useWorkspaceAdminApi } from '@/lib/workspace-access';
-import type { SuperAdminsOverview, TenantPermission } from '@sampledge/contracts';
+import type {
+  AccountAction,
+  ManagedAccount,
+  ManagedAccounts,
+  SuperAdminsOverview,
+  TenantPermission,
+} from '@sampledge/contracts';
+import { AccountActions, AccountStateBadge } from './account-actions';
 
 type Tab =
   | 'overview'
@@ -109,6 +117,11 @@ function useAdminApi() {
         }),
       devices: () => req<Device[]>('GET', '/v1/devices?all=true'),
       revoke: (id: string) => req('DELETE', `/v1/devices/${id}`),
+      people: () => req<ManagedAccounts>('GET', '/v1/admin/people'),
+      act: (id: string, body: AccountAction) =>
+        req<ManagedAccount>('POST', `/v1/admin/people/${id}/actions`, body),
+      remove: (id: string, body: { confirm: string; reason: string }) =>
+        req('DELETE', `/v1/admin/people/${id}`, body),
       audit: (q: URLSearchParams) => req<AuditPage>('GET', `/v1/admin/audit?${q}`),
       exportAudit: async (q: URLSearchParams) => {
         const res = await fetch(`${API_URL}/v1/admin/audit/export?${q}`, {
@@ -387,10 +400,19 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
         .catch(() => undefined);
   }, [adminApi, canDelegate, users]);
 
-  const load = React.useCallback(
-    async () => setUsers(await api.users().catch((e) => (setError(errorText(e)), [] as never))),
-    [api],
-  );
+  const canManage = canAny(access, session?.user.role, ['members.manage']);
+  const canDeleteForGood = isOwner || access?.superAdmin?.level === 'full';
+  const [managed, setManaged] = React.useState<Map<string, ManagedAccount>>(new Map());
+  const load = React.useCallback(async () => {
+    setUsers(await api.users().catch((e) => (setError(errorText(e)), [] as never)));
+    if (canManage)
+      setManaged(
+        new Map(
+          (await api.people().catch(() => ({ accounts: [] }))).accounts.map((a) => [a.userId, a]),
+        ),
+      );
+  }, [api, canManage]);
+  useTenantChange('access', () => void load());
   React.useEffect(() => {
     void load();
   }, [load]);
@@ -573,13 +595,20 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
                 size="sm"
                 userId={u.userId}
               />
-              <span className="min-w-0 flex-1">
+              <span className="min-w-[160px] flex-1">
                 <span className="block truncate text-label text-text">
                   {u.displayName} {me ? <span className="text-text-subtle">(you)</span> : null}
                 </span>
-                <span className="block truncate text-meta text-text-subtle">{u.email}</span>
+                <span className="flex min-w-0 items-center gap-2 text-meta text-text-subtle">
+                  {managed.get(u.userId) && managed.get(u.userId)!.state !== 'active' ? (
+                    <AccountStateBadge account={managed.get(u.userId)!} />
+                  ) : null}
+                  <span className="truncate">{u.email}</span>
+                </span>
               </span>
-              {u.status !== 'active' ? <Badge tone="warning">Deactivated</Badge> : null}
+              {!managed.get(u.userId) && u.status !== 'active' ? (
+                <Badge tone="warning">Deactivated</Badge>
+              ) : null}
               {u.role === 'owner' ? (
                 <Badge tone="accent">Primary super admin</Badge>
               ) : u.superAdmin ? (
@@ -590,7 +619,8 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
               u.role !== 'owner' &&
               u.role !== 'guest' &&
               !u.superAdmin &&
-              u.status === 'active' ? (
+              u.status === 'active' &&
+              (managed.get(u.userId)?.state ?? 'active') === 'active' ? (
                 <Button
                   size="sm"
                   variant="outline"
@@ -625,7 +655,36 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
               <Button size="sm" variant="ghost" onClick={() => onShowActivity(u.userId)}>
                 Activity
               </Button>
-              {!locked ? (
+              {!locked && managed.get(u.userId) ? (
+                <AccountActions
+                  account={managed.get(u.userId)!}
+                  api={api}
+                  canDelete={!!canDeleteForGood}
+                  onDone={(m) => {
+                    toast({ title: m, tone: 'success' });
+                    void load();
+                  }}
+                  extra={[
+                    {
+                      label: 'Reset password',
+                      what: 'Signs them out and gives them a temporary password to change at next sign-in.',
+                      icon: KeyRound,
+                      run: () => setPwFor(u),
+                    },
+                    {
+                      label: 'Reset 2-step verification',
+                      what: 'For someone who lost their authenticator app and recovery codes.',
+                      icon: ShieldCheck,
+                      run: () =>
+                        void act(
+                          () => api.resetTwoStep(u.userId),
+                          `Two-step verification reset for ${u.displayName}`,
+                        ),
+                    },
+                  ]}
+                />
+              ) : null}
+              {!locked && !managed.get(u.userId) ? (
                 <>
                   <Button
                     size="sm"

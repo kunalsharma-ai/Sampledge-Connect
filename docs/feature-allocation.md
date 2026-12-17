@@ -101,3 +101,5 @@ admins, group member, member, guest), `apps/api/src/entitlements/resolve.test.ts
 
 User management from both levels (suspend, lock, deactivate, remove, permanent delete with
 confirmation, revoke sessions, ownership transfer from the console, last-owner protection).
+
+See also [account-management.md](account-management.md) for suspend, lock, deactivate, remove, delete and ownership transfer.
