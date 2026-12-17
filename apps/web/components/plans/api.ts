@@ -4,6 +4,7 @@ import type {
   AccountEntitlements,
   AddOn,
   AddOnInput,
+  AllocationHistoryPage,
   CatalogueFeature,
   FeatureInput,
   FeatureRules,
@@ -25,11 +26,26 @@ export function useEntitlementsApi() {
     return {
       mine: () => req<MyEntitlements>('GET', '/v1/me/entitlements'),
       workspace: () => req<WorkspaceEntitlementsView>('GET', '/v1/admin/entitlements'),
-      restrict: (subject: 'role' | 'member', id: string, rules: FeatureRules, note: string) =>
+      restrict: (
+        subject: 'role' | 'member' | 'group',
+        id: string,
+        rules: FeatureRules,
+        note: string,
+      ) =>
         req<WorkspaceEntitlementsView>(
           'PUT',
-          `/v1/admin/entitlements/${subject === 'role' ? 'roles' : 'members'}/${e(id)}`,
+          `/v1/admin/entitlements/${subject === 'role' ? 'roles' : subject === 'group' ? 'groups' : 'members'}/${e(id)}`,
           { rules, note },
+        ),
+      history: (before?: string | null) =>
+        req<AllocationHistoryPage>(
+          'GET',
+          `/v1/admin/entitlements/history${before ? `?before=${e(before)}` : ''}`,
+        ),
+      orgHistory: (tenantId: string, before?: string | null) =>
+        req<AllocationHistoryPage>(
+          'GET',
+          `/v1/platform/orgs/${e(tenantId)}/allocation-history${before ? `?before=${e(before)}` : ''}`,
         ),
       features: () => req<CatalogueFeature[]>('GET', '/v1/platform/features'),
       addFeature: (body: FeatureInput & { key: string }) =>

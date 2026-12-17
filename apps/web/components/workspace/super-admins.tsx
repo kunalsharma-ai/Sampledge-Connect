@@ -223,6 +223,11 @@ export function SuperAdminsTab() {
                   <Badge tone="accent2">Custom access</Badge>
                 )}
                 {a.status !== 'active' ? <Badge tone="warning">Deactivated</Badge> : null}
+                {!a.primary && a.level === 'full' && data.limits.allowFullDelegation === false ? (
+                  <Badge tone="warning" title="SampConnect switched full access off for this workspace">
+                    Paused
+                  </Badge>
+                ) : null}
               </p>
               <p className="truncate text-meta text-text-subtle">
                 {a.email}
@@ -314,6 +319,7 @@ export function SuperAdminsTab() {
           current={editing.row}
           mine={data.myPermissions}
           isPrimary={data.isPrimary}
+          fullAllowed={data.limits.allowFullDelegation !== false}
           onClose={() => setEditing(null)}
           onSave={async (level, permissions) => {
             const who = editing.user;
@@ -399,6 +405,7 @@ export function AdminAccessDialog({
   current,
   mine,
   isPrimary,
+  fullAllowed = true,
   onClose,
   onSave,
 }: {
@@ -406,13 +413,15 @@ export function AdminAccessDialog({
   current: SuperAdminRow | null;
   mine: TenantPermission[];
   isPrimary: boolean;
+  /** SampConnect's console decides whether full access can be given at all. */
+  fullAllowed?: boolean;
   onClose: () => void;
   onSave: (level: AdminAccessLevel, permissions: TenantPermission[]) => Promise<void>;
 }) {
   const allMine = ADMIN_PERMISSION_GROUPS.every((g) =>
     g.permissions.every((p) => mine.includes(p)),
   );
-  const canFull = isPrimary || allMine;
+  const canFull = fullAllowed && (isPrimary || allMine);
   const [level, setLevel] = React.useState<AdminAccessLevel>(
     current?.level ?? (canFull ? 'full' : 'custom'),
   );
@@ -444,7 +453,9 @@ export function AdminAccessDialog({
                 id: 'full' as const,
                 icon: Sparkles,
                 title: 'Full access',
-                body: 'Everything the primary super admin can manage: members, other admins, integrations, settings and reports.',
+                body: fullAllowed
+                  ? 'Everything the primary super admin can manage: members, other admins, integrations, settings and reports.'
+                  : 'SampConnect allows only custom access in this workspace.',
                 disabled: !canFull,
               },
               {
