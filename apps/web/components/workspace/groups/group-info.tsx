@@ -35,6 +35,7 @@ import { ApiFailure } from '@/lib/api';
 import { avatarOf, conversationTitle, nameOf, relativeShort } from '../helpers';
 import { ProfileButton } from '../../profile/profile-viewer';
 import { GroupIconPicker, GroupIconView } from './group-icon';
+import { useOnScreenEvent } from '@/lib/account-events';
 
 type Tab = 'members' | 'media' | 'files' | 'links' | 'settings';
 
@@ -69,14 +70,9 @@ export function GroupInfoHost({
   onLeft: (conversationId: string) => void;
 }) {
   const [open, setOpen] = React.useState<{ id: string; tab?: Tab } | null>(null);
-  React.useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<{ conversationId: string; tab?: Tab }>).detail;
-      setOpen({ id: d.conversationId, tab: d.tab });
-    };
-    window.addEventListener('sc:group-info', on);
-    return () => window.removeEventListener('sc:group-info', on);
-  }, []);
+  useOnScreenEvent<{ conversationId: string; tab?: Tab }>('sc:group-info', (d) =>
+    setOpen({ id: d.conversationId, tab: d.tab }),
+  );
   const c = open ? conversations.find((x) => x.conversationId === open.id) : undefined;
   return (
     <Dialog open={!!c} onOpenChange={(o) => !o && setOpen(null)}>

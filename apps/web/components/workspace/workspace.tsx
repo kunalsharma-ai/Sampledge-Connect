@@ -241,6 +241,7 @@ import { FeatureGuideHost, openFeatureGuide } from '../feature-help';
 import { HelpCenter } from './help-center';
 import { DownloadTray } from './download-tray';
 import { dropQueryKeys, readPlace, showPlace } from '@/lib/section-url';
+import { useOnScreenEvent } from '@/lib/account-events';
 
 const LS_RAIL = 'sampledge.rail';
 // v2: the Details panel starts hidden so the chat gets the room (Kunal, 16 Dec 2026).
@@ -377,11 +378,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const sectionBodyRef = React.useRef<HTMLDivElement>(null);
   useSectionEnter(sectionBodyRef, module);
   // Settings and the storage-full prompt open Manage storage (docs/storage-quotas.md).
-  React.useEffect(() => {
-    const on = (e: Event) => setModule((e as CustomEvent<ModuleId>).detail);
-    window.addEventListener(OPEN_MODULE_EVENT, on);
-    return () => window.removeEventListener(OPEN_MODULE_EVENT, on);
-  }, []);
+  useOnScreenEvent<ModuleId>(OPEN_MODULE_EVENT, setModule);
   const [requestCount, setRequestCount] = React.useState(0);
   const missedCalls = useMissedCalls();
   const callsCtx = useCalls();

@@ -9,7 +9,16 @@ import {
   type BusinessHours,
   type BusinessProfile,
 } from '@sampledge/contracts';
-import { Badge, Button, Field, Input, StateView, Textarea, useToast } from '@sampledge/ui';
+import {
+  Badge,
+  Button,
+  Field,
+  Input,
+  StateView,
+  Textarea,
+  useToast,
+  TimeSelect,
+} from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useBusinessApi, useBusinessChange } from '@/lib/business';
 
@@ -257,8 +266,7 @@ export function BusinessProfileScreen() {
                       </label>
                       {!h.closed ? (
                         <>
-                          <Input
-                            type="time"
+                          <TimeSelect
                             aria-label={`${DAY_NAMES[h.day]} opens`}
                             value={h.open}
                             disabled={!edit}
@@ -266,8 +274,7 @@ export function BusinessProfileScreen() {
                             className="w-32"
                           />
                           <span className="text-meta text-text-subtle">to</span>
-                          <Input
-                            type="time"
+                          <TimeSelect
                             aria-label={`${DAY_NAMES[h.day]} closes`}
                             value={h.close}
                             disabled={!edit}

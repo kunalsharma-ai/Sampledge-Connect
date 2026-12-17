@@ -67,7 +67,7 @@ import {
   type QuietSchedule,
   type ToneChoice,
 } from '@sampledge/contracts';
-import { Avatar, Card, cn } from '@sampledge/ui';
+import { Avatar, Card, cn, TimeSelect } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { usePreview } from '@/lib/call-sounds';
 import { toApiUrl } from '@/lib/config';
@@ -1697,16 +1697,14 @@ function QuietTab({
                   aria-label="Quiet period name"
                   className="h-8 w-36 rounded-md border border-border bg-surface px-2 text-label text-text"
                 />
-                <input
-                  type="time"
+                <TimeSelect
                   value={q.start}
                   onChange={(e) => e.target.value && update({ ...q, start: e.target.value })}
                   aria-label="From"
                   className="h-8 rounded-md border border-border bg-surface px-2 text-meta text-text"
                 />
                 <span className="text-meta text-text-subtle">to</span>
-                <input
-                  type="time"
+                <TimeSelect
                   value={q.end}
                   onChange={(e) => e.target.value && update({ ...q, end: e.target.value })}
                   aria-label="To"

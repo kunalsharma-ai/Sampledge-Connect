@@ -44,6 +44,7 @@ import {
   type LifecycleRequest,
 } from '@/lib/message-lifecycle';
 import { conversationTitle, nameOf, relativeShort } from './helpers';
+import { useOnScreenEvent } from '@/lib/account-events';
 
 const KIND_ICON: Record<RecentlyDeletedKind, typeof MessageSquare> = {
   text: MessageSquare,
@@ -399,11 +400,7 @@ export function DisappearingNotice({
 
 export function MessageLifecycleDialogs({ me }: { me: string }) {
   const [req, setReq] = React.useState<LifecycleRequest | null>(null);
-  React.useEffect(() => {
-    const on = (e: Event) => setReq((e as CustomEvent<LifecycleRequest>).detail);
-    window.addEventListener(LIFECYCLE_EVENT, on);
-    return () => window.removeEventListener(LIFECYCLE_EVENT, on);
-  }, []);
+  useOnScreenEvent<LifecycleRequest>(LIFECYCLE_EVENT, setReq);
   const close = (o: boolean) => !o && setReq(null);
   return (
     <>

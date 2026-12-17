@@ -43,6 +43,11 @@ export interface FileStorage {
    */
   relocate?(oldKey: string, newKey: string): Promise<number>;
   dropLegacy?(oldKey: string): Promise<void>;
+  /**
+   * False when the bytes behind a key are known to be gone (a folder-store file that is no
+   * longer on disk). Stores that can't tell cheaply leave it out.
+   */
+  exists?(key: string): Promise<boolean>;
   /** Which store new files go to (Manage storage says so). */
   readonly primary?: 'disk' | 'gridfs';
 }

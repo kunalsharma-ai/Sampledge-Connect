@@ -45,6 +45,12 @@ sync engine, presence, calls and notification preferences (`AccountScope` in `li
 Only one is drawn. The other stays mounted with `.sc-account-hidden`, so its socket keeps
 running and its incoming calls and banners (`[data-account-overlay]`) still show.
 
+Because both accounts are mounted, every dialog host exists twice, and dialogs render in a portal
+outside `.sc-account-hidden`. A dialog opened by an app-wide event (`window.dispatchEvent`) must
+listen with `useOnScreenEvent` (`lib/account-events.ts`), which only answers in the account on
+screen. A plain `window.addEventListener` there opens two copies of the same dialog on top of
+each other (this was the "Recently Deleted opens twice" and "Change opens the menu twice" bug).
+
 `lib/accounts.ts` is a small registry where each account publishes its database, engine,
 conversations, unread counts, notifications, missed calls and colleagues. The inbox, bell, calls
 and contacts screens read the other account from there. Opening something of the other account

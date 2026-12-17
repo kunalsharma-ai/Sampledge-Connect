@@ -25,6 +25,12 @@ database.
 - Nextcloud (docs/storage.md) still works on top: in live mode files are copied there.
 - Deleting a workspace in the console removes its whole folder.
 - `FILE_STORAGE=gridfs` keeps the old in-database store (not recommended).
+- **The files folder must be a mounted volume in production.** If `FILES_DIR` sits inside the
+  container, every file uploaded since the last update disappears when the container is
+  recreated (old Feed photos and videos turn into "can't be shown" tiles). The API logs an
+  ERROR at start-up when it detects this, and pauses moving files out of GridFS so their only
+  safe copy isn't lost. A file whose bytes are missing answers 404 (with a warning in the log
+  naming the file) instead of a broken download.
 
 ## Who sets what
 

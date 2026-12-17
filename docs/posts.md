@@ -182,6 +182,11 @@ a 5-minute step (`stableSignedUrls`), so browsers and phones reuse what they dow
 left open (or shown from the device cache) can outlive them: the web asks
 `POST media-links` for a fresh link before one runs out or when a file fails to load
 (`lib/post-media.ts`), so photos and videos never turn into broken images for other people.
+Covers, audio and the Reels viewer renew the same way, and each renewal goes out with the token
+of the account that shows the file (both accounts can be on the page). If a fresh link still
+fails (bytes gone from the server, or a format the browser can't play, such as some iPhone
+videos), the file shows a "can't be shown" tile with Try again and Download instead of a black
+box.
 The phone always loads files from the server address it signed in to (`ownServerLink`), even
 when the server's public address setting names another host.
 
