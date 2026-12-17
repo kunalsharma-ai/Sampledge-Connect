@@ -8,6 +8,7 @@ import {
 import { EntitlementsService } from './entitlements/entitlements.service.js';
 import { EntitlementsAdminService } from './entitlements/entitlements-admin.service.js';
 import { AllocationHistory } from './entitlements/allocation-history.service.js';
+import { AccountManagementService } from './workspace-admins/account-management.service.js';
 import { EntitlementsInterceptor } from './entitlements/entitlements.interceptor.js';
 import { PlatformDirectoryController } from './platform/directory.controller.js';
 import { PlatformDirectoryService } from './platform/directory.service.js';
@@ -93,7 +94,9 @@ import { COMPLIANCE_CONTROLLERS, COMPLIANCE_PROVIDERS } from './compliance/index
 import { STORAGE_CONTROLLERS, STORAGE_PROVIDERS } from './storage/index.js';
 import {
   PlatformLimitsController,
+  PlatformPeopleController,
   SuperAdminsController,
+  WorkspacePeopleController,
   WorkspaceAccessController,
 } from './workspace-admins/workspace-admins.controller.js';
 import { WorkspaceAdminsService } from './workspace-admins/workspace-admins.service.js';
@@ -426,6 +429,8 @@ export class AppModule {
         WorkspaceAccessController,
         SuperAdminsController,
         PlatformLimitsController,
+        WorkspacePeopleController,
+        PlatformPeopleController,
         IntegrationHubController,
         MemberGroupsController,
         MyIntegrationsController,
@@ -436,6 +441,7 @@ export class AppModule {
         EntitlementsService,
         EntitlementsAdminService,
         AllocationHistory,
+        AccountManagementService,
         PlatformDirectoryService,
         { provide: Metrics, useValue: new Metrics() },
         AuditService,

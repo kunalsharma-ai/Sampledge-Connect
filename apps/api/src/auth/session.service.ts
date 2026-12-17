@@ -95,12 +95,18 @@ function parseRefresh(token: string): { tenantId: string; sessionId: string; sec
   return { tenantId: parts[0]!, sessionId: parts[1]!, secret: parts[2]! };
 }
 
+/** A suspension or lock that still applies (a lock with an end time lifts by itself). */
+export function activeHold<H extends { until: Date | null }>(h: H | null | undefined): H | null {
+  return h && (!h.until || h.until > new Date()) ? h : null;
+}
+
 export const SUSPENDED_MESSAGE =
   'This organization’s access to SampConnect is suspended. Contact SampConnect support.';
 
 interface MemberCache {
   role: TenantRole;
-  status: 'active' | 'deactivated';
+  /** 'suspended' / 'locked' while a hold lasts (docs/account-management.md). */
+  status: 'active' | 'deactivated' | 'suspended' | 'locked';
   workspaceId: string;
   /** Extra super admin powers (docs/workspace-admins.md). */
   adminAccess?: { level: 'full' | 'custom'; permissions: TenantPermission[] } | null;
@@ -382,15 +388,20 @@ export class SessionService {
     ]);
     if (!user || !membership)
       throw new AppError('UNAUTHENTICATED', 'Not a member of this organization');
+    const held = user.status === 'active' ? activeHold(user.hold) : null;
     const value: MemberCache = {
       role: membership.role,
-      status: user.status,
+      status: held ? held.kind : user.status,
       workspaceId: membership.workspaceId,
       adminAccess: membership.adminAccess
         ? { level: membership.adminAccess.level, permissions: membership.adminAccess.permissions }
         : null,
     };
-    await this.redis.set(key, JSON.stringify(value), 'EX', 60);
+    // A lock that lifts by itself is re-read when it ends.
+    const ttl = held?.until
+      ? Math.max(1, Math.min(60, Math.ceil((held.until.getTime() - Date.now()) / 1000)))
+      : 60;
+    await this.redis.set(key, JSON.stringify(value), 'EX', ttl);
     return value;
   }
 
