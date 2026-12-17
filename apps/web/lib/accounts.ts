@@ -95,24 +95,59 @@ export function useAccountEntry(space: Space | null): AccountEntry | null {
 
 export const otherSpaceOf = (s: Space): Space => (s === 'work' ? 'network' : 'work');
 
-/** Sends `target` to the account that owns it; that account opens it when it comes on screen. */
+/**
+ * Sends `target` to the account that owns it; that account opens it when it comes on screen.
+ * The newest choice replaces any earlier one, and a choice left unopened expires, so a chat
+ * picked a while ago can never open later on its own (docs/unified-app.md → Switching chats).
+ */
 export const PENDING_OPEN_KEY = 'sampconnect.pendingOpen';
+/** Fired with `{ space, target }` as soon as something is queued, so the account can get ready. */
+export const PENDING_OPEN_EVENT = 'sampconnect:pending-open';
+export const PENDING_OPEN_TTL_MS = 15_000;
+interface PendingOpen {
+  space: Space;
+  target: Record<string, unknown>;
+  at: number;
+}
 export function queueOpen(space: Space, target: Record<string, unknown>) {
   try {
-    sessionStorage.setItem(PENDING_OPEN_KEY, JSON.stringify({ space, target }));
+    sessionStorage.setItem(PENDING_OPEN_KEY, JSON.stringify({ space, target, at: Date.now() }));
   } catch {
     /* storage blocked: the account still comes on screen */
   }
+  window.dispatchEvent(new CustomEvent(PENDING_OPEN_EVENT, { detail: { space, target } }));
 }
-export function takePendingOpen(space: Space): Record<string, unknown> | null {
+function readPendingOpen(): PendingOpen | null {
   try {
     const raw = sessionStorage.getItem(PENDING_OPEN_KEY);
     if (!raw) return null;
-    const p = JSON.parse(raw) as { space?: Space; target?: Record<string, unknown> };
-    if (p.space !== space || !p.target) return null;
-    sessionStorage.removeItem(PENDING_OPEN_KEY);
-    return p.target;
+    const p = JSON.parse(raw) as Partial<PendingOpen>;
+    const fresh = typeof p.at === 'number' && Date.now() - p.at < PENDING_OPEN_TTL_MS;
+    if (!fresh || !p.space || !p.target) {
+      sessionStorage.removeItem(PENDING_OPEN_KEY);
+      return null;
+    }
+    return p as PendingOpen;
   } catch {
     return null;
+  }
+}
+/** What is waiting to open in `space`, without taking it. */
+export function peekPendingOpen(space: Space): Record<string, unknown> | null {
+  const p = readPendingOpen();
+  return p && p.space === space ? p.target : null;
+}
+export function takePendingOpen(space: Space): Record<string, unknown> | null {
+  const p = readPendingOpen();
+  if (!p || p.space !== space) return null;
+  clearPendingOpen();
+  return p.target;
+}
+/** A newer choice in the account on screen: nothing queued earlier may open after it. */
+export function clearPendingOpen() {
+  try {
+    sessionStorage.removeItem(PENDING_OPEN_KEY);
+  } catch {
+    /* storage blocked */
   }
 }
