@@ -864,9 +864,9 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body);
   }
 
-  /** Streaks, XP and rewards (docs/streaks.md). */
+  /** Streaks, XP and the rewards wallet (docs/streaks.md). */
   streaks<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/streaks(\/[^?]*)?(\?.*)?$/.test(path))
+    if (!/^\/v1\/(streaks|rewards)(\/[^?]*)?(\?.*)?$/.test(path))
       throw new Error(`Not a streaks path: ${path}`);
     return this.request<T>(method, path, body);
   }

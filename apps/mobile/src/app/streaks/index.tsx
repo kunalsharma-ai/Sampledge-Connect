@@ -71,6 +71,7 @@ function StreaksHome() {
     <DetailProvider
       overview={data}
       rewards={rewards.data}
+      rewardsError={rewards.error}
       details={details.data}
       reload={reloadAll}
     >

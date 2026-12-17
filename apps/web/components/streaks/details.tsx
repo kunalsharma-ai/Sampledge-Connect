@@ -73,6 +73,8 @@ type Ctx = {
   open: (d: Detail) => void;
   overview: StreaksOverview | null;
   rewards: RewardsSummary | null;
+  /** Why the wallet didn't load (shown with Try again). */
+  rewardsError?: string | null;
   details: StreakDetails | null;
   reload: () => Promise<void>;
   /** Leave Streaks for another section (Resume a game…). */
@@ -93,6 +95,7 @@ export function useDetailMaybe() {
 export function DetailProvider({
   overview,
   rewards,
+  rewardsError = null,
   details,
   reload,
   go,
@@ -101,8 +104,8 @@ export function DetailProvider({
   const [stack, setStack] = React.useState<Detail[]>([]);
   const open = React.useCallback((d: Detail) => setStack((s) => [...s, d]), []);
   const value = React.useMemo(
-    () => ({ open, overview, rewards, details, reload, go }),
-    [open, overview, rewards, details, reload, go],
+    () => ({ open, overview, rewards, rewardsError, details, reload, go }),
+    [open, overview, rewards, rewardsError, details, reload, go],
   );
   const top = stack[stack.length - 1];
   return (
@@ -1277,7 +1280,7 @@ function StreakDetail({ kind }: { kind: StreakKind }) {
               )}
               title={`${fmtShort(d.day)}: ${d.state}`}
             >
-              <span>{fmtShort(d.day).split(' ')[0]}</span>
+              <span>{Number(d.day.slice(8))}</span>
               <span className="opacity-80">
                 {d.state === 'done'
                   ? '🔥'
@@ -1630,7 +1633,20 @@ export function DayView({ day }: { day: string }) {
 
 /** Rewards wallet tab. */
 export function RewardsTab() {
-  const { rewards: r, open } = useDetail();
+  const { rewards: r, rewardsError, reload, open } = useDetail();
+  if (!r && rewardsError)
+    return (
+      <StateView
+        state="error"
+        title="Your rewards didn’t load"
+        description={rewardsError}
+        action={
+          <Button variant="secondary" onClick={() => void reload()}>
+            Try again
+          </Button>
+        }
+      />
+    );
   if (!r)
     return (
       <div className="grid gap-3 sm:grid-cols-3">

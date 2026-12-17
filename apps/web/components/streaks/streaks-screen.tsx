@@ -139,6 +139,7 @@ export function StreaksScreen({
     <DetailProvider
       overview={data}
       rewards={rewards.data}
+      rewardsError={rewards.error}
       details={details.data}
       reload={reloadAll}
       go={onGame ? go : undefined}
