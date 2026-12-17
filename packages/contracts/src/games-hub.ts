@@ -1622,7 +1622,14 @@ export interface SoloSession {
   status: 'playing' | 'finished' | 'abandoned';
   log: unknown[];
   elapsedMs: number;
-  result: (SoloStatus & { points: number; rank: number | null }) | null;
+  result:
+    | (SoloStatus & {
+        points: number;
+        rank: number | null;
+        /** How the points were worked out (absent on older games). */
+        reward?: import('./games-rewards.js').GameRewardBreakdown | null;
+      })
+    | null;
   /** How far it got (Resume list); null before the first save. */
   progress: SoloProgress | null;
   startedAt: string;
@@ -1868,6 +1875,10 @@ export const GamePrefsSchema = z.object({
   leaderboards: z.boolean().default(true),
   /** Let people invite me to games. */
   invites: z.enum(['everyone', 'nobody']).default('everyone'),
+  /** Tell me what each finished game earned (quiet, no pop-up on the phone). */
+  pointAlerts: z.boolean().default(true),
+  /** Tell me when I enter the top 10, reach #1 or someone overtakes me. */
+  rankAlerts: z.boolean().default(true),
 });
 export type GamePrefs = z.infer<typeof GamePrefsSchema>;
 
