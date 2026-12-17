@@ -3,8 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_FONTS, StudioDesignSchema, studioTextLayer } from '@sampledge/contracts';
 import { describe, expect, it } from 'vitest';
-import { GifWriter, medianCut, samplePixels } from './gif';
-import { ease, layerTiming, REST, settledTime, unitState } from './timeline';
+import { GifWriter, medianCut, samplePixels } from './gif.js';
+import { ease, layerTiming, REST, settledTime, unitState } from './timeline.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 

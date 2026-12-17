@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CreateStatusSchema } from './network-status';
+import { CreateStatusSchema } from './network-status.js';
 import {
   STUDIO_ANIMATION_CHOICES,
   STUDIO_ANIMATIONS,
@@ -14,7 +14,7 @@ import {
   studioPlainText,
   studioSize,
   studioTextLayer,
-} from './text-studio';
+} from './text-studio.js';
 
 describe('text studio catalogue', () => {
   it('has unique ids', () => {
