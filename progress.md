@@ -1,3 +1,11 @@
+# Progress: Platform safety (branch claude/project-thread-pckmkw)
+
+Done: contracts safety.ts; API safety/ (engine, seed, service, admin, gate, controller, migration 110,
+test/safety.test.ts); checks in messages, polls, status, posts, comments, profiles, group names;
+Console → Platform safety (web components/platform/safety.tsx); web chat block notice, report in
+work chats, Account standing, sign-in appeal; phone standing screen, blocked bubble, report, appeal.
+Docs: docs/safety.md. Pending (stage 2): workspace powers, broadcasts/meeting chat, file content checks.
+
 # Progress: CareerSpace + SocialSphere (branch claude/project-thread-pzaxdl)
 
 Done (stage 1): contracts (profile.ts modes/projects/awards, identity.ts), API (rich-profile

@@ -746,6 +746,15 @@ export class SafetyAdminService {
     const actor = await this.actor(ctx, needs);
     const c = await this.col.cases.findOne({ _id: id });
     if (!c) throw notFound('Case');
+    // Someone who asked for help is never punished from their support case (docs/safety.md).
+    if (
+      c.source === 'support' &&
+      ['warn', 'restrict_publishing', 'restrict_messaging', 'suspend', 'ban'].includes(req.action)
+    )
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'This person asked for help: a support case can’t be used to restrict them',
+      );
     let status: SafetyCaseDoc['status'] = 'actioned';
     let legalHold = c.legalHold;
     if (req.action === 'dismiss') status = 'dismissed';

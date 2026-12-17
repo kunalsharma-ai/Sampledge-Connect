@@ -403,6 +403,8 @@ function CaseDialog({
   const [evidence, setEvidence] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const canBan = platformCan(me.role, 'safety.ban');
+  // Someone asking for help is never punished: only follow-up actions (docs/safety.md).
+  const support = c?.source === 'support';
   const act = async (action: string) => {
     setBusy(true);
     try {
@@ -537,7 +539,7 @@ function CaseDialog({
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={!online || busy || !c.subject}
+                  disabled={!online || busy || !c.subject || support}
                   onClick={() => act('warn')}
                 >
                   Warn
@@ -545,7 +547,7 @@ function CaseDialog({
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={!online || busy || !c.subject}
+                  disabled={!online || busy || !c.subject || support}
                   onClick={() => act('restrict_messaging')}
                 >
                   Restrict
@@ -553,7 +555,7 @@ function CaseDialog({
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={!online || busy || !c.subject}
+                  disabled={!online || busy || !c.subject || support}
                   onClick={() => act('suspend')}
                 >
                   Suspend
@@ -582,7 +584,7 @@ function CaseDialog({
                 >
                   Escalate
                 </Button>
-                {canBan ? (
+                {canBan && !support ? (
                   <Button
                     size="sm"
                     variant="danger"
@@ -1155,7 +1157,9 @@ export function SafetyDictionaryTab({ me, online }: { me: PlatformMe; online: bo
                     t.language}
                 </span>
                 <span className="truncate text-text-muted">{cat(t.category)}</span>
-                <Badge tone={SEV_TONE[t.severity]}>{SAFETY_SEVERITY_LABELS[t.severity]}</Badge>
+                <Badge tone={SEV_TONE[t.severity]} className="w-fit">
+                  {SAFETY_SEVERITY_LABELS[t.severity]}
+                </Badge>
                 <span className="truncate text-text-subtle">
                   {[
                     t.exact && 'whole word',
@@ -1230,7 +1234,9 @@ export function SafetyDictionaryTab({ me, online }: { me: PlatformMe; online: bo
                 <select
                   className={selectCls}
                   value={adding.language}
-                  onChange={(e) => setAdding({ ...adding, language: e.target.value as SafetyLanguage })}
+                  onChange={(e) =>
+                    setAdding({ ...adding, language: e.target.value as SafetyLanguage })
+                  }
                   aria-label="Language"
                 >
                   {SAFETY_LANGUAGES.map((l) => (
@@ -1539,18 +1545,23 @@ function SafetyTester() {
           <p>
             <Badge tone={tone[r.decision]}>{label[r.decision]}</Badge>{' '}
             {r.category
-              ? `${cat(r.category)} · ${SAFETY_SEVERITY_LABELS[r.severity!]} · ${r.points} points`
+              ? `${cat(r.category)} · ${SAFETY_SEVERITY_LABELS[r.severity!]} · ${r.points} point${r.points === 1 ? '' : 's'}`
               : ''}
             {r.contexts.length
               ? ` · context: ${r.contexts.map((c) => SAFETY_CONTEXT_LABELS[c]).join(', ')}`
               : ''}
           </p>
-          {r.matches.map((m, i) => (
-            <p key={i} className="text-text-muted">
-              {m.label} · {cat(m.category)} · {m.language} · found by {m.via.join(', ')}
-              {m.excused ? ` · excused (${SAFETY_CONTEXT_LABELS[m.excused]})` : ''}
-            </p>
-          ))}
+          {r.matches
+            .filter(
+              (m, i, all) =>
+                all.findIndex((x) => x.label === m.label && x.category === m.category) === i,
+            )
+            .map((m, i) => (
+              <p key={i} className="text-text-muted">
+                {m.label} · {cat(m.category)} · {m.language} · found by {m.via.join(', ')}
+                {m.excused ? ` · excused (${SAFETY_CONTEXT_LABELS[m.excused]})` : ''}
+              </p>
+            ))}
           {r.normalized ? <p className="text-text-subtle">Read as: {r.normalized}</p> : null}
         </div>
       ) : null}
