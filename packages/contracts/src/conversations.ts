@@ -57,6 +57,8 @@ export const ConversationSchema = z.object({
   myDeletedAt: z.string().datetime().nullable().optional(),
   /** Disappearing messages: new messages vanish this many seconds after sending. Absent = off. */
   disappearingSeconds: z.number().int().positive().nullable().optional(),
+  /** A game's own chat room (Games hub): the game id. Absent for every other chat. */
+  gameId: z.string().nullable().optional(),
   /** Highest changeSequence assigned in this conversation. */
   lastChangeSequence: z.number().int().nonnegative(),
   lastMessageAt: z.string().datetime().nullable(),

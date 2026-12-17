@@ -3,7 +3,12 @@ import * as React from 'react';
 import {
   uuidv7,
   type CreateRoomRequest,
+  type GameChatInfo,
+  type GamePlayerProfile,
   type GamePrefs,
+  type GameRewardTable,
+  type RankBoard,
+  type RankQuery,
   type GamesActivity,
   type GamesHub,
   type GamesSettings,
@@ -81,7 +86,26 @@ export function useGamesApi() {
       setAdminSettings: (s: Partial<GamesSettings>) =>
         call<GamesSettings>('PUT', '/v1/games/admin/settings', s),
       activity: () => call<GamesActivity>('GET', '/v1/games/admin/activity'),
-      handleReport: (id: string, action: 'dismiss' | 'close-room') =>
+      /** Company leaderboard (docs/games-hub.md → Company leaderboard). */
+      ranks: (q: RankQuery) =>
+        call<RankBoard>(
+          'GET',
+          `/v1/games/ranks?${new URLSearchParams(
+            Object.entries(q)
+              .filter(([, v]) => v !== undefined && v !== '')
+              .map(([k, v]) => [k, String(v)]),
+          )}`,
+        ),
+      player: (userId: string) => call<GamePlayerProfile>('GET', `/v1/games/players/${userId}`),
+      rewardTable: (gameId: string) => call<GameRewardTable>('GET', `/v1/games/rewards/${gameId}`),
+      openChat: (gameId: string) => call<GameChatInfo>('POST', `/v1/games/chat/${gameId}`),
+      muteInChat: (gameId: string, userId: string, muted: boolean) =>
+        call<GameChatInfo>('PUT', `/v1/games/chat/${gameId}/mute`, { userId, muted }),
+      reportChat: (
+        gameId: string,
+        b: { messageId: string; reason: 'spam' | 'abuse' | 'cheating' | 'other'; note?: string },
+      ) => call<{ ok: true }>('POST', `/v1/games/chat/${gameId}/report`, b),
+      handleReport: (id: string, action: 'dismiss' | 'close-room' | 'remove-message') =>
         call<{ ok: true }>('POST', `/v1/games/admin/reports/${id}`, { action }),
     };
   }, [getAccessToken]);

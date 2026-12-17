@@ -6,6 +6,7 @@ import {
   Flame,
   Gamepad2,
   Medal,
+  MessageCircle,
   Play,
   Search,
   Settings2,
@@ -40,6 +41,8 @@ import { useGamesApi, useGamesHub } from '@/lib/games-hub';
 import { avatarOf, nameOf } from '../workspace/helpers';
 import { RoomScreen, SoloRunner } from './play';
 import { ContinuePlaying } from './continue-playing';
+import { CompanyBoard, RewardTableCard } from './company-board';
+import { GameChatPanel } from './game-chat';
 
 type Dir = Map<string, DirectoryEntry>;
 type View =
@@ -86,7 +89,10 @@ export function GamesHubScreen({
 
   React.useEffect(() => {
     if (!openRoomId) return;
-    setView({ kind: 'room', roomId: openRoomId });
+    if (openRoomId === 'leaderboard') {
+      setView({ kind: 'hub' });
+      setTab('leaderboard');
+    } else setView({ kind: 'room', roomId: openRoomId });
     onRoomOpened?.();
   }, [openRoomId, onRoomOpened]);
   React.useEffect(() => {
@@ -685,6 +691,7 @@ function GameDetail({
   const [teams, setTeams] = React.useState<Record<string, number>>({});
   const [visibility, setVisibility] = React.useState<'private' | 'public'>('private');
   const [busy, setBusy] = React.useState(false);
+  const [chat, setChat] = React.useState(false);
   const isRoom = mode === 'two' || mode === 'group' || mode === 'teams';
   const max = mode === 'two' ? 2 : g.players.max;
   const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
@@ -732,6 +739,7 @@ function GameDetail({
               ))}
             </div>
           </div>
+          <RewardTableCard gameId={g.id} />
           {/* An unfinished game of this one: carry on, or start a new one (the old one stays). */}
           <ContinuePlaying
             game={g.id}
@@ -798,6 +806,9 @@ function GameDetail({
             </details>
           </div>
           <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setChat(true)} data-testid="open-game-chat">
+              <MessageCircle /> Players’ chat
+            </Button>
             <Button variant="secondary" onClick={onClose}>
               Close
             </Button>
@@ -821,6 +832,7 @@ function GameDetail({
           </div>
         </div>
       </DialogContent>
+      {chat ? <GameChatPanel game={g} onClose={() => setChat(false)} /> : null}
     </Dialog>
   );
 }
@@ -1096,6 +1108,23 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
   }, [api, period, game, scope]);
   React.useEffect(load, [load]);
   useEngineChange(['games'], load);
+  const scopeSwitch = (
+    <div className="flex gap-2">
+      <Chip active={scope === 'people'} onClick={() => setScope('people')}>
+        🏢 Company
+      </Chip>
+      <Chip active={scope === 'teams'} onClick={() => setScope('teams')}>
+        Teams
+      </Chip>
+    </div>
+  );
+  if (enabled && scope === 'people')
+    return (
+      <div className="flex flex-col gap-4">
+        {scopeSwitch}
+        <CompanyBoard games={hub.games} />
+      </div>
+    );
   if (!enabled)
     return (
       <StateView
@@ -1115,7 +1144,7 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
         ))}
         <span className="mx-1 h-6 w-px bg-border" />
         <Chip active={scope === 'people'} onClick={() => setScope('people')}>
-          People
+          🏢 Company
         </Chip>
         <Chip active={scope === 'teams'} onClick={() => setScope('teams')}>
           Teams
@@ -1350,6 +1379,22 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
             onChange={(e) => setPrefs({ invites: e.target.checked ? 'everyone' : 'nobody' })}
           />
           Let people invite me to games
+        </label>
+        <label className="flex items-center gap-2 py-1 text-body">
+          <input
+            type="checkbox"
+            checked={me.prefs.pointAlerts}
+            onChange={(e) => setPrefs({ pointAlerts: e.target.checked })}
+          />
+          Tell me what each game earned (quietly, in Notifications)
+        </label>
+        <label className="flex items-center gap-2 py-1 text-body">
+          <input
+            type="checkbox"
+            checked={me.prefs.rankAlerts}
+            onChange={(e) => setPrefs({ rankAlerts: e.target.checked })}
+          />
+          Tell me when I enter the top 10, reach #1 or someone overtakes me
         </label>
         <div className="mt-1 text-meta text-text-muted">
           Game notifications and their sound are in Settings → Notifications → Games.
@@ -1599,16 +1644,29 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
                   >
                     Dismiss
                   </Button>
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      void api
-                        .handleReport(r.id, 'close-room')
-                        .then(() => api.activity().then(setActivity))
-                    }
-                  >
-                    End the game
-                  </Button>
+                  {r.roomId.startsWith('chat:') ? (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        void api
+                          .handleReport(r.id, 'remove-message')
+                          .then(() => api.activity().then(setActivity))
+                      }
+                    >
+                      Remove the message
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        void api
+                          .handleReport(r.id, 'close-room')
+                          .then(() => api.activity().then(setActivity))
+                      }
+                    >
+                      End the game
+                    </Button>
+                  )}
                 </>
               ) : null}
             </div>
