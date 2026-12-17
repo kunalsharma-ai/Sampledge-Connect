@@ -147,8 +147,11 @@ export function GameRewardsTab({ online }: { online: boolean }) {
             />
           </label>
           <span className="text-meta text-text-muted">
-            Current rules since {new Date(view.current.effectiveFrom).toLocaleString()}
-            {view.current.createdByName ? ` by ${view.current.createdByName}` : ''}
+            {Date.parse(view.current.effectiveFrom) > 0
+              ? `Current rules since ${new Date(view.current.effectiveFrom).toLocaleString()}${
+                  view.current.createdByName ? ` by ${view.current.createdByName}` : ''
+                }`
+              : 'Built-in default rules (not changed yet)'}
           </span>
         </div>
       </div>
