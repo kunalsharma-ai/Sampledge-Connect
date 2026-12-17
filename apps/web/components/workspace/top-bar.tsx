@@ -819,7 +819,7 @@ export function TopBar({
       ) : null}
       {/* Narrow windows show the section alone: "SampConnect / Messages" was cut to "Samp…"
       and the section name disappeared behind the buttons. */}
-      <p className="min-w-0 truncate text-label text-text">
+      <p className="min-w-[4.5rem] max-w-[45%] shrink-0 truncate text-label text-text">
         <span className="hidden xl:inline">
           <span className="font-display font-semibold">{displayName}</span>
           <span className="mx-1.5 text-text-subtle" aria-hidden>
@@ -835,7 +835,7 @@ export function TopBar({
       <button
         type="button"
         onClick={onSearch}
-        className="ms-auto hidden h-9 w-full max-w-[280px] items-center gap-2 rounded-full border border-border bg-surface-sunken px-3 text-meta text-text-subtle transition-colors hover:border-border-strong hover:text-text-muted sm:flex"
+        className="ms-auto hidden h-9 min-w-0 flex-1 max-w-[280px] items-center gap-2 rounded-full border border-border bg-surface-sunken px-3 text-meta text-text-subtle transition-colors hover:border-border-strong hover:text-text-muted sm:flex"
       >
         <Search className="size-3.5" />
         <span className="flex-1 text-start">{t('Search or jump to…')}</span>
@@ -849,8 +849,11 @@ export function TopBar({
       >
         <Search className="size-[18px]" />
       </button>
-      <div className="flex items-center gap-0.5">
-        <ModeToggle />
+      <div className="flex shrink-0 items-center gap-0.5">
+        {/* Phones: light/dark is in the colours menu next to it, so the quick toggle steps aside. */}
+        <span className="hidden sm:contents">
+          <ModeToggle />
+        </span>
         <ThemeSwitcher />
         <LanguagePicker />
         <MuteButton onOpenSettings={onOpenNotificationSettings} />

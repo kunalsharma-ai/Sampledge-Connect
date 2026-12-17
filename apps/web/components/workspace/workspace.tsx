@@ -2111,8 +2111,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 )}
                                 <div
                                   className={cn(
-                                    // Room for the name: the icons sit close together instead.
-                                    'ml-2 mr-1 min-w-[10rem] flex-1',
+                                    // Room for the name: the icons sit close together instead. On a
+                                    // phone the name gives way so the ⋮ menu and bell stay on screen.
+                                    'ml-2 mr-1 min-w-[6rem] flex-1 @[36rem]:min-w-[10rem]',
                                     active.kind !== 'personal' &&
                                       'cursor-pointer rounded-md transition hover:opacity-85',
                                   )}
