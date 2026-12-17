@@ -30,6 +30,9 @@ import {
   type HubCategory,
   type HubGame,
   type HubMode,
+  INVITE_REASON_LABEL,
+  type InvitablePeople,
+  type InvitablePerson,
   type LeaderboardRow,
   type MyGames,
   type UnfinishedGame,
@@ -39,7 +42,7 @@ import { Avatar, Button, Dialog, DialogContent, StateView, cn, useToast } from '
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useGamesApi, useGamesHub } from '@/lib/games-hub';
-import { avatarOf, nameOf } from '../workspace/helpers';
+import { avatarOf, avatarUrl, nameOf } from '../workspace/helpers';
 import { RoomScreen, SoloRunner } from './play';
 import { ContinuePlaying } from './continue-playing';
 import { ChallengesTab, CompetitionAdmin } from './challenges';
@@ -72,10 +75,13 @@ export function GamesHubScreen({
   openSessionId,
   onSessionOpened,
   isOwner,
+  otherAccount = null,
 }: {
   /** Resume this unfinished game (from Rewards → Pending, a link…). */
   openSessionId?: string | null;
   onSessionOpened?: () => void;
+  /** Open Games in your other account (people there can be invited from there). */
+  otherAccount?: { to: 'work' | 'network'; go: () => void } | null;
   openRoomId?: string | null;
   onRoomOpened?: () => void;
   /** From MySpace: open a game's card, or play it (or today's first) as the daily challenge. */
@@ -154,85 +160,98 @@ export function GamesHubScreen({
   };
 
   return (
-    <main className="min-w-0 flex-1 overflow-y-auto bg-bg" data-testid="games-hub">
-      {view.kind === 'solo' ? (
-        <SoloRunner
-          key={`${view.game.id}-${view.mode}-${view.difficulty}-${view.resumeId ?? ''}-${view.daily ? 'd' : ''}`}
-          game={view.game}
-          mode={view.mode}
-          difficulty={view.difficulty}
-          daily={view.daily}
-          resumeId={view.resumeId}
-          onExit={back}
-        />
-      ) : view.kind === 'room' ? (
-        <RoomScreen
-          key={view.roomId}
-          roomId={view.roomId}
-          onExit={back}
-          onInvite={(r) => setInviteTo(r)}
-          onOpenRoom={(roomId) => setView({ kind: 'room', roomId })}
-        />
-      ) : (
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
-          <HubHeader hub={hub} tab={tab} setTab={setTab} isOwner={isOwner} />
-          {error && !hub ? (
-            <StateView state="error" title="Games didn’t load" description={error} />
-          ) : null}
-          {!hub && !error ? (
-            <div className="p-10 text-center text-text-muted">Loading games…</div>
-          ) : null}
-          {hub && !hub.settings.enabled ? (
-            <StateView
-              state="empty"
-              title="Games are switched off"
-              description="Your workspace owner has turned games off."
-            />
-          ) : null}
-          {hub && hub.settings.enabled && tab === 'play' ? (
-            <PlayTab
-              onResume={resume}
-              hub={hub}
-              onOpen={setDetail}
-              onDaily={(g) =>
-                setView({ kind: 'solo', game: g, mode: 'solo', difficulty: 'medium', daily: true })
-              }
-              onRoom={(roomId) => setView({ kind: 'room', roomId })}
-            />
-          ) : null}
-          {hub && hub.settings.enabled && tab === 'rooms' ? (
-            <RoomsTab
-              hub={hub}
-              onRoom={(roomId) => setView({ kind: 'room', roomId })}
-              onBrowse={() => setTab('play')}
-            />
-          ) : null}
-          {hub && hub.settings.enabled && tab === 'challenges' ? (
-            <ChallengesTab onOpenRoom={(roomId) => setView({ kind: 'room', roomId })} />
-          ) : null}
-          {hub && tab === 'leaderboard' ? <LeaderboardTab hub={hub} /> : null}
-          {hub && tab === 'me' ? <MeTab onResume={resume} /> : null}
-          {tab === 'admin' && isOwner ? <AdminTab onSaved={() => void reload()} /> : null}
-        </div>
-      )}
-      {detail ? (
-        <GameDetail
-          game={detail}
-          hub={hub}
-          onClose={() => setDetail(null)}
-          onResume={resume}
-          onSolo={(mode, difficulty) => {
+    <OtherAccountGames.Provider
+      value={
+        otherAccount && {
+          ...otherAccount,
+          // The game's dialog would stay over the other account: close it first.
+          go: () => {
             setDetail(null);
-            setView({ kind: 'solo', game: detail, mode, difficulty });
-          }}
-          onRoom={(roomId) => {
-            setDetail(null);
-            setView({ kind: 'room', roomId });
-          }}
-        />
-      ) : null}
-      {inviteTo ? <InviteMore room={inviteTo} onClose={() => setInviteTo(null)} /> : null}
-    </main>
+            otherAccount.go();
+          },
+        }
+      }
+    >
+      <main className="min-w-0 flex-1 overflow-y-auto bg-bg" data-testid="games-hub">
+        {view.kind === 'solo' ? (
+          <SoloRunner
+            key={`${view.game.id}-${view.mode}-${view.difficulty}-${view.resumeId ?? ''}-${view.daily ? 'd' : ''}`}
+            game={view.game}
+            mode={view.mode}
+            difficulty={view.difficulty}
+            daily={view.daily}
+            resumeId={view.resumeId}
+            onExit={back}
+          />
+        ) : view.kind === 'room' ? (
+          <RoomScreen
+            key={view.roomId}
+            roomId={view.roomId}
+            onExit={back}
+            onInvite={(r) => setInviteTo(r)}
+            onOpenRoom={(roomId) => setView({ kind: 'room', roomId })}
+          />
+        ) : (
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
+            <HubHeader hub={hub} tab={tab} setTab={setTab} isOwner={isOwner} />
+            {error && !hub ? (
+              <StateView state="error" title="Games didn’t load" description={error} />
+            ) : null}
+            {!hub && !error ? (
+              <div className="p-10 text-center text-text-muted">Loading games…</div>
+            ) : null}
+            {hub && !hub.settings.enabled ? (
+              <StateView
+                state="empty"
+                title="Games are switched off"
+                description="Your workspace owner has turned games off."
+              />
+            ) : null}
+            {hub && hub.settings.enabled && tab === 'play' ? (
+              <PlayTab
+                onResume={resume}
+                hub={hub}
+                onOpen={setDetail}
+                onDaily={(g) =>
+                  setView({ kind: 'solo', game: g, mode: 'solo', difficulty: 'medium', daily: true })
+                }
+                onRoom={(roomId) => setView({ kind: 'room', roomId })}
+              />
+            ) : null}
+            {hub && hub.settings.enabled && tab === 'rooms' ? (
+              <RoomsTab
+                hub={hub}
+                onRoom={(roomId) => setView({ kind: 'room', roomId })}
+                onBrowse={() => setTab('play')}
+              />
+            ) : null}
+            {hub && hub.settings.enabled && tab === 'challenges' ? (
+              <ChallengesTab onOpenRoom={(roomId) => setView({ kind: 'room', roomId })} />
+            ) : null}
+            {hub && tab === 'leaderboard' ? <LeaderboardTab hub={hub} /> : null}
+            {hub && tab === 'me' ? <MeTab onResume={resume} /> : null}
+            {tab === 'admin' && isOwner ? <AdminTab onSaved={() => void reload()} /> : null}
+          </div>
+        )}
+        {detail ? (
+          <GameDetail
+            game={detail}
+            hub={hub}
+            onClose={() => setDetail(null)}
+            onResume={resume}
+            onSolo={(mode, difficulty) => {
+              setDetail(null);
+              setView({ kind: 'solo', game: detail, mode, difficulty });
+            }}
+            onRoom={(roomId) => {
+              setDetail(null);
+              setView({ kind: 'room', roomId });
+            }}
+          />
+        ) : null}
+        {inviteTo ? <InviteMore room={inviteTo} onClose={() => setInviteTo(null)} /> : null}
+      </main>
+    </OtherAccountGames.Provider>
   );
 }
 
@@ -844,6 +863,15 @@ function GameDetail({
   );
 }
 
+/** Opens Games in your other account (work ↔ SampConnect Network), when you have one. */
+const OtherAccountGames = React.createContext<{ to: 'work' | 'network'; go: () => void } | null>(
+  null,
+);
+
+/**
+ * Who you can invite comes from the server (`GET /v1/games/invitable`), so the list always
+ * matches what the server accepts (docs/games-hub.md → "Who you can invite").
+ */
 function PeoplePicker({
   selected,
   max,
@@ -859,22 +887,32 @@ function PeoplePicker({
   onTeam?: (userId: string, team: number) => void;
   exclude?: string[];
 }) {
-  const { directory } = useEngine();
-  const { session } = useAuth();
-  const me = session!.user.userId;
+  const api = useGamesApi();
+  const other = React.useContext(OtherAccountGames);
   const [q, setQ] = React.useState('');
-  const people = [...directory.values()]
-    .filter((p) => p.userId !== me && p.status === 'active' && !exclude.includes(p.userId))
-    .filter(
-      (p) =>
-        !q ||
-        `${p.displayName} ${p.title ?? ''} ${p.department ?? ''}`
-          .toLowerCase()
-          .includes(q.toLowerCase()),
-    )
-    .sort((a, b) => a.displayName.localeCompare(b.displayName))
-    .slice(0, 60);
-  const toggle = (id: string) =>
+  const [data, setData] = React.useState<InvitablePeople | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  React.useEffect(() => {
+    let live = true;
+    const timer = setTimeout(
+      () =>
+        void api
+          .invitable(q.trim())
+          .then((d) => live && (setData(d), setFailed(false)))
+          .catch(() => live && setFailed(true)),
+      q ? 250 : 0,
+    );
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [api, q]);
+  // Keep the people already picked visible while the search changes.
+  const [picked, setPicked] = React.useState<Map<string, InvitablePerson>>(new Map());
+  const people = (data?.people ?? []).filter((p) => !exclude.includes(p.userId));
+  const toggle = (p: InvitablePerson) => {
+    const id = p.userId;
+    if (!selected.includes(id)) setPicked((m) => new Map(m).set(id, p));
     onChange(
       selected.includes(id)
         ? selected.filter((x) => x !== id)
@@ -882,6 +920,19 @@ function PeoplePicker({
           ? selected
           : [...selected, id],
     );
+  };
+  const shown = [
+    ...selected
+      .filter((id) => !people.some((p) => p.userId === id))
+      .map((id) => picked.get(id))
+      .filter((p): p is InvitablePerson => !!p),
+    ...people,
+  ];
+  const emptyText = q
+    ? `No one matching “${q}” can be invited.`
+    : data?.account === 'network'
+      ? 'No one to invite yet. You can invite your connections, colleagues from your organization, people who follow you and people you chat with.'
+      : 'No one to invite yet. Here you can invite active colleagues in your workspace.';
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between text-label font-semibold">
@@ -893,12 +944,13 @@ function PeoplePicker({
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Search by name or team"
+        placeholder="Search by name, @ID or title"
+        aria-label="Search people to invite"
         className="mb-2 h-9 w-full rounded-lg border border-border bg-surface px-3 text-body outline-none focus:border-accent"
       />
       <div className="max-h-56 overflow-y-auto rounded-xl border border-border">
-        {people.length ? (
-          people.map((p) => {
+        {shown.length ? (
+          shown.map((p) => {
             const on = selected.includes(p.userId);
             return (
               <div
@@ -909,20 +961,28 @@ function PeoplePicker({
                   <input
                     type="checkbox"
                     checked={on}
-                    onChange={() => toggle(p.userId)}
+                    onChange={() => toggle(p)}
                     disabled={!on && selected.length >= max}
                   />
                   <Avatar
                     size="sm"
                     name={p.displayName}
-                    src={avatarOf(p.userId, directory)}
+                    src={avatarUrl(p.avatarUrl)}
                     userId={p.userId}
                   />
-                  <span className="min-w-0">
-                    <span className="block truncate text-label font-medium">{p.displayName}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-label font-medium">
+                      {p.displayName}
+                      {p.handle ? (
+                        <span className="ml-1 font-normal text-text-muted">@{p.handle}</span>
+                      ) : null}
+                    </span>
                     {p.title ? (
                       <span className="block truncate text-meta text-text-muted">{p.title}</span>
                     ) : null}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-meta text-text-muted">
+                    {INVITE_REASON_LABEL[p.reason]}
                   </span>
                 </label>
                 {teams && on && onTeam ? (
@@ -940,9 +1000,31 @@ function PeoplePicker({
             );
           })
         ) : (
-          <div className="p-4 text-center text-meta text-text-muted">No one to invite yet.</div>
+          <div className="p-4 text-center text-meta text-text-muted">
+            {failed
+              ? 'Couldn’t load people. Check your connection.'
+              : data
+                ? emptyText
+                : 'Loading…'}
+          </div>
         )}
       </div>
+      {data?.notTakingInvites ? (
+        <p className="mt-1.5 text-meta text-text-muted">
+          {data.notTakingInvites === 1 ? '1 person has' : `${data.notTakingInvites} people have`}{' '}
+          turned off game invites.
+        </p>
+      ) : null}
+      {other ? (
+        <p className="mt-1.5 text-meta text-text-muted">
+          {other.to === 'network'
+            ? 'Friends outside your organization are in your SampConnect Network account. '
+            : 'Colleagues without a Network profile are in your organization account. '}
+          <button type="button" className="font-medium text-accent underline" onClick={other.go}>
+            {other.to === 'network' ? 'Play with connections' : 'Play with your organization'}
+          </button>
+        </p>
+      ) : null}
     </div>
   );
 }

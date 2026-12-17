@@ -54,6 +54,9 @@ import {
   type RoomCompetition,
   type AchievementFacts,
   type GamePrefs,
+  type InvitablePeople,
+  type InvitablePerson,
+  type InviteReason,
   type GamesActivity,
   type GamesHub,
   type GamesSettings,
@@ -219,24 +222,198 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     return new Map(rows.map((u) => [u._id, (u.displayName ?? '').split(' ')[0] || 'Someone']));
   }
 
-  /** People you may invite: active members (work) or your connections (personal account). */
+  /**
+   * Who you may invite (docs/games-hub.md → "Who you can invite"). Work account: every active
+   * colleague. Network account: the same people you could message there (connections, people
+   * who follow you, people you already share a chat with) plus colleagues from your own
+   * organization; anyone blocked either way is left out. `only` limits the lookup to those ids.
+   */
+  private async invitePool(
+    ctx: TenantContext,
+    only?: string[],
+  ): Promise<{ account: 'work' | 'network'; reasons: Map<string, InviteReason> }> {
+    const t = this.db.for(ctx.tenantId);
+    const reasons = new Map<string, InviteReason>();
+    const pick = only ? { $in: only } : undefined;
+    if (!(await this.network.isNetwork(ctx.tenantId))) {
+      const rows = await t.users
+        .find(
+          { status: 'active', _id: pick ?? { $ne: ctx.userId } },
+          { projection: { _id: 1 }, limit: 5000 },
+        )
+        .toArray();
+      for (const u of rows) if (u._id !== ctx.userId) reasons.set(u._id, 'colleague');
+      return { account: 'work', reasons };
+    }
+    const me = await t.network_profiles.findOne(
+      { userId: ctx.userId },
+      { projection: { homeTenantId: 1 } },
+    );
+    const myChats = await t.conversation_members
+      .find({ userId: ctx.userId }, { projection: { conversationId: 1 }, limit: 5000 })
+      .toArray();
+    const [conns, colleagues, followers, chatMates] = await Promise.all([
+      t.network_connections
+        .find(
+          { userId: ctx.userId, ...(pick ? { otherUserId: pick } : {}) },
+          { projection: { otherUserId: 1 }, limit: 5000 },
+        )
+        .toArray(),
+      me?.homeTenantId
+        ? t.network_profiles
+            .find(
+              { homeTenantId: me.homeTenantId, ...(pick ? { userId: pick } : {}) },
+              { projection: { userId: 1 }, limit: 5000 },
+            )
+            .toArray()
+        : Promise.resolve([]),
+      t.network_follows
+        .find(
+          { targetType: 'user', targetId: ctx.userId, ...(pick ? { followerId: pick } : {}) },
+          { projection: { followerId: 1 }, limit: 5000 },
+        )
+        .toArray(),
+      myChats.length
+        ? t.conversation_members
+            .find(
+              {
+                conversationId: { $in: myChats.map((m) => m.conversationId) },
+                ...(pick ? { userId: pick } : {}),
+              },
+              { projection: { userId: 1 }, limit: 20_000 },
+            )
+            .toArray()
+        : Promise.resolve([]),
+    ]);
+    // Strongest reason first: a connection who also follows you shows as a connection.
+    for (const r of chatMates) reasons.set(r.userId, 'chat');
+    for (const r of followers) reasons.set(r.followerId, 'follower');
+    for (const r of colleagues) reasons.set(r.userId, 'colleague');
+    for (const r of conns) reasons.set(r.otherUserId, 'connection');
+    reasons.delete(ctx.userId);
+    if (!reasons.size) return { account: 'network', reasons };
+    const ids = [...reasons.keys()];
+    const [blocks, suspended] = await Promise.all([
+      t.network_blocks
+        .find(
+          {
+            $or: [
+              { userId: ctx.userId, blockedUserId: { $in: ids } },
+              { blockedUserId: ctx.userId, userId: { $in: ids } },
+            ],
+          },
+          { projection: { userId: 1, blockedUserId: 1 } },
+        )
+        .toArray(),
+      t.network_profiles
+        .find(
+          { userId: { $in: ids }, suspendedAt: { $nin: [null] } },
+          { projection: { userId: 1 } },
+        )
+        .toArray(),
+    ]);
+    for (const b of blocks) reasons.delete(b.userId === ctx.userId ? b.blockedUserId : b.userId);
+    for (const p of suspended) reasons.delete(p.userId);
+    return { account: 'network', reasons };
+  }
+
+  /** People you can invite right now, for the pickers (optionally matching a search). */
+  async invitable(ctx: TenantContext, q?: string): Promise<InvitablePeople> {
+    const t = this.db.for(ctx.tenantId);
+    const { account, reasons } = await this.invitePool(ctx);
+    const ids = [...reasons.keys()];
+    if (!ids.length) return { account, people: [], notTakingInvites: 0 };
+    const [users, profiles, closed] = await Promise.all([
+      t.users
+        .find(
+          { _id: { $in: ids }, status: 'active' },
+          {
+            projection: {
+              displayName: 1,
+              title: 1,
+              tenantId: 1,
+              avatarKey: 1,
+              linkedAvatarUrl: 1,
+            },
+          },
+        )
+        .toArray(),
+      account === 'network'
+        ? t.network_profiles
+            .find(
+              { userId: { $in: ids } },
+              {
+                projection: {
+                  userId: 1,
+                  displayName: 1,
+                  handle: 1,
+                  headline: 1,
+                  avatarUrl: 1,
+                  organizationName: 1,
+                  'privacy.showOrganization': 1,
+                },
+              },
+            )
+            .toArray()
+        : Promise.resolve([]),
+      t.game_prefs
+        .find({ userId: { $in: ids }, 'prefs.invites': 'nobody' }, { projection: { userId: 1 } })
+        .toArray(),
+    ]);
+    const off = new Set(closed.map((c) => c.userId));
+    const prof = new Map(profiles.map((p) => [p.userId, p]));
+    const needle = (q ?? '').trim().replace(/^@/, '').toLowerCase();
+    const order: InviteReason[] = ['connection', 'colleague', 'follower', 'chat'];
+    const people: InvitablePerson[] = users
+      .filter((u) => !off.has(u._id))
+      .map((u) => {
+        const p = prof.get(u._id);
+        return {
+          userId: u._id,
+          displayName: p?.displayName || u.displayName,
+          handle: p?.handle ?? null,
+          title: p
+            ? p.headline || (p.privacy?.showOrganization ? p.organizationName : null) || null
+            : (u.title ?? null),
+          avatarUrl:
+            p?.avatarUrl ??
+            (u.avatarKey
+              ? `/v1/avatars/${u.tenantId}/${u.avatarKey}`
+              : (u.linkedAvatarUrl ?? null)),
+          reason: reasons.get(u._id)!,
+        };
+      })
+      .filter(
+        (p) =>
+          !needle ||
+          `${p.displayName} ${p.handle ?? ''} ${p.title ?? ''}`.toLowerCase().includes(needle),
+      )
+      .sort(
+        (a, b) =>
+          order.indexOf(a.reason) - order.indexOf(b.reason) ||
+          a.displayName.localeCompare(b.displayName),
+      )
+      .slice(0, 200);
+    return { account, people, notTakingInvites: users.filter((u) => off.has(u._id)).length };
+  }
+
   private async assertInvitable(ctx: TenantContext, ids: string[]) {
     if (!ids.length) return;
+    const want = [...new Set(ids)];
     const t = this.db.for(ctx.tenantId);
+    const { account, reasons } = await this.invitePool(ctx, want);
     const users = await t.users
-      .find({ _id: { $in: ids }, status: 'active' }, { projection: { _id: 1 } })
+      .find({ _id: { $in: want }, status: 'active' }, { projection: { _id: 1 } })
       .toArray();
-    if (users.length !== new Set(ids).size)
-      throw new AppError('VALIDATION_FAILED', 'Someone you picked can’t be invited');
-    if (await this.network.isNetwork(ctx.tenantId)) {
-      const links = await t.network_connections
-        .find({ userId: ctx.userId, otherUserId: { $in: ids } }, { projection: { otherUserId: 1 } })
-        .toArray();
-      if (links.length !== new Set(ids).size)
-        throw new AppError('VALIDATION_FAILED', 'You can invite your connections only');
-    }
+    if (users.length !== want.length || want.some((id) => !reasons.has(id)))
+      throw new AppError(
+        'VALIDATION_FAILED',
+        account === 'network'
+          ? 'You can invite your connections, colleagues, people who follow you and people you chat with'
+          : 'Someone you picked can’t be invited',
+      );
     const closed = await t.game_prefs
-      .find({ userId: { $in: ids }, 'prefs.invites': 'nobody' }, { projection: { userId: 1 } })
+      .find({ userId: { $in: want }, 'prefs.invites': 'nobody' }, { projection: { userId: 1 } })
       .toArray();
     if (closed.length) throw forbidden('Someone you picked isn’t taking game invites');
   }

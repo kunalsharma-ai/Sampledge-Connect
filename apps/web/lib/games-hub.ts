@@ -12,6 +12,7 @@ import {
   type GamesActivity,
   type GamesHub,
   type GamesSettings,
+  type InvitablePeople,
   type LeaderboardRow,
   type MyGames,
   type RoomActionRequest,
@@ -49,6 +50,11 @@ export function useGamesApi() {
               .filter(([, v]) => v !== undefined && v !== '')
               .map(([k, v]) => [k, String(v)]),
           )}`,
+        ),
+      invitable: (q = '') =>
+        call<InvitablePeople>(
+          'GET',
+          `/v1/games/invitable${q ? `?q=${encodeURIComponent(q)}` : ''}`,
         ),
       rooms: () => call<{ rooms: RoomView[]; open: RoomView[] }>('GET', '/v1/games/rooms'),
       room: (id: string) => call<RoomView>('GET', `/v1/games/rooms/${id}`),

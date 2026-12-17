@@ -1759,6 +1759,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         openSessionId={gameSessionId}
                         onSessionOpened={clearGameSession}
                         isOwner={isOwner}
+                        otherAccount={
+                          network
+                            ? view.dual
+                              ? {
+                                  to: 'work',
+                                  go: () =>
+                                    openTarget({ space: 'work', type: 'module', module: 'games' }),
+                                }
+                              : null
+                            : {
+                                to: 'network',
+                                go: () =>
+                                  openTarget({ space: 'network', type: 'module', module: 'games' }),
+                              }
+                        }
                       />
                     ) : module === 'communities' && network ? (
                       <CommunitiesScreen onOpenConversation={openConversation} />

@@ -1884,6 +1884,36 @@ export const GamePrefsSchema = z.object({
 });
 export type GamePrefs = z.infer<typeof GamePrefsSchema>;
 
+// ---------------------------------------------------------------- who you can invite
+
+/**
+ * Why someone is on your invite list (docs/games-hub.md → "Who you can invite").
+ * Work account: every active colleague. Network account: connections, colleagues from your
+ * own organization, people who follow you, and people you already share a chat with.
+ */
+export type InviteReason = 'colleague' | 'connection' | 'follower' | 'chat';
+export interface InvitablePerson {
+  userId: string;
+  displayName: string;
+  /** Network @ID, when the account has one. */
+  handle: string | null;
+  title: string | null;
+  avatarUrl: string | null;
+  reason: InviteReason;
+}
+export interface InvitablePeople {
+  account: 'work' | 'network';
+  people: InvitablePerson[];
+  /** People who would qualify but turned off "Let people invite me to games". */
+  notTakingInvites: number;
+}
+export const INVITE_REASON_LABEL: Record<InviteReason, string> = {
+  colleague: 'Colleague',
+  connection: 'Connection',
+  follower: 'Follows you',
+  chat: 'In a chat with you',
+};
+
 // ---------------------------------------------------------------- admin (workspace owner)
 
 export const GamesSettingsSchema = z.object({
