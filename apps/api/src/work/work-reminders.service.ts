@@ -3,6 +3,7 @@ import { ACTIVE_TASK_STATUSES } from '@sampledge/contracts';
 import { WorkStore } from '../integrations/collections.js';
 import type { TaskDoc } from '../integrations/docs.js';
 import { TasksService } from './tasks.service.js';
+import { runJob } from '../health/jobs.js';
 
 const SWEEP_MS = 60_000;
 
@@ -23,7 +24,7 @@ export class WorkRemindersService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (process.env.NODE_ENV === 'test' && !process.env.WORK_REMINDERS) return;
-    this.timer = setInterval(() => void this.sweep().catch(() => undefined), SWEEP_MS);
+    this.timer = setInterval(() => void runJob('work.sweep', () => this.sweep()), SWEEP_MS);
     this.timer.unref?.();
   }
   onModuleDestroy() {

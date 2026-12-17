@@ -32,6 +32,7 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { PermissionPolicy, cleanPolicy, storedPolicy } from './permission-policy.service.js';
 import { PlatformAdmins } from './platform-admins.js';
 import { PlatformAudit } from './platform-audit.service.js';
+import { runJob } from '../health/jobs.js';
 
 const EXPORT_MAX = 50_000;
 const HOUR = 3_600_000;
@@ -64,7 +65,7 @@ export class PlatformControlService implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return;
     this.timer = setInterval(
-      () => void this.applyRetention().catch((e) => this.log.error(e)),
+      () => void runJob('platform.applyRetention', () => this.applyRetention()),
       HOUR,
     );
     this.timer.unref?.();

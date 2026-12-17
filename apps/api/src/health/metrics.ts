@@ -1,5 +1,6 @@
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type { NextFunction, Request, Response } from 'express';
+import { jobMetrics } from './jobs.js';
 
 const BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5];
 
@@ -12,6 +13,13 @@ export class Metrics {
   private readonly durations = new Map<string, { buckets: number[]; sum: number; count: number }>();
   private readonly loop = monitorEventLoopDelay({ resolution: 20 });
   readonly startedAt = Date.now();
+  private readonly clientErrors = new Map<string, number>();
+
+  /** A screen crashed or a script error reached the page (POST /v1/client-errors). */
+  clientError(app: string, kind: string) {
+    const k = `${app}|${kind}`;
+    this.clientErrors.set(k, (this.clientErrors.get(k) ?? 0) + 1);
+  }
 
   constructor() {
     this.loop.enable();
@@ -71,6 +79,13 @@ export class Metrics {
       out.push(`sc_http_request_duration_seconds_bucket{${l},le="+Inf"} ${d.count}`);
       out.push(`sc_http_request_duration_seconds_sum{${l}} ${d.sum}`);
       out.push(`sc_http_request_duration_seconds_count{${l}} ${d.count}`);
+    }
+    out.push(...jobMetrics(esc));
+    out.push('# HELP sc_client_errors_total Errors reported by web and phone screens.');
+    out.push('# TYPE sc_client_errors_total counter');
+    for (const [k, v] of this.clientErrors) {
+      const [app, kind] = k.split('|');
+      out.push(`sc_client_errors_total{app="${esc(app!)}",kind="${esc(kind!)}"} ${v}`);
     }
     const mem = process.memoryUsage();
     const gauges: Record<string, [string, number]> = {

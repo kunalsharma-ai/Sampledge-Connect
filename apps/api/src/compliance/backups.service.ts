@@ -32,6 +32,7 @@ import { ComplianceAccess } from './access.service.js';
 import { nudgeArchive } from './dirty.js';
 import { KeyVault } from './key-vault.service.js';
 import { complianceGlobal, complianceStore, type BackupDoc } from './store.js';
+import { runJob } from '../health/jobs.js';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -105,7 +106,10 @@ export class BackupsService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return;
-    this.timer = setInterval(() => void this.scheduled().catch((e) => this.log.error(e)), HOUR);
+    this.timer = setInterval(
+      () => void runJob('compliance.scheduled', () => this.scheduled()),
+      HOUR,
+    );
     this.timer.unref();
   }
   onModuleDestroy() {

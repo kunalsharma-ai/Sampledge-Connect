@@ -84,6 +84,7 @@ import { StreaksService } from '../streaks/streaks.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { SafetyService } from '../safety/safety.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
+import { runJob } from '../health/jobs.js';
 
 interface Viewer {
   userId: string;
@@ -207,10 +208,10 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call publishDue() directly
     this.timer = setInterval(() => {
-      void this.publishDue().catch(() => undefined);
+      void runJob('posts.publishDue', () => this.publishDue());
       if (Date.now() - this.retentionAt > RETENTION_MS) {
         this.retentionAt = Date.now();
-        void this.applyRetention().catch((e) => this.log.warn(`Retention failed: ${String(e)}`));
+        void runJob('posts.applyRetention', () => this.applyRetention());
       }
     }, SWEEP_MS);
     this.timer.unref();

@@ -31,6 +31,7 @@ import { RealtimePublisher } from '../../realtime/realtime.publisher.js';
 import { BusinessAccessService } from '../business-access.service.js';
 import { AutomationBus, type AutomationEvent } from './automation.bus.js';
 import { MarketingService } from './marketing.service.js';
+import { runJob } from '../../health/jobs.js';
 
 const TICK_MS = 3_000;
 const LEASE_MS = 60_000;
@@ -85,10 +86,7 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
   onModuleInit() {
     this.bus.listen((e) => this.onEvent(e));
     if (this.cfg.NODE_ENV === 'test') return; // tests call runDue() and scanInactive()
-    this.timer = setInterval(
-      () => void this.tick().catch((e) => this.log.warn(String(e))),
-      TICK_MS,
-    );
+    this.timer = setInterval(() => void runJob('automation.tick', () => this.tick()), TICK_MS);
     this.timer.unref();
   }
 

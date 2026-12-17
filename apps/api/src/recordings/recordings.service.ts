@@ -43,6 +43,7 @@ import { MessagesService } from '../messages/messages.service.js';
 import { REDIS } from '../redis/redis.module.js';
 import { ZipWriter, safeName } from './zip.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { runJob } from '../health/jobs.js';
 
 const RETENTION_EVERY_MS = 60 * 60_000;
 const EXPORT_URL_TTL_S = 30 * 60;
@@ -83,7 +84,7 @@ export class RecordingsService implements OnModuleInit, OnApplicationShutdown {
       const ok = await this.redis.set('lock:recordings:retention', '1', 'PX', 10 * 60_000, 'NX');
       if (ok === 'OK') await this.applyRetention();
     };
-    this.timer = setInterval(() => void run().catch(() => undefined), RETENTION_EVERY_MS);
+    this.timer = setInterval(() => void runJob('recordings.run', () => run()), RETENTION_EVERY_MS);
     this.timer.unref();
     setTimeout(() => void run().catch(() => undefined), 30_000).unref();
   }

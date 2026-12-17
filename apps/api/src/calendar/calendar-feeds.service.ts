@@ -29,6 +29,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { CalendarBus } from './calendar-bus.js';
 import { IntegrationAccessService } from '../integration-hub/integration-access.service.js';
+import { runJob } from '../health/jobs.js';
 
 const DAY = 86_400_000;
 /** Busy times are read from a day back to this far ahead. */
@@ -129,7 +130,7 @@ export class CalendarFeedsService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return;
-    this.timer = setInterval(() => void this.sweep().catch(() => undefined), 60_000);
+    this.timer = setInterval(() => void runJob('calendar.sweep', () => this.sweep()), 60_000);
     this.timer.unref?.();
   }
 

@@ -26,6 +26,7 @@ import { ConversationsService } from '../conversations/conversations.service.js'
 import { MessagesService } from '../messages/messages.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
+import { runJob } from '../health/jobs.js';
 
 const SWEEP_MS = 10_000;
 /** A claim older than this is treated as abandoned (the replica died mid-send). */
@@ -71,7 +72,10 @@ export class ScheduledMessagesService implements OnModuleInit, OnApplicationShut
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call sendDue() directly
-    this.timer = setInterval(() => void this.sendDue().catch(() => undefined), SWEEP_MS);
+    this.timer = setInterval(
+      () => void runJob('scheduled.sendDue', () => this.sendDue()),
+      SWEEP_MS,
+    );
     this.timer.unref();
   }
   onApplicationShutdown() {

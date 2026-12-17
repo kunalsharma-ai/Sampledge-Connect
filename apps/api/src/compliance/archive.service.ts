@@ -17,6 +17,7 @@ import { ARCHIVE_DIRTY_KEY, registerArchiveFlusher } from './dirty.js';
 import { LegalHoldsService } from './holds.service.js';
 import { KeyVault } from './key-vault.service.js';
 import { complianceGlobal, complianceStore, type ArchiveEntryDoc } from './store.js';
+import { runJob } from '../health/jobs.js';
 
 const DIRTY = ARCHIVE_DIRTY_KEY;
 const GENESIS = '0'.repeat(64);
@@ -103,10 +104,10 @@ export class ArchiveService implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     registerArchiveFlusher((t, c) => this.archiveConversation(t, c));
     if (this.cfg.NODE_ENV === 'test') return;
-    this.timer = setInterval(() => void this.drain().catch((e) => this.log.error(e)), 2000);
+    this.timer = setInterval(() => void runJob('compliance.drain', () => this.drain()), 2000);
     this.timer.unref();
     this.reconcileTimer = setInterval(
-      () => void this.reconcile().catch((e) => this.log.error(e)),
+      () => void runJob('compliance.reconcile', () => this.reconcile()),
       5 * 60_000,
     );
     this.reconcileTimer.unref();

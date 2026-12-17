@@ -59,6 +59,7 @@ import {
   type SafetyRuleDoc,
   type SafetyTermDoc,
 } from './store.js';
+import { runJob } from '../health/jobs.js';
 
 const DAY = 86_400_000;
 const CHECK_EVERY_MS = 10_000;
@@ -156,7 +157,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     } catch (e) {
       this.log.error(`Seeding safety dictionaries failed: ${(e as Error).message}`);
     }
-    this.sweep = setInterval(() => void this.retention().catch(() => undefined), 3_600_000);
+    this.sweep = setInterval(
+      () => void runJob('safety.retention', () => this.retention()),
+      3_600_000,
+    );
     this.sweep.unref?.();
   }
   onModuleDestroy() {

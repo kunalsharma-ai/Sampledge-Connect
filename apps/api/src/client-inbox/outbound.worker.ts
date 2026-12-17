@@ -17,6 +17,7 @@ import { ConnectorHttp, type SandboxTransport } from '../connectors/transport.js
 import { InboxAccess } from './inbox-events.js';
 import { InboxService } from './inbox.service.js';
 import { OutboxSignal } from './outbox-signal.js';
+import { runJob } from '../health/jobs.js';
 
 export const MAX_ATTEMPTS = 8;
 const LEASE_MS = 30_000;
@@ -62,7 +63,7 @@ export class OutboundWorker implements OnModuleInit, OnApplicationShutdown {
       if (ok === 'OK') await this.inbox.sweep();
     };
     this.sweepTimer = setInterval(
-      () => void sweep().catch((e: Error) => this.log.warn(`SLA sweep failed: ${e.message}`)),
+      () => void runJob('client-inbox.slaSweep', sweep),
       this.cfg.NODE_ENV === 'test' ? 2000 : SWEEP_MS,
     );
     this.sweepTimer.unref();

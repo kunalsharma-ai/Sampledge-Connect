@@ -84,6 +84,7 @@ import { MessageLifecycleService } from '../messages/message-lifecycle.service.j
 import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
+import { runJob } from '../health/jobs.js';
 
 const SWEEP_MS = 10_000;
 const SEEN_EVERY_MS = 20_000;
@@ -134,10 +135,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call sweep() directly
-    this.timer = setInterval(
-      () => void this.sweep().catch((e) => this.log.warn(String(e))),
-      SWEEP_MS,
-    );
+    this.timer = setInterval(() => void runJob('games-hub.sweep', () => this.sweep()), SWEEP_MS);
     this.timer.unref();
   }
   onApplicationShutdown() {

@@ -43,6 +43,7 @@ import {
   sttSettingsFromValues,
   type SttSettings,
 } from './transcription.js';
+import { runJob } from '../health/jobs.js';
 
 const SWEEP_MS = 20_000;
 /** Jobs per tenant per sweep; each can take minutes on a CPU. */
@@ -93,7 +94,7 @@ export class TranscriptsService implements OnModuleInit, OnApplicationShutdown {
       },
     });
     if (this.cfg.NODE_ENV === 'test') return; // tests call sweep() directly
-    this.timer = setInterval(() => void this.sweep().catch(() => undefined), SWEEP_MS);
+    this.timer = setInterval(() => void runJob('ai.sweep', () => this.sweep()), SWEEP_MS);
     this.timer.unref();
   }
   onApplicationShutdown() {
