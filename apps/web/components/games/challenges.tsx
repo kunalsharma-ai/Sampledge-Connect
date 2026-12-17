@@ -558,7 +558,17 @@ export function MatchResult({
               <td className="py-1.5 text-right tabular-nums">{l.score ?? '–'}</td>
               <td className="py-1.5 text-right tabular-nums" title={l.why}>
                 {l.earned ? <span className="text-success">+{l.earned}</span> : null}
-                {l.deducted ? <span className="text-danger">−{l.deducted}</span> : null}
+                {l.deducted ? (
+                  match.state === 'under_review' ? (
+                    <span className="text-text-muted line-through" title="On hold while the result is reviewed">
+                      −{l.deducted}
+                    </span>
+                  ) : match.state === 'voided' || match.state === 'reversed' ? (
+                    <span className="text-text-muted line-through">−{l.deducted}</span>
+                  ) : (
+                    <span className="text-danger">−{l.deducted}</span>
+                  )
+                ) : null}
                 {!l.earned && !l.deducted ? '0' : null}
               </td>
               <td className="py-1.5 text-right tabular-nums">
@@ -686,8 +696,8 @@ function RecordsCard() {
         {stat('Net', r.points.net)}
       </div>
       <div className="mt-3 text-meta text-text-muted">
-        Highest score {r.highestScore} · average {r.averageScore} · hardest win{' '}
-        {r.highestDifficulty ? STAKES_LABELS[r.highestDifficulty] : '–'}
+        {r.highestScore ? `Highest score ${r.highestScore} · average ${r.averageScore} · ` : ''}
+        hardest win {r.highestDifficulty ? STAKES_LABELS[r.highestDifficulty] : '–'}
         {r.bestGame
           ? ` · best game ${hubGameTitle(r.bestGame.game)} (${r.bestGame.wins} wins)`
           : ''}
