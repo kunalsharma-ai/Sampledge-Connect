@@ -26,7 +26,7 @@ export function useBookmarks(): BookmarksApi {
   const { db, engine, state } = useEngine();
   const { getAccessToken } = useAuth();
   const [items, setItems] = React.useState<Bookmark[] | null>(null);
-  const online = state.connectivity === 'online';
+  const online = state.online;
 
   const store = React.useCallback(
     (next: Bookmark[]) => {

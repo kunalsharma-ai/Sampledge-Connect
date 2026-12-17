@@ -61,7 +61,7 @@ async function saveResponse(res: Response, fallback: string) {
 export function useMinutesApi() {
   const { getAccessToken } = useAuth();
   const { engine, state } = useEngine();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   return React.useMemo(() => {
     const req = async <T>(method: string, path: string, body?: unknown) =>
       apiRequest<T>(method, path, { token: await getAccessToken(), body });

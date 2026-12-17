@@ -41,7 +41,7 @@ function useCallLogApi() {
 export function useCallLog(filter: CallLogFilter) {
   const api = useCallLogApi();
   const { db, state } = useEngine();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [items, setItems] = React.useState<CallLogEntry[] | null>(null);
   const [next, setNext] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -108,7 +108,7 @@ export function useCallLog(filter: CallLogFilter) {
 export function useMissedCalls() {
   const api = useCallLogApi();
   const { db, state } = useEngine();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [count, setCount] = React.useState(0);
 
   const refresh = React.useCallback(() => {

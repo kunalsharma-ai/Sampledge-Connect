@@ -191,7 +191,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = React.useState<string | null>(null);
   const currentRef = React.useRef<CurrentCall | null>(null);
   currentRef.current = current;
-  const online = state.connectivity === 'online';
+  const online = state.online;
 
   /** Last access token used, for the "I left" request sent while the tab closes. */
   const tokenRef = React.useRef<string | null>(null);

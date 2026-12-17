@@ -49,7 +49,7 @@ export function useCelebrations<T>(
 ): { data: T | undefined; loading: boolean; error: string | null; reload(): Promise<void> } {
   const { db, engine, state } = useEngine();
   const { getAccessToken } = useAuth();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const row = useLiveQuery(() => (path ? db.meta.get(cacheKey(path)) : undefined), [db, path]);
   const [loading, setLoading] = React.useState(!!path);
   const [error, setError] = React.useState<string | null>(null);

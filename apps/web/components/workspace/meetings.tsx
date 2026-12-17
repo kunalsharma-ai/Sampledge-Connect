@@ -1876,7 +1876,7 @@ export function MeetingReminderToast({
           </div>
           <Button
             size="sm"
-            disabled={state.connectivity !== 'online'}
+            disabled={!state.online}
             onClick={() => {
               const live = calls.live.get(r.meeting.conversationId);
               if (live) void calls.join(live.callId);

@@ -94,7 +94,7 @@ export function useMeetings(from: Date, to: Date) {
   const api = useMeetingsApi();
   const [items, setItems] = React.useState<Meeting[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const fromIso = from.toISOString();
   const toIso = to.toISOString();
 
@@ -229,7 +229,7 @@ export function usePendingRsvps() {
 export function useMeetingOutbox() {
   const { db, state } = useEngine();
   const api = useMeetingsApi();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const running = React.useRef(false);
   React.useEffect(() => {
     if (!online || running.current) return;

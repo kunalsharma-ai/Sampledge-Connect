@@ -22,6 +22,34 @@ person plus another member); `packages/offline/src/engine.test.ts` checks the of
   Client Inbox)
   refetches, so a missed live event is never permanent.
 
+## Staying live without a reload
+
+Fixed 2026-12-17 (the app often looked stuck until a page reload). What holds now:
+
+- **`online` is steady.** `EngineState.online` is true while `connectivity` is `online` or
+  `syncing`. Screens gate requests and buttons on it, never on `connectivity === 'online'`: a
+  cursor sync runs after every incoming message, and reading `syncing` as offline made about 30
+  screens refetch on each message (and greyed their buttons out while it ran). The engine also
+  skips state updates that change nothing.
+- **The live connection isn't cut every 15 minutes.** The server rechecks each socket's token every
+  minute and used to drop it (`session:expired`) when the access token it connected with ran
+  out; the client then paused, renewed, reconnected and every screen refetched. Clients now send
+  `session:renew { token }` every 20 s when they hold a newer token for the same session (web
+  `HttpSocketTransport`, phone `RealtimeClient`); the server swaps it in. A token from another
+  session is refused. Revoked sessions are still cut off at the next recheck.
+- **Ready after rooms.** The server emits `session:ready` once a connection has joined its rooms;
+  clients start their catch-up sync then, not on `connect` (fallback after 4 s for older servers),
+  so an event sent in between can't be missed.
+- **Back on screen.** On tab shown, window focus or page restore the web app calls
+  `engine.wake({ awayMs })`: a dropped link reconnects at once (a backoff that grew while the
+  laptop slept is not waited out); after 20 s away the open link must answer `link:check` within
+  5 s or it is closed and rebuilt; after 5 minutes away screens get `reconnected` and refetch.
+- **One GET at a time.** `apiRequest` shares identical GETs in flight (same path, same sign-in;
+  both accounts and several screens read the same settings). Each caller gets its own copy.
+
+Tests: `packages/offline/src/realtime.test.ts`, `apps/api/test/realtime-session.test.ts`,
+`apps/web/lib/api.test.ts`.
+
 ## Actions
 
 | Action                                                                                                 | Live event                                                                                | Offline (web)                                  |

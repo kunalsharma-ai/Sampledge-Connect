@@ -39,7 +39,7 @@ function publish(key: string, next: unknown) {
 export function useGreetingPolicy() {
   const { db, state } = useEngine();
   const { getAccessToken } = useAuth();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [policy, setPolicy] = React.useState<GreetingPolicy>(cur(db.name));
 
   React.useEffect(() => {

@@ -19,7 +19,7 @@ import {
   type PresenceActivity,
   type ServerToClientEvents,
 } from '@sampledge/contracts';
-import { toApiError } from '../common/errors.js';
+import { AppError, toApiError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { SessionService } from '../auth/session.service.js';
 import { TenantDb } from '../database/tenant-db.js';
@@ -45,7 +45,8 @@ type AppSocket = Socket<
   SocketData
 >;
 
-const RECHECK_MS = 60_000;
+/** How often an open connection's session and token are checked again (tests may shorten it). */
+const recheckMs = () => Number(process.env.SOCKET_RECHECK_MS) || 60_000;
 
 async function wrap<T>(fn: () => Promise<T>): Promise<Ack<T>> {
   try {
@@ -122,8 +123,11 @@ export class RealtimeGateway
     if (mine.length)
       await socket.join(mine.map((m) => conversationRoom(ctx.tenantId, m.conversationId)));
     await this.presence.deviceConnected(ctx, socket.id);
+    // Every room is joined: the client may start catching up now (nothing sent from here on
+    // can slip between its sync and its rooms).
+    socket.emit('session:ready', {});
     // Re-validate periodically: revoked sessions and expired tokens are cut off.
-    socket.data.timer = setInterval(() => void this.recheck(socket), RECHECK_MS);
+    socket.data.timer = setInterval(() => void this.recheck(socket), recheckMs());
   }
 
   /** Open Socket.IO connections on this instance (for /health/metrics). */
@@ -161,6 +165,36 @@ export class RealtimeGateway
       });
       socket.disconnect(true);
     }
+  }
+
+  /**
+   * A newer access token for this connection's own session: later rechecks use it, so a
+   * connection that keeps renewing is never dropped for an expired token (docs/sync-coverage.md → Staying live).
+   */
+  @SubscribeMessage('session:renew')
+  onRenew(@ConnectedSocket() socket: AppSocket, @MessageBody() body: { token?: unknown }) {
+    return wrap(async () => {
+      if (typeof body?.token !== 'string')
+        throw new AppError('VALIDATION_FAILED', 'token is required');
+      const ctx = await this.sessions.resolve(body.token);
+      const cur = socket.data.ctx;
+      if (
+        ctx.tenantId !== cur.tenantId ||
+        ctx.userId !== cur.userId ||
+        ctx.sessionId !== cur.sessionId
+      )
+        throw new AppError('FORBIDDEN', 'That token belongs to another session');
+      await this.networkGate.assertAccess(ctx);
+      socket.data.ctx = ctx;
+      socket.data.token = body.token;
+      return { ok: true as const };
+    });
+  }
+
+  /** Answers straight away: the client checks the link is alive after sleep. */
+  @SubscribeMessage('link:check')
+  onLinkCheck() {
+    return { ok: true, data: { ok: true as const } };
   }
 
   @SubscribeMessage('message:send')

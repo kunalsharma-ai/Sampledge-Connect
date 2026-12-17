@@ -25,7 +25,7 @@ const CACHE_KEY = 'files.firstPage';
 export function useFiles(filters: FileFilters) {
   const { db, state } = useEngine();
   const { getAccessToken } = useAuth();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [items, setItems] = React.useState<FileItem[] | null>(null);
   const [nextBefore, setNextBefore] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);

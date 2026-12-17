@@ -28,7 +28,7 @@ export function useAppearance() {
   const { getAccessToken } = useAuth();
   const { appearance, setAppearance } = useTheme();
   const { themeLocked } = useOrgBranding();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const latest = React.useRef(appearance);
   const chooseRef = React.useRef<((p: Partial<AppearanceChoice>) => void) | null>(null);
   latest.current = appearance;

@@ -51,7 +51,7 @@ export function CallSoundsProvider({ children }: { children: React.ReactNode }) 
   const [prefs, setPrefs] = React.useState<CallSoundPrefs>(DEFAULT_CALL_SOUND_PREFS);
   const [version, setVersion] = React.useState(0);
   const [unlocked, setUnlocked] = React.useState(audioUnlocked);
-  const online = state.connectivity === 'online';
+  const online = state.online;
 
   // First click or key press anywhere unlocks audio for the rest of the session.
   React.useEffect(() => {

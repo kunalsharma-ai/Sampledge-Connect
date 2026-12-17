@@ -657,7 +657,7 @@ export function ConversationList({
                 }}
               />
             ) : null}
-            {view === 'archived' && q.trim().length >= 2 && state.connectivity === 'online' ? (
+            {view === 'archived' && q.trim().length >= 2 && state.online ? (
               <ArchivedMessageSearch q={q.trim()} onOpen={onSelect} />
             ) : null}
           </>
