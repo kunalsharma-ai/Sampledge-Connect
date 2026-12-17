@@ -99,16 +99,22 @@ describe('network notifications (#143)', () => {
   });
 
   it('lists direct messages in the network inbox', async () => {
+    // Someone outside the organization (colleagues chat in their work chat,
+    // docs/unified-app.md) who follows the owner, so the owner may message them.
+    const outsiderNet = await link((await registerTenant(h, 'Globex Panels')).session);
+    await api(h, 'PUT', `/v1/network/follows/user/${ownerNet.user.userId}`, {
+      token: outsiderNet.accessToken,
+    });
     const dm = await api<{ conversationId: string }>(h, 'POST', '/v1/conversations', {
       token: ownerNet.accessToken,
-      body: { kind: 'dm', memberIds: [miaNet.user.userId] },
+      body: { kind: 'dm', memberIds: [outsiderNet.user.userId] },
     });
     expect([200, 201]).toContain(dm.status);
     await api(h, 'POST', `/v1/conversations/${dm.body.conversationId}/messages`, {
       token: ownerNet.accessToken,
       body: { clientMessageId: uuidv7(), content: { text: 'Hello Mia', mentions: [] } },
     });
-    const n = (await inbox(miaNet)).items.find((x) => x.kind === 'message')!;
+    const n = (await inbox(outsiderNet)).items.find((x) => x.kind === 'message')!;
     expect(n).toMatchObject({ conversationId: dm.body.conversationId, preview: 'Hello Mia' });
   });
 
