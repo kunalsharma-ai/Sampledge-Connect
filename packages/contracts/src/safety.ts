@@ -502,9 +502,10 @@ export const SafetySettingsSchema = z.object({
     blockLookalikeDomains: z.boolean().default(true),
   }),
   files: z.object({
+    /** File types that can't be shared at all (checked by name; double extensions included). */
     blockedExtensions: z.array(z.string().trim().toLowerCase().max(16)).max(200).default([]),
-    checkSignatures: z.boolean().default(true),
-    checkDocumentText: z.boolean().default(true),
+    /** File names are checked against the dictionaries like any other text. */
+    checkFileNames: z.boolean().default(true),
   }),
   retention: z.object({
     /** Evidence text kept with a closed case for this long (child safety: until a Console admin clears it). */

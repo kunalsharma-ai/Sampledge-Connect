@@ -19,6 +19,7 @@ import type {
   TranscriptChangedEvent,
   ModerationChangedEvent,
   PlatformChangedEvent,
+  SafetyChangedEvent,
   ComplianceChangedEvent,
   NetworkChangedEvent,
   CelebrationChangedEvent,
@@ -136,6 +137,8 @@ type RealtimeEvents = {
   moderation: ModerationChangedEvent;
   /** Platform admins: an area of the super admin console changed (`me`: your own role). */
   platform: PlatformChangedEvent;
+  /** Platform safety (docs/safety.md): your standing changed, or support to show. */
+  safety: SafetyChangedEvent;
   /** Your plan, its features or your usage changed (docs/entitlements.md). */
   entitlements: { reason: 'plan' | 'catalogue' | 'override' | 'usage' };
   compliance: ComplianceChangedEvent;
@@ -268,6 +271,7 @@ export class RealtimeClient {
     socket.on('contacts:changed', (e) => this.events.emit('contacts', e));
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));
+    socket.on('safety:changed', (e) => this.events.emit('safety', e));
     socket.on('entitlements:changed', (e) => this.events.emit('entitlements', e));
     socket.on('game-room:updated', (r) => this.events.emit('gameRoom', r));
     socket.on('game-room:draw', (e) => this.events.emit('gameDraw', e));

@@ -102,7 +102,7 @@ export function chatSurface(c: {
 
 /** The account status each ladder step leads to (as the console and the person see it). */
 const LADDER_STATUS: Record<string, SafetyAccountStatus> = {
-  warn: 'warned',
+  warning: 'warned',
   restrict_publishing: 'restricted',
   restrict_messaging: 'restricted',
   suspend: 'suspended',
@@ -323,7 +323,20 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     const s = c.settings;
     if (!s.enabled || s.surfaces[input.surface] === false) return null;
     await this.gate.assertCanPost(ctx.tenantId, ctx.userId, input.surface);
-    const text = input.texts
+    // Files: programs and scripts can't be shared at all (any extension in the name counts, so
+    // "invoice.pdf.exe" is caught). Pictures and videos are not inspected: people report them.
+    const blockedExt = new Set(s.files.blockedExtensions);
+    for (const f of input.files ?? []) {
+      const parts = f.name.toLowerCase().split('.').slice(1);
+      const bad = parts.find((p) => blockedExt.has(p.trim()));
+      if (bad)
+        throw new AppError(
+          'VALIDATION_FAILED',
+          `.${bad} files can’t be shared on SampConnect for safety. Send it as a link or a ZIP from a trusted source.`,
+        );
+    }
+    const names = s.files.checkFileNames ? (input.files ?? []).map((f) => f.name) : [];
+    const text = [...input.texts, ...names]
       .filter((t): t is string => !!t && !!t.trim())
       .join('\n')
       .slice(0, 20_000);

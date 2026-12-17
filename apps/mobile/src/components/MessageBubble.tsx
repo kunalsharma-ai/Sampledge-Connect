@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { SAFETY_BLOCKED_PREFIX } from '../sync/outbox';
 import {
   findLinks,
   forwardedOf,
@@ -374,7 +375,11 @@ function MessageBubbleImpl({
         </View>
       ) : null}
       {!deleted ? <MessageLabels message={m} own={own} /> : null}
-      {own && m.status === 'failed' ? (
+      {own && m.status === 'failed' && m.error?.startsWith(SAFETY_BLOCKED_PREFIX) ? (
+        <Text variant="meta" tone="danger" style={styles.failNote} testID="message-blocked">
+          {m.error.slice(SAFETY_BLOCKED_PREFIX.length)} Tap to remove.
+        </Text>
+      ) : own && m.status === 'failed' ? (
         <Text variant="meta" tone="danger" style={styles.failNote}>
           Not sent. Tap to retry.
         </Text>

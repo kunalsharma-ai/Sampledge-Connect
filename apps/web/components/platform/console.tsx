@@ -19,6 +19,7 @@ import {
   Server,
   Settings2,
   ShieldCheck,
+  ShieldBan,
   Users,
   Wallet,
   XCircle,
@@ -51,6 +52,16 @@ import { SignupTab } from './clients';
 import { CommandCentre } from './command-centre';
 import { PlatformInsights } from './dashboard';
 import { LegalTab } from './legal';
+import {
+  SafetyAccountsTab,
+  SafetyAppealsTab,
+  SafetyAuditTab,
+  SafetyCasesTab,
+  SafetyDictionaryTab,
+  SafetyOverviewTab,
+  SafetyRulesTab,
+  SafetySettingsTab,
+} from './safety';
 import { FeatureHelp } from '../feature-help';
 import { PlatformSupportTab } from '../workspace/help-center';
 
@@ -99,7 +110,15 @@ type Tab =
   | 'f-ai'
   | 'f-personalisation'
   | 'f-platform'
-  | 'legal';
+  | 'legal'
+  | 'safety-overview'
+  | 'safety-cases'
+  | 'safety-accounts'
+  | 'safety-appeals'
+  | 'safety-dictionary'
+  | 'safety-rules'
+  | 'safety-settings'
+  | 'safety-audit';
 const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'overview', label: 'Command centre', needs: 'overview.view' },
   { id: 'orgs', label: 'Client workspaces', needs: 'orgs.view' },
@@ -112,7 +131,15 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
   { id: 'features', label: 'Features', needs: 'overview.view' },
   { id: 'support', label: 'Support', needs: 'support.view' },
-  { id: 'moderation', label: 'Moderation', needs: 'moderation' },
+  { id: 'moderation', label: 'Network reports', needs: 'moderation' },
+  { id: 'safety-overview', label: 'Safety overview', needs: 'safety.review' },
+  { id: 'safety-cases', label: 'Cases & reports', needs: 'safety.review' },
+  { id: 'safety-accounts', label: 'Accounts & bans', needs: 'safety.review' },
+  { id: 'safety-appeals', label: 'Appeals', needs: 'safety.review' },
+  { id: 'safety-dictionary', label: 'Dictionaries', needs: 'safety.review' },
+  { id: 'safety-rules', label: 'Rules & tester', needs: 'safety.review' },
+  { id: 'safety-settings', label: 'Enforcement settings', needs: 'safety.review' },
+  { id: 'safety-audit', label: 'Safety audit log', needs: 'safety.review' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
   { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
@@ -210,10 +237,28 @@ const GROUPS: {
   {
     id: 'security',
     label: 'Security & compliance',
-    hint: 'Audit, activity, moderation, legal requests',
+    hint: 'Audit, activity, legal requests',
     icon: ShieldCheck,
     color: '#14b8a6',
-    tabs: ['audit', 'activity', 'moderation', 'legal'],
+    tabs: ['audit', 'activity', 'legal'],
+  },
+  {
+    id: 'safety',
+    label: 'Platform safety',
+    hint: 'Abuse rules, cases, bans, appeals',
+    icon: ShieldBan,
+    color: '#ef4444',
+    tabs: [
+      'safety-overview',
+      'safety-cases',
+      'safety-accounts',
+      'safety-appeals',
+      'safety-dictionary',
+      'safety-rules',
+      'safety-settings',
+      'safety-audit',
+      'moderation',
+    ],
   },
   {
     id: 'system',
@@ -475,6 +520,22 @@ export function PlatformConsole({
               />
             ) : current === 'support' ? (
               <PlatformSupportTab online={online} />
+            ) : current === 'safety-overview' ? (
+              <SafetyOverviewTab onOpen={(t) => setTab(t as Tab)} />
+            ) : current === 'safety-cases' ? (
+              <SafetyCasesTab me={me} online={online} />
+            ) : current === 'safety-accounts' ? (
+              <SafetyAccountsTab me={me} online={online} />
+            ) : current === 'safety-appeals' ? (
+              <SafetyAppealsTab online={online} />
+            ) : current === 'safety-dictionary' ? (
+              <SafetyDictionaryTab me={me} online={online} />
+            ) : current === 'safety-rules' ? (
+              <SafetyRulesTab me={me} online={online} />
+            ) : current === 'safety-settings' ? (
+              <SafetySettingsTab me={me} online={online} />
+            ) : current === 'safety-audit' ? (
+              <SafetyAuditTab />
             ) : current === 'moderation' ? (
               <PlatformModeration online={online} />
             ) : current === 'content' ? (

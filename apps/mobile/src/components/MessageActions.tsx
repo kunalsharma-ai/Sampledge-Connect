@@ -1,4 +1,5 @@
 import { gameOf } from '@sampledge/contracts';
+import { SAFETY_BLOCKED_PREFIX } from '../sync/outbox';
 import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
@@ -93,7 +94,9 @@ export function MessageActions({
     danger?: boolean;
   }[] = [];
   if (unsent && own) {
-    rows.push({ key: 'retry', label: 'Retry now', icon: 'refresh' });
+    // A safety block won't change on retry (docs/safety.md): only offer to delete it.
+    if (!message?.error?.startsWith(SAFETY_BLOCKED_PREFIX))
+      rows.push({ key: 'retry', label: 'Retry now', icon: 'refresh' });
     rows.push({
       key: 'discard',
       label: 'Delete unsent message',
