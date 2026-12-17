@@ -12,6 +12,7 @@ import { ProfilePage, type ProfileTab } from './profile-page';
 import { useProfileSafety } from './profile-safety';
 import { ProfilePreviewDialog } from './profile-preview';
 import { useOnScreenEvent } from '@/lib/account-events';
+import { useCloseOnCallScreen } from '@/lib/call-screen';
 
 interface Viewer {
   /** Open anyone's full profile (your own opens with an Edit button). */
@@ -107,6 +108,14 @@ export function ProfileViewerProvider({
     [],
   );
   const [list, setList] = React.useState<{ userId: string; kind: ProfilePeopleKind } | null>(null);
+  // A call screen came up: close every profile layer so none sits hidden under the call
+  // (it would swallow the call's clicks and pop up again when the call ends).
+  useCloseOnCallScreen(() => {
+    setPreviewId(null);
+    setUserId(null);
+    setList(null);
+    setEdit(null);
+  });
   const handlers = React.useMemo<ProfileHandlers>(
     () => ({ onMessage, onCall, onOpenStatus, onShareProfile }),
     [onMessage, onCall, onOpenStatus, onShareProfile],

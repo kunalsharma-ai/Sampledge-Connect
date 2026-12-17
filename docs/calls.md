@@ -392,6 +392,26 @@ the same call up to 4 times, a few seconds apart, with a "Connection lost. Recon
 banner, instead of silently closing the call screen. If the call ended meanwhile, the screen
 closes.
 
+### Call screens and open profiles
+
+Profile cards, full profiles and Followers / Following / Connections lists are modal dialogs.
+One left open when a call came in (or started) sat hidden under the call screen and held the
+page: on the web every click passed through to the hidden profile, so Accept and End did
+nothing, and pressing End hit that profile's Connections count and opened the list over the
+call. On the phone the profile card (a Modal) stayed above the call screen.
+
+- Web: the full-screen incoming call, the voice/video call screens and the Jitsi screen send
+  `sc:call-screen` (`apps/web/lib/call-screen.ts`); `ProfileViewerProvider` closes its card,
+  full profile, people list and profile editor. Every call surface (incoming screen and banner,
+  missed-call notice, call screens, minimized pill) is `pointer-events-auto`, so it stays
+  clickable even if some other dialog is still open (a click there closes that dialog).
+- Web: when a call ends or you leave while its screen is showing, you land in that call's chat
+  (`useReturnToChatAfterCall`). A minimized call leaves you where you are.
+- Phone: the profile card closes when a call starts ringing or you join one
+  (`useCloseWhenACallComes` in `ProfilePreviewSheet.tsx`); calling from the card opens the chat
+  under the call screen, so ending the call lands in the chat.
+- Test: `apps/web/e2e/call-over-profile.spec.ts` (needs a media server; skipped without one).
+
 ## Share your screen or play a video
 
 In a video call the **Share** button (monitor icon) opens a menu. One person shares at a time;
