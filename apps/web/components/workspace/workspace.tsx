@@ -67,6 +67,7 @@ import { CelebrationsScreen } from '../celebrations/celebrations-screen';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { CommunitiesScreen } from '../network/communities';
 import { GamesHubScreen } from '../games/games-hub-screen';
+import { useDailyCheckin } from '@/lib/streaks';
 import { StreaksScreen } from '../streaks/streaks-screen';
 import { PublishingScreen } from '../publishing/publishing-screen';
 import { threadCounts, useBookmarks } from '@/lib/bookmarks';
@@ -328,6 +329,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const { session, primary, getAccessToken, enterNetwork, enterWork, linkNetwork } = useAuth();
   const { engine, db, state, directory, signOut } = useEngine();
   const { toast } = useToast();
+  // Daily check-in streak: counted once a day while the app is open (docs/streaks.md).
+  useDailyCheckin();
   const bookmarks = useBookmarks();
   const callsApi = useCalls();
   const callsRef = React.useRef(callsApi);
@@ -773,6 +776,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule('call-records');
   };
   const clearGameRoom = React.useCallback(() => setGameRoomId(null), []);
+  // A streak/reward notification's subject to open in Streaks & Rewards; a saved game to resume.
+  const [streaksFocus, setStreaksFocus] = React.useState<string | null>(null);
+  const clearStreaksFocus = React.useCallback(() => setStreaksFocus(null), []);
+  const [gameSessionId, setGameSessionId] = React.useState<string | null>(null);
+  const clearGameSession = React.useCallback(() => setGameSessionId(null), []);
   // MySpace's shortcuts into a game (or today's daily challenge) and a trending hashtag.
   const [gameOpen, setGameOpen] = React.useState<{ gameId: string | null; daily: boolean } | null>(
     null,
@@ -802,6 +810,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (/^(streak_|reward_|level_)/.test(n.kind)) {
       if (n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:'))
         return openConversation(n.messageId.slice(3));
+      setStreaksFocus(n.messageId);
       return setModule('streaks');
     }
     // Games hub: invites, turns and results open the room (docs/games-hub.md).
@@ -1696,6 +1705,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       <AvatarStudio />
                     ) : module === 'streaks' ? (
                       <StreaksScreen
+                        focus={streaksFocus}
+                        onFocused={clearStreaksFocus}
+                        onGame={(id) => {
+                          if (id) setGameSessionId(id);
+                          setModule('games');
+                        }}
                         onOpen={(target, id) => {
                           if (target === 'messages')
                             return id ? openConversation(id) : setModule('messages');
@@ -1716,6 +1731,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         onRoomOpened={clearGameRoom}
                         openGame={gameOpen}
                         onGameOpened={clearGameOpen}
+                        openSessionId={gameSessionId}
+                        onSessionOpened={clearGameSession}
                         isOwner={isOwner}
                       />
                     ) : module === 'communities' && network ? (

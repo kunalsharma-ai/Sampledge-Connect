@@ -30,6 +30,7 @@ import {
   type HubMode,
   type LeaderboardRow,
   type MyGames,
+  type UnfinishedGame,
   type RoomView,
 } from '@sampledge/contracts';
 import { Avatar, Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
@@ -38,6 +39,7 @@ import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useGamesApi, useGamesHub } from '@/lib/games-hub';
 import { avatarOf, nameOf } from '../workspace/helpers';
 import { RoomScreen, SoloRunner } from './play';
+import { ContinuePlaying } from './continue-playing';
 
 type Dir = Map<string, DirectoryEntry>;
 type View =
@@ -62,8 +64,13 @@ export function GamesHubScreen({
   onRoomOpened,
   openGame,
   onGameOpened,
+  openSessionId,
+  onSessionOpened,
   isOwner,
 }: {
+  /** Resume this unfinished game (from Rewards → Pending, a link…). */
+  openSessionId?: string | null;
+  onSessionOpened?: () => void;
   openRoomId?: string | null;
   onRoomOpened?: () => void;
   /** From MySpace: open a game's card, or play it (or today's first) as the daily challenge. */
@@ -97,6 +104,45 @@ export function GamesHubScreen({
   const back = () => {
     setView({ kind: 'hub' });
     void reload();
+  };
+  const gamesApi = useGamesApi();
+  const { toast } = useToast();
+  React.useEffect(() => {
+    if (!openSessionId) return;
+    onSessionOpened?.();
+    void gamesApi
+      .solo(openSessionId)
+      .then((s) => {
+        const game = HUB_GAME_BY_ID[s.game];
+        if (!game) return;
+        if (s.status !== 'playing') {
+          toast({ title: 'That game is already over', tone: 'info' });
+          return;
+        }
+        setView({
+          kind: 'solo',
+          game,
+          mode: s.mode,
+          difficulty: s.difficulty,
+          daily: !!s.daily,
+          resumeId: s.sessionId,
+        });
+      })
+      .catch((e) => toast({ title: (e as Error).message, tone: 'danger' }));
+  }, [openSessionId, onSessionOpened, gamesApi, toast]);
+  /** Open an unfinished game exactly where it was left. */
+  const resume = (x: UnfinishedGame) => {
+    const game = HUB_GAME_BY_ID[x.game];
+    if (!game) return;
+    setDetail(null);
+    setView({
+      kind: 'solo',
+      game,
+      mode: x.mode,
+      difficulty: x.difficulty,
+      daily: !!x.daily,
+      resumeId: x.sessionId,
+    });
   };
 
   return (
@@ -137,6 +183,7 @@ export function GamesHubScreen({
           ) : null}
           {hub && hub.settings.enabled && tab === 'play' ? (
             <PlayTab
+              onResume={resume}
               hub={hub}
               onOpen={setDetail}
               onDaily={(g) =>
@@ -153,19 +200,7 @@ export function GamesHubScreen({
             />
           ) : null}
           {hub && tab === 'leaderboard' ? <LeaderboardTab hub={hub} /> : null}
-          {hub && tab === 'me' ? (
-            <MeTab
-              onResume={(s) =>
-                setView({
-                  kind: 'solo',
-                  game: HUB_GAME_BY_ID[s.game]!,
-                  mode: 'solo',
-                  difficulty: s.difficulty,
-                  resumeId: s.sessionId,
-                })
-              }
-            />
-          ) : null}
+          {hub && tab === 'me' ? <MeTab onResume={resume} /> : null}
           {tab === 'admin' && isOwner ? <AdminTab onSaved={() => void reload()} /> : null}
         </div>
       )}
@@ -174,6 +209,7 @@ export function GamesHubScreen({
           game={detail}
           hub={hub}
           onClose={() => setDetail(null)}
+          onResume={resume}
           onSolo={(mode, difficulty) => {
             setDetail(null);
             setView({ kind: 'solo', game: detail, mode, difficulty });
@@ -302,7 +338,9 @@ function PlayTab({
   onOpen,
   onDaily,
   onRoom,
+  onResume,
 }: {
+  onResume: (x: UnfinishedGame) => void;
   hub: GamesHub;
   onOpen: (g: HubGame) => void;
   onDaily: (g: HubGame) => void;
@@ -323,6 +361,7 @@ function PlayTab({
 
   return (
     <div className="flex flex-col gap-6">
+      <ContinuePlaying onResume={onResume} onStarted={onResume} />
       {invites.length ? (
         <section className="flex flex-col gap-2">
           {invites.map((r) => (
@@ -626,10 +665,12 @@ function GameDetail({
   onClose,
   onSolo,
   onRoom,
+  onResume,
 }: {
   game: HubGame;
   hub: GamesHub | null;
   onClose: () => void;
+  onResume: (x: UnfinishedGame) => void;
   onSolo: (mode: 'solo' | 'computer', d: Difficulty) => void;
   onRoom: (roomId: string) => void;
 }) {
@@ -691,6 +732,13 @@ function GameDetail({
               ))}
             </div>
           </div>
+          {/* An unfinished game of this one: carry on, or start a new one (the old one stays). */}
+          <ContinuePlaying
+            game={g.id}
+            title="You have an unfinished game"
+            onResume={onResume}
+            onStarted={onResume}
+          />
           <div>
             <div className="mb-1.5 text-label font-semibold">How do you want to play?</div>
             <div className="flex flex-wrap gap-2">
@@ -1174,7 +1222,7 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
 
 // ---------------------------------------------------------------- my stats
 
-function MeTab({ onResume }: { onResume: (s: MyGames['saved'][number]) => void }) {
+function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
   const api = useGamesApi();
   const { directory } = useEngine();
   const [me, setMe] = React.useState<MyGames | null>(null);
@@ -1194,33 +1242,7 @@ function MeTab({ onResume }: { onResume: (s: MyGames['saved'][number]) => void }
         <BigStat label="Played" value={s.played} accent="#0EA5E9" />
         <BigStat label="Best streak" value={s.bestStreak} accent="#F59E0B" suffix=" days" />
       </div>
-      {me.saved.length ? (
-        <section>
-          <SectionTitle icon={<Play />} title="Carry on" sub="Saved puzzles, on any device" />
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {me.saved.map((x) => {
-              const g = HUB_GAME_BY_ID[x.game];
-              return (
-                <button
-                  key={x.sessionId}
-                  type="button"
-                  onClick={() => onResume(x)}
-                  className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 text-left hover:shadow-md"
-                >
-                  <span className="text-2xl">{g?.emoji}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-label font-bold">{hubGameTitle(x.game)}</span>
-                    <span className="block truncate text-meta text-text-muted">
-                      {x.difficulty} · {x.summary || 'In progress'}
-                    </span>
-                  </span>
-                  <span className="text-label font-semibold text-accent">Resume</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
+      <ContinuePlaying onResume={onResume} onStarted={onResume} />
       <section>
         <SectionTitle
           icon={<Medal />}

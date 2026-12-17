@@ -62,10 +62,18 @@ import {
 } from '@sampledge/ui';
 import { useAccountView } from '@/lib/auth';
 import { LockerTab, effectColors } from './locker';
-import { useStreaks, useStreaksApi } from '@/lib/streaks';
+import { useRewards, useStreakDetails, useStreaks, useStreaksApi } from '@/lib/streaks';
+import {
+  DetailProvider,
+  MilestonesBoard,
+  RewardsTab,
+  StreakStats,
+  useDetail,
+  type Detail,
+} from './details';
 import { Confetti } from '../celebrations/effects';
 
-type Tab = 'today' | 'boards' | 'badges' | 'locker' | 'year' | 'settings';
+type Tab = 'today' | 'rewards' | 'boards' | 'badges' | 'locker' | 'year' | 'settings';
 export type StreakTarget = DailyMission['open'];
 
 /**
@@ -96,11 +104,86 @@ function useShareAchievement() {
   return { share, busy };
 }
 
-export function StreaksScreen({ onOpen }: { onOpen?: (t: StreakTarget, id?: string) => void }) {
+/** What a notification's subject opens (messageId of streak/reward notifications). */
+function detailForSubject(subject: string): { tab: Tab; detail: Detail | null } {
+  const [k, id] = [subject.split(':')[0], subject.slice(subject.indexOf(':') + 1)];
+  if (k === 'badge') return { tab: 'badges', detail: { kind: 'badge', id } };
+  if ((k === 'streak' || k === 'expire') && id in STREAK_INFO)
+    return { tab: 'today', detail: { kind: 'streak', streak: id as never } };
+  if (k === 'lvl') return { tab: 'rewards', detail: { kind: 'level' } };
+  if (k === 'redeem') return { tab: 'rewards', detail: { kind: 'txn', id } };
+  return { tab: 'today', detail: null };
+}
+
+export function StreaksScreen({
+  onOpen,
+  focus,
+  onFocused,
+  onGame,
+}: {
+  onOpen?: (t: StreakTarget, id?: string) => void;
+  /** A notification's subject (badge:…, streak:…, redeem:…) to open. */
+  focus?: string | null;
+  onFocused?: () => void;
+  /** Open the Games hub (Resume an unfinished game). */
+  onGame?: (sessionId?: string) => void;
+}) {
   const { data, error, reload, setData } = useStreaks();
+  const rewards = useRewards();
+  const details = useStreakDetails();
+  const reloadAll = React.useCallback(async () => {
+    await Promise.all([reload(), rewards.reload(), details.reload()]);
+  }, [reload, rewards, details]);
+  const go = React.useCallback((_to: 'games', id?: string) => onGame?.(id), [onGame]);
+  return (
+    <DetailProvider
+      overview={data}
+      rewards={rewards.data}
+      details={details.data}
+      reload={reloadAll}
+      go={onGame ? go : undefined}
+    >
+      <StreaksBody
+        data={data}
+        error={error}
+        reload={reload}
+        setData={setData}
+        onOpen={onOpen}
+        focus={focus}
+        onFocused={onFocused}
+      />
+    </DetailProvider>
+  );
+}
+
+function StreaksBody({
+  data,
+  error,
+  reload,
+  setData,
+  onOpen,
+  focus,
+  onFocused,
+}: {
+  data: StreaksOverview | null;
+  error: string | null;
+  reload: () => Promise<void>;
+  setData: React.Dispatch<React.SetStateAction<StreaksOverview | null>>;
+  onOpen?: (t: StreakTarget, id?: string) => void;
+  focus?: string | null;
+  onFocused?: () => void;
+}) {
   const [tab, setTab] = React.useState<Tab>('today');
+  const { open } = useDetail();
   // Both accounts stay mounted (one app): only the one on screen celebrates.
   const { visible } = useAccountView();
+  React.useEffect(() => {
+    if (!focus) return;
+    const f = detailForSubject(focus);
+    setTab(f.tab);
+    if (f.detail) open(f.detail);
+    onFocused?.();
+  }, [focus, open, onFocused]);
   return (
     <main className="min-h-0 flex-1 overflow-y-auto" data-testid="streaks-screen">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
@@ -110,6 +193,7 @@ export function StreaksScreen({ onOpen }: { onOpen?: (t: StreakTarget, id?: stri
         ) : null}
         {!data && !error ? <Skeleton /> : null}
         {data && tab === 'today' ? <TodayTab data={data} onOpen={onOpen} reload={reload} /> : null}
+        {data && tab === 'rewards' ? <RewardsTab /> : null}
         {data && tab === 'boards' ? <BoardsTab /> : null}
         {data && tab === 'badges' ? <BadgesTab earned={data.badges} /> : null}
         {data && tab === 'locker' ? <LockerTab /> : null}
@@ -261,6 +345,7 @@ function Hero({
 }) {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'today', label: 'Today', icon: <Flame /> },
+    { id: 'rewards', label: 'Rewards', icon: <Gift /> },
     { id: 'boards', label: 'Leaderboards', icon: <Trophy /> },
     { id: 'badges', label: `Badges${data ? ` (${data.badges.length})` : ''}`, icon: <Award /> },
     { id: 'locker', label: 'Locker', icon: <Gift /> },
@@ -268,6 +353,7 @@ function Hero({
     { id: 'settings', label: 'Settings', icon: <Settings2 /> },
   ];
   const { share, busy: shareBusy } = useShareAchievement();
+  const { open } = useDetail();
   const kept = data?.streaks.filter((s) => s.current > 0).length ?? 0;
   return (
     <div className="sc-hero-shift relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#f97316] via-[#ec4899] to-[#7c3aed] p-5 text-white shadow-lg sm:p-7">
@@ -275,7 +361,14 @@ function Hero({
       <div className="pointer-events-none absolute -bottom-16 left-1/3 size-56 rounded-full bg-yellow-300/20 blur-3xl" />
       <div className="relative flex flex-wrap items-center justify-between gap-5">
         <div className="flex items-center gap-4">
-          <FlameBadge days={data?.flame ?? 0} dim={!data?.flame} />
+          <button
+            type="button"
+            onClick={() => open({ kind: 'current' })}
+            aria-label="Current streak details"
+            className="rounded-full transition hover:scale-105 active:scale-95"
+          >
+            <FlameBadge days={data?.flame ?? 0} dim={!data?.flame} />
+          </button>
           <div>
             <div className="flex items-center gap-2 text-meta font-semibold uppercase tracking-widest opacity-90">
               <Sparkles className="size-4" /> Streaks & Rewards
@@ -312,7 +405,16 @@ function Hero({
               <Share2 className="size-4" /> Share
             </button>
           ) : null}
-          {data ? <LevelRing data={data} /> : null}
+          {data ? (
+            <button
+              type="button"
+              onClick={() => open({ kind: 'level' })}
+              aria-label="Level and points details"
+              className="rounded-2xl p-1 text-left transition hover:bg-white/10"
+            >
+              <LevelRing data={data} />
+            </button>
+          ) : null}
         </div>
       </div>
       <div className="relative mt-5 flex flex-wrap gap-1.5" role="tablist">
@@ -353,6 +455,7 @@ function TodayTab({
   const live = data.streaks.filter((s) => !s.off);
   return (
     <div className="flex flex-col gap-5">
+      <StreakStats />
       <section>
         <SectionTitle
           icon={<Target />}
@@ -373,6 +476,7 @@ function TodayTab({
           ))}
         </div>
       </section>
+      <MilestonesBoard />
       <section className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
         <div>
           <SectionTitle
@@ -527,6 +631,7 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
   const look = STATUS_LOOK[s.status];
   const next = s.nextMilestone;
   const { share, busy: shareBusy } = useShareAchievement();
+  const { open } = useDetail();
   const restore = async () => {
     setBusy(true);
     try {
@@ -549,7 +654,12 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
         style={{ background: s.color }}
       />
       <div className="relative flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => open({ kind: 'streak', streak: s.kind })}
+          aria-label={`${s.title} details`}
+          className="flex items-center gap-3 rounded-xl text-left"
+        >
           <span
             className="flex size-12 items-center justify-center rounded-2xl text-2xl shadow-inner"
             style={{ background: `${s.color}22` }}
@@ -557,7 +667,7 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
             {s.emoji}
           </span>
           <div>
-            <p className="text-label font-bold text-text">{s.title}</p>
+            <p className="text-label font-bold text-text hover:underline">{s.title}</p>
             <span
               className={cn(
                 'mt-0.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold [&_svg]:size-3',
@@ -568,33 +678,49 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
               {look.label}
             </span>
           </div>
-        </div>
-        <div className="text-right">
+        </button>
+        <button
+          type="button"
+          className="text-right"
+          onClick={() => open({ kind: 'streak', streak: s.kind })}
+          aria-label={`${s.title}: ${s.current} days, best ${s.longest}`}
+        >
           <p className="flex items-center justify-end gap-1 text-3xl font-black text-text">
             {s.current > 0 ? <Flame className="sc-flame size-6 text-[#f97316]" /> : null}
             {s.current}
           </p>
           <p className="text-[11px] text-text-muted">best {s.longest}</p>
-        </div>
+        </button>
       </div>
       <div className="relative mt-3 flex gap-1" aria-label="Last 14 days">
         {s.recent.map((d) => (
-          <span
+          <button
+            type="button"
             key={d.day}
             title={`${fmtDay(d.day)}: ${d.state}`}
-            className={cn('h-2.5 flex-1 rounded-full', DOT[d.state])}
+            aria-label={`${fmtDay(d.day)}: ${d.state}`}
+            onClick={() => open({ kind: 'day', day: d.day })}
+            className={cn('h-2.5 flex-1 rounded-full transition hover:scale-y-150', DOT[d.state])}
           />
         ))}
       </div>
       <div className="relative mt-3 flex items-center justify-between text-meta text-text-muted">
-        <span className="flex items-center gap-1">
+        <button
+          type="button"
+          className="flex items-center gap-1 hover:text-text"
+          onClick={() => open({ kind: 'option', id: 'freeze' })}
+        >
           <Snowflake className="size-3.5 text-[#38bdf8]" />
           {s.freezes}/{MAX_FREEZES} freezes
-        </span>
+        </button>
         {next ? (
-          <span>
+          <button
+            type="button"
+            className="hover:text-text hover:underline"
+            onClick={() => open({ kind: 'milestone', id: `${s.kind}-${next}` })}
+          >
             {next - s.current} to {next}-day badge
-          </span>
+          </button>
         ) : (
           <span>All milestones reached 👑</span>
         )}
@@ -939,11 +1065,21 @@ function BadgeTile({
   earned: boolean;
   onShare?: () => void;
 }) {
+  const { open } = useDetail();
   return (
     <div
       title={b.description}
+      role="button"
+      tabIndex={0}
+      onClick={() => open({ kind: 'badge', id: b.id })}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          open({ kind: 'badge', id: b.id });
+        }
+      }}
       className={cn(
-        'group relative flex flex-col items-center gap-1 rounded-2xl bg-surface p-3 text-center ring-2 transition hover:-translate-y-0.5',
+        'group relative flex cursor-pointer flex-col items-center gap-1 rounded-2xl bg-surface p-3 text-center ring-2 transition hover:-translate-y-0.5',
         earned ? RARITY[b.rarity] : 'opacity-45 grayscale ring-border',
       )}
     >
@@ -963,7 +1099,10 @@ function BadgeTile({
       {earned && onShare ? (
         <button
           type="button"
-          onClick={onShare}
+          onClick={(e) => {
+            e.stopPropagation();
+            onShare();
+          }}
           aria-label={`Share the ${b.title} badge`}
           className="absolute right-1.5 top-1.5 rounded-full p-1 text-text-muted opacity-0 transition hover:bg-surface-raised hover:text-text focus-visible:opacity-100 group-hover:opacity-100"
         >
@@ -1016,6 +1155,7 @@ function BadgesTab({ earned }: { earned: EarnedBadge[] }) {
 
 function YearTab() {
   const api = useStreaksApi();
+  const { open } = useDetail();
   const [days, setDays] = React.useState<ActivityDay[] | null>(null);
   React.useEffect(() => {
     void api
@@ -1073,15 +1213,21 @@ function YearTab() {
           aria-label="Activity over the last year"
         >
           {cells.map((c) => (
-            <span
+            <button
+              type="button"
               key={c.day}
               title={`${fmtDay(c.day)}: ${c.xp} XP`}
-              className={cn('size-3 rounded-[3px]', shade(c.xp))}
+              aria-label={`${fmtDay(c.day)}: ${c.xp} XP`}
+              onClick={() => open({ kind: 'day', day: c.day })}
+              className={cn(
+                'size-3 rounded-[3px] transition hover:scale-150 hover:ring-1 hover:ring-text',
+                shade(c.xp),
+              )}
             />
           ))}
         </div>
         <p className="mt-2 text-[11px] text-text-muted">
-          Each square is a day. Darker means more XP.
+          Each square is a day. Darker means more XP. Tap a day to see what counted.
         </p>
       </div>
       <div className="grid gap-2 sm:grid-cols-3">
