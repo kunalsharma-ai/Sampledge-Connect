@@ -1,7 +1,12 @@
 import {
   uuidv7,
   type CreateRoomRequest,
+  type GameChatInfo,
   type GameKind,
+  type GamePlayerProfile,
+  type GameRewardTable,
+  type RankBoard,
+  type RankQuery,
   type GamePrefs,
   type GameView,
   type GamesHub,
@@ -33,6 +38,24 @@ export function useGamesApi() {
     return {
       hub: () => call<GamesHub>('GET', `/v1/games/hub?day=${localDay()}`),
       me: () => call<MyGames>('GET', '/v1/games/me'),
+      /** Company leaderboard (docs/games-hub.md → Company leaderboard). */
+      ranks: (q: RankQuery) =>
+        call<RankBoard>(
+          'GET',
+          `/v1/games/ranks?${Object.entries(q)
+            .filter(([, v]) => v !== undefined && v !== '')
+            .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+            .join('&')}`,
+        ),
+      player: (userId: string) => call<GamePlayerProfile>('GET', `/v1/games/players/${userId}`),
+      rewardTable: (gameId: string) => call<GameRewardTable>('GET', `/v1/games/rewards/${gameId}`),
+      openChat: (gameId: string) => call<GameChatInfo>('POST', `/v1/games/chat/${gameId}`),
+      muteInChat: (gameId: string, userId: string, muted: boolean) =>
+        call<GameChatInfo>('PUT', `/v1/games/chat/${gameId}/mute`, { userId, muted }),
+      reportChat: (
+        gameId: string,
+        b: { messageId: string; reason: 'spam' | 'abuse' | 'cheating' | 'other'; note?: string },
+      ) => call<{ ok: true }>('POST', `/v1/games/chat/${gameId}/report`, b),
       setPrefs: (p: GamePrefs) => call<GamePrefs>('PUT', '/v1/games/me/prefs', p),
       leaderboard: (period: string, scope: 'people' | 'teams' = 'people') =>
         call<{ rows: LeaderboardRow[]; enabled: boolean }>(
