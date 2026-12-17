@@ -11,6 +11,7 @@ import {
   Search,
   Settings2,
   Sparkles,
+  Swords,
   Trophy,
   UserPlus,
   Users,
@@ -41,6 +42,7 @@ import { useGamesApi, useGamesHub } from '@/lib/games-hub';
 import { avatarOf, nameOf } from '../workspace/helpers';
 import { RoomScreen, SoloRunner } from './play';
 import { ContinuePlaying } from './continue-playing';
+import { ChallengesTab, CompetitionAdmin } from './challenges';
 import { CompanyBoard, RewardTableCard } from './company-board';
 import { GameChatPanel } from './game-chat';
 
@@ -56,7 +58,7 @@ type View =
       resumeId?: string;
     }
   | { kind: 'room'; roomId: string };
-type Tab = 'play' | 'rooms' | 'leaderboard' | 'me' | 'admin';
+type Tab = 'play' | 'rooms' | 'challenges' | 'leaderboard' | 'me' | 'admin';
 
 /**
  * Games (docs/games-hub.md): daily challenges, a catalogue of solo, vs-computer and multiplayer
@@ -205,6 +207,9 @@ export function GamesHubScreen({
               onBrowse={() => setTab('play')}
             />
           ) : null}
+          {hub && hub.settings.enabled && tab === 'challenges' ? (
+            <ChallengesTab onOpenRoom={(roomId) => setView({ kind: 'room', roomId })} />
+          ) : null}
           {hub && tab === 'leaderboard' ? <LeaderboardTab hub={hub} /> : null}
           {hub && tab === 'me' ? <MeTab onResume={resume} /> : null}
           {tab === 'admin' && isOwner ? <AdminTab onSaved={() => void reload()} /> : null}
@@ -251,6 +256,7 @@ function HubHeader({
       label: `My games${hub?.rooms.length ? ` (${hub.rooms.length})` : ''}`,
       icon: <Users />,
     },
+    { id: 'challenges', label: 'Challenges', icon: <Swords /> },
     { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy /> },
     { id: 'me', label: 'My stats', icon: <Medal /> },
     ...(isOwner ? [{ id: 'admin' as Tab, label: 'Game settings', icon: <Settings2 /> }] : []),
@@ -1674,6 +1680,9 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
           ))}
         </section>
       ) : null}
+      <div className="lg:col-span-2">
+        <CompetitionAdmin />
+      </div>
     </div>
   );
 }

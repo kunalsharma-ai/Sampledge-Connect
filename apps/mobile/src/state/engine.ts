@@ -354,7 +354,7 @@ export class ConnectEngine {
     /** Games hub (docs/games-hub.md). `games` null = re-read after a reconnect. */
     gameRoom: RoomView;
     gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
-    games: { scope: 'me' | 'settings' | null };
+    games: { scope: 'me' | 'settings' | 'competition' | null };
     /** Company game leaderboards may have moved (throttled per workspace). */
     gameRanks: { at: number };
     streaks: { scope: 'me' | 'friends' | null };

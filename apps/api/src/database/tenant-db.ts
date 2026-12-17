@@ -195,6 +195,11 @@ export class TenantDb {
     };
   }
 
+  /** Cross-tenant: competitive matches a crash left half-settled (sweep). */
+  get gameMatchesDue(): Collection<TenantCollections['game_matches']> {
+    return this.db.collection<TenantCollections['game_matches']>('game_matches');
+  }
+
   get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
     return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
   }
@@ -383,6 +388,9 @@ export class TenantDb {
       game_rooms: c('game_rooms'),
       game_solo: c('game_solo'),
       game_scores: c('game_scores'),
+      game_matches: c('game_matches'),
+      game_ratings: c('game_ratings'),
+      game_config_versions: c('game_config_versions'),
       game_achievements: c('game_achievements'),
       game_prefs: c('game_prefs'),
       game_reports: c('game_reports'),

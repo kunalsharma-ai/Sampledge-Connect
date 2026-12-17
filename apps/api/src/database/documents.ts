@@ -674,6 +674,8 @@ export interface GameRoomDoc extends TenantOwned, RoomRecord {
   memberIds: string[];
   /** Public lobby rooms people can browse. */
   open: boolean;
+  /** Competitive match (challenge, team battle, tournament): settled for points at the end. */
+  competition?: import('@sampledge/contracts').RoomCompetition | null;
 }
 export interface GameSoloDoc extends TenantOwned {
   userId: string;
@@ -732,6 +734,58 @@ export interface GameScoreDoc extends TenantOwned {
   lost?: boolean;
   /** Wins in a row including this game (0 after a loss or draw): win streak leaderboards. */
   run?: number;
+}
+/**
+ * One verified competitive match (docs/game-competition.md). Written once per room (unique
+ * roomId), never deleted: records, head-to-head and the points trail come from here.
+ */
+export interface GameMatchDoc extends TenantOwned {
+  roomId: string;
+  game: string;
+  type: import('@sampledge/contracts').CompetitionType;
+  stakes: import('@sampledge/contracts').Stakes;
+  end: import('@sampledge/contracts').MatchEnd;
+  reason: string;
+  scored: boolean;
+  counts: boolean;
+  playerIds: string[];
+  /** Two-player matches: the two ids sorted and joined (daily pair limit, head-to-head). */
+  pairKey: string | null;
+  lines: (import('@sampledge/contracts').SettleLine & {
+    score: number | null;
+    ratingBefore: number | null;
+    ratingAfter: number | null;
+    balanceAfter: number | null;
+    /** Whose wallet (network identity when linked). */
+    owner: { tenantId: string; userId: string };
+  })[];
+  /** `settling` until every wallet line is written (a sweep finishes stuck ones). */
+  state: import('@sampledge/contracts').MatchState | 'settling';
+  dispute: { by: string; reason: string; at: Date } | null;
+  decision: { by: string; note: string; at: Date; decision: 'uphold' | 'void' | 'reverse' } | null;
+  at: Date;
+  disputeUntil: Date;
+}
+/** Skill rating per person and game (Elo). */
+export interface GameRatingDoc extends TenantOwned {
+  userId: string;
+  game: string;
+  rating: number;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  /** Last matches applied (so a retry never applies one twice). */
+  recent: string[];
+  updatedAt: Date;
+}
+/** Every saved version of a gamification configuration (history and audit). */
+export interface GameConfigVersionDoc extends TenantOwned {
+  area: 'competition';
+  version: number;
+  config: unknown;
+  by: string;
+  at: Date;
 }
 export interface GameAchievementDoc extends TenantOwned {
   userId: string;
@@ -856,6 +910,9 @@ export interface TenantSettingsDoc extends TenantOwned {
   networkPolicy?: import('@sampledge/contracts').NetworkPolicy;
   /** Games hub rules (Workspace admin → Games). Absent: defaults. */
   games?: import('@sampledge/contracts').GamesSettings;
+  /** Win/loss points rules (docs/game-competition.md). Absent: defaults (deductions off). */
+  gameCompetition?: import('@sampledge/contracts').CompetitiveConfig;
+  gameCompetitionVersion?: number;
   /** Minutes and chat export (Administration › Minutes and export). Absent: defaults. */
   minutes?: MinutesSettings;
   /** Call backgrounds: organization default and whether the logo background is required. */
@@ -1876,6 +1933,8 @@ export interface RewardLedgerDoc extends TenantOwned {
   /** Unique per person: the same credit or redemption is written once. */
   key: string;
   type: import('@sampledge/contracts').RewardTxnType;
+  /** Competitive rows: which way the balance moved. */
+  sign?: 1 | -1;
   category: import('@sampledge/contracts').RewardCategory | 'redeem';
   amount: number;
   wanted: number | null;
@@ -2292,6 +2351,9 @@ export interface TenantCollections {
   game_rooms: GameRoomDoc;
   game_solo: GameSoloDoc;
   game_scores: GameScoreDoc;
+  game_matches: GameMatchDoc;
+  game_ratings: GameRatingDoc;
+  game_config_versions: GameConfigVersionDoc;
   game_achievements: GameAchievementDoc;
   game_prefs: GamePrefsDoc;
   game_reports: GameReportDoc;

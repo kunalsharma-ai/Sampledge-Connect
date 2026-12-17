@@ -82,6 +82,7 @@ export class RewardsService {
     return {
       id: r._id,
       type: r.type,
+      ...(r.sign ? { sign: r.sign } : {}),
       category: r.category,
       amount: r.amount,
       wanted: r.wanted,
@@ -278,7 +279,12 @@ export class RewardsService {
 
     return {
       available,
-      lifetime,
+      lifetime: lifetime + (p.comp?.earned ?? 0),
+      competitive: {
+        earned: p.comp?.earned ?? 0,
+        deducted: p.comp?.deducted ?? 0,
+        net: (p.comp?.earned ?? 0) - (p.comp?.deducted ?? 0),
+      },
       redeemed,
       pending: {
         count: pendingItems.length,
@@ -388,6 +394,10 @@ export class RewardsService {
     if (q.type === 'redeemed') Object.assign(f, { type: { $in: ['redeemed', 'refunded'] } });
     if (q.type === 'pending') Object.assign(f, { status: 'pending' });
     if (q.type === 'expired') Object.assign(f, { type: 'over_cap' });
+    if (q.type === 'competitive')
+      Object.assign(f, {
+        type: { $in: ['match_win', 'match_loss', 'match_hold', 'match_reversal'] },
+      });
     if (q.category) Object.assign(f, { category: q.category });
     if (q.day) Object.assign(f, { day: q.day });
     if (q.before) {

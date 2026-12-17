@@ -107,6 +107,7 @@ export * from './games-party.js';
 export * from './games-ai.js';
 export * from './games-hub.js';
 export * from './games-resume.js';
+export * from './game-competition.js';
 export * from './games-rewards.js';
 export * from './workspace-admins.js';
 export * from './account-management.js';

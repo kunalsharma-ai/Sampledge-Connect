@@ -1065,6 +1065,8 @@ export interface RoomView {
   deadlineAt: number | null;
   /** Server clock (epoch ms) when this view was made, so devices can show fair countdowns. */
   serverNow: number;
+  /** Competitive match (challenge, team battle, tournament): what it's played for. */
+  competition?: import('./game-competition.js').RoomCompetition | null;
 }
 
 export const ROOM_ACTIONS = [

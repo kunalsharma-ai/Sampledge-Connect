@@ -37,6 +37,8 @@ import {
   type StreakKind,
   type StreakView,
   type StreaksOverview,
+  REWARD_TXN_LABELS,
+  txnSigned,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
 import { useStreaksApi } from '@/lib/streaks';
@@ -408,12 +410,7 @@ function Loading() {
   return <div className="h-24 animate-pulse rounded-xl bg-surface-raised" />;
 }
 
-const signed = (t: RewardTxn) =>
-  t.type === 'earned' || t.type === 'refunded'
-    ? `+${t.amount}`
-    : t.type === 'redeemed'
-      ? `−${t.amount}`
-      : `${t.amount}`;
+const signed = (t: RewardTxn) => txnSigned(t);
 
 /** One history row (opens the transaction). */
 export function TxnRow({ t }: { t: RewardTxn }) {
@@ -738,15 +735,7 @@ function TxnDetail({ id }: { id: string }) {
       </p>
       <Facts
         rows={[
-          [
-            'Type',
-            {
-              earned: 'Earned',
-              redeemed: 'Redeemed',
-              refunded: 'Refund',
-              over_cap: 'Not credited (expired)',
-            }[t.type],
-          ],
+          ['Type', REWARD_TXN_LABELS[t.type]],
           ['Category', cat ? `${cat.emoji} ${cat.title}` : 'Redemption'],
           ['Counts for', fmtLong(t.day)],
           ...(t.wanted && t.wanted !== t.amount
