@@ -19,6 +19,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
+import { RewardBreakdownView } from '../../components/games/CompanyBoard';
 import { Board } from '../../components/games/GameCard';
 import { SceneView } from '../../components/games/SceneView';
 import { Screen } from '../../components/Screen';
@@ -375,6 +376,13 @@ function Play() {
               Score {result.result.score} · +{result.result.points} pts
               {result.result.rank ? ` · #${result.result.rank} today` : ''}
             </Text>
+            {result.result.reward && result.result.points > 0 ? (
+              <RewardBreakdownView reward={result.result.reward} />
+            ) : result.result.reward ? (
+              <Text variant="meta" tone="muted">
+                {result.result.reward.lines[0]}
+              </Text>
+            ) : null}
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {!daily ? (
                 <Button title="Play again" icon="refresh" onPress={() => void restartNow()} />

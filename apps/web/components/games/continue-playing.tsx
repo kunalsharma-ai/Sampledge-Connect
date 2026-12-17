@@ -74,7 +74,7 @@ export function ContinuePlaying({
                 type="button"
                 onClick={() => onResume(x)}
                 className="flex items-center gap-3 text-left"
-                aria-label={`Resume ${g.title}`}
+                title={`Resume ${g.title}`}
               >
                 <span
                   className="flex size-12 shrink-0 items-center justify-center rounded-xl text-2xl"

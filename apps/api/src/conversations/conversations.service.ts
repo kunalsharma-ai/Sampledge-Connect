@@ -229,6 +229,7 @@ export class ConversationsService {
       ...(mine?.clearedThrough ? { myClearedThrough: mine.clearedThrough } : {}),
       ...(mine?.deletedAt ? { myDeletedAt: mine.deletedAt.toISOString() } : {}),
       ...(c.disappearingSeconds ? { disappearingSeconds: c.disappearingSeconds } : {}),
+      ...(c.gameId ? { gameId: c.gameId } : {}),
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),
       ...(c.allowForwarding === false ? { allowForwarding: false } : {}),
       ...(mine?.readOnly ? { myReadOnly: true } : {}),

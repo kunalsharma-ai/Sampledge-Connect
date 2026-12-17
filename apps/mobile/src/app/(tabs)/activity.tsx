@@ -242,9 +242,11 @@ function Activity() {
     if (openCelebrationNotification(n, selfId)) return;
     // Games hub: invites, turns and results open the room; daily and badges open the hub.
     if (n.kind.startsWith('game_') && !n.conversationId)
-      return n.kind === 'game_daily' || n.kind === 'game_achievement'
-        ? router.push('/games')
-        : router.push({ pathname: '/games/room/[id]', params: { id: n.messageId } });
+      return n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken'
+        ? router.push({ pathname: '/games/ranks' } as never)
+        : n.kind === 'game_daily' || n.kind === 'game_achievement'
+          ? router.push('/games')
+          : router.push({ pathname: '/games/room/[id]', params: { id: n.messageId } });
     if (n.kind.startsWith('social_'))
       return router.push({ pathname: '/publishing', params: { tab: 'posts' } });
     if (n.kind === 'business_alert' && n.crmContactId)

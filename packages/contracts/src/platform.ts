@@ -457,7 +457,8 @@ export interface PlatformChangedEvent {
     | 'activity'
     | 'content'
     | 'entitlements'
-    | 'storage';
+    | 'storage'
+    | 'games';
   tenantId?: string;
 }
 

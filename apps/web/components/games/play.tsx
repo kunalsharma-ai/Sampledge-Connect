@@ -39,6 +39,7 @@ import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { ApiFailure } from '@/lib/api';
 import { useGamesApi, useRoom, useServerNow } from '@/lib/games-hub';
+import { RewardBreakdownView } from './company-board';
 import { ConfirmDialog } from './confirm-dialog';
 import { GameBoard } from '../workspace/games';
 import { avatarOf, nameOf } from '../workspace/helpers';
@@ -535,6 +536,13 @@ export function SoloRunner({
           score={result.result.score}
           points={result.result.points}
           rank={result.result.rank}
+          extra={
+            result.result.reward && result.result.points > 0 ? (
+              <RewardBreakdownView reward={result.result.reward} />
+            ) : result.result.reward ? (
+              <div className="text-meta text-text-muted">{result.result.reward.lines[0]}</div>
+            ) : undefined
+          }
           onAgain={daily ? undefined : () => void restartNow()}
           onExit={onExit}
         />

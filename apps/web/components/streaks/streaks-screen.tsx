@@ -365,7 +365,7 @@ function Hero({
           <button
             type="button"
             onClick={() => open({ kind: 'current' })}
-            aria-label="Current streak details"
+            title="Current streak details"
             className="rounded-full transition hover:scale-105 active:scale-95"
           >
             <FlameBadge days={data?.flame ?? 0} dim={!data?.flame} />
@@ -410,7 +410,7 @@ function Hero({
             <button
               type="button"
               onClick={() => open({ kind: 'level' })}
-              aria-label="Level and points details"
+              title="Level and points details"
               className="rounded-2xl p-1 text-left transition hover:bg-white/10"
             >
               <LevelRing data={data} />
@@ -658,7 +658,7 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
         <button
           type="button"
           onClick={() => open({ kind: 'streak', streak: s.kind })}
-          aria-label={`${s.title} details`}
+          title={`${s.title} details`}
           className="flex items-center gap-3 rounded-xl text-left"
         >
           <span
@@ -684,7 +684,7 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
           type="button"
           className="text-right"
           onClick={() => open({ kind: 'streak', streak: s.kind })}
-          aria-label={`${s.title}: ${s.current} days, best ${s.longest}`}
+          title={`${s.title}: ${s.current} days, best ${s.longest}`}
         >
           <p className="flex items-center justify-end gap-1 text-3xl font-black text-text">
             {s.current > 0 ? <Flame className="sc-flame size-6 text-[#f97316]" /> : null}
@@ -693,16 +693,30 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
           <p className="text-[11px] text-text-muted">best {s.longest}</p>
         </button>
       </div>
-      <div className="relative mt-3 flex gap-1" aria-label="Last 14 days">
+      {/* Small day marks: clicking one opens that day (keyboard: the month calendar in details). */}
+      <div
+        className="relative mt-3 flex cursor-pointer gap-1"
+        role="img"
+        aria-label={`Last 14 days: ${s.recent.filter((d) => d.state !== 'missed').length} active`}
+        onClick={(e) => {
+          const day = (e.target as HTMLElement).closest<HTMLElement>('[data-day]')?.dataset.day;
+          if (day) open({ kind: 'day', day });
+        }}
+      >
         {s.recent.map((d) => (
-          <button
-            type="button"
+          <span
             key={d.day}
+            data-day={d.day}
             title={`${fmtDay(d.day)}: ${d.state}`}
-            aria-label={`${fmtDay(d.day)}: ${d.state}`}
-            onClick={() => open({ kind: 'day', day: d.day })}
-            className={cn('h-2.5 flex-1 rounded-full transition hover:scale-y-150', DOT[d.state])}
-          />
+            className="group flex h-6 flex-1 items-center"
+          >
+            <span
+              className={cn(
+                'h-2.5 w-full rounded-full transition group-hover:scale-y-150',
+                DOT[d.state],
+              )}
+            />
+          </span>
         ))}
       </div>
       <div className="relative mt-3 flex items-center justify-between text-meta text-text-muted">
@@ -1211,17 +1225,20 @@ function YearTab() {
         <div
           className="grid w-max grid-flow-col gap-[3px]"
           style={{ gridTemplateRows: 'repeat(7, 12px)' }}
-          aria-label="Activity over the last year"
+          role="img"
+          aria-label={`Activity over the last year: ${cells.filter((c) => c.xp > 0).length} active days`}
+          onClick={(e) => {
+            const day = (e.target as HTMLElement).closest<HTMLElement>('[data-day]')?.dataset.day;
+            if (day) open({ kind: 'day', day });
+          }}
         >
           {cells.map((c) => (
-            <button
-              type="button"
+            <span
               key={c.day}
+              data-day={c.day}
               title={`${fmtDay(c.day)}: ${c.xp} XP`}
-              aria-label={`${fmtDay(c.day)}: ${c.xp} XP`}
-              onClick={() => open({ kind: 'day', day: c.day })}
               className={cn(
-                'size-3 rounded-[3px] transition hover:scale-150 hover:ring-1 hover:ring-text',
+                'size-3 cursor-pointer rounded-[3px] transition hover:scale-150 hover:ring-1 hover:ring-text',
                 shade(c.xp),
               )}
             />

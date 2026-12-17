@@ -815,7 +815,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }
     // Games hub: invites, turns and results open the room (docs/games-hub.md).
     if (n.kind.startsWith('game_') && !n.conversationId) {
-      if (n.kind !== 'game_daily' && n.kind !== 'game_achievement') setGameRoomId(n.messageId);
+      // Points and rank changes open the company leaderboard.
+      if (n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken')
+        setGameRoomId('leaderboard');
+      else if (n.kind !== 'game_daily' && n.kind !== 'game_achievement') setGameRoomId(n.messageId);
       return setModule('games');
     }
     if (n.postId) {
@@ -1164,6 +1167,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
     window.addEventListener('sampconnect:open-billing', open);
     return () => window.removeEventListener('sampconnect:open-billing', open);
   }, []);
+  // A game's chat room asks to open in Messages (full chat: edit, pins, search, files).
+  React.useEffect(() => {
+    const open = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (id) openConversation(id);
+    };
+    window.addEventListener('sampconnect:open-conversation', open);
+    return () => window.removeEventListener('sampconnect:open-conversation', open);
+  }, [openConversation]);
 
   // A click on a browser notification while this tab is open (see public/sw.js).
   React.useEffect(() => {

@@ -132,7 +132,7 @@ export class GameRewardsService {
       },
       ip,
     });
-    this.realtime.toPlatform('platform:changed', { area: 'games' } as never);
+    this.realtime.toPlatform('platform:changed', { area: 'games' });
     return this.view(ctx);
   }
 
