@@ -133,16 +133,14 @@ export class TextStudioService {
 
   async savePrefs(ctx: TenantContext, body: unknown): Promise<StudioPrefs> {
     const prefs = parse(StudioPrefsSchema, body);
-    await this.db
-      .for(ctx.tenantId)
-      .studio_prefs.updateOne(
-        { userId: ctx.userId },
-        {
-          $set: { prefs, updatedAt: new Date() },
-          $setOnInsert: { _id: newId(), userId: ctx.userId },
-        },
-        { upsert: true },
-      );
+    await this.db.for(ctx.tenantId).studio_prefs.updateOne(
+      { userId: ctx.userId },
+      {
+        $set: { prefs, updatedAt: new Date() },
+        $setOnInsert: { _id: newId(), userId: ctx.userId },
+      },
+      { upsert: true },
+    );
     this.changed(ctx, 'prefs');
     return prefs;
   }
