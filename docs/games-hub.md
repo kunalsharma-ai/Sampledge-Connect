@@ -97,3 +97,6 @@ Plan features: `games.hub`, `games.rooms` (docs/entitlements.md).
   `apps/web/lib/games-hub.ts`.
 - Phone: `apps/mobile/src/app/games/` (`index.tsx`, `game/[id].tsx`, `play.tsx`, `room/[id].tsx`),
   `components/games/SceneView.tsx`, `lib/gamesHub.ts`.
+
+## Challenges and win/loss points
+See `docs/game-competition.md`.
