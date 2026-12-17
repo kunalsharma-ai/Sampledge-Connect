@@ -18,6 +18,8 @@ export function PeoplePicker({
   single,
   exclude = [],
   header,
+  emptyText,
+  footer,
 }: {
   people: DirectoryEntry[];
   selected: string[];
@@ -26,6 +28,9 @@ export function PeoplePicker({
   /** Already in the conversation: shown greyed out. */
   exclude?: readonly string[];
   header?: React.ReactElement;
+  /** Shown when the list is empty (no search). */
+  emptyText?: string;
+  footer?: React.ReactElement;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -137,11 +142,12 @@ export function PeoplePicker({
           </Pressable>
         );
       }}
+      ListFooterComponent={footer}
       ListEmptyComponent={
         <Text tone="muted" style={{ textAlign: 'center', padding: space.xl }}>
           {people.length
             ? 'No one matches that search.'
-            : 'The people directory has not synced to this phone yet.'}
+            : (emptyText ?? 'The people directory has not synced to this phone yet.')}
         </Text>
       }
     />

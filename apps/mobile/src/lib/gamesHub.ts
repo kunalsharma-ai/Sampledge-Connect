@@ -5,6 +5,7 @@ import {
   type GamePrefs,
   type GameView,
   type GamesHub,
+  type InvitablePeople,
   type LeaderboardRow,
   type MyGames,
   type RoomActionRequest,
@@ -37,6 +38,7 @@ export function useGamesApi() {
           'GET',
           `/v1/games/leaderboard?period=${period}&scope=${scope}`,
         ),
+      invitable: () => call<InvitablePeople>('GET', '/v1/games/invitable'),
       room: (id: string) => call<RoomView>('GET', `/v1/games/rooms/${id}`),
       createRoom: (r: Omit<CreateRoomRequest, 'clientId'>) =>
         call<RoomView>('POST', '/v1/games/rooms', { clientId: uuidv7(), ...r }),

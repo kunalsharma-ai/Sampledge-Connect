@@ -42,6 +42,12 @@ export class GamesHubController {
     return this.games.leaderboard(ctx, query);
   }
 
+  /** People you can invite in this account (optionally matching a name, @ID or title). */
+  @Get('invitable')
+  invitable(@Ctx() ctx: TenantContext, @Query('q') q?: string) {
+    return this.games.invitable(ctx, q);
+  }
+
   // ---- Rooms
   @Get('rooms')
   rooms(@Ctx() ctx: TenantContext) {

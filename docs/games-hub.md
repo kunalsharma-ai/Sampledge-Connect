@@ -52,8 +52,25 @@ when the invite is accepted; group and team rooms start when the host presses St
 gets their own view (hidden fleets and hands stay hidden). Live updates: `game-room:updated`,
 `game-room:draw`, `games:changed`.
 
-Invites follow the account: colleagues in a workspace, connections in the personal account.
 People can turn off "Let people invite me to games" and "Show me on leaderboards".
+
+### Who you can invite
+
+A room lives in the account you opened Games in, so the people you can invite depend on it.
+`GET /v1/games/invitable?q=` lists them (the pickers on web and phone read it, so the list always
+matches what the server accepts), each with a reason label:
+
+- **Organization account:** every active colleague in your workspace (not invited-only or
+  deactivated people).
+- **SampConnect Network account:** your connections, colleagues from your own organization who
+  have a Network profile, people who follow you, and people you already share a chat with. This
+  mirrors who you can message there.
+- Never listed: you, anyone blocked either way, suspended accounts, and people who turned off
+  "Let people invite me to games" (the picker says how many).
+- Search matches name, @ID and title (`q`, leading `@` optional). Up to 200 results.
+- The picker links to the other account ("Play with connections" / "Play with your
+  organization"): it brings that account on screen with the same game open. A room can't mix
+  people from both accounts.
 
 ## Notifications
 
