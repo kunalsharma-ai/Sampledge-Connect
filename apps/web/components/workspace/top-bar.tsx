@@ -818,8 +818,9 @@ export function TopBar({
         />
       ) : null}
       {/* Narrow windows show the section alone: "SampConnect / Messages" was cut to "Samp…"
-      and the section name disappeared behind the buttons. */}
-      <p className="min-w-[4.5rem] max-w-[45%] shrink-0 truncate text-label text-text">
+      and the section name disappeared behind the buttons. The title gives way first (it
+      shrinks): a long one such as "Calendar & Meetings" pushed the bell off phone screens. */}
+      <p className="min-w-[4.5rem] max-w-[45%] truncate text-label text-text">
         <span className="hidden xl:inline">
           <span className="font-display font-semibold">{displayName}</span>
           <span className="mx-1.5 text-text-subtle" aria-hidden>
