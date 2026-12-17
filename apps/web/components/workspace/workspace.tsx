@@ -48,8 +48,12 @@ import {
   publishAccount,
   queueOpen,
   takePendingOpen,
+  peekPendingOpen,
+  clearPendingOpen,
+  PENDING_OPEN_EVENT,
   useAccountEntry,
 } from '@/lib/accounts';
+import { defaultChatOf, homeHandover, preOpenOf } from '@/lib/chat-switch';
 import { SamePersonBanner } from './same-person-banner';
 import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
 import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
@@ -968,6 +972,26 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }, 60);
     return () => clearTimeout(timer);
   }, [view.visible, here]);
+  // A chat (or section) picked in the other account for this one: show it right away, while
+  // still hidden, so this account comes on screen already on it, never on what it showed last
+  // (MySpace, an older chat). docs/unified-app.md → Switching chats.
+  React.useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ space: string; target: Record<string, unknown> }>).detail;
+      if (!d || d.space !== here || visibleRef.current) return;
+      const open = preOpenOf(d.target);
+      if (!open) return;
+      setModule(open.module as ModuleId);
+      if (open.conversationId) setActiveId(open.conversationId);
+    };
+    window.addEventListener(PENDING_OPEN_EVENT, on);
+    return () => window.removeEventListener(PENDING_OPEN_EVENT, on);
+  }, [here]);
+  /** A chat picked in this account's list: the newest pick wins over anything still queued. */
+  const selectChat = React.useCallback((id: string) => {
+    clearPendingOpen();
+    setActiveId(id);
+  }, []);
   // Opening a conversation clears its mention and reply notifications.
   React.useEffect(() => {
     if (view.visible && activeId && module !== 'notifications' && unreadNotifIn.has(activeId))
@@ -1149,14 +1173,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
   }, []);
 
-  // Open the most recent conversation on wide screens.
+  // Open the top chat of the inbox on wide screens (never My Personal Space, docs/chat-spaces.md).
   React.useEffect(() => {
     if (activeId || !conversations?.length || window.innerWidth < 1024) return;
     if (module === 'channels') return; // Channels picks its own (below).
-    const first = [...conversations].sort((a, b) =>
-      (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt),
-    )[0];
-    if (first) setActiveId(first.conversationId);
+    const first = defaultChatOf(conversations);
+    if (first) setActiveId(first);
   }, [conversations, activeId, module]);
 
   // Teams & Channels shows channels only: don't keep a direct or personal chat open there.
@@ -1285,9 +1307,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
   selectModuleRef.current = selectModule;
   // MySpace opens in the network account when both are loaded (old ?s=home links, a remembered
   // Connect side, Back): the work account hands it over instead of showing a second copy.
+  // Only while this account is on screen with nothing waiting to open here: a hidden work account
+  // on 'home' (a refresh on MySpace) once jumped to MySpace when a work chat was picked, because
+  // this hand-over replaced the queued chat (docs/unified-app.md → Switching chats).
   React.useEffect(() => {
-    if (module === 'home' && view.dual && view.visible) selectModuleRef.current('network-home');
-  }, [module, view.dual, view.visible]);
+    const next = homeHandover({
+      module,
+      dual: view.dual,
+      visible: view.visible,
+      pending: !!peekPendingOpen(here),
+    });
+    if (next === 'messages') {
+      replaceNextPlace.current = true;
+      setModule('messages');
+    } else if (next === 'network-home') selectModuleRef.current('network-home');
+  }, [module, view.dual, view.visible, here]);
   // Work | Social: a link, notification, Back or a shortcut that opens a section of the other
   // side switches the menu to it, so the open screen is always in the menu you see.
   React.useEffect(() => {
@@ -2066,7 +2100,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           <ConversationList
                             conversations={conversations}
                             activeId={activeId}
-                            onSelect={setActiveId}
+                            onSelect={selectChat}
                             me={me}
                             directory={directory}
                             unread={unread}

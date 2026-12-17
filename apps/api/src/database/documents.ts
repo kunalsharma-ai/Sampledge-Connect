@@ -191,6 +191,19 @@ export interface UserDoc extends TenantOwned {
   displayName: string;
   title: string | null;
   status: 'active' | 'deactivated';
+  /** Suspended or locked (docs/account-management.md). Blocks sign-in while it lasts. */
+  hold?: {
+    kind: 'suspended' | 'locked';
+    reason: string;
+    by: 'sampconnect' | 'workspace';
+    byName: string;
+    at: Date;
+    until: Date | null;
+  } | null;
+  /** Removed from the workspace (status is deactivated too). */
+  removedAt?: Date | null;
+  /** Permanently deleted: personal details erased, kept only so records still resolve. */
+  deletedAt?: Date | null;
   createdAt: Date;
   /** Profile (edited by the person on PATCH /v1/me/profile). */
   department?: string | null;
@@ -2910,7 +2923,7 @@ export interface AddOnDoc {
 
 /** Rules for a workspace, a role or one member on top of the plan. */
 export interface EntitlementOverrideDoc extends TenantOwned {
-  subject: 'workspace' | 'role' | 'member';
+  subject: 'workspace' | 'role' | 'member' | 'group';
   subjectId: string | null;
   by: 'platform' | 'workspace';
   rules: Record<string, unknown>;

@@ -28,6 +28,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { SampforceSyncService } from '../calendar/sampforce-sync.service.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { WorkspaceLimitsService } from '../workspace-admins/workspace-limits.service.js';
 import { IntegrationAccessService } from './integration-access.service.js';
 
@@ -55,6 +56,7 @@ export class IntegrationHubService {
     private readonly sampforce: SampforceSyncService,
     private readonly limits: WorkspaceLimitsService,
     private readonly access: IntegrationAccessService,
+    private readonly engine: EntitlementsService,
   ) {}
 
   private guard(ctx: TenantContext) {
@@ -452,6 +454,8 @@ export class IntegrationHubService {
     for (const integrationId of INTEGRATION_CATALOG.map((e) => e.id))
       await this.access.invalidate(ctx.tenantId, integrationId);
     if (id) await this.afterGroupChange(ctx);
+    // Features shared with the group follow its members (docs/feature-allocation.md).
+    await this.engine.bump('override', ctx.tenantId);
     this.notify(ctx.tenantId);
     return groupDto(doc);
   }
@@ -464,6 +468,8 @@ export class IntegrationHubService {
     if (!g) throw notFound('Group');
     await t.member_groups.deleteMany({ _id: id });
     await t.integration_access.updateMany({ groupIds: id }, { $pull: { groupIds: id } });
+    await t.entitlement_overrides.deleteMany({ subject: 'group', subjectId: id });
+    await this.engine.bump('override', ctx.tenantId);
     for (const e of INTEGRATION_CATALOG) await this.access.invalidate(ctx.tenantId, e.id);
     await this.afterGroupChange(ctx);
     await this.audit.record({

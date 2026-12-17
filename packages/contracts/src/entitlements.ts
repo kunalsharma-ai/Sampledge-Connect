@@ -919,10 +919,12 @@ export interface AccountEntitlements {
   addOns: { addOnId: string; name: string; quantity: number }[];
   /** The super admin's override for this workspace or person. */
   override: EntitlementOverride | null;
-  /** Workspace owner restrictions (roles, members). */
+  /** How the workspace shares its features (roles, groups, members). */
   restrictions: EntitlementOverride[];
   /** The result: what the workspace (as its owner) or person gets, with usage. */
   effective: Record<string, EffectiveFeature>;
+  /** Groups & teams in the workspace (for naming group rules). */
+  groups?: DistributionGroup[];
 }
 
 // ─── catalogue changes by super admins ──────────────────────────────────────
@@ -1007,13 +1009,15 @@ export const OverrideInputSchema = z.object({
 });
 export type OverrideInput = z.input<typeof OverrideInputSchema>;
 
-export const OVERRIDE_SUBJECTS = ['workspace', 'role', 'member'] as const;
+export const OVERRIDE_SUBJECTS = ['workspace', 'role', 'member', 'group'] as const;
 export type OverrideSubject = (typeof OVERRIDE_SUBJECTS)[number];
 
 export interface EntitlementOverride {
   subject: OverrideSubject;
-  /** Role name or user id; null for the whole workspace. */
+  /** Role name, user id or group id; null for the whole workspace. */
   subjectId: string | null;
+  /** Person's or group's name when known (role names are shown by the apps). */
+  subjectName?: string | null;
   by: 'platform' | 'workspace';
   rules: FeatureRules;
   note: string;
@@ -1162,7 +1166,84 @@ export interface PlatformDashboard {
 export interface WorkspaceEntitlementsView {
   plan: { planId: string; name: string; color: string | null } | null;
   features: FeatureDefinition[];
+  /** What SampConnect allocated to the workspace: the ceiling for everything shared below. */
   effective: Record<string, EffectiveFeature>;
-  /** The owner's own rules for roles and members (only ever narrower than the plan). */
+  /** How the workspace shares it: rules for roles, groups and people (never above the ceiling). */
   restrictions: EntitlementOverride[];
+  /** Groups & teams that features can be shared with. */
+  groups: DistributionGroup[];
+  /** Whether the person asking may change the sharing. */
+  canEdit: boolean;
 }
+
+export interface DistributionGroup {
+  groupId: string;
+  name: string;
+  color: string;
+  memberCount: number;
+}
+
+// ─── allocation history (docs/feature-allocation.md) ─────────────────────────
+
+/** One feature that changed in one save. null = no rule (follows the level above). */
+export interface AllocationChange {
+  feature: string;
+  label: string;
+  before: FeatureRule | null;
+  after: FeatureRule | null;
+}
+
+/** A setting (workspace limit, admin access) that changed, as plain values. */
+export interface AllocationFieldChange {
+  field: string;
+  label: string;
+  before: unknown;
+  after: unknown;
+}
+
+export const ALLOCATION_ACTIONS = [
+  'features.allocated_by_sampconnect',
+  'features.shared_in_workspace',
+  'tenant.limits_changed_by_platform',
+  'admin.promoted',
+  'admin.access_changed',
+  'admin.demoted',
+  'admin.primary_transferred',
+] as const;
+
+export interface AllocationHistoryEntry {
+  id: string;
+  at: string;
+  action: string;
+  /** SampConnect's console, or someone in the workspace. */
+  by: 'sampconnect' | 'workspace';
+  actorName: string;
+  /** Who or what it applies to. */
+  subject: { kind: OverrideSubject | 'limits' | 'admin'; id: string | null; name: string };
+  changes: AllocationChange[];
+  fields: AllocationFieldChange[];
+  note: string;
+  ip: string | null;
+}
+
+/** GET /v1/platform/orgs/:tenantId/allocation-history · GET /v1/admin/entitlements/history */
+export interface AllocationHistoryPage {
+  entries: AllocationHistoryEntry[];
+  nextBefore: string | null;
+}
+
+/** Status of one feature for one workspace, as the console's allocation board shows it. */
+export type AllocationStatus = 'enabled' | 'limited' | 'locked' | 'disabled';
+
+export function allocationStatus(e: Pick<EffectiveFeature, 'access' | 'limits'>): AllocationStatus {
+  if (e.access === 'off') return 'disabled';
+  if (e.access === 'locked') return 'locked';
+  return e.limits.length ? 'limited' : 'enabled';
+}
+
+export const ALLOCATION_STATUS_INFO: Record<AllocationStatus, { label: string; hint: string }> = {
+  enabled: { label: 'Enabled', hint: 'Included with no limit' },
+  limited: { label: 'Restricted', hint: 'Included with usage limits' },
+  locked: { label: 'Locked', hint: 'Shown with an upgrade prompt, can’t be used or shared' },
+  disabled: { label: 'Disabled', hint: 'Hidden: the workspace doesn’t see it at all' },
+};

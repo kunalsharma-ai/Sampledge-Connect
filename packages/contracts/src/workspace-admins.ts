@@ -121,6 +121,11 @@ export interface WorkspaceLimits {
   allowedIntegrations: string[] | null;
   /** Off: only the primary super admin manages the workspace. */
   allowDelegation: boolean;
+  /**
+   * Off: super admins can only get custom access (chosen powers). Full access (everything the
+   * primary super admin has) pauses until SampConnect switches it back on.
+   */
+  allowFullDelegation: boolean;
   /** People who may have the Business side, owner included (docs/business.md). */
   maxBusinessSeats: number | null;
 }
@@ -132,7 +137,20 @@ export const DEFAULT_WORKSPACE_LIMITS: WorkspaceLimits = {
   maxIntegrations: null,
   allowedIntegrations: null,
   allowDelegation: true,
+  allowFullDelegation: true,
   maxBusinessSeats: null,
+};
+
+/** Plain names for the console's workspace limits (history and screens). */
+export const WORKSPACE_LIMIT_LABELS: Record<keyof WorkspaceLimits, string> = {
+  maxSuperAdmins: 'Super admins (incl. primary)',
+  maxAdmins: 'Admins',
+  maxMembers: 'Members',
+  maxIntegrations: 'Integrations on at once',
+  allowedIntegrations: 'Allowed integrations',
+  allowDelegation: 'Extra super admins allowed',
+  allowFullDelegation: 'Full access for super admins allowed',
+  maxBusinessSeats: 'Business seats',
 };
 
 const limit = (max: number) => z.number().int().min(1).max(max).nullable();
@@ -143,6 +161,7 @@ export const WorkspaceLimitsSchema = z.object({
   maxIntegrations: z.number().int().min(0).max(1000).nullable(),
   allowedIntegrations: z.array(z.string().min(1).max(80)).max(500).nullable(),
   allowDelegation: z.boolean(),
+  allowFullDelegation: z.boolean().default(true),
   maxBusinessSeats: z.number().int().min(1).max(100_000).nullable().default(null),
 });
 

@@ -137,6 +137,10 @@ export const UserSummarySchema = z.object({
   role: TenantRoleSchema,
   title: z.string().nullable(),
   status: z.enum(['active', 'deactivated']),
+  /** Suspended or locked (docs/account-management.md); absent = none. Admin screens only. */
+  hold: z.custom<import('./account-management.js').AccountHold | null>().optional(),
+  /** Removed from the workspace (still deactivated). */
+  removedAt: z.string().nullable().optional(),
   /**
    * Profile photo: a path on the API (`/v1/avatars/<tenantId>/<key>`), resolve it against the
    * API base URL. The key changes with every new photo, so it can be cached forever.
