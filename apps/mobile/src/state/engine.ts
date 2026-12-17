@@ -89,6 +89,7 @@ import {
   type SetReactionRequest,
   type RecordingList,
   type FileList,
+  type DeleteFilesResult,
   type ListFilesQuery,
   type IntegrationTestResult,
   type IntegrationValues,
@@ -1009,6 +1010,17 @@ export class ConnectEngine {
   /** The Files screen from the server. Offline, the screen uses {@link filesOnPhone}. */
   listFiles(q: ListFilesQuery): Promise<FileList> {
     return this.serverAction(() => this.api.listFiles(q));
+  }
+
+  /**
+   * Deletes files from the Files screen (docs/storage.md). The messages then say "This file was
+   * deleted" through the usual message sync; Manage storage refreshes its meter.
+   */
+  async deleteFiles(attachmentIds: string[], dryRun: boolean): Promise<DeleteFilesResult> {
+    if (!this.online) throw new Error('You’re offline. Deleting files needs a connection.');
+    const r = await this.serverAction(() => this.api.deleteFiles(attachmentIds, dryRun));
+    if (!dryRun && r.deleted.length) this.events.emit('storage', null);
+    return r;
   }
 
   /** Files in the messages saved on this phone, including ones still waiting to upload. */

@@ -101,6 +101,7 @@ import {
   type RecordingKind,
   type RecordingList,
   type FileList,
+  type DeleteFilesResult,
   type UserStatus,
   type DndSchedule,
   type PresenceInfo,
@@ -501,6 +502,8 @@ export interface ApiTransport {
   callLogClear(): Promise<CallLogSummary>;
   /** GET /v1/files: every file in conversations you can read, newest first. */
   listFiles(q: ListFilesQuery): Promise<FileList>;
+  /** POST /v1/files/delete: deletes files for everyone in the chat (dryRun only checks). */
+  deleteFiles(attachmentIds: string[], dryRun: boolean): Promise<DeleteFilesResult>;
   /** PUT /v1/me/status: replaces your availability and custom status. */
   setStatus(status: UserStatus): Promise<PresenceInfo>;
   /** PUT /v1/me/dnd-schedule: replaces your quiet hours. */
@@ -1763,6 +1766,10 @@ export class HttpTransport implements ApiTransport {
     return this.request('GET', `/v1/files?${p.toString()}`, undefined);
   }
 
+  deleteFiles(attachmentIds: string[], dryRun: boolean): Promise<DeleteFilesResult> {
+    return this.request('POST', '/v1/files/delete', { attachmentIds, dryRun });
+  }
+
   deleteRecording(recordingId: string): Promise<void> {
     return this.request('DELETE', `/v1/recordings/${encodeURIComponent(recordingId)}`, undefined);
   }
@@ -2409,6 +2416,7 @@ export class NoServerTransport implements ApiTransport {
   callLogRemove = async (): Promise<CallLogSummary> => this.fail();
   callLogClear = async (): Promise<CallLogSummary> => this.fail();
   listFiles = async (): Promise<FileList> => this.fail();
+  deleteFiles = async (): Promise<DeleteFilesResult> => this.fail();
   setStatus = async (): Promise<PresenceInfo> => this.fail();
   setDndSchedule = async (): Promise<PresenceInfo> => this.fail();
   lookupPresence = async (): Promise<PresenceView[]> => this.fail();

@@ -25,6 +25,10 @@ export interface FileRow {
   storage: 'connect' | 'nextcloud' | 'phone';
   /** Picked on this phone and not uploaded yet. */
   waiting: boolean;
+  /** You may delete it (server rows only): you sent it, or you moderate the chat. */
+  canDelete: boolean;
+  /** Kept by a legal hold: can't be deleted until the hold ends. */
+  held: boolean;
 }
 
 export function rowFromServer(f: FileItem): FileRow {
@@ -42,6 +46,8 @@ export function rowFromServer(f: FileItem): FileRow {
     createdAt: f.createdAt,
     storage: f.storage,
     waiting: false,
+    canDelete: !!f.canDelete,
+    held: !!f.held,
   };
 }
 
@@ -60,6 +66,8 @@ export function rowFromPhone(f: LocalFile): FileRow {
     createdAt: f.createdAt,
     storage: 'phone',
     waiting: !f.attachmentId,
+    canDelete: false,
+    held: false,
   };
 }
 

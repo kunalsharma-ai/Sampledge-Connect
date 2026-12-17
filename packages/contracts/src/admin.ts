@@ -199,6 +199,7 @@ const LABELS: Record<string, string> = {
   'storage.policy_changed': 'Changed storage shares or file retention',
   'storage.member_changed': 'Changed a member’s storage share',
   'storage.files_deleted': 'Deleted files to free up storage',
+  'files.deleted': 'Deleted files from the Files screen',
   'storage.retention_deleted': 'Retention deleted old files',
   'storage.exported': 'Downloaded files or a chat export',
 };
