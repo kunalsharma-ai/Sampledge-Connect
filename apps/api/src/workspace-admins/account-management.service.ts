@@ -178,8 +178,8 @@ export class AccountManagementService {
     userId: string,
     body: unknown,
   ): Promise<ManagedAccount> {
-    const req = parse(AccountActionSchema, body);
     await this.assertActor(a, tenantId);
+    const req = parse(AccountActionSchema, body);
     const t = this.db.for(tenantId);
     const [u, m] = await Promise.all([
       t.users.findOne({ _id: userId }),
@@ -337,8 +337,8 @@ export class AccountManagementService {
 
   /** Deletes an account for good: personal details erased, records kept. Can't be undone. */
   async remove(a: AccountActor, tenantId: string, userId: string, body: unknown) {
-    const req = parse(DeleteAccountSchema, body);
     await this.assertActor(a, tenantId, true);
+    const req = parse(DeleteAccountSchema, body);
     const t = this.db.for(tenantId);
     const [u, m] = await Promise.all([
       t.users.findOne({ _id: userId }),

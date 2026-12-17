@@ -29,6 +29,8 @@ const PUBLIC = new Set([
   'GET /health/metrics', // METRICS_TOKEN bearer; 404 when unset
   'POST /v1/auth/register',
   'GET /v1/auth/signup-options',
+  'GET /v1/console/setup', // whether first-admin setup is still open (docs/super-admin.md)
+  'POST /v1/console/setup', // one-time setup code, closes for good after the first admin (rate limited)
   'POST /v1/auth/login',
   'POST /v1/auth/password/forgot',
   'POST /v1/auth/password/reset',
