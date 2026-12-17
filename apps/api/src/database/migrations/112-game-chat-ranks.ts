@@ -9,16 +9,14 @@ import { date, ensureCollection, nullable, str } from './001-initial.js';
 export const gameChatRanksMigration: Migration = {
   id: '112-game-chat-ranks',
   async up(db) {
-    await db
-      .collection('conversations')
-      .createIndex(
-        { tenantId: 1, gameId: 1 },
-        {
-          name: 'game_room',
-          unique: true,
-          partialFilterExpression: { gameId: { $type: 'string' } },
-        },
-      );
+    await db.collection('conversations').createIndex(
+      { tenantId: 1, gameId: 1 },
+      {
+        name: 'game_room',
+        unique: true,
+        partialFilterExpression: { gameId: { $type: 'string' } },
+      },
+    );
     await db
       .collection('game_scores')
       .createIndex({ tenantId: 1, game: 1, at: -1 }, { name: 'by_game' });

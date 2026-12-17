@@ -99,4 +99,5 @@ Plan features: `games.hub`, `games.rooms` (docs/entitlements.md).
   `components/games/SceneView.tsx`, `lib/gamesHub.ts`.
 
 ## Challenges and win/loss points
+
 See `docs/game-competition.md`.

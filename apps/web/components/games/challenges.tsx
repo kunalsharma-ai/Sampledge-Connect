@@ -560,7 +560,10 @@ export function MatchResult({
                 {l.earned ? <span className="text-success">+{l.earned}</span> : null}
                 {l.deducted ? (
                   match.state === 'under_review' ? (
-                    <span className="text-text-muted line-through" title="On hold while the result is reviewed">
+                    <span
+                      className="text-text-muted line-through"
+                      title="On hold while the result is reviewed"
+                    >
                       −{l.deducted}
                     </span>
                   ) : match.state === 'voided' || match.state === 'reversed' ? (
